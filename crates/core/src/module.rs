@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
 /// Tables owned by the kernel; an entity may never map onto them.
@@ -30,28 +30,7 @@ const RESERVED_TABLES: &[&str] = &[
     "_sqlx_migrations",
 ];
 
-/// What the running binary can provide (SMS gateway, payments, ...).
-/// Task 4 moves this to `capability/`.
-#[derive(Debug, Clone, Default)]
-pub struct Capabilities {
-    names: BTreeSet<String>,
-}
-
-impl Capabilities {
-    pub fn new<I, S>(names: I) -> Capabilities
-    where
-        I: IntoIterator<Item = S>,
-        S: Into<String>,
-    {
-        Capabilities {
-            names: names.into_iter().map(Into::into).collect(),
-        }
-    }
-
-    pub fn has(&self, name: &str) -> bool {
-        self.names.contains(name)
-    }
-}
+pub use crate::capability::Capabilities;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]

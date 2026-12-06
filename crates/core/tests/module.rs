@@ -1,4 +1,5 @@
 use ground_core::auth::{ActorKind, create_user};
+use ground_core::capability::FakeSms;
 use ground_core::command::{CommandError, Commands};
 use ground_core::ctx::Ctx;
 use ground_core::db;
@@ -247,7 +248,7 @@ async fn missing_capability_disables_at_boot() {
 
 #[tokio::test]
 async fn capability_present_enables() {
-    let caps = Capabilities::new(["sms"]);
+    let caps = Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default()));
     let (_t, r) = try_build(vec![notes(NEEDS_SMS)], &caps).await;
     assert!(r.unwrap().is_enabled("notes"));
 }
@@ -361,7 +362,12 @@ async fn rebuild(pool: &SqlitePool, manifest: &'static str, caps: &Capabilities)
 #[tokio::test]
 async fn capability_removed_disables_at_next_boot() {
     let (_dir, pool, _admin) = pool().await;
-    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::new(["sms"])).await;
+    let r = rebuild(
+        &pool,
+        NEEDS_SMS,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+    )
+    .await;
     assert!(r.is_enabled("notes"));
     let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
     let l = r.list();
@@ -380,7 +386,12 @@ async fn capability_restored_reenables_auto_disabled() {
     let (_dir, pool, _admin) = pool().await;
     let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
     assert!(!r.is_enabled("notes"));
-    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::new(["sms"])).await;
+    let r = rebuild(
+        &pool,
+        NEEDS_SMS,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+    )
+    .await;
     assert!(r.is_enabled("notes"));
     assert!(r.list()[0]["reason"].is_null());
 }
@@ -395,7 +406,7 @@ async fn owner_disabled_stays_disabled_across_boot() {
         pool.clone(),
         &mut settings,
         &mut commands,
-        &Capabilities::new(["sms"]),
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
     )
     .await
     .unwrap();
@@ -407,7 +418,12 @@ async fn owner_disabled_stays_disabled_across_boot() {
         )
         .await
         .unwrap();
-    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::new(["sms"])).await;
+    let r = rebuild(
+        &pool,
+        NEEDS_SMS,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+    )
+    .await;
     assert!(!r.is_enabled("notes"));
     assert!(r.list()[0]["reason"].is_null());
 }
