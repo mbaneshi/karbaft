@@ -13,7 +13,7 @@ Resident memory (`ps -o rss=`) of one `ground serve` process with one site. Idle
 
 Load run: 1,201 requests, 100% HTTP 200, average 0.56 ms, p99 2.88 ms, slowest 5.35 ms.
 
-Image size: 17.7 MB (`FROM scratch`, static musl binary).
+Image size: 17.7 MB arm64, 19.1 MB amd64 (`FROM scratch`, static musl binary; amd64 built from the Mac under emulation in 3 min 15 s).
 
 ## Notes
 
