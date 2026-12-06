@@ -13,3 +13,6 @@ node_modules/
 web/dashboard/build/
 web/dashboard/.svelte-kit/
 .superpowers/
+
+# per-site deploy targets (hosts)
+deploy/*.env

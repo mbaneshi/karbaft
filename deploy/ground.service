@@ -1,0 +1,28 @@
+# systemd template unit: one instance per site.
+#   /etc/ground/<site>.toml   config, with data_dir = "/var/lib/ground/<site>"
+#   systemctl enable --now ground@<site>
+[Unit]
+Description=ground site %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/ground serve --config /etc/ground/%i.toml
+Restart=on-failure
+RestartSec=2
+DynamicUser=yes
+StateDirectory=ground/%i
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=multi-user.target

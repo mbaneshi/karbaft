@@ -1,0 +1,124 @@
+//! The `ground` binary: one site per process, everything from `--config`.
+
+use anyhow::{Context, bail};
+use clap::{Parser, Subcommand};
+use ground_core::{auth, config::Config, db};
+use std::io::BufRead;
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "ground", version, about = "A Persian-first CMS in one binary")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the site: public pages, the dashboard at /admin and the API at /v1.
+    Serve {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Create the database if needed and apply pending migrations.
+    Migrate {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Manage users.
+    User {
+        #[command(subcommand)]
+        command: UserCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum UserCommand {
+    /// Add a user. The password is read from stdin, never from arguments.
+    Add {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        username: String,
+        #[arg(long, default_value = "admin")]
+        role: String,
+    },
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+
+    match Cli::parse().command {
+        Command::Serve { config } => serve(Config::load(&config)?).await,
+        Command::Migrate { config } => {
+            let config = Config::load(&config)?;
+            db::open(&config.data_dir).await?;
+            eprintln!("migrations applied in {}", config.data_dir.display());
+            Ok(())
+        }
+        Command::User {
+            command:
+                UserCommand::Add {
+                    config,
+                    username,
+                    role,
+                },
+        } => {
+            let config = Config::load(&config)?;
+            let password = read_password()?;
+            let pool = db::open(&config.data_dir).await?;
+            let user = auth::create_user(&pool, &username, &password, &role).await?;
+            eprintln!("created user {} ({})", user.username, user.sub);
+            Ok(())
+        }
+    }
+}
+
+fn read_password() -> anyhow::Result<String> {
+    let mut line = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut line)
+        .context("reading password from stdin")?;
+    let password = line.trim_end_matches(['\r', '\n']).to_owned();
+    if password.is_empty() {
+        bail!("empty password on stdin");
+    }
+    Ok(password)
+}
+
+async fn serve(config: Config) -> anyhow::Result<()> {
+    let bind = config.bind;
+    let (app, _state) = ground_server::app::build_app(config).await?;
+    let listener = tokio::net::TcpListener::bind(bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    tracing::info!("listening on {}", listener.local_addr()?);
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}
+
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+    tracing::info!("shutting down");
+}

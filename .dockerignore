@@ -1,0 +1,8 @@
+target
+.git
+.worktrees
+.superpowers
+**/node_modules
+web/dashboard/build
+web/dashboard/.svelte-kit
+deploy/*.env
