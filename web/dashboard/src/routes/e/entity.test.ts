@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const params = vi.hoisted(() => ({ type: 'note', id: 'new' }));
 vi.mock('$app/state', () => ({ page: { params } }));
@@ -43,6 +43,8 @@ const mods = [
 		]
 	}
 ];
+
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -134,9 +136,22 @@ describe('entity edit', () => {
 	it('restore loads a revision into the form, unsaved, and save keeps the version check', async () => {
 		params.id = '7';
 		vi.mocked(api.getEntity).mockResolvedValue({ id: '7', version: 4, data: { title: 'الان' } });
-		vi.mocked(api.revisions).mockResolvedValue([
-			{ at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 3, data: { title: 'قبلی' } }
-		]);
+		// Through the real client against the server's `{items}` shape, so the seam is pinned.
+		const real = await vi.importActual<typeof import('$lib/api')>('$lib/api');
+		vi.mocked(api.revisions).mockImplementation(real.revisions);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						items: [
+							{ at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 3, data: { title: 'قبلی' } }
+						]
+					}),
+					{ status: 200, headers: { 'content-type': 'application/json' } }
+				)
+			)
+		);
 		vi.mocked(api.updateEntity).mockResolvedValue({ version: 5 });
 		render(EditPage);
 		await fireEvent.click(await screen.findByRole('button', { name: 'بازگردانی' }));
