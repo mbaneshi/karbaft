@@ -15,6 +15,7 @@ use ground_core::{
     events::Bus,
     ids::{IdGen, UuidV7},
     module::{Capabilities, Module, ModuleRegistry},
+    notify::{self, LinkCode, NotifySettings},
     outbox,
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
@@ -81,6 +82,35 @@ fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Cloc
     });
 }
 
+const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
+
+/// While a link code is live, polls the bot every 3 s for the code; idle
+/// sites make no Bale calls. The offset lives in memory. Errors are logged.
+fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
+    if !caps.has("messenger") {
+        return;
+    }
+    tokio::spawn(async move {
+        let mut offset = 0i64;
+        let mut tick = tokio::time::interval(LINK_POLL_EVERY);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            match notify::has_live_code(&pool, clock.as_ref()).await {
+                Ok(false) => continue,
+                Ok(true) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "link code check failed");
+                    continue;
+                }
+            }
+            if let Err(e) = notify::poll_links(&pool, &caps, clock.clone(), &mut offset).await {
+                tracing::warn!(error = %e, "bale link poll failed; will retry");
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -91,6 +121,7 @@ pub async fn build_app_with(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeTokens>();
+    registry.register::<NotifySettings>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
@@ -114,10 +145,12 @@ pub async fn build_app_with(
         bus.clone(),
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
+    commands.register(LinkCode::new(pool.clone()));
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     spawn_reloader(live.clone(), settings.clone(), &bus);
     spawn_outbox_worker(pool.clone(), caps.clone(), clock.clone());
+    spawn_link_poller(pool.clone(), caps.clone(), clock.clone());
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
     let state = AppState {
         pool,
