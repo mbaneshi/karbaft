@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ site.name }}</title>
+<style>
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/static/vazirmatn.woff2") format("woff2");
+  font-display: swap;
+}
+:root { --primary: {{ site.primary_color }}; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: "Vazirmatn", system-ui, sans-serif;
+  line-height: 1.8;
+  color: #1c2033;
+  background: #f7f7fb;
+}
+main { padding: 2rem; text-align: center; }
+h1 { margin: 0 0 .5rem; font-size: clamp(2rem, 6vw, 3.5rem); color: var(--primary); }
+.tagline { margin: 0; font-size: 1.15rem; color: #555b73; }
+</style>
+</head>
+<body>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>
