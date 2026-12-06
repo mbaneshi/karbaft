@@ -120,7 +120,7 @@ The first modules come from what every small business needs. They are built to *
 - **store**
 - **reviews / FAQ / gallery** (blocks)
 
-Starter packs are bundles of modules, blocks, a theme and demo content per industry. The industry list starts from the one rah-andaz's sign-up form already collects: retail, food, appointments, repair, workshop, wholesale, professional, education, online, other.
+Starter packs are bundles of modules, blocks, a theme and demo content per industry. **The first pack is professional services** (the owner's call): pages, blog, contact form → lead → Bale. Booking comes first in Phase W, right after payments. The industry list starts from the one rah-andaz's sign-up form already collects: retail, food, appointments, repair, workshop, wholesale, professional, education, online, other.
 
 ### 5. Adapters
 
@@ -223,13 +223,22 @@ The slice proves the whole stack end to end with each layer at its simplest. The
 6. Export/import.
 
 **North-star demo (Phase S acceptance):**
-1. A visitor on `houshkar.ir` picks "appointments" and enters their mobile number.
+1. A visitor on `houshkar.ir` picks "professional services" (lawyer, engineer, consultant, surveyor) and enters their mobile number.
 2. They get an SMS code and land in their own demo site, seeded from the starter pack.
 3. They type "change the headline to … and add a contact form under the services" in the chat panel.
 4. The agent produces a changeset. The visitor previews and approves it, and the public site updates.
 5. A form submission creates a lead, which appears in the lead list and arrives as a Bale message.
 6. `ground export` of that site, imported on another machine, serves the same site with the same lead.
 7. Every step is recorded in the event log, and RAM per site stays in budget.
+
+**Timebox (the owner's call, 2026-12-06):** Phase E by **2026-12-07**, Phase S by **2026-12-08**. Nothing is extended. Whatever isn't passing on the date moves to Phase W, cut from the bottom of this list (the top is kept longest):
+1. Engine: module manifest + derive, the generated dashboard, Commands as agent tools.
+2. Site model + the pages/blog module + forms → leads + the Bale new-lead message (platform bot).
+3. Agent: business brain, chat panel, changesets with preview and approve, via AvalAI through the provider gateway.
+4. SMS-code login (Kavenegar) + demo provisioning on arvan-box (host agent, `try-<id>.houshkar.ir`, the sign-up handoff token).
+5. Export/import.
+6. Connections page + metering caps.
+7. The wildcard certificate (until then, one HTTP-01 certificate per demo subdomain), and `smsgate` failover.
 
 **Phase W: widen.** Booking, store + Zibal, analytics (retire Umami), reviews/gallery/FAQ blocks, the visual block editor, the outbox and scheduler in full, workflows and skills, custom domains, billing.
 
@@ -252,7 +261,7 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
   - runtime minijinja themes → Phase S (site model);
   - the plugin hook set → Phase E (the module manifest replaces it);
   - the analytics plugin → Phase W.
-- **ADR 0016's 60-day stop rule** is replaced by the timebox for Phase S (see Open questions).
+- **ADR 0016's 60-day stop rule** is replaced by the Phase S timebox and cut order.
 
 - **Removed:** the surveying-office deadline (2027-01-03) and "row 1a = the surveying office". The office becomes a client when Phase S is done.
 - **`docs/PRIMITIVES.md`** stays the primitive catalog. Its build order (rows) is replaced by phases E → S → W.
@@ -277,6 +286,8 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 
 - A Wix/Squarespace-class platform, AI-first, on Iranian infrastructure, customizable, maintainable, portable, with one engine wiring everything.
 - The agent edits by conversation, with the editor as fallback.
+- The first starter pack is professional services; booking waits for Phase W.
+- Timebox: Phase E by 2026-12-07, Phase S by 2026-12-08, cutting from the bottom of the priority list.
 - Build `ground`'s platform first. The surveying office is no longer first.
 - Platform services are built on our stack; provider accounts are ours by default, with bring-your-own optional (ADR 0019).
 - Server roles: webcad runs our operations (aiautobiz), arvan-box hosts sites, ubu is the lab.
@@ -293,7 +304,6 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 - Wildcard certificate by DNS-01 on Arvan DNS; Traefik on arvan-box is the proxy.
 - The north-star demo above is Phase S's acceptance test.
 - aiautobiz.ir and the small content sites move first; houshkar.ir waits for payments and credits.
-- The first starter pack is "appointments". It's a guess; rah-andaz's sign-up counts per industry should confirm or change it.
 
 ## Left to the builder
 
