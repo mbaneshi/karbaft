@@ -28,7 +28,7 @@ In the kernel with two consumers; interface may still change. Each row carries i
 
 ## Candidates
 
-Primitives M1 actually needed. Each has one consumer so far, the site settings; row 1 ([`docs/PRIMITIVES.md`](docs/PRIMITIVES.md)) brings the second.
+Primitives M1 and S1 actually needed. Each has one consumer so far (the M1 rows: the site settings); row 1 ([`docs/PRIMITIVES.md`](docs/PRIMITIVES.md)) brings the second.
 
 | Primitive | What it does | Needed by | Notes |
 |---|---|---|---|
@@ -43,3 +43,7 @@ Primitives M1 actually needed. Each has one consumer so far, the site settings; 
 | Module registry | A module declares manifest, entities, settings and commands once; the registry builds tables, guarded commands and per-site enablement | `notes` test module, `faq` | `GET /v1/modules`; `faq` arrived with no kernel, server or dashboard change |
 | Capability seam | Providers (e.g. SMS) reach modules only through a trait in `Capabilities`, so a second provider can be added for failover | `sms` trait + contract harness | One consumer so far; the first real adapter (Kavenegar) is the second |
 | Erased commands | Typed Commands exposed uniformly (`/v1/commands`, `/v1/agent/tools`) via a type-erased registry | `settings.update`, `faq_item.*` and `note.*` generated CRUD | Feeds the agent tool list; names map `.` to `__` |
+| Site model | Pages built from typed blocks (props validated by JSON Schema), blog posts and theme tokens (settings group `theme`); a built-in kernel module (S1-R1) the public renderer reads | public renderer, dashboard block editor, `professional` starter pack (S1) | One business archetype so far; the next pack is the second consumer. Blocks are built in, not yet pluggable |
+| Intake entities + visitor actor | An entity declares `INTAKE_FIELDS`; a `<type>.intake` command keeps only those, runs as the anonymous `visitor` actor (Auto commands only) and is logged as `visitor` | `lead` via the public form route `POST /f/{slug}/{block}` (S1) | Retention declared per entity (`RETENTION_DAYS`); purge waits for the Phase W scheduler |
+| Outbox | Messages enqueued inside the business transaction, delivered by a worker with retry and backoff; delivery bookkeeping is not event-logged (S1-R2) | lead notification to the owner, Bale chat-link confirmation (S1) | One channel (`bale`); SMS is the next consumer |
+| Messenger capability | `send` + `updates` behind a trait in `Capabilities`, with `FakeMessenger` for tests | Bale provider (S1): outbox delivery and the `getUpdates` link poller | Second provider (e.g. SMS-as-messenger or a platform bot via the control plane) would test the interface |
