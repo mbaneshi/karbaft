@@ -1,0 +1,12 @@
+# One block per site. Each site is its own `ground` instance on its own port.
+# Caddy obtains and renews TLS certificates automatically.
+
+example.ir, www.example.ir {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8081
+}
+
+another-site.ir {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8082
+}

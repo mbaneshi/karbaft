@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The server embeds the dashboard build, so it must exist before any cargo step.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/dashboard/pnpm-lock.yaml
+      - name: dashboard install
+        run: pnpm -C web/dashboard install --frozen-lockfile
+      - name: dashboard check
+        run: pnpm -C web/dashboard check
+      - name: dashboard test
+        run: pnpm -C web/dashboard test
+      - name: dashboard build
+        run: pnpm -C web/dashboard build
+
+      - name: rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: fmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: test
+        run: cargo test --workspace --locked

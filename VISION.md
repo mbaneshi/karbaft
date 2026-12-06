@@ -1,0 +1,36 @@
+# Vision
+
+An open-source system, built in Rust and Svelte on Iranian infrastructure, that helps make Iran digital, modern and transparent. The vision is big. The next step is always small and finishable.
+
+## Horizon 1 (now): an Iranian WordPress in one binary
+
+A content platform that replaces WordPress for Iranian sites. It covers pages and posts, Persian SEO, media, auth, analytics and logging, and it deploys with one command. The page builder, forms, SMS, bots, AI and a shop come next, each as a plugin on the same core.
+
+It is **first the engine for our own sites, and a public product second.** The driver is cost: about ten apps run today on Supabase, Directus, Next.js and Umami, and that bill is what this replaces. Later, importing straight from WordPress (WXR export files) gives other Iranian sites an easy way in.
+
+**How we measure success:** monthly infrastructure cost and the RAM our apps use, before and after.
+
+## Horizon 2 (2–3 years): a business platform
+
+The same core grows into a platform for small businesses: shops with Zibal payments and Moadian e-invoicing, appointment booking, and an ERP that climbs through seven **archetypes** (A1–A7), grouped by how a business operates: professional services, then appointment-based businesses like clinics, up to distribution and manufacturing. Growth tools (leads, replies, content, follow-up) come before the back office, because small businesses pay for more customers before they pay for bookkeeping. It is hosted for customers, or runs on a machine in their own shop.
+
+## Horizon 3 (10 years): public systems
+
+Open, auditable software for government, the justice system and civic services. This is deliberately out of the build plan. The way there is to first become a credible open-source project with thousands of real users.
+
+## Our moat: it runs in the shop, not only in the cloud
+
+One binary and SQLite files mean every site and business system can run in two places, from the same build:
+
+- **`cloud`**: hosted on ArvanCloud.
+- **`onprem`**: on a cheap mini PC inside the business itself.
+
+On-prem keeps working during internet cutoffs and keeps the data in the owner's hands. Heavyweight platforms can't do this cheaply. Every feature has to work in both modes.
+
+## How we build
+
+- One repo, one binary, a visible release every week.
+- Build in **waves**. Wave 0 is the core CMS running our own sites. Each later wave completes one archetype and is done only when a real business of that kind is live. The order comes from a public need matrix ([`docs/roadmap/`](docs/roadmap/)), not from taste.
+- Every cell of the matrix is a hypothesis until evidence (interviews, a manual run) backs it. Automate only what proved repetitive by hand.
+- The kernel is extracted from real sites, not designed upfront. [`KERNEL.md`](KERNEL.md) records what was admitted and why.
+- New ideas go to [`PARKING.md`](PARKING.md). They are recorded, not built.

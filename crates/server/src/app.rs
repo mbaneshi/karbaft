@@ -1,0 +1,75 @@
+use crate::{
+    admin, api,
+    live::{Live, spawn_reloader},
+    public,
+    render::Renderer,
+};
+use axum::Router;
+use ground_core::{
+    auth::PasswordGate,
+    clock::{Clock, SystemClock},
+    command::Commands,
+    config::Config,
+    db,
+    events::Bus,
+    ids::{IdGen, UuidV7},
+    policy::{Policy, RolePolicy},
+    settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
+};
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: SqlitePool,
+    pub settings: Arc<SettingsStore>,
+    pub registry: Arc<Registry>,
+    pub bus: Bus,
+    pub config: Arc<Config>,
+    pub live: Arc<Live>,
+    pub renderer: Arc<Renderer>,
+    pub commands: Arc<Commands>,
+    pub policy: Arc<dyn Policy>,
+    pub clock: Arc<dyn Clock>,
+    pub ids: Arc<dyn IdGen>,
+    pub passwords: PasswordGate,
+}
+
+pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
+    let pool = db::open(&config.data_dir).await?;
+    let mut registry = Registry::new();
+    registry.register::<SiteSettings>();
+    let registry = Arc::new(registry);
+    let bus = Bus::new();
+    let settings = Arc::new(SettingsStore::new(
+        pool.clone(),
+        registry.clone(),
+        bus.clone(),
+    ));
+    let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
+    let mut commands = Commands::new(policy.clone());
+    commands.register(UpdateSettings::new((*settings).clone()));
+    let live = Live::load(&settings).await?;
+    spawn_reloader(live.clone(), settings.clone(), &bus);
+    let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
+    let state = AppState {
+        pool,
+        settings,
+        registry,
+        bus,
+        config: Arc::new(config),
+        live,
+        renderer,
+        commands: Arc::new(commands),
+        policy,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        passwords: PasswordGate::standard(),
+    };
+    let app = Router::new()
+        .merge(api::api_router())
+        .merge(admin::admin_router())
+        .merge(public::public_router())
+        .with_state(state.clone());
+    Ok((app, state))
+}

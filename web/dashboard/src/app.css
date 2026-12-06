@@ -1,0 +1,131 @@
+@font-face {
+	font-family: 'Vazirmatn';
+	src: url('/admin/fonts/Vazirmatn.woff2') format('woff2');
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+:root {
+	--ink: #16235a;
+	--line: #d8dbe6;
+	--bg: #f6f7fb;
+	--bad: #b3261e;
+	--good: #1b7f4b;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	font-family: 'Vazirmatn', system-ui, sans-serif;
+	background: var(--bg);
+	color: #1c1d26;
+}
+
+.shell {
+	display: grid;
+	grid-template-columns: 14rem 1fr;
+	min-height: 100vh;
+}
+
+nav {
+	background: var(--ink);
+	color: #fff;
+	padding: 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+nav a,
+nav button {
+	color: #fff;
+	text-decoration: none;
+	padding: 0.5rem 0.75rem;
+	border-radius: 0.4rem;
+	background: none;
+	border: 0;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+nav a[aria-current='page'],
+nav a:hover,
+nav button:hover {
+	background: rgb(255 255 255 / 0.16);
+}
+
+main {
+	padding: 2rem;
+	max-width: 40rem;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	margin-block-end: 1rem;
+}
+
+.field.check {
+	flex-direction: row;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.field.check .error {
+	flex-basis: 100%;
+}
+
+input[type='text'],
+input[type='password'],
+input[type='number'],
+select {
+	font: inherit;
+	padding: 0.5rem 0.6rem;
+	border: 1px solid var(--line);
+	border-radius: 0.4rem;
+	background: #fff;
+}
+
+input[aria-invalid='true'],
+select[aria-invalid='true'] {
+	border-color: var(--bad);
+}
+
+button[type='submit'] {
+	font: inherit;
+	background: var(--ink);
+	color: #fff;
+	border: 0;
+	border-radius: 0.4rem;
+	padding: 0.55rem 1.4rem;
+	cursor: pointer;
+}
+
+button[disabled] {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+.error {
+	color: var(--bad);
+	margin: 0;
+	font-size: 0.9rem;
+}
+
+.ok {
+	color: var(--good);
+}
+
+.card {
+	max-width: 24rem;
+	margin: 12vh auto;
+	background: #fff;
+	padding: 2rem;
+	border-radius: 0.8rem;
+	border: 1px solid var(--line);
+}

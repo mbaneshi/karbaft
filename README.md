@@ -1,61 +1,71 @@
 # svelte-rust-stack
 
-**An ERP for small businesses in Iran, built from day one on Iranian infrastructure.**
+**An Iranian CMS in one binary: cheap to run, Persian-first, and able to run on a small machine in your own office.**
 
-> Status: early planning. Nothing here is ready to use yet. Join the conversation in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions).
+> Status: early. Design is done and the first build wave is starting. Join the conversation in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions).
 
 Website: https://mbaneshi.github.io/svelte-rust-stack/
 
+## What it is
+
+A content platform in the spirit of WordPress, written in Rust and Svelte:
+
+- pages and posts, with a rich-text editor that handles Persian, mixed English and the zero-width non-joiner (نیم‌فاصله) correctly
+- Persian SEO: Persian slugs, Jalali dates, sitemap, structured data, Open Graph
+- a dashboard where everything is configured, with changes applied live and no restart
+- media, users and roles, an audit log of who changed what, structured logs
+- self-hosted analytics, with no cookies and no foreign scripts
+
+It ships as **one binary** with SQLite. There's no Node, no separate database server, and no foreign CDN at runtime.
+
 ## Why
 
-Small businesses in Iran (shops, clinics, workshops, restaurants, distributors) mostly run on paper ledgers, spreadsheets and a patchwork of single-purpose apps. Foreign ERPs don't fit:
+**Cost.** A typical small site today needs a stack of services: a hosted database, a headless CMS, a Node frontend and an analytics server. Each one costs money and RAM. Here, one small process does the job. We measure success in monthly infrastructure cost and RAM per site, before and after.
 
-- They depend on services that are sanctioned, filtered or unreliable from inside Iran.
-- They don't speak the local rules: the Jalali calendar, Persian RTL interfaces, the national e-invoicing system (سامانه مودیان), VAT, and social-security payroll.
-- They're priced and sized for companies much bigger than a five-person business.
+**It runs where you are.** The same build runs on ArvanCloud or on a cheap mini PC inside a business, which keeps working through international internet cutoffs and keeps the data with its owner.
 
-The goal is one system that covers what a small business needs, made for Iran, and running entirely on Iranian infrastructure so it keeps working when international connectivity doesn't.
+## What comes next
 
-## What it should cover
+We build in **waves**. Wave 0 is the core CMS, running our own sites. After that, each wave completes one kind of business, and it counts as done only when a real business of that kind runs on it:
 
-**Core modules**
+| Wave | Adds | For |
+|---|---|---|
+| 0 | Core CMS, analytics | Our own sites |
+| 1 | Lead inbox, auto-reply, content engine, follow-up, SMS, payment links | Professional services (A1), e.g. a surveying office |
+| 2+ | Booking, Moadian e-invoicing, shop, POS, inventory, accounting… | Clinics, shops, distributors, workshops |
 
-- Sales and point of sale, with invoices that go to the national e-invoicing system (سامانه مودیان)
-- Accounting: an Iranian chart of accounts, VAT, Jalali fiscal years
-- Inventory and purchasing
-- Customers (CRM), with SMS reminders and campaigns
-- Online payments and payment links
-- HR and payroll, including social-security insurance (تامین اجتماعی)
-- AI assistance in Persian: drafting messages, reading invoices, answering "how did we do this month?"
-
-**Every industry.** The modules above are shared across all industries. Each industry then gets a package with its own workflows: retail, restaurants and cafés, clinics and salons, workshops and light manufacturing, distribution, services and education.
+What goes into each wave is decided by a public need matrix, not by taste: see [`docs/roadmap/`](docs/roadmap/). Small businesses pay for more customers before they pay for bookkeeping, so growth tools come before the back office.
 
 ## Built on Iranian infrastructure
 
 | Need | Provider |
 |---|---|
-| AI models (LLM API) | [AvalAI](https://avalai.ir) |
-| Cloud hosting, CDN, object storage | [ArvanCloud](https://www.arvancloud.ir) |
-| SMS (primary) | [Kavenegar](https://kavenegar.com) |
-| SMS (secondary) | SMS gateway, provider to be confirmed |
+| Hosting, CDN, object storage | [ArvanCloud](https://www.arvancloud.ir), or your own machine |
+| SMS | [Kavenegar](https://kavenegar.com), plus a second gateway for failover |
 | Online payments | [Zibal](https://zibal.ir) |
+| AI, online | [AvalAI](https://avalai.ir) |
+| AI, offline | A local model (llama.cpp) |
 
-Each provider sits behind a small adapter, so a second provider can be added for failover. SMS is the first case.
+Each provider sits behind a small adapter, so it can be swapped or doubled up. AvalAI routes to models hosted abroad and stops working during an international cutoff, which is why the local model is a first-class driver.
 
 ## Stack
 
-- **Frontend:** SvelteKit, Persian-first and RTL, with Jalali dates throughout
-- **Backend:** Rust
-- **Hosting:** ArvanCloud
+- **Server:** Rust (axum, SQLite via sqlx), with public pages rendered by minijinja templates
+- **Dashboard and interactive widgets:** Svelte, compiled and embedded in the binary
+- **Deploy:** Docker and Caddy on a VM, or a systemd service on a mini PC
 
-The architecture isn't settled yet. It'll be decided in the open: proposals in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions), decisions recorded in the repo.
+Designs are in [`docs/superpowers/specs/`](docs/superpowers/specs/), and kernel decisions in [`KERNEL.md`](KERNEL.md).
+
+## License
+
+The kernel and server are licensed under [AGPL-3.0](LICENSE): anyone who runs a modified version as a service must publish their changes. The plugin SDK, plugin API and themes will be licensed under Apache-2.0 when they exist, so anyone can build commercial plugins and themes.
 
 ## Contributing
 
-It's early, so the most useful contribution right now is knowledge. If you run or work in a small Iranian business, tell us in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions) what you use today and what keeps breaking.
+It's early. The most useful thing right now is telling us, in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions), what your site or business runs on today, what it costs, and where your customers come from.
 
 ---
 
 ## به فارسی
 
-یک سیستم ERP برای کسب‌وکارهای کوچک ایرانی، از روز اول روی زیرساخت داخلی: اول‌ای‌آی برای هوش مصنوعی، ابرآروان برای میزبانی، کاوه‌نگار برای پیامک و زیبال برای پرداخت. فروش و صندوق، حسابداری، انبار، مشتریان، حقوق و دستمزد و اتصال به سامانه مودیان در یک جا، برای همه صنف‌ها. پروژه در مرحله برنامه‌ریزی است و در [بخش گفتگوها](https://github.com/mbaneshi/svelte-rust-stack/discussions) منتظر نظر شما هستیم.
+یک سیستم مدیریت محتوای ایرانی، در قالب یک فایل اجرایی: ارزان در اجرا، فارسی از پایه، و قابل اجرا روی ابرآروان یا یک کامپیوتر کوچک در دفتر خودتان، که با قطعی اینترنت بین‌الملل هم کار می‌کند. صفحه و پست، سئوی فارسی، داشبوردی که همه‌چیز را بدون ری‌استارت اعمال می‌کند، و آمار بازدید بدون اسکریپت خارجی. بعد از آن، موج‌به‌موج ابزارهای جذب مشتری، پیامک، پرداخت، و در ادامه فروشگاه و حسابداری اضافه می‌شوند. نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/svelte-rust-stack/discussions) بنویسید.

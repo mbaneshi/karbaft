@@ -1,14 +1,21 @@
 # svelte-rust-stack
 
-ERP for small businesses in Iran, built on Iranian infrastructure only. Vision and scope: `README.md`.
+Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress in one binary; business ERP and public systems come later. Vision: `VISION.md`. Kernel ledger: `KERNEL.md`. Ideas not being built: `PARKING.md`.
 
 ## Hard constraints
-- **Iranian providers only** at runtime: AvalAI (LLM), ArvanCloud (hosting/CDN/storage), Kavenegar + a second SMS gateway (SMS), Zibal (payments). Wrap each behind an adapter so a second provider can be added for failover.
+- **Iranian providers only** at runtime: AvalAI (LLM online) plus a local model (first-class, for cutoffs), ArvanCloud (hosting/CDN/storage), Kavenegar + a second SMS gateway (SMS), Zibal (payments). Wrap each behind an adapter so a second provider can be added for failover.
 - **No foreign runtime dependencies** in what users load: no Google Fonts, foreign CDNs or analytics. Vendor assets instead, because they may be filtered in Iran.
-- **Persian-first:** RTL UI and Jalali dates everywhere. Must integrate with the national e-invoicing system (سامانه مودیان).
+- **Persian-first:** RTL UI and Jalali dates everywhere. Commerce must integrate with the national e-invoicing system (سامانه مودیان).
+- **Two deploy targets from one binary:** `cloud` (ArvanCloud) and `onprem` (mini PC in the business). Every feature works in both.
+- **One wave at a time.** Wave 0 = core CMS on the owner's sites; later waves each complete one archetype (A1–A7), ordered by `docs/roadmap/`. Don't start the next wave until the current one's exit test passes. New ideas → `PARKING.md`.
+- **Cost is the driver:** wave 0 is the engine for the owner's own sites first; speed to those beats import tooling, install UX and docs.
+- **Plugins are compile-time crates** (WASM is parked). External tools (e.g. the Houshkar lead engine) stay userland and talk to the kernel via its API.
+- **Lead and customer data is personal data:** retention rule, audit on export, redaction before any AI call.
+- **Manifests seed, the dashboard owns:** `apply manifest` is idempotent with a diff preview; `export manifest` writes state back.
+- **License:** kernel/server AGPL-3.0; plugin SDK/API and themes Apache-2.0.
 
 ## Stack
-SvelteKit frontend, Rust backend. Architecture not decided yet; it goes through a spec in `docs/superpowers/specs/`.
+SvelteKit frontend, Rust backend. Designs live in `docs/superpowers/specs/`.
 
 ## Repo layout
 - `dev` = default branch; `main` moves only via `scripts/promote vX.Y.Z`.

@@ -1,0 +1,255 @@
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, Response, StatusCode, header},
+};
+use ground_core::{auth::create_user, config::Config};
+use ground_server::{
+    app::{AppState, build_app},
+    render::Renderer,
+};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use std::time::Duration;
+use tower::ServiceExt;
+
+const RUNAWAY: &str =
+    "{% for i in range(100000) %}{% for j in range(100000) %}{{ j }}{% endfor %}{% endfor %}";
+
+fn config_in(dir: &tempfile::TempDir) -> Config {
+    Config {
+        data_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        base_url: "http://127.0.0.1/".parse().unwrap(),
+        key_file: None,
+        timezone: "Asia/Tehran".into(),
+    }
+}
+
+async fn setup() -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(config_in(&dir)).await.unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    (app, state, dir)
+}
+
+fn req(method: &str, uri: &str, cookie: Option<&str>, body: Option<Value>) -> Request<Body> {
+    let mut b = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    match body {
+        Some(v) => b
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(v.to_string()))
+            .unwrap(),
+        None => b.body(Body::empty()).unwrap(),
+    }
+}
+
+async fn text_of(res: Response<Body>) -> String {
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+async fn get_page(app: &Router, uri: &str) -> (StatusCode, String) {
+    let res = app
+        .clone()
+        .oneshot(req("GET", uri, None, None))
+        .await
+        .unwrap();
+    let status = res.status();
+    (status, text_of(res).await)
+}
+
+async fn login(app: &Router) -> String {
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"username": "admin", "password": "pw-123456"})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let set = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    set.split(';').next().unwrap().to_owned()
+}
+
+async fn rename(app: &Router, cookie: &str, name: &str) {
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/site", Some(cookie), None))
+        .await
+        .unwrap();
+    let got: Value = serde_json::from_str(&text_of(res).await).unwrap();
+    let version = got["version"].as_i64().unwrap();
+    let mut value = got["value"].clone();
+    value["name"] = json!(name);
+    let res = app
+        .clone()
+        .oneshot(req(
+            "PUT",
+            "/v1/settings/site",
+            Some(cookie),
+            Some(json!({"value": value, "version": version})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+/// Polls `GET /` for up to 1 s until the body contains `needle`.
+async fn page_eventually_contains(app: &Router, needle: &str) -> String {
+    let mut body = String::new();
+    for _ in 0..20 {
+        let (status, b) = get_page(app, "/").await;
+        assert_eq!(status, StatusCode::OK);
+        body = b;
+        if body.contains(needle) {
+            return body;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("page never contained {needle:?}; last body:\n{body}");
+}
+
+#[tokio::test]
+async fn home_shows_default_name() {
+    let (app, _s, _d) = setup().await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/", None, None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(
+        res.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html")
+    );
+    let body = text_of(res).await;
+    assert!(body.contains("سایت من"));
+    assert!(body.contains(r#"<html lang="fa" dir="rtl">"#));
+}
+
+#[tokio::test]
+async fn rename_updates_page_without_restart() {
+    let (app, _s, _d) = setup().await;
+    let cookie = login(&app).await;
+    rename(&app, &cookie, "دفتر نقشه‌برداری").await;
+    let body = page_eventually_contains(&app, "دفتر نقشه‌برداری").await;
+    assert!(!body.contains("سایت من"));
+}
+
+#[tokio::test]
+async fn persian_name_roundtrips_to_page() {
+    let (app, _s, _d) = setup().await;
+    let cookie = login(&app).await;
+    let name = "سامانهٔ تست‌ها for Shiraz ۱۴۰۵ <b>";
+    assert!(name.contains('\u{200C}'));
+    rename(&app, &cookie, name).await;
+
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/site", Some(&cookie), None))
+        .await
+        .unwrap();
+    let got: Value = serde_json::from_str(&text_of(res).await).unwrap();
+    assert_eq!(got["value"]["name"].as_str().unwrap(), name);
+
+    let body = page_eventually_contains(&app, "Shiraz").await;
+    assert!(body.contains("تست‌ها"));
+    assert!(body.contains("&lt;b&gt;"));
+    assert!(!body.contains("<b>"));
+}
+
+#[tokio::test]
+async fn runaway_template_hits_fuel_limit() {
+    // (a) the renderer itself refuses a runaway loop.
+    let themes = tempfile::tempdir().unwrap();
+    std::fs::write(themes.path().join("home.html"), RUNAWAY).unwrap();
+    let renderer = Renderer::new(Some(themes.path().to_path_buf()));
+    let err = renderer
+        .render("home.html", minijinja::Value::UNDEFINED)
+        .unwrap_err();
+    assert_eq!(err.kind(), minijinja::ErrorKind::OutOfFuel);
+
+    // (b) through the app: 500, no hang, and the server keeps serving.
+    let dir = tempfile::tempdir().unwrap();
+    let active = dir.path().join("themes/active");
+    std::fs::create_dir_all(&active).unwrap();
+    std::fs::write(active.join("home.html"), RUNAWAY).unwrap();
+    let (app, _state) = build_app(config_in(&dir)).await.unwrap();
+
+    let res = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone().oneshot(req("GET", "/", None, None)),
+    )
+    .await
+    .expect("runaway render must not hang")
+    .unwrap();
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        res.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html")
+    );
+
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/static/vazirmatn.woff2", None, None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "font/woff2");
+    assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+    let (status, _) = get_page(&app, "/static/nope.css").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = get_page(&app, "/static/..%2F..%2Fgrounds.db").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn no_foreign_hosts_in_page() {
+    let (app, state, _d) = setup().await;
+    let (status, body) = get_page(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    let base = state.config.base_url.as_str().to_owned();
+    for scheme in ["http://", "https://"] {
+        for (idx, _) in body.match_indices(scheme) {
+            assert!(
+                body[idx..].starts_with(&base),
+                "foreign origin in page at {idx}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn hostile_error_template_cannot_stall_the_500_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let active = dir.path().join("themes/active");
+    std::fs::create_dir_all(&active).unwrap();
+    std::fs::write(active.join("home.html"), RUNAWAY).unwrap();
+    std::fs::write(active.join("error.html"), RUNAWAY).unwrap();
+    let (app, _state) = build_app(config_in(&dir)).await.unwrap();
+
+    let res = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone().oneshot(req("GET", "/", None, None)),
+    )
+    .await
+    .expect("error page must not hang")
+    .unwrap();
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = text_of(res).await;
+    assert!(body.contains("خطای داخلی"));
+    assert!(!body.contains("99999"));
+}

@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { Problem } from './api';
+import { fieldMessage, problemMessage } from './messages';
+
+const problem = (code?: string) =>
+	new Problem({ status: 400, title: 'Bad', detail: 'English detail', code });
+
+describe('problemMessage', () => {
+	const expected: Record<string, string> = {
+		'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
+		'auth.invalid_credentials': 'نام کاربری یا گذرواژه درست نیست.',
+		'auth.forbidden': 'اجازه‌ی این کار را ندارید.',
+		'command.needs_approval': 'این کار به تأیید نیاز دارد.',
+		'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',
+		'validation.failed': 'چند مورد را باید اصلاح کنید.',
+		rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
+		internal: 'خطای سرور. دوباره امتحان کنید.'
+	};
+	for (const [code, text] of Object.entries(expected)) {
+		it(`maps ${code}`, () => expect(problemMessage(problem(code))).toBe(text));
+	}
+	for (const code of ['command.not_found', 'settings.unknown_group', 'request.malformed']) {
+		it(`covers ${code} with Persian text`, () => {
+			const m = problemMessage(problem(code));
+			expect(m).not.toBe(problemMessage(problem('nope')));
+			expect(m).not.toMatch(/[a-z]/i);
+		});
+	}
+	it('falls back for unknown or missing codes', () => {
+		expect(problemMessage(problem('who.knows'))).toBe(problemMessage(problem()));
+		expect(problemMessage(problem())).not.toMatch(/[a-z]/i);
+	});
+});
+
+describe('fieldMessage', () => {
+	it('distinguishes empty from too short', () => {
+		expect(fieldMessage('minLength', 1)).toBe('این خانه نباید خالی باشد.');
+		expect(fieldMessage('minLength', 5)).toBe('کوتاه‌تر از حد مجاز است.');
+		expect(fieldMessage('minLength')).toBe('کوتاه‌تر از حد مجاز است.');
+	});
+	const expected: Record<string, string> = {
+		maxLength: 'بلندتر از حد مجاز است.',
+		pattern: 'قالب درست نیست.',
+		type: 'نوع مقدار درست نیست.',
+		required: 'این خانه لازم است.',
+		additionalProperties: 'فیلد ناشناخته.',
+		enum: 'یکی از گزینه‌ها را انتخاب کنید.'
+	};
+	for (const [kw, text] of Object.entries(expected)) {
+		it(`maps ${kw}`, () => expect(fieldMessage(kw)).toBe(text));
+	}
+	it('falls back for unknown keywords, with no ASCII letters anywhere', () => {
+		const fb = fieldMessage('invalid');
+		expect(fieldMessage('whatever')).toBe(fb);
+		for (const kw of ['minLength', 'maxLength', 'pattern', 'type', 'required', 'additionalProperties', 'enum', 'minimum', 'maximum', 'invalid']) {
+			expect(fieldMessage(kw, 1)).not.toMatch(/[a-z]/i);
+			expect(fieldMessage(kw, 3)).not.toMatch(/[a-z]/i);
+		}
+	});
+});

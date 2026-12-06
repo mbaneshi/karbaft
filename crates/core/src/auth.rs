@@ -1,0 +1,310 @@
+use crate::{clock, ids};
+use anyhow::{Context, anyhow};
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use rand::Rng;
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+use tokio::sync::Semaphore;
+
+const SESSION_DAYS: i64 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActorKind {
+    Human,
+    Agent,
+}
+
+impl ActorKind {
+    /// Fails closed: an unknown value is an error, never silently a human.
+    fn from_db(s: &str) -> anyhow::Result<ActorKind> {
+        match s {
+            "human" => Ok(ActorKind::Human),
+            "agent" => Ok(ActorKind::Agent),
+            other => Err(anyhow!("unknown actor kind {other:?}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Actor {
+    pub sub: String,
+    pub username: String,
+    pub perms: Vec<String>,
+    pub kind: ActorKind,
+}
+
+pub type User = Actor;
+
+impl Actor {
+    /// `*:*` matches everything, `group:*` matches any action in that group,
+    /// anything else must match exactly.
+    pub fn can(&self, perm: &str) -> bool {
+        self.perms.iter().any(|p| {
+            p == "*:*"
+                || p == perm
+                || p.strip_suffix(":*")
+                    .is_some_and(|group| perm.split_once(':').is_some_and(|(g, _)| g == group))
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AuthError {
+    #[error("invalid credentials")]
+    InvalidCredentials,
+    /// Every password-hashing slot stayed busy past the wait limit.
+    #[error("too many concurrent password checks")]
+    Busy,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+impl From<sqlx::Error> for AuthError {
+    fn from(e: sqlx::Error) -> Self {
+        AuthError::Other(e.into())
+    }
+}
+
+fn hash_password(password: &str) -> anyhow::Result<String> {
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .map(|h| h.to_string())
+        .map_err(|e| anyhow!("hashing password: {e}"))
+}
+
+fn verify_password(password: &str, phc: &str) -> bool {
+    PasswordHash::new(phc)
+        .map(|h| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &h)
+                .is_ok()
+        })
+        .unwrap_or(false)
+}
+
+/// Verified against when the username is unknown, so timing doesn't leak existence.
+fn dummy_hash() -> &'static str {
+    static DUMMY: OnceLock<String> = OnceLock::new();
+    DUMMY.get_or_init(|| hash_password("dummy-password").expect("hash dummy password"))
+}
+
+fn token_hash(token: &str) -> String {
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn new_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::rng().fill_bytes(&mut bytes);
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Bounds concurrent Argon2 work (each call takes ~19 MiB and a core).
+/// Owned state, one per site: cloning shares the same permits.
+#[derive(Clone)]
+pub struct PasswordGate {
+    permits: Arc<Semaphore>,
+    wait: Duration,
+}
+
+impl PasswordGate {
+    pub fn new(permits: usize, wait: Duration) -> PasswordGate {
+        PasswordGate {
+            permits: Arc::new(Semaphore::new(permits)),
+            wait,
+        }
+    }
+
+    /// `min(4, available cores)` slots, waiting up to 2 s for one.
+    pub fn standard() -> PasswordGate {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        PasswordGate::new(cores.min(4), Duration::from_secs(2))
+    }
+
+    /// The underlying semaphore, so tests can hold permits.
+    pub fn semaphore(&self) -> Arc<Semaphore> {
+        self.permits.clone()
+    }
+
+    async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+    {
+        let permit = tokio::time::timeout(self.wait, self.permits.clone().acquire_owned())
+            .await
+            .map_err(|_| AuthError::Busy)?
+            .map_err(|e| AuthError::Other(e.into()))?;
+        tokio::task::spawn_blocking(move || {
+            let out = f();
+            drop(permit);
+            out
+        })
+        .await
+        .map_err(|e| AuthError::Other(e.into()))
+    }
+
+    pub async fn create_user(
+        &self,
+        pool: &SqlitePool,
+        username: &str,
+        password: &str,
+        role: &str,
+    ) -> Result<User, AuthError> {
+        let password = password.to_owned();
+        let phc = self.run(move || hash_password(&password)).await??;
+        Ok(insert_user(pool, username, &phc, role).await?)
+    }
+
+    pub async fn login(
+        &self,
+        pool: &SqlitePool,
+        username: &str,
+        password: &str,
+    ) -> Result<String, AuthError> {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
+                .bind(username)
+                .fetch_optional(pool)
+                .await?;
+        let phc = row
+            .as_ref()
+            .map_or_else(|| dummy_hash().to_owned(), |(_, h)| h.clone());
+        let password = password.to_owned();
+        let ok = self.run(move || verify_password(&password, &phc)).await?;
+        let Some((user_id, _)) = row.filter(|_| ok) else {
+            return Err(AuthError::InvalidCredentials);
+        };
+        let token = new_token();
+        let now = clock::now_utc();
+        sqlx::query(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(token_hash(&token))
+        .bind(&user_id)
+        .bind(clock::to_db(now))
+        .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
+        .execute(pool)
+        .await?;
+        Ok(token)
+    }
+}
+
+async fn insert_user(
+    pool: &SqlitePool,
+    username: &str,
+    phc: &str,
+    role: &str,
+) -> anyhow::Result<User> {
+    let mut tx = pool.begin().await?;
+    let role_row: Option<(String, String)> =
+        sqlx::query_as("SELECT id, perms FROM roles WHERE name = ?")
+            .bind(role)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (role_id, perms) = role_row.ok_or_else(|| anyhow!("unknown role: {role}"))?;
+    let perms: Vec<String> = serde_json::from_str(&perms).context("parsing role perms")?;
+    let id = ids::new_id();
+    sqlx::query("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")
+        .bind(&id)
+        .bind(username)
+        .bind(phc)
+        .bind(clock::to_db(clock::now_utc()))
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)")
+        .bind(&id)
+        .bind(&role_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(User {
+        sub: id,
+        username: username.to_owned(),
+        perms,
+        kind: ActorKind::Human,
+    })
+}
+
+/// Unbounded convenience for the CLI and tests (one call, one process);
+/// the server goes through its shared [`PasswordGate`].
+pub async fn create_user(
+    pool: &SqlitePool,
+    username: &str,
+    password: &str,
+    role: &str,
+) -> anyhow::Result<User> {
+    let gate = PasswordGate::new(1, Duration::from_secs(60));
+    gate.create_user(pool, username, password, role)
+        .await
+        .map_err(|e| anyhow!(e))
+}
+
+pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<String, AuthError> {
+    PasswordGate::new(1, Duration::from_secs(60))
+        .login(pool, username, password)
+        .await
+}
+
+pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT u.id, u.username, u.kind FROM sessions s JOIN users u ON u.id = s.user_id \
+         WHERE s.token_hash = ? AND s.expires_at > ?",
+    )
+    .bind(token_hash(token))
+    .bind(clock::to_db(clock::now_utc()))
+    .fetch_optional(pool)
+    .await?;
+    let Some((sub, username, kind)) = row else {
+        return Ok(None);
+    };
+    let role_perms: Vec<String> = sqlx::query_scalar(
+        "SELECT r.perms FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
+    )
+    .bind(&sub)
+    .fetch_all(pool)
+    .await?;
+    let mut perms: Vec<String> = Vec::new();
+    for raw in role_perms {
+        let list: Vec<String> = serde_json::from_str(&raw).context("parsing role perms")?;
+        for p in list {
+            if !perms.contains(&p) {
+                perms.push(p);
+            }
+        }
+    }
+    Ok(Some(User {
+        sub,
+        username,
+        perms,
+        kind: ActorKind::from_db(&kind)?,
+    }))
+}
+
+pub async fn logout(pool: &SqlitePool, token: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
+        .bind(token_hash(token))
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ActorKind;
+
+    #[test]
+    fn unknown_actor_kind_fails_closed() {
+        assert_eq!(ActorKind::from_db("agent").unwrap(), ActorKind::Agent);
+        assert_eq!(ActorKind::from_db("human").unwrap(), ActorKind::Human);
+        assert!(ActorKind::from_db("root").is_err());
+    }
+}

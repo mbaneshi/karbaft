@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# deploy.sh cloud <site>   build + push the image, restart the container on the VM
+# deploy.sh onprem <site>  build the static binary, copy it + the unit, restart ground@<site>
+# Reads DEPLOY_HOST, PORT, IMAGE, ARCH from deploy/<site>.env (see site.env.example).
+set -euo pipefail
+
+usage() { echo "usage: $0 cloud|onprem <site>" >&2; exit 2; }
+[[ $# -eq 2 ]] || usage
+mode=$1 site=$2
+[[ $site =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "site must match [a-z0-9-]" >&2; exit 2; }
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+envfile="$root/deploy/$site.env"
+[[ -f $envfile ]] || { echo "missing $envfile (copy deploy/site.env.example)" >&2; exit 1; }
+# shellcheck disable=SC1090
+source "$envfile"
+: "${DEPLOY_HOST:?set DEPLOY_HOST in $envfile}" "${PORT:?set PORT in $envfile}"
+[[ $PORT =~ ^[0-9]+$ ]] && ((PORT >= 1 && PORT <= 65535)) || { echo "PORT must be a number 1-65535 (got: $PORT)" >&2; exit 2; }
+
+case $mode in
+cloud)
+  : "${IMAGE:?set IMAGE in $envfile}"
+  tag="$IMAGE:$(git -C "$root" rev-parse --short HEAD)"
+  docker build --platform linux/amd64 -f "$root/deploy/Dockerfile" -t "$tag" "$root"
+  docker push "$tag"
+  ssh "$DEPLOY_HOST" bash -s -- "$site" "$tag" "$PORT" <<'REMOTE'
+set -euo pipefail
+site=$1 tag=$2 port=$3
+docker pull "$tag"
+docker stop "ground-$site" 2>/dev/null || true
+docker container rm "ground-$site" 2>/dev/null || true
+docker run -d --name "ground-$site" --restart unless-stopped \
+  --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m \
+  -p "127.0.0.1:$port:$port" \
+  -v "/etc/ground/$site.toml:/etc/ground/site.toml:ro" \
+  -v "/var/lib/ground/$site:/data" \
+  "$tag"
+REMOTE
+  ;;
+onprem)
+  arch=${ARCH:-x86_64}
+  target="$arch-unknown-linux-musl"
+  (cd "$root/web/dashboard" && pnpm install --frozen-lockfile && pnpm build)
+  (cd "$root" && cargo build --release --locked --bin ground --target "$target")
+  scp "$root/target/$target/release/ground" "$DEPLOY_HOST:/tmp/ground"
+  scp "$root/deploy/ground.service" "$DEPLOY_HOST:/tmp/ground@.service"
+  ssh "$DEPLOY_HOST" bash -s -- "$site" <<'REMOTE'
+set -euo pipefail
+site=$1
+sudo install -m 0755 /tmp/ground /usr/local/bin/ground
+sudo install -m 0644 /tmp/ground@.service /etc/systemd/system/ground@.service
+sudo systemctl daemon-reload
+sudo systemctl enable "ground@$site"
+sudo systemctl restart "ground@$site"
+REMOTE
+  ;;
+*) usage ;;
+esac
+echo "deployed $site ($mode)"
