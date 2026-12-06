@@ -7,6 +7,7 @@ export class Problem extends Error {
 	detail: string;
 	code?: string;
 	errors?: Errors;
+	error_codes?: Errors;
 	current_version?: number;
 
 	constructor(init: {
@@ -15,6 +16,7 @@ export class Problem extends Error {
 		detail: string;
 		code?: string;
 		errors?: Errors;
+		error_codes?: Errors;
 		current_version?: number;
 	}) {
 		super(init.detail || init.title);
@@ -24,6 +26,7 @@ export class Problem extends Error {
 		this.detail = init.detail;
 		this.code = init.code;
 		this.errors = init.errors;
+		this.error_codes = init.error_codes;
 		this.current_version = init.current_version;
 	}
 }
@@ -52,6 +55,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 			code: text(p.code),
 			errors:
 				p.errors !== null && typeof p.errors === 'object' ? (p.errors as Errors) : undefined,
+			error_codes:
+				p.error_codes !== null && typeof p.error_codes === 'object'
+					? (p.error_codes as Errors)
+					: undefined,
 			current_version: typeof p.current_version === 'number' ? p.current_version : undefined
 		});
 	}

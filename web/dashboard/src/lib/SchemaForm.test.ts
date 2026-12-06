@@ -18,6 +18,17 @@ describe('SchemaForm', () => {
 		expect(screen.getByText('نام نامعتبر است')).toBeInTheDocument();
 	});
 
+	it('shows Persian text for an error code, not the English message', () => {
+		render(SchemaForm, {
+			schema: siteSchema,
+			value,
+			errors: { '/name': 'is too short' },
+			errorCodes: { '/name': 'minLength' }
+		});
+		expect(screen.queryByText('is too short')).toBeNull();
+		expect(screen.getByText('این خانه نباید خالی باشد.')).toBeInTheDocument();
+	});
+
 	it('boolean renders checkbox', () => {
 		render(SchemaForm, { schema: siteSchema, value, errors: {} });
 		const box = screen.getByLabelText('نمایش شعار');

@@ -1,0 +1,42 @@
+import type { Problem } from './api';
+
+/** Persian copy for API problem codes. The server's English `detail` is for developers only. */
+const PROBLEMS: Record<string, string> = {
+	'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
+	'auth.invalid_credentials': 'نام کاربری یا گذرواژه درست نیست.',
+	'auth.forbidden': 'اجازه‌ی این کار را ندارید.',
+	'command.not_found': 'این دستور وجود ندارد.',
+	'command.needs_approval': 'این کار به تأیید نیاز دارد.',
+	'settings.unknown_group': 'گروه تنظیمات یافت نشد.',
+	'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',
+	'validation.failed': 'چند مورد را باید اصلاح کنید.',
+	'request.malformed': 'درخواست نامعتبر است.',
+	rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
+	internal: 'خطای سرور. دوباره امتحان کنید.'
+};
+
+const PROBLEM_FALLBACK = 'خطایی رخ داد. دوباره امتحان کنید.';
+
+export function problemMessage(p: Problem): string {
+	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
+}
+
+/** Persian copy for the JSON-Schema keyword that failed (`error_codes` values). */
+const FIELDS: Record<string, string> = {
+	maxLength: 'بلندتر از حد مجاز است.',
+	pattern: 'قالب درست نیست.',
+	type: 'نوع مقدار درست نیست.',
+	required: 'این خانه لازم است.',
+	additionalProperties: 'فیلد ناشناخته.',
+	enum: 'یکی از گزینه‌ها را انتخاب کنید.',
+	minimum: 'کمتر از حد مجاز است.',
+	maximum: 'بیشتر از حد مجاز است.'
+};
+
+const FIELD_FALLBACK = 'مقدار درست نیست.';
+
+/** `limit` is the schema's minLength, when the caller knows it. */
+export function fieldMessage(keyword: string, limit?: number): string {
+	if (keyword === 'minLength') return limit === 1 ? 'این خانه نباید خالی باشد.' : 'کوتاه‌تر از حد مجاز است.';
+	return FIELDS[keyword] ?? FIELD_FALLBACK;
+}

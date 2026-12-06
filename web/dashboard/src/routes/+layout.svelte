@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { logout, me, NETWORK_ERROR, Problem, schema } from '$lib/api';
+	import { problemMessage } from '$lib/messages';
 	import type { Group } from '$lib/types';
 
 	let { children } = $props();
@@ -27,13 +28,17 @@
 				ready = true;
 			} catch (e) {
 				if (e instanceof Problem && e.status === 401) await goto(`${base}/login`);
-				else loadError = e instanceof Problem ? e.detail : NETWORK_ERROR;
+				else loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 			}
 		})();
 	});
 
 	async function signOut() {
-		await logout();
+		try {
+			await logout();
+		} catch {
+			// the session may already be gone; leave regardless
+		}
 		groups = [];
 		ready = false;
 		await goto(`${base}/login`);

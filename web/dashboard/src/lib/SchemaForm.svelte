@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fieldMessage } from './messages';
 	import type { Errors, FieldSchema, ObjectSchema } from './types';
 	import Text from './widgets/Text.svelte';
 	import Number from './widgets/Number.svelte';
@@ -9,12 +10,15 @@
 		schema,
 		value = $bindable(),
 		errors = {},
+		errorCodes = {},
 		busy = false,
 		onsubmit
 	}: {
 		schema: ObjectSchema;
 		value: Record<string, unknown>;
 		errors?: Errors;
+		/** JSON pointer to the failing schema keyword; shown as Persian text, preferred over `errors`. */
+		errorCodes?: Errors;
 		busy?: boolean;
 		onsubmit?: (value: Record<string, unknown>) => void;
 	} = $props();
@@ -43,7 +47,8 @@
 	{#each fields as [name, field] (name)}
 		{@const id = `f-${name}`}
 		{@const label = field['x-label'] ?? name}
-		{@const error = errors[`/${name}`]}
+		{@const code = errorCodes[`/${name}`]}
+		{@const error = code ? fieldMessage(code, field.minLength) : errors[`/${name}`]}
 		{@const widget = widgetFor(field)}
 		{#if widget === 'number'}
 			<Number {id} {label} {field} {error} bind:value={value[name] as number} />
