@@ -1,0 +1,7 @@
+//! The single list of modules compiled into the binary.
+
+use ground_core::module::Module;
+
+pub fn all() -> Vec<Box<dyn Module>> {
+    vec![]
+}

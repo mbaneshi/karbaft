@@ -1,5 +1,7 @@
 pub mod auth;
 pub mod commands;
+pub mod entities;
+pub mod modules;
 pub mod settings;
 
 use crate::app::AppState;
@@ -11,6 +13,8 @@ pub fn api_router() -> Router<AppState> {
         "/v1",
         auth::routes()
             .merge(settings::routes())
-            .merge(commands::routes()),
+            .merge(commands::routes())
+            .merge(modules::routes())
+            .merge(entities::routes()),
     )
 }

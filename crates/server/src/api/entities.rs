@@ -1,0 +1,143 @@
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State, rejection::JsonRejection},
+    routing::get,
+};
+use ground_core::{ctx::Ctx, entity::EntityDef, policy::Decision};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{collections::HashMap, sync::Arc};
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/entities/{type}", get(list).post(create))
+        .route(
+            "/entities/{type}/{id}",
+            get(read).put(update).delete(remove),
+        )
+}
+
+/// Unknown type, then permission, then module enablement (a caller without
+/// `<type>:read` learns nothing about whether the module is on).
+fn readable(
+    state: &AppState,
+    user: &ground_core::auth::Actor,
+    type_: &str,
+) -> Result<Arc<EntityDef>, Problem> {
+    let def = state
+        .modules
+        .entity(type_)
+        .ok_or_else(Problem::entity_not_found)?;
+    if let Decision::Deny { .. } = state.policy.check(user, &format!("{type_}:read")) {
+        return Err(Problem::forbidden());
+    }
+    if !state.modules.is_enabled(&def.module) {
+        return Err(Problem::module_disabled());
+    }
+    Ok(def)
+}
+
+fn ctx(state: &AppState, user: ground_core::auth::Actor) -> Ctx {
+    Ctx {
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    q: Option<String>,
+    after: Option<String>,
+    limit: Option<u32>,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(type_): Path<String>,
+    Query(query): Query<ListQuery>,
+) -> Result<Json<Value>, Problem> {
+    let def = readable(&state, &user, &type_)?;
+    let out = state
+        .entities
+        .list(
+            &def,
+            query.q.as_deref(),
+            query.after.as_deref(),
+            query.limit.unwrap_or(50),
+        )
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    Ok(Json(out))
+}
+
+async fn read(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path((type_, id)): Path<(String, String)>,
+) -> Result<Json<Value>, Problem> {
+    let def = readable(&state, &user, &type_)?;
+    let row = state
+        .entities
+        .get(&def, &id)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .ok_or_else(Problem::entity_not_found)?;
+    Ok(Json(json!({
+        "id": row["id"], "version": row["version"], "data": row["data"],
+    })))
+}
+
+/// Writes are commands: policy, autonomy, enablement and validation all
+/// happen in `Commands::run`, before the body's shape is looked at.
+async fn create(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(type_): Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Problem> {
+    let Json(body) = body?;
+    let input = json!({ "data": body.get("data") });
+    let out = state
+        .commands
+        .run(&ctx(&state, user), &format!("{type_}.create"), input)
+        .await?;
+    Ok(Json(out))
+}
+
+async fn update(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path((type_, id)): Path<(String, String)>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Problem> {
+    let Json(body) = body?;
+    let input = json!({ "id": id, "data": body.get("data"), "version": body.get("version") });
+    let out = state
+        .commands
+        .run(&ctx(&state, user), &format!("{type_}.update"), input)
+        .await?;
+    Ok(Json(out))
+}
+
+/// `?version=` is required; a missing or non-numeric one reaches the command
+/// as-is and fails its input validation (422 `validation.failed`).
+async fn remove(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path((type_, id)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, Problem> {
+    let version = match query.get("version") {
+        Some(v) => v.parse::<i64>().map_or_else(|_| json!(v), |n| json!(n)),
+        None => Value::Null,
+    };
+    let input = json!({ "id": id, "version": version });
+    let out = state
+        .commands
+        .run(&ctx(&state, user), &format!("{type_}.delete"), input)
+        .await?;
+    Ok(Json(out))
+}

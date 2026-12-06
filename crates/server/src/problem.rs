@@ -47,6 +47,22 @@ impl Problem {
         )
     }
 
+    pub fn entity_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "entity.not_found",
+            "record not found",
+        )
+    }
+
+    pub fn module_disabled() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "module.disabled",
+            "this module is disabled",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,
