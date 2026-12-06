@@ -155,6 +155,19 @@ impl From<CommandError> for Problem {
                 "record not found",
             ),
             CommandError::EntityConflict { current } => Problem::entity_conflict(current),
+            CommandError::ModuleDisabled => Problem::new(
+                StatusCode::NOT_FOUND,
+                "module.disabled",
+                "this module is disabled",
+            ),
+            CommandError::ModuleUnknown => {
+                Problem::new(StatusCode::NOT_FOUND, "module.unknown", "unknown module")
+            }
+            CommandError::CapabilityMissing(cap) => Problem::new(
+                StatusCode::CONFLICT,
+                "capability.missing",
+                format!("missing capability: {cap}"),
+            ),
             CommandError::Other(err) => Problem::internal(&err),
         }
     }

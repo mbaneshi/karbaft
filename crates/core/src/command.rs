@@ -71,6 +71,12 @@ pub enum CommandError {
     EntityNotFound,
     #[error("entity version conflict (current {current})")]
     EntityConflict { current: i64 },
+    #[error("module is disabled")]
+    ModuleDisabled,
+    #[error("unknown module")]
+    ModuleUnknown,
+    #[error("missing capability: {0}")]
+    CapabilityMissing(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -87,6 +93,9 @@ impl CommandError {
             CommandError::UnknownGroup => "settings.unknown_group",
             CommandError::EntityNotFound => "entity.not_found",
             CommandError::EntityConflict { .. } => "entity.conflict",
+            CommandError::ModuleDisabled => "module.disabled",
+            CommandError::ModuleUnknown => "module.unknown",
+            CommandError::CapabilityMissing(_) => "capability.missing",
             CommandError::Other(_) => "internal",
         }
     }

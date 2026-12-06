@@ -8,6 +8,7 @@ pub mod entity;
 pub mod eventlog;
 pub mod events;
 pub mod ids;
+pub mod module;
 pub mod policy;
 pub mod settings;
 pub mod text;
