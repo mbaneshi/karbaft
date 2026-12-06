@@ -343,3 +343,86 @@ async fn duplicate_table_name_fails_build() {
     let msg = format!("{:#}", r.err().expect("must fail"));
     assert!(msg.contains("a_b_c"), "{msg}");
 }
+
+async fn rebuild(pool: &SqlitePool, manifest: &'static str, caps: &Capabilities) -> ModuleRegistry {
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    ModuleRegistry::build(
+        vec![notes(manifest)],
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        caps,
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn capability_removed_disables_at_next_boot() {
+    let (_dir, pool, _admin) = pool().await;
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::new(["sms"])).await;
+    assert!(r.is_enabled("notes"));
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    let l = r.list();
+    assert_eq!(l[0]["enabled"], false);
+    assert_eq!(l[0]["reason"], "capability.missing:sms");
+    let (e, reason): (i64, Option<String>) =
+        sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = 'notes'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((e, reason.as_deref()), (0, Some("capability.missing:sms")));
+}
+
+#[tokio::test]
+async fn capability_restored_reenables_auto_disabled() {
+    let (_dir, pool, _admin) = pool().await;
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    assert!(!r.is_enabled("notes"));
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::new(["sms"])).await;
+    assert!(r.is_enabled("notes"));
+    assert!(r.list()[0]["reason"].is_null());
+}
+
+#[tokio::test]
+async fn owner_disabled_stays_disabled_across_boot() {
+    let (_dir, pool, admin) = pool().await;
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    ModuleRegistry::build(
+        vec![notes(NEEDS_SMS)],
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        &Capabilities::new(["sms"]),
+    )
+    .await
+    .unwrap();
+    commands
+        .run(
+            &admin,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::new(["sms"])).await;
+    assert!(!r.is_enabled("notes"));
+    assert!(r.list()[0]["reason"].is_null());
+}
+
+#[tokio::test]
+async fn unknown_manifest_key_fails_build() {
+    const TYPO: &str = r#"
+id = "notes"
+version = "0.1.0"
+label = "x"
+kernel = ">=0.1"
+require = ["sms"]
+"#;
+    let (_t, r) = try_build(vec![notes(TYPO)], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("require"), "{msg}");
+    assert!(msg.contains("notes"), "{msg}");
+}

@@ -54,6 +54,7 @@ impl Capabilities {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub id: String,
     pub version: String,
@@ -211,9 +212,16 @@ impl ModuleRegistry {
         }
         let mut collected: Vec<Collected> = Vec::new();
         let mut ids = HashSet::new();
-        for module in &modules {
-            let manifest: Manifest =
-                toml::from_str(module.manifest()).context("parsing module manifest")?;
+        for (index, module) in modules.iter().enumerate() {
+            let raw = module.manifest();
+            let manifest: Manifest = toml::from_str(raw).with_context(|| {
+                let id_line = raw
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| l.starts_with("id"))
+                    .unwrap_or("no id line");
+                format!("parsing manifest of module #{index} ({id_line})")
+            })?;
             if !is_identifier(&manifest.id) {
                 bail!(
                     "invalid module id {:?}: must match ^[a-z][a-z0-9_]*$",
@@ -293,26 +301,35 @@ impl ModuleRegistry {
                     .bind(&manifest.id)
                     .fetch_optional(&pool)
                     .await?;
-            let state = match row {
-                Some((e, reason)) => (e != 0, reason),
-                None => {
-                    let missing = manifest.requires.iter().find(|r| !caps.has(r));
-                    let state = match missing {
-                        Some(cap) => (false, Some(format!("capability.missing:{cap}"))),
-                        None => (true, None),
-                    };
-                    sqlx::query(
-                        "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?, ?, ?, ?)",
-                    )
-                    .bind(&manifest.id)
-                    .bind(i64::from(state.0))
-                    .bind(&state.1)
-                    .bind(&now)
-                    .execute(&pool)
-                    .await?;
-                    state
+            let missing = manifest.requires.iter().find(|r| !caps.has(r));
+            let auto = |cap: &String| (false, Some(format!("capability.missing:{cap}")));
+            let (state, write) = match (row, missing) {
+                // a missing capability always wins, whatever the row says
+                (Some((e, reason)), Some(cap)) => {
+                    let st = auto(cap);
+                    let same = e == 0 && reason == st.1;
+                    (st, !same)
                 }
+                (None, Some(cap)) => (auto(cap), true),
+                // capability back: undo only an automatic disable
+                (Some((0, Some(reason))), None) if reason.starts_with("capability.missing:") => {
+                    ((true, None), true)
+                }
+                (Some((e, reason)), None) => ((e != 0, reason), false),
+                (None, None) => ((true, None), true),
             };
+            if write {
+                sqlx::query(
+                    "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = ?3, updated_at = ?4",
+                )
+                .bind(&manifest.id)
+                .bind(i64::from(state.0))
+                .bind(&state.1)
+                .bind(&now)
+                .execute(&pool)
+                .await?;
+            }
             cache
                 .write()
                 .expect("module cache lock")
