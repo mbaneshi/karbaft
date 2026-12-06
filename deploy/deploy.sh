@@ -15,6 +15,7 @@ envfile="$root/deploy/$site.env"
 # shellcheck disable=SC1090
 source "$envfile"
 : "${DEPLOY_HOST:?set DEPLOY_HOST in $envfile}" "${PORT:?set PORT in $envfile}"
+[[ $PORT =~ ^[0-9]+$ ]] && ((PORT >= 1 && PORT <= 65535)) || { echo "PORT must be a number 1-65535 (got: $PORT)" >&2; exit 2; }
 
 case $mode in
 cloud)
@@ -29,6 +30,7 @@ docker pull "$tag"
 docker stop "ground-$site" 2>/dev/null || true
 docker container rm "ground-$site" 2>/dev/null || true
 docker run -d --name "ground-$site" --restart unless-stopped \
+  --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m \
   -p "127.0.0.1:$port:$port" \
   -v "/etc/ground/$site.toml:/etc/ground/site.toml:ro" \
   -v "/var/lib/ground/$site:/data" \

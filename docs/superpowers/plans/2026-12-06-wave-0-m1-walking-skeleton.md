@@ -289,7 +289,7 @@
   ground serve --config dev.toml
   ```
 - [ ] **Step 2: Check the rename.** Open `/admin`, log in, change the site name to a Persian name with a ZWNJ, and save. Open `/` in another tab: it shows the new name, and the server was never restarted.
-- [ ] **Step 3: Check the audit row.** `sqlite3 <data_dir>/ground.db "select actor, action from audit"` shows the admin's `sub` with `settings.update`.
+- [ ] **Step 3: Check the audit row.** `sqlite3 <data_dir>/ground.db "select actor, action from audit_view"` shows the admin's `sub` with `settings.updated`. (The old `audit` table is deprecated and stays empty; the event log is the source, ADR 0005.)
 - [ ] **Step 4: Check the conflict.** Open the settings page in two tabs and save in both. The second shows the conflict message and keeps its edits.
 - [ ] **Step 5: Record RAM.** Note the idle RSS after 60 s with `ps -o rss= -p <pid>`. Then run light load for 60 s, `oha -z 60s -q 20 http://127.0.0.1:<port>/` (any HTTP load tool will do), and note the peak RSS. Write both into `docs/metrics.md` as a table with columns: date, site/build, idle RSS (MB), RSS under 20 req/s (MB), old-stack RAM (MB, filled in during M6).
 - [ ] **Step 6:** Record any primitive that M1 actually needed in `KERNEL.md` under **Proposed** (CMS core): settings registry, event bus, auth/session, audit. Commit: `docs: M1 RAM baseline and kernel candidates`.

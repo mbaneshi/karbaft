@@ -17,6 +17,36 @@ printf '%s\n' "$PASSWORD" | ground user add --config /etc/ground/<site>.toml --u
 The password is read from stdin, never from the command line, so it doesn't
 end up in shell history or `ps`.
 
+That is the on-prem form (the binary is installed). In cloud mode there is no
+shell on the VM's image, so run the same subcommands through the image, with
+the same mounts as the container (`-i` keeps stdin open for the password):
+
+```sh
+printf '%s\n' "$PASSWORD" | docker run --rm -i \
+  -v /etc/ground/<site>.toml:/etc/ground/site.toml:ro -v /var/lib/ground/<site>:/data \
+  <image> user add --config /etc/ground/site.toml --username admin
+docker run --rm -v /etc/ground/<site>.toml:/etc/ground/site.toml:ro \
+  -v /var/lib/ground/<site>:/data <image> migrate --config /etc/ground/site.toml
+docker run --rm -v /etc/ground/<site>.toml:/etc/ground/site.toml:ro \
+  -v /var/lib/ground/<site>:/data <image> audit verify --config /etc/ground/site.toml
+```
+
+`audit verify` prints `ok: <rows> events, head seq <n> hash <hex>`. Copy that
+line somewhere the DB file's owner can't rewrite (a backup log, a message):
+the chain detects edits, but only an anchored head detects truncation of the
+tail (ADR 0005).
+
+On-prem the unit runs with `DynamicUser`, so a shell user can't open the data
+directory. Either stop the unit first, or run the command inside the same
+sandbox:
+
+```sh
+sudo systemd-run --wait --pipe -p DynamicUser=yes -p StateDirectory=ground/<site> \
+  /usr/local/bin/ground audit verify --config /etc/ground/<site>.toml
+```
+
+(For `user add`, pipe the password into `systemd-run --pipe`.)
+
 ## Two targets
 
 | Target | Where | How it runs | Command |
@@ -39,6 +69,14 @@ then on the VM replaces the `ground-<site>` container. The container:
   `sudo install -d -o 65532 -g 65532 /var/lib/ground/<site>`;
 - publishes the port on `127.0.0.1` only. Caddy is the only public entry;
   see `Caddyfile.example`.
+
+`deploy.sh cloud` always builds `linux/amd64`. From an arm64 Mac that runs
+under emulation and is slow (the dashboard stage is pinned to the build
+platform, so only the Rust stage pays); building on an amd64 machine or in CI
+is much faster.
+
+The container runs with a read-only root filesystem, no capabilities,
+`no-new-privileges` and a 256 MB memory cap; only `/data` is writable.
 
 The image is `FROM scratch`: the binary alone, with no shell and no OS.
 

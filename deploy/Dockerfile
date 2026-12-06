@@ -2,7 +2,8 @@
 # Build: docker build -f deploy/Dockerfile -t ground .
 # The image holds one static binary; config and data are mounted at run time.
 
-FROM node:26-slim AS dashboard
+# The dashboard build is CPU-independent, so it always runs natively (no emulation).
+FROM --platform=$BUILDPLATFORM node:26-slim AS dashboard
 WORKDIR /src/web/dashboard
 # Node 26 dropped corepack; bootstrap a pinned pnpm (npm is used only for this).
 RUN npm install -g pnpm@9.15.4
