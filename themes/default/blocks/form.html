@@ -2,8 +2,8 @@
 {% if sent %}<p class="thanks">پیام شما رسید؛ به‌زودی تماس می‌گیریم.</p>
 {% else %}<form class="lead" method="post" action="/f/{{ page.slug }}/{{ block.id }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
-<label>نام<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required>|<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required>{% if errors.name %}<span class="field-error">{{ errors.name }}</span>{% endif %}</label>
-<label>تلفن<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required>|<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required>{% if errors.phone %}<span class="field-error">{{ errors.phone }}</span>{% endif %}</label>
+<label>نام<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required>{% if errors.name %}<span class="field-error">{{ errors.name }}</span>{% endif %}</label>
+<label>تلفن<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required>{% if errors.phone %}<span class="field-error">{{ errors.phone }}</span>{% endif %}</label>
 <label>پیام<textarea name="message" rows="4" maxlength="2000">{{ values.message|default("") }}</textarea>{% if errors.message %}<span class="field-error">{{ errors.message }}</span>{% endif %}</label>
 <button type="submit">{{ block.props.submit_label|default("ارسال") }}</button>
 </form>{% endif %}</div>

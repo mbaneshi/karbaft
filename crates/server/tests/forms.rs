@@ -236,14 +236,8 @@ async fn bad_phone_rerenders_with_error() {
     assert!(body.contains("value=\"مریم\""));
     assert!(body.contains("value=\"02112345678\""));
     assert!(body.contains("سلام</textarea>"));
-    // The browser stops oversized input before the 16 KiB body cap.
-    for attr in [
-        r#"name="name" value="مریم" maxlength="80""#,
-        r#"maxlength="20""#,
-        r#"maxlength="2000""#,
-    ] {
-        assert!(body.contains(attr), "{attr}");
-    }
+    assert_form_markup(&body);
+    assert!(body.contains(r#"name="name" value="مریم" maxlength="80""#));
     assert!(leads(&t).await.is_empty());
 }
 
@@ -429,4 +423,43 @@ async fn trust_proxy_keys_by_the_last_forwarded_hop() {
     // A different client behind the same proxy is not affected.
     let res = post("203.0.113.51".into()).await.unwrap();
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+}
+
+/// The form block's markup: each field exactly once (a duplicated input is
+/// submitted twice), no stray characters between tags, and the `maxlength`
+/// limits that stop an oversized paste in the browser before the body cap.
+fn assert_form_markup(page: &str) {
+    let start = page.find("<form").expect("form rendered");
+    let end = page[start..].find("</form>").expect("form closed") + start;
+    let form = &page[start..end];
+    for field in ["name", "phone", "message", "website"] {
+        let needle = format!("name=\"{field}\"");
+        assert_eq!(form.matches(&needle).count(), 1, "{needle} in {form}");
+    }
+    assert!(!form.contains(">|<"), "stray `|` in {form}");
+    assert_eq!(form.matches("<label>").count(), 3, "{form}");
+    for (field, max) in [("name", 80), ("phone", 20), ("message", 2000)] {
+        let needle = format!("name=\"{field}\"");
+        let tag_start = form.find(&needle).unwrap();
+        let tag_end = form[tag_start..].find('>').unwrap() + tag_start;
+        let tag = &form[tag_start..tag_end];
+        assert!(
+            tag.contains(&format!("maxlength=\"{max}\"")),
+            "{field}: {tag}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn form_block_has_each_field_once() {
+    let t = setup(false).await;
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get("/home").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert_form_markup(std::str::from_utf8(&body).unwrap());
 }
