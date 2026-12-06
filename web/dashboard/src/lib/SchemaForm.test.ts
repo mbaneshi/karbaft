@@ -36,3 +36,11 @@ describe('SchemaForm', () => {
 		expect(box).toBeChecked();
 	});
 });
+
+describe('SchemaForm unknown widget', () => {
+	it('falls back to a text input', () => {
+		const schema = { properties: { a: { type: 'string', 'x-label': 'الف', 'x-widget': 'fancy' } } };
+		render(SchemaForm, { schema, value: { a: 'x' }, errors: {} });
+		expect(screen.getByLabelText('الف')).toHaveAttribute('type', 'text');
+	});
+});

@@ -1,5 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getSettings, login, logout, me, Problem, putSettings, schema } from './api';
+import {
+	createEntity,
+	deleteEntity,
+	getEntity,
+	getSettings,
+	listEntities,
+	login,
+	logout,
+	me,
+	modules,
+	Problem,
+	putSettings,
+	schema,
+	updateEntity
+} from './api';
 
 function stub(res: Response) {
 	const f = vi.fn().mockResolvedValue(res);
@@ -24,7 +38,25 @@ describe('api routes', () => {
 			'PUT',
 			'/v1/settings/site',
 			{ value: { name: 'x' }, version: 3 }
-		]
+		],
+		['modules', () => modules(), 'GET', '/v1/modules'],
+		['getEntity', () => getEntity('note', 'a b'), 'GET', '/v1/entities/note/a%20b'],
+		[
+			'createEntity',
+			() => createEntity('note', { t: 1 }),
+			'POST',
+			'/v1/entities/note',
+			{ data: { t: 1 } }
+		],
+		[
+			'updateEntity',
+			() => updateEntity('note', 'x', { t: 1 }, 2),
+			'PUT',
+			'/v1/entities/note/x',
+			{ data: { t: 1 }, version: 2 }
+		],
+		['deleteEntity', () => deleteEntity('note', 'x', 2), 'DELETE', '/v1/entities/note/x?version=2'],
+		['listEntities plain', () => listEntities('note'), 'GET', '/v1/entities/note']
 	];
 	for (const [name, call, method, url, body] of cases) {
 		it(`${name} calls ${method} ${url}`, async () => {
@@ -92,5 +124,13 @@ describe('problem parsing', () => {
 		const e = await me().catch((x) => x);
 		expect(e).toBeInstanceOf(Problem);
 		expect(e.detail).toBe('خطای سرور (500)');
+	});
+});
+
+describe('listEntities', () => {
+	it('builds query', async () => {
+		const f = stub(json({ items: [], next: null }));
+		await listEntities('note', { q: 'کتاب', after: 'x' });
+		expect(f.mock.calls[0][0]).toBe('/v1/entities/note?q=%DA%A9%D8%AA%D8%A7%D8%A8&after=x');
 	});
 });

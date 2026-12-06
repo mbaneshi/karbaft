@@ -19,7 +19,7 @@ describe('problemMessage', () => {
 	for (const [code, text] of Object.entries(expected)) {
 		it(`maps ${code}`, () => expect(problemMessage(problem(code))).toBe(text));
 	}
-	for (const code of ['command.not_found', 'settings.unknown_group', 'request.malformed']) {
+	for (const code of ['entity.not_found', 'entity.conflict', 'module.disabled', 'command.not_found', 'settings.unknown_group', 'request.malformed']) {
 		it(`covers ${code} with Persian text`, () => {
 			const m = problemMessage(problem(code));
 			expect(m).not.toBe(problemMessage(problem('nope')));
