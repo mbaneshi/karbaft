@@ -6,7 +6,7 @@ pub mod page;
 pub mod post;
 pub mod theme;
 
-pub use blocks::{BlockDef, builtin_blocks};
+pub use blocks::{BlockDef, builtin_blocks, props_valid};
 pub use page::{Block, Page, PageDoc, Section};
 pub use post::Post;
 

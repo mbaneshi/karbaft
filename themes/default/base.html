@@ -4,33 +4,53 @@
 <meta charset="utf-8">
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ site.name }}</title>
+<title>{% block title %}{{ site.name }}{% endblock %}</title>
 <style>
 @font-face {
   font-family: "Vazirmatn";
   src: url("/static/vazirmatn.woff2") format("woff2");
   font-display: swap;
 }
-:root { --primary: {{ site.primary_color }}; }
+:root{--primary:{{ theme.primary }};--accent:{{ theme.accent }};--radius:{{ theme.radius }}px;--scale:{{ theme.scale }}}
 * { box-sizing: border-box; }
 body {
   margin: 0;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
   font-family: "Vazirmatn", system-ui, sans-serif;
+  font-size: calc(1rem * var(--scale));
   line-height: 1.8;
   color: #1c2033;
   background: #f7f7fb;
 }
-main { padding: 2rem; text-align: center; }
+a { color: var(--primary); }
+.site-nav { display: flex; gap: 1.25rem; align-items: center; padding: .9rem 1.5rem; background: #fff; border-bottom: 1px solid #e4e5ee; }
+.site-nav .brand { font-weight: 700; text-decoration: none; color: var(--primary); }
+main { max-width: 56rem; margin: 0 auto; padding: 2rem 1.25rem; }
+main.centered { min-height: 70vh; display: grid; place-items: center; text-align: center; }
 h1 { margin: 0 0 .5rem; font-size: clamp(2rem, 6vw, 3.5rem); color: var(--primary); }
+h2 { color: var(--primary); }
 .tagline { margin: 0; font-size: 1.15rem; color: #555b73; }
+.block { margin: 0 0 2.5rem; }
+.hero { text-align: center; padding: 3rem 1rem; background: #fff; border-radius: var(--radius); }
+.hero p { color: #555b73; font-size: 1.15rem; }
+.btn, button { display: inline-block; padding: .6rem 1.4rem; border: 0; border-radius: var(--radius); background: var(--accent); color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+.card { background: #fff; padding: 1.25rem; border-radius: var(--radius); border: 1px solid #e4e5ee; }
+.card h3 { margin: 0 0 .4rem; color: var(--primary); }
+form.lead { background: #fff; padding: 1.5rem; border-radius: var(--radius); border: 1px solid #e4e5ee; display: grid; gap: .9rem; }
+form.lead label { display: grid; gap: .25rem; }
+form.lead input, form.lead textarea { font: inherit; padding: .5rem .7rem; border: 1px solid #c9cbdb; border-radius: var(--radius); }
+.field-error { color: #b3261e; font-size: .9em; }
+.thanks { background: #fff; padding: 1.5rem; border-radius: var(--radius); border: 1px solid var(--accent); }
+.hp { position: absolute; left: -10000px; }
+.post-list { list-style: none; padding: 0; }
+.post-list li { margin-bottom: 1rem; }
+.prose table { border-collapse: collapse; }
+.prose th, .prose td { border: 1px solid #c9cbdb; padding: .3rem .6rem; }
 </style>
 </head>
 <body>
-<main>
-{% block content %}{% endblock %}
-</main>
+<nav class="site-nav"><a class="brand" href="/">{{ site.name }}</a><a href="/blog">وبلاگ</a></nav>
+{% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}
 </body>
 </html>

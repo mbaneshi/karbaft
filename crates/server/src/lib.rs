@@ -3,6 +3,7 @@ pub mod api;
 pub mod app;
 pub mod health;
 pub mod live;
+pub mod markdown;
 pub mod problem;
 pub mod public;
 pub mod render;

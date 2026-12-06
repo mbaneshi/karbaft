@@ -1,36 +1,259 @@
-//! The public site: `GET /` and theme static files.
+//! The public site: pages, blog, theme static files.
 
 use crate::app::AppState;
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{StatusCode, header},
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use minijinja::context;
+use ground_core::site::{Page, Post, props_valid, theme::ThemeTokens};
+use minijinja::{Value, context, value::Serde};
+use serde::Deserialize;
+use std::collections::BTreeMap;
 
 pub fn public_router() -> Router<AppState> {
     Router::new()
         .route("/", get(home))
+        .route("/blog", get(blog))
+        .route("/blog/{slug}", get(blog_post))
         .route("/static/{*path}", get(static_file))
+        .route("/{slug}", get(page_by_slug))
 }
 
-async fn home(State(state): State<AppState>) -> Response {
-    let site = state.live.site();
-    match state.renderer.render(
-        "home.html",
-        context! { site => minijinja::Value::from(minijinja::value::Serde(&*site)) },
-    ) {
-        Ok(html) => Html(html).into_response(),
+/// What a form re-render needs (Task 6 passes the errors and values of the
+/// submitted block; `sent` comes from `?sent=1` and applies to every form).
+#[derive(Debug, Default, Clone)]
+pub struct FormState {
+    pub sent: bool,
+    pub block_id: Option<String>,
+    pub errors: BTreeMap<String, String>,
+    pub values: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct PageQuery {
+    sent: Option<String>,
+}
+
+fn ok_html(html: String) -> Response {
+    Html(html).into_response()
+}
+
+fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Display) -> Response {
+    tracing::error!(error = %e, "{what} failed");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Html(state.renderer.render_error()),
+    )
+        .into_response()
+}
+
+async fn theme(state: &AppState) -> ThemeTokens {
+    state
+        .settings
+        .get_typed::<ThemeTokens>()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "theme settings unreadable; using defaults");
+            ThemeTokens::default()
+        })
+}
+
+async fn base_ctx(state: &AppState) -> (Value, Value) {
+    let site = Value::from(Serde(&*state.live.site()));
+    let theme = Value::from(Serde(&theme(state).await));
+    (site, theme)
+}
+
+async fn not_found(state: &AppState) -> Response {
+    let (site, theme) = base_ctx(state).await;
+    match state
+        .renderer
+        .render("not_found.html", context! { site, theme })
+    {
+        Ok(html) => (StatusCode::NOT_FOUND, Html(html)).into_response(),
+        Err(e) => server_error(state, "not_found.html", &e),
+    }
+}
+
+async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT data FROM site_page WHERE json_extract(data, '$.slug') = ?")
+            .bind(slug)
+            .fetch_optional(&state.pool)
+            .await?;
+    let Some((data,)) = row else { return Ok(None) };
+    Ok(Some(serde_json::from_str::<Page>(&data)?).filter(|p| p.published))
+}
+
+/// Renders one block; any problem skips the block (never a 500).
+fn render_block(
+    state: &AppState,
+    page: &Page,
+    block: &ground_core::site::Block,
+    form: &FormState,
+) -> Option<String> {
+    let def = ground_core::site::builtin_blocks()
+        .iter()
+        .find(|b| b.type_ == block.type_);
+    let Some(def) = def else {
+        tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
+        return None;
+    };
+    if props_valid(&block.type_, &block.props) != Some(true) {
+        tracing::warn!(page = %page.slug, block = %block.id, "block props invalid; skipped");
+        return None;
+    }
+    let mine = form.block_id.as_deref() == Some(block.id.as_str());
+    let empty = BTreeMap::new();
+    let ctx = context! {
+        block => context! { id => &block.id, type => &block.type_, props => Value::from(Serde(&block.props)) },
+        page => context! { slug => &page.slug, title => &page.title },
+        sent => form.sent,
+        errors => if mine { &form.errors } else { &empty },
+        values => if mine { &form.values } else { &empty },
+    };
+    match state.renderer.render(def.template, ctx) {
+        Ok(html) => Some(html),
         Err(e) => {
-            tracing::error!(error = %e, "home.html render failed");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Html(state.renderer.render_error()),
-            )
-                .into_response()
+            tracing::warn!(page = %page.slug, block = %block.id, error = %e, "block render failed; skipped");
+            None
         }
+    }
+}
+
+/// Renders a whole page. `form` carries the sent/error state of form blocks
+/// (`FormState::default()` for a plain view).
+pub async fn render_page(state: &AppState, page: &Page, form: &FormState) -> Response {
+    let sections: Vec<Vec<Value>> = page
+        .doc
+        .sections
+        .iter()
+        .map(|s| {
+            s.blocks
+                .iter()
+                .filter_map(|b| render_block(state, page, b, form))
+                .map(Value::from_safe_string)
+                .collect()
+        })
+        .collect();
+    let (site, theme) = base_ctx(state).await;
+    match state.renderer.render(
+        "page.html",
+        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },
+    ) {
+        Ok(html) => ok_html(html),
+        Err(e) => server_error(state, "page.html", &e),
+    }
+}
+
+async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>) -> Response {
+    match load_page(&state, "home").await {
+        Ok(Some(page)) => {
+            let form = FormState {
+                sent: q.sent.as_deref() == Some("1"),
+                ..Default::default()
+            };
+            return render_page(&state, &page, &form).await;
+        }
+        Ok(None) => {}
+        Err(e) => return server_error(&state, "home page lookup", &e),
+    }
+    let (site, theme) = base_ctx(&state).await;
+    match state.renderer.render("home.html", context! { site, theme }) {
+        Ok(html) => ok_html(html),
+        Err(e) => server_error(&state, "home.html", &e),
+    }
+}
+
+async fn page_by_slug(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    Query(q): Query<PageQuery>,
+) -> Response {
+    match load_page(&state, &slug).await {
+        Ok(Some(page)) => {
+            let form = FormState {
+                sent: q.sent.as_deref() == Some("1"),
+                ..Default::default()
+            };
+            render_page(&state, &page, &form).await
+        }
+        Ok(None) => not_found(&state).await,
+        Err(e) => server_error(&state, "page lookup", &e),
+    }
+}
+
+/// Valid when it starts `YYYY-MM-DD`; ISO-8601 strings then sort chronologically.
+fn date_key(post: &Post) -> Option<&str> {
+    let s = post.published_at.as_deref()?;
+    let b = s.as_bytes();
+    let ok = b.len() >= 10
+        && b[..4].iter().all(u8::is_ascii_digit)
+        && b[4] == b'-'
+        && b[5..7].iter().all(u8::is_ascii_digit)
+        && b[7] == b'-'
+        && b[8..10].iter().all(u8::is_ascii_digit);
+    ok.then_some(s)
+}
+
+async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM site_post")
+        .fetch_all(&state.pool)
+        .await?;
+    let mut posts: Vec<Post> = rows
+        .into_iter()
+        .filter_map(|(d,)| match serde_json::from_str::<Post>(&d) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                tracing::warn!(error = %e, "stored post unreadable; skipped");
+                None
+            }
+        })
+        .filter(|p| p.published)
+        .collect();
+    // Newest first; missing or malformed dates last, then by slug.
+    posts.sort_by(|a, b| match (date_key(a), date_key(b)) {
+        (Some(x), Some(y)) => y.cmp(x).then_with(|| a.slug.cmp(&b.slug)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.slug.cmp(&b.slug),
+    });
+    Ok(posts)
+}
+
+async fn blog(State(state): State<AppState>) -> Response {
+    let posts = match published_posts(&state).await {
+        Ok(p) => p,
+        Err(e) => return server_error(&state, "blog lookup", &e),
+    };
+    let (site, theme) = base_ctx(&state).await;
+    match state.renderer.render(
+        "blog.html",
+        context! { site, theme, posts => Value::from(Serde(&posts)) },
+    ) {
+        Ok(html) => ok_html(html),
+        Err(e) => server_error(&state, "blog.html", &e),
+    }
+}
+
+async fn blog_post(State(state): State<AppState>, Path(slug): Path<String>) -> Response {
+    let posts = match published_posts(&state).await {
+        Ok(p) => p,
+        Err(e) => return server_error(&state, "post lookup", &e),
+    };
+    let Some(post) = posts.into_iter().find(|p| p.slug == slug) else {
+        return not_found(&state).await;
+    };
+    let (site, theme) = base_ctx(&state).await;
+    match state.renderer.render(
+        "post.html",
+        context! { site, theme, post => Value::from(Serde(&post)) },
+    ) {
+        Ok(html) => ok_html(html),
+        Err(e) => server_error(&state, "post.html", &e),
     }
 }
 

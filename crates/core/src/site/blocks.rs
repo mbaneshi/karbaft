@@ -116,3 +116,11 @@ pub(crate) fn validators() -> &'static [jsonschema::Validator] {
             .collect()
     })
 }
+
+/// Whether `props` satisfy the schema of block type `type_`; `None` for an
+/// unknown type. The public renderer re-checks this at render time, since a
+/// stored page can predate a schema change.
+pub fn props_valid(type_: &str, props: &Value) -> Option<bool> {
+    let k = builtin_blocks().iter().position(|b| b.type_ == type_)?;
+    Some(validators()[k].is_valid(props))
+}

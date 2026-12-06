@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} | {{ site.name }}{% endblock %}
+{% block content %}
+{% for section in sections %}<section>{% for html in section %}{{ html }}{% endfor %}</section>{% endfor %}
+{% endblock %}
