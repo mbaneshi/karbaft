@@ -16,6 +16,7 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         bind: "127.0.0.1:0".parse().unwrap(),
         base_url: "http://127.0.0.1/".parse().unwrap(),
         key_file: None,
+        timezone: "Asia/Tehran".into(),
     };
     let (app, state) = build_app(config).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")
@@ -332,4 +333,54 @@ async fn commands_endpoint_lists_settings_update() {
     let list = json_of(res).await;
     assert_eq!(list[0]["name"], "settings.update");
     assert_eq!(list[0]["permission"], "settings:write");
+}
+
+#[tokio::test]
+async fn put_without_write_permission_is_403() {
+    let (app, state, _d) = setup().await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-viewer', 'viewer', '[\"settings:read\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    create_user(&state.pool, "vera", "pw-123456", "viewer")
+        .await
+        .unwrap();
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"username": "vera", "password": "pw-123456"})),
+        ))
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    for body in [
+        json!({"nonsense": true}),
+        json!("garbage"),
+        json!({"value": {"name": "x", "tagline": "", "primary_color": "#16235A", "show_tagline": true}, "version": 0}),
+    ] {
+        let res = app
+            .clone()
+            .oneshot(req("PUT", "/v1/settings/site", Some(&cookie), Some(body)))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        assert_eq!(json_of(res).await["code"], "auth.forbidden");
+    }
+    let res = app
+        .oneshot(req("GET", "/v1/settings/site", Some(&cookie), None))
+        .await
+        .unwrap();
+    assert_eq!(json_of(res).await["version"], 0);
 }

@@ -2,3 +2,4 @@
 data_dir = "/var/lib/ground/example"   # Docker: "/data"
 bind = "127.0.0.1:8081"                # Docker: "0.0.0.0:8081"
 base_url = "https://example.ir/"
+timezone = "Asia/Tehran"             # IANA name; times are stored in UTC, shown in this zone

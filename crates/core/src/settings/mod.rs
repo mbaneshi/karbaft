@@ -5,7 +5,9 @@ pub mod commands;
 pub mod site;
 
 use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
+use crate::text::normalize_on_save;
 use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
@@ -130,8 +132,8 @@ impl SettingsStore {
         Ok(serde_json::from_value(value)?)
     }
 
-    /// Callers go through `Commands`, which owns the permission check.
-    pub async fn put(
+    /// Only `settings.update` calls this; `Commands` owns the permission check.
+    pub(crate) async fn put(
         &self,
         ctx: &Ctx,
         group: &str,
@@ -143,6 +145,7 @@ impl SettingsStore {
             .entry(group)
             .ok_or(SettingsError::UnknownGroup)?;
 
+        let value = normalize_strings(value);
         let mut errors = BTreeMap::new();
         for err in entry.validator.iter_errors(&value) {
             errors
@@ -163,6 +166,11 @@ impl SettingsStore {
         let new_version = expected_version + 1;
 
         let mut tx = self.pool.begin().await?;
+        let before: Option<String> =
+            sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = ?"#)
+                .bind(group)
+                .fetch_optional(&mut *tx)
+                .await?;
         let affected = if expected_version == 0 {
             sqlx::query(
                 r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
@@ -213,15 +221,24 @@ impl SettingsStore {
         .bind(&now)
         .execute(&mut *tx)
         .await?;
-        sqlx::query(
-            "INSERT INTO audit (id, actor, action, entity, entity_id, at)
-             VALUES (?, ?, 'settings.update', 'settings', ?, ?)",
+        // The settings write above already holds the write lock, so the
+        // chain cannot fork between reading its tip and appending.
+        let before = before
+            .map(|t| serde_json::from_str::<Value>(&t))
+            .transpose()
+            .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some("settings.update"),
+            NewEvent {
+                entity_type: "settings",
+                entity_id: group,
+                event: "settings.updated",
+                before,
+                after: Some(value),
+            },
         )
-        .bind(ctx.ids.new_id())
-        .bind(&ctx.actor.sub)
-        .bind(group)
-        .bind(&now)
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
 
@@ -229,5 +246,19 @@ impl SettingsStore {
             group: group.to_string(),
         });
         Ok(new_version)
+    }
+}
+
+/// `normalize_on_save` on every string value (object keys are left alone).
+fn normalize_strings(v: Value) -> Value {
+    match v {
+        Value::String(s) => Value::String(normalize_on_save(&s)),
+        Value::Array(a) => Value::Array(a.into_iter().map(normalize_strings).collect()),
+        Value::Object(o) => Value::Object(
+            o.into_iter()
+                .map(|(k, v)| (k, normalize_strings(v)))
+                .collect(),
+        ),
+        other => other,
     }
 }

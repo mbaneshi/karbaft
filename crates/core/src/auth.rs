@@ -19,11 +19,12 @@ pub enum ActorKind {
 }
 
 impl ActorKind {
-    fn from_db(s: &str) -> ActorKind {
-        if s == "agent" {
-            ActorKind::Agent
-        } else {
-            ActorKind::Human
+    /// Fails closed: an unknown value is an error, never silently a human.
+    fn from_db(s: &str) -> anyhow::Result<ActorKind> {
+        match s {
+            "human" => Ok(ActorKind::Human),
+            "agent" => Ok(ActorKind::Agent),
+            other => Err(anyhow!("unknown actor kind {other:?}")),
         }
     }
 }
@@ -200,7 +201,7 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Opti
         sub,
         username,
         perms,
-        kind: ActorKind::from_db(&kind),
+        kind: ActorKind::from_db(&kind)?,
     }))
 }
 
@@ -210,4 +211,16 @@ pub async fn logout(pool: &SqlitePool, token: &str) -> anyhow::Result<()> {
         .execute(pool)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ActorKind;
+
+    #[test]
+    fn unknown_actor_kind_fails_closed() {
+        assert_eq!(ActorKind::from_db("agent").unwrap(), ActorKind::Agent);
+        assert_eq!(ActorKind::from_db("human").unwrap(), ActorKind::Human);
+        assert!(ActorKind::from_db("root").is_err());
+    }
 }

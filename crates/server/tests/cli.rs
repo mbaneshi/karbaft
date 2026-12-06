@@ -75,3 +75,20 @@ fn serve_refuses_missing_config() {
         "stderr should name the missing path, got: {stderr}"
     );
 }
+
+#[test]
+fn audit_verify_reports_ok() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    ground()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    ground()
+        .args(["audit", "verify", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("ok: 0 events\n");
+}

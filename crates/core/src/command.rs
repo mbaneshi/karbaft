@@ -1,5 +1,5 @@
 //! The single path for every action, by a person or an AI agent:
-//! typed Command -> Policy -> autonomy gate -> execute (which writes audit and emits events).
+//! typed Command -> Policy -> autonomy gate -> execute (which writes the event log and emits events).
 
 use crate::auth::ActorKind;
 use crate::ctx::Ctx;
@@ -91,8 +91,12 @@ impl<C: Command + 'static> DynCommand for C {
         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
-        let input: C::Input = serde_json::from_value(input)
-            .map_err(|e| CommandError::Invalid(BTreeMap::from([(String::new(), e.to_string())])))?;
+        let input: C::Input = serde_json::from_value(input).map_err(|e| {
+            CommandError::Invalid(BTreeMap::from([(
+                String::new(),
+                format!("input does not match the command's schema: {e}"),
+            )]))
+        })?;
         let out = self.execute(ctx, input).await?;
         serde_json::to_value(out).map_err(|e| CommandError::Other(e.into()))
     }
@@ -111,8 +115,10 @@ impl Commands {
         }
     }
 
+    /// Panics on a duplicate name: a wiring bug, caught at startup.
     pub fn register<C: Command + 'static>(&mut self, cmd: C) {
-        self.by_name.insert(C::NAME, Box::new(cmd));
+        let previous = self.by_name.insert(C::NAME, Box::new(cmd));
+        assert!(previous.is_none(), "duplicate command: {}", C::NAME);
     }
 
     /// Order is fixed: not-found, policy, agent autonomy, input, execute.

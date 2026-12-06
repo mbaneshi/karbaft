@@ -2,7 +2,7 @@
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
-use ground_core::{auth, config::Config, db};
+use ground_core::{auth, config::Config, db, eventlog};
 use std::io::BufRead;
 use std::path::PathBuf;
 
@@ -25,10 +25,24 @@ enum Command {
         #[arg(long)]
         config: PathBuf,
     },
+    /// Inspect the event log.
+    Audit {
+        #[command(subcommand)]
+        command: AuditCommand,
+    },
     /// Manage users.
     User {
         #[command(subcommand)]
         command: UserCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum AuditCommand {
+    /// Recompute the hash chain; exits 1 if it was tampered with.
+    Verify {
+        #[arg(long)]
+        config: PathBuf,
     },
 }
 
@@ -61,6 +75,23 @@ async fn main() -> anyhow::Result<()> {
             db::open(&config.data_dir).await?;
             eprintln!("migrations applied in {}", config.data_dir.display());
             Ok(())
+        }
+        Command::Audit {
+            command: AuditCommand::Verify { config },
+        } => {
+            let config = Config::load(&config)?;
+            let pool = db::open(&config.data_dir).await?;
+            let v = eventlog::verify(&pool).await?;
+            match v.first_bad_seq {
+                None => {
+                    println!("ok: {} events", v.rows);
+                    Ok(())
+                }
+                Some(seq) => {
+                    println!("chain broken at seq {seq}");
+                    std::process::exit(1);
+                }
+            }
         }
         Command::User {
             command:

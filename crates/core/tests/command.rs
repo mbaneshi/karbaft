@@ -73,7 +73,7 @@ async fn count(pool: &SqlitePool, table: &str) -> i64 {
 async fn assert_nothing_written(t: &mut T) {
     assert_eq!(count(&t.pool, "settings").await, 0);
     assert_eq!(count(&t.pool, "revisions").await, 0);
-    assert_eq!(count(&t.pool, "audit").await, 0);
+    assert_eq!(count(&t.pool, "event_log").await, 0);
     assert!(matches!(t.rx.try_recv(), Err(TryRecvError::Empty)));
 }
 
@@ -163,11 +163,11 @@ async fn human_runs_settings_update() {
             .unwrap();
     assert_eq!(row, (1, admin.sub.clone()));
     assert_eq!(count(&t.pool, "revisions").await, 1);
-    let audit: Vec<(String, String)> = sqlx::query_as("SELECT actor, action FROM audit")
+    let audit: Vec<(String, String)> = sqlx::query_as("SELECT actor, action FROM audit_view")
         .fetch_all(&t.pool)
         .await
         .unwrap();
-    assert_eq!(audit, vec![(admin.sub, "settings.update".to_string())]);
+    assert_eq!(audit, vec![(admin.sub, "settings.updated".to_string())]);
     assert_eq!(
         t.rx.try_recv().unwrap(),
         Event::SettingsChanged {
@@ -189,7 +189,7 @@ async fn fixed_clock_flows_into_audit() {
         .run(&c, "settings.update", input())
         .await
         .unwrap();
-    let stamp: String = sqlx::query_scalar("SELECT at FROM audit")
+    let stamp: String = sqlx::query_scalar("SELECT at FROM event_log")
         .fetch_one(&t.pool)
         .await
         .unwrap();
@@ -228,4 +228,19 @@ async fn list_exposes_input_schema() {
     assert_eq!(first["permission"], "settings:write");
     assert_eq!(first["autonomy"], "ask");
     assert!(first["input_schema"]["properties"]["group"].is_object());
+}
+
+#[test]
+#[should_panic(expected = "duplicate command")]
+fn duplicate_registration_panics() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = rt.block_on(db::open(dir.path())).unwrap();
+    let store = SettingsStore::new(pool, Arc::new(Registry::new()), Bus::new());
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    commands.register(UpdateSettings::new(store.clone()));
+    commands.register(UpdateSettings::new(store));
 }

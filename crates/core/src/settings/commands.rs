@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// `settings.update`: delegates to the store, which owns optimistic locking,
-/// the single transaction, revision, audit and the event after commit.
+/// the single transaction, revision, event-log row and the event after commit.
 pub struct UpdateSettings {
     store: SettingsStore,
 }

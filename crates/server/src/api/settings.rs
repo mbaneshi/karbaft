@@ -5,7 +5,6 @@ use axum::{
     routing::get,
 };
 use ground_core::{ctx::Ctx, policy::Decision};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
@@ -39,17 +38,13 @@ fn require_read(state: &AppState, user: &ground_core::auth::Actor) -> Result<(),
     }
 }
 
-#[derive(Deserialize)]
-struct PutBody {
-    value: Value,
-    version: i64,
-}
-
+/// The body goes to the command as raw JSON: authorization is decided before
+/// its shape is looked at, so a caller without `settings:write` gets 403 for any body.
 async fn put_group(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(group): Path<String>,
-    body: Result<Json<PutBody>, JsonRejection>,
+    body: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, Problem> {
     let Json(body) = body?;
     let ctx = Ctx {
@@ -57,13 +52,11 @@ async fn put_group(
         clock: state.clock.clone(),
         ids: state.ids.clone(),
     };
-    let out = state
-        .commands
-        .run(
-            &ctx,
-            "settings.update",
-            json!({ "group": group, "value": body.value, "version": body.version }),
-        )
-        .await?;
+    let input = json!({
+        "group": group,
+        "value": body.get("value"),
+        "version": body.get("version"),
+    });
+    let out = state.commands.run(&ctx, "settings.update", input).await?;
     Ok(Json(out))
 }

@@ -73,7 +73,7 @@ impl Problem {
             ..Problem::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "validation.failed",
-                "settings are invalid",
+                "the submitted input is invalid",
             )
         }
     }

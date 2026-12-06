@@ -15,6 +15,7 @@ async fn setup() -> (Router, tempfile::TempDir) {
         bind: "127.0.0.1:0".parse().unwrap(),
         base_url: "http://127.0.0.1/".parse().unwrap(),
         key_file: None,
+        timezone: "Asia/Tehran".into(),
     };
     let (app, _state) = build_app(config).await.unwrap();
     (app, dir)
