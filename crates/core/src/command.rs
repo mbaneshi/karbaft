@@ -176,6 +176,10 @@ impl Commands {
     /// Panics on a duplicate name, like `register`.
     pub fn register_erased(&mut self, cmd: Box<dyn ErasedCommand>) {
         let name = cmd.name().to_owned();
+        assert!(
+            !name.contains("__"),
+            "command name must not contain `__` (reserved for agent tool names): {name}"
+        );
         let previous = self.by_name.insert(name.clone(), cmd);
         assert!(previous.is_none(), "duplicate command: {name}");
     }
@@ -320,6 +324,16 @@ mod tests {
             c.run(&ctx, "test.ask", json!({})).await,
             Err(CommandError::NeedsApproval)
         ));
+    }
+
+    #[test]
+    #[should_panic(expected = "must not contain")]
+    fn register_rejects_double_underscore() {
+        let mut c = commands();
+        c.register_erased(Box::new(Fake {
+            name: "bad__name",
+            autonomy: Autonomy::Auto,
+        }));
     }
 
     #[test]
