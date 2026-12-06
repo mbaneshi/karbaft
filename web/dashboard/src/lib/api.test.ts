@@ -54,6 +54,24 @@ describe('problem parsing', () => {
 		expect(e.errors).toEqual({ '/name': 'x', '': 'root' });
 	});
 
+	it('parses the stable error code', async () => {
+		stub(
+			json(
+				{ type: '/errors/settings.conflict', code: 'settings.conflict', title: 'Conflict', status: 409, detail: 'd' },
+				409,
+				'application/problem+json'
+			)
+		);
+		const e = await putSettings('site', {}, 1).catch((x) => x);
+		expect(e.code).toBe('settings.conflict');
+	});
+
+	it('ignores a non-string code', async () => {
+		stub(json({ title: 'x', status: 500, detail: 'd', code: 5 }, 500));
+		const e = await me().catch((x) => x);
+		expect(e.code).toBeUndefined();
+	});
+
 	it('keeps current_version on 409', async () => {
 		stub(json({ title: 'Conflict', status: 409, detail: 'd', current_version: 7 }, 409));
 		const e = await putSettings('site', {}, 1).catch((x) => x);

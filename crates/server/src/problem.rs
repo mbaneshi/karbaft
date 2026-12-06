@@ -7,6 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use ground_core::auth::AuthError;
+use ground_core::command::CommandError;
 use ground_core::settings::SettingsError;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -14,15 +15,17 @@ use std::collections::BTreeMap;
 #[derive(Debug)]
 pub struct Problem {
     status: StatusCode,
+    code: &'static str,
     detail: String,
     current_version: Option<i64>,
     errors: Option<BTreeMap<String, String>>,
 }
 
 impl Problem {
-    fn new(status: StatusCode, detail: impl Into<String>) -> Problem {
+    fn new(status: StatusCode, code: &'static str, detail: impl Into<String>) -> Problem {
         Problem {
             status,
+            code,
             detail: detail.into(),
             current_version: None,
             errors: None,
@@ -30,26 +33,70 @@ impl Problem {
     }
 
     pub fn unauthorized() -> Problem {
-        Problem::new(StatusCode::UNAUTHORIZED, "authentication required")
+        Problem::new(
+            StatusCode::UNAUTHORIZED,
+            "auth.unauthenticated",
+            "authentication required",
+        )
     }
 
     pub fn forbidden() -> Problem {
-        Problem::new(StatusCode::FORBIDDEN, "you do not have permission")
+        Problem::new(
+            StatusCode::FORBIDDEN,
+            "auth.forbidden",
+            "you do not have permission",
+        )
+    }
+
+    fn unknown_group() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "settings.unknown_group",
+            "unknown settings group",
+        )
+    }
+
+    fn conflict(current: i64) -> Problem {
+        Problem {
+            current_version: Some(current),
+            ..Problem::new(
+                StatusCode::CONFLICT,
+                "settings.conflict",
+                "settings were changed by someone else",
+            )
+        }
+    }
+
+    fn invalid(errors: BTreeMap<String, String>) -> Problem {
+        Problem {
+            errors: Some(errors),
+            ..Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "validation.failed",
+                "settings are invalid",
+            )
+        }
     }
 
     /// Logs the real error; the response carries only a generic detail.
     pub fn internal(err: &anyhow::Error) -> Problem {
         tracing::error!(error = ?err, "internal server error");
-        Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "internal server error")
+        Problem::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal server error",
+        )
     }
 }
 
 impl From<AuthError> for Problem {
     fn from(e: AuthError) -> Problem {
         match e {
-            AuthError::InvalidCredentials => {
-                Problem::new(StatusCode::UNAUTHORIZED, "invalid username or password")
-            }
+            AuthError::InvalidCredentials => Problem::new(
+                StatusCode::UNAUTHORIZED,
+                "auth.invalid_credentials",
+                "invalid username or password",
+            ),
             AuthError::Other(err) => Problem::internal(&err),
         }
     }
@@ -58,36 +105,47 @@ impl From<AuthError> for Problem {
 impl From<SettingsError> for Problem {
     fn from(e: SettingsError) -> Problem {
         match e {
-            SettingsError::UnknownGroup => {
-                Problem::new(StatusCode::NOT_FOUND, "unknown settings group")
-            }
-            SettingsError::Forbidden => Problem::forbidden(),
-            SettingsError::Conflict { current } => Problem {
-                current_version: Some(current),
-                ..Problem::new(
-                    StatusCode::CONFLICT,
-                    "settings were changed by someone else",
-                )
-            },
-            SettingsError::Invalid(errors) => Problem {
-                errors: Some(errors),
-                ..Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "settings are invalid")
-            },
+            SettingsError::UnknownGroup => Problem::unknown_group(),
+            SettingsError::Conflict { current } => Problem::conflict(current),
+            SettingsError::Invalid(errors) => Problem::invalid(errors),
             SettingsError::Other(err) => Problem::internal(&err),
+        }
+    }
+}
+
+impl From<CommandError> for Problem {
+    fn from(e: CommandError) -> Problem {
+        match e {
+            CommandError::Forbidden { .. } => Problem::forbidden(),
+            CommandError::NeedsApproval => Problem::new(
+                StatusCode::FORBIDDEN,
+                "command.needs_approval",
+                "this action needs a person's approval",
+            ),
+            CommandError::Conflict { current } => Problem::conflict(current),
+            CommandError::Invalid(errors) => Problem::invalid(errors),
+            CommandError::NotFound(name) => Problem::new(
+                StatusCode::NOT_FOUND,
+                "command.not_found",
+                format!("unknown command: {name}"),
+            ),
+            CommandError::UnknownGroup => Problem::unknown_group(),
+            CommandError::Other(err) => Problem::internal(&err),
         }
     }
 }
 
 impl From<JsonRejection> for Problem {
     fn from(r: JsonRejection) -> Problem {
-        Problem::new(r.status(), r.body_text())
+        Problem::new(r.status(), "request.malformed", r.body_text())
     }
 }
 
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let mut body = Map::new();
-        body.insert("type".into(), json!("about:blank"));
+        body.insert("type".into(), json!(format!("/errors/{}", self.code)));
+        body.insert("code".into(), json!(self.code));
         body.insert(
             "title".into(),
             json!(self.status.canonical_reason().unwrap_or("Error")),

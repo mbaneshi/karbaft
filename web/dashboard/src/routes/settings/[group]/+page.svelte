@@ -43,7 +43,7 @@
 			message = 'ذخیره شد';
 		} catch (e) {
 			if (!(e instanceof Problem)) failure = NETWORK_ERROR;
-			else if (e.status === 409) failure = CONFLICT;
+			else if (e.code === 'settings.conflict' || e.status === 409) failure = CONFLICT;
 			else if (e.status === 422) errors = e.errors ?? {};
 			else failure = e.detail;
 		} finally {

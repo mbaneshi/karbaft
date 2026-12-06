@@ -1,4 +1,4 @@
-use ground_core::auth::{AuthError, User, create_user, login, logout, session_user};
+use ground_core::auth::{ActorKind, AuthError, User, create_user, login, logout, session_user};
 use ground_core::db;
 
 async fn pool() -> (tempfile::TempDir, sqlx::SqlitePool) {
@@ -88,6 +88,7 @@ fn perm_matching() {
         sub: "1".into(),
         username: "u".into(),
         perms: vec!["settings:*".into()],
+        kind: ActorKind::Human,
     };
     assert!(u.can("settings:write"));
     assert!(!u.can("posts:write"));

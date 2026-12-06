@@ -12,14 +12,33 @@ use std::sync::OnceLock;
 
 const SESSION_DAYS: i64 = 30;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActorKind {
+    Human,
+    Agent,
+}
+
+impl ActorKind {
+    fn from_db(s: &str) -> ActorKind {
+        if s == "agent" {
+            ActorKind::Agent
+        } else {
+            ActorKind::Human
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct User {
+pub struct Actor {
     pub sub: String,
     pub username: String,
     pub perms: Vec<String>,
+    pub kind: ActorKind,
 }
 
-impl User {
+pub type User = Actor;
+
+impl Actor {
     /// `*:*` matches everything, `group:*` matches any action in that group,
     /// anything else must match exactly.
     pub fn can(&self, perm: &str) -> bool {
@@ -116,6 +135,7 @@ pub async fn create_user(
         sub: id,
         username: username.to_owned(),
         perms,
+        kind: ActorKind::Human,
     })
 }
 
@@ -150,15 +170,15 @@ pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<
 }
 
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {
-    let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id \
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT u.id, u.username, u.kind FROM sessions s JOIN users u ON u.id = s.user_id \
          WHERE s.token_hash = ? AND s.expires_at > ?",
     )
     .bind(token_hash(token))
     .bind(clock::to_db(clock::now_utc()))
     .fetch_optional(pool)
     .await?;
-    let Some((sub, username)) = row else {
+    let Some((sub, username, kind)) = row else {
         return Ok(None);
     };
     let role_perms: Vec<String> = sqlx::query_scalar(
@@ -180,6 +200,7 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Opti
         sub,
         username,
         perms,
+        kind: ActorKind::from_db(&kind),
     }))
 }
 

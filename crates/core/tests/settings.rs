@@ -1,4 +1,5 @@
-use ground_core::auth::{User, create_user};
+use ground_core::auth::create_user;
+use ground_core::ctx::Ctx as ActCtx;
 use ground_core::db;
 use ground_core::events::{Bus, Event};
 use ground_core::settings::site::SiteSettings;
@@ -12,7 +13,7 @@ struct Ctx {
     _dir: tempfile::TempDir,
     pool: SqlitePool,
     store: SettingsStore,
-    admin: User,
+    admin: ActCtx,
     rx: Receiver<Event>,
 }
 
@@ -31,7 +32,7 @@ async fn ctx() -> Ctx {
         _dir: dir,
         pool,
         store,
-        admin,
+        admin: ActCtx::system(admin),
         rx,
     }
 }
@@ -129,24 +130,6 @@ async fn put_invalid_is_rejected_without_side_effects() {
 }
 
 #[tokio::test]
-async fn put_requires_permission() {
-    let mut c = ctx().await;
-    sqlx::query("INSERT INTO roles (id,name,perms) VALUES (?, 'editor', '[\"posts:*\"]')")
-        .bind(ground_core::ids::new_id())
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    let editor = create_user(&c.pool, "ed", "pw-123456", "editor")
-        .await
-        .unwrap();
-    let r = c.store.put(&editor, "site", site("x"), 0).await;
-    assert!(matches!(r, Err(SettingsError::Forbidden)));
-    assert_eq!(count(&c.pool, "settings").await, 0);
-    assert_eq!(count(&c.pool, "audit").await, 0);
-    assert!(matches!(c.rx.try_recv(), Err(TryRecvError::Empty)));
-}
-
-#[tokio::test]
 async fn put_writes_audit_and_revision() {
     let c = ctx().await;
     c.store.put(&c.admin, "site", site("x"), 0).await.unwrap();
@@ -156,7 +139,7 @@ async fn put_writes_audit_and_revision() {
         .unwrap();
     assert_eq!(
         audit,
-        vec![(c.admin.sub.clone(), "settings.update".to_string())]
+        vec![(c.admin.actor.sub.clone(), "settings.update".to_string())]
     );
     let revs: Vec<(String, String, i64, String)> =
         sqlx::query_as("SELECT entity, entity_id, version, author FROM revisions")
@@ -165,7 +148,12 @@ async fn put_writes_audit_and_revision() {
             .unwrap();
     assert_eq!(
         revs,
-        vec![("settings".into(), "site".into(), 1, c.admin.sub.clone())]
+        vec![(
+            "settings".into(),
+            "site".into(),
+            1,
+            c.admin.actor.sub.clone()
+        )]
     );
 }
 

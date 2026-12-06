@@ -6,10 +6,14 @@ use crate::{
 };
 use axum::Router;
 use ground_core::{
+    clock::{Clock, SystemClock},
+    command::Commands,
     config::Config,
     db,
     events::Bus,
-    settings::{Registry, SettingsStore, site::SiteSettings},
+    ids::{IdGen, UuidV7},
+    policy::{Policy, RolePolicy},
+    settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
 };
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -23,6 +27,10 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub live: Arc<Live>,
     pub renderer: Arc<Renderer>,
+    pub commands: Arc<Commands>,
+    pub policy: Arc<dyn Policy>,
+    pub clock: Arc<dyn Clock>,
+    pub ids: Arc<dyn IdGen>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -36,6 +44,9 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
         registry.clone(),
         bus.clone(),
     ));
+    let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
+    let mut commands = Commands::new(policy.clone());
+    commands.register(UpdateSettings::new((*settings).clone()));
     let live = Live::load(&settings).await?;
     spawn_reloader(live.clone(), settings.clone(), &bus);
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
@@ -47,6 +58,10 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
         config: Arc::new(config),
         live,
         renderer,
+        commands: Arc::new(commands),
+        policy,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
     };
     let app = Router::new()
         .merge(api::api_router())

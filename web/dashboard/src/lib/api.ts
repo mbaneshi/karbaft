@@ -5,6 +5,7 @@ export class Problem extends Error {
 	status: number;
 	title: string;
 	detail: string;
+	code?: string;
 	errors?: Errors;
 	current_version?: number;
 
@@ -12,6 +13,7 @@ export class Problem extends Error {
 		status: number;
 		title: string;
 		detail: string;
+		code?: string;
 		errors?: Errors;
 		current_version?: number;
 	}) {
@@ -20,6 +22,7 @@ export class Problem extends Error {
 		this.status = init.status;
 		this.title = init.title;
 		this.detail = init.detail;
+		this.code = init.code;
 		this.errors = init.errors;
 		this.current_version = init.current_version;
 	}
@@ -46,6 +49,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 			status: res.status,
 			title: text(p.title) ?? generic,
 			detail: text(p.detail) ?? generic,
+			code: text(p.code),
 			errors:
 				p.errors !== null && typeof p.errors === 'object' ? (p.errors as Errors) : undefined,
 			current_version: typeof p.current_version === 'number' ? p.current_version : undefined

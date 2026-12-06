@@ -1,10 +1,11 @@
 //! Schema-driven settings: each group is a Rust struct whose JSON Schema (with
 //! UI metadata) drives the dashboard form, validation and storage.
 
+pub mod commands;
 pub mod site;
 
+use crate::ctx::Ctx;
 use crate::events::{Bus, Event};
-use crate::{auth::User, clock, ids};
 use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
@@ -24,8 +25,6 @@ pub trait SettingsGroup:
 pub enum SettingsError {
     #[error("unknown settings group")]
     UnknownGroup,
-    #[error("forbidden")]
-    Forbidden,
     #[error("version conflict (current {current})")]
     Conflict { current: i64 },
     /// JSON pointer (`""` for the root) to message.
@@ -131,16 +130,14 @@ impl SettingsStore {
         Ok(serde_json::from_value(value)?)
     }
 
+    /// Callers go through `Commands`, which owns the permission check.
     pub async fn put(
         &self,
-        actor: &User,
+        ctx: &Ctx,
         group: &str,
         value: Value,
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
-        if !actor.can("settings:write") {
-            return Err(SettingsError::Forbidden);
-        }
         let entry = self
             .registry
             .entry(group)
@@ -162,7 +159,7 @@ impl SettingsStore {
         }
 
         let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
-        let now = clock::to_db(clock::now_utc());
+        let now = crate::clock::to_db(ctx.clock.now());
         let new_version = expected_version + 1;
 
         let mut tx = self.pool.begin().await?;
@@ -173,7 +170,7 @@ impl SettingsStore {
             )
             .bind(group)
             .bind(&text)
-            .bind(&actor.sub)
+            .bind(&ctx.actor.sub)
             .bind(&now)
             .execute(&mut *tx)
             .await?
@@ -185,7 +182,7 @@ impl SettingsStore {
             )
             .bind(&text)
             .bind(new_version)
-            .bind(&actor.sub)
+            .bind(&ctx.actor.sub)
             .bind(&now)
             .bind(group)
             .bind(expected_version)
@@ -208,11 +205,11 @@ impl SettingsStore {
             "INSERT INTO revisions (id, entity, entity_id, version, value, author, at)
              VALUES (?, 'settings', ?, ?, ?, ?, ?)",
         )
-        .bind(ids::new_id())
+        .bind(ctx.ids.new_id())
         .bind(group)
         .bind(new_version)
         .bind(&text)
-        .bind(&actor.sub)
+        .bind(&ctx.actor.sub)
         .bind(&now)
         .execute(&mut *tx)
         .await?;
@@ -220,8 +217,8 @@ impl SettingsStore {
             "INSERT INTO audit (id, actor, action, entity, entity_id, at)
              VALUES (?, ?, 'settings.update', 'settings', ?, ?)",
         )
-        .bind(ids::new_id())
-        .bind(&actor.sub)
+        .bind(ctx.ids.new_id())
+        .bind(&ctx.actor.sub)
         .bind(group)
         .bind(&now)
         .execute(&mut *tx)

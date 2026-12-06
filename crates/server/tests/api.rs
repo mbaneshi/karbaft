@@ -238,3 +238,98 @@ async fn settings_invalid_is_422_with_field_errors() {
     let body = json_of(res).await;
     assert!(body["errors"]["/name"].is_string());
 }
+
+#[tokio::test]
+async fn problem_has_stable_code() {
+    let (app, _s, _d) = setup().await;
+
+    // 401: no cookie
+    let res = app
+        .clone()
+        .oneshot(req(
+            "GET",
+            "/v1/auth/me",
+            Some("ground_session=forged"),
+            None,
+        ))
+        .await
+        .unwrap();
+    let body = json_of(res).await;
+    assert_eq!(body["code"], "auth.unauthenticated");
+    assert_eq!(body["type"], "/errors/auth.unauthenticated");
+
+    // 409: stale version
+    let cookie = login(&app).await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/site", Some(&cookie), None))
+        .await
+        .unwrap();
+    let got = json_of(res).await;
+    let put = |v: i64| {
+        req(
+            "PUT",
+            "/v1/settings/site",
+            Some(&cookie),
+            Some(json!({"value": got["value"], "version": v})),
+        )
+    };
+    let v = got["version"].as_i64().unwrap();
+    let res = app.clone().oneshot(put(v)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let res = app.clone().oneshot(put(v)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CONFLICT);
+    let body = json_of(res).await;
+    assert_eq!(body["code"], "settings.conflict");
+    assert_eq!(body["type"], "/errors/settings.conflict");
+
+    // malformed JSON
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/v1/settings/site")
+                .header(header::COOKIE, &cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{not json"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_client_error());
+    assert_eq!(json_of(res).await["code"], "request.malformed");
+
+    // unknown group
+    let res = app
+        .oneshot(req(
+            "PUT",
+            "/v1/settings/nope",
+            Some(&cookie),
+            Some(json!({"value": {}, "version": 0})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_of(res).await["code"], "settings.unknown_group");
+}
+
+#[tokio::test]
+async fn commands_endpoint_lists_settings_update() {
+    let (app, _s, _d) = setup().await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/commands", None, None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let cookie = login(&app).await;
+    let res = app
+        .oneshot(req("GET", "/v1/commands", Some(&cookie), None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let list = json_of(res).await;
+    assert_eq!(list[0]["name"], "settings.update");
+    assert_eq!(list[0]["permission"], "settings:write");
+}
