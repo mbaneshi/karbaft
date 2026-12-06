@@ -7,8 +7,8 @@ Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress
 - **No foreign runtime dependencies** in what users load: no Google Fonts, foreign CDNs or analytics. Vendor assets instead, because they may be filtered in Iran.
 - **Persian-first:** RTL UI and Jalali dates everywhere. Commerce must integrate with the national e-invoicing system (سامانه مودیان).
 - **Two deploy targets from one binary:** `cloud` (ArvanCloud) and `onprem` (mini PC in the business). Every feature works in both.
-- **One wave at a time.** Wave 0 = core CMS on the owner's sites; later waves each complete one archetype (A1–A7), ordered by `docs/roadmap/`. Don't start the next wave until the current one's exit test passes. New ideas → `PARKING.md`.
-- **Cost is the driver:** wave 0 is the engine for the owner's own sites first; speed to those beats import tooling, install UX and docs.
+- **One wave at a time.** Wave 0 = core CMS + row 1 of `docs/PRIMITIVES.md`: row 1a is the go-live scope (surveying office site live with one real lead by 2027-01-03), row 1b follows after go-live. Moving the owner's sites onto ground is parked (ADR 0018); later waves each complete one archetype (A1–A7), ordered by `docs/roadmap/`. Don't start the next wave until the current one's exit test passes. New ideas → `PARKING.md`.
+- **Primitives from real consumers:** two consumers to enter the kernel, three to freeze it (`KERNEL.md`). Don't build row 2 before row 1 runs a real business. RAM per site stays a measured metric (`docs/metrics.md`); the owner's own infra bill is cut by server migration outside ground (ADR 0018).
 - **Plugins are compile-time crates** (WASM is parked). External tools (e.g. the Houshkar lead engine) stay userland and talk to the kernel via its API.
 - **Lead and customer data is personal data:** retention rule, audit on export, redaction before any AI call.
 - **Manifests seed, the dashboard owns:** `apply manifest` is idempotent with a diff preview; `export manifest` writes state back.
