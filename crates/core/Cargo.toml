@@ -1,0 +1,17 @@
+[package]
+name = "ground-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+serde = { version = "1.0.229", features = ["derive"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+toml = "1.2.3"
+url = { version = "2.5.9", features = ["serde"] }
+uuid = { version = "1.29.3", features = ["v7"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

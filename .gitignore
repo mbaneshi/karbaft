@@ -6,3 +6,10 @@
 
 # claude-issue drafts
 .claude-drafts/
+
+# build output
+target/
+node_modules/
+web/dashboard/build/
+web/dashboard/.svelte-kit/
+.superpowers/
