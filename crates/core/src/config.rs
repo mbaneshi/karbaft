@@ -18,6 +18,32 @@ pub struct Config {
     /// IANA zone name for rendering local time; storage stays UTC.
     #[serde(default = "default_tz")]
     pub timezone: String,
+    /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
+    /// messenger capability, and outbox rows for Bale wait.
+    #[serde(default)]
+    pub bale: Option<BaleConfig>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BaleConfig {
+    /// Secret: never logged, never shown by `Debug`.
+    pub token: String,
+    #[serde(default = "default_bale_api_base")]
+    pub api_base: url::Url,
+}
+
+impl std::fmt::Debug for BaleConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BaleConfig")
+            .field("token", &"[redacted]")
+            .field("api_base", &self.api_base.as_str())
+            .finish()
+    }
+}
+
+fn default_bale_api_base() -> url::Url {
+    url::Url::parse("https://tapi.bale.ai/").expect("static url")
 }
 
 fn default_tz() -> String {

@@ -15,12 +15,16 @@ use ground_core::{
     events::Bus,
     ids::{IdGen, UuidV7},
     module::{Capabilities, Module, ModuleRegistry},
+    outbox,
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{SiteModule, theme::ThemeTokens},
 };
+use ground_provider_bale::Bale;
 use sqlx::SqlitePool;
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::MissedTickBehavior;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -43,7 +47,38 @@ pub struct AppState {
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(ground_modules::all());
-    build_app_with(config, modules, Capabilities::default()).await
+    let caps = capabilities(&config)?;
+    build_app_with(config, modules, caps).await
+}
+
+/// Providers from the site config: Bale when `[bale]` is present.
+pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
+    let mut caps = Capabilities::default();
+    if let Some(b) = &config.bale {
+        caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
+    }
+    Ok(caps)
+}
+
+const OUTBOX_EVERY: Duration = Duration::from_secs(5);
+const OUTBOX_BATCH: u32 = 20;
+
+/// Delivers due outbox rows every 5 s. Not started when no messenger is
+/// configured (rows wait); errors are logged, never fatal.
+fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
+    if !caps.has("messenger") {
+        return;
+    }
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(OUTBOX_EVERY);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            if let Err(e) = outbox::run_due(&pool, &caps, clock.as_ref(), OUTBOX_BATCH).await {
+                tracing::warn!(error = %e, "outbox run failed; will retry");
+            }
+        }
+    });
 }
 
 /// The test seam: the module list and capabilities are injected.
@@ -82,6 +117,7 @@ pub async fn build_app_with(
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     spawn_reloader(live.clone(), settings.clone(), &bus);
+    spawn_outbox_worker(pool.clone(), caps.clone(), clock.clone());
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
     let state = AppState {
         pool,
@@ -106,4 +142,33 @@ pub async fn build_app_with(
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ground_core::config::BaleConfig;
+
+    fn config(bale: Option<BaleConfig>) -> Config {
+        Config {
+            data_dir: "/tmp/unused".into(),
+            bind: "127.0.0.1:0".parse().unwrap(),
+            base_url: "http://127.0.0.1/".parse().unwrap(),
+            key_file: None,
+            timezone: "Asia/Tehran".into(),
+            bale,
+        }
+    }
+
+    #[test]
+    fn bale_config_gives_the_messenger_capability() {
+        assert!(!capabilities(&config(None)).unwrap().has("messenger"));
+        let caps = capabilities(&config(Some(BaleConfig {
+            token: "1:SECRET".into(),
+            api_base: "https://tapi.bale.ai/".parse().unwrap(),
+        })))
+        .unwrap();
+        assert!(caps.has("messenger"));
+        assert!(!format!("{caps:?}").contains("SECRET"));
+    }
 }

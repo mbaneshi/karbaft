@@ -57,6 +57,7 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         base_url: "http://127.0.0.1/".parse().unwrap(),
         key_file: None,
         timezone: "Asia/Tehran".into(),
+        bale: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(Notes)], Capabilities::default())
         .await
