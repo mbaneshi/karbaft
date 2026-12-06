@@ -132,6 +132,31 @@ pub async fn build_app_with(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<(Router, AppState)> {
+    let state = build_state(config, modules, caps.clone()).await?;
+    spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
+    spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
+    spawn_link_poller(
+        state.pool.clone(),
+        caps,
+        state.clock.clone(),
+        state.bus.clone(),
+    );
+    let app = Router::new()
+        .merge(api::api_router())
+        .merge(admin::admin_router())
+        .merge(health::health_router())
+        .merge(public::public_router())
+        .with_state(state.clone());
+    Ok((app, state))
+}
+
+/// The site's state with no background tasks and no router: what one-shot
+/// CLI commands (e.g. `pack apply`) run commands against.
+pub async fn build_state(
+    config: Config,
+    modules: Vec<Box<dyn Module>>,
+    caps: Capabilities,
+) -> anyhow::Result<AppState> {
     let pool = db::open(&config.data_dir).await?;
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
@@ -163,9 +188,6 @@ pub async fn build_app_with(
     commands.register(LinkCode::new(pool.clone()));
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
-    spawn_reloader(live.clone(), settings.clone(), &bus);
-    spawn_outbox_worker(pool.clone(), caps.clone(), clock.clone());
-    spawn_link_poller(pool.clone(), caps.clone(), clock.clone(), bus.clone());
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
     let state = AppState {
         pool,
@@ -184,13 +206,7 @@ pub async fn build_app_with(
         entities,
         intake_limiter: Arc::new(RateLimiter::intake()),
     };
-    let app = Router::new()
-        .merge(api::api_router())
-        .merge(admin::admin_router())
-        .merge(health::health_router())
-        .merge(public::public_router())
-        .with_state(state.clone());
-    Ok((app, state))
+    Ok(state)
 }
 
 #[cfg(test)]

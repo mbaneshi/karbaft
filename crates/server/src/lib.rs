@@ -5,6 +5,7 @@ pub mod forms;
 pub mod health;
 pub mod live;
 pub mod markdown;
+pub mod pack;
 pub mod problem;
 pub mod public;
 pub mod render;

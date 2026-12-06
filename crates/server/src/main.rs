@@ -41,6 +41,26 @@ enum Command {
         #[command(subcommand)]
         command: UserCommand,
     },
+    /// Seed the site from a starter pack.
+    Pack {
+        #[command(subcommand)]
+        command: PackCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum PackCommand {
+    /// Add the pack's theme, pages and posts the site lacks; never overwrites.
+    /// Prints `+ page home` for an addition and `= page about` for a kept one.
+    Apply {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        pack: String,
+        /// Report what would change without writing anything.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -128,7 +148,31 @@ async fn main() -> anyhow::Result<()> {
             eprintln!("created user {} ({})", user.username, user.sub);
             Ok(())
         }
+        Command::Pack {
+            command:
+                PackCommand::Apply {
+                    config,
+                    pack,
+                    dry_run,
+                },
+        } => pack_apply(Config::load(&config)?, &pack, dry_run).await,
     }
+}
+
+async fn pack_apply(config: Config, name: &str, dry_run: bool) -> anyhow::Result<()> {
+    let pack = ground_server::pack::load(name)?;
+    let caps = ground_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn ground_core::module::Module>> =
+        vec![Box::new(ground_core::site::SiteModule)];
+    modules.extend(ground_modules::all());
+    let state = ground_server::app::build_state(config, modules, caps).await?;
+    for change in ground_server::pack::apply(&state, &pack, dry_run).await? {
+        println!("{change}");
+    }
+    if dry_run {
+        eprintln!("dry run: nothing written");
+    }
+    Ok(())
 }
 
 fn read_password() -> anyhow::Result<String> {

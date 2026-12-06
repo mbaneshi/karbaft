@@ -1,0 +1,146 @@
+{
+  "id": "professional",
+  "version": 1,
+  "theme": {
+    "primary": "#1F3A5F",
+    "accent": "#C8553D",
+    "radius": 6,
+    "scale": 1.0
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "دفتر خدمات مهندسی",
+                  "subtitle": "مشاوره، نقشه‌برداری و پیگیری پرونده‌های ملکی",
+                  "cta_label": "درخواست مشاوره",
+                  "cta_href": "#contact"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "cards",
+                "props": {
+                  "title": "خدمات ما",
+                  "items": [
+                    {
+                      "title": "نقشه‌برداری",
+                      "body": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
+                    },
+                    {
+                      "title": "مشاوره ملکی",
+                      "body": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
+                    },
+                    {
+                      "title": "پیگیری سند",
+                      "body": "همراهی در مراحل اداری تا صدور سند."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "ما سال‌هاست در کنار مالکان و سازندگان کار می‌کنیم. هر پرونده را با دقت و شفافیت تا پایان پیگیری می‌کنیم."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "درخواست مشاوره",
+                  "target": "lead",
+                  "submit_label": "ارسال درخواست"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "درباره ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## درباره ما\n\nاین دفتر خدمات مهندسی، نقشه‌برداری و مشاوره ملکی ارائه می‌دهد. این متن را از پیشخوان به معرفی دفتر خودتان تغییر دهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "درخواست مشاوره",
+                  "target": "lead",
+                  "submit_label": "ارسال درخواست"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "welcome",
+      "title": "خوش آمدید",
+      "published": true,
+      "published_at": null,
+      "body": "به وب‌سایت دفتر خوش آمدید.\n\nدر این بخش خبرها و نکته‌های کاربردی دربارهٔ نقشه‌برداری و امور ملکی را می‌نویسیم."
+    }
+  ]
+}

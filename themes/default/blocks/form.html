@@ -1,4 +1,4 @@
-<div class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<div class="block" id="{{ block.id }}">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 {% if sent %}<p class="thanks">پیام شما رسید؛ به‌زودی تماس می‌گیریم.</p>
 {% else %}<form class="lead" method="post" action="/f/{{ page.slug }}/{{ block.id }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>

@@ -214,3 +214,47 @@ async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
     .unwrap();
     assert!(!down.status.success());
 }
+
+#[test]
+fn pack_apply_seeds_then_keeps() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let run = |extra: &[&str]| {
+        let out = ground()
+            .args(["pack", "apply", "--config"])
+            .arg(&cfg)
+            .args(["--pack", "professional"])
+            .args(extra)
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let dry = run(&["--dry-run"]);
+    assert!(dry.contains("+ page home"), "{dry}");
+    let first = run(&[]);
+    assert!(first.contains("+ theme theme"), "{first}");
+    assert!(first.contains("+ page home"), "{first}");
+    assert!(first.contains("+ post welcome"), "{first}");
+    let second = run(&[]);
+    assert!(second.contains("= page about"), "{second}");
+    assert!(!second.contains('+'), "{second}");
+}
+
+#[test]
+fn pack_apply_rejects_unknown_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let out = ground()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .args(["--pack", "nope"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains("unknown pack \"nope\""), "{err}");
+    assert!(err.contains("professional"), "{err}");
+}
