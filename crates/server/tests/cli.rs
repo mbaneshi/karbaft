@@ -153,3 +153,64 @@ async fn audit_verify_prints_the_head_hash() {
         .success()
         .stdout(format!("ok: 2 events, head seq {seq} hash {hash}\n"));
 }
+
+#[test]
+fn probe_addr_maps_unspecified_bind_to_loopback() {
+    use ground_server::health::probe_addr;
+    assert_eq!(
+        probe_addr("0.0.0.0:18190".parse().unwrap()),
+        "127.0.0.1:18190".parse().unwrap()
+    );
+    assert_eq!(
+        probe_addr("100.111.153.48:18190".parse().unwrap()),
+        "100.111.153.48:18190".parse().unwrap()
+    );
+}
+
+#[tokio::test]
+async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let data = dir.path().join("data");
+    let cfg = dir.path().join("site.toml");
+    std::fs::write(
+        &cfg,
+        format!(
+            "data_dir = {data:?}\nbind = \"0.0.0.0:{port}\"\nbase_url = \"http://127.0.0.1/\"\n"
+        ),
+    )
+    .unwrap();
+    let (app, _state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let cfg2 = cfg.clone();
+    let ok = tokio::task::spawn_blocking(move || {
+        ground()
+            .args(["health", "--config"])
+            .arg(&cfg2)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stdout)
+    );
+    assert_eq!(String::from_utf8_lossy(&ok.stdout).trim(), "ok");
+
+    server.abort();
+    let _ = server.await;
+    let down = tokio::task::spawn_blocking(move || {
+        ground()
+            .args(["health", "--config"])
+            .arg(&cfg)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(!down.status.success());
+}

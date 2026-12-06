@@ -30,6 +30,12 @@ enum Command {
         #[command(subcommand)]
         command: AuditCommand,
     },
+    /// Probe the running server's /healthz on the configured port; exits 1 if unhealthy.
+    /// Meant for container health checks (the image has no shell or curl).
+    Health {
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Manage users.
     User {
         #[command(subcommand)]
@@ -90,6 +96,19 @@ async fn main() -> anyhow::Result<()> {
                 }
                 Some(seq) => {
                     println!("chain broken at seq {seq}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Command::Health { config } => {
+            let config = Config::load(&config)?;
+            match ground_server::health::probe(config.bind, std::time::Duration::from_secs(3)) {
+                Ok(()) => {
+                    println!("ok");
+                    Ok(())
+                }
+                Err(err) => {
+                    println!("{err}");
                     std::process::exit(1);
                 }
             }
