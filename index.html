@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ERP برای کسب‌وکارهای کوچک ایران · svelte-rust-stack</title>
-<meta name="description" content="یک ERP برای کسب‌وکارهای کوچک ایرانی، از روز اول روی زیرساخت داخلی: اول‌ای‌آی، ابرآروان، کاوه‌نگار و زیبال.">
+<title>یک CMS ایرانی در یک فایل اجرایی · svelte-rust-stack</title>
+<meta name="description" content="یک سیستم مدیریت محتوای ایرانی در یک فایل اجرایی: ارزان، فارسی از پایه، و قابل اجرا روی ابرآروان یا سرور خودتان.">
 <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:"Vazirmatn";src:url("fonts/Vazirmatn.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -97,23 +97,23 @@ footer{padding:1.5rem 0;font-size:.85rem;color:var(--muted)}
 <header class="hero">
   <div class="wrap">
     <div>
-      <span class="badge">در حال برنامه‌ریزی · متن‌باز</span>
-      <h1>همه‌ی کارهای یک کسب‌وکار کوچک، در یک سیستم ایرانی</h1>
-      <p class="lead">فروش، حسابداری، انبار، مشتری و حقوق، با فاکتور مستقیم به سامانه مودیان. روی زیرساخت داخلی ساخته می‌شود و می‌تواند روی یک کامپیوتر کوچک در خود کسب‌وکار اجرا شود، تا با قطعی اینترنت بین‌الملل هم کار کند.</p>
+      <span class="badge">متن‌باز · در حال ساخت</span>
+      <h1>سایت شما، روی یک فایل اجرایی ایرانی</h1>
+      <p class="lead">یک سیستم مدیریت محتوا که فارسی از پایه است، ارزان اجرا می‌شود و به‌جای چند سرویس جدا، با یک برنامهٔ کوچک کار می‌کند. روی ابرآروان یا روی یک کامپیوتر کوچک در دفتر خودتان، که با قطعی اینترنت بین‌الملل هم کار کند.</p>
       <a class="btn" href="https://github.com/mbaneshi/svelte-rust-stack/discussions">در گفتگو شرکت کنید</a>
       <a class="alt" href="https://github.com/mbaneshi/svelte-rust-stack">کد در گیت‌هاب</a>
     </div>
 
-    <aside class="receipt" aria-label="نمونه‌ی یک فروش در سیستم">
-      <h2>نانوایی سنگکی برکت</h2>
-      <p class="meta">۱۵ آذر ۱۴۰۵ · ساعت ۰۸:۱۴</p>
+    <aside class="receipt" aria-label="مقایسهٔ زیرساخت یک سایت معمولی با این سیستم">
+      <h2>صورت‌حساب زیرساخت</h2>
+      <p class="meta">یک سایت محتوایی معمولی</p>
       <ol>
-        <li><span class="who">صندوق</span><b>۴ نان سنگک</b><span>۳۲۰٬۰۰۰</span></li>
-        <li><span class="who">زیبال</span><b>پرداخت آنلاین</b><span class="ok">موفق</span></li>
-        <li><span class="who">کاوه‌نگار</span><b>پیامک رسید به مشتری</b><span class="ok">ارسال شد</span></li>
-        <li><span class="who">سامانه مودیان</span><b>صورتحساب الکترونیکی</b><span class="ok">ثبت شد</span></li>
+        <li><span class="who">پایگاه دادهٔ جدا</span><b>SQLite داخلی</b><span class="ok">حذف شد</span></li>
+        <li><span class="who">CMS جدا</span><b>داشبورد داخلی</b><span class="ok">حذف شد</span></li>
+        <li><span class="who">سرور Node</span><b>رندر با Rust</b><span class="ok">حذف شد</span></li>
+        <li><span class="who">سرور آمار بازدید</span><b>آمار داخلی، بدون کوکی</b><span class="ok">حذف شد</span></li>
       </ol>
-      <div class="total"><span>جمع</span><span>۳۲۰٬۰۰۰ ریال</span></div>
+      <div class="total"><span>باقی‌مانده</span><span>یک فایل اجرایی</span></div>
     </aside>
   </div>
 </header>
@@ -121,55 +121,54 @@ footer{padding:1.5rem 0;font-size:.85rem;color:var(--muted)}
 <main>
   <section class="why">
     <div class="wrap">
-      <h2>چرا یک ERP دیگر؟</h2>
-      <p>بیشتر کسب‌وکارهای کوچک ایران هنوز با دفتر، اکسل و چند اپ جدا از هم اداره می‌شوند. نرم‌افزارهای خارجی یا تحریم‌اند، یا فیلتر، یا تقویم شمسی، مالیات بر ارزش افزوده و سامانه مودیان را نمی‌شناسند. نرم‌افزارهای بزرگ داخلی هم برای یک مغازه‌ی پنج‌نفره سنگین و گران‌اند.</p>
-      <p>این پروژه یک سیستم یکپارچه می‌سازد، فارسی و راست‌به‌چپ، که همه‌ی سرویس‌هایش داخل ایران است.</p>
+      <h2>چرا؟</h2>
+      <p>یک سایت ساده امروز معمولاً چند سرویس جدا لازم دارد: پایگاه داده، CMS، سرور Node برای نمایش صفحه‌ها و یک سرور آمار. هر کدام هزینه و رم می‌خورند، و بعضی‌شان به سرویس‌های خارجی وابسته‌اند که در ایران تحریم یا فیلترند.</p>
+      <p>اینجا همهٔ این‌ها در یک برنامهٔ کوچک است. موفقیت را با هزینهٔ ماهانهٔ زیرساخت و رم مصرفی هر سایت، قبل و بعد، می‌سنجیم.</p>
+    </div>
+  </section>
+
+  <section class="modules">
+    <div class="wrap">
+      <h2>آنچه الان ساخته می‌شود</h2>
+      <ul>
+        <li><b>صفحه و پست</b>، با ویرایشگری که فارسی، کلمهٔ انگلیسی وسط متن و نیم‌فاصله را درست نگه می‌دارد</li>
+        <li><b>سئوی فارسی</b>: نشانی فارسی، تاریخ شمسی، sitemap و دادهٔ ساختاریافته</li>
+        <li><b>داشبورد</b>ی که هر تغییر را فوراً و بدون ری‌استارت اعمال می‌کند</li>
+        <li><b>رسانه، کاربران و نقش‌ها</b>، و ثبت اینکه چه کسی چه چیزی را عوض کرد</li>
+        <li><b>آمار بازدید</b> روی سرور خودتان، بدون کوکی و بدون اسکریپت خارجی</li>
+        <li><b>اجرا در دو جا</b> از یک نسخه: ابرآروان یا کامپیوتر کوچک داخل کسب‌وکار</li>
+      </ul>
     </div>
   </section>
 
   <section class="stack">
     <div class="wrap">
       <h2>روی زیرساخت ایرانی</h2>
-      <p class="intro">هر سرویس پشت یک لایه‌ی جدا قرار می‌گیرد تا بشود سرویس دوم را برای پشتیبان اضافه کرد.</p>
+      <p class="intro">هر سرویس پشت یک لایهٔ جدا قرار می‌گیرد تا بشود عوضش کرد یا سرویس دوم را برای پشتیبان اضافه کرد.</p>
       <table>
         <thead><tr><th scope="col">نیاز</th><th scope="col">سرویس</th></tr></thead>
         <tbody>
-          <tr><td>هوش مصنوعی</td><td>اول‌ای‌آی <span class="tbd">و مدل محلی برای زمان قطعی</span></td></tr>
-          <tr><td>میزبانی، CDN و ذخیره‌سازی</td><td>ابرآروان</td></tr>
-          <tr><td>پیامک</td><td>کاوه‌نگار <span class="tbd">و یک درگاه پیامک پشتیبان</span></td></tr>
+          <tr><td>میزبانی، CDN و ذخیره‌سازی</td><td>ابرآروان <span class="tbd">یا سرور خودتان</span></td></tr>
+          <tr><td>پیامک</td><td>کاوه‌نگار <span class="tbd">و یک درگاه پشتیبان</span></td></tr>
           <tr><td>پرداخت آنلاین</td><td>زیبال</td></tr>
+          <tr><td>هوش مصنوعی</td><td>اول‌ای‌آی <span class="tbd">و مدل محلی برای زمان قطعی</span></td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="modules">
-    <div class="wrap">
-      <h2>آنچه از روز اول لازم است</h2>
-      <ul>
-        <li><b>فروش و صندوق</b>، با صدور صورتحساب برای سامانه مودیان</li>
-        <li><b>حسابداری</b> با سرفصل‌های ایرانی، ارزش افزوده و سال مالی شمسی</li>
-        <li><b>انبار و خرید</b></li>
-        <li><b>مشتریان</b>، با یادآوری و کمپین پیامکی</li>
-        <li><b>پرداخت آنلاین</b> و لینک پرداخت</li>
-        <li><b>حقوق و دستمزد</b> و بیمه تامین اجتماعی</li>
-        <li><b>دستیار هوشمند فارسی</b> برای نوشتن پیام، خواندن فاکتور و گزارش ماهانه</li>
-      </ul>
-    </div>
-  </section>
-
   <section class="industries">
     <div class="wrap">
-      <h2>برای همه‌ی صنف‌ها</h2>
-      <p class="intro">هسته مشترک است و هر صنف بسته‌ی کاری خودش را دارد.</p>
-      <p class="list"><span class="i">فروشگاه و سوپرمارکت</span> <span class="i">رستوران و کافه</span> <span class="i">مطب و کلینیک</span> <span class="i">آرایشگاه و سالن زیبایی</span> <span class="i">کارگاه و تولید کوچک</span> <span class="i">پخش و عمده‌فروشی</span> <span class="i">خدمات</span> <span class="i">آموزشگاه</span></p>
+      <h2>بعد از آن، موج‌به‌موج</h2>
+      <p class="intro">هر موج یک نوع کسب‌وکار را کامل می‌کند و فقط وقتی تمام است که یک کسب‌وکار واقعی از آن نوع رویش کار کند. اول ابزارهای جذب مشتری، چون کسب‌وکار کوچک اول برای مشتری بیشتر پول می‌دهد، بعد حسابداری.</p>
+      <p class="list"><span class="i">سایت‌های خودمان</span> <span class="i">خدمات حرفه‌ای</span> <span class="i">مطب و نوبت‌دهی</span> <span class="i">فروشگاه آنلاین</span> <span class="i">مغازه و رستوران</span> <span class="i">پخش و عمده‌فروشی</span> <span class="i">کارگاه و تولید</span></p>
     </div>
   </section>
 
   <section class="join">
     <div class="wrap">
       <h2>هنوز اول راهیم</h2>
-      <p class="intro">اگر کسب‌وکار کوچکی دارید یا در یکی کار می‌کنید، بگویید امروز با چه ابزاری کار می‌کنید و کجایش اذیت می‌کند. معماری و اولویت‌ها همین‌جا و به‌صورت باز تصمیم گرفته می‌شود.</p>
+      <p class="intro">بگویید سایت یا کسب‌وکارتان امروز روی چه چیزی اجرا می‌شود، ماهانه چقدر هزینه دارد، و مشتری‌هایتان از کجا می‌آیند. نقشهٔ راه همین‌جا و به‌صورت باز تصمیم گرفته می‌شود.</p>
       <a class="btn" href="https://github.com/mbaneshi/svelte-rust-stack/discussions">در گفتگو شرکت کنید</a>
     </div>
   </section>
@@ -178,7 +177,7 @@ footer{padding:1.5rem 0;font-size:.85rem;color:var(--muted)}
 <div class="en" lang="en" dir="ltr">
   <div class="wrap">
     <h2>In English</h2>
-    <p>An open-source ERP for small businesses in Iran: sales and POS with national e-invoicing (Moadian), accounting, inventory, CRM, payroll and a Persian AI assistant. It runs on Iranian infrastructure (AvalAI, ArvanCloud, Kavenegar, Zibal), or on a small machine inside the business, with a local AI model, so it keeps working when international connectivity doesn't. Built with SvelteKit and Rust. Early planning stage.</p>
+    <p>An open-source Iranian CMS in one binary: Persian-first, cheap to run, and able to run on ArvanCloud or a small machine in your own office, so it keeps working through international internet cutoffs. One small process replaces a separate database, headless CMS, Node frontend and analytics server. Built with Rust and Svelte. After the core, it grows wave by wave into tools for small businesses, growth tools first.</p>
     <p><a href="https://github.com/mbaneshi/svelte-rust-stack">Repository</a> &nbsp;/&nbsp; <a href="https://github.com/mbaneshi/svelte-rust-stack/discussions">Discussions</a></p>
   </div>
 </div>
