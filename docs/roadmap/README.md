@@ -47,7 +47,7 @@ Each wave completes one archetype and is done only when a real business of that 
 
 Growth comes before the back office: small businesses pay for more customers before they pay for bookkeeping.
 
-On 2026-12-06 row 1 replaced the earlier milestones M2–M5, split into 1a (due by the deadline) and 1b (after go-live), and the first proof moved from our own sites to the surveying office. Moving our own sites onto `ground` (the old M6) is **parked** until after wave 1: our own infra cost is cut by moving servers, outside `ground` ([ADR 0018](../adr/0018-own-infra-cost.md)).
+On 2026-12-06 row 1 replaced the earlier milestones M2–M5, split into 1a (due by the deadline) and 1b (after go-live), and the first proof moved from our own sites to the surveying office. Our own sites join `ground` as proof consumers when a row's modules fit them: rah-andaz right after the surveying office, then farzanica, then filetransfer and webcad. Our own infra cost is still cut by moving servers, outside `ground` ([ADR 0018](../adr/0018-own-infra-cost.md), amended).
 
 ## Evidence first, then automation
 

@@ -6,7 +6,7 @@ An open-source system, built in Rust and Svelte on Iranian infrastructure, that 
 
 A content platform that replaces WordPress for Iranian sites. It covers pages and posts, Persian SEO, media, auth, analytics and logging, and it deploys with one command. The page builder, forms, SMS, bots, AI and a shop come next, each as a plugin on the same core.
 
-It is proved first on **a real small business**, a real surveying office in Shiraz, whose site and leads run on it. Our own sites' infra bill is cut separately, by moving servers ([ADR 0018](docs/adr/0018-own-infra-cost.md)); moving them onto it is parked. Later, importing straight from WordPress (WXR export files) gives other Iranian sites an easy way in.
+It is proved first on **a real small business**, a real surveying office in Shiraz, whose site and leads run on it. Our own sites follow as further proof consumers when their modules exist, starting with rah-andaz; their infra bill is cut separately, by moving servers ([ADR 0018](docs/adr/0018-own-infra-cost.md)). Later, importing straight from WordPress (WXR export files) gives other Iranian sites an easy way in.
 
 **How we measure success:** real businesses running on it with customers arriving, and the RAM each site uses (small enough to run many sites on one cheap server).
 
