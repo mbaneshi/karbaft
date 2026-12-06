@@ -215,3 +215,89 @@ async fn append_is_usable_directly() {
     assert_eq!(seq, 1);
     assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
 }
+
+async fn drop_triggers(pool: &SqlitePool) {
+    let mut conn = pool.acquire().await.unwrap();
+    for trig in [
+        "event_log_no_update",
+        "event_log_no_delete",
+        "revisions_no_update",
+        "revisions_no_delete",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {trig}")))
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn rewriting_null_before_is_detected() {
+    let t = setup().await;
+    t.commands
+        .run(&t.admin, "settings.update", input("اول", 0))
+        .await
+        .unwrap();
+    drop_triggers(&t.pool).await;
+    sqlx::query("UPDATE event_log SET before = 'x' WHERE seq = 1")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        eventlog::verify(&t.pool).await.unwrap().first_bad_seq,
+        Some(1)
+    );
+}
+
+#[tokio::test]
+async fn reformatting_stored_json_is_detected() {
+    let t = setup().await;
+    t.commands
+        .run(&t.admin, "settings.update", input("اول", 0))
+        .await
+        .unwrap();
+    drop_triggers(&t.pool).await;
+    let after: String = sqlx::query_scalar("SELECT after FROM event_log WHERE seq = 1")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let spaced =
+        serde_json::to_string_pretty(&serde_json::from_str::<Value>(&after).unwrap()).unwrap();
+    assert_ne!(spaced, after);
+    sqlx::query("UPDATE event_log SET after = ? WHERE seq = 1")
+        .bind(spaced)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        eventlog::verify(&t.pool).await.unwrap().first_bad_seq,
+        Some(1)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_updates_never_error_as_other() {
+    let t = setup().await;
+    let commands = Arc::new(t.commands);
+    let mut handles = Vec::new();
+    for i in 0..8 {
+        let commands = commands.clone();
+        let ctx = t.admin.clone();
+        handles.push(tokio::spawn(async move {
+            commands
+                .run(&ctx, "settings.update", input(&format!("n{i}"), 0))
+                .await
+        }));
+    }
+    let mut ok = 0;
+    for h in handles {
+        match h.await.unwrap() {
+            Ok(_) => ok += 1,
+            Err(CommandError::Conflict { .. }) => {}
+            Err(other) => panic!("unexpected error: {other:?}"),
+        }
+    }
+    assert_eq!(ok, 1);
+    let v = eventlog::verify(&t.pool).await.unwrap();
+    assert_eq!((v.rows, v.first_bad_seq), (1, None));
+}

@@ -36,20 +36,16 @@ struct Fields<'a> {
     after: Option<&'a str>,
 }
 
-fn parse(s: Option<&str>) -> Value {
-    s.map_or(Value::Null, |t| {
-        serde_json::from_str(t).unwrap_or(Value::Null)
-    })
-}
-
 fn hash_of(prev_hash: &str, f: &Fields<'_>) -> String {
+    // `before` and `after` are hashed as the exact stored text (a JSON string,
+    // or null for SQL NULL), never re-parsed, so any byte change is detected.
     // serde_json's Map is a BTreeMap here (no `preserve_order`), so keys
     // serialize sorted: the canonical form is stable.
     let canonical = json!({
         "seq": f.seq, "id": f.id, "at": f.at, "actor": f.actor,
         "actor_kind": f.actor_kind, "command": f.command,
         "entity_type": f.entity_type, "entity_id": f.entity_id, "event": f.event,
-        "before": parse(f.before), "after": parse(f.after),
+        "before": f.before, "after": f.after,
     });
     let digest = Sha256::digest(format!("{prev_hash}\n{canonical}").as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()

@@ -165,7 +165,10 @@ impl SettingsStore {
         let now = crate::clock::to_db(ctx.clock.now());
         let new_version = expected_version + 1;
 
-        let mut tx = self.pool.begin().await?;
+        // IMMEDIATE takes the write lock up front: reading `before` first in a
+        // deferred transaction could fail with SQLITE_BUSY_SNAPSHOT, which
+        // busy_timeout does not retry.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let before: Option<String> =
             sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = ?"#)
                 .bind(group)
