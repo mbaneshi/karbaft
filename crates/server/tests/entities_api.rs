@@ -324,3 +324,67 @@ async fn unauthenticated_is_401() {
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{m} {uri}");
     }
 }
+
+#[tokio::test]
+async fn writes_to_non_entity_type_are_404_entity_not_found() {
+    let (app, _state, _dir) = setup().await;
+    let c = login(&app).await;
+    for type_ in ["nope", "settings"] {
+        for (m, uri, body) in [
+            (
+                "POST",
+                format!("/v1/entities/{type_}"),
+                Some(json!({"data": {}})),
+            ),
+            (
+                "PUT",
+                format!("/v1/entities/{type_}/site"),
+                Some(json!({"data": {}, "version": 1})),
+            ),
+            ("DELETE", format!("/v1/entities/{type_}/x?version=1"), None),
+        ] {
+            let (status, b) = call(&app, m, &uri, &c, body).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{m} {uri}: {b}");
+            assert_eq!(b["code"], "entity.not_found", "{m} {uri}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn disabled_module_put_and_delete_are_404_module_disabled() {
+    let (app, state, _dir) = setup().await;
+    let c = login(&app).await;
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/entities/note",
+        &c,
+        Some(json!({"data": note("a")})),
+    )
+    .await;
+    let id = created["id"].as_str().unwrap().to_owned();
+    let admin = create_user(&state.pool, "ops", "pw-123456", "admin")
+        .await
+        .unwrap();
+    state
+        .commands
+        .run(
+            &Ctx::system(admin),
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    for (m, uri, body) in [
+        (
+            "PUT",
+            format!("/v1/entities/note/{id}"),
+            Some(json!({"data": note("b"), "version": 1})),
+        ),
+        ("DELETE", format!("/v1/entities/note/{id}?version=1"), None),
+    ] {
+        let (status, b) = call(&app, m, &uri, &c, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{m} {uri}");
+        assert_eq!(b["code"], "module.disabled", "{m} {uri}");
+    }
+}

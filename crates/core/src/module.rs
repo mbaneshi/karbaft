@@ -2,10 +2,13 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
+use crate::auth::Actor;
+use crate::clock::Clock;
 use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
+use crate::ids::IdGen;
 use crate::settings::{Registry, SettingsGroup};
 use anyhow::{Context, bail};
 use async_trait::async_trait;
@@ -136,14 +139,15 @@ impl ErasedCommand for Guarded {
     fn input_schema(&self) -> Value {
         self.inner.input_schema()
     }
-    async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
-        let enabled = self
-            .cache
+    fn available(&self) -> bool {
+        self.cache
             .read()
             .expect("module cache lock")
             .get(&self.module)
-            .is_some_and(|(e, _)| *e);
-        if !enabled {
+            .is_some_and(|(e, _)| *e)
+    }
+    async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        if !self.available() {
             return Err(CommandError::ModuleDisabled);
         }
         self.inner.run(ctx, input).await
@@ -177,12 +181,16 @@ impl Command for SetEnabled {
 }
 
 impl ModuleRegistry {
+    /// `clock` and `id_gen` stamp the event-log rows that boot reconciliation
+    /// writes (as the system actor).
     pub async fn build(
         modules: Vec<Box<dyn Module>>,
         pool: SqlitePool,
         settings_registry: &mut Registry,
         commands: &mut Commands,
         caps: &Capabilities,
+        clock: Arc<dyn Clock>,
+        id_gen: Arc<dyn IdGen>,
     ) -> anyhow::Result<ModuleRegistry> {
         // Phase 1: parse and validate everything before touching the db.
         struct Collected {
@@ -217,6 +225,13 @@ impl ModuleRegistry {
                 commands: Vec::new(),
             };
             module.register(&mut builder);
+            if !builder.settings.is_empty() {
+                bail!(
+                    "module {} declares a settings group: module settings are not supported \
+                     until the settings API enforces module enablement",
+                    manifest.id
+                );
+            }
             collected.push(Collected { manifest, builder });
         }
         let mut tables: HashMap<String, String> = HashMap::new();
@@ -247,7 +262,12 @@ impl ModuleRegistry {
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
         let mut infos = Vec::new();
         let mut guarded: Vec<Guarded> = Vec::new();
-        let now = crate::clock::to_db(crate::clock::now_utc());
+        let boot = Ctx {
+            actor: Actor::system(),
+            clock,
+            ids: id_gen,
+        };
+        let now = crate::clock::to_db(boot.clock.now());
         for c in collected {
             let Collected { manifest, builder } = c;
             let entities: Vec<Arc<EntityDef>> =
@@ -275,15 +295,22 @@ impl ModuleRegistry {
                 settings.push(s.info);
             }
 
+            // IMMEDIATE: read, decide and write (with its event) under one lock.
+            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
             let row: Option<(i64, Option<String>)> =
                 sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
                     .bind(&manifest.id)
-                    .fetch_optional(&pool)
+                    .fetch_optional(&mut *tx)
                     .await?;
+            let before = row
+                .clone()
+                .map(|(e, r)| json!({"enabled": e != 0, "reason": r}));
             let missing = manifest.requires.iter().find(|r| !caps.has(r));
             let auto = |cap: &String| (false, Some(format!("capability.missing:{cap}")));
             let (state, write) = match (row, missing) {
-                // a missing capability always wins, whatever the row says
+                // an owner's disable is kept as is, so it outlives a capability blip
+                (Some((0, None)), Some(_)) => ((false, None), false),
+                // otherwise a missing capability wins, whatever the row says
                 (Some((e, reason)), Some(cap)) => {
                     let st = auto(cap);
                     let same = e == 0 && reason == st.1;
@@ -306,9 +333,23 @@ impl ModuleRegistry {
                 .bind(i64::from(state.0))
                 .bind(&state.1)
                 .bind(&now)
-                .execute(&pool)
+                .execute(&mut *tx)
+                .await?;
+                eventlog::append(
+                    &mut tx,
+                    &boot,
+                    None,
+                    NewEvent {
+                        entity_type: "module",
+                        entity_id: &manifest.id,
+                        event: if state.0 { "enabled" } else { "disabled" },
+                        before,
+                        after: Some(json!({"enabled": state.0, "reason": state.1})),
+                    },
+                )
                 .await?;
             }
+            tx.commit().await?;
             cache
                 .write()
                 .expect("module cache lock")

@@ -269,3 +269,30 @@ async fn descriptions_and_schema() {
         "string"
     );
 }
+
+#[tokio::test]
+async fn unknown_keys_are_dropped() {
+    let t = setup().await;
+    let mut data = note("كتاب");
+    data["foo"] = json!("bar");
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": data}))
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    let got = t.store.get(&t.def, &id).await.unwrap().unwrap();
+    assert_eq!(got["data"], json!({"title": "کتاب", "body": "b"}));
+    let mut data = note("x");
+    data["extra"] = json!(1);
+    t.commands
+        .run(
+            &t.admin,
+            "note.update",
+            json!({"id": id, "data": data, "version": 1}),
+        )
+        .await
+        .unwrap();
+    let got = t.store.get(&t.def, &id).await.unwrap().unwrap();
+    assert_eq!(got["data"], json!({"title": "x", "body": "b"}));
+}

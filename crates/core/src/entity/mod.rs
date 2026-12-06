@@ -37,7 +37,9 @@ pub struct EntityDef {
     pub title_field: String,
     pub schema: Value,
     validator: jsonschema::Validator,
-    typed_check: fn(&Value) -> Result<(), serde_json::Error>,
+    /// Round-trips through the Rust type: the canonical form that gets
+    /// stored, so keys the type does not declare are dropped.
+    canonical: fn(Value) -> Result<Value, serde_json::Error>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -71,12 +73,13 @@ impl EntityDef {
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
             validator,
-            typed_check: |v| serde_json::from_value::<E>(v.clone()).map(|_| ()),
+            canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
         }
     }
 
-    /// Normalizes strings and validates against the schema; errors are keyed
-    /// by pointer relative to the command input (`/data/...`).
+    /// Normalizes strings, validates against the schema and returns the
+    /// canonical (typed round-trip) form; errors are keyed by pointer
+    /// relative to the command input (`/data/...`).
     fn validate(&self, data: Value) -> Result<Value, CommandError> {
         let data = normalize_strings(data);
         let mut errors = FieldErrors::default();
@@ -93,16 +96,13 @@ impl EntityDef {
                 err.to_string(),
             );
         }
-        if errors.is_empty()
-            && let Err(e) = (self.typed_check)(&data)
-        {
+        if !errors.is_empty() {
+            return Err(CommandError::Invalid(errors));
+        }
+        (self.canonical)(data).map_err(|e| {
             errors.insert("/data".to_owned(), "invalid".to_owned(), e.to_string());
-        }
-        if errors.is_empty() {
-            Ok(data)
-        } else {
-            Err(CommandError::Invalid(errors))
-        }
+            CommandError::Invalid(errors)
+        })
     }
 
     fn key_of(&self, data: &Value) -> String {

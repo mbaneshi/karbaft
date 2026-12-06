@@ -166,3 +166,58 @@ async fn tool_parameters_have_no_schema_key() {
         assert!(t["function"]["description"].is_string());
     }
 }
+
+fn tool_names(body: &Value) -> Vec<String> {
+    body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["function"]["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn command_names(body: &Value) -> Vec<String> {
+    body.as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn disabled_module_commands_are_not_listed() {
+    let (app, _s, _d) = setup().await;
+    let cookie = login_as(&app, "admin").await;
+    let toggle = |enabled: bool| json!({"module": "notes", "enabled": enabled});
+    let (st, _) = call(
+        &app,
+        "POST",
+        "/v1/commands/modules.set_enabled",
+        &cookie,
+        Some(toggle(false)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, tools) = call(&app, "GET", "/v1/agent/tools", &cookie, None).await;
+    let tools = tool_names(&tools);
+    assert!(!tools.iter().any(|n| n.starts_with("note__")), "{tools:?}");
+    assert!(tools.contains(&"settings__update".to_owned()), "{tools:?}");
+    let (_, cmds) = call(&app, "GET", "/v1/commands", &cookie, None).await;
+    let cmds = command_names(&cmds);
+    assert!(!cmds.iter().any(|n| n.starts_with("note.")), "{cmds:?}");
+    assert!(cmds.contains(&"modules.set_enabled".to_owned()), "{cmds:?}");
+
+    let (st, _) = call(
+        &app,
+        "POST",
+        "/v1/commands/modules.set_enabled",
+        &cookie,
+        Some(toggle(true)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, tools) = call(&app, "GET", "/v1/agent/tools", &cookie, None).await;
+    assert!(tool_names(&tools).contains(&"note__create".to_owned()));
+    let (_, cmds) = call(&app, "GET", "/v1/commands", &cookie, None).await;
+    assert!(command_names(&cmds).contains(&"note.delete".to_owned()));
+}

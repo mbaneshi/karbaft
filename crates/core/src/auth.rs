@@ -18,6 +18,8 @@ const SESSION_DAYS: i64 = 30;
 pub enum ActorKind {
     Human,
     Agent,
+    /// The kernel itself (e.g. boot reconciliation); never loaded from a user row.
+    System,
 }
 
 impl ActorKind {
@@ -42,6 +44,17 @@ pub struct Actor {
 pub type User = Actor;
 
 impl Actor {
+    /// The kernel acting on its own, with no permissions: only for writes
+    /// the kernel makes outside any command (it is never run through policy).
+    pub fn system() -> Actor {
+        Actor {
+            sub: "system".to_owned(),
+            username: "system".to_owned(),
+            perms: Vec::new(),
+            kind: ActorKind::System,
+        }
+    }
+
     /// `*:*` matches everything, `group:*` matches any action in that group,
     /// anything else must match exactly.
     pub fn can(&self, perm: &str) -> bool {

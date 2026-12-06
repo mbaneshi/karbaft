@@ -103,6 +103,7 @@ pub async fn append(
     let kind = match ctx.actor.kind {
         crate::auth::ActorKind::Human => "human",
         crate::auth::ActorKind::Agent => "agent",
+        crate::auth::ActorKind::System => "system",
     };
     let before = e.before.map(|v| v.to_string());
     let after = e.after.map(|v| v.to_string());

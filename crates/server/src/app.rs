@@ -55,8 +55,18 @@ pub async fn build_app_with(
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
-    let modules =
-        ModuleRegistry::build(modules, pool.clone(), &mut registry, &mut commands, &caps).await?;
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
+    let modules = ModuleRegistry::build(
+        modules,
+        pool.clone(),
+        &mut registry,
+        &mut commands,
+        &caps,
+        clock.clone(),
+        ids.clone(),
+    )
+    .await?;
     let registry = Arc::new(registry);
     let settings = Arc::new(SettingsStore::new(
         pool.clone(),
@@ -78,8 +88,8 @@ pub async fn build_app_with(
         renderer,
         commands: Arc::new(commands),
         policy,
-        clock: Arc::new(SystemClock),
-        ids: Arc::new(UuidV7),
+        clock,
+        ids,
         passwords: PasswordGate::standard(),
         modules: Arc::new(modules),
         entities,

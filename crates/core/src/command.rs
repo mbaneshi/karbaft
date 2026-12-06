@@ -123,6 +123,11 @@ pub trait ErasedCommand: Send + Sync {
     fn permission(&self) -> &str;
     fn autonomy(&self) -> Autonomy;
     fn input_schema(&self) -> Value;
+    /// False while the command cannot run (e.g. its module is disabled);
+    /// such commands are left out of `list_for`.
+    fn available(&self) -> bool {
+        true
+    }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError>;
 }
 
@@ -214,11 +219,12 @@ impl Commands {
         self.describe(|_| true)
     }
 
-    /// Like `list`, but only commands the actor's permissions allow, and
-    /// never a `Never` command for an agent.
+    /// Like `list`, but only available commands the actor's permissions
+    /// allow, and never a `Never` command for an agent.
     pub fn list_for(&self, actor: &Actor) -> Value {
         self.describe(|c| {
-            matches!(self.policy.check(actor, c.permission()), Decision::Allow)
+            c.available()
+                && matches!(self.policy.check(actor, c.permission()), Decision::Allow)
                 && !(actor.kind == ActorKind::Agent && c.autonomy() == Autonomy::Never)
         })
     }

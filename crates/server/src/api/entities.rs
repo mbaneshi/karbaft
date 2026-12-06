@@ -38,6 +38,16 @@ fn readable(
     Ok(def)
 }
 
+/// Only entity types reach the generated commands: this route is not a
+/// second door to other commands (e.g. `settings.update`).
+fn entity_type(state: &AppState, type_: &str) -> Result<(), Problem> {
+    state
+        .modules
+        .entity(type_)
+        .map(|_| ())
+        .ok_or_else(Problem::entity_not_found)
+}
+
 fn ctx(state: &AppState, user: ground_core::auth::Actor) -> Ctx {
     Ctx {
         actor: user,
@@ -98,6 +108,7 @@ async fn create(
     Path(type_): Path<String>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, Problem> {
+    entity_type(&state, &type_)?;
     let Json(body) = body?;
     let input = json!({ "data": body.get("data") });
     let out = state
@@ -113,6 +124,7 @@ async fn update(
     Path((type_, id)): Path<(String, String)>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, Problem> {
+    entity_type(&state, &type_)?;
     let Json(body) = body?;
     let input = json!({ "id": id, "data": body.get("data"), "version": body.get("version") });
     let out = state
@@ -130,6 +142,7 @@ async fn remove(
     Path((type_, id)): Path<(String, String)>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, Problem> {
+    entity_type(&state, &type_)?;
     let version = match query.get("version") {
         Some(v) => v.parse::<i64>().map_or_else(|_| json!(v), |n| json!(n)),
         None => Value::Null,
