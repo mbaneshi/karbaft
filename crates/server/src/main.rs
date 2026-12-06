@@ -146,6 +146,9 @@ fn read_password() -> anyhow::Result<String> {
 
 async fn serve(config: Config) -> anyhow::Result<()> {
     let bind = config.bind;
+    if let Some(w) = ground_server::app::proxy_warning(&config) {
+        tracing::warn!("{w}");
+    }
     let (app, _state) = ground_server::app::build_app(config).await?;
     let listener = tokio::net::TcpListener::bind(bind)
         .await

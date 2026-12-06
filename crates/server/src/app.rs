@@ -65,6 +65,16 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
     Ok(caps)
 }
 
+/// A startup warning when the config looks like it sits behind a local
+/// reverse proxy (loopback bind) without `trust_proxy`: every visitor would
+/// then share the proxy's address, and so one public-form rate limit.
+pub fn proxy_warning(config: &Config) -> Option<&'static str> {
+    (config.bind.ip().is_loopback() && !config.trust_proxy).then_some(
+        "bind is a loopback address but trust_proxy is false: behind a reverse proxy every \
+         visitor shares one form rate limit; set trust_proxy = true",
+    )
+}
+
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const OUTBOX_BATCH: u32 = 20;
 
@@ -198,6 +208,19 @@ mod tests {
             bale,
             trust_proxy: false,
         }
+    }
+
+    #[test]
+    fn warns_on_loopback_without_trust_proxy() {
+        let mut c = config(None);
+        assert!(proxy_warning(&c).is_some());
+        c.trust_proxy = true;
+        assert!(proxy_warning(&c).is_none());
+        c.trust_proxy = false;
+        c.bind = "0.0.0.0:8081".parse().unwrap();
+        assert!(proxy_warning(&c).is_none());
+        c.bind = "[::1]:8081".parse().unwrap();
+        assert!(proxy_warning(&c).is_some());
     }
 
     #[test]

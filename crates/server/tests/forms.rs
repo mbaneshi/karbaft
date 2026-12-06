@@ -236,6 +236,14 @@ async fn bad_phone_rerenders_with_error() {
     assert!(body.contains("value=\"مریم\""));
     assert!(body.contains("value=\"02112345678\""));
     assert!(body.contains("سلام</textarea>"));
+    // The browser stops oversized input before the 16 KiB body cap.
+    for attr in [
+        r#"name="name" value="مریم" maxlength="80""#,
+        r#"maxlength="20""#,
+        r#"maxlength="2000""#,
+    ] {
+        assert!(body.contains(attr), "{attr}");
+    }
     assert!(leads(&t).await.is_empty());
 }
 

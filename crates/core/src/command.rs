@@ -200,22 +200,28 @@ impl Commands {
         if let Decision::Deny { reason } = self.policy.check(&ctx.actor, cmd.permission()) {
             return Err(CommandError::Forbidden { reason });
         }
-        match (ctx.actor.kind, cmd.autonomy()) {
-            (_, Autonomy::Auto) => {}
-            (ActorKind::Agent, Autonomy::Ask) => return Err(CommandError::NeedsApproval),
-            (ActorKind::Agent, Autonomy::Never) => {
-                return Err(CommandError::Forbidden {
-                    reason: format!("agents may not run {name}"),
-                });
-            }
+        // Exhaustive on purpose: a new actor kind must decide here.
+        match ctx.actor.kind {
+            ActorKind::Human | ActorKind::System => {}
+            ActorKind::Agent => match cmd.autonomy() {
+                Autonomy::Auto => {}
+                Autonomy::Ask => return Err(CommandError::NeedsApproval),
+                Autonomy::Never => {
+                    return Err(CommandError::Forbidden {
+                        reason: format!("agents may not run {name}"),
+                    });
+                }
+            },
             // Fail closed: an anonymous visitor runs only `Auto` commands,
             // whatever permissions it was handed.
-            (ActorKind::Visitor, _) => {
-                return Err(CommandError::Forbidden {
-                    reason: format!("visitors may not run {name}"),
-                });
-            }
-            _ => {}
+            ActorKind::Visitor => match cmd.autonomy() {
+                Autonomy::Auto => {}
+                Autonomy::Ask | Autonomy::Never => {
+                    return Err(CommandError::Forbidden {
+                        reason: format!("visitors may not run {name}"),
+                    });
+                }
+            },
         }
         cmd.run(ctx, input).await
     }

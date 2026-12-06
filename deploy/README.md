@@ -7,7 +7,11 @@ machine; Caddy in front routes each domain to its port and handles TLS.
 ## Config
 
 Copy `site.toml.example` to `/etc/ground/<site>.toml` and set `data_dir`,
-`bind` and `base_url`. Then, once per site:
+`bind` and `base_url`. Keep `trust_proxy = true` whenever Caddy (or
+any reverse proxy) is in front, as on both targets: every request then arrives
+from the proxy, and without it the public-form rate limit (5 per 10 minutes)
+is shared by all visitors instead of applied per IP. The server warns at
+startup when it binds a loopback address with `trust_proxy` off. Then, once per site:
 
 ```sh
 ground migrate --config /etc/ground/<site>.toml
