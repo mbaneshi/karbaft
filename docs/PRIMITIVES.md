@@ -34,12 +34,13 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 | 15 | Payment intent | planned (row 3) | paid appointments; store checkout | stores, paid bookings, invoices |
 | 16 | Module registry + feature flags | partial: command and settings registries | turning modules on per site | enabling modules on demand |
 | 17 | Export / backup | — ([ADR 0017](adr/0017-export.md)) | site backup; data export on request | everything |
+| 18 | **Connections + metering**: per-site provider accounts (ours by default, bring-your-own optional), secrets, usage caps | planned (row 1b, with SMS) ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)) | OTP over our SMS account; demo sites with capped use | every site that sends, pays or calls AI |
 
 ## Layer 2: Iranian adapters (each behind a trait)
 
 | Seam | Providers | Status |
 |---|---|---|
-| SMS | Kavenegar + a second gateway (to be named) | planned (row 1b, for the outbox) |
+| SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | planned (row 1b, for the outbox) |
 | Messengers | Bale, Eitaa, Telegram | Bale: one message per new lead in row 1a; the adapter in row 1b |
 | Payments | Zibal, Sepal, Zarinpal | planned (row 3) |
 | AI | AvalAI, local model | planned (row 2) |
@@ -47,10 +48,28 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 | File storage and CDN | Arvan Object Storage (S3-compatible), local disk | planned (row 1a, for media) |
 | Tax | Moadian (national e-invoicing) | later |
 
+## Platform services
+
+What a client gets from us instead of buying Supabase, an SMS panel or an AI account. Each one is configured per site on the **Connections** page ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)) and appears in the demos as soon as it works.
+
+| Service | Built from | When |
+|---|---|---|
+| Data and login (our "Supabase") | the kernel: 1, 3 and the `/v1` API | partly done |
+| File storage | 6, then the Arvan Object Storage adapter | row 1a, then later |
+| SMS | 9 + the SMS adapters + 18 | row 1b |
+| Bale bot | new-lead message in 1a; conversations on 9 in 1b | 1a, 1b |
+| AI (AvalAI, local model) | 12 + the AI adapter; personal data redacted before every call | row 2 |
+| Payments (Zibal) | 15 + the payment adapters | row 3 |
+| Social publishing | 9 + 10 (scheduled posts) | after row 1b, when a consumer asks |
+| Demo provisioning: pick an industry, get a code by SMS, get your own demo site that expires | 3 (OTP) + 16 + a supervisor that creates and removes sites | after row 1b |
+| Backup, managed database, local inference | platform services | later |
+
+**Scrapers and lead engines** are not platform services. They are userland tools that use the `/v1` API.
+
 ## Layer 3: modular UI (Svelte)
 
 - **Foundation:** design tokens and themes, the RTL shell, a Jalali calendar and date picker, money display (toman over stored rial).
-- **Dashboard:** SchemaForm (done), List/DataTable, kanban, calendar, timeline and feed, metric cards and charts, **the agent approval inbox**, a chat panel with the agent.
+- **Dashboard:** SchemaForm (done), the Connections page, List/DataTable, kanban, calendar, timeline and feed, metric cards and charts, **the agent approval inbox**, a chat panel with the agent.
 - **Public site:** a block renderer (hero, text, gallery, form, call to action, FAQ, map, reviews) and a Markdown editor.
 
 ## Build order
@@ -87,3 +106,4 @@ The outbox (templates, retry, consent), phone OTP login, the scheduler, the full
 ## History
 
 - 2026-12-06: catalog created. Row 1 replaces the earlier milestones M2–M5 and is split into 1a (go-live scope, due 2027-01-03) and 1b (after go-live). The kernel rule changed from "three consumers to enter" to "two to enter, three to freeze", with a 60-day review date. Moving the owner's own sites onto `ground` is parked ([ADR 0018](adr/0018-own-infra-cost.md)).
+- 2026-12-06 (later): our own sites join as proof consumers when their modules fit (ADR 0018, amended), with rah-andaz next after the surveying office. Added platform services and primitive 18, Connections + metering ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)). The second SMS gateway is `smsgate`.
