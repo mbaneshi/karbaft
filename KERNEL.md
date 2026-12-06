@@ -8,10 +8,11 @@ It is not designed upfront. It is extracted from real use.
 
 ## Rules
 
-- **Rule of three.** A capability is admitted only when at least three real consumers need it. Until then it lives outside the kernel.
+- **Two to enter, three to freeze.** A capability enters the kernel as `proposed` at its second real consumer; its interface may still change. It is `admitted` (frozen) when a third consumer uses it without changing the interface. With one consumer it stays inside that module. Full catalog and build order: [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md).
+- **Review date.** Every `proposed` primitive carries a review date 60 days after it entered. No third consumer by then means deciding again whether it belongs in the kernel.
 - **One line of justification.** Each admitted primitive states what it does and why it belongs in the kernel rather than in a plugin. If that line can't be written, it isn't kernel.
 - **Never break the ABI.** The public API (`/v1/...`) and event schemas change only through versioning and deprecation.
-- **Size alarm.** More than about 15 primitives means application logic is leaking in.
+- **Size alarm.** More than about 15 admitted primitives means application logic is leaking in.
 
 ## Admitted
 
@@ -20,7 +21,14 @@ It is not designed upfront. It is extracted from real use.
 
 ## Proposed
 
-Primitives M1 actually needed (CMS core). Each has one consumer so far, the site settings; they are admitted when three real consumers use them.
+In the kernel with two consumers; interface may still change. Each row carries its review date.
+
+| Primitive | What it does | Consumers | Review by |
+|---|---|---|---|
+
+## Candidates
+
+Primitives M1 actually needed. Each has one consumer so far, the site settings; row 1 ([`docs/PRIMITIVES.md`](docs/PRIMITIVES.md)) brings the second.
 
 | Primitive | What it does | Needed by | Notes |
 |---|---|---|---|

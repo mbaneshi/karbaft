@@ -40,11 +40,14 @@ Each wave completes one archetype and is done only when a real business of that 
 
 | Wave | Builds | Exit test |
 |---|---|---|
-| 0 | Core CMS, analytics, SMS driver, importers for our own sites | Our sites live on it, with infra cost and RAM down |
-| 1 | Growth layer: lead inbox, auto-reply, content engine, listing sync, follow-up, attribution, payment links | The surveying office (A1) gets real leads through it |
-| 2+ | Ordered by the matrix | A real business of that archetype is live |
+| 0 | M1 walking skeleton (done), then **row 1** of [`PRIMITIVES.md`](../PRIMITIVES.md): identity + OTP, content, media, party + timeline, intake, outbox, scheduler, public blocks, List and timeline UI | By 2027-01-03 the surveying office site runs on `ground` and has recorded one real lead; otherwise cut row 1 in half |
+| 0b | Moving our own sites (cost inventory, importers, redirects), on row 1 | Our sites live on it, with infra cost and RAM down |
+| 1 | **Row 2**: changesets and approval, workflow, agent runtime, metrics (analytics plugin replaces Umami), Persian search | The same businesses run with an agent that replies and follows up |
+| 2+ | **Row 3** onward (payments, booking, store, finance, tax), ordered by the matrix | A real business of that archetype is live |
 
 Growth comes before the back office: small businesses pay for more customers before they pay for bookkeeping.
+
+On 2026-12-06 row 1 replaced the earlier milestones M2–M5, and the first proof moved from our own sites to the surveying office. Moving our own sites (old M6) follows as wave 0b.
 
 ## Evidence first, then automation
 
