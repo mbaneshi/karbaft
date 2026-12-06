@@ -3,5 +3,6 @@
 CREATE TABLE notify_link_codes (
     code TEXT PRIMARY KEY,
     expires_at TEXT NOT NULL,
-    used_at TEXT
+    used_at TEXT,
+    misses INTEGER NOT NULL DEFAULT 0
 );

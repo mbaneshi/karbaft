@@ -86,7 +86,7 @@ const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 
 /// While a link code is live, polls the bot every 3 s for the code; idle
 /// sites make no Bale calls. The offset lives in memory. Errors are logged.
-fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
+fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>, bus: Bus) {
     if !caps.has("messenger") {
         return;
     }
@@ -104,7 +104,8 @@ fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>
                     continue;
                 }
             }
-            if let Err(e) = notify::poll_links(&pool, &caps, clock.clone(), &mut offset).await {
+            if let Err(e) = notify::poll_links(&pool, &caps, clock.clone(), &bus, &mut offset).await
+            {
                 tracing::warn!(error = %e, "bale link poll failed; will retry");
             }
         }
@@ -150,7 +151,7 @@ pub async fn build_app_with(
     let live = Live::load(&settings).await?;
     spawn_reloader(live.clone(), settings.clone(), &bus);
     spawn_outbox_worker(pool.clone(), caps.clone(), clock.clone());
-    spawn_link_poller(pool.clone(), caps.clone(), clock.clone());
+    spawn_link_poller(pool.clone(), caps.clone(), clock.clone(), bus.clone());
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
     let state = AppState {
         pool,

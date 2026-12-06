@@ -7,6 +7,7 @@ use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::events::{Bus, Event};
 use crate::ids::UuidV7;
 use crate::outbox;
 use crate::settings::SettingsGroup;
@@ -22,6 +23,8 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
 const CODE_TTL_MINUTES: i64 = 10;
+/// Wrong 6-digit guesses a live code absorbs before it is burned.
+const MAX_MISSES: i64 = 5;
 
 /// Kernel settings group `notify`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -97,6 +100,20 @@ impl Command for LinkCode {
             .execute(&mut *tx)
             .await
             .map_err(anyhow::Error::from)?;
+        // The code itself is a secret and never enters the log.
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "notify_link_code",
+                entity_id: "link",
+                event: "link_code.issued",
+                before: None,
+                after: Some(json!({ "expires_at": expires_at })),
+            },
+        )
+        .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         Ok(LinkCodeOutput { code, expires_at })
     }
@@ -120,6 +137,7 @@ pub async fn poll_links(
     pool: &SqlitePool,
     caps: &Capabilities,
     clock: Arc<dyn Clock>,
+    bus: &Bus,
     offset: &mut i64,
 ) -> anyhow::Result<usize> {
     if !caps.has("messenger") {
@@ -132,6 +150,9 @@ pub async fn poll_links(
         let is_code = text.len() == 6 && text.bytes().all(|b| b.is_ascii_digit());
         if is_code && !u.chat_id.is_empty() && link(pool, &clock, &text, &u.chat_id).await? {
             linked += 1;
+            bus.emit(Event::SettingsChanged {
+                group: NotifySettings::GROUP.to_string(),
+            });
         }
         *offset = (*offset).max(u.update_id + 1);
     }
@@ -162,6 +183,19 @@ async fn link(
     .await?
     .rows_affected();
     if used == 0 {
+        // A wrong 6-digit guess counts against the live code; enough misses
+        // burn it, so the code cannot be brute-forced.
+        sqlx::query(
+            "UPDATE notify_link_codes SET misses = misses + 1,
+               used_at = CASE WHEN misses + 1 >= ? THEN ? END
+             WHERE used_at IS NULL AND expires_at > ?",
+        )
+        .bind(MAX_MISSES)
+        .bind(&now)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
         return Ok(false);
     }
 
