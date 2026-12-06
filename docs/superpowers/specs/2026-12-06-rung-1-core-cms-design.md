@@ -1,0 +1,97 @@
+# Rung 1: dashboard-first core CMS — design
+
+Issue: [#3](https://github.com/mbaneshi/svelte-rust-stack/issues/3) · Vision: [VISION.md](../../../VISION.md) · Status: draft for review
+
+## Intent
+
+The WordPress-core equivalent as one Rust binary, built so the **dashboard is the control center**. Everything the app needs (settings, content, integration keys) is read and written in the dashboard, and the app applies changes immediately: no file edits, no restart. It runs real sites from the start (dideeno first, then the project site and the surveying office), and the kernel is extracted from what they need ([KERNEL.md](../../../KERNEL.md)).
+
+## The core idea: one source of truth, everything else generated
+
+```
+Rust struct (serde + schemars)
+  → JSON Schema + UI metadata (Persian label, widget, group)
+  → generic API: /v1/schema, /v1/settings/{group}, /v1/collections/{name}
+  → generic Svelte List / Form / Detail, rendered from the schema
+  → SQLite
+  → on save: settings.changed event → app swaps its live config (arc-swap)
+```
+
+A new setting or content type is one Rust struct. Its dashboard page is generated, not hand-built.
+
+## Data
+
+- **`settings`:** one row per group, with columns `group`, `value` (JSON), `version`, `updated_by`, `updated_at`. Each group is validated against its schema on write. The `version` column gives optimistic locking (= a stale save is rejected rather than silently overwriting a newer one).
+- **Typed system tables:** `users`, `roles`, `pages`, `posts`, `media`, `menus`.
+- **`collections` registry:** fields, widgets and permissions per collection. The dashboard is built from it.
+- **`revisions`:** history of every record. **`audit`:** who changed what, and when.
+- **Secrets** (Kavenegar, Zibal, AvalAI keys): encrypted at rest and write-only in the UI, shown as `••••1234`. The encryption key lives outside the database, in an environment variable or key file, so a copied database leaks nothing.
+
+## Dashboard (SvelteKit SPA, embedded in the binary)
+
+- **Shell:** login, an RTL sidebar built from the registry, and a header.
+- **Generic components:** `List` (search, filter, cursor pagination), `Form` (rendered from the schema) and `Detail`.
+- **Ten widgets, no more:** text, rich text, number, money, Jalali date, select, relation, image/file, boolean, secret.
+- **v1 pages:**
+  - site settings: name, logo, colors, domain, SEO defaults
+  - integrations: SMS, payment and AI keys, each with a test button
+  - users and roles
+  - pages and posts
+  - media
+  - menus
+  - log and audit viewer
+
+## Public site (carried over from the first draft)
+
+- **Rendered in Rust** with server-side templates. Pages are fast and crawlable, work without JavaScript, and need no Node at runtime.
+- **Persian SEO:** meta tags, canonical URLs, `sitemap.xml`, `robots.txt`, Open Graph, JSON-LD and RSS. Persian slugs and Jalali dates.
+- **Themes:** a default theme. Logo, colors and fonts come from settings as CSS variables, and a site can override any template.
+
+## Platform (carried over)
+
+- **One binary.** Subcommands: `serve`, `migrate`, `user add`, `backup`.
+- **One instance per site:** its own data directory (SQLite database plus media). Multi-tenancy is rung 7.
+- **Auth:** password (argon2) and an opaque `httpOnly` session cookie. The user model is OIDC-shaped (`sub`, claims, scopes).
+- **Media:** a `Blob` port with two adapters, local disk and ArvanCloud S3.
+- **Logs:** `tracing` with JSON output. The log viewer reads the recent structured logs.
+- **Deploy targets:** `cloud` (Docker and Caddy on an ArvanCloud VM) and `onprem` (the same binary as a systemd service). Release builds for Linux x86_64 and aarch64, statically linked with musl.
+
+## Not in v1
+
+- A dynamic schema builder (new tables from inside the dashboard). A new collection means a new Rust struct.
+- A drag-and-drop page builder.
+- Languages other than Persian.
+- WordPress import.
+- SMS beyond the test button, OTP login, bots, AI features, the shop, the plugin runtime.
+
+## Approaches considered
+
+| | Approach | Trade-off | Verdict |
+|---|---|---|---|
+| A | **Schema-driven dashboard** | The generic layer costs more up front, but every later module gets its admin pages for free | **Chosen** |
+| B | Hand-built dashboard pages | Fastest for the first 2–3 pages, then every module repeats the work | Rejected |
+| C | Adopt Directus or similar | A mature admin quickly, but it's Node, a second service, and breaks the one-binary rule | Rejected |
+
+## Calls made by Claude (check these)
+
+- Optimistic locking on settings, and an encryption key kept outside the database.
+- The quote-request form is a `requests` collection, with a honeypot and per-IP rate limiting. Its fields are name, phone, property location, service type and message.
+- Request notifications: an unread count in the dashboard. Email or SMS alerts come later.
+- One `admin` role is seeded. The roles page lets you add more, but permissions stay coarse (one per collection, read or write) until finer-grained ones are needed.
+
+## Acceptance test
+
+1. Rename the site in the dashboard: the public site shows the new name without a restart.
+2. Enter a Kavenegar key: the "send test SMS" button delivers a message.
+3. Write and publish a post: it appears on the site and in `sitemap.xml`.
+4. All three changes appear in the audit log under your name.
+5. dideeno runs in production on this binary.
+
+## Open questions (owner)
+
+1. **What exists today on dideeno, the project site and the surveying office site, and must their old URLs keep working?** If yes, rung 1 needs a manual migration and a redirect table on the critical path.
+2. **Where does the surveying office site run?** Is it ArvanCloud for now, or a mini PC in the office reachable from the public internet? The second option needs a tunnel and offline-capable TLS, which makes deploy much heavier.
+
+## Stop condition
+
+If dideeno isn't live within 4 weeks of starting, cut the scope in half.
