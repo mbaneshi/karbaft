@@ -1,4 +1,4 @@
-# Rung 1 / Milestone 1: Walking Skeleton Implementation Plan
+# Wave 0 / Milestone 1: Walking Skeleton Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,15 +8,16 @@
 
 **Tech Stack:** Rust 1.99 (edition 2024), tokio, axum 0.8, sqlx 0.8 (SQLite), schemars 1.x, jsonschema, minijinja 2.x, arc-swap, argon2, uuid (v7), rust-embed, tracing, clap. SvelteKit with adapter-static and pnpm.
 
-**Spec:** [`docs/superpowers/specs/2026-12-06-rung-1-core-cms-design.md`](../specs/2026-12-06-rung-1-core-cms-design.md)
+**Spec:** [`docs/superpowers/specs/2026-12-06-wave-0-core-cms-design.md`](../specs/2026-12-06-wave-0-core-cms-design.md)
 
-## Milestones of rung 1 (one plan each)
+## Milestones of wave 0 (one plan each)
 
-1. **M1 Walking skeleton (this plan).** Workspace, config, DB, auth, the settings registry with live reload, the minijinja public page, the dashboard shell with a generic form, and deploy. Covers acceptance test 1 and the settings half of test 4.
-2. **M2 Content.** Pages, posts, media (`Blob` port with local and Arvan S3 adapters), menus, revisions UI, the generic `List`/`Detail` components, the rich-text editor (passing the RTL/ZWNJ test), Persian SEO (sitemap, RSS, JSON-LD, OG) and themes. Covers tests 3 and 5.
-3. **M3 Integrations.** Encrypted write-only secrets, `rotate-key`, the integrations page with a Kavenegar test SMS, and the log/audit viewer. Covers test 2 and the rest of test 4.
-4. **M4 Forms.** The `requests` collection, a Svelte island form, honeypot, rate limiting and ALTCHA.
-5. **M5 Migration and rollout.** `import mdx` with its report, the `redirects` table, the old-sitemap URL test, `export md` and `backup`. Then the rollout: the project site, then dideeno, then the surveying office site. Covers test 6.
+1. **M1 Walking skeleton (this plan).** Workspace, config, DB, auth, the settings registry with live reload, the minijinja public page, the dashboard shell with a generic form, deploy, and a RAM baseline. Covers acceptance test 1, the settings half of test 4, and the method for test 7.
+2. **M2 Content and hooks.** Pages, posts, media (`Blob` port with local and Arvan S3 adapters), menus, revisions UI, the generic `List`/`Detail` components, the rich-text editor (passing the RTL/ZWNJ test), Persian SEO (sitemap, RSS, JSON-LD, OG), themes, and the **minimal plugin hook set**. Covers tests 3 and 5.
+3. **M3 Analytics plugin.** The first real plugin: server-side page views, no cookies, no foreign scripts, with a dashboard view. Replaces Umami.
+4. **M4 Secrets, SMS and OTP.** Encrypted write-only secrets, `rotate-key`, the `Sms` port with Kavenegar, the integrations page with a test SMS, optional SMS OTP login, and the log/audit viewer. Covers test 2 and the rest of test 4.
+5. **M5 Request form.** The `requests` collection, a Svelte island form, honeypot, rate limiting and ALTCHA.
+6. **M6 Migration and rollout.** First the **cost inventory script** (per server: app, RAM, CPU, deps from `docker stats` and compose files). Then the importers (`import mdx`, `import directus`), the `redirects` table, the old-sitemap URL test, `export md` and `backup`. Sites move in order of savings: the project site, farzanica and dideeno, then the new surveying office site. Each stays on its current host, with the old stack running in parallel until sign-off. Covers tests 6 and 7.
 
 ## Global Constraints
 
@@ -30,6 +31,8 @@
 - Errors are `application/problem+json` (RFC 9457) with `type`, `title`, `status` and `detail`, plus `errors` (field path → message) for validation failures.
 - Every render has a minijinja fuel limit of `50_000`.
 - Settings writes use optimistic locking: a `PUT` carries `version`, and a mismatch returns `409`.
+- **Deploy target for M1:** the existing ArvanCloud VM (6 vCPU / 11 GB, under 1 GB in use). Infra is right-sized after M1's RAM is measured there.
+- **Guardrail:** if M1 takes more than two weeks from its first commit, stop and fall back to hand-built dashboard pages (spec, "Guardrail").
 - Quality gate for every task: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` all pass.
 
 ## Review Focus
@@ -288,4 +291,5 @@
 - [ ] **Step 2: Check the rename.** Open `/admin`, log in, change the site name to a Persian name with a ZWNJ, and save. Open `/` in another tab: it shows the new name, and the server was never restarted.
 - [ ] **Step 3: Check the audit row.** `sqlite3 <data_dir>/ground.db "select actor, action from audit"` shows the admin's `sub` with `settings.update`.
 - [ ] **Step 4: Check the conflict.** Open the settings page in two tabs and save in both. The second shows the conflict message and keeps its edits.
-- [ ] **Step 5:** Record any primitive that M1 actually needed in `KERNEL.md` under **Proposed**: settings registry, event bus, auth/session, audit. Commit: `docs: M1 kernel candidates`.
+- [ ] **Step 5: Record RAM.** Note the idle RSS after 60 s with `ps -o rss= -p <pid>`. Then run light load for 60 s, `oha -z 60s -q 20 http://127.0.0.1:<port>/` (any HTTP load tool will do), and note the peak RSS. Write both into `docs/metrics.md` as a table with columns: date, site/build, idle RSS (MB), RSS under 20 req/s (MB), old-stack RAM (MB, filled in during M6).
+- [ ] **Step 6:** Record any primitive that M1 actually needed in `KERNEL.md` under **Proposed** (CMS core): settings registry, event bus, auth/session, audit. Commit: `docs: M1 RAM baseline and kernel candidates`.

@@ -1,10 +1,20 @@
-# Rung 1: dashboard-first core CMS — design
+# Wave 0: dashboard-first core CMS — design
 
 Issue: [#3](https://github.com/mbaneshi/svelte-rust-stack/issues/3) · Vision: [VISION.md](../../../VISION.md) · Status: approved 2026-12-06
 
 ## Intent
 
 The WordPress-core equivalent as one Rust binary, built so the **dashboard is the control center**. Everything the app needs (settings, content, integration keys) is read and written in the dashboard, and the app applies changes immediately: no file edits, no restart. It runs real sites from the start (dideeno first, then the project site and the surveying office), and the kernel is extracted from what they need ([KERNEL.md](../../../KERNEL.md)).
+
+## Why: cost first
+
+The real driver is cost. About ten apps run today on Supabase, Directus, Next.js and Umami, and the infrastructure bill is too high. So wave 0 is first the engine for the owner's own sites, and a public product second. **Speed to the owner's own sites wins over WordPress import, install UX and docs.** Success is measured as monthly infra cost and RAM per app, before and after ([VISION.md](../../../VISION.md)).
+
+## Terms
+
+- **Wave:** a step of the build order. Wave 0 is this core CMS running the owner's sites. After it, each wave completes one archetype and is done only when a real business of that archetype is live. The order comes from the need matrix in [`docs/roadmap/`](../../roadmap/).
+- **Archetype (A1–A7):** businesses grouped by how they operate, not by trade name. A1 is professional services (the surveyor), A2 appointment-based (clinics), up to A7 small manufacturing.
+- **Importing the owner's own sites** (MDX, Directus/Supabase) is part of wave 0. WordPress import, the page builder and AI are rows in the matrix that compete for later waves.
 
 ## The core idea: one source of truth, everything else generated
 
@@ -54,20 +64,43 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 ## Platform (carried over)
 
 - **One binary.** Subcommands: `serve`, `migrate`, `user add`, `backup`, `rotate-key`, `import mdx`, `export md`.
-- **One instance per site:** its own data directory (SQLite database plus media). Several instances run side by side on one server, and Caddy routes each domain to its instance. Multi-tenancy is rung 7.
-- **No single-site assumptions:** the data directory, port, domain and base URL all come from config, never hardcoded, and nothing is global. Moving to multi-tenancy in rung 7 should mean adding a tenant lookup, not rewriting.
-- **Auth:** password (argon2) and an opaque `httpOnly` session cookie. The user model is OIDC-shaped (`sub`, claims, scopes).
+- **One instance per site:** its own data directory (SQLite database plus media). Several instances run side by side on one server, and Caddy routes each domain to its instance. Multi-tenancy is a later wave.
+- **No single-site assumptions:** the data directory, port, domain and base URL all come from config, never hardcoded, and nothing is global. Moving to multi-tenancy in a later wave should mean adding a tenant lookup, not rewriting.
+- **Auth:** password (argon2) and an opaque `httpOnly` session cookie. The user model is OIDC-shaped (`sub`, claims, scopes). SMS OTP login is added as an option in M4, once the SMS driver exists.
+- **SMS driver in wave 0:** a `Sms` port with a Kavenegar adapter (and the second gateway once it's named), used for the test SMS and OTP. The form builder and the Bale bot belong to the growth layer (wave 1).
 - **Media:** a `Blob` port with two adapters, local disk and ArvanCloud S3.
 - **Logs:** `tracing` with JSON output. The log viewer reads the recent structured logs.
 - **Deploy targets:** `cloud` (Docker and Caddy on an ArvanCloud VM) and `onprem` (the same binary as a systemd service). Release builds for Linux x86_64 and aarch64, statically linked with musl.
+
+## Plugins: compile-time crates
+
+A plugin is a Rust crate compiled into the binary and switched on in settings. M2 defines the **minimal hook set**: register routes, register a settings group or collection, add dashboard menu entries, inject into public page `head` and `body`, and subscribe to events. Nothing beyond what the first two plugins need.
+
+- **The first real plugin is self-hosted analytics,** replacing Umami. It counts page views server-side, with no cookies and no foreign scripts, and shows them in the dashboard.
+- **The page builder** is a matrix row; whenever it's built, it's a plugin too.
+- WASM plugins (other languages, installed at runtime) stay in [PARKING.md](../../../PARKING.md).
+
+## Manifests (designed now, built in wave 1)
+
+- A **distro preset** (one per archetype, versioned in the repo) plus a per-business **manifest** describe a setup in YAML.
+- `apply manifest` **seeds** the database. It's idempotent (= running it twice changes nothing the second time) and shows a diff preview before applying.
+- After that, **the dashboard owns the state.** `export manifest` writes the current state back to YAML for review and reproduction.
+- Distro upgrades are **offered, never auto-applied.**
+- Wave 0 only has to keep this possible: every setting is a schema-described group, so it can be seeded and exported later.
 
 ## Rich-text editor
 
 Not left fully to the builder, because RTL and mixed Persian/English text break in most editors. Whatever editor is chosen must pass this test: a Persian paragraph containing an inline English word and a number displays correctly right-to-left, both in the editor and on the published page, and every zero-width non-joiner (نیم‌فاصله) is preserved exactly.
 
-## Moving dideeno in, without lock-in
+## Moving the owner's sites in
 
-dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitHub Actions runner with docker-compose, and live since late November 2026. Google is indexing it now.
+**Cost inventory first.** Before migrating anything, a script lists, per server: app, RAM, CPU and dependencies (auth, database, CMS, analytics), from `docker stats` and the compose files. Sites migrate in order of savings.
+
+- **farzanica** (Supabase + Directus content site) is likely the biggest saving. It migrates with dideeno or before it, which means an importer from Directus as well as from MDX.
+- **dideeno** is already cheap (static Astro), so it matters for proving the engine, not for savings.
+- **Never move host and engine at the same time.** A migrated site stays on its current server, and the old stack keeps running in parallel until sign-off.
+
+dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitHub Actions runner with docker-compose, and live since late November 2026. Google is indexing it now. After migration it stays on that same server.
 
 - **`import mdx`:** maps frontmatter to post fields and the body to Markdown. MDX components that can't be converted are listed in an import report, never silently dropped.
 - **Old URLs keep working:** a `redirects` table serves 301s, and a test fetches every URL in dideeno's old sitemap and expects a 200 or a 301 that resolves to one.
@@ -79,13 +112,17 @@ dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitH
 - A dynamic schema builder (new tables from inside the dashboard). A new collection means a new Rust struct.
 - A drag-and-drop page builder.
 - Languages other than Persian.
-- WordPress (WXR) import.
+- WordPress (WXR) import, install UX and public docs: they come after the owner's sites are moved.
 - SMS beyond the test button, OTP login, bots, AI features, the shop, the plugin runtime.
 
 ## Decided at review
 
 - **Spam protection without foreign services:** a honeypot field, per-IP rate limiting, and a self-hosted proof-of-work captcha (ALTCHA), with its widget vendored into the binary. reCAPTCHA and hCaptcha are out: they're blocked or unreliable in Iran, and they break the no-foreign-dependencies rule.
 - **Permission names use `collection:action`** (for example `posts:write`). One `admin` role is seeded and permissions stay coarse for now. Finer roles later need no migration.
+
+## Guardrail
+
+If the walking skeleton (M1) takes more than two weeks, drop the generic schema-driven dashboard and hand-build the pages instead.
 
 ## Approaches considered
 
@@ -113,8 +150,9 @@ Crate layout (keep it small: one core crate, one web crate, the dashboard, the i
 3. Write and publish a post: it appears on the site and in `sitemap.xml`.
 4. All three changes appear in the audit log under your name.
 5. The rich-text editor passes the mixed Persian/English/ZWNJ test.
-6. Three sites run in production on this binary, in this order: the project site, then dideeno (with every old URL working), then the surveying office site.
+6. The owner's sites run in production on this binary: the project site, farzanica and dideeno (every old URL working, ordered by the cost inventory), then the new surveying office site.
+7. Idle RAM and RAM under light load are recorded per site, next to what the old stack used.
 
 ## Stop condition
 
-If dideeno isn't live within 4 weeks of starting, cut the scope in half.
+If the first migrated site isn't live within 4 weeks of starting, cut the scope in half.

@@ -7,7 +7,11 @@ Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress
 - **No foreign runtime dependencies** in what users load: no Google Fonts, foreign CDNs or analytics. Vendor assets instead, because they may be filtered in Iran.
 - **Persian-first:** RTL UI and Jalali dates everywhere. Commerce must integrate with the national e-invoicing system (سامانه مودیان).
 - **Two deploy targets from one binary:** `cloud` (ArvanCloud) and `onprem` (mini PC in the business). Every feature works in both.
-- **One rung at a time.** Don't start the next rung until the current rung's acceptance test passes. New ideas → `PARKING.md`.
+- **One wave at a time.** Wave 0 = core CMS on the owner's sites; later waves each complete one archetype (A1–A7), ordered by `docs/roadmap/`. Don't start the next wave until the current one's exit test passes. New ideas → `PARKING.md`.
+- **Cost is the driver:** wave 0 is the engine for the owner's own sites first; speed to those beats import tooling, install UX and docs.
+- **Plugins are compile-time crates** (WASM is parked). External tools (e.g. the Houshkar lead engine) stay userland and talk to the kernel via its API.
+- **Lead and customer data is personal data:** retention rule, audit on export, redaction before any AI call.
+- **Manifests seed, the dashboard owns:** `apply manifest` is idempotent with a diff preview; `export manifest` writes state back.
 - **License:** kernel/server AGPL-3.0; plugin SDK/API and themes Apache-2.0.
 
 ## Stack

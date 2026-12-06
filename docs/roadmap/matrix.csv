@@ -1,0 +1,38 @@
+id,capability,layer,A1,A2,A3,A4,A5,A6,A7,reach,value,unlock,own_use,effort_weeks,depends_on,wave,evidence,notes
+site_seo,"Site, blog and SEO",L2,2,2,1,2,2,1,1,4,,,2,,kernel,0,,Core CMS; owner's own sites need it
+analytics,Self-hosted analytics,L2,1,1,1,1,2,1,1,1,,,2,,site_seo,0,,Replaces Umami; first plugin
+forms_leads,Forms and leads,L2,2,2,0,1,2,1,1,3,,,,,site_seo,,,
+crm,CRM and customer records,L2,2,2,1,1,2,2,1,4,,,,,forms_leads,,,
+sms_campaigns,SMS and campaigns,L2,2,2,2,2,2,2,1,6,,,,,drv_sms,,,Promotional SMS needs opt-in and unsubscribe
+payment_link,Payment links,L2,2,2,0,1,2,1,1,3,,,,,drv_zibal,,,
+quotes,Quotes and contracts,L2,2,0,0,0,0,2,2,3,,,,,crm,,,
+projects,Projects and jobs,L2,2,0,0,0,0,0,2,2,,,,,crm,,,
+booking,Booking and calendar,L2,1,2,0,1,0,0,0,1,,,,,crm,,,
+subscriptions,Subscriptions and packages,L2,0,2,0,0,0,0,0,1,,,,,payment_link,,,
+catalog,Product catalog,L2,0,1,2,2,2,2,2,5,,,,,kernel,,,"Prerequisite of orders, POS, inventory"
+orders_cart,Orders and cart,L2,0,0,1,2,2,2,1,3,,,,,catalog;payment_link,,,
+pos,Point of sale,L2,0,1,2,2,0,0,0,2,,,,,catalog,,,
+inventory,Inventory,L2,0,0,2,2,2,2,2,5,,,,,catalog,,,
+shipping,"Shipping (Post, Tipax)",L2,0,0,0,1,2,2,1,2,,,,,orders_cart,,,
+moadian_invoice,Moadian e-invoice,L2,1,2,2,2,2,2,2,6,3,,,,drv_moadian,,,Legal requirement; per-tenant signing keys
+ledger,Accounting and general ledger,L2,1,1,2,2,1,2,2,4,,,,,moadian_invoice,,,
+sayadi_cheque,Sayadi cheques and credit,L2,0,0,1,0,0,2,2,2,,,,,ledger,,,
+bom,Production (BOM),L2,0,0,0,1,0,0,2,1,,,,,inventory,,,
+payroll,Payroll and insurance,L2,0,1,1,2,0,2,2,3,,,,,ledger,,,
+lead_inbox,Unified lead inbox (source recorded),L2,2,2,2,2,2,2,2,7,,,,,crm,1,,Growth layer; spec comes from the manual lead experiment
+auto_reply,Auto-reply within minutes (SMS/Bale),L2,2,2,2,2,2,2,2,7,,,,,lead_inbox;drv_sms,1,,
+content_engine,"AI content engine (one idea → Divar ad, Instagram, Bale, blog)",L2,2,2,1,2,2,1,1,4,,,,,site_seo;ai_assistant,1,,Redact personal data before any AI call
+listing_sync,"Listing sync (Divar, Torob, Neshan) from one source",L2,2,1,2,1,2,2,1,4,,,,,drv_divar;drv_torob;drv_neshan,1,,
+follow_up,"Follow-up (unanswered leads, win-back, review request)",L2,2,2,1,1,2,2,1,4,,,,,lead_inbox,1,,
+attribution,Attribution dashboard (channel → lead → sale → cost),L2,2,2,1,1,2,1,1,3,,,,,lead_inbox,1,,
+page_builder,Page builder,L2,1,1,1,1,2,0,0,1,,,,,site_seo,,,Competes on the formula like any row
+ai_assistant,"AI assistant (writing, SEO, site chatbot)",L2,1,1,1,1,1,1,1,0,,,,,drv_ai,,,
+wp_import,WordPress (WXR) import,L2,1,1,0,1,1,0,0,0,,,,,site_seo,,,Others' sites; owner's own imports are wave 0
+drv_sms,SMS driver (Kavenegar + second gateway),L1,2,2,2,2,2,2,2,7,,,2,,kernel,0,,
+drv_zibal,Payment driver (Zibal),L1,2,2,1,2,2,2,2,6,,,,,kernel,,,
+drv_ai,AI driver (AvalAI + local model),L1,1,1,1,1,1,1,1,0,,,,,kernel,,,Local model is first-class for cutoffs
+drv_moadian,Moadian driver,L1,1,2,2,2,2,2,2,6,3,,,,kernel,,,
+drv_divar,Divar channel (Kenar-e Divar API),L1,2,0,2,0,2,2,0,4,,,,,kernel,,,"Official API only, never scrape; verify what the API allows for service ads"
+drv_bale,Bale bot and channel,L1,2,2,2,2,2,2,2,7,,,,,kernel,,,Public bot API; verify
+drv_neshan,Neshan business profile,L1,1,2,2,2,0,0,0,3,,,,,kernel,,,Verify whether a public API exists or it's partner-only
+drv_torob,Torob product feed,L1,0,0,2,0,2,0,0,2,,,,,catalog,,,Verify feed format and requirements

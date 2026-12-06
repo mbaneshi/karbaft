@@ -2,7 +2,9 @@
 
 The kernel is the small, stable core that every site, plugin and business package builds on. It knows nothing about any one industry.
 
-It is not designed upfront. It is extracted from real use, starting with rung 1's three sites: the project site, dideeno, and a surveying office site.
+It is not designed upfront. It is extracted from real use.
+
+**Two levels, kept apart.** The owner's content sites (wave 0) decide what belongs in the generic **CMS core**. They are all the same kind of consumer, so they can't justify **business-kernel** primitives such as money, invoices or bookings. Those wait for real businesses in later waves (A1–A7).
 
 ## Rules
 
