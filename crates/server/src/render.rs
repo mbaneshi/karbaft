@@ -14,7 +14,7 @@ const FALLBACK_ERROR: &str = "<!doctype html><html lang=\"fa\" dir=\"rtl\"><meta
 
 pub struct Renderer {
     env: Environment<'static>,
-    /// Same templates, no fuel: used only for the error page.
+    /// Embedded error page only (never the override), same fuel limit.
     error_env: Environment<'static>,
     theme_override: Option<PathBuf>,
 }
@@ -26,7 +26,8 @@ impl Renderer {
         env.set_fuel(Some(FUEL));
         load_templates(&mut env, theme_override.as_deref());
         let mut error_env = Environment::new();
-        load_templates(&mut error_env, theme_override.as_deref());
+        error_env.set_fuel(Some(FUEL));
+        load_templates(&mut error_env, None);
         Renderer {
             env,
             error_env,

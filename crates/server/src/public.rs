@@ -20,14 +20,7 @@ async fn home(State(state): State<AppState>) -> Response {
     let site = state.live.site();
     match state.renderer.render(
         "home.html",
-        context! {
-            site => context! {
-                name => &site.name,
-                tagline => &site.tagline,
-                primary_color => &site.primary_color,
-                show_tagline => site.show_tagline,
-            }
-        },
+        context! { site => minijinja::Value::from(minijinja::value::Serde(&*site)) },
     ) {
         Ok(html) => Html(html).into_response(),
         Err(e) => {

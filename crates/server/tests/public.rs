@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tower::ServiceExt;
 
-const RUNAWAY: &str = "{% for i in range(1000000) %}{{ i }}{% endfor %}";
+const RUNAWAY: &str =
+    "{% for i in range(100000) %}{% for j in range(100000) %}{{ j }}{% endfor %}{% endfor %}";
 
 fn config_in(dir: &tempfile::TempDir) -> Config {
     Config {
@@ -173,11 +174,10 @@ async fn runaway_template_hits_fuel_limit() {
     let themes = tempfile::tempdir().unwrap();
     std::fs::write(themes.path().join("home.html"), RUNAWAY).unwrap();
     let renderer = Renderer::new(Some(themes.path().to_path_buf()));
-    assert!(
-        renderer
-            .render("home.html", minijinja::Value::UNDEFINED)
-            .is_err()
-    );
+    let err = renderer
+        .render("home.html", minijinja::Value::UNDEFINED)
+        .unwrap_err();
+    assert_eq!(err.kind(), minijinja::ErrorKind::OutOfFuel);
 
     // (b) through the app: 500, no hang, and the server keeps serving.
     let dir = tempfile::tempdir().unwrap();
@@ -228,4 +228,26 @@ async fn no_foreign_hosts_in_page() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn hostile_error_template_cannot_stall_the_500_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let active = dir.path().join("themes/active");
+    std::fs::create_dir_all(&active).unwrap();
+    std::fs::write(active.join("home.html"), RUNAWAY).unwrap();
+    std::fs::write(active.join("error.html"), RUNAWAY).unwrap();
+    let (app, _state) = build_app(config_in(&dir)).await.unwrap();
+
+    let res = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone().oneshot(req("GET", "/", None, None)),
+    )
+    .await
+    .expect("error page must not hang")
+    .unwrap();
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = text_of(res).await;
+    assert!(body.contains("خطای داخلی"));
+    assert!(!body.contains("99999"));
 }
