@@ -46,7 +46,7 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 
 ## Public site (carried over from the first draft)
 
-- **Rendered in Rust with minijinja.** Templates load at runtime, not compile time, so themes can be switched, installed or edited from the dashboard without recompiling. A `theme.changed` event reloads the template environment live, the same way settings reload. minijinja is sandboxed (no filesystem or process access from templates), and only `admin` can edit templates. askama was rejected because every template change would mean a rebuild.
+- **Rendered in Rust with minijinja.** Templates load at runtime, not compile time, so themes can be switched, installed or edited from the dashboard without recompiling. A `theme.changed` event reloads the template environment live, the same way settings reload. minijinja is sandboxed (no filesystem or process access from templates), and only `admin` can edit templates. The sandbox doesn't stop a runaway loop, so every render runs with a minijinja **fuel** limit (= a cap on how much work one render may do). A template that hits it fails that one page and the server keeps serving. askama was rejected because every template change would mean a rebuild.
 - **Interactive parts are Svelte islands.** The request form and anything else interactive are small Svelte components, compiled to web components, embedded in the binary and mounted into server-rendered pages. Pages still work without JavaScript, and there's still no Node at runtime.
 - **Persian SEO:** meta tags, canonical URLs, `sitemap.xml`, `robots.txt`, Open Graph, JSON-LD and RSS. Persian slugs and Jalali dates.
 - **Themes:** a default theme. Logo, colors and fonts come from settings as CSS variables, and a site can override any template.
@@ -61,12 +61,17 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 - **Logs:** `tracing` with JSON output. The log viewer reads the recent structured logs.
 - **Deploy targets:** `cloud` (Docker and Caddy on an ArvanCloud VM) and `onprem` (the same binary as a systemd service). Release builds for Linux x86_64 and aarch64, statically linked with musl.
 
+## Rich-text editor
+
+Not left fully to the builder, because RTL and mixed Persian/English text break in most editors. Whatever editor is chosen must pass this test: a Persian paragraph containing an inline English word and a number displays correctly right-to-left, both in the editor and on the published page, and every zero-width non-joiner (نیم‌فاصله) is preserved exactly.
+
 ## Moving dideeno in, without lock-in
 
 dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitHub Actions runner with docker-compose, and live since late November 2026. Google is indexing it now.
 
 - **`import mdx`:** maps frontmatter to post fields and the body to Markdown. MDX components that can't be converted are listed in an import report, never silently dropped.
 - **Old URLs keep working:** a `redirects` table serves 301s, and a test fetches every URL in dideeno's old sitemap and expects a 200 or a 301 that resolves to one.
+- **The project site's URLs are kept too.** It's a static page on `gh-pages` today, and its URLs go into the same `redirects` table when it moves.
 - **`export md`:** writes all content back out as Markdown with frontmatter. That makes leaving git-as-CMS reversible.
 
 ## Not in v1
@@ -95,11 +100,11 @@ dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitH
 - Optimistic locking on settings, and an encryption key kept outside the database.
 - The quote-request form is a `requests` collection. Its fields are name, phone, property location, service type and message.
 - Request notifications: an unread count in the dashboard. Email or SMS alerts come later.
-- The surveying office site is a new site on the same ArvanCloud server, running as its own instance. This is a default; the owner hasn't confirmed it.
+- The surveying office site is a new site on the same ArvanCloud server, running as its own instance.
 
 ## Left to the builder
 
-Crate layout (keep it small: one core crate, one web crate, the dashboard, the islands), the Markdown and Jalali crates, the rich-text editor, the dashboard component library, the CSS approach, and the test strategy (with a strong bias to integration tests against real SQLite).
+Crate layout (keep it small: one core crate, one web crate, the dashboard, the islands), the Markdown and Jalali crates, which rich-text editor (within the test above), the dashboard component library, the CSS approach, and the test strategy (with a strong bias to integration tests against real SQLite).
 
 ## Acceptance test
 
@@ -107,7 +112,8 @@ Crate layout (keep it small: one core crate, one web crate, the dashboard, the i
 2. Enter a Kavenegar key: the "send test SMS" button delivers a message.
 3. Write and publish a post: it appears on the site and in `sitemap.xml`.
 4. All three changes appear in the audit log under your name.
-5. Three sites run in production on this binary, in this order: the project site, then dideeno (with every old URL working), then the surveying office site.
+5. The rich-text editor passes the mixed Persian/English/ZWNJ test.
+6. Three sites run in production on this binary, in this order: the project site, then dideeno (with every old URL working), then the surveying office site.
 
 ## Stop condition
 
