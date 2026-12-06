@@ -2,11 +2,12 @@
 
 use crate::ctx::Ctx;
 use anyhow::Context;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
 
-const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 pub struct NewEvent<'a> {
     pub entity_type: &'a str,
@@ -19,6 +20,9 @@ pub struct NewEvent<'a> {
 pub struct Verify {
     pub rows: i64,
     pub first_bad_seq: Option<i64>,
+    /// `seq` and hash of the last row (None for an empty log): the value to
+    /// anchor outside the database file.
+    pub head: Option<(i64, String)>,
 }
 
 /// Fields of one row, as hashed.
@@ -36,17 +40,41 @@ struct Fields<'a> {
     after: Option<&'a str>,
 }
 
+/// The canonical form that gets hashed. Fields are declared in byte-wise
+/// alphabetical order, which is the order the chain has always used, so the
+/// output does not depend on serde_json's map implementation (`preserve_order`).
+#[derive(Serialize)]
+struct Canonical<'a> {
+    actor: Option<&'a str>,
+    actor_kind: Option<&'a str>,
+    after: Option<&'a str>,
+    at: &'a str,
+    before: Option<&'a str>,
+    command: Option<&'a str>,
+    entity_id: &'a str,
+    entity_type: &'a str,
+    event: &'a str,
+    id: &'a str,
+    seq: i64,
+}
+
 fn hash_of(prev_hash: &str, f: &Fields<'_>) -> String {
     // `before` and `after` are hashed as the exact stored text (a JSON string,
     // or null for SQL NULL), never re-parsed, so any byte change is detected.
-    // serde_json's Map is a BTreeMap here (no `preserve_order`), so keys
-    // serialize sorted: the canonical form is stable.
-    let canonical = json!({
-        "seq": f.seq, "id": f.id, "at": f.at, "actor": f.actor,
-        "actor_kind": f.actor_kind, "command": f.command,
-        "entity_type": f.entity_type, "entity_id": f.entity_id, "event": f.event,
-        "before": f.before, "after": f.after,
-    });
+    let canonical = serde_json::to_string(&Canonical {
+        actor: f.actor,
+        actor_kind: f.actor_kind,
+        after: f.after,
+        at: f.at,
+        before: f.before,
+        command: f.command,
+        entity_id: f.entity_id,
+        entity_type: f.entity_type,
+        event: f.event,
+        id: f.id,
+        seq: f.seq,
+    })
+    .expect("canonical form serializes");
     let digest = Sha256::digest(format!("{prev_hash}\n{canonical}").as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -171,5 +199,45 @@ pub async fn verify(pool: &SqlitePool) -> anyhow::Result<Verify> {
     Ok(Verify {
         rows: rows.len() as i64,
         first_bad_seq,
+        head: rows.last().map(|r| (r.0, r.12.clone())),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixed() -> Fields<'static> {
+        Fields {
+            seq: 7,
+            id: "01900000-0000-7000-8000-000000000001",
+            at: "2026-01-01T00:00:00.000Z",
+            actor: Some("user-1"),
+            actor_kind: Some("human"),
+            command: Some("settings.update"),
+            entity_type: "settings",
+            entity_id: "site",
+            event: "updated",
+            before: Some(r#"{"name":"قبل"}"#),
+            after: Some(r#"{"name":"بعد"}"#),
+        }
+    }
+
+    /// Pins the canonical form: any change to it silently invalidates every
+    /// stored chain, so this value must never be edited to make a test pass.
+    #[test]
+    fn golden_hash_is_stable() {
+        assert_eq!(
+            hash_of(GENESIS, &fixed()),
+            "780966c55d42666689f2b8e510420e4b41eef2b73e5e3901d0bc3d8dac1d7f98"
+        );
+    }
+
+    #[test]
+    fn null_fields_hash_as_json_null() {
+        let mut f = fixed();
+        f.actor = None;
+        f.before = None;
+        assert_ne!(hash_of(GENESIS, &f), hash_of(GENESIS, &fixed()));
+    }
 }

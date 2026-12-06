@@ -1,7 +1,16 @@
 use assert_cmd::Command;
-use ground_core::{auth, config::Config};
+use ground_core::{
+    auth::{self, Actor, ActorKind},
+    clock::SystemClock,
+    config::Config,
+    ctx::Ctx,
+    db,
+    eventlog::{self, NewEvent},
+    ids::UuidV7,
+};
 use ground_server::app::build_app;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 fn write_config(dir: &Path) -> PathBuf {
     let data = dir.join("data");
@@ -90,5 +99,57 @@ fn audit_verify_reports_ok() {
         .arg(&cfg)
         .assert()
         .success()
-        .stdout("ok: 0 events\n");
+        .stdout(format!(
+            "ok: 0 events, head seq 0 hash {}\n",
+            eventlog::GENESIS
+        ));
+}
+
+#[tokio::test]
+async fn audit_verify_prints_the_head_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let config = Config::load(&cfg).unwrap();
+    let pool = db::open(&config.data_dir).await.unwrap();
+    let ctx = Ctx {
+        actor: Actor {
+            sub: "u1".into(),
+            username: "admin".into(),
+            perms: vec![],
+            kind: ActorKind::Human,
+        },
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+    };
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    for event in ["one", "two"] {
+        eventlog::append(
+            &mut tx,
+            &ctx,
+            None,
+            NewEvent {
+                entity_type: "test",
+                entity_id: "x",
+                event,
+                before: None,
+                after: None,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let (seq, hash): (i64, String) =
+        sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    pool.close().await;
+
+    ground()
+        .args(["audit", "verify", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout(format!("ok: 2 events, head seq {seq} hash {hash}\n"));
 }

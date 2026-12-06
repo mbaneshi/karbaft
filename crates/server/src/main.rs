@@ -84,7 +84,8 @@ async fn main() -> anyhow::Result<()> {
             let v = eventlog::verify(&pool).await?;
             match v.first_bad_seq {
                 None => {
-                    println!("ok: {} events", v.rows);
+                    let (seq, hash) = v.head.unwrap_or_else(|| (0, eventlog::GENESIS.to_owned()));
+                    println!("ok: {} events, head seq {seq} hash {hash}", v.rows);
                     Ok(())
                 }
                 Some(seq) => {
