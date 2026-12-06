@@ -1,5 +1,8 @@
-use ground_core::auth::{ActorKind, AuthError, User, create_user, login, logout, session_user};
+use ground_core::auth::{
+    ActorKind, AuthError, PasswordGate, User, create_user, login, logout, session_user,
+};
 use ground_core::db;
+use std::time::Duration;
 
 async fn pool() -> (tempfile::TempDir, sqlx::SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
@@ -97,4 +100,21 @@ fn perm_matching() {
         ..u
     };
     assert!(all.can("posts:write"));
+}
+
+#[tokio::test]
+async fn login_is_bounded() {
+    let (_d, pool) = pool().await;
+    create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let gate = PasswordGate::new(1, Duration::from_millis(50));
+    let held = gate.semaphore().acquire_owned().await.unwrap();
+    let r = gate.login(&pool, "admin", "pw-123456").await;
+    assert!(matches!(r, Err(AuthError::Busy)), "got {r:?}");
+    let r = gate.create_user(&pool, "x", "pw-123456", "admin").await;
+    assert!(matches!(r, Err(AuthError::Busy)), "got {r:?}");
+
+    drop(held);
+    assert!(gate.login(&pool, "admin", "pw-123456").await.is_ok());
 }

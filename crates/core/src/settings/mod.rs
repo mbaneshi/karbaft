@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod site;
 
+use crate::command::FieldErrors;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
@@ -13,7 +14,6 @@ use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub trait SettingsGroup:
@@ -29,9 +29,8 @@ pub enum SettingsError {
     UnknownGroup,
     #[error("version conflict (current {current})")]
     Conflict { current: i64 },
-    /// JSON pointer (`""` for the root) to message.
     #[error("invalid settings: {0:?}")]
-    Invalid(BTreeMap<String, String>),
+    Invalid(FieldErrors),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -40,6 +39,26 @@ impl From<sqlx::Error> for SettingsError {
     fn from(e: sqlx::Error) -> Self {
         SettingsError::Other(e.into())
     }
+}
+
+/// The JSON-Schema keywords the dashboard has Persian copy for; anything else is `invalid`.
+fn keyword_code(keyword: &str) -> &'static str {
+    const KNOWN: [&str; 9] = [
+        "minLength",
+        "maxLength",
+        "pattern",
+        "type",
+        "required",
+        "additionalProperties",
+        "enum",
+        "minimum",
+        "maximum",
+    ];
+    KNOWN
+        .iter()
+        .find(|k| **k == keyword)
+        .copied()
+        .unwrap_or("invalid")
 }
 
 struct Entry {
@@ -146,16 +165,18 @@ impl SettingsStore {
             .ok_or(SettingsError::UnknownGroup)?;
 
         let value = normalize_strings(value);
-        let mut errors = BTreeMap::new();
+        let mut errors = FieldErrors::default();
         for err in entry.validator.iter_errors(&value) {
-            errors
-                .entry(err.instance_path().to_string())
-                .or_insert_with(|| err.to_string());
+            errors.insert(
+                err.instance_path().to_string(),
+                keyword_code(err.kind().keyword()).to_owned(),
+                err.to_string(),
+            );
         }
         if errors.is_empty()
             && let Err(e) = (entry.typed_check)(&value)
         {
-            errors.insert(String::new(), e.to_string());
+            errors.insert(String::new(), "invalid".to_owned(), e.to_string());
         }
         if !errors.is_empty() {
             return Err(SettingsError::Invalid(errors));

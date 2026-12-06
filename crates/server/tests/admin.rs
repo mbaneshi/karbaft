@@ -44,6 +44,11 @@ async fn admin_root_serves_rtl_shell() {
             .starts_with("text/html")
     );
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(res.headers()["x-frame-options"], "DENY");
+    assert_eq!(
+        res.headers()["content-security-policy"],
+        "frame-ancestors 'none'"
+    );
     assert!(text(res).await.contains("dir=\"rtl\""));
 }
 

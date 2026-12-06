@@ -209,6 +209,7 @@ async fn runaway_template_hits_fuel_limit() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     assert_eq!(res.headers()[header::CONTENT_TYPE], "font/woff2");
+    assert_eq!(res.headers()["x-content-type-options"], "nosniff");
     let (status, _) = get_page(&app, "/static/nope.css").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = get_page(&app, "/static/..%2F..%2Fgrounds.db").await;

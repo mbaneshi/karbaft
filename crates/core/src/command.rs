@@ -21,6 +21,38 @@ pub enum Autonomy {
     Never,
 }
 
+/// Validation failures keyed by JSON pointer (`""` for the root): English
+/// messages for developers, and the failing JSON-Schema keyword (or
+/// `invalid`) for machines. Derefs to the messages.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FieldErrors {
+    pub messages: BTreeMap<String, String>,
+    pub codes: BTreeMap<String, String>,
+}
+
+impl FieldErrors {
+    pub fn root(code: &str, message: String) -> FieldErrors {
+        let mut e = FieldErrors::default();
+        e.insert(String::new(), code.to_owned(), message);
+        e
+    }
+
+    /// Keeps the first error seen for a pointer.
+    pub fn insert(&mut self, pointer: String, code: String, message: String) {
+        if !self.messages.contains_key(&pointer) {
+            self.codes.insert(pointer.clone(), code);
+            self.messages.insert(pointer, message);
+        }
+    }
+}
+
+impl std::ops::Deref for FieldErrors {
+    type Target = BTreeMap<String, String>;
+    fn deref(&self) -> &Self::Target {
+        &self.messages
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
     #[error("forbidden: {reason}")]
@@ -29,9 +61,8 @@ pub enum CommandError {
     NeedsApproval,
     #[error("version conflict (current {current})")]
     Conflict { current: i64 },
-    /// JSON pointer (`""` for the root) to message.
     #[error("invalid input: {0:?}")]
-    Invalid(BTreeMap<String, String>),
+    Invalid(FieldErrors),
     #[error("not found: {0}")]
     NotFound(String),
     #[error("unknown settings group")]
@@ -92,10 +123,10 @@ impl<C: Command + 'static> DynCommand for C {
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         let input: C::Input = serde_json::from_value(input).map_err(|e| {
-            CommandError::Invalid(BTreeMap::from([(
-                String::new(),
+            CommandError::Invalid(FieldErrors::root(
+                "invalid",
                 format!("input does not match the command's schema: {e}"),
-            )]))
+            ))
         })?;
         let out = self.execute(ctx, input).await?;
         serde_json::to_value(out).map_err(|e| CommandError::Other(e.into()))

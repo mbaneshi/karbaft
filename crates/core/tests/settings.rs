@@ -124,10 +124,17 @@ async fn put_invalid_is_rejected_without_side_effects() {
     let mut unknown = site("x");
     unknown["foo"] = json!(1);
 
+    let mut wrong_name_type = site("x");
+    wrong_name_type["name"] = json!(5);
+    let mut wrong_flag_type = site("x");
+    wrong_flag_type["show_tagline"] = json!("yes");
+
     for (value, key) in [
         (bad_name, Some("/name")),
         (bad_color, Some("/primary_color")),
         (unknown, None),
+        (wrong_name_type, Some("/name")),
+        (wrong_flag_type, Some("/show_tagline")),
     ] {
         let r = c.put("site", value, 0).await;
         match r {

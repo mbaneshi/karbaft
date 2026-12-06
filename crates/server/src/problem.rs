@@ -7,10 +7,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use ground_core::auth::AuthError;
-use ground_core::command::CommandError;
+use ground_core::command::{CommandError, FieldErrors};
 use ground_core::settings::SettingsError;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
 
 #[derive(Debug)]
 pub struct Problem {
@@ -18,7 +17,7 @@ pub struct Problem {
     code: &'static str,
     detail: String,
     current_version: Option<i64>,
-    errors: Option<BTreeMap<String, String>>,
+    errors: Option<FieldErrors>,
 }
 
 impl Problem {
@@ -67,7 +66,7 @@ impl Problem {
         }
     }
 
-    fn invalid(errors: BTreeMap<String, String>) -> Problem {
+    fn invalid(errors: FieldErrors) -> Problem {
         Problem {
             errors: Some(errors),
             ..Problem::new(
@@ -76,6 +75,14 @@ impl Problem {
                 "the submitted input is invalid",
             )
         }
+    }
+
+    fn rate_limited() -> Problem {
+        Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "too many attempts; try again shortly",
+        )
     }
 
     /// Logs the real error; the response carries only a generic detail.
@@ -97,6 +104,7 @@ impl From<AuthError> for Problem {
                 "auth.invalid_credentials",
                 "invalid username or password",
             ),
+            AuthError::Busy => Problem::rate_limited(),
             AuthError::Other(err) => Problem::internal(&err),
         }
     }
@@ -156,7 +164,8 @@ impl IntoResponse for Problem {
             body.insert("current_version".into(), json!(v));
         }
         if let Some(errors) = self.errors {
-            body.insert("errors".into(), json!(errors));
+            body.insert("errors".into(), json!(errors.messages));
+            body.insert("error_codes".into(), json!(errors.codes));
         }
         let mut res = (self.status, Json(Value::Object(body))).into_response();
         res.headers_mut().insert(

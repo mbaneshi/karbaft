@@ -6,6 +6,7 @@ use crate::{
 };
 use axum::Router;
 use ground_core::{
+    auth::PasswordGate,
     clock::{Clock, SystemClock},
     command::Commands,
     config::Config,
@@ -31,6 +32,7 @@ pub struct AppState {
     pub policy: Arc<dyn Policy>,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
+    pub passwords: PasswordGate,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -62,6 +64,7 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
         policy,
         clock: Arc::new(SystemClock),
         ids: Arc::new(UuidV7),
+        passwords: PasswordGate::standard(),
     };
     let app = Router::new()
         .merge(api::api_router())

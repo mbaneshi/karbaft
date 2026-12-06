@@ -8,7 +8,9 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::Rng;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+use tokio::sync::Semaphore;
 
 const SESSION_DAYS: i64 = 30;
 
@@ -56,6 +58,9 @@ impl Actor {
 pub enum AuthError {
     #[error("invalid credentials")]
     InvalidCredentials,
+    /// Every password-hashing slot stayed busy past the wait limit.
+    #[error("too many concurrent password checks")]
+    Busy,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -102,14 +107,103 @@ fn new_token() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub async fn create_user(
+/// Bounds concurrent Argon2 work (each call takes ~19 MiB and a core).
+/// Owned state, one per site: cloning shares the same permits.
+#[derive(Clone)]
+pub struct PasswordGate {
+    permits: Arc<Semaphore>,
+    wait: Duration,
+}
+
+impl PasswordGate {
+    pub fn new(permits: usize, wait: Duration) -> PasswordGate {
+        PasswordGate {
+            permits: Arc::new(Semaphore::new(permits)),
+            wait,
+        }
+    }
+
+    /// `min(4, available cores)` slots, waiting up to 2 s for one.
+    pub fn standard() -> PasswordGate {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        PasswordGate::new(cores.min(4), Duration::from_secs(2))
+    }
+
+    /// The underlying semaphore, so tests can hold permits.
+    pub fn semaphore(&self) -> Arc<Semaphore> {
+        self.permits.clone()
+    }
+
+    async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+    {
+        let permit = tokio::time::timeout(self.wait, self.permits.clone().acquire_owned())
+            .await
+            .map_err(|_| AuthError::Busy)?
+            .map_err(|e| AuthError::Other(e.into()))?;
+        tokio::task::spawn_blocking(move || {
+            let out = f();
+            drop(permit);
+            out
+        })
+        .await
+        .map_err(|e| AuthError::Other(e.into()))
+    }
+
+    pub async fn create_user(
+        &self,
+        pool: &SqlitePool,
+        username: &str,
+        password: &str,
+        role: &str,
+    ) -> Result<User, AuthError> {
+        let password = password.to_owned();
+        let phc = self.run(move || hash_password(&password)).await??;
+        Ok(insert_user(pool, username, &phc, role).await?)
+    }
+
+    pub async fn login(
+        &self,
+        pool: &SqlitePool,
+        username: &str,
+        password: &str,
+    ) -> Result<String, AuthError> {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
+                .bind(username)
+                .fetch_optional(pool)
+                .await?;
+        let phc = row
+            .as_ref()
+            .map_or_else(|| dummy_hash().to_owned(), |(_, h)| h.clone());
+        let password = password.to_owned();
+        let ok = self.run(move || verify_password(&password, &phc)).await?;
+        let Some((user_id, _)) = row.filter(|_| ok) else {
+            return Err(AuthError::InvalidCredentials);
+        };
+        let token = new_token();
+        let now = clock::now_utc();
+        sqlx::query(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(token_hash(&token))
+        .bind(&user_id)
+        .bind(clock::to_db(now))
+        .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
+        .execute(pool)
+        .await?;
+        Ok(token)
+    }
+}
+
+async fn insert_user(
     pool: &SqlitePool,
     username: &str,
-    password: &str,
+    phc: &str,
     role: &str,
 ) -> anyhow::Result<User> {
-    let password = password.to_owned();
-    let phc = tokio::task::spawn_blocking(move || hash_password(&password)).await??;
     let mut tx = pool.begin().await?;
     let role_row: Option<(String, String)> =
         sqlx::query_as("SELECT id, perms FROM roles WHERE name = ?")
@@ -122,7 +216,7 @@ pub async fn create_user(
     sqlx::query("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")
         .bind(&id)
         .bind(username)
-        .bind(&phc)
+        .bind(phc)
         .bind(clock::to_db(clock::now_utc()))
         .execute(&mut *tx)
         .await?;
@@ -140,34 +234,24 @@ pub async fn create_user(
     })
 }
 
-pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<String, AuthError> {
-    let row: Option<(String, String)> =
-        sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
-            .bind(username)
-            .fetch_optional(pool)
-            .await?;
-    let phc = row
-        .as_ref()
-        .map_or_else(|| dummy_hash().to_owned(), |(_, h)| h.clone());
-    let password = password.to_owned();
-    let ok = tokio::task::spawn_blocking(move || verify_password(&password, &phc))
+/// Unbounded convenience for the CLI and tests (one call, one process);
+/// the server goes through its shared [`PasswordGate`].
+pub async fn create_user(
+    pool: &SqlitePool,
+    username: &str,
+    password: &str,
+    role: &str,
+) -> anyhow::Result<User> {
+    let gate = PasswordGate::new(1, Duration::from_secs(60));
+    gate.create_user(pool, username, password, role)
         .await
-        .map_err(|e| AuthError::Other(e.into()))?;
-    let Some((user_id, _)) = row.filter(|_| ok) else {
-        return Err(AuthError::InvalidCredentials);
-    };
-    let token = new_token();
-    let now = clock::now_utc();
-    sqlx::query(
-        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-    )
-    .bind(token_hash(&token))
-    .bind(&user_id)
-    .bind(clock::to_db(now))
-    .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
-    .execute(pool)
-    .await?;
-    Ok(token)
+        .map_err(|e| anyhow!(e))
+}
+
+pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<String, AuthError> {
+    PasswordGate::new(1, Duration::from_secs(60))
+        .login(pool, username, password)
+        .await
 }
 
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {

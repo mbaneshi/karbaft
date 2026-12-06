@@ -36,7 +36,14 @@ async fn home(State(state): State<AppState>) -> Response {
 
 async fn static_file(State(state): State<AppState>, Path(path): Path<String>) -> Response {
     match state.renderer.static_file(&path) {
-        Some((bytes, mime)) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
+        Some((bytes, mime)) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+            ],
+            bytes,
+        )
+            .into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

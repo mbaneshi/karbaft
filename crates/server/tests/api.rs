@@ -384,3 +384,58 @@ async fn put_without_write_permission_is_403() {
         .unwrap();
     assert_eq!(json_of(res).await["version"], 0);
 }
+
+#[tokio::test]
+async fn invalid_put_has_error_codes() {
+    let (app, _s, _d) = setup().await;
+    let cookie = login(&app).await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/site", Some(&cookie), None))
+        .await
+        .unwrap();
+    let got = json_of(res).await;
+
+    let cases = [
+        ("/name", "name", json!(""), "minLength"),
+        ("/show_tagline", "show_tagline", json!("yes"), "type"),
+        ("", "foo", json!(1), "additionalProperties"),
+    ];
+    for (pointer, field, bad, code) in cases {
+        let mut value = got["value"].clone();
+        value[field] = bad;
+        let res = app
+            .clone()
+            .oneshot(req(
+                "PUT",
+                "/v1/settings/site",
+                Some(&cookie),
+                Some(json!({"value": value, "version": got["version"]})),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = json_of(res).await;
+        assert_eq!(body["error_codes"][pointer], code, "{body}");
+        assert!(body["errors"][pointer].is_string(), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn logout_with_expired_or_missing_session_clears_cookie() {
+    let (app, _s, _d) = setup().await;
+    for cookie in [None, Some("ground_session=forged")] {
+        let res = app
+            .clone()
+            .oneshot(req("POST", "/v1/auth/logout", cookie, None))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NO_CONTENT);
+        assert!(
+            res.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+    }
+}

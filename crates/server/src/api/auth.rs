@@ -68,7 +68,10 @@ async fn login(
     body: Result<Json<LoginBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
     let Json(body) = body?;
-    let token = auth::login(&state.pool, &body.username, &body.password).await?;
+    let token = state
+        .passwords
+        .login(&state.pool, &body.username, &body.password)
+        .await?;
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, cookie_header(&state, &token, false))],
@@ -76,11 +79,8 @@ async fn login(
         .into_response())
 }
 
-async fn logout(
-    State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
-    headers: HeaderMap,
-) -> Result<Response, Problem> {
+/// Always clears the cookie, even with no (or an expired) session.
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, Problem> {
     if let Some(token) = token_from(&headers) {
         auth::logout(&state.pool, &token)
             .await
