@@ -253,3 +253,11 @@ async fn hostile_error_template_cannot_stall_the_500_path() {
     assert!(body.contains("خطای داخلی"));
     assert!(!body.contains("99999"));
 }
+
+#[tokio::test]
+async fn healthz_is_ok_when_db_answers() {
+    let (app, _state, _dir) = setup().await;
+    let (status, body) = get_page(&app, "/healthz").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "ok");
+}

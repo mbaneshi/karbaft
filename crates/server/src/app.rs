@@ -1,5 +1,5 @@
 use crate::{
-    admin, api,
+    admin, api, health,
     live::{Live, spawn_reloader},
     public,
     render::Renderer,
@@ -69,6 +69,7 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let app = Router::new()
         .merge(api::api_router())
         .merge(admin::admin_router())
+        .merge(health::health_router())
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))
