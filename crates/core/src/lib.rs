@@ -4,3 +4,4 @@ pub mod config;
 pub mod db;
 pub mod events;
 pub mod ids;
+pub mod settings;

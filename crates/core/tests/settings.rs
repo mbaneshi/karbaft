@@ -1,0 +1,194 @@
+use ground_core::auth::{User, create_user};
+use ground_core::db;
+use ground_core::events::{Bus, Event};
+use ground_core::settings::site::SiteSettings;
+use ground_core::settings::{Registry, SettingsError, SettingsStore};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use std::sync::Arc;
+use tokio::sync::broadcast::{Receiver, error::TryRecvError};
+
+struct Ctx {
+    _dir: tempfile::TempDir,
+    pool: SqlitePool,
+    store: SettingsStore,
+    admin: User,
+    rx: Receiver<Event>,
+}
+
+async fn ctx() -> Ctx {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let mut registry = Registry::new();
+    registry.register::<SiteSettings>();
+    let bus = Bus::new();
+    let rx = bus.subscribe();
+    let store = SettingsStore::new(pool.clone(), Arc::new(registry), bus);
+    Ctx {
+        _dir: dir,
+        pool,
+        store,
+        admin,
+        rx,
+    }
+}
+
+fn site(name: &str) -> Value {
+    json!({
+        "name": name,
+        "tagline": "",
+        "primary_color": "#16235A",
+        "show_tagline": true
+    })
+}
+
+async fn count(pool: &SqlitePool, table: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn get_unknown_group() {
+    let c = ctx().await;
+    assert!(matches!(
+        c.store.get("nope").await,
+        Err(SettingsError::UnknownGroup)
+    ));
+}
+
+#[tokio::test]
+async fn get_default_is_version_0() {
+    let c = ctx().await;
+    let (v, version) = c.store.get("site").await.unwrap();
+    assert_eq!(v["name"], "سایت من");
+    assert_eq!(version, 0);
+}
+
+#[tokio::test]
+async fn put_then_get() {
+    let c = ctx().await;
+    let v = c
+        .store
+        .put(&c.admin, "site", site("دفتر نقشه‌برداری"), 0)
+        .await
+        .unwrap();
+    assert_eq!(v, 1);
+    let (got, version) = c.store.get("site").await.unwrap();
+    assert_eq!(got["name"], "دفتر نقشه‌برداری");
+    assert_eq!(version, 1);
+    let typed: SiteSettings = c.store.get_typed().await.unwrap();
+    assert_eq!(typed.name, "دفتر نقشه‌برداری");
+}
+
+#[tokio::test]
+async fn put_with_stale_version_conflicts() {
+    let c = ctx().await;
+    c.store.put(&c.admin, "site", site("اول"), 0).await.unwrap();
+    let r = c.store.put(&c.admin, "site", site("دوم"), 0).await;
+    assert!(matches!(r, Err(SettingsError::Conflict { current: 1 })));
+    let (got, _) = c.store.get("site").await.unwrap();
+    assert_eq!(got["name"], "اول");
+}
+
+#[tokio::test]
+async fn put_invalid_is_rejected_without_side_effects() {
+    let mut c = ctx().await;
+    let mut bad_name = site("x");
+    bad_name["name"] = json!("");
+    let mut bad_color = site("x");
+    bad_color["primary_color"] = json!("red");
+    let mut unknown = site("x");
+    unknown["foo"] = json!(1);
+
+    for (value, key) in [
+        (bad_name, Some("/name")),
+        (bad_color, Some("/primary_color")),
+        (unknown, None),
+    ] {
+        let r = c.store.put(&c.admin, "site", value, 0).await;
+        match r {
+            Err(SettingsError::Invalid(errs)) => {
+                if let Some(k) = key {
+                    assert!(errs.contains_key(k), "expected {k} in {errs:?}");
+                } else {
+                    assert!(errs.contains_key(""), "expected root key in {errs:?}");
+                }
+            }
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+    }
+    assert_eq!(count(&c.pool, "settings").await, 0);
+    assert_eq!(count(&c.pool, "revisions").await, 0);
+    assert_eq!(count(&c.pool, "audit").await, 0);
+    assert!(matches!(c.rx.try_recv(), Err(TryRecvError::Empty)));
+}
+
+#[tokio::test]
+async fn put_requires_permission() {
+    let mut c = ctx().await;
+    sqlx::query("INSERT INTO roles (id,name,perms) VALUES (?, 'editor', '[\"posts:*\"]')")
+        .bind(ground_core::ids::new_id())
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let editor = create_user(&c.pool, "ed", "pw-123456", "editor")
+        .await
+        .unwrap();
+    let r = c.store.put(&editor, "site", site("x"), 0).await;
+    assert!(matches!(r, Err(SettingsError::Forbidden)));
+    assert_eq!(count(&c.pool, "settings").await, 0);
+    assert_eq!(count(&c.pool, "audit").await, 0);
+    assert!(matches!(c.rx.try_recv(), Err(TryRecvError::Empty)));
+}
+
+#[tokio::test]
+async fn put_writes_audit_and_revision() {
+    let c = ctx().await;
+    c.store.put(&c.admin, "site", site("x"), 0).await.unwrap();
+    let audit: Vec<(String, String)> = sqlx::query_as("SELECT actor, action FROM audit")
+        .fetch_all(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        audit,
+        vec![(c.admin.sub.clone(), "settings.update".to_string())]
+    );
+    let revs: Vec<(String, String, i64, String)> =
+        sqlx::query_as("SELECT entity, entity_id, version, author FROM revisions")
+            .fetch_all(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        revs,
+        vec![("settings".into(), "site".into(), 1, c.admin.sub.clone())]
+    );
+}
+
+#[tokio::test]
+async fn put_emits_event_after_commit() {
+    let mut c = ctx().await;
+    c.store.put(&c.admin, "site", site("x"), 0).await.unwrap();
+    assert_eq!(
+        c.rx.try_recv().unwrap(),
+        Event::SettingsChanged {
+            group: "site".into()
+        }
+    );
+}
+
+#[tokio::test]
+async fn schemas_expose_ui_metadata() {
+    let mut registry = Registry::new();
+    registry.register::<SiteSettings>();
+    let s = registry.schemas();
+    let name = &s["groups"][0]["schema"]["properties"]["name"];
+    assert_eq!(name["x-widget"], "text");
+    assert_eq!(name["x-label"], "نام سایت");
+    assert_eq!(s["groups"][0]["group"], "site");
+    assert_eq!(s["groups"][0]["schema"]["additionalProperties"], false);
+}
