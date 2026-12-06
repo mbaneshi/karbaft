@@ -11,6 +11,7 @@ export interface FieldSchema {
 }
 
 export interface ObjectSchema {
+	required?: string[];
 	properties?: Record<string, FieldSchema>;
 }
 

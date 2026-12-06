@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { listEntities, modules, NETWORK_ERROR, Problem } from '$lib/api';
 	import { jalali } from '$lib/jalali';
-	import { problemMessage } from '$lib/messages';
+	import { problemMessage, UI } from '$lib/messages';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 
 	let info = $state<EntityInfo | null>(null);
@@ -49,7 +49,7 @@
 				info =
 					mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t) ??
 					null;
-				if (!info) failure = 'این بخش پیدا نشد.';
+				if (!info) failure = UI.notFound;
 				else await load(false);
 			} catch (e) {
 				fail(e);
@@ -72,13 +72,13 @@
 			load(false);
 		}}
 	>
-		<input type="search" bind:value={q} placeholder="جستجو" aria-label="جستجو" />
-		<button type="submit" disabled={busy}>جستجو</button>
-		<a href="{base}/e/{type}/new">جدید</a>
+		<input type="search" bind:value={q} placeholder={UI.search} aria-label={UI.search} />
+		<button type="submit" disabled={busy}>{UI.search}</button>
+		<a href="{base}/e/{type}/new">{UI.new}</a>
 	</form>
 	{#if failure}<p class="error" role="alert">{failure}</p>{/if}
 	<table>
-		<thead><tr><th>عنوان</th><th>آخرین تغییر</th></tr></thead>
+		<thead><tr><th>{UI.title}</th><th>{UI.updatedAt}</th></tr></thead>
 		<tbody>
 			{#each rows as r (r.id)}
 				<tr>
@@ -88,8 +88,8 @@
 			{/each}
 		</tbody>
 	</table>
-	{#if rows.length === 0 && !busy && !failure}<p>موردی نیست.</p>{/if}
-	{#if next}<button type="button" disabled={busy} onclick={() => load(true)}>بیشتر</button>{/if}
+	{#if rows.length === 0 && !busy && !failure}<p>{UI.empty}</p>{/if}
+	{#if next}<button type="button" disabled={busy} onclick={() => load(true)}>{UI.more}</button>{/if}
 {:else if failure}
 	<p class="error" role="alert">{failure}</p>
 {/if}

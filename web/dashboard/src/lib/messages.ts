@@ -43,3 +43,20 @@ export function fieldMessage(keyword: string, limit?: number): string {
 	if (keyword === 'minLength') return limit === 1 ? 'این خانه نباید خالی باشد.' : 'کوتاه‌تر از حد مجاز است.';
 	return FIELDS[keyword] ?? FIELD_FALLBACK;
 }
+
+/** Copy for the generic entity pages. */
+export const UI = {
+	search: 'جستجو',
+	new: 'جدید',
+	title: 'عنوان',
+	updatedAt: 'آخرین تغییر',
+	more: 'بیشتر',
+	empty: 'موردی نیست.',
+	notFound: 'این بخش پیدا نشد.',
+	saved: 'ذخیره شد',
+	confirmDelete: 'مطمئنید؟',
+	confirmYes: 'بله، حذف شود',
+	cancel: 'انصراف',
+	delete: 'حذف',
+	reload: 'بارگذاری دوباره'
+} as const;

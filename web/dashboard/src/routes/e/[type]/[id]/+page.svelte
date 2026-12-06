@@ -11,12 +11,14 @@
 		Problem,
 		updateEntity
 	} from '$lib/api';
-	import { fieldMessage, problemMessage } from '$lib/messages';
+	import { fieldMessage, problemMessage, UI } from '$lib/messages';
+	import { entityPayload } from '$lib/entityPayload';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { EntityInfo, Errors } from '$lib/types';
 
 	let info = $state<EntityInfo | null>(null);
 	let value = $state<Record<string, unknown>>({});
+	let original = $state<Record<string, unknown>>({});
 	let version = $state(0);
 	let errorCodes = $state<Errors>({});
 	let failure = $state('');
@@ -66,14 +68,16 @@
 				mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === type) ??
 				null;
 			if (!found) {
-				failure = 'این بخش پیدا نشد.';
+				failure = UI.notFound;
 				return;
 			}
 			if (isNew) {
+				original = {};
 				value = withDefaults(found, {});
 				version = 0;
 			} else {
 				const row = await getEntity(type, id);
+				original = row.data;
 				value = withDefaults(found, row.data);
 				version = row.version;
 			}
@@ -90,7 +94,8 @@
 		load();
 	});
 
-	async function save(v: Record<string, unknown>) {
+	async function save(form: Record<string, unknown>) {
+		const v = entityPayload(info!.schema, form, original);
 		busy = true;
 		failure = message = '';
 		errorCodes = {};
@@ -101,7 +106,7 @@
 				await goto(`${base}/e/${type}`);
 			} else {
 				version = (await updateEntity(type, id, v, version)).version;
-				message = 'ذخیره شد';
+				message = UI.saved;
 			}
 		} catch (e) {
 			fail(e);
@@ -130,17 +135,17 @@
 	{#if errorCodes['']}<p class="error" role="alert">{fieldMessage(errorCodes[''])}</p>{/if}
 	{#if failure}
 		<p class="error" role="alert">{failure}</p>
-		{#if conflict}<button type="button" onclick={load}>بارگذاری دوباره</button>{/if}
+		{#if conflict}<button type="button" onclick={load}>{UI.reload}</button>{/if}
 	{/if}
 	{#if message}<p class="ok" role="status">{message}</p>{/if}
 	<SchemaForm schema={info.schema} bind:value {errorCodes} {busy} onsubmit={save} />
 	{#if !isNew}
 		{#if confirming}
-			<p>مطمئنید؟</p>
-			<button type="button" disabled={busy} onclick={remove}>بله، حذف شود</button>
-			<button type="button" onclick={() => (confirming = false)}>انصراف</button>
+			<p>{UI.confirmDelete}</p>
+			<button type="button" disabled={busy} onclick={remove}>{UI.confirmYes}</button>
+			<button type="button" onclick={() => (confirming = false)}>{UI.cancel}</button>
 		{:else}
-			<button type="button" onclick={() => (confirming = true)}>حذف</button>
+			<button type="button" onclick={() => (confirming = true)}>{UI.delete}</button>
 		{/if}
 	{/if}
 {:else if failure}
