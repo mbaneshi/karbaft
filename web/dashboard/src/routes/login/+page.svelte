@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { login, Problem } from '$lib/api';
+	import { login, NETWORK_ERROR, Problem } from '$lib/api';
 
 	let username = $state('');
 	let password = $state('');
@@ -17,7 +17,7 @@
 			await goto(`${base}/settings/site`);
 			location.reload();
 		} catch (err) {
-			error = err instanceof Problem ? err.detail : 'خطای ناشناخته';
+			error = err instanceof Problem ? err.detail : NETWORK_ERROR;
 		} finally {
 			busy = false;
 		}

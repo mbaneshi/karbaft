@@ -3,17 +3,19 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { logout, me, Problem, schema } from '$lib/api';
+	import { logout, me, NETWORK_ERROR, Problem, schema } from '$lib/api';
 	import type { Group } from '$lib/types';
 
 	let { children } = $props();
 
 	let groups = $state<Group[]>([]);
 	let ready = $state(false);
+	let loadError = $state('');
 
 	const onLogin = $derived(page.url.pathname.replace(/\/$/, '') === `${base}/login`);
 
 	$effect(() => {
+		loadError = '';
 		if (onLogin) {
 			ready = true;
 			return;
@@ -25,7 +27,7 @@
 				ready = true;
 			} catch (e) {
 				if (e instanceof Problem && e.status === 401) await goto(`${base}/login`);
-				else throw e;
+				else loadError = e instanceof Problem ? e.detail : NETWORK_ERROR;
 			}
 		})();
 	});
@@ -40,6 +42,8 @@
 
 {#if onLogin}
 	{@render children()}
+{:else if loadError}
+	<main><p class="error" role="alert">{loadError}</p></main>
 {:else if ready}
 	<div class="shell">
 		<nav>

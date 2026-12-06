@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getSettings, Problem, putSettings, schema } from '$lib/api';
+	import { getSettings, NETWORK_ERROR, Problem, putSettings, schema } from '$lib/api';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { Errors, Group } from '$lib/types';
 
@@ -27,7 +27,7 @@
 				version = got.version;
 				if (!group) failure = 'گروه تنظیمات یافت نشد.';
 			} catch (e) {
-				failure = e instanceof Problem ? e.detail : 'خطای ناشناخته';
+				failure = e instanceof Problem ? e.detail : NETWORK_ERROR;
 			}
 		})();
 	});
@@ -42,8 +42,8 @@
 			version = res.version;
 			message = 'ذخیره شد';
 		} catch (e) {
-			if (!(e instanceof Problem)) throw e;
-			if (e.status === 409) failure = CONFLICT;
+			if (!(e instanceof Problem)) failure = NETWORK_ERROR;
+			else if (e.status === 409) failure = CONFLICT;
 			else if (e.status === 422) errors = e.errors ?? {};
 			else failure = e.detail;
 		} finally {

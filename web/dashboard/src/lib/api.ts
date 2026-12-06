@@ -33,23 +33,30 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!res.ok) {
-		let p: Partial<Problem> = {};
+		let p: Record<string, unknown> = {};
 		try {
-			p = await res.json();
+			const parsed: unknown = await res.json();
+			if (parsed !== null && typeof parsed === 'object') p = parsed as Record<string, unknown>;
 		} catch {
-			// non-JSON error body: fall through to the status text
+			// non-JSON error body (e.g. a proxy's HTML page): use the generic message
 		}
+		const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+		const generic = `خطای سرور (${res.status})`;
 		throw new Problem({
 			status: res.status,
-			title: p.title ?? res.statusText,
-			detail: p.detail ?? res.statusText,
-			errors: p.errors,
-			current_version: p.current_version
+			title: text(p.title) ?? generic,
+			detail: text(p.detail) ?? generic,
+			errors:
+				p.errors !== null && typeof p.errors === 'object' ? (p.errors as Errors) : undefined,
+			current_version: typeof p.current_version === 'number' ? p.current_version : undefined
 		});
 	}
 	if (res.status === 204) return undefined as T;
 	return (await res.json()) as T;
 }
+
+/** Shown when fetch itself fails (offline, server restarting). */
+export const NETWORK_ERROR = 'اتصال به سرور برقرار نشد.';
 
 export interface Me {
 	sub: string;
@@ -60,7 +67,7 @@ export interface Me {
 export const login = (username: string, password: string) =>
 	request<void>('POST', '/v1/auth/login', { username, password });
 export const logout = () => request<void>('POST', '/v1/auth/logout');
-export const me = () => request<Me>('GET', '/v1/me');
+export const me = () => request<Me>('GET', '/v1/auth/me');
 export const schema = () => request<{ groups: Group[] }>('GET', '/v1/schema');
 export const getSettings = (group: string) =>
 	request<{ value: Record<string, unknown>; version: number }>(
