@@ -219,3 +219,65 @@ async fn blog_lists_newest_first_and_tolerates_bad_dates() {
     assert!(body.contains("نوشته new"));
     assert_eq!(get(&app, "/blog/missing").await.0, StatusCode::NOT_FOUND);
 }
+
+async fn insert_page_row(state: &AppState, id: &str, data: Value) {
+    sqlx::query(
+        "INSERT INTO site_page (id, data, version, search_key, created_at, updated_at)
+         VALUES (?, ?, 1, 'x', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+    )
+    .bind(id)
+    .bind(data.to_string())
+    .execute(&state.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn javascript_cta_href_is_rejected_by_api() {
+    let (app, _s, c, _d) = setup().await;
+    let h = json!({"id": "h", "type": "hero",
+        "props": {"title": "x", "cta_label": "go", "cta_href": "javascript:alert(1)"}});
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/entities/page")
+                .header(header::COOKIE, &c)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"data": page("evil", true, json!([h]))}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn stored_javascript_cta_href_is_not_rendered() {
+    let (app, state, _c, _d) = setup().await;
+    let h = json!({"id": "h", "type": "hero",
+        "props": {"title": "عنوان", "cta_label": "برو", "cta_href": "javascript:alert(1)"}});
+    insert_page_row(&state, "p2", page("evil", true, json!([h]))).await;
+    let (status, body) = get(&app, "/evil").await;
+    assert_eq!(status, StatusCode::OK);
+    // The render-time schema check now drops the whole block; either way the
+    // script URL never reaches the page.
+    assert!(!body.contains("javascript"));
+}
+
+#[tokio::test]
+async fn malformed_block_shape_is_skipped_not_500() {
+    let (app, state, _c, _d) = setup().await;
+    let data = page(
+        "shape",
+        true,
+        json!([{"type": 5}, {"type": "hero"}, hero("z", "عنوان سالم")]),
+    );
+    insert_page_row(&state, "p3", data).await;
+    let (status, body) = get(&app, "/shape").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("عنوان سالم"));
+}

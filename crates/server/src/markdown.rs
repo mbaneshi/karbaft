@@ -3,13 +3,28 @@
 
 use pulldown_cmark::{Event, Options, Parser, Tag, html};
 
-fn safe_url(url: &str) -> bool {
+pub(crate) fn safe_url(url: &str) -> bool {
     let u: String = url
         .chars()
         .filter(|c| !c.is_whitespace() && !c.is_control())
         .collect::<String>()
         .to_ascii_lowercase();
     !(u.starts_with("javascript:") || u.starts_with("data:") || u.starts_with("vbscript:"))
+}
+
+/// For hrefs built from props: allowlist of `#`, `/`, http(s), mailto, tel;
+/// anything else (including `javascript:`) becomes an empty string.
+pub(crate) fn safe_href(url: &str) -> String {
+    let u = url.trim_start();
+    let l = u.to_ascii_lowercase();
+    let ok = ["#", "/", "http://", "https://", "mailto:", "tel:"]
+        .iter()
+        .any(|p| l.starts_with(p));
+    if ok && safe_url(u) {
+        u.to_owned()
+    } else {
+        String::new()
+    }
 }
 
 pub fn markdown_to_html(md: &str) -> String {
@@ -59,6 +74,16 @@ mod tests {
     fn js_links_are_neutralised_and_tables_work() {
         assert!(!markdown_to_html("[x](javascript:alert(1))").contains("javascript"));
         assert!(markdown_to_html("|a|b|\n|-|-|\n|1|2|").contains("<table>"));
+    }
+
+    #[test]
+    fn safe_href_allowlists() {
+        assert_eq!(safe_href("javascript:alert(1)"), "");
+        assert_eq!(safe_href(" JaVaScript:x"), "");
+        assert_eq!(safe_href("data:text/html,x"), "");
+        assert_eq!(safe_href("/contact"), "/contact");
+        assert_eq!(safe_href("https://a.ir/x"), "https://a.ir/x");
+        assert_eq!(safe_href("tel:+98912"), "tel:+98912");
     }
 
     #[test]

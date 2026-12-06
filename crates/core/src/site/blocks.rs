@@ -24,7 +24,10 @@ struct HeroProps {
     subtitle: Option<String>,
     #[schemars(extend("x-label" = "متن دکمه"))]
     cta_label: Option<String>,
-    #[schemars(extend("x-label" = "پیوند دکمه"))]
+    #[schemars(
+        regex(pattern = "^(#|/|https?://|mailto:|tel:)"),
+        extend("x-label" = "پیوند دکمه")
+    )]
     cta_href: Option<String>,
 }
 

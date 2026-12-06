@@ -8,7 +8,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use ground_core::site::{Page, Post, props_valid, theme::ThemeTokens};
+use ground_core::site::{Block, Page, PageDoc, Post, Section, props_valid, theme::ThemeTokens};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -85,16 +85,45 @@ async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>>
             .fetch_optional(&state.pool)
             .await?;
     let Some((data,)) = row else { return Ok(None) };
-    Ok(Some(serde_json::from_str::<Page>(&data)?).filter(|p| p.published))
+    let v: serde_json::Value = serde_json::from_str(&data)?;
+    Ok(lenient_page(&v).filter(|p| p.published))
+}
+
+/// Builds a `Page` block by block: a malformed block is skipped with a
+/// warning instead of failing the whole page.
+fn lenient_page(v: &serde_json::Value) -> Option<Page> {
+    let slug = v["slug"].as_str()?.to_owned();
+    let title = v["title"].as_str().unwrap_or("").to_owned();
+    let published = v["published"].as_bool().unwrap_or(false);
+    let sections = v["doc"]["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| Section {
+            blocks: s["blocks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| match serde_json::from_value::<Block>(b.clone()) {
+                    Ok(b) => Some(b),
+                    Err(e) => {
+                        tracing::warn!(page = %slug, error = %e, "malformed block; skipped");
+                        None
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    Some(Page {
+        slug,
+        title,
+        doc: PageDoc { sections },
+        published,
+    })
 }
 
 /// Renders one block; any problem skips the block (never a 500).
-fn render_block(
-    state: &AppState,
-    page: &Page,
-    block: &ground_core::site::Block,
-    form: &FormState,
-) -> Option<String> {
+fn render_block(state: &AppState, page: &Page, block: &Block, form: &FormState) -> Option<String> {
     let def = ground_core::site::builtin_blocks()
         .iter()
         .find(|b| b.type_ == block.type_);

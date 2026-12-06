@@ -26,10 +26,13 @@ impl Renderer {
         env.set_fuel(Some(FUEL));
         load_templates(&mut env, theme_override.as_deref());
         env.add_filter("markdown", markdown_filter);
+        env.add_filter("safe_url", crate::markdown::safe_href);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
         error_env.add_filter("markdown", markdown_filter);
+        error_env.add_filter("safe_url", crate::markdown::safe_href);
+        env.add_filter("safe_url", crate::markdown::safe_href);
         Renderer {
             env,
             error_env,
