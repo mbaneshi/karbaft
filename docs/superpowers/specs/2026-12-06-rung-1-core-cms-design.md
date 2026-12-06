@@ -43,14 +43,16 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 
 ## Public site (carried over from the first draft)
 
-- **Rendered in Rust** with server-side templates. Pages are fast and crawlable, work without JavaScript, and need no Node at runtime.
+- **Rendered in Rust with minijinja.** Templates load at runtime, not compile time, so themes can be switched, installed or edited from the dashboard without recompiling. A `theme.changed` event reloads the template environment live, the same way settings reload. minijinja is sandboxed (no filesystem or process access from templates), and only `admin` can edit templates. askama was rejected because every template change would mean a rebuild.
+- **Interactive parts are Svelte islands.** The request form and anything else interactive are small Svelte components, compiled to web components, embedded in the binary and mounted into server-rendered pages. Pages still work without JavaScript, and there's still no Node at runtime.
 - **Persian SEO:** meta tags, canonical URLs, `sitemap.xml`, `robots.txt`, Open Graph, JSON-LD and RSS. Persian slugs and Jalali dates.
 - **Themes:** a default theme. Logo, colors and fonts come from settings as CSS variables, and a site can override any template.
 
 ## Platform (carried over)
 
 - **One binary.** Subcommands: `serve`, `migrate`, `user add`, `backup`.
-- **One instance per site:** its own data directory (SQLite database plus media). Multi-tenancy is rung 7.
+- **One instance per site:** its own data directory (SQLite database plus media). Several instances run side by side on one server, and Caddy routes each domain to its instance. Multi-tenancy is rung 7.
+- **No single-site assumptions:** the data directory, port, domain and base URL all come from config, never hardcoded, and nothing is global. Moving to multi-tenancy in rung 7 should mean adding a tenant lookup, not rewriting.
 - **Auth:** password (argon2) and an opaque `httpOnly` session cookie. The user model is OIDC-shaped (`sub`, claims, scopes).
 - **Media:** a `Blob` port with two adapters, local disk and ArvanCloud S3.
 - **Logs:** `tracing` with JSON output. The log viewer reads the recent structured logs.
@@ -78,6 +80,10 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 - The quote-request form is a `requests` collection, with a honeypot and per-IP rate limiting. Its fields are name, phone, property location, service type and message.
 - Request notifications: an unread count in the dashboard. Email or SMS alerts come later.
 - One `admin` role is seeded. The roles page lets you add more, but permissions stay coarse (one per collection, read or write) until finer-grained ones are needed.
+
+## Left to the builder
+
+Crate layout (keep it small: one core crate, one web crate, the dashboard, the islands), the Markdown and Jalali crates, the rich-text editor, the dashboard component library, the CSS approach, and the test strategy (with a strong bias to integration tests against real SQLite).
 
 ## Acceptance test
 
