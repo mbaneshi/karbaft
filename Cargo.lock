@@ -782,6 +782,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-module-faq"
+version = "0.0.1"
+dependencies = [
+ "ground-core",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "ground-modules"
+version = "0.0.1"
+dependencies = [
+ "ground-core",
+ "ground-module-faq",
+]
+
+[[package]]
 name = "ground-server"
 version = "0.0.1"
 dependencies = [
@@ -791,10 +808,12 @@ dependencies = [
  "axum",
  "clap",
  "ground-core",
+ "ground-modules",
  "http-body-util",
  "mime_guess",
  "minijinja",
  "rust-embed",
+ "schemars",
  "serde",
  "serde_json",
  "sqlx",

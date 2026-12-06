@@ -47,6 +47,22 @@ impl Problem {
         )
     }
 
+    pub fn entity_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "entity.not_found",
+            "record not found",
+        )
+    }
+
+    pub fn module_disabled() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "module.disabled",
+            "this module is disabled",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,
@@ -62,6 +78,17 @@ impl Problem {
                 StatusCode::CONFLICT,
                 "settings.conflict",
                 "settings were changed by someone else",
+            )
+        }
+    }
+
+    fn entity_conflict(current: i64) -> Problem {
+        Problem {
+            current_version: Some(current),
+            ..Problem::new(
+                StatusCode::CONFLICT,
+                "entity.conflict",
+                "the record was changed by someone else",
             )
         }
     }
@@ -138,6 +165,25 @@ impl From<CommandError> for Problem {
                 format!("unknown command: {name}"),
             ),
             CommandError::UnknownGroup => Problem::unknown_group(),
+            CommandError::EntityNotFound => Problem::new(
+                StatusCode::NOT_FOUND,
+                "entity.not_found",
+                "record not found",
+            ),
+            CommandError::EntityConflict { current } => Problem::entity_conflict(current),
+            CommandError::ModuleDisabled => Problem::new(
+                StatusCode::NOT_FOUND,
+                "module.disabled",
+                "this module is disabled",
+            ),
+            CommandError::ModuleUnknown => {
+                Problem::new(StatusCode::NOT_FOUND, "module.unknown", "unknown module")
+            }
+            CommandError::CapabilityMissing(cap) => Problem::new(
+                StatusCode::CONFLICT,
+                "capability.missing",
+                format!("missing capability: {cap}"),
+            ),
             CommandError::Other(err) => Problem::internal(&err),
         }
     }

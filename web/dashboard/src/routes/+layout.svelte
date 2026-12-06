@@ -3,13 +3,14 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { logout, me, NETWORK_ERROR, Problem, schema } from '$lib/api';
+	import { logout, me, modules, NETWORK_ERROR, Problem, schema } from '$lib/api';
 	import { problemMessage } from '$lib/messages';
-	import type { Group } from '$lib/types';
+	import type { EntityInfo, Group } from '$lib/types';
 
 	let { children } = $props();
 
 	let groups = $state<Group[]>([]);
+	let entities = $state<EntityInfo[]>([]);
 	let ready = $state(false);
 	let loadError = $state('');
 
@@ -25,6 +26,7 @@
 			try {
 				await me();
 				groups = (await schema()).groups;
+				entities = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities);
 				ready = true;
 			} catch (e) {
 				if (e instanceof Problem && e.status === 401) await goto(`${base}/login`);
@@ -40,6 +42,7 @@
 			// the session may already be gone; leave regardless
 		}
 		groups = [];
+		entities = [];
 		ready = false;
 		await goto(`${base}/login`);
 	}
@@ -56,6 +59,12 @@
 				<a
 					href="{base}/settings/{g.group}"
 					aria-current={page.params.group === g.group ? 'page' : undefined}>{g.label}</a
+				>
+			{/each}
+			{#each entities as e (e.type)}
+				<a
+					href="{base}/e/{e.type}"
+					aria-current={page.params.type === e.type ? 'page' : undefined}>{e.label_plural}</a
 				>
 			{/each}
 			<button type="button" onclick={signOut}>خروج</button>

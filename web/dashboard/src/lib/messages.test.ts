@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from './api';
-import { fieldMessage, problemMessage } from './messages';
+import { fieldMessage, problemMessage, UI } from './messages';
 
 const problem = (code?: string) =>
 	new Problem({ status: 400, title: 'Bad', detail: 'English detail', code });
@@ -19,7 +19,7 @@ describe('problemMessage', () => {
 	for (const [code, text] of Object.entries(expected)) {
 		it(`maps ${code}`, () => expect(problemMessage(problem(code))).toBe(text));
 	}
-	for (const code of ['command.not_found', 'settings.unknown_group', 'request.malformed']) {
+	for (const code of ['entity.not_found', 'entity.conflict', 'module.disabled', 'command.not_found', 'settings.unknown_group', 'request.malformed']) {
 		it(`covers ${code} with Persian text`, () => {
 			const m = problemMessage(problem(code));
 			expect(m).not.toBe(problemMessage(problem('nope')));
@@ -57,4 +57,14 @@ describe('fieldMessage', () => {
 			expect(fieldMessage(kw, 3)).not.toMatch(/[a-z]/i);
 		}
 	});
+});
+
+describe('UI copy', () => {
+	for (const [k, v] of Object.entries(UI)) {
+		it(`${k} is non-empty Persian`, () => {
+			expect(v).not.toBe('');
+			expect(v).not.toMatch(/[a-z]/i);
+		});
+	}
+	it('has distinct strings', () => expect(new Set(Object.values(UI)).size).toBe(Object.keys(UI).length));
 });

@@ -1,12 +1,16 @@
 pub mod auth;
+pub mod capability;
 pub mod clock;
 pub mod command;
 pub mod config;
 pub mod ctx;
 pub mod db;
+pub mod entity;
 pub mod eventlog;
 pub mod events;
 pub mod ids;
+pub mod module;
 pub mod policy;
 pub mod settings;
 pub mod text;
+pub(crate) mod validate;

@@ -9,6 +9,9 @@ const PROBLEMS: Record<string, string> = {
 	'command.needs_approval': 'این کار به تأیید نیاز دارد.',
 	'settings.unknown_group': 'گروه تنظیمات یافت نشد.',
 	'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',
+	'entity.not_found': 'این مورد پیدا نشد.',
+	'entity.conflict': 'این مورد در جای دیگری تغییر کرده. دوباره بارگذاری کنید.',
+	'module.disabled': 'این بخش فعال نیست.',
 	'validation.failed': 'چند مورد را باید اصلاح کنید.',
 	'request.malformed': 'درخواست نامعتبر است.',
 	rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
@@ -40,3 +43,20 @@ export function fieldMessage(keyword: string, limit?: number): string {
 	if (keyword === 'minLength') return limit === 1 ? 'این خانه نباید خالی باشد.' : 'کوتاه‌تر از حد مجاز است.';
 	return FIELDS[keyword] ?? FIELD_FALLBACK;
 }
+
+/** Copy for the generic entity pages. */
+export const UI = {
+	search: 'جستجو',
+	new: 'جدید',
+	title: 'عنوان',
+	updatedAt: 'آخرین تغییر',
+	more: 'بیشتر',
+	empty: 'موردی نیست.',
+	notFound: 'این بخش پیدا نشد.',
+	saved: 'ذخیره شد',
+	confirmDelete: 'مطمئنید؟',
+	confirmYes: 'بله، حذف شود',
+	cancel: 'انصراف',
+	delete: 'حذف',
+	reload: 'بارگذاری دوباره'
+} as const;

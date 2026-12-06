@@ -1,0 +1,494 @@
+//! Modules: a module declares itself once (manifest + entities + settings +
+//! commands); the registry turns that into tables, guarded commands and
+//! settings groups, and tracks per-site enablement.
+
+use crate::auth::Actor;
+use crate::clock::Clock;
+use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
+use crate::ctx::Ctx;
+use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use crate::eventlog::{self, NewEvent};
+use crate::ids::IdGen;
+use crate::settings::{Registry, SettingsGroup};
+use anyhow::{Context, bail};
+use async_trait::async_trait;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, RwLock};
+
+/// Tables owned by the kernel; an entity may never map onto them.
+const RESERVED_TABLES: &[&str] = &[
+    "users",
+    "roles",
+    "user_roles",
+    "sessions",
+    "settings",
+    "revisions",
+    "audit",
+    "event_log",
+    "site_modules",
+    "_sqlx_migrations",
+];
+
+pub use crate::capability::Capabilities;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub id: String,
+    pub version: String,
+    pub label: String,
+    pub kernel: String,
+    #[serde(default)]
+    pub requires: Vec<String>,
+    #[serde(default)]
+    pub provides: Vec<String>,
+}
+
+fn is_identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some('a'..='z'))
+        && chars.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_'))
+}
+
+pub trait Module: Send + Sync {
+    /// `include_str!("../module.toml")`.
+    fn manifest(&self) -> &'static str;
+    /// Declare entities, settings and commands.
+    fn register(&self, m: &mut ModuleBuilder);
+}
+
+struct SettingsDecl {
+    info: Value,
+    register: fn(&mut Registry),
+}
+
+pub struct ModuleBuilder {
+    module: String,
+    entities: Vec<EntityDef>,
+    settings: Vec<SettingsDecl>,
+    commands: Vec<Box<dyn ErasedCommand>>,
+}
+
+impl ModuleBuilder {
+    pub fn entity<E: Entity>(&mut self) {
+        self.entities.push(EntityDef::of::<E>(&self.module));
+    }
+
+    pub fn settings<G: SettingsGroup>(&mut self) {
+        self.settings.push(SettingsDecl {
+            info: json!({
+                "group": G::GROUP,
+                "label": G::LABEL,
+                "schema": serde_json::to_value(schemars::schema_for!(G)).expect("schema serializes"),
+            }),
+            register: |r| r.register::<G>(),
+        });
+    }
+
+    pub fn command<C: Command + 'static>(&mut self, cmd: C) {
+        self.commands.push(Box::new(cmd));
+    }
+}
+
+/// `module -> (enabled, reason)`. Never held across an `.await`.
+type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
+
+struct ModuleInfo {
+    manifest: Manifest,
+    entities: Vec<Arc<EntityDef>>,
+    settings: Vec<Value>,
+}
+
+struct Inner {
+    pool: SqlitePool,
+    modules: Vec<ModuleInfo>,
+    cache: Cache,
+    caps: Capabilities,
+}
+
+#[derive(Clone)]
+pub struct ModuleRegistry {
+    inner: Arc<Inner>,
+}
+
+/// Rejects a command with `ModuleDisabled` while its module is off.
+struct Guarded {
+    module: String,
+    cache: Cache,
+    inner: Box<dyn ErasedCommand>,
+}
+
+#[async_trait]
+impl ErasedCommand for Guarded {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+    fn description(&self) -> &str {
+        self.inner.description()
+    }
+    fn permission(&self) -> &str {
+        self.inner.permission()
+    }
+    fn autonomy(&self) -> Autonomy {
+        self.inner.autonomy()
+    }
+    fn input_schema(&self) -> Value {
+        self.inner.input_schema()
+    }
+    fn available(&self) -> bool {
+        self.cache
+            .read()
+            .expect("module cache lock")
+            .get(&self.module)
+            .is_some_and(|(e, _)| *e)
+    }
+    async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        if !self.available() {
+            return Err(CommandError::ModuleDisabled);
+        }
+        self.inner.run(ctx, input).await
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SetEnabledInput {
+    module: String,
+    enabled: bool,
+}
+
+struct SetEnabled {
+    registry: ModuleRegistry,
+}
+
+#[async_trait]
+impl Command for SetEnabled {
+    const NAME: &'static str = "modules.set_enabled";
+    const DESCRIPTION: &'static str = "Enable or disable a module for this site.";
+    const PERMISSION: &'static str = "modules:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = SetEnabledInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SetEnabledInput) -> Result<Value, CommandError> {
+        self.registry
+            .set_enabled(ctx, &input.module, input.enabled)
+            .await
+    }
+}
+
+impl ModuleRegistry {
+    /// `clock` and `id_gen` stamp the event-log rows that boot reconciliation
+    /// writes (as the system actor).
+    pub async fn build(
+        modules: Vec<Box<dyn Module>>,
+        pool: SqlitePool,
+        settings_registry: &mut Registry,
+        commands: &mut Commands,
+        caps: &Capabilities,
+        clock: Arc<dyn Clock>,
+        id_gen: Arc<dyn IdGen>,
+    ) -> anyhow::Result<ModuleRegistry> {
+        // Phase 1: parse and validate everything before touching the db.
+        struct Collected {
+            manifest: Manifest,
+            builder: ModuleBuilder,
+        }
+        let mut collected: Vec<Collected> = Vec::new();
+        let mut ids = HashSet::new();
+        for (index, module) in modules.iter().enumerate() {
+            let raw = module.manifest();
+            let manifest: Manifest = toml::from_str(raw).with_context(|| {
+                let id_line = raw
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| l.starts_with("id"))
+                    .unwrap_or("no id line");
+                format!("parsing manifest of module #{index} ({id_line})")
+            })?;
+            if !is_identifier(&manifest.id) {
+                bail!(
+                    "invalid module id {:?}: must match ^[a-z][a-z0-9_]*$",
+                    manifest.id
+                );
+            }
+            if !ids.insert(manifest.id.clone()) {
+                bail!("duplicate module id: {}", manifest.id);
+            }
+            let mut builder = ModuleBuilder {
+                module: manifest.id.clone(),
+                entities: Vec::new(),
+                settings: Vec::new(),
+                commands: Vec::new(),
+            };
+            module.register(&mut builder);
+            if !builder.settings.is_empty() {
+                bail!(
+                    "module {} declares a settings group: module settings are not supported \
+                     until the settings API enforces module enablement",
+                    manifest.id
+                );
+            }
+            collected.push(Collected { manifest, builder });
+        }
+        let mut tables: HashMap<String, String> = HashMap::new();
+        let mut types: HashMap<String, String> = HashMap::new();
+        for c in &collected {
+            for def in &c.builder.entities {
+                if RESERVED_TABLES.contains(&def.table.as_str()) {
+                    bail!(
+                        "entity {}.{} maps to reserved table name {}",
+                        def.module,
+                        def.type_,
+                        def.table
+                    );
+                }
+                let who = format!("{}.{}", def.module, def.type_);
+                if let Some(prev) = tables.insert(def.table.clone(), who.clone()) {
+                    bail!("duplicate table name {}: {prev} and {who}", def.table);
+                }
+                // Commands are named `<type>.create`, so types are global.
+                if let Some(prev) = types.insert(def.type_.clone(), who.clone()) {
+                    bail!("duplicate entity type {}: {prev} and {who}", def.type_);
+                }
+            }
+        }
+
+        // Phase 2: tables and enablement.
+        let store = EntityStore::new(pool.clone());
+        let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
+        let mut infos = Vec::new();
+        let mut guarded: Vec<Guarded> = Vec::new();
+        let boot = Ctx {
+            actor: Actor::system(),
+            clock,
+            ids: id_gen,
+        };
+        let now = crate::clock::to_db(boot.clock.now());
+        for c in collected {
+            let Collected { manifest, builder } = c;
+            let entities: Vec<Arc<EntityDef>> =
+                builder.entities.into_iter().map(Arc::new).collect();
+            for def in &entities {
+                store.ensure_table(def).await?;
+                for cmd in crud_commands(def.clone(), store.clone()) {
+                    guarded.push(Guarded {
+                        module: manifest.id.clone(),
+                        cache: cache.clone(),
+                        inner: cmd,
+                    });
+                }
+            }
+            for cmd in builder.commands {
+                guarded.push(Guarded {
+                    module: manifest.id.clone(),
+                    cache: cache.clone(),
+                    inner: cmd,
+                });
+            }
+            let mut settings = Vec::new();
+            for s in builder.settings {
+                (s.register)(settings_registry);
+                settings.push(s.info);
+            }
+
+            // IMMEDIATE: read, decide and write (with its event) under one lock.
+            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+            let row: Option<(i64, Option<String>)> =
+                sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
+                    .bind(&manifest.id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            let before = row
+                .clone()
+                .map(|(e, r)| json!({"enabled": e != 0, "reason": r}));
+            let missing = manifest.requires.iter().find(|r| !caps.has(r));
+            let auto = |cap: &String| (false, Some(format!("capability.missing:{cap}")));
+            let (state, write) = match (row, missing) {
+                // an owner's disable is kept as is, so it outlives a capability blip
+                (Some((0, None)), Some(_)) => ((false, None), false),
+                // otherwise a missing capability wins, whatever the row says
+                (Some((e, reason)), Some(cap)) => {
+                    let st = auto(cap);
+                    let same = e == 0 && reason == st.1;
+                    (st, !same)
+                }
+                (None, Some(cap)) => (auto(cap), true),
+                // capability back: undo only an automatic disable
+                (Some((0, Some(reason))), None) if reason.starts_with("capability.missing:") => {
+                    ((true, None), true)
+                }
+                (Some((e, reason)), None) => ((e != 0, reason), false),
+                (None, None) => ((true, None), true),
+            };
+            if write {
+                sqlx::query(
+                    "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = ?3, updated_at = ?4",
+                )
+                .bind(&manifest.id)
+                .bind(i64::from(state.0))
+                .bind(&state.1)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?;
+                eventlog::append(
+                    &mut tx,
+                    &boot,
+                    None,
+                    NewEvent {
+                        entity_type: "module",
+                        entity_id: &manifest.id,
+                        event: if state.0 { "enabled" } else { "disabled" },
+                        before,
+                        after: Some(json!({"enabled": state.0, "reason": state.1})),
+                    },
+                )
+                .await?;
+            }
+            tx.commit().await?;
+            cache
+                .write()
+                .expect("module cache lock")
+                .insert(manifest.id.clone(), state);
+            infos.push(ModuleInfo {
+                manifest,
+                entities,
+                settings,
+            });
+        }
+
+        let registry = ModuleRegistry {
+            inner: Arc::new(Inner {
+                pool,
+                modules: infos,
+                cache,
+                caps: caps.clone(),
+            }),
+        };
+        for g in guarded {
+            commands.register_erased(Box::new(g));
+        }
+        commands.register(SetEnabled {
+            registry: registry.clone(),
+        });
+        Ok(registry)
+    }
+
+    pub fn is_enabled(&self, id: &str) -> bool {
+        self.inner
+            .cache
+            .read()
+            .expect("module cache lock")
+            .get(id)
+            .is_some_and(|(e, _)| *e)
+    }
+
+    pub fn entity(&self, type_: &str) -> Option<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .find(|d| d.type_ == type_)
+            .cloned()
+    }
+
+    /// `[{id, version, label, enabled, reason, entities, settings}]`.
+    pub fn list(&self) -> Value {
+        let cache = self.inner.cache.read().expect("module cache lock");
+        Value::Array(
+            self.inner
+                .modules
+                .iter()
+                .map(|m| {
+                    let (enabled, reason) =
+                        cache.get(&m.manifest.id).cloned().unwrap_or((false, None));
+                    json!({
+                        "id": m.manifest.id,
+                        "version": m.manifest.version,
+                        "label": m.manifest.label,
+                        "enabled": enabled,
+                        "reason": reason,
+                        "entities": m.entities.iter().map(|d| json!({
+                            "type": d.type_,
+                            "label": d.label,
+                            "label_plural": d.label_plural,
+                            "title_field": d.title_field,
+                            "schema": d.schema,
+                        })).collect::<Vec<_>>(),
+                        "settings": m.settings,
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    async fn set_enabled(
+        &self,
+        ctx: &Ctx,
+        module: &str,
+        enabled: bool,
+    ) -> Result<Value, CommandError> {
+        let info = self
+            .inner
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == module)
+            .ok_or(CommandError::ModuleUnknown)?;
+        if enabled
+            && let Some(cap) = info
+                .manifest
+                .requires
+                .iter()
+                .find(|r| !self.inner.caps.has(r))
+        {
+            return Err(CommandError::CapabilityMissing(cap.clone()));
+        }
+        let now = crate::clock::to_db(ctx.clock.now());
+        let mut tx = self
+            .inner
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
+        let before: Option<(i64, Option<String>)> =
+            sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
+                .bind(module)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(anyhow::Error::from)?;
+        sqlx::query(
+            "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, NULL, ?3)
+             ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = NULL, updated_at = ?3",
+        )
+        .bind(module)
+        .bind(i64::from(enabled))
+        .bind(&now)
+        .execute(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some("modules.set_enabled"),
+            NewEvent {
+                entity_type: "module",
+                entity_id: module,
+                event: if enabled { "enabled" } else { "disabled" },
+                before: before.map(|(e, r)| json!({"enabled": e != 0, "reason": r})),
+                after: Some(json!({"enabled": enabled, "reason": null})),
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        self.inner
+            .cache
+            .write()
+            .expect("module cache lock")
+            .insert(module.to_owned(), (enabled, None));
+        Ok(json!({"module": module, "enabled": enabled}))
+    }
+}

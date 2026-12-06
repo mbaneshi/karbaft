@@ -1,0 +1,587 @@
+use ground_core::auth::{ActorKind, create_user};
+use ground_core::capability::FakeSms;
+use ground_core::command::{CommandError, Commands};
+use ground_core::ctx::Ctx;
+use ground_core::db;
+use ground_core::entity::Entity;
+use ground_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
+use ground_core::policy::RolePolicy;
+use ground_core::settings::Registry;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+const BOOT_AT: &str = "2026-12-06T08:00:00.000Z";
+
+fn clock() -> Arc<dyn ground_core::clock::Clock> {
+    Arc::new(ground_core::clock::FixedClock(
+        BOOT_AT.parse().expect("valid instant"),
+    ))
+}
+
+fn ids() -> Arc<dyn ground_core::ids::IdGen> {
+    Arc::new(ground_core::ids::UuidV7)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Note {
+    title: String,
+}
+
+impl Entity for Note {
+    const TYPE: &'static str = "note";
+    const LABEL: &'static str = "یادداشت";
+    const LABEL_PLURAL: &'static str = "یادداشت‌ها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+/// Configurable test module: manifest text and the entity type it declares.
+struct Notes {
+    manifest: &'static str,
+    entity: fn(&mut ModuleBuilder),
+}
+
+impl Module for Notes {
+    fn manifest(&self) -> &'static str {
+        self.manifest
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        (self.entity)(m);
+    }
+}
+
+const NOTES: &str = r#"
+id = "notes"
+version = "0.1.0"
+label = "یادداشت"
+kernel = ">=0.1"
+requires = []
+provides = []
+"#;
+
+fn notes(manifest: &'static str) -> Box<dyn Module> {
+    Box::new(Notes {
+        manifest,
+        entity: |m| m.entity::<Note>(),
+    })
+}
+
+struct T {
+    _dir: tempfile::TempDir,
+    pool: SqlitePool,
+    commands: Commands,
+    admin: Ctx,
+}
+
+async fn pool() -> (tempfile::TempDir, SqlitePool, Ctx) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    (dir, pool, Ctx::system(admin))
+}
+
+async fn try_build(
+    modules: Vec<Box<dyn Module>>,
+    caps: &Capabilities,
+) -> (T, anyhow::Result<ModuleRegistry>) {
+    let (dir, pool, admin) = pool().await;
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    let r = ModuleRegistry::build(
+        modules,
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        caps,
+        clock(),
+        ids(),
+    )
+    .await;
+    (
+        T {
+            _dir: dir,
+            pool,
+            commands,
+            admin,
+        },
+        r,
+    )
+}
+
+fn names(commands: &Commands) -> Vec<String> {
+    commands
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn build_registers_tables_and_commands() {
+    let (t, r) = try_build(vec![notes(NOTES)], &Capabilities::default()).await;
+    r.unwrap();
+    let n = names(&t.commands);
+    for c in [
+        "note.create",
+        "note.update",
+        "note.delete",
+        "modules.set_enabled",
+    ] {
+        assert!(n.contains(&c.to_owned()), "missing {c}: {n:?}");
+    }
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM notes_note")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn list_shape() {
+    let (_t, r) = try_build(vec![notes(NOTES)], &Capabilities::default()).await;
+    let r = r.unwrap();
+    let l = r.list();
+    assert_eq!(l[0]["id"], "notes");
+    assert_eq!(l[0]["enabled"], true);
+    assert!(l[0]["reason"].is_null());
+    assert_eq!(l[0]["entities"][0]["type"], "note");
+    assert_eq!(l[0]["entities"][0]["title_field"], "title");
+    assert!(l[0]["entities"][0]["schema"].is_object());
+    assert!(r.entity("note").is_some());
+    assert!(r.is_enabled("notes"));
+    assert!(!r.is_enabled("nope"));
+}
+
+#[tokio::test]
+async fn disabled_module_commands_return_module_disabled() {
+    let (t, r) = try_build(vec![notes(NOTES)], &Capabilities::default()).await;
+    let r = r.unwrap();
+    t.commands
+        .run(&t.admin, "note.create", json!({"data": {"title": "keep"}}))
+        .await
+        .unwrap();
+    t.commands
+        .run(
+            &t.admin,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    assert!(!r.is_enabled("notes"));
+    let err = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": {"title": "x"}}))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::ModuleDisabled), "{err:?}");
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM notes_note")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    // re-enable works and is logged
+    t.commands
+        .run(
+            &t.admin,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": true}),
+        )
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.admin, "note.create", json!({"data": {"title": "y"}}))
+        .await
+        .unwrap();
+    let (events,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM event_log
+             WHERE entity_type = 'module' AND command = 'modules.set_enabled'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+}
+
+#[tokio::test]
+async fn set_enabled_unknown_module_and_agent_gate() {
+    let (t, r) = try_build(vec![notes(NOTES)], &Capabilities::default()).await;
+    r.unwrap();
+    let err = t
+        .commands
+        .run(
+            &t.admin,
+            "modules.set_enabled",
+            json!({"module": "ghost", "enabled": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::ModuleUnknown), "{err:?}");
+    let mut agent = t.admin.clone();
+    agent.actor.kind = ActorKind::Agent;
+    let err = t
+        .commands
+        .run(
+            &agent,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": false}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::NeedsApproval), "{err:?}");
+}
+
+const NEEDS_SMS: &str = r#"
+id = "notes"
+version = "0.1.0"
+label = "یادداشت"
+kernel = ">=0.1"
+requires = ["sms"]
+provides = []
+"#;
+
+#[tokio::test]
+async fn missing_capability_disables_at_boot() {
+    let (t, r) = try_build(vec![notes(NEEDS_SMS)], &Capabilities::default()).await;
+    let r = r.unwrap();
+    let l = r.list();
+    assert_eq!(l[0]["enabled"], false);
+    assert_eq!(l[0]["reason"], "capability.missing:sms");
+    let err = t
+        .commands
+        .run(
+            &t.admin,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, CommandError::CapabilityMissing(c) if c == "sms"),
+        "{err:?}"
+    );
+    assert!(!r.is_enabled("notes"));
+}
+
+#[tokio::test]
+async fn capability_present_enables() {
+    let caps = Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default()));
+    let (_t, r) = try_build(vec![notes(NEEDS_SMS)], &caps).await;
+    assert!(r.unwrap().is_enabled("notes"));
+}
+
+#[tokio::test]
+async fn bad_manifest_id_fails_build() {
+    const BAD: &str = r#"
+id = "Bad-Id"
+version = "0.1.0"
+label = "x"
+kernel = ">=0.1"
+requires = []
+provides = []
+"#;
+    let (_t, r) = try_build(vec![notes(BAD)], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("Bad-Id"), "{msg}");
+}
+
+#[tokio::test]
+async fn duplicate_module_id_fails_build() {
+    let (_t, r) = try_build(vec![notes(NOTES), notes(NOTES)], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("duplicate module"), "{msg}");
+}
+
+fn manifest_for(id: &str) -> &'static str {
+    Box::leak(
+        format!(
+            "id = \"{id}\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\nrequires = []\nprovides = []\n"
+        )
+        .into_boxed_str(),
+    )
+}
+
+#[tokio::test]
+async fn reserved_table_name_fails_build() {
+    // module "site" + type "modules" => "site_modules" (reserved).
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct Modules {
+        name: String,
+    }
+    impl Entity for Modules {
+        const TYPE: &'static str = "modules";
+        const LABEL: &'static str = "x";
+        const LABEL_PLURAL: &'static str = "x";
+        const TITLE_FIELD: &'static str = "name";
+    }
+    let m: Box<dyn Module> = Box::new(Notes {
+        manifest: manifest_for("site"),
+        entity: |m| m.entity::<Modules>(),
+    });
+    let (_t, r) = try_build(vec![m], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(
+        msg.contains("reserved") && msg.contains("site_modules"),
+        "{msg}"
+    );
+}
+
+#[tokio::test]
+async fn duplicate_table_name_fails_build() {
+    // ("a_b", "c") and ("a", "b_c") both yield a_b_c.
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct C {
+        name: String,
+    }
+    impl Entity for C {
+        const TYPE: &'static str = "c";
+        const LABEL: &'static str = "x";
+        const LABEL_PLURAL: &'static str = "x";
+        const TITLE_FIELD: &'static str = "name";
+    }
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct BC {
+        name: String,
+    }
+    impl Entity for BC {
+        const TYPE: &'static str = "b_c";
+        const LABEL: &'static str = "x";
+        const LABEL_PLURAL: &'static str = "x";
+        const TITLE_FIELD: &'static str = "name";
+    }
+    let m1: Box<dyn Module> = Box::new(Notes {
+        manifest: manifest_for("a_b"),
+        entity: |m| m.entity::<C>(),
+    });
+    let m2: Box<dyn Module> = Box::new(Notes {
+        manifest: manifest_for("a"),
+        entity: |m| m.entity::<BC>(),
+    });
+    let (_t, r) = try_build(vec![m1, m2], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("a_b_c"), "{msg}");
+}
+
+async fn rebuild(pool: &SqlitePool, manifest: &'static str, caps: &Capabilities) -> ModuleRegistry {
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    ModuleRegistry::build(
+        vec![notes(manifest)],
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        caps,
+        clock(),
+        ids(),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn capability_removed_disables_at_next_boot() {
+    let (_dir, pool, _admin) = pool().await;
+    let r = rebuild(
+        &pool,
+        NEEDS_SMS,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+    )
+    .await;
+    assert!(r.is_enabled("notes"));
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    let l = r.list();
+    assert_eq!(l[0]["enabled"], false);
+    assert_eq!(l[0]["reason"], "capability.missing:sms");
+    let (e, reason): (i64, Option<String>) =
+        sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = 'notes'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((e, reason.as_deref()), (0, Some("capability.missing:sms")));
+}
+
+#[tokio::test]
+async fn capability_restored_reenables_auto_disabled() {
+    let (_dir, pool, _admin) = pool().await;
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    assert!(!r.is_enabled("notes"));
+    let r = rebuild(
+        &pool,
+        NEEDS_SMS,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+    )
+    .await;
+    assert!(r.is_enabled("notes"));
+    assert!(r.list()[0]["reason"].is_null());
+}
+
+#[tokio::test]
+async fn owner_disabled_stays_disabled_across_boot() {
+    let (_dir, pool, admin) = pool().await;
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    ModuleRegistry::build(
+        vec![notes(NEEDS_SMS)],
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+        clock(),
+        ids(),
+    )
+    .await
+    .unwrap();
+    commands
+        .run(
+            &admin,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    let r = rebuild(
+        &pool,
+        NEEDS_SMS,
+        &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
+    )
+    .await;
+    assert!(!r.is_enabled("notes"));
+    assert!(r.list()[0]["reason"].is_null());
+}
+
+#[tokio::test]
+async fn unknown_manifest_key_fails_build() {
+    const TYPO: &str = r#"
+id = "notes"
+version = "0.1.0"
+label = "x"
+kernel = ">=0.1"
+require = ["sms"]
+"#;
+    let (_t, r) = try_build(vec![notes(TYPO)], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("require"), "{msg}");
+    assert!(msg.contains("notes"), "{msg}");
+}
+
+#[tokio::test]
+async fn owner_disable_survives_capability_blip() {
+    let sms = || Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default()));
+    let (_dir, pool, admin) = pool().await;
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    ModuleRegistry::build(
+        vec![notes(NEEDS_SMS)],
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        &sms(),
+        clock(),
+        ids(),
+    )
+    .await
+    .unwrap();
+    commands
+        .run(
+            &admin,
+            "modules.set_enabled",
+            json!({"module": "notes", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    let r = rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    assert!(!r.is_enabled("notes"));
+    let (e, reason): (i64, Option<String>) =
+        sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = 'notes'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((e, reason), (0, None));
+    let r = rebuild(&pool, NEEDS_SMS, &sms()).await;
+    assert!(!r.is_enabled("notes"));
+    assert!(r.list()[0]["reason"].is_null());
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+struct NoteSettings {
+    footer: String,
+}
+
+impl ground_core::settings::SettingsGroup for NoteSettings {
+    const GROUP: &'static str = "notes";
+    const LABEL: &'static str = "یادداشت";
+}
+
+#[tokio::test]
+async fn module_settings_group_fails_build() {
+    let m: Box<dyn Module> = Box::new(Notes {
+        manifest: NOTES,
+        entity: |m| m.settings::<NoteSettings>(),
+    });
+    let (_t, r) = try_build(vec![m], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("notes"), "{msg}");
+    assert!(msg.contains("settings"), "{msg}");
+    assert!(msg.contains("enablement"), "{msg}");
+}
+
+async fn module_events(
+    pool: &SqlitePool,
+) -> Vec<(
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+)> {
+    sqlx::query_as(
+        "SELECT entity_id, event, actor_kind, command, before, after, at
+         FROM event_log WHERE entity_type = 'module' ORDER BY seq",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn boot_reconciliation_writes_event_log() {
+    let sms = || Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default()));
+    let (_dir, pool, _admin) = pool().await;
+    rebuild(&pool, NEEDS_SMS, &sms()).await;
+    let ev = module_events(&pool).await;
+    assert_eq!(ev.len(), 1, "first install seeds once: {ev:?}");
+    assert_eq!((ev[0].0.as_str(), ev[0].1.as_str()), ("notes", "enabled"));
+    assert_eq!(ev[0].2.as_deref(), Some("system"));
+    assert_eq!(ev[0].3, None);
+    assert_eq!(ev[0].4, None);
+    assert_eq!(ev[0].6, BOOT_AT, "time comes from the injected clock");
+    rebuild(&pool, NEEDS_SMS, &sms()).await;
+    assert_eq!(module_events(&pool).await.len(), 1, "no change, no event");
+    rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    let ev = module_events(&pool).await;
+    assert_eq!(ev.len(), 2, "auto-disable writes exactly one: {ev:?}");
+    assert_eq!(ev[1].1, "disabled");
+    let before: serde_json::Value = serde_json::from_str(ev[1].4.as_deref().unwrap()).unwrap();
+    let after: serde_json::Value = serde_json::from_str(ev[1].5.as_deref().unwrap()).unwrap();
+    assert_eq!(before, json!({"enabled": true, "reason": null}));
+    assert_eq!(
+        after,
+        json!({"enabled": false, "reason": "capability.missing:sms"})
+    );
+    rebuild(&pool, NEEDS_SMS, &Capabilities::default()).await;
+    assert_eq!(module_events(&pool).await.len(), 2, "no change, no event");
+    rebuild(&pool, NEEDS_SMS, &sms()).await;
+    let ev = module_events(&pool).await;
+    assert_eq!(ev.len(), 3);
+    assert_eq!(ev[2].1, "enabled");
+    let v = ground_core::eventlog::verify(&pool).await.unwrap();
+    assert_eq!(v.first_bad_seq, None);
+}

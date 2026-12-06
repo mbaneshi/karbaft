@@ -1,12 +1,36 @@
-use crate::{api::auth::CurrentUser, app::AppState};
-use axum::{Json, Router, extract::State, routing::get};
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use axum::{
+    Json, Router,
+    extract::{Path, State, rejection::JsonRejection},
+    routing::{get, post},
+};
+use ground_core::ctx::Ctx;
 use serde_json::Value;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/commands", get(list))
+    Router::new()
+        .route("/commands", get(list))
+        .route("/commands/{name}", post(run))
 }
 
 /// Every command an actor could run: the seed of the future MCP tool list.
-async fn list(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<Value> {
-    Json(state.commands.list())
+async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<Value> {
+    Json(state.commands.list_for(&user))
+}
+
+/// The body is the command's input. Policy and autonomy are decided by the
+/// registry before the input's shape is looked at.
+async fn run(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(name): Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Problem> {
+    let Json(input) = body?;
+    let ctx = Ctx {
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+    };
+    Ok(Json(state.commands.run(&ctx, &name, input).await?))
 }

@@ -331,8 +331,13 @@ async fn commands_endpoint_lists_settings_update() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let list = json_of(res).await;
-    assert_eq!(list[0]["name"], "settings.update");
-    assert_eq!(list[0]["permission"], "settings:write");
+    let cmd = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "settings.update")
+        .expect("settings.update is listed");
+    assert_eq!(cmd["permission"], "settings:write");
 }
 
 #[tokio::test]
