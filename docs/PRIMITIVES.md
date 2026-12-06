@@ -76,7 +76,7 @@ Only this is due by the deadline. Each piece is the narrowest version the survey
 - **Menu** and **`sitemap.xml`**.
 - **Thin intake:** a public form → a Party record with its source, plus simple anti-spam (honeypot and rate limit).
 - **Lead list** in the dashboard.
-- **New-lead notification:** the simplest that works, one email or one Bale message per lead. No templates, no retries.
+- **New-lead notification: one Bale message per lead.** One bot; its token lives in the environment, never in the repo. The message carries name, phone, service, source and a link to the lead in the dashboard. **Save the lead first, notify after:** if Bale fails, log it and show a warning on that lead in the lead list. A lead is never lost because a notification failed. No email in row 1a, no templates, no retries.
 
 **Deadline:** by **2027-01-03** the surveying office site runs on `ground` and has recorded **one real lead**. If not, cut row 1a in half.
 
