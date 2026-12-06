@@ -1,6 +1,6 @@
 <div class="block" id="{{ block.id }}">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 {% if sent %}<p class="thanks">پیام شما رسید؛ به‌زودی تماس می‌گیریم.</p>
-{% else %}<form class="lead" method="post" action="/f/{{ page.slug }}/{{ block.id }}">
+{% else %}<form class="lead" method="post" action="/f/{{ page.slug }}/{{ block.id }}#{{ block.id }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <label>نام<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required>{% if errors.name %}<span class="field-error">{{ errors.name }}</span>{% endif %}</label>
 <label>تلفن<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required>{% if errors.phone %}<span class="field-error">{{ errors.phone }}</span>{% endif %}</label>

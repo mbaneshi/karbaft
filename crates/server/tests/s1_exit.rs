@@ -305,6 +305,11 @@ async fn north_star_slice() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // Back to the page, scrolled to the form's thank-you note.
+    assert_eq!(
+        res.headers().get(header::LOCATION).unwrap(),
+        "/?sent=1#contact"
+    );
 
     // 6. The owner sees the lead, phone normalised.
     let (status, body) = send(

@@ -206,8 +206,16 @@ async fn closed(state: &AppState) -> Response {
     .await
 }
 
-fn sent(state: &AppState, slug: &str) -> Response {
-    match HeaderValue::try_from(format!("/{slug}?sent=1")) {
+/// Back to the page (`/` for `home`), scrolled to the form's thank-you note.
+/// `Page::check` keeps block ids to `[a-z0-9-]`, so the fragment needs no
+/// encoding.
+fn sent(state: &AppState, slug: &str, block_id: &str) -> Response {
+    let path = if slug == "home" {
+        "/".to_owned()
+    } else {
+        format!("/{slug}")
+    };
+    match HeaderValue::try_from(format!("{path}?sent=1#{block_id}")) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
         Err(e) => server_error(state, "form redirect", &e),
     }
@@ -253,7 +261,7 @@ pub async fn submit(
 
     // 2. Honeypot: pretend it worked.
     if !field("website").is_empty() {
-        return sent(&state, &page.slug);
+        return sent(&state, &page.slug, &block_id);
     }
 
     // 3. Per-IP limit; every submission past the honeypot counts.
@@ -306,7 +314,7 @@ pub async fn submit(
         .await
     {
         // 6. POST/redirect/GET.
-        Ok(_) => sent(&state, &page.slug),
+        Ok(_) => sent(&state, &page.slug, &block_id),
         Err(CommandError::Invalid(e)) => {
             let errors = field_errors(&e);
             if errors.is_empty() {

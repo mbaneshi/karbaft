@@ -190,7 +190,7 @@ async fn submit_creates_lead_and_redirects() {
     let t = setup(true).await;
     let (status, location, _) = submit(&t, GOOD).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(location.as_deref(), Some("/home?sent=1"));
+    assert_eq!(location.as_deref(), Some("/?sent=1#contact"));
     let leads = leads(&t).await;
     assert_eq!(leads.len(), 1);
     assert_eq!(leads[0]["phone"], "09123456789");
@@ -212,7 +212,7 @@ async fn submit_creates_lead_and_redirects() {
     let res = t
         .app
         .clone()
-        .oneshot(Request::get("/home?sent=1").body(Body::empty()).unwrap())
+        .oneshot(Request::get("/?sent=1").body(Body::empty()).unwrap())
         .await
         .unwrap();
     let body = res.into_body().collect().await.unwrap().to_bytes();
@@ -238,6 +238,12 @@ async fn bad_phone_rerenders_with_error() {
     assert!(body.contains("سلام</textarea>"));
     assert_form_markup(&body);
     assert!(body.contains(r#"name="name" value="مریم" maxlength="80""#));
+    // The re-render keeps the fragment, so the browser lands on the errors.
+    assert!(body.contains(r##"id="contact""##), "{body}");
+    assert!(
+        body.contains(r##"action="/f/home/contact#contact""##),
+        "{body}"
+    );
     assert!(leads(&t).await.is_empty());
 }
 
@@ -266,7 +272,7 @@ async fn honeypot_pretends_success() {
     fields.push(("website", "http://spam.example"));
     let (status, location, _) = submit(&t, &fields).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(location.as_deref(), Some("/home?sent=1"));
+    assert_eq!(location.as_deref(), Some("/?sent=1#contact"));
     assert!(leads(&t).await.is_empty());
     assert!(outbox(&t).await.is_empty());
 }

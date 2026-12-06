@@ -12,7 +12,8 @@ const RESERVED: [&str; 6] = ["admin", "v1", "static", "blog", "f", "healthz"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Block {
-    /// Short, unique within the page; form submissions refer to it.
+    /// Short (`[a-z0-9-]`, 1..=40), unique within the page; form submissions
+    /// refer to it.
     #[schemars(length(min = 1, max = 40))]
     pub id: String,
     #[serde(rename = "type")]
@@ -85,7 +86,15 @@ impl Entity for Page {
             {
                 let at = format!("/doc/sections/{i}/blocks/{j}");
                 let id = block["id"].as_str().unwrap_or("");
-                if !seen.insert(id.to_owned()) {
+                // URL-safe: the id goes unencoded into the form `action` and
+                // the redirect fragment. Length is the schema's (1..=40).
+                if !id.is_empty()
+                    && !id
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                {
+                    out.push((format!("{at}/id"), "block.id".to_owned()));
+                } else if !seen.insert(id.to_owned()) {
                     out.push((format!("{at}/id"), "block.duplicate_id".to_owned()));
                 }
                 let type_ = block["type"].as_str().unwrap_or("");

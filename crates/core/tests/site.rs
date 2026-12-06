@@ -144,6 +144,35 @@ async fn page_rejects_duplicate_block_id() {
 }
 
 #[tokio::test]
+async fn page_rejects_block_id_outside_url_safe_charset() {
+    let t = setup().await;
+    // The id goes into the form action and the redirect fragment unencoded.
+    for bad in ["a/b", "a b", "x#y", "q?1", "Contact", "بلوک"] {
+        let c = codes(
+            t.commands
+                .run(
+                    &t.admin,
+                    "page.create",
+                    json!({"data": page("x", json!([hero(bad)]))}),
+                )
+                .await,
+        );
+        assert_eq!(
+            c.get("/data/doc/sections/0/blocks/0/id")
+                .map(String::as_str),
+            Some("block.id"),
+            "{bad}"
+        );
+    }
+    // The editor's generated ids and the pack's ids pass.
+    let ok = json!([hero("b-a1b2c3d4"), hero("contact"), hero("hero-2")]);
+    t.commands
+        .run(&t.admin, "page.create", json!({"data": page("y", ok)}))
+        .await
+        .expect("url-safe ids are accepted");
+}
+
+#[tokio::test]
 async fn page_rejects_reserved_and_duplicate_slug() {
     let t = setup().await;
     for bad in ["admin", "blog", "Bad Slug", "", "a_b"] {

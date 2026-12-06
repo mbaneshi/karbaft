@@ -196,7 +196,8 @@ async fn form_block_has_default_label_honeypot_and_sent_state() {
     let f = json!({"id": "f1", "type": "form", "props": {"target": "lead"}});
     create(&app, &c, "page", page("contact", true, json!([f]))).await;
     let (_, body) = get(&app, "/contact").await;
-    assert!(body.contains(r#"action="/f/contact/f1""#));
+    assert!(body.contains(r##"action="/f/contact/f1#f1""##));
+    assert!(body.contains(r#"id="f1""#));
     assert!(body.contains(">ارسال<"));
     assert!(body.contains(r#"name="website""#) && body.contains(r#"tabindex="-1""#));
     let (_, sent) = get(&app, "/contact?sent=1").await;
