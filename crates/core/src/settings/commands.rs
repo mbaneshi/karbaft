@@ -34,6 +34,7 @@ pub struct UpdateSettingsOutput {
 #[async_trait]
 impl Command for UpdateSettings {
     const NAME: &'static str = "settings.update";
+    const DESCRIPTION: &'static str = "Update one settings group (optimistic lock by version).";
     const PERMISSION: &'static str = "settings:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = UpdateSettingsInput;

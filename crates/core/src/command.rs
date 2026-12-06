@@ -1,7 +1,7 @@
 //! The single path for every action, by a person or an AI agent:
 //! typed Command -> Policy -> autonomy gate -> execute (which writes the event log and emits events).
 
-use crate::auth::ActorKind;
+use crate::auth::{Actor, ActorKind};
 use crate::ctx::Ctx;
 use crate::policy::{Decision, Policy};
 use async_trait::async_trait;
@@ -89,6 +89,8 @@ impl CommandError {
 #[async_trait]
 pub trait Command: Send + Sync {
     const NAME: &'static str;
+    /// English, one line, for agents.
+    const DESCRIPTION: &'static str;
     const PERMISSION: &'static str;
     const AUTONOMY: Autonomy;
     type Input: DeserializeOwned + JsonSchema + Send;
@@ -97,22 +99,27 @@ pub trait Command: Send + Sync {
     async fn execute(&self, ctx: &Ctx, input: Self::Input) -> Result<Self::Output, CommandError>;
 }
 
-/// Object-safe erasure of `Command`, so heterogeneous commands share a registry.
+/// Object-safe erasure of `Command`, so heterogeneous (including
+/// runtime-generated) commands share a registry.
 #[async_trait]
-trait DynCommand: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn permission(&self) -> &'static str;
+pub trait ErasedCommand: Send + Sync {
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
+    fn permission(&self) -> &str;
     fn autonomy(&self) -> Autonomy;
     fn input_schema(&self) -> Value;
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError>;
 }
 
 #[async_trait]
-impl<C: Command + 'static> DynCommand for C {
-    fn name(&self) -> &'static str {
+impl<C: Command + 'static> ErasedCommand for C {
+    fn name(&self) -> &str {
         C::NAME
     }
-    fn permission(&self) -> &'static str {
+    fn description(&self) -> &str {
+        C::DESCRIPTION
+    }
+    fn permission(&self) -> &str {
         C::PERMISSION
     }
     fn autonomy(&self) -> Autonomy {
@@ -135,7 +142,7 @@ impl<C: Command + 'static> DynCommand for C {
 
 pub struct Commands {
     policy: Arc<dyn Policy>,
-    by_name: HashMap<&'static str, Box<dyn DynCommand>>,
+    by_name: HashMap<String, Box<dyn ErasedCommand>>,
 }
 
 impl Commands {
@@ -148,8 +155,14 @@ impl Commands {
 
     /// Panics on a duplicate name: a wiring bug, caught at startup.
     pub fn register<C: Command + 'static>(&mut self, cmd: C) {
-        let previous = self.by_name.insert(C::NAME, Box::new(cmd));
-        assert!(previous.is_none(), "duplicate command: {}", C::NAME);
+        self.register_erased(Box::new(cmd));
+    }
+
+    /// Panics on a duplicate name, like `register`.
+    pub fn register_erased(&mut self, cmd: Box<dyn ErasedCommand>) {
+        let name = cmd.name().to_owned();
+        let previous = self.by_name.insert(name.clone(), cmd);
+        assert!(previous.is_none(), "duplicate command: {name}");
     }
 
     /// Order is fixed: not-found, policy, agent autonomy, input, execute.
@@ -177,15 +190,34 @@ impl Commands {
         cmd.run(ctx, input).await
     }
 
-    /// `[{ name, permission, autonomy, input_schema }]`, sorted by name.
+    /// `[{ name, description, permission, autonomy, input_schema }]`, sorted by name.
     pub fn list(&self) -> Value {
-        let mut cmds: Vec<&dyn DynCommand> = self.by_name.values().map(|c| c.as_ref()).collect();
+        self.describe(|_| true)
+    }
+
+    /// Like `list`, but only commands the actor's permissions allow, and
+    /// never a `Never` command for an agent.
+    pub fn list_for(&self, actor: &Actor) -> Value {
+        self.describe(|c| {
+            matches!(self.policy.check(actor, c.permission()), Decision::Allow)
+                && !(actor.kind == ActorKind::Agent && c.autonomy() == Autonomy::Never)
+        })
+    }
+
+    fn describe(&self, keep: impl Fn(&dyn ErasedCommand) -> bool) -> Value {
+        let mut cmds: Vec<&dyn ErasedCommand> = self
+            .by_name
+            .values()
+            .map(|c| c.as_ref())
+            .filter(|c| keep(*c))
+            .collect();
         cmds.sort_by_key(|c| c.name());
         Value::Array(
             cmds.into_iter()
                 .map(|c| {
                     json!({
                         "name": c.name(),
+                        "description": c.description(),
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
                         "input_schema": c.input_schema(),
@@ -193,5 +225,113 @@ impl Commands {
                 })
                 .collect(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::Actor;
+    use crate::policy::RolePolicy;
+
+    struct Fake {
+        name: &'static str,
+        autonomy: Autonomy,
+    }
+
+    #[async_trait]
+    impl ErasedCommand for Fake {
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &str {
+            "Test command."
+        }
+        fn permission(&self) -> &str {
+            "things:write"
+        }
+        fn autonomy(&self) -> Autonomy {
+            self.autonomy
+        }
+        fn input_schema(&self) -> Value {
+            json!({"type": "object"})
+        }
+        async fn run(&self, _ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+            Ok(input)
+        }
+    }
+
+    fn actor(perms: &[&str], kind: ActorKind) -> Actor {
+        Actor {
+            sub: "a".into(),
+            username: "a".into(),
+            perms: perms.iter().map(|p| p.to_string()).collect(),
+            kind,
+        }
+    }
+
+    fn commands() -> Commands {
+        let mut c = Commands::new(Arc::new(RolePolicy));
+        c.register_erased(Box::new(Fake {
+            name: "test.echo",
+            autonomy: Autonomy::Auto,
+        }));
+        c.register_erased(Box::new(Fake {
+            name: "test.never",
+            autonomy: Autonomy::Never,
+        }));
+        c.register_erased(Box::new(Fake {
+            name: "test.ask",
+            autonomy: Autonomy::Ask,
+        }));
+        c
+    }
+
+    #[tokio::test]
+    async fn erased_command_registers_and_runs() {
+        let c = commands();
+        let ctx = Ctx::system(actor(&["*:*"], ActorKind::Human));
+        let out = c.run(&ctx, "test.echo", json!({"x": 1})).await.unwrap();
+        assert_eq!(out, json!({"x": 1}));
+        let listed = c.list();
+        assert_eq!(listed[0]["description"], "Test command.");
+    }
+
+    #[tokio::test]
+    async fn agent_ask_command_needs_approval() {
+        let c = commands();
+        let ctx = Ctx::system(actor(&["*:*"], ActorKind::Agent));
+        assert!(matches!(
+            c.run(&ctx, "test.ask", json!({})).await,
+            Err(CommandError::NeedsApproval)
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "duplicate command")]
+    fn duplicate_erased_panics() {
+        let mut c = commands();
+        c.register_erased(Box::new(Fake {
+            name: "test.echo",
+            autonomy: Autonomy::Auto,
+        }));
+    }
+
+    #[test]
+    fn list_for_hides_unpermitted_and_never_commands() {
+        let c = commands();
+        let reader = actor(&["settings:read"], ActorKind::Human);
+        assert_eq!(c.list_for(&reader), json!([]));
+        let human = actor(&["*:*"], ActorKind::Human);
+        assert_eq!(c.list_for(&human).as_array().unwrap().len(), 3);
+        let agent = actor(&["*:*"], ActorKind::Agent);
+        let names: Vec<_> = c
+            .list_for(&agent)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, vec!["test.ask", "test.echo"]);
     }
 }
