@@ -26,11 +26,11 @@ It ships as **one binary** with SQLite. There's no Node, no separate database se
 
 ## What comes next
 
-We build in **waves**. Wave 0 is the core CMS, proved by a real small business: a surveying office whose site and leads run on it. After that, each wave completes one kind of business, and it counts as done only when a real business of that kind runs on it:
+We build in **waves**. Wave 0 is the core CMS, proved by a real small business: a real surveying office in Shiraz, whose site and leads run on it. After that, each wave completes one kind of business, and it counts as done only when a real business of that kind runs on it:
 
 | Wave | Adds | For |
 |---|---|---|
-| 0 | Core CMS: content, media, lead intake | A surveying office: site live, leads arriving |
+| 0 | Core CMS: content, media, lead intake | A real surveying office in Shiraz: site live, leads arriving |
 | 1 | Lead inbox, auto-reply, content engine, follow-up, SMS, payment links | Professional services (A1), e.g. a surveying office |
 | 2+ | Booking, Moadian e-invoicing, shop, POS, inventory, accounting… | Clinics, shops, distributors, workshops |
 

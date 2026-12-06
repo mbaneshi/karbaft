@@ -40,7 +40,7 @@ Each wave completes one archetype and is done only when a real business of that 
 
 | Wave | Builds | Exit test |
 |---|---|---|
-| 0 | M1 walking skeleton (done), then **row 1a** of [`PRIMITIVES.md`](../PRIMITIVES.md), the go-live scope: content, media, menu, sitemap (Markdown canonical); thin intake (form → Party + source + simple anti-spam); lead list in the dashboard; one email or Bale message per new lead | By 2027-01-03 the surveying office site runs on `ground` and has recorded one real lead; otherwise cut row 1a in half |
+| 0 | M1 walking skeleton (done), then **row 1a** of [`PRIMITIVES.md`](../PRIMITIVES.md), the go-live scope: content, media, menu, sitemap (Markdown canonical); thin intake (form → Party + source + simple anti-spam); lead list in the dashboard; one Bale message per new lead (saved first, notified after; a failed message warns, never loses the lead) | By 2027-01-03 the surveying office site runs on `ground` and has recorded one real lead; otherwise cut row 1a in half |
 | 0 (after go-live) | **Row 1b**: outbox (templates, retry, consent), phone OTP login, scheduler, full activity timeline, public blocks | The surveying office runs fully on row 1, with row 1a's shortcuts replaced |
 | 1 | **Row 2**: changesets and approval, workflow, agent runtime, metrics (analytics plugin replaces Umami), Persian search | The same businesses run with an agent that replies and follows up |
 | 2+ | **Row 3** onward (payments, booking, store, finance, tax), ordered by the matrix | A real business of that archetype is live |
