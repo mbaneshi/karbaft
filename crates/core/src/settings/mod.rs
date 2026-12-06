@@ -8,7 +8,7 @@ use crate::command::FieldErrors;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
-use crate::text::normalize_on_save;
+use crate::validate::{keyword_code, normalize_strings};
 use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
@@ -39,26 +39,6 @@ impl From<sqlx::Error> for SettingsError {
     fn from(e: sqlx::Error) -> Self {
         SettingsError::Other(e.into())
     }
-}
-
-/// The JSON-Schema keywords the dashboard has Persian copy for; anything else is `invalid`.
-fn keyword_code(keyword: &str) -> &'static str {
-    const KNOWN: [&str; 9] = [
-        "minLength",
-        "maxLength",
-        "pattern",
-        "type",
-        "required",
-        "additionalProperties",
-        "enum",
-        "minimum",
-        "maximum",
-    ];
-    KNOWN
-        .iter()
-        .find(|k| **k == keyword)
-        .copied()
-        .unwrap_or("invalid")
 }
 
 struct Entry {
@@ -270,19 +250,5 @@ impl SettingsStore {
             group: group.to_string(),
         });
         Ok(new_version)
-    }
-}
-
-/// `normalize_on_save` on every string value (object keys are left alone).
-fn normalize_strings(v: Value) -> Value {
-    match v {
-        Value::String(s) => Value::String(normalize_on_save(&s)),
-        Value::Array(a) => Value::Array(a.into_iter().map(normalize_strings).collect()),
-        Value::Object(o) => Value::Object(
-            o.into_iter()
-                .map(|(k, v)| (k, normalize_strings(v)))
-                .collect(),
-        ),
-        other => other,
     }
 }

@@ -66,6 +66,17 @@ impl Problem {
         }
     }
 
+    fn entity_conflict(current: i64) -> Problem {
+        Problem {
+            current_version: Some(current),
+            ..Problem::new(
+                StatusCode::CONFLICT,
+                "entity.conflict",
+                "the record was changed by someone else",
+            )
+        }
+    }
+
     fn invalid(errors: FieldErrors) -> Problem {
         Problem {
             errors: Some(errors),
@@ -138,6 +149,12 @@ impl From<CommandError> for Problem {
                 format!("unknown command: {name}"),
             ),
             CommandError::UnknownGroup => Problem::unknown_group(),
+            CommandError::EntityNotFound => Problem::new(
+                StatusCode::NOT_FOUND,
+                "entity.not_found",
+                "record not found",
+            ),
+            CommandError::EntityConflict { current } => Problem::entity_conflict(current),
             CommandError::Other(err) => Problem::internal(&err),
         }
     }

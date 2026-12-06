@@ -67,6 +67,10 @@ pub enum CommandError {
     NotFound(String),
     #[error("unknown settings group")]
     UnknownGroup,
+    #[error("entity not found")]
+    EntityNotFound,
+    #[error("entity version conflict (current {current})")]
+    EntityConflict { current: i64 },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -81,6 +85,8 @@ impl CommandError {
             CommandError::Invalid(_) => "validation.failed",
             CommandError::NotFound(_) => "command.not_found",
             CommandError::UnknownGroup => "settings.unknown_group",
+            CommandError::EntityNotFound => "entity.not_found",
+            CommandError::EntityConflict { .. } => "entity.conflict",
             CommandError::Other(_) => "internal",
         }
     }

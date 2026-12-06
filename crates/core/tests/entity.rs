@@ -1,0 +1,271 @@
+use ground_core::auth::{Actor, ActorKind, create_user};
+use ground_core::command::{CommandError, Commands};
+use ground_core::ctx::Ctx;
+use ground_core::db;
+use ground_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use ground_core::eventlog;
+use ground_core::policy::RolePolicy;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Note {
+    title: String,
+    body: String,
+}
+
+impl Entity for Note {
+    const TYPE: &'static str = "note";
+    const LABEL: &'static str = "یادداشت";
+    const LABEL_PLURAL: &'static str = "یادداشت‌ها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+struct T {
+    _dir: tempfile::TempDir,
+    pool: SqlitePool,
+    store: EntityStore,
+    def: Arc<EntityDef>,
+    commands: Commands,
+    admin: Ctx,
+}
+
+async fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let def = Arc::new(EntityDef::of::<Note>("test"));
+    let store = EntityStore::new(pool.clone());
+    store.ensure_table(&def).await.unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    for c in crud_commands(def.clone(), store.clone()) {
+        commands.register_erased(c);
+    }
+    T {
+        _dir: dir,
+        pool,
+        store,
+        def,
+        commands,
+        admin: Ctx::system(admin),
+    }
+}
+
+fn note(title: &str) -> Value {
+    json!({"title": title, "body": "b"})
+}
+
+#[tokio::test]
+async fn create_get_list_roundtrip() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("hello")}))
+        .await
+        .unwrap();
+    assert_eq!(out["version"], 1);
+    let id = out["id"].as_str().unwrap();
+    let got = t.store.get(&t.def, id).await.unwrap().unwrap();
+    assert_eq!(got["data"], note("hello"));
+    assert_eq!(got["version"], 1);
+    let list = t.store.list(&t.def, None, None, 10).await.unwrap();
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["items"][0]["id"], id);
+    assert!(list["next"].is_null());
+}
+
+#[tokio::test]
+async fn update_with_stale_version_conflicts() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("a")}))
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    let upd = |title: &str| json!({"id": id, "data": note(title), "version": 1});
+    let r = t
+        .commands
+        .run(&t.admin, "note.update", upd("b"))
+        .await
+        .unwrap();
+    assert_eq!(r["version"], 2);
+    let r = t.commands.run(&t.admin, "note.update", upd("c")).await;
+    assert!(matches!(
+        r,
+        Err(CommandError::EntityConflict { current: 2 })
+    ));
+    let got = t.store.get(&t.def, &id).await.unwrap().unwrap();
+    assert_eq!(got["version"], 2);
+    assert_eq!(got["data"]["title"], "b");
+}
+
+#[tokio::test]
+async fn missing_row_is_not_found() {
+    let t = setup().await;
+    let r = t
+        .commands
+        .run(
+            &t.admin,
+            "note.update",
+            json!({"id": "nope", "data": note("a"), "version": 1}),
+        )
+        .await;
+    assert!(matches!(r, Err(CommandError::EntityNotFound)));
+    let r = t
+        .commands
+        .run(&t.admin, "note.delete", json!({"id": "nope", "version": 1}))
+        .await;
+    assert!(matches!(r, Err(CommandError::EntityNotFound)));
+}
+
+#[tokio::test]
+async fn invalid_data_is_field_errors() {
+    let t = setup().await;
+    let r = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": {"body": "x"}}))
+        .await;
+    match r {
+        Err(CommandError::Invalid(e)) => {
+            assert_eq!(
+                e.codes.get("/data/title").map(String::as_str),
+                Some("required")
+            );
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    let list = t.store.list(&t.def, None, None, 10).await.unwrap();
+    assert!(list["items"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn persian_is_normalized_and_searchable() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("كتاب علي")}))
+        .await
+        .unwrap();
+    let got = t
+        .store
+        .get(&t.def, out["id"].as_str().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got["data"]["title"], "کتاب علی");
+    for q in ["کتاب", "كتاب"] {
+        let list = t.store.list(&t.def, Some(q), None, 10).await.unwrap();
+        assert_eq!(list["items"].as_array().unwrap().len(), 1, "q={q}");
+    }
+    let list = t.store.list(&t.def, Some("zzz"), None, 10).await.unwrap();
+    assert!(list["items"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn list_paginates_newest_first() {
+    let t = setup().await;
+    let mut ids = vec![];
+    for i in 0..3 {
+        let out = t
+            .commands
+            .run(
+                &t.admin,
+                "note.create",
+                json!({"data": note(&format!("n{i}"))}),
+            )
+            .await
+            .unwrap();
+        ids.push(out["id"].as_str().unwrap().to_owned());
+    }
+    let p1 = t.store.list(&t.def, None, None, 2).await.unwrap();
+    assert_eq!(p1["items"].as_array().unwrap().len(), 2);
+    assert_eq!(p1["items"][0]["id"], ids[2]);
+    let next = p1["next"].as_str().unwrap();
+    let p2 = t.store.list(&t.def, None, Some(next), 2).await.unwrap();
+    assert_eq!(p2["items"].as_array().unwrap().len(), 1);
+    assert_eq!(p2["items"][0]["id"], ids[0]);
+    assert!(p2["next"].is_null());
+}
+
+#[tokio::test]
+async fn writes_event_log_and_chain_verifies() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("a")}))
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    t.commands
+        .run(
+            &t.admin,
+            "note.update",
+            json!({"id": id, "data": note("b"), "version": 1}),
+        )
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.admin, "note.delete", json!({"id": id, "version": 2}))
+        .await
+        .unwrap();
+    assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM event_log WHERE entity_type = 'note' ORDER BY seq")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(events, ["note.created", "note.updated", "note.deleted"]);
+    assert!(t.store.get(&t.def, &id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn delete_is_ask_for_agents() {
+    let t = setup().await;
+    let agent = Ctx::system(Actor {
+        sub: "agent-1".into(),
+        username: "bot".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    });
+    let r = t
+        .commands
+        .run(&agent, "note.delete", json!({"id": "x", "version": 1}))
+        .await;
+    assert!(matches!(r, Err(CommandError::NeedsApproval)));
+    // create stays Auto for agents
+    t.commands
+        .run(&agent, "note.create", json!({"data": note("a")}))
+        .await
+        .unwrap();
+}
+
+#[test]
+#[should_panic(expected = "identifier")]
+fn bad_module_name_is_rejected() {
+    let _ = EntityDef::of::<Note>("bad;drop");
+}
+
+#[tokio::test]
+async fn descriptions_and_schema() {
+    let def = EntityDef::of::<Note>("test");
+    assert_eq!(def.table, "test_note");
+    let cmds = crud_commands(
+        Arc::new(def),
+        EntityStore::new(
+            // never used
+            sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap(),
+        ),
+    );
+    let names: Vec<_> = cmds.iter().map(|c| c.name().to_owned()).collect();
+    assert_eq!(names, ["note.create", "note.update", "note.delete"]);
+    assert_eq!(
+        cmds[0].input_schema()["properties"]["data"]["properties"]["title"]["type"],
+        "string"
+    );
+}
