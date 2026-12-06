@@ -1,0 +1,424 @@
+use axum::{
+    Router,
+    body::Body,
+    extract::ConnectInfo,
+    http::{Request, StatusCode, header},
+};
+use ground_core::{
+    auth::create_user,
+    capability::{Capabilities, FakeMessenger},
+    config::Config,
+    module::Module,
+    site::SiteModule,
+};
+use ground_server::app::{AppState, build_app_with};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+struct T {
+    app: Router,
+    state: AppState,
+    admin: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn login(app: &Router, username: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "login {username}");
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// A published home page with the contact form; `link` sets the owner chat.
+async fn setup(link: bool) -> T {
+    setup_with(link, false).await
+}
+
+async fn setup_with(link: bool, trust_proxy: bool) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        data_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        base_url: "http://127.0.0.1/".parse().unwrap(),
+        key_file: None,
+        timezone: "Asia/Tehran".into(),
+        bale: None,
+        trust_proxy,
+    };
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(ground_modules::all());
+    let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
+    let (app, state) = build_app_with(config, modules, caps).await.unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let admin = login(&app, "admin").await;
+    let page = json!({"slug": "home", "title": "خانه", "published": true,
+    "doc": {"sections": [{"blocks": [
+        {"id": "contact", "type": "form", "props": {"title": "درخواست مشاوره", "target": "lead"}}
+    ]}]}});
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/entities/page")
+                .header(header::COOKIE, &admin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"data": page}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "create page: {}", res.status());
+    if link {
+        sqlx::query(
+            r#"INSERT INTO settings ("group", value, version) VALUES ('notify', '{"bale_chat_id":"777"}', 1)"#,
+        )
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
+    T {
+        app,
+        state,
+        admin,
+        _dir: dir,
+    }
+}
+
+fn enc(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn form(fields: &[(&str, &str)]) -> String {
+    fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}", enc(v)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+async fn submit_from(
+    t: &T,
+    uri: &str,
+    fields: &[(&str, &str)],
+    ip: &str,
+) -> (StatusCode, Option<String>, String) {
+    let peer: SocketAddr = format!("{ip}:40000").parse().unwrap();
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .extension(ConnectInfo(peer))
+                .body(Body::from(form(fields)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, location, String::from_utf8(body.to_vec()).unwrap())
+}
+
+async fn submit(t: &T, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
+    submit_from(t, "/f/home/contact", fields, "203.0.113.7").await
+}
+
+const GOOD: &[(&str, &str)] = &[
+    ("name", "مریم"),
+    ("phone", "۰۹۱۲ ۳۴۵ ۶۷۸۹"),
+    ("message", "سلام"),
+    ("website", ""),
+];
+
+async fn leads(t: &T) -> Vec<Value> {
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM leads_lead")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|r| serde_json::from_str(r).unwrap())
+        .collect()
+}
+
+async fn outbox(t: &T) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT recipient, body FROM outbox")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn submit_creates_lead_and_redirects() {
+    let t = setup(true).await;
+    let (status, location, _) = submit(&t, GOOD).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/home?sent=1"));
+    let leads = leads(&t).await;
+    assert_eq!(leads.len(), 1);
+    assert_eq!(leads[0]["phone"], "09123456789");
+    assert_eq!(leads[0]["name"], "مریم");
+    assert_eq!(leads[0]["page"], "home");
+    assert_eq!(leads[0]["status"], "new");
+    let rows = outbox(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "777");
+    assert!(rows[0].1.contains("سرنخ تازه"), "{}", rows[0].1);
+    assert!(rows[0].1.contains("09123456789"));
+    let kind: String =
+        sqlx::query_scalar("SELECT actor_kind FROM event_log WHERE event = 'lead.created'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(kind, "visitor");
+    // The redirect target shows the thank-you message.
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get("/home?sent=1").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(String::from_utf8_lossy(&body).contains("پیام شما رسید"));
+}
+
+#[tokio::test]
+async fn bad_phone_rerenders_with_error() {
+    let t = setup(true).await;
+    let (status, _, body) = submit(
+        &t,
+        &[
+            ("name", "مریم"),
+            ("phone", "02112345678"),
+            ("message", "سلام"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("شمارهٔ موبایل درست نیست."));
+    assert!(body.contains("value=\"مریم\""));
+    assert!(body.contains("value=\"02112345678\""));
+    assert!(body.contains("سلام</textarea>"));
+    assert!(leads(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn empty_name_rerenders_with_persian_error() {
+    let t = setup(true).await;
+    let (status, _, body) = submit(&t, &[("name", "  "), ("phone", "09123456789")]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("این خانه نباید خالی باشد."), "{body}");
+    assert!(leads(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn empty_message_is_fine() {
+    let t = setup(false).await;
+    let (status, _, _) = submit(&t, &[("name", "علی"), ("phone", "09123456789")]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(leads(&t).await[0]["message"], "");
+}
+
+#[tokio::test]
+async fn honeypot_pretends_success() {
+    let t = setup(true).await;
+    let mut fields = GOOD.to_vec();
+    fields.retain(|(k, _)| *k != "website");
+    fields.push(("website", "http://spam.example"));
+    let (status, location, _) = submit(&t, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/home?sent=1"));
+    assert!(leads(&t).await.is_empty());
+    assert!(outbox(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn sixth_submission_is_429() {
+    let t = setup(false).await;
+    // Invalid submissions count too.
+    for i in 0..5 {
+        let fields: &[(&str, &str)] = if i % 2 == 0 {
+            GOOD
+        } else {
+            &[("name", "x"), ("phone", "bad")]
+        };
+        let (status, _, _) = submit(&t, fields).await;
+        assert_ne!(status, StatusCode::TOO_MANY_REQUESTS, "submission {i}");
+    }
+    let (status, _, body) = submit(&t, GOOD).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(body.contains("dir=\"rtl\""));
+    assert!(body.contains("intake.rate_limited"));
+    assert_eq!(leads(&t).await.len(), 3);
+    // Another address is not affected.
+    let (status, _, _) = submit_from(&t, "/f/home/contact", GOOD, "198.51.100.9").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
+async fn forwarded_for_is_ignored_without_trust_proxy() {
+    let t = setup(false).await;
+    for i in 0..6 {
+        let peer: SocketAddr = "203.0.113.7:1".parse().unwrap();
+        let res = t
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/f/home/contact")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .header("x-forwarded-for", format!("10.0.0.{i}"))
+                    .extension(ConnectInfo(peer))
+                    .body(Body::from(form(GOOD)))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let expect = if i < 5 {
+            StatusCode::SEE_OTHER
+        } else {
+            StatusCode::TOO_MANY_REQUESTS
+        };
+        assert_eq!(res.status(), expect, "submission {i}");
+    }
+}
+
+#[tokio::test]
+async fn no_chat_linked_still_succeeds() {
+    let t = setup(false).await;
+    let (status, _, _) = submit(&t, GOOD).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(leads(&t).await.len(), 1);
+    assert!(outbox(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn unknown_block_is_404() {
+    let t = setup(true).await;
+    for uri in ["/f/home/nope", "/f/missing/contact"] {
+        let (status, _, body) = submit_from(&t, uri, GOOD, "203.0.113.7").await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+        assert!(body.contains("intake.closed"), "{uri}");
+        assert!(body.contains("dir=\"rtl\""));
+    }
+    assert!(leads(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn oversized_body_is_rejected() {
+    let t = setup(false).await;
+    let big = "a".repeat(20 * 1024);
+    let (status, _, _) = submit(
+        &t,
+        &[("name", "علی"), ("phone", "09123456789"), ("message", &big)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(leads(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn visitor_cannot_set_status() {
+    let t = setup(false).await;
+    let mut fields = GOOD.to_vec();
+    fields.push(("status", "won"));
+    fields.push(("page", "elsewhere"));
+    let (status, _, _) = submit(&t, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let leads = leads(&t).await;
+    assert_eq!(leads[0]["status"], "new");
+    assert_eq!(leads[0]["page"], "home");
+}
+
+#[tokio::test]
+async fn lead_list_admin_only() {
+    let t = setup(false).await;
+    sqlx::query("INSERT INTO roles (id, name, perms) VALUES ('r-none', 'norole', '[]')")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    create_user(&t.state.pool, "nobody", "pw-123456", "norole")
+        .await
+        .unwrap();
+    let nobody = login(&t.app, "nobody").await;
+    for (cookie, expect) in [(&nobody, StatusCode::FORBIDDEN), (&t.admin, StatusCode::OK)] {
+        let res = t
+            .app
+            .clone()
+            .oneshot(
+                Request::get("/v1/entities/lead")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), expect);
+    }
+}
+
+#[tokio::test]
+async fn trust_proxy_keys_by_the_last_forwarded_hop() {
+    let t = setup_with(false, true).await;
+    let post = |xff: String| {
+        let peer: SocketAddr = "10.0.0.1:1".parse().unwrap();
+        t.app.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/f/home/contact")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header("x-forwarded-for", xff)
+                .extension(ConnectInfo(peer))
+                .body(Body::from(form(GOOD)))
+                .unwrap(),
+        )
+    };
+    // The client spoofs the first entry; the proxy's appended hop is the key.
+    for i in 0..5 {
+        let res = post(format!("1.2.3.{i}, 203.0.113.50")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER, "submission {i}");
+    }
+    let res = post("9.9.9.9, 203.0.113.50".into()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    // A different client behind the same proxy is not affected.
+    let res = post("203.0.113.51".into()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+}

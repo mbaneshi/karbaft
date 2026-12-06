@@ -810,11 +810,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-module-leads"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "ground-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+]
+
+[[package]]
 name = "ground-modules"
 version = "0.0.1"
 dependencies = [
  "ground-core",
  "ground-module-faq",
+ "ground-module-leads",
 ]
 
 [[package]]
@@ -841,6 +854,7 @@ dependencies = [
  "arc-swap",
  "assert_cmd",
  "axum",
+ "chrono",
  "clap",
  "ground-core",
  "ground-modules",

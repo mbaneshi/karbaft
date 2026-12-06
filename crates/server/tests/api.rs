@@ -18,6 +18,7 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         key_file: None,
         timezone: "Asia/Tehran".into(),
         bale: None,
+        trust_proxy: false,
     };
     let (app, state) = build_app(config).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")

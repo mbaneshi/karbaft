@@ -1,12 +1,12 @@
-//! The public site: pages, blog, theme static files.
+//! The public site: pages, blog, theme static files, form submissions.
 
-use crate::app::AppState;
+use crate::{app::AppState, forms};
 use axum::{
     Router,
-    extract::{Path, Query, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{StatusCode, header},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use ground_core::site::{Block, Page, PageDoc, Post, Section, props_valid, theme::ThemeTokens};
 use minijinja::{Value, context, value::Serde};
@@ -19,6 +19,10 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog", get(blog))
         .route("/blog/{slug}", get(blog_post))
         .route("/static/{*path}", get(static_file))
+        .route(
+            "/f/{slug}/{block_id}",
+            post(forms::submit).layer(DefaultBodyLimit::max(forms::BODY_LIMIT)),
+        )
         .route("/{slug}", get(page_by_slug))
 }
 
@@ -41,7 +45,7 @@ fn ok_html(html: String) -> Response {
     Html(html).into_response()
 }
 
-fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Display) -> Response {
+pub(crate) fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Display) -> Response {
     tracing::error!(error = %e, "{what} failed");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -61,7 +65,7 @@ async fn theme(state: &AppState) -> ThemeTokens {
         })
 }
 
-async fn base_ctx(state: &AppState) -> (Value, Value) {
+pub(crate) async fn base_ctx(state: &AppState) -> (Value, Value) {
     let site = Value::from(Serde(&*state.live.site()));
     let theme = Value::from(Serde(&theme(state).await));
     (site, theme)
@@ -78,7 +82,7 @@ async fn not_found(state: &AppState) -> Response {
     }
 }
 
-async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
+pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM site_page WHERE json_extract(data, '$.slug') = ?")
             .bind(slug)

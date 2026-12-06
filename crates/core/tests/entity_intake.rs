@@ -356,3 +356,29 @@ async fn revisions_newest_first() {
     assert_eq!(revs[2].data, Some(ticket("a")));
     assert_eq!(revs[0].actor, t.admin.actor.sub);
 }
+
+#[tokio::test]
+async fn visitor_runs_only_auto_commands() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(
+            &t.admin,
+            "ticket.create",
+            json!({"data": {"name": "a", "phone": "09120000000", "status": ""}}),
+        )
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap();
+    // Even holding the permission, a visitor may not run an `Ask` command.
+    let visitor = Ctx::system(Actor::visitor(vec!["ticket:write".into()]));
+    let r = t
+        .commands
+        .run(&visitor, "ticket.delete", json!({"id": id, "version": 1}))
+        .await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })), "{r:?}");
+    assert_eq!(
+        count(&t.pool, "SELECT COUNT(*) FROM tickets_ticket").await,
+        1
+    );
+}

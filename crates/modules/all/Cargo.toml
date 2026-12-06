@@ -7,3 +7,4 @@ version.workspace = true
 [dependencies]
 ground-core = { path = "../../core" }
 ground-module-faq = { path = "../faq" }
+ground-module-leads = { path = "../leads" }

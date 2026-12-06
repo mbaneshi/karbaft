@@ -24,6 +24,7 @@ fn config_in(dir: &tempfile::TempDir) -> Config {
         key_file: None,
         timezone: "Asia/Tehran".into(),
         bale: None,
+        trust_proxy: false,
     }
 }
 

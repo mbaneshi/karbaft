@@ -22,6 +22,11 @@ pub struct Config {
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]
     pub bale: Option<BaleConfig>,
+    /// Behind a reverse proxy: take the client address from the last
+    /// `X-Forwarded-For` entry (the one our proxy appended) instead of the
+    /// TCP peer. Off by default: the header is client-controlled.
+    #[serde(default)]
+    pub trust_proxy: bool,
 }
 
 /// `[bale]`. Deserialized by hand from a raw TOML value so that no error

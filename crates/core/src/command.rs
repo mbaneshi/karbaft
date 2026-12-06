@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-/// What an **agent** actor may do with a command. Humans holding the
-/// permission always run it directly.
+/// What an **agent** actor may do with a command; a **visitor** may run
+/// only `Auto` commands. Humans holding the permission always run it directly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Autonomy {
@@ -189,7 +189,7 @@ impl Commands {
         assert!(previous.is_none(), "duplicate command: {name}");
     }
 
-    /// Order is fixed: not-found, policy, agent autonomy, input, execute.
+    /// Order is fixed: not-found, policy, agent/visitor autonomy, input, execute.
     /// Policy runs before deserialization so an unauthorised caller learns
     /// nothing about the input shape.
     pub async fn run(&self, ctx: &Ctx, name: &str, input: Value) -> Result<Value, CommandError> {
@@ -200,16 +200,22 @@ impl Commands {
         if let Decision::Deny { reason } = self.policy.check(&ctx.actor, cmd.permission()) {
             return Err(CommandError::Forbidden { reason });
         }
-        if ctx.actor.kind == ActorKind::Agent {
-            match cmd.autonomy() {
-                Autonomy::Auto => {}
-                Autonomy::Ask => return Err(CommandError::NeedsApproval),
-                Autonomy::Never => {
-                    return Err(CommandError::Forbidden {
-                        reason: format!("agents may not run {name}"),
-                    });
-                }
+        match (ctx.actor.kind, cmd.autonomy()) {
+            (_, Autonomy::Auto) => {}
+            (ActorKind::Agent, Autonomy::Ask) => return Err(CommandError::NeedsApproval),
+            (ActorKind::Agent, Autonomy::Never) => {
+                return Err(CommandError::Forbidden {
+                    reason: format!("agents may not run {name}"),
+                });
             }
+            // Fail closed: an anonymous visitor runs only `Auto` commands,
+            // whatever permissions it was handed.
+            (ActorKind::Visitor, _) => {
+                return Err(CommandError::Forbidden {
+                    reason: format!("visitors may not run {name}"),
+                });
+            }
+            _ => {}
         }
         cmd.run(ctx, input).await
     }

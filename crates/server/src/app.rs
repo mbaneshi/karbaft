@@ -1,5 +1,7 @@
 use crate::{
-    admin, api, health,
+    admin, api,
+    forms::RateLimiter,
+    health,
     live::{Live, spawn_reloader},
     public,
     render::Renderer,
@@ -43,6 +45,8 @@ pub struct AppState {
     pub passwords: PasswordGate,
     pub modules: Arc<ModuleRegistry>,
     pub entities: EntityStore,
+    /// Per-IP limit for public form submissions.
+    pub intake_limiter: Arc<RateLimiter>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -168,6 +172,7 @@ pub async fn build_app_with(
         passwords: PasswordGate::standard(),
         modules: Arc::new(modules),
         entities,
+        intake_limiter: Arc::new(RateLimiter::intake()),
     };
     let app = Router::new()
         .merge(api::api_router())
@@ -191,6 +196,7 @@ mod tests {
             key_file: None,
             timezone: "Asia/Tehran".into(),
             bale,
+            trust_proxy: false,
         }
     }
 

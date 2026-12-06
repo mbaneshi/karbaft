@@ -17,6 +17,7 @@ async fn setup() -> (Router, tempfile::TempDir) {
         key_file: None,
         timezone: "Asia/Tehran".into(),
         bale: None,
+        trust_proxy: false,
     };
     let (app, _state) = build_app(config).await.unwrap();
     (app, dir)
