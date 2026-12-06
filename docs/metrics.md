@@ -1,6 +1,6 @@
 # Metrics
 
-The success metric for wave 0 is **monthly infra cost and app RAM per site, before and after** moving a site onto ground. Old-stack numbers are filled in during M6, from the cost inventory.
+RAM per site is measured at the end of every milestone. Comparing against the old stacks of the owner's own sites is parked with their migration ([ADR 0018](adr/0018-own-infra-cost.md)); the "old-stack" column stays empty until then.
 
 ## RAM
 

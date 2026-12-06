@@ -19,14 +19,14 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 |---|---|---|---|---|
 | 1 | Command + event log + audit | done (M1) | site settings; content (row 1) | everything |
 | 2 | Schema registry + SchemaForm | done (M1) | site settings; content types (row 1) | everything |
-| 3 | Identity: user, membership, role, Policy, **phone OTP login** | partial: password, session, deny-by-default Policy, one `admin` role | dashboard login; OTP login over the outbox | everything |
+| 3 | Identity: user, membership, role, Policy, **phone OTP login** | partial: password, session, deny-by-default Policy, one `admin` role; OTP in row 1b | dashboard login; OTP login over the outbox | everything |
 | 4 | Revision / changeset + approval (for the agent) | partial: settings revisions only | agent drafts (row 2); content revisions UI | every app with an agent |
-| 5 | Content: Markdown document, page, slug, SEO meta | planned (row 1) | project site; surveying office site | sites, blogs, catalogs |
-| 6 | Media / blob: storage and image resizing | planned (row 1) | post images; page images | everything |
-| 7 | **Party + activity timeline** | planned (row 1) | leads from intake; messages sent by the outbox | CRM, clinics, sales, support |
-| 8 | **Intake**: public form → record + source + spam protection | planned (row 1) | surveying office request form; project site contact form | every business that wants customers |
-| 9 | **Outbox**: messages (SMS, Bale, email) with templates, retry and consent | planned (row 1) | OTP codes; lead auto-reply | follow-up, OTP, appointment reminders |
-| 10 | **Scheduler / jobs**: delayed work, cron, retry | planned (row 1) | scheduled publishing; lead follow-up reminder | follow-up, scheduled publishing |
+| 5 | Content: Markdown document, page, slug, SEO meta | planned (row 1a) | project site; surveying office site | sites, blogs, catalogs |
+| 6 | Media / blob: storage and image resizing | planned (row 1a) | post images; page images | everything |
+| 7 | **Party + activity timeline** | planned: Party in row 1a, timeline in row 1b | leads from intake; messages sent by the outbox | CRM, clinics, sales, support |
+| 8 | **Intake**: public form → record + source + spam protection | planned: thin in row 1a, ALTCHA in row 1b | surveying office request form; project site contact form | every business that wants customers |
+| 9 | **Outbox**: messages (SMS, Bale, email) with templates, retry and consent | planned (row 1b) | OTP codes; lead auto-reply | follow-up, OTP, appointment reminders |
+| 10 | **Scheduler / jobs**: delayed work, cron, retry | planned (row 1b) | scheduled publishing; lead follow-up reminder | follow-up, scheduled publishing |
 | 11 | Workflow: trigger → condition → action (or agent) → approval | planned (row 2) | lead follow-up; content approval | automation |
 | 12 | Agent runtime: tools = Commands, business brain, MCP | planned (row 2) | lead replies; content drafts | the product's core |
 | 13 | Metrics / reports: metric definitions and read models | planned (row 2) | analytics plugin (replaces Umami); lead funnel | every dashboard |
@@ -39,12 +39,12 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 
 | Seam | Providers | Status |
 |---|---|---|
-| SMS | Kavenegar + a second gateway (to be named) | planned (row 1, for the outbox) |
-| Messengers | Bale, Eitaa, Telegram | — |
+| SMS | Kavenegar + a second gateway (to be named) | planned (row 1b, for the outbox) |
+| Messengers | Bale, Eitaa, Telegram | Bale: one message per new lead in row 1a; the adapter in row 1b |
 | Payments | Zibal, Sepal, Zarinpal | planned (row 3) |
 | AI | AvalAI, local model | planned (row 2) |
 | Maps | Neshan, Balad | — |
-| File storage and CDN | Arvan Object Storage (S3-compatible), local disk | planned (row 1, for media) |
+| File storage and CDN | Arvan Object Storage (S3-compatible), local disk | planned (row 1a, for media) |
 | Tax | Moadian (national e-invoicing) | later |
 
 ## Layer 3: modular UI (Svelte)
@@ -60,14 +60,30 @@ Each row has a **proof consumer**: the business that runs completely on that row
 | Row | Primitives | Proof: what runs completely |
 |---|---|---|
 | **0** (done) | 1, 2 | — (M1 walking skeleton) |
-| **1** | 3, 5, 6, 7, 8, 9, 10 + public blocks + List + timeline | **an A1 or A2 business that wants a site and leads.** First proof: the surveying office |
+| **1a** go-live | 5, 6 + menu + sitemap; thin 8 and 7; lead list; one new-lead notification | **the surveying office**: site live, leads arriving |
+| **1b** after go-live | 3 (OTP), 9, 10, full 7 (timeline) + public blocks | **an A1 or A2 business that wants a site and leads**, fully |
 | **2** | 4, 11, 12, 13, 14 + approval inbox | the same businesses, **with an agent that replies and follows up** |
 | **3** | 15 + booking, store, finance and tax modules | A2 with paid appointments, A3 and A6 sales |
 
 Row 1 is the set almost **every** business app needs, so it is general and has real consumers at the same time.
 
-**Deadline for row 1:** by **2027-01-03** the surveying office site runs on `ground` and has recorded **one real lead**. If not, cut row 1's scope in half.
+### Row 1a: the go-live scope (deadline 2027-01-03)
+
+Only this is due by the deadline. Each piece is the narrowest version the surveying office uses.
+
+- **Content:** pages and posts with **Markdown as the canonical stored form**, slugs and SEO meta.
+- **Media:** upload and resize images.
+- **Menu** and **`sitemap.xml`**.
+- **Thin intake:** a public form → a Party record with its source, plus simple anti-spam (honeypot and rate limit).
+- **Lead list** in the dashboard.
+- **New-lead notification:** the simplest that works, one email or one Bale message per lead. No templates, no retries.
+
+**Deadline:** by **2027-01-03** the surveying office site runs on `ground` and has recorded **one real lead**. If not, cut row 1a in half.
+
+### Row 1b: after go-live
+
+The outbox (templates, retry, consent), phone OTP login, the scheduler, the full activity timeline and the public block renderer. They start only after row 1a is live, and they replace row 1a's shortcuts (the notification moves onto the outbox).
 
 ## History
 
-- 2026-12-06: catalog created. Row 1 replaces the earlier milestones M2–M5. The kernel rule changed from "three consumers to enter" to "two to enter, three to freeze", with a 60-day review date.
+- 2026-12-06: catalog created. Row 1 replaces the earlier milestones M2–M5 and is split into 1a (go-live scope, due 2027-01-03) and 1b (after go-live). The kernel rule changed from "three consumers to enter" to "two to enter, three to freeze", with a 60-day review date. Moving the owner's own sites onto `ground` is parked ([ADR 0018](adr/0018-own-infra-cost.md)).

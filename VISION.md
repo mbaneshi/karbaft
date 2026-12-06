@@ -6,9 +6,9 @@ An open-source system, built in Rust and Svelte on Iranian infrastructure, that 
 
 A content platform that replaces WordPress for Iranian sites. It covers pages and posts, Persian SEO, media, auth, analytics and logging, and it deploys with one command. The page builder, forms, SMS, bots, AI and a shop come next, each as a plugin on the same core.
 
-It is **first the engine for our own sites, and a public product second.** The driver is cost: about ten apps run today on Supabase, Directus, Next.js and Umami, and that bill is what this replaces. Later, importing straight from WordPress (WXR export files) gives other Iranian sites an easy way in.
+It is proved first on **a real small business**, a surveying office whose site and leads run on it. Our own sites' infra bill is cut separately, by moving servers ([ADR 0018](docs/adr/0018-own-infra-cost.md)); moving them onto it is parked. Later, importing straight from WordPress (WXR export files) gives other Iranian sites an easy way in.
 
-**How we measure success:** monthly infrastructure cost and the RAM our apps use, before and after.
+**How we measure success:** real businesses running on it with customers arriving, and the RAM each site uses (small enough to run many sites on one cheap server).
 
 ## Horizon 2 (2–3 years): a business platform
 
@@ -30,7 +30,7 @@ On-prem keeps working during internet cutoffs and keeps the data in the owner's 
 ## How we build
 
 - One repo, one binary, a visible release every week.
-- Build in **waves**. Wave 0 is the core CMS running our own sites. Each later wave completes one archetype and is done only when a real business of that kind is live. The order comes from a public need matrix ([`docs/roadmap/`](docs/roadmap/)), not from taste.
+- Build in **waves**. Wave 0 is the core CMS, proved by a real small business (a surveying office) whose site and leads run on it. Each later wave completes one archetype and is done only when a real business of that kind is live. The order comes from a public need matrix ([`docs/roadmap/`](docs/roadmap/)), not from taste.
 - Every cell of the matrix is a hypothesis until evidence (interviews, a manual run) backs it. Automate only what proved repetitive by hand.
 - The kernel is extracted from real sites, not designed upfront. [`KERNEL.md`](KERNEL.md) records what was admitted and why.
 - New ideas go to [`PARKING.md`](PARKING.md). They are recorded, not built.

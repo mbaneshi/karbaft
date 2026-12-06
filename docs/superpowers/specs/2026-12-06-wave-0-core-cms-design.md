@@ -155,6 +155,6 @@ Crate layout (keep it small: one core crate, one web crate, the dashboard, the i
 
 ## Stop condition
 
-> **Amended 2026-12-06:** M2–M5 are replaced by row 1 of [`docs/PRIMITIVES.md`](../../PRIMITIVES.md). The deadline stays 2027-01-03, but it now means the surveying office site runs on this binary and has recorded one real lead. Moving the owner's sites follows as wave 0b. The original text below is kept for history.
+> **Amended 2026-12-06:** M2–M5 are replaced by row 1 of [`docs/PRIMITIVES.md`](../../PRIMITIVES.md), split into 1a (go-live scope) and 1b (after go-live). The deadline stays 2027-01-03, but it now means the surveying office site runs on this binary and has recorded one real lead. Moving the owner's sites onto this binary is parked; their cost is handled by server migration outside it ([ADR 0018](../../adr/0018-own-infra-cost.md)). The original text below is kept for history.
 
 If the first migrated site isn't live within 4 weeks of starting, cut the scope in half.

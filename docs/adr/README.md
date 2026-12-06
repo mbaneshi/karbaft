@@ -21,3 +21,4 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0015](0015-sync.md) | Server is authoritative; HLC/CRDT deferred | two-way | accepted |
 | [0016](0016-agent-operator.md) | The agent is a primary operator: changesets, business brain, skills, MCP | one-way (the path) | direction; built in wave 1 |
 | [0017](0017-export.md) | Every site is fully exportable | one-way | accepted |
+| [0018](0018-own-infra-cost.md) | The owner's infra cost is solved by server migration outside ground; moving own sites onto ground is parked | two-way | accepted |
