@@ -1,4 +1,4 @@
-import type { EntityRow, Errors, Group, ModuleInfo } from './types';
+import type { EntityRow, Revision, Errors, Group, ModuleInfo } from './types';
 
 /** A non-2xx API response, parsed from application/problem+json. */
 export class Problem extends Error {
@@ -111,3 +111,10 @@ export const updateEntity = (type: string, id: string, data: Record<string, unkn
 	request<{ version: number }>('PUT', `${ent(type)}/${encodeURIComponent(id)}`, { data, version });
 export const deleteEntity = (type: string, id: string, version: number) =>
 	request<void>('DELETE', `${ent(type)}/${encodeURIComponent(id)}?version=${version}`);
+
+export const revisions = (type: string, id: string) =>
+	request<Revision[]>('GET', `${ent(type)}/${encodeURIComponent(id)}/revisions`);
+
+/** Runs a registered command (`POST /v1/commands/{name}`); the body is its input. */
+export const runCommand = <T = Record<string, unknown>>(name: string, input: unknown) =>
+	request<T>('POST', `/v1/commands/${encodeURIComponent(name)}`, input);

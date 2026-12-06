@@ -1,5 +1,7 @@
 export interface FieldSchema {
-	type?: string;
+	type?: string | string[];
+	items?: FieldSchema;
+	$ref?: string;
 	enum?: (string | number)[];
 	maxLength?: number;
 	minLength?: number;
@@ -8,9 +10,19 @@ export interface FieldSchema {
 	maximum?: number;
 	'x-label'?: string;
 	'x-widget'?: string;
+	/** On a `blocks` field: the block types the editor may add. */
+	'x-blocks'?: BlockDef[];
+}
+
+export interface BlockDef {
+	type: string;
+	label: string;
+	schema: ObjectSchema;
 }
 
 export interface ObjectSchema {
+	type?: string;
+	$defs?: Record<string, ObjectSchema>;
 	required?: string[];
 	properties?: Record<string, FieldSchema>;
 }
@@ -46,4 +58,13 @@ export interface EntityRow {
 	version: number;
 	data: Record<string, unknown>;
 	updated_at?: string;
+}
+
+export interface Revision {
+	at: string;
+	actor: string;
+	/** Bare verb: created / updated / deleted. */
+	event: string;
+	version: number;
+	data: Record<string, unknown>;
 }

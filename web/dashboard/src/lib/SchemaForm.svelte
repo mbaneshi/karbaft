@@ -5,6 +5,12 @@
 	import Number from './widgets/Number.svelte';
 	import Boolean from './widgets/Boolean.svelte';
 	import Select from './widgets/Select.svelte';
+	import Markdown from './widgets/Markdown.svelte';
+	import BaleLink from './widgets/BaleLink.svelte';
+	import Blocks from './widgets/Blocks.svelte';
+	import Items from './widgets/Items.svelte';
+	import { fillDefaults } from './entityPayload';
+	import { under } from './pointers';
 
 	let {
 		schema,
@@ -12,6 +18,8 @@
 		errors = {},
 		errorCodes = {},
 		busy = false,
+		bare = false,
+		idPrefix = '',
 		onsubmit
 	}: {
 		schema: ObjectSchema;
@@ -20,21 +28,41 @@
 		/** JSON pointer to the failing schema keyword; shown as Persian text, preferred over `errors`. */
 		errorCodes?: Errors;
 		busy?: boolean;
+		/** Nested use: fields only, no `<form>` or save button. */
+		bare?: boolean;
+		/** Keeps element ids unique when forms are nested. */
+		idPrefix?: string;
 		onsubmit?: (value: Record<string, unknown>) => void;
 	} = $props();
+
+	// Nested forms get their object from a parent that doesn't know this schema.
+	// svelte-ignore state_referenced_locally
+	if (bare) fillDefaults(schema, value);
 
 	const fields = $derived(Object.entries(schema.properties ?? {}));
 
 	/** Widget from `x-widget`; otherwise inferred from the JSON type. Unknown falls back to text. */
-	function widgetFor(field: FieldSchema): 'text' | 'number' | 'boolean' | 'select' {
+	type Widget = 'text' | 'number' | 'boolean' | 'select' | 'markdown' | 'bale_link' | 'blocks' | 'items';
+	const WIDGETS: Widget[] = ['text', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks'];
+	function widgetFor(field: FieldSchema): Widget {
 		const w = field['x-widget'];
-		if (w === 'text' || w === 'number' || w === 'boolean' || w === 'select') return w;
+		if (WIDGETS.includes(w as Widget)) return w as Widget;
 		if (w === undefined) {
+			if (field.type === 'array' && itemSchemaOf(field)) return 'items';
 			if (field.enum) return 'select';
 			if (field.type === 'boolean') return 'boolean';
 			if (field.type === 'number' || field.type === 'integer') return 'number';
 		}
 		return 'text';
+	}
+
+	/** The object schema of an array's items, following a local `#/$defs/<name>` reference. */
+	function itemSchemaOf(field: FieldSchema): ObjectSchema | undefined {
+		const items = field.items;
+		if (!items) return undefined;
+		const ref = items.$ref?.match(/^#\/\$defs\/(.+)$/)?.[1];
+		if (ref) return schema.$defs?.[ref];
+		return items as ObjectSchema;
 	}
 
 	function submit(e: SubmitEvent) {
@@ -43,14 +71,35 @@
 	}
 </script>
 
-<form onsubmit={submit}>
+{#snippet body()}
 	{#each fields as [name, field] (name)}
-		{@const id = `f-${name}`}
+		{@const id = `${idPrefix}f-${name}`}
 		{@const label = field['x-label'] ?? name}
 		{@const code = errorCodes[`/${name}`]}
 		{@const error = code ? fieldMessage(code, field.minLength) : errors[`/${name}`]}
 		{@const widget = widgetFor(field)}
-		{#if widget === 'number'}
+		{#if widget === 'blocks'}
+			<Blocks
+				{id}
+				{label}
+				{field}
+				bind:value={value[name] as { sections: [] }}
+				errorCodes={under(errorCodes, `/${name}`)}
+			/>
+		{:else if widget === 'items'}
+			<Items
+				{id}
+				{label}
+				itemSchema={itemSchemaOf(field)!}
+				bind:value={value[name] as Record<string, unknown>[]}
+				errorCodes={under(errorCodes, `/${name}`)}
+				{error}
+			/>
+		{:else if widget === 'markdown'}
+			<Markdown {id} {label} {field} {error} bind:value={value[name] as string} />
+		{:else if widget === 'bale_link'}
+			<BaleLink {id} {label} {error} bind:value={value[name] as string | null} />
+		{:else if widget === 'number'}
 			<Number {id} {label} {field} {error} bind:value={value[name] as number} />
 		{:else if widget === 'boolean'}
 			<Boolean {id} {label} {error} bind:value={value[name] as boolean} />
@@ -60,5 +109,13 @@
 			<Text {id} {label} {field} {error} bind:value={value[name] as string} />
 		{/if}
 	{/each}
-	<button type="submit" disabled={busy}>ذخیره</button>
-</form>
+{/snippet}
+
+{#if bare}
+	<div class="bare">{@render body()}</div>
+{:else}
+	<form onsubmit={submit}>
+		{@render body()}
+		<button type="submit" disabled={busy}>ذخیره</button>
+	</form>
+{/if}

@@ -15,7 +15,8 @@ vi.mock('$lib/api', async (orig) => {
 		getEntity: vi.fn(),
 		createEntity: vi.fn(),
 		updateEntity: vi.fn(),
-		deleteEntity: vi.fn()
+		deleteEntity: vi.fn(),
+		revisions: vi.fn()
 	};
 });
 
@@ -128,5 +129,31 @@ describe('entity edit', () => {
 		expect(api.deleteEntity).not.toHaveBeenCalled();
 		await fireEvent.click(screen.getByRole('button', { name: 'بله، حذف شود' }));
 		await waitFor(() => expect(api.deleteEntity).toHaveBeenCalledWith('note', '7', 2));
+	});
+
+	it('restore loads a revision into the form, unsaved, and save keeps the version check', async () => {
+		params.id = '7';
+		vi.mocked(api.getEntity).mockResolvedValue({ id: '7', version: 4, data: { title: 'الان' } });
+		vi.mocked(api.revisions).mockResolvedValue([
+			{ at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 3, data: { title: 'قبلی' } }
+		]);
+		vi.mocked(api.updateEntity).mockResolvedValue({ version: 5 });
+		render(EditPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'بازگردانی' }));
+		expect(screen.getByLabelText('عنوان')).toHaveValue('قبلی');
+		expect(screen.getByText(/هنوز ذخیره نشده/)).toBeInTheDocument();
+		expect(api.updateEntity).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+		await waitFor(() =>
+			expect(api.updateEntity).toHaveBeenCalledWith('note', '7', { title: 'قبلی' }, 4)
+		);
+	});
+
+	it('still shows the form when the history request fails', async () => {
+		params.id = '7';
+		vi.mocked(api.getEntity).mockResolvedValue({ id: '7', version: 4, data: { title: 'الان' } });
+		vi.mocked(api.revisions).mockRejectedValue(new Error('x'));
+		render(EditPage);
+		expect(await screen.findByLabelText('عنوان')).toHaveValue('الان');
 	});
 });
