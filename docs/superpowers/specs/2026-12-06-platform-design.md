@@ -1,6 +1,6 @@
 # Houshkar platform: an AI-first site and business builder on `ground` — design
 
-Status: draft for the owner's review · 2026-12-06 · Supersedes the row-based build order in [`docs/PRIMITIVES.md`](../../PRIMITIVES.md) and the surveying-office deadline (see [What this changes](#what-this-changes)).
+Status: **approved by the owner 2026-12-06** · Supersedes the row-based build order in [`docs/PRIMITIVES.md`](../../PRIMITIVES.md) and the surveying-office deadline (see [What this changes](#what-this-changes)).
 
 ## Intent
 

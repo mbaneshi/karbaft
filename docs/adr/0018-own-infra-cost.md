@@ -8,7 +8,7 @@
 
 **Our own sites join `ground` as proof consumers** when a row's modules fit them, instead of all waiting until after wave 1. The cost lever is unchanged: plain server moves, outside `ground`, can happen at any time.
 
-Order:
+Order (superseded the same day by the platform spec: aiautobiz.ir and the small content sites first, houshkar.ir after payments; the surveying office becomes a client after Phase S):
 1. **The surveying office** (row 1a, deadline unchanged).
 2. **rah-andaz**, once 1a is live. It uses content, intake, Bale, metrics, search and the scheduler, and drives row 1b. Its licence catalogue and rule engine stay a rah-andaz module, never kernel.
 3. **farzanica** (static content).

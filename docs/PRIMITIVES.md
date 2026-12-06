@@ -74,6 +74,8 @@ What a client gets from us instead of buying Supabase, an SMS panel or an AI acc
 
 ## Build order
 
+> **Superseded 2026-12-06** by the platform spec's phases E → S → W ([spec](superpowers/specs/2026-12-06-platform-design.md)). This catalog stays the reference list of primitives; the rows below are kept for history.
+
 Each row has a **proof consumer**: the business that runs completely on that row. A row is finished only when that business is live.
 
 | Row | Primitives | Proof: what runs completely |

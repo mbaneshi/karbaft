@@ -18,7 +18,8 @@ A site's provider account is **ours by default**: the platform holds one account
 
 **Rules.**
 - **Built only for a real consumer.** A service is built only when a real consumer needs it (two to enter, three to freeze; see `KERNEL.md`).
-- **Ordering.** Row 1a still comes first. SMS and Bale conversations arrive in row 1b, AI in row 2, payments in row 3.
+- **Ordering.** Set by the platform spec (`docs/superpowers/specs/2026-12-06-platform-design.md`): SMS, Bale and AI in Phase S, payments early in Phase W.
+- **Where our keys live.** Sites on our accounts call a provider gateway on the control plane, which holds the keys, caps and meters; bring-your-own keys stay in the site's secret store.
 - **Credentials.**
   - They live in the site's secret store and are never written to the event log, an export or the repo. The event log records *that* a connection changed, not the value.
   - Platform credentials live only in the server environment.
