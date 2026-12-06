@@ -1,6 +1,6 @@
 # Rung 1: dashboard-first core CMS — design
 
-Issue: [#3](https://github.com/mbaneshi/svelte-rust-stack/issues/3) · Vision: [VISION.md](../../../VISION.md) · Status: draft for review
+Issue: [#3](https://github.com/mbaneshi/svelte-rust-stack/issues/3) · Vision: [VISION.md](../../../VISION.md) · Status: approved 2026-12-06
 
 ## Intent
 
@@ -25,7 +25,10 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 - **Typed system tables:** `users`, `roles`, `pages`, `posts`, `media`, `menus`.
 - **`collections` registry:** fields, widgets and permissions per collection. The dashboard is built from it.
 - **`revisions`:** history of every record. **`audit`:** who changed what, and when.
-- **Secrets** (Kavenegar, Zibal, AvalAI keys): encrypted at rest and write-only in the UI, shown as `••••1234`. The encryption key lives outside the database, in an environment variable or key file, so a copied database leaks nothing.
+- **Secrets** (Kavenegar, Zibal, AvalAI keys): encrypted at rest and write-only in the UI, shown as `••••1234`. The encryption key lives outside the database, so a copied database leaks nothing:
+  - **Where it lives:** a key file with `0600` permissions, or an environment variable.
+  - **Backup:** a lost key means every secret is lost for good. The `backup` command warns when the key isn't backed up, and the deploy docs say where the key backup goes. It's kept separately from database backups.
+  - **Rotation:** a `rotate-key` subcommand re-encrypts every secret under a new key.
 
 ## Dashboard (SvelteKit SPA, embedded in the binary)
 
@@ -50,7 +53,7 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 
 ## Platform (carried over)
 
-- **One binary.** Subcommands: `serve`, `migrate`, `user add`, `backup`.
+- **One binary.** Subcommands: `serve`, `migrate`, `user add`, `backup`, `rotate-key`, `import mdx`, `export md`.
 - **One instance per site:** its own data directory (SQLite database plus media). Several instances run side by side on one server, and Caddy routes each domain to its instance. Multi-tenancy is rung 7.
 - **No single-site assumptions:** the data directory, port, domain and base URL all come from config, never hardcoded, and nothing is global. Moving to multi-tenancy in rung 7 should mean adding a tenant lookup, not rewriting.
 - **Auth:** password (argon2) and an opaque `httpOnly` session cookie. The user model is OIDC-shaped (`sub`, claims, scopes).
@@ -58,13 +61,26 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 - **Logs:** `tracing` with JSON output. The log viewer reads the recent structured logs.
 - **Deploy targets:** `cloud` (Docker and Caddy on an ArvanCloud VM) and `onprem` (the same binary as a systemd service). Release builds for Linux x86_64 and aarch64, statically linked with musl.
 
+## Moving dideeno in, without lock-in
+
+dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitHub Actions runner with docker-compose, and live since late November 2026. Google is indexing it now.
+
+- **`import mdx`:** maps frontmatter to post fields and the body to Markdown. MDX components that can't be converted are listed in an import report, never silently dropped.
+- **Old URLs keep working:** a `redirects` table serves 301s, and a test fetches every URL in dideeno's old sitemap and expects a 200 or a 301 that resolves to one.
+- **`export md`:** writes all content back out as Markdown with frontmatter. That makes leaving git-as-CMS reversible.
+
 ## Not in v1
 
 - A dynamic schema builder (new tables from inside the dashboard). A new collection means a new Rust struct.
 - A drag-and-drop page builder.
 - Languages other than Persian.
-- WordPress import.
+- WordPress (WXR) import.
 - SMS beyond the test button, OTP login, bots, AI features, the shop, the plugin runtime.
+
+## Decided at review
+
+- **Spam protection without foreign services:** a honeypot field, per-IP rate limiting, and a self-hosted proof-of-work captcha (ALTCHA), with its widget vendored into the binary. reCAPTCHA and hCaptcha are out: they're blocked or unreliable in Iran, and they break the no-foreign-dependencies rule.
+- **Permission names use `collection:action`** (for example `posts:write`). One `admin` role is seeded and permissions stay coarse for now. Finer roles later need no migration.
 
 ## Approaches considered
 
@@ -77,9 +93,9 @@ A new setting or content type is one Rust struct. Its dashboard page is generate
 ## Calls made by Claude (check these)
 
 - Optimistic locking on settings, and an encryption key kept outside the database.
-- The quote-request form is a `requests` collection, with a honeypot and per-IP rate limiting. Its fields are name, phone, property location, service type and message.
+- The quote-request form is a `requests` collection. Its fields are name, phone, property location, service type and message.
 - Request notifications: an unread count in the dashboard. Email or SMS alerts come later.
-- One `admin` role is seeded. The roles page lets you add more, but permissions stay coarse (one per collection, read or write) until finer-grained ones are needed.
+- The surveying office site is a new site on the same ArvanCloud server, running as its own instance. This is a default; the owner hasn't confirmed it.
 
 ## Left to the builder
 
@@ -91,12 +107,7 @@ Crate layout (keep it small: one core crate, one web crate, the dashboard, the i
 2. Enter a Kavenegar key: the "send test SMS" button delivers a message.
 3. Write and publish a post: it appears on the site and in `sitemap.xml`.
 4. All three changes appear in the audit log under your name.
-5. dideeno runs in production on this binary.
-
-## Open questions (owner)
-
-1. **What exists today on dideeno, the project site and the surveying office site, and must their old URLs keep working?** If yes, rung 1 needs a manual migration and a redirect table on the critical path.
-2. **Where does the surveying office site run?** Is it ArvanCloud for now, or a mini PC in the office reachable from the public internet? The second option needs a tunnel and offline-capable TLS, which makes deploy much heavier.
+5. Three sites run in production on this binary, in this order: the project site, then dideeno (with every old URL working), then the surveying office site.
 
 ## Stop condition
 
