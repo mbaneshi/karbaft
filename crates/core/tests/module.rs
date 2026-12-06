@@ -99,6 +99,7 @@ async fn try_build(
         caps,
         clock(),
         ids(),
+        ground_core::events::Bus::new(),
     )
     .await;
     (
@@ -379,6 +380,7 @@ async fn rebuild(pool: &SqlitePool, manifest: &'static str, caps: &Capabilities)
         caps,
         clock(),
         ids(),
+        ground_core::events::Bus::new(),
     )
     .await
     .unwrap()
@@ -434,6 +436,7 @@ async fn owner_disabled_stays_disabled_across_boot() {
         &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
         clock(),
         ids(),
+        ground_core::events::Bus::new(),
     )
     .await
     .unwrap();
@@ -484,6 +487,7 @@ async fn owner_disable_survives_capability_blip() {
         &sms(),
         clock(),
         ids(),
+        ground_core::events::Bus::new(),
     )
     .await
     .unwrap();

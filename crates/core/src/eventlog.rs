@@ -104,6 +104,7 @@ pub async fn append(
         crate::auth::ActorKind::Human => "human",
         crate::auth::ActorKind::Agent => "agent",
         crate::auth::ActorKind::System => "system",
+        crate::auth::ActorKind::Visitor => "visitor",
     };
     let before = e.before.map(|v| v.to_string());
     let after = e.after.map(|v| v.to_string());

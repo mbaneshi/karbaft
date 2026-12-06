@@ -8,6 +8,7 @@ use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
+use crate::events::Bus;
 use crate::ids::IdGen;
 use crate::settings::{Registry, SettingsGroup};
 use anyhow::{Context, bail};
@@ -183,6 +184,7 @@ impl Command for SetEnabled {
 impl ModuleRegistry {
     /// `clock` and `id_gen` stamp the event-log rows that boot reconciliation
     /// writes (as the system actor).
+    #[allow(clippy::too_many_arguments)]
     pub async fn build(
         modules: Vec<Box<dyn Module>>,
         pool: SqlitePool,
@@ -191,6 +193,7 @@ impl ModuleRegistry {
         caps: &Capabilities,
         clock: Arc<dyn Clock>,
         id_gen: Arc<dyn IdGen>,
+        bus: Bus,
     ) -> anyhow::Result<ModuleRegistry> {
         // Phase 1: parse and validate everything before touching the db.
         struct Collected {
@@ -258,7 +261,7 @@ impl ModuleRegistry {
         }
 
         // Phase 2: tables and enablement.
-        let store = EntityStore::new(pool.clone());
+        let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
         let mut infos = Vec::new();
         let mut guarded: Vec<Guarded> = Vec::new();
@@ -394,6 +397,20 @@ impl ModuleRegistry {
             .flat_map(|m| m.entities.iter())
             .find(|d| d.type_ == type_)
             .cloned()
+    }
+
+    /// `<type>:intake` for every intake entity of an enabled module: the
+    /// permissions an anonymous visitor gets.
+    pub fn intake_perms(&self) -> Vec<String> {
+        let cache = self.inner.cache.read().expect("module cache lock");
+        self.inner
+            .modules
+            .iter()
+            .filter(|m| cache.get(&m.manifest.id).is_some_and(|(e, _)| *e))
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| d.is_intake())
+            .map(|d| format!("{}:intake", d.type_))
+            .collect()
     }
 
     /// `[{id, version, label, enabled, reason, entities, settings}]`.

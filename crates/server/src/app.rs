@@ -65,6 +65,7 @@ pub async fn build_app_with(
         &caps,
         clock.clone(),
         ids.clone(),
+        bus.clone(),
     )
     .await?;
     let registry = Arc::new(registry);
@@ -74,7 +75,7 @@ pub async fn build_app_with(
         bus.clone(),
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
-    let entities = EntityStore::new(pool.clone());
+    let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     spawn_reloader(live.clone(), settings.clone(), &bus);
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));

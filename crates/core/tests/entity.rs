@@ -4,6 +4,7 @@ use ground_core::ctx::Ctx;
 use ground_core::db;
 use ground_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use ground_core::eventlog;
+use ground_core::events::Bus;
 use ground_core::policy::RolePolicy;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -40,7 +41,7 @@ async fn setup() -> T {
         .await
         .unwrap();
     let def = Arc::new(EntityDef::of::<Note>("test"));
-    let store = EntityStore::new(pool.clone());
+    let store = EntityStore::new(pool.clone(), Bus::new());
     store.ensure_table(&def).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     for c in crud_commands(def.clone(), store.clone()) {
@@ -260,6 +261,7 @@ async fn descriptions_and_schema() {
         EntityStore::new(
             // never used
             sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap(),
+            Bus::new(),
         ),
     );
     let names: Vec<_> = cmds.iter().map(|c| c.name().to_owned()).collect();

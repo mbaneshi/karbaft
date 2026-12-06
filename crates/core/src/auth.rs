@@ -20,6 +20,9 @@ pub enum ActorKind {
     Agent,
     /// The kernel itself (e.g. boot reconciliation); never loaded from a user row.
     System,
+    /// An anonymous member of the public (e.g. a contact form); never loaded
+    /// from a session, holds only the `<type>:intake` permissions it is given.
+    Visitor,
 }
 
 impl ActorKind {
@@ -52,6 +55,17 @@ impl Actor {
             username: "system".to_owned(),
             perms: Vec::new(),
             kind: ActorKind::System,
+        }
+    }
+
+    /// An anonymous public caller holding exactly `perms` (normally
+    /// `ModuleRegistry::intake_perms`).
+    pub fn visitor(perms: Vec<String>) -> Actor {
+        Actor {
+            sub: "visitor".to_owned(),
+            username: "visitor".to_owned(),
+            perms,
+            kind: ActorKind::Visitor,
         }
     }
 
@@ -319,5 +333,7 @@ mod tests {
         assert_eq!(ActorKind::from_db("agent").unwrap(), ActorKind::Agent);
         assert_eq!(ActorKind::from_db("human").unwrap(), ActorKind::Human);
         assert!(ActorKind::from_db("root").is_err());
+        assert!(ActorKind::from_db("visitor").is_err());
+        assert!(ActorKind::from_db("system").is_err());
     }
 }

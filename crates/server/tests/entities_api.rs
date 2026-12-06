@@ -388,3 +388,48 @@ async fn disabled_module_put_and_delete_are_404_module_disabled() {
         assert_eq!(b["code"], "module.disabled", "{m} {uri}");
     }
 }
+
+#[tokio::test]
+async fn revisions_route() {
+    let (app, _state, _dir) = setup().await;
+    let c = login(&app).await;
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/entities/note",
+        &c,
+        Some(json!({"data": note("alpha")})),
+    )
+    .await;
+    let id = created["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/entities/note/{id}"),
+        &c,
+        Some(json!({"data": note("beta"), "version": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let uri = format!("/v1/entities/note/{id}/revisions");
+    let (status, body) = call(&app, "GET", &uri, &c, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["version"], 2);
+    assert_eq!(items[0]["event"], "updated");
+    assert_eq!(items[0]["data"]["title"], "beta");
+    assert_eq!(items[1]["version"], 1);
+
+    let (status, body) = call(
+        &app,
+        "GET",
+        &format!("/v1/entities/nope/{id}/revisions"),
+        &c,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "entity.not_found");
+}
