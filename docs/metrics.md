@@ -8,7 +8,7 @@ Resident memory (`ps -o rss=`) of one `ground serve` process with one site. Idle
 
 | Date | Site / build | Machine | Idle RSS (MB) | RSS under 20 req/s (MB) | Old-stack RAM (MB) |
 |---|---|---|---|---|---|
-| 2026-12-06 | M1 skeleton, release build `cd49cd6`, fresh DB | macOS arm64 (dev laptop) | 14.5 | 16.3 | (M6) |
+| 2026-12-06 | M1 skeleton, release build `cd49cd6`, fresh DB | macOS arm64 (dev laptop) | 14.5 | 16.3 | — |
 | 2026-12-06 | M1 + healthcheck, container image `9840d09` (19.2 MB), fresh DB | tailnet staging host (x86_64, Docker, `mem_limit 128m`) | 11.9 | 13.5 | — |
 | | container image | Arvan VM (production, from ~2026-12-11) | pending first deploy | pending | — |
 
