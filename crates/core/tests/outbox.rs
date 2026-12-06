@@ -373,3 +373,76 @@ async fn unavailable_stops_the_batch_and_backs_off_from_attempt_time() {
     assert_eq!((status.as_str(), attempts), ("pending", 0));
     assert_eq!(next_at, ground_core::clock::to_db(start));
 }
+
+/// A provider whose token was revoked: every call is rejected.
+#[derive(Default)]
+struct BadToken {
+    calls: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl ground_core::capability::MessengerProvider for BadToken {
+    fn id(&self) -> &str {
+        "bad-token"
+    }
+    async fn send(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<String, ground_core::capability::CapabilityError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(ground_core::capability::CapabilityError::Auth)
+    }
+    async fn updates(
+        &self,
+        _: i64,
+    ) -> Result<Vec<ground_core::capability::Update>, ground_core::capability::CapabilityError>
+    {
+        Err(ground_core::capability::CapabilityError::Auth)
+    }
+}
+
+#[tokio::test]
+async fn rejected_token_stops_the_batch_and_keeps_rows_pending() {
+    let t = setup().await;
+    let start = t.clock.now();
+    let first = enqueue(&t, "1", "a").await;
+    let second = enqueue(&t, "2", "b").await;
+    let bad = Arc::new(BadToken::default());
+    let caps = Capabilities::default().with_messenger(bad.clone());
+    let n = outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    // a bad token is site-wide: one call per run, not one per row
+    assert_eq!(bad.calls.load(Ordering::SeqCst), 1);
+    // the tried row is not failed nor charged an attempt; it waits 10 min
+    let (status, attempts, next_at, last_error, _) = row(&t.pool, &first).await;
+    assert_eq!((status.as_str(), attempts), ("pending", 0));
+    assert_eq!(
+        last_error.as_deref(),
+        Some("provider rejected the credentials")
+    );
+    assert_eq!(next_at, at(&t.clock, Duration::seconds(600)));
+    // the untried row is untouched
+    let (status, attempts, next_at, _, _) = row(&t.pool, &second).await;
+    assert_eq!((status.as_str(), attempts), ("pending", 0));
+    assert_eq!(next_at, ground_core::clock::to_db(start));
+
+    // many runs later the rows are still there, not failed one by one
+    for _ in 0..10 {
+        t.clock.advance(Duration::seconds(600));
+        outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+            .await
+            .unwrap();
+    }
+    assert_eq!(row(&t.pool, &first).await.0, "pending");
+    assert_eq!(row(&t.pool, &second).await.0, "pending");
+
+    // once the token is fixed, both go out
+    t.clock.advance(Duration::seconds(600));
+    let n = outbox::run_due(&t.pool, &t.caps, t.clock.as_ref(), 20)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+}

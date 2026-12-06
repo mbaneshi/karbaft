@@ -38,14 +38,19 @@ impl MessengerSender {
         MessengerSender { providers }
     }
 
-    /// `Unavailable` and `Quota` fall through to the next provider;
-    /// `InvalidRecipient` and `Other` stop; the first Ok id wins.
+    /// `Unavailable`, `Quota` and `Auth` (provider-wide faults) fall through
+    /// to the next provider; `InvalidRecipient` and `Other` stop; the first
+    /// Ok id wins.
     pub async fn send(&self, chat_id: &str, text: &str) -> Result<String, CapabilityError> {
         let mut last = CapabilityError::Unavailable("no messenger provider configured".into());
         for p in &self.providers {
             match p.send(chat_id, text).await {
                 Ok(id) => return Ok(id),
-                Err(e @ (CapabilityError::Unavailable(_) | CapabilityError::Quota)) => last = e,
+                Err(
+                    e @ (CapabilityError::Unavailable(_)
+                    | CapabilityError::Quota
+                    | CapabilityError::Auth),
+                ) => last = e,
                 Err(e) => return Err(e),
             }
         }

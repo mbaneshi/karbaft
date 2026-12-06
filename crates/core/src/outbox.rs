@@ -21,6 +21,9 @@ const CHANNELS: &[(&str, &str)] = &[("bale", "messenger")];
 const BACKOFF_SECS: [i64; 5] = [30, 120, 600, 3600, 21600];
 const MAX_ATTEMPTS: i64 = 6;
 const LAST_ERROR_CHARS: usize = 300;
+/// After the provider rejects our credentials, the next try (a fixed token
+/// takes a config change and a restart, so there is no hurry).
+const AUTH_WAIT_SECS: i64 = 600;
 /// While a row is being sent, it is not due for others (a second worker, a
 /// test calling `run_due`). Longer than any provider timeout.
 const LEASE_SECS: i64 = 120;
@@ -116,6 +119,10 @@ pub async fn run_due(
                 Err(CapabilityError::InvalidRecipient | CapabilityError::Other(_)) => {
                     (Outcome::Failed, false)
                 }
+                // A bad or revoked token is the site's fault, not this
+                // message's: stop the run, charge no attempt, and keep every
+                // row pending until the token is fixed.
+                Err(CapabilityError::Auth) => (Outcome::Hold, true),
                 // The provider is down or out of quota: one wait per run,
                 // not one per row. The rest stay due for the next run.
                 Err(CapabilityError::Unavailable(_) | CapabilityError::Quota) => {
@@ -150,6 +157,12 @@ pub async fn run_due(
                     .bind(error)
                     .bind(to_db(done + Duration::seconds(wait)))
                 }
+                Outcome::Hold => sqlx::query(
+                    "UPDATE outbox SET last_error = ?, next_at = ?
+                     WHERE id = ? AND next_at = ?",
+                )
+                .bind(error)
+                .bind(to_db(done + Duration::seconds(AUTH_WAIT_SECS))),
             };
             q.bind(&id).bind(&lease).execute(pool).await?;
             if matches!(outcome, Outcome::Sent) {
@@ -167,6 +180,8 @@ enum Outcome {
     Sent,
     Failed,
     Retry,
+    /// Not tried on its merits (credentials rejected): no attempt counted.
+    Hold,
 }
 
 fn truncate(s: &str) -> String {

@@ -124,15 +124,15 @@ async fn status_mapping() {
 
     // ok:false with error_code 401 inside a 200
     let e = bale.send("rejected", "hi").await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
     assert_no_token(&e);
 
     // a bad token: HTTP 401
     let wrong = Bale::new("999:WRONG", base).unwrap();
     let e = wrong.send("777", "hi").await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
     let e = wrong.updates(0).await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
 }
 
 #[tokio::test]

@@ -100,10 +100,9 @@ impl Bale {
 
 fn map_status(code: StatusCode, description: &str) -> CapabilityError {
     match code.as_u16() {
-        401 | 403 => CapabilityError::Other(anyhow::anyhow!(
-            "bale rejected the bot token (HTTP {})",
-            code.as_u16()
-        )),
+        // Bad or revoked token: the outbox holds every row instead of
+        // failing them one by one.
+        401 | 403 => CapabilityError::Auth,
         429 => CapabilityError::Quota,
         400 if description.to_lowercase().contains("chat not found") => {
             CapabilityError::InvalidRecipient
