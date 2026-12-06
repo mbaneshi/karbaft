@@ -239,6 +239,10 @@ async fn limit_caps_one_run_and_last_error_is_truncated() {
         .await
         .unwrap();
     assert_eq!(n, 2);
+    let n = outbox::run_due(&t.pool, &t.caps, t.clock.as_ref(), 2)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
 
     let id = enqueue(&t, "777", "hi").await;
     *t.fake.fail_message.lock().unwrap() = Some("x".repeat(1000));
@@ -259,4 +263,113 @@ async fn enqueue_rejects_unknown_channel() {
             .await
             .is_err()
     );
+}
+
+/// Each send takes 50 s of clock time and records the row's `next_at` (the
+/// lease) as seen while sending.
+struct Paced {
+    clock: Arc<ManualClock>,
+    pool: SqlitePool,
+    down: bool,
+    calls: Mutex<Vec<(String, String)>>,
+}
+
+#[async_trait::async_trait]
+impl ground_core::capability::MessengerProvider for Paced {
+    fn id(&self) -> &str {
+        "paced"
+    }
+    async fn send(
+        &self,
+        chat_id: &str,
+        _: &str,
+    ) -> Result<String, ground_core::capability::CapabilityError> {
+        let lease: String = sqlx::query_scalar("SELECT next_at FROM outbox WHERE recipient = ?")
+            .bind(chat_id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+        self.calls.lock().unwrap().push((chat_id.to_owned(), lease));
+        self.clock.advance(Duration::seconds(50));
+        if self.down {
+            Err(ground_core::capability::CapabilityError::Unavailable(
+                "down".into(),
+            ))
+        } else {
+            Ok("id".into())
+        }
+    }
+    async fn updates(
+        &self,
+        _: i64,
+    ) -> Result<Vec<ground_core::capability::Update>, ground_core::capability::CapabilityError>
+    {
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test]
+async fn lease_and_sent_at_use_each_rows_own_time() {
+    let t = setup().await;
+    let start = t.clock.now();
+    let ids = [
+        enqueue(&t, "1", "a").await,
+        enqueue(&t, "2", "b").await,
+        enqueue(&t, "3", "c").await,
+    ];
+    let paced = Arc::new(Paced {
+        clock: t.clock.clone(),
+        pool: t.pool.clone(),
+        down: false,
+        calls: Mutex::new(Vec::new()),
+    });
+    let caps = Capabilities::default().with_messenger(paced.clone());
+    let n = outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+        .await
+        .unwrap();
+    assert_eq!(n, 3);
+    let to_db = ground_core::clock::to_db;
+    for (k, id) in ids.iter().enumerate() {
+        let claimed_at = start + Duration::seconds(50 * k as i64);
+        // the lease is taken from the moment this row was claimed
+        assert_eq!(
+            paced.calls.lock().unwrap()[k].1,
+            to_db(claimed_at + Duration::seconds(120)),
+            "lease of row {k}"
+        );
+        // sent_at is when its send returned
+        let sent_at = row(&t.pool, id).await.4;
+        assert_eq!(sent_at, Some(to_db(claimed_at + Duration::seconds(50))));
+    }
+}
+
+#[tokio::test]
+async fn unavailable_stops_the_batch_and_backs_off_from_attempt_time() {
+    let t = setup().await;
+    let start = t.clock.now();
+    let first = enqueue(&t, "1", "a").await;
+    let second = enqueue(&t, "2", "b").await;
+    let paced = Arc::new(Paced {
+        clock: t.clock.clone(),
+        pool: t.pool.clone(),
+        down: true,
+        calls: Mutex::new(Vec::new()),
+    });
+    let caps = Capabilities::default().with_messenger(paced.clone());
+    outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+        .await
+        .unwrap();
+    // the provider is down: one timeout per run, not one per row
+    assert_eq!(paced.calls.lock().unwrap().len(), 1);
+    let (status, attempts, next_at, _, _) = row(&t.pool, &first).await;
+    assert_eq!((status.as_str(), attempts), ("pending", 1));
+    // 30 s after the attempt finished, not after the run started
+    assert_eq!(
+        next_at,
+        ground_core::clock::to_db(start + Duration::seconds(50 + 30))
+    );
+    // the untried row is untouched and still due
+    let (status, attempts, next_at, _, _) = row(&t.pool, &second).await;
+    assert_eq!((status.as_str(), attempts), ("pending", 0));
+    assert_eq!(next_at, ground_core::clock::to_db(start));
 }

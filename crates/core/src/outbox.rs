@@ -4,6 +4,9 @@
 //!
 //! Delivery bookkeeping (attempt, sent, failed) touches only the outbox row
 //! and is not event-logged (ruling S1-R2); the enqueue is, by the caller.
+//!
+//! Delivery is at-least-once: a send that the provider accepted but whose
+//! answer was lost (timeout), or whose `sent` update didn't land, is retried.
 
 use crate::capability::{Capabilities, CapabilityError};
 use crate::clock::{Clock, to_db};
@@ -68,24 +71,24 @@ pub async fn run_due(
     if channels.is_empty() || limit == 0 {
         return Ok(0);
     }
-    let now = clock.now();
-    let now_db = to_db(now);
     let mut sent = 0;
     for channel in channels {
+        let due_at = to_db(clock.now());
         let rows: Vec<(String, String, String, i64, String)> = sqlx::query_as(
             "SELECT id, recipient, body, attempts, next_at FROM outbox
              WHERE status = 'pending' AND channel = ? AND next_at <= ?
              ORDER BY next_at, id LIMIT ?",
         )
         .bind(channel)
-        .bind(&now_db)
+        .bind(&due_at)
         .bind(i64::from(limit))
         .fetch_all(pool)
         .await?;
 
         for (id, recipient, body, attempts, next_at) in rows {
-            // Claim the row; someone else got it first if nothing changed.
-            let lease = to_db(now + Duration::seconds(LEASE_SECS));
+            // Claim the row with a lease from *this* moment (a batch can run
+            // for minutes); someone else got it first if nothing changed.
+            let lease = to_db(clock.now() + Duration::seconds(LEASE_SECS));
             let claimed = sqlx::query(
                 "UPDATE outbox SET next_at = ?
                  WHERE id = ? AND status = 'pending' AND next_at = ?",
@@ -105,53 +108,65 @@ pub async fn run_due(
                 "bale" => caps.messenger().send(&recipient, &body).await,
                 other => unreachable!("channel {other} is listed but not dispatched"),
             };
-            match result {
-                Ok(_) => {
-                    sqlx::query(
-                        "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
-                         last_error = NULL WHERE id = ?",
-                    )
-                    .bind(attempt)
-                    .bind(&now_db)
-                    .bind(&id)
-                    .execute(pool)
-                    .await?;
-                    sent += 1;
+            // Results are recorded at the time the attempt finished, and only
+            // while this run still holds the lease.
+            let done = clock.now();
+            let (outcome, stop) = match &result {
+                Ok(_) => (Outcome::Sent, false),
+                Err(CapabilityError::InvalidRecipient | CapabilityError::Other(_)) => {
+                    (Outcome::Failed, false)
                 }
-                Err(e) => {
-                    let permanent = matches!(
-                        e,
-                        CapabilityError::InvalidRecipient | CapabilityError::Other(_)
-                    );
-                    let error = truncate(&e.to_string());
-                    if permanent || attempt >= MAX_ATTEMPTS {
-                        sqlx::query(
-                            "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
-                             WHERE id = ?",
-                        )
-                        .bind(attempt)
-                        .bind(&error)
-                        .bind(&id)
-                        .execute(pool)
-                        .await?;
+                // The provider is down or out of quota: one wait per run,
+                // not one per row. The rest stay due for the next run.
+                Err(CapabilityError::Unavailable(_) | CapabilityError::Quota) => {
+                    if attempt >= MAX_ATTEMPTS {
+                        (Outcome::Failed, true)
                     } else {
-                        let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
-                        sqlx::query(
-                            "UPDATE outbox SET attempts = ?, last_error = ?, next_at = ?
-                             WHERE id = ?",
-                        )
-                        .bind(attempt)
-                        .bind(&error)
-                        .bind(to_db(now + Duration::seconds(wait)))
-                        .bind(&id)
-                        .execute(pool)
-                        .await?;
+                        (Outcome::Retry, true)
                     }
                 }
+            };
+            let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
+            let q = match outcome {
+                Outcome::Sent => sqlx::query(
+                    "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
+                     last_error = NULL WHERE id = ? AND next_at = ?",
+                )
+                .bind(attempt)
+                .bind(to_db(done)),
+                Outcome::Failed => sqlx::query(
+                    "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
+                     WHERE id = ? AND next_at = ?",
+                )
+                .bind(attempt)
+                .bind(error),
+                Outcome::Retry => {
+                    let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
+                    sqlx::query(
+                        "UPDATE outbox SET attempts = ?, last_error = ?, next_at = ?
+                         WHERE id = ? AND next_at = ?",
+                    )
+                    .bind(attempt)
+                    .bind(error)
+                    .bind(to_db(done + Duration::seconds(wait)))
+                }
+            };
+            q.bind(&id).bind(&lease).execute(pool).await?;
+            if matches!(outcome, Outcome::Sent) {
+                sent += 1;
+            }
+            if stop {
+                break;
             }
         }
     }
     Ok(sent)
+}
+
+enum Outcome {
+    Sent,
+    Failed,
+    Retry,
 }
 
 fn truncate(s: &str) -> String {
