@@ -144,7 +144,11 @@
 - Create: `crates/core/src/module.rs`
 - Create: `crates/core/migrations/0004_modules.sql` (`site_modules(module TEXT PRIMARY KEY, enabled INTEGER NOT NULL, reason TEXT, updated_at TEXT NOT NULL)`)
 - Modify: `crates/core/src/lib.rs`
-- Modify: `crates/core/Cargo.toml` (`toml` is already present)
+- Modify: `crates/core/src/command.rs`:
+  - `CommandError::ModuleDisabled`, code `module.disabled`;
+  - `CommandError::ModuleUnknown`, code `module.unknown`;
+  - `CommandError::CapabilityMissing(String)`, code `capability.missing`.
+- Modify: `crates/server/src/problem.rs` (status 404, 404 and 409 respectively)
 - Test: `crates/core/tests/module.rs` (new)
 
 **Interfaces:**
