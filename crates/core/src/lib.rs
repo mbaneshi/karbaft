@@ -12,5 +12,6 @@ pub mod ids;
 pub mod module;
 pub mod policy;
 pub mod settings;
+pub mod site;
 pub mod text;
 pub(crate) mod validate;

@@ -10,9 +10,8 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::text::search_key;
-use crate::validate::{keyword_code, normalize_strings};
+use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
-use jsonschema::error::ValidationErrorKind;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -139,18 +138,8 @@ impl EntityDef {
     fn validate(&self, data: Value) -> Result<Value, CommandError> {
         let data = normalize_strings(data);
         let mut errors = FieldErrors::default();
-        for err in self.validator.iter_errors(&data) {
-            let mut pointer = err.instance_path().to_string();
-            if let ValidationErrorKind::Required { property } = err.kind()
-                && let Some(name) = property.as_str()
-            {
-                pointer = format!("{pointer}/{}", name.replace('~', "~0").replace('/', "~1"));
-            }
-            errors.insert(
-                format!("/data{pointer}"),
-                keyword_code(err.kind().keyword()).to_owned(),
-                err.to_string(),
-            );
+        for (pointer, code, message) in schema_errors(&self.validator, &data) {
+            errors.insert(format!("/data{pointer}"), code, message);
         }
         if !errors.is_empty() {
             return Err(CommandError::Invalid(errors));
@@ -362,7 +351,7 @@ impl EntityStore {
         .bind(&ctx.actor.sub)
         .execute(&mut *tx)
         .await
-        .map_err(anyhow::Error::from)?;
+        .map_err(|e| write_error(def, e))?;
         append(
             &mut tx,
             ctx,
@@ -414,7 +403,7 @@ impl EntityStore {
         .bind(expected_version)
         .execute(&mut *tx)
         .await
-        .map_err(anyhow::Error::from)?
+        .map_err(|e| write_error(def, e))?
         .rows_affected();
         if affected == 0 {
             return Err(conflict_or_missing(&mut tx, def, id).await);
@@ -466,6 +455,29 @@ impl EntityStore {
         self.changed(def, id, "deleted");
         Ok(())
     }
+}
+
+/// A unique violation on an index named `<table>_<field>_uq` (the convention
+/// migrations follow for a unique entity field) becomes a field error
+/// `/data/<field>` with code `<field>.taken`; anything else stays internal.
+fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
+    if let Some(db) = e.as_database_error()
+        && db.is_unique_violation()
+        && let Some(index) = db.message().split("index '").nth(1)
+        && let Some(index) = index.split('\'').next()
+        && let Some(field) = index
+            .strip_prefix(&format!("{}_", def.table))
+            .and_then(|r| r.strip_suffix("_uq"))
+    {
+        let mut errors = FieldErrors::default();
+        errors.insert(
+            format!("/data/{field}"),
+            format!("{field}.taken"),
+            format!("{field} is already taken"),
+        );
+        return CommandError::Invalid(errors);
+    }
+    CommandError::Other(e.into())
 }
 
 async fn fetch_data(

@@ -17,6 +17,7 @@ use ground_core::{
     module::{Capabilities, Module, ModuleRegistry},
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
+    site::{SiteModule, theme::ThemeTokens},
 };
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -40,7 +41,9 @@ pub struct AppState {
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
-    build_app_with(config, ground_modules::all(), Capabilities::default()).await
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(ground_modules::all());
+    build_app_with(config, modules, Capabilities::default()).await
 }
 
 /// The test seam: the module list and capabilities are injected.
@@ -52,6 +55,7 @@ pub async fn build_app_with(
     let pool = db::open(&config.data_dir).await?;
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
+    registry.register::<ThemeTokens>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());

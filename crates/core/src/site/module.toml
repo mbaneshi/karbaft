@@ -1,0 +1,6 @@
+id = "site"
+version = "0.1.0"
+label = "سایت"
+kernel = ">=0.0.1"
+requires = []
+provides = ["pages", "posts"]
