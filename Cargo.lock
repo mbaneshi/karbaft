@@ -782,10 +782,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-module-faq"
+version = "0.0.1"
+dependencies = [
+ "ground-core",
+ "schemars",
+ "serde",
+]
+
+[[package]]
 name = "ground-modules"
 version = "0.0.1"
 dependencies = [
  "ground-core",
+ "ground-module-faq",
 ]
 
 [[package]]

@@ -3,5 +3,5 @@
 use ground_core::module::Module;
 
 pub fn all() -> Vec<Box<dyn Module>> {
-    vec![]
+    vec![Box::new(ground_module_faq::Faq)]
 }
