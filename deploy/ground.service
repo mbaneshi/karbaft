@@ -22,6 +22,11 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 LockPersonality=yes
+# Per-instance limits (ADR 0020, FD-7): measured idle RSS is ~17.5 MB.
+MemoryHigh=64M
+MemoryMax=96M
+CPUQuota=50%
+TasksMax=64
 Environment=RUST_LOG=info
 
 [Install]
