@@ -25,6 +25,7 @@ ground-modules = { path = "../modules/all", default-features = false }
 ground-provider-bale = { path = "../providers/bale" }
 ground-provider-kavenegar = { path = "../providers/kavenegar" }
 ground-provider-openai-compat = { path = "../providers/openai_compat" }
+ground-provider-zibal = { path = "../providers/zibal" }
 mime_guess = "2.0.5"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 minijinja = { version = "3.1.0", features = ["fuel", "serde"] }
@@ -32,6 +33,7 @@ rust-embed = "8.14.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
+async-trait = "0.1.92"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "time"] }
 toml = "1.2.3"
 tracing = "0.1.44"
@@ -39,7 +41,6 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
-async-trait = "0.1.92"
 http-body-util = "0.1.3"
 schemars = "1"
 tempfile = "3.27.0"

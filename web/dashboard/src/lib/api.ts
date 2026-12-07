@@ -157,6 +157,15 @@ export const rejectChangeset = (id: string) =>
 export const previewUrl = (id: string, pageId: string) =>
 	`/v1/changesets/${encodeURIComponent(id)}/preview/${encodeURIComponent(pageId)}`;
 
+export interface TopupStart {
+	intent_id: string;
+	track_id: string;
+	redirect_url: string;
+}
+/** Opens a wallet top-up payment; returns the gateway page to send the payer to. */
+export const topup = (amountRial: number) =>
+	request<TopupStart>('POST', '/v1/wallet/topup', { amount_rial: amountRial });
+
 export const wallet = () => request<WalletStatus>('GET', '/v1/wallet');
 export const walletLedger = (before?: number | null, limit = 50) => {
 	const qs = new URLSearchParams({ limit: String(limit) });

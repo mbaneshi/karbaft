@@ -83,6 +83,7 @@ async fn setup(caps: Capabilities) -> (Router, AppState, String, tempfile::TempD
         sms: vec![],
         trust_proxy: false,
         wallet: None,
+        zibal: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
         .await

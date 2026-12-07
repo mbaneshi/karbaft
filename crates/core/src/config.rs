@@ -35,9 +35,81 @@ pub struct Config {
     /// TCP peer. Off by default: the header is client-controlled.
     #[serde(default)]
     pub trust_proxy: bool,
+    /// `[zibal]`: the payment gateway for wallet top-ups. Absent: no
+    /// payments capability, and top-up is refused.
+    #[serde(default)]
+    pub zibal: Option<ZibalConfig>,
     /// `[wallet]`: operator settings for the prepaid wallet (#59).
     #[serde(default)]
     pub wallet: Option<WalletConfig>,
+}
+
+/// `[zibal]`. Hand-deserialized like `BaleConfig`: no error quotes a value,
+/// so the merchant id cannot leak through a config error.
+#[derive(Clone)]
+pub struct ZibalConfig {
+    /// Secret: never logged or shown. `zibal` is the shared sandbox.
+    pub merchant: String,
+    /// Default `https://gateway.zibal.ir/`.
+    pub api_base: Option<url::Url>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for ZibalConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<ZibalConfig, D::Error> {
+        use serde::de::Error;
+        let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
+            return Err(D::Error::custom("[zibal] must be a table"));
+        };
+        if let Some(k) = t
+            .keys()
+            .find(|k| !matches!(k.as_str(), "merchant" | "api_base" | "timeout_secs"))
+        {
+            let k: String = k.chars().take(32).collect();
+            return Err(D::Error::custom(format!(
+                "unknown key `{k}` in [zibal]; expected `merchant`, `api_base` or `timeout_secs`"
+            )));
+        }
+        let merchant = match t.get("merchant") {
+            Some(toml::Value::String(s)) if !s.trim().is_empty() => s.clone(),
+            Some(toml::Value::String(_)) => {
+                return Err(D::Error::custom("[zibal] merchant is empty"));
+            }
+            Some(_) => return Err(D::Error::custom("[zibal] merchant must be a string")),
+            None => return Err(D::Error::custom("[zibal] merchant is missing")),
+        };
+        let api_base = match t.get("api_base") {
+            None => None,
+            Some(toml::Value::String(s)) => Some(url::Url::parse(s).map_err(|e| {
+                D::Error::custom(format!("[zibal] api_base is not a valid url: {e}"))
+            })?),
+            Some(_) => return Err(D::Error::custom("[zibal] api_base must be a string")),
+        };
+        let timeout_secs = match t.get("timeout_secs") {
+            None => 20,
+            Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[zibal] timeout_secs must be a positive integer",
+                ));
+            }
+        };
+        Ok(ZibalConfig {
+            merchant,
+            api_base,
+            timeout_secs,
+        })
+    }
+}
+
+impl std::fmt::Debug for ZibalConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ZibalConfig")
+            .field("merchant", &"[redacted]")
+            .field("api_base", &self.api_base.as_ref().map(|u| u.as_str()))
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
 }
 
 /// `[wallet]` in the site config file. Owned by the operator (Karbaft),
@@ -373,6 +445,42 @@ mod ai_tests {
     #[test]
     fn ai_defaults_to_empty() {
         assert!(load("").unwrap().ai.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod zibal_tests {
+    use super::*;
+
+    const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+
+    fn load(extra: &str) -> anyhow::Result<Config> {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("site.toml");
+        std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+        Config::load(&p)
+    }
+
+    #[test]
+    fn zibal_is_optional_and_parsed() {
+        assert!(load("").unwrap().zibal.is_none());
+        let c = load("[zibal]\nmerchant = \"m-SECRET\"\n").unwrap();
+        let z = c.zibal.unwrap();
+        assert_eq!(z.merchant, "m-SECRET");
+        assert!(z.api_base.is_none());
+        assert_eq!(z.timeout_secs, 20);
+        assert!(!format!("{z:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn zibal_config_error_never_echoes_merchant() {
+        let e = load("[zibal]\nmerchant = \"m-SECRET\"\nbogus = 1\n").unwrap_err();
+        let shown = format!("{e} {e:?} {e:#}");
+        assert!(!shown.contains("SECRET"), "{shown}");
+        assert!(shown.contains("bogus"), "{shown}");
+        let e = load("[zibal]\nmerchant = \"m-SECRET\"\napi_base = 5\n").unwrap_err();
+        assert!(!format!("{e:#}").contains("SECRET"));
+        assert!(load("[zibal]\nmerchant = \" \"\n").is_err());
     }
 }
 

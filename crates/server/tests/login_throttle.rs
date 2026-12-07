@@ -25,6 +25,7 @@ async fn setup(base_url: &str) -> (Router, tempfile::TempDir) {
         ai: vec![],
         sms: vec![],
         trust_proxy: false,
+        zibal: None,
         wallet: None,
     };
     let (app, state) = build_app(config).await.unwrap();

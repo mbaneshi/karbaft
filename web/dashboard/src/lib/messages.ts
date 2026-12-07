@@ -24,6 +24,8 @@ const PROBLEMS: Record<string, string> = {
 	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
 	'block.type': 'نوع این بلوک درست نیست.',
 	'module.disabled': 'این بخش فعال نیست.',
+	'capability.missing': 'این امکان برای این سایت راه‌اندازی نشده است.',
+	'payment.unavailable': 'درگاه پرداخت فعلاً در دسترس نیست. کمی بعد دوباره امتحان کنید.',
 	'validation.failed': 'چند مورد را باید اصلاح کنید.',
 	'request.malformed': 'درخواست نامعتبر است.',
 	rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',

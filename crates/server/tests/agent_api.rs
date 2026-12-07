@@ -86,6 +86,7 @@ async fn setup(caps: Capabilities) -> T {
         ai: vec![],
         sms: vec![],
         trust_proxy: false,
+        zibal: None,
         wallet: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)

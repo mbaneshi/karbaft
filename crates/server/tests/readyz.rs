@@ -32,6 +32,7 @@ fn config(dir: &std::path::Path) -> Config {
         ai: vec![],
         sms: vec![],
         trust_proxy: false,
+        zibal: None,
         wallet: None,
     }
 }
