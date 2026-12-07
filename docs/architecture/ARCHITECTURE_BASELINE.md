@@ -1,13 +1,13 @@
-# ground — Architecture Baseline v1.0 (candidate)
+# ground — Architecture Baseline v1.0
 
-> **Status: candidate.** It becomes v1.0 after the independent review and founder approval. After that it's frozen: changes need a concrete requirement, implementation evidence or a new ADR.
-> This file is the **single current architecture source**. Detail lives in the files it references (`docs/architecture/*.md`, `docs/adr/*`, `KERNEL.md`, `PRINCIPLES.md`); where they disagree, this file wins.
-> Research snapshot `feat/phase-s2-agent` @ `98834a9`, since merged into `dev` as `3115ff8` (PR #11, squash; CI and the full local gate green).
+> **Status: v1.0, approved by the founder on 2026-12-07** (FD-1). Tagged `arch-baseline-v1.0` when this file merges. It is frozen: changes need a concrete requirement, implementation evidence or a new ADR.
+> **Verified against commit `1ef5c169`** (review tag `arch-review-v1.0-rc.1`). Items that landed later are tagged by their state at that commit; the deploy gate (H0-0, PR #14) is therefore [T].
+> This file is the **single current architecture source**. Detail lives in the files it references (`docs/architecture/*.md`, `docs/architecture/reviews/2026-12-07-fable/`, `docs/adr/*`, `KERNEL.md`, `PRINCIPLES.md`); where they disagree, this file wins.
+> Founder decisions: `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md` (FD-1 to FD-16). Accepted corrections: `…/ERRATA.md`.
 >
 > **Every statement carries one tag:**
-> - **[I] implemented:** in the code and covered by tests;
+> - **[I] implemented:** in the code at the verified commit and covered by tests;
 > - **[T] accepted target:** decided, not built;
-> - **[P] proposed:** awaiting founder approval;
 > - **[D] deferred:** revisit on the stated evidence.
 
 ---
@@ -38,16 +38,20 @@ They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian
 | K1 | Every mutation and its audit event commit in one transaction | [I] stores · [T] all hand-written commands | Tests F3 (H0-7) |
 | K2 | The audit log is append-only and hash-chained | [I] | DB triggers, `audit verify` |
 | K3 | Every mutation runs through `Commands::run` (policy, then autonomy) | [I] HTTP/CLI/agent · [T] read path | F1, F11 |
-| K4 | Agents cannot write without approval unless a command opts into `Auto` | [T] **H0-1** | F1 |
+| K4 | Agents cannot write without approval unless a command opts into `Auto`; the rule lives in the engine, not in one call site | [I] in the chat loop only (the toolbox admits only simulatable page commands; ERRATA E1) · [T] in the engine **H0-1** | F1 |
 | K5 | Commands never call external providers; effects go through the outbox | [I] by convention · [T] tested | F4 (H0-7) |
-| K6 | Audit payloads carry no personal values (allowlist) | [T] **H0-2/H0-3** | F2; deploy gate (PR #14) [I] |
-| K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [T] visibility **H0-9** | Outbox test + dead-letter test |
+| K6 | Audit payloads carry no personal values (allowlist) | [T] **H0-2/H0-3** | F2; deploy gate [T] H0-0 (PR #14) |
+| K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [T] visibility **H0-9** | Outbox test + F19 |
 | K8 | Only the owning module mutates its entities; others use its operations or approved extension points | [I] trivially (no cross-module writes exist) · [T] rule | F9 |
 | K9 | Configuration binds only registered names, validated at activation and re-checked at execution (R1–R7) | [I] capabilities, blocks · [T] form target, widgets | F10 |
 | K10 | Kernel migrations are forward-only and additive; breaking changes follow §8 | [I] practice · [T] tests | F8, F17 |
 | K11 | Money is stored as integer rials with explicit currency and unit | [T] | Type tests (first consumer) |
 | K12 | Instants are stored UTC; other temporal kinds keep their own semantic type (§5) | [I] instants · [T] the rest | Shared test vectors F7 |
 | K13 | Native modules are trusted code; the SDK is an engineering boundary, not a sandbox | [T] | Review + `cargo deny` |
+| K14 | Entity type and operation identifiers are module-qualified (`<module>.<type>`, `<module>.<type>.<action>`); unqualified aliases resolve only while unambiguous | [T] H1 (FD-2), before `/v1` freezes | Boot check; snapshot F6 |
+| K15 | Mutating `/v1` requests carrying a session cookie are accepted only from the same origin (`Origin` or `Sec-Fetch-Site`), including body-less routes | [T] **H0-11**; a hard prerequisite for hosting two customers under one parent domain (ERRATA E2) | 403 tests, including from a sibling subdomain |
+| K16 | The `System` actor may run only an allow-listed command set | [T] H1 | Boot/registry test |
+| K17 | A changeset's approver must hold every permission its operations need (proposer ∩ approver) | [T] H1, with atomic changesets (FD-9; numbered K5 in `REVIEW_ROUND_2.md`) | Approval test |
 
 ---
 
@@ -71,7 +75,7 @@ The metamodel is static; extensions are runtime documents validated against it. 
 ## 5. Semantic foundations
 | Type | Rule | Status |
 |---|---|---|
-| Money | Integer **rials**, `{amount: i64, currency: "IRR"}` in API payloads, so the unit is never implicit. UI defaults to **toman** (÷10); rial display is available for accounting and official documents (per-site and per-view setting) | [T] (first consumer: commerce) |
+| Money | Integer **rials**, `{amount: i64, currency: "IRR"}` in API payloads, so the unit is never implicit. Display default (toman or rial) per site is decided with the first commerce consumer (FD-14) | [T] storage · [D] display default |
 | Instant | UTC ISO-8601 | [I] |
 | Local date | `YYYY-MM-DD` (Gregorian, no zone) | [T] |
 | Local time | `HH:MM` | [T] |
@@ -84,21 +88,29 @@ The metamodel is static; extensions are runtime documents validated against it. 
 | Quantity, address, geometry, files | — | [D] first consumer |
 
 ## 6. Ownership and dependencies
-**[T], from ADR 0009 and `ARCHITECTURE_BLUEPRINT.md` §2.4:**
+**[T], from ADR 0009 (amended) and `ARCHITECTURE_BLUEPRINT.md` §2.4:**
 - **Compile-time rules D1–D4:** modules and adapters depend on the SDK boundary only; the host is the only composition root.
 - **No hard module→module dependencies.** Cross-module reactions travel as events; cross-module mutations use the owner's published operations.
 - **Extensions:** namespaced fields in the extender's own table, and append-only UI contributions with no overrides. [D] until a second real consumer.
 - **Removing an owner with live extenders is refused; removing an extender hides its fields** (ADR 0009 rule 10).
+- **Identifiers are module-qualified** (K14, ADR 0022).
 
 ## 7. Core and SDK boundary
 - **Matrix:** `ARCHITECTURE_BLUEPRINT.md` §3.1.
 - **[I]:** modules use about ten core symbols.
 - **[T] H1:** a logical `ground_core::sdk` boundary, enforced in CI, closing three leaks: hooks receive a raw database connection, command registration needs `EntityStore`, and `leads` calls `notify::owner` directly.
+- **[T] H1, after the first paying customer (FD-3):** the built-in `site` module moves to `crates/modules/site` through the SDK boundary, as the SDK's reference implementation (`faq` remains the minimal example). Five steps, each with an exit test in `reviews/2026-12-07-fable/IMPLEMENTATION_HANDOFF.md`:
+  1. public reads go through `EntityStore` or the generated read operation, not SQL;
+  2. module-contributed public routes (`pattern → read operation → template`), templates embedded in the module crate, with the existing override directory;
+  3. module-contributed block types, with `faq` contributing an FAQ block;
+  4. commands declare how they apply to a draft document (`simulatable`), replacing `SIMULATED_COMMANDS`;
+  5. the crate move, with `theme` as the first module-owned settings group.
 - **[D]:** a separate Apache-2.0 `ground-sdk` crate, at the first outside contribution, together with the CLA (ADR 0013).
 
 ## 8. Public API contracts and compatibility
 - **[I]:** `/v1` generic entity and command surfaces, RFC-7807-style problems with stable codes, optimistic versions, cursor pagination.
 - **[T] H1:**
+  - module-qualified identifiers with aliases (K14) **before** `/v1` freezes;
   - one `GET /v1/describe`, permission-filtered;
   - output schemas and error codes on every operation;
   - `request_id` on every problem;
@@ -108,32 +120,36 @@ The metamodel is static; extensions are runtime documents validated against it. 
 
 ## 9. Module and configuration lifecycle
 - **Module lifecycle [I partly]:** publish (tag + conformance) → install (host includes it, migrations at boot) [I] → activate (`modules.set_enabled`) [I] → disable = hide [I] → remove = explicit data decision [T]. The module contract is generated from the Rust registrations (`ARCHITECTURE_BLUEPRINT.md` §5) [T].
+- **Contributions [T]:** modules may contribute public routes and block types. Contributions are append-only and rendered in module order, then declared priority (`FINAL_REVIEW.md` A10).
 - **Configuration [T]:** three things, two of them authoritative:
   1. **an immutable, versioned pack definition**, kept in the binary and referenced by version;
   2. **business overrides** (per key);
   3. **resolved configuration**: derived, validated, cached; never authoritative.
 
   Today packs only add what's missing [I], so customer changes are never overwritten. A three-way upgrade (original pack, customized instance, new pack) with conflict reporting via the changeset preview is [D], at pack v2. Per-key overrides replacing whole-group settings is [D], before pack v2.
-- **Export [T] H1:** `ground export`, definition + configuration first, then data and assets. Secrets are excluded. Export → apply must round-trip (F18).
+- **Export [T] H1:** `ground export`, definition + configuration first, then data and assets. Secrets are excluded. Export → apply must round-trip (F18). Replaces `export manifest` (ADR 0017, amended).
 
 ## 10. Security, privacy and trust
 - **[I]:**
   - sessions (`HttpOnly`, `SameSite=Lax`);
   - argon2 passwords;
-  - role policy;
+  - role policy (one `admin` role with `*:*`);
   - visitor limited to intake, rate-limited;
   - redaction before AI calls;
   - secrets kept out of logs and `Debug` output;
-  - hash-chained audit;
-  - deploy gate H0-0 (PR #14).
-- **[T] H0:**
-  - agent default-deny (H0-1);
+  - hash-chained audit.
+- **[T] H0** (order in §14):
+  - same-origin check on mutating requests (H0-11, K15); consider `__Host-` cookies and HTTPS-only cookies;
+  - agents default to `Ask` in the engine (H0-1);
   - privacy allowlist + phone type (H0-2);
   - safe event payloads + `cause` (H0-3);
-  - retention sweep, `secure_delete`, WAL checkpoint, outbox body nulling, **erasure on request** (H0-4);
-  - Persian privacy notice (H0-8).
+  - retention sweep, `secure_delete`, WAL checkpoint, outbox body nulling, **erasure on request** (H0-4); retention: agent chats 90 days, changesets 365 days, backups 30 days (FD-11);
+  - password change, session revocation, CLI reset (H0-10);
+  - deploy gate (H0-0, PR #14): no lead-accepting build reaches a public host before H0-3;
+  - Persian privacy notice (H0-8);
+  - `key_file` removed; secrets are plaintext on disk with mode 0600 and OS protection (H0-16, FD-15).
 - **Trust tiers [T]:**
-  - native modules **first-party only** for now [P: founder decision 1];
+  - native modules **first-party only** until a second maintainer exists (FD-13);
   - declarative extensions are untrusted input, validated;
   - external clients get scoped tokens [D];
   - WASM sandbox [D] until untrusted runtime extensions are required.
@@ -141,39 +157,40 @@ The metamodel is static; extensions are runtime documents validated against it. 
 
 ## 11. Engineering and operational standards
 - **Tests [I]:** 317 cargo tests and 138 vitest; provider contract suites; CI (fmt, clippy `-D warnings`, tests, dashboard check).
-- **Release [T] H1:**
-  - tagged immutable artifact;
-  - deploy by tag, refusing dirty trees in production;
-  - post-deploy smoke (`ground health`, one public page, `audit verify`);
-  - redeploy the previous tag on failure.
-- **Backup and recovery [T] H0-6:**
-  - `ground backup` via `VACUUM INTO`, **encrypted, copied off the server, inside Iran**, with an automated restore test;
-  - **proposed targets: RPO 1 h, RTO 4 h** (proposed, not measured; subject to infrastructure feasibility and the restore test).
+- **Release [T] H0-14:** tagged immutable artifact; deploy by tag, `deploy.sh` refusing dirty or untagged trees for production; post-deploy smoke (`ground health`, one public page, `audit verify`); redeploy the previous tag on failure.
+- **Backup and recovery [T] H0-6** (FD-8):
+  - `ground backup` / `ground restore` via `VACUUM INTO` (or the SQLite backup API), **encrypted, copied off the server, inside Iran**, with an automated restore test. Copying a live WAL-mode data directory is not a backup (ADR 0017, amended).
+  - **Frequency:** nightly at launch (RPO 24 h); hourly once a customer with daily leads arrives. RTO target 4 h, proposed until the restore test measures it.
+  - **Encryption key:** held off-host by the founder. **Off-host destination: unresolved** (FD-8); the command takes a pluggable target.
+  - **Evidence [I]:** `VACUUM INTO` produced a consistent copy passing `integrity_check` and `audit verify` while eight writers ran (13 ms on a 3 MB database; independent review, 2026-12-07).
   - **Today [I]:** the only backup is a nightly pull of staging to a developer machine.
-- **Upgrades of real customer databases [T]:** forbidden without a migration fixture test (F8) and a verified pre-upgrade backup.
+- **Upgrades of real customer databases [T]:** forbidden without a migration fixture test (F8; first fixture at the first customer's release, H0-15) and a verified pre-upgrade backup.
+- **Operating model [T] H0-13** (FD-6, ADR 0020): one process and one SQLite database per business instance. Several instances per Iranian VPS run as systemd template units (`ground@<instance>.service`) with `DynamicUser`, `StateDirectory`, `MemoryMax=96M`, `MemoryHigh=64M`, `CPUQuota=50%`, `TasksMax=64` (FD-7). Binaries are immutable per tag at `/usr/local/bin/ground-<tag>` with a per-instance symlink. Caddy terminates TLS from a Caddyfile generated from an inventory file (`deploy/instances.toml`) (FD-5). One script: `provision`, `upgrade` (backup → switch symlink → restart → `/readyz` → roll back on failure), `backup`, `restore`, `move`, `remove`, `status`. The container image remains for customer-owned hosts. Until K15 lands, each customer gets its own domain rather than a shared `*.karbaft.ir` subdomain.
+- **Capacity [T]:** initial ceiling 40 instances per 4-core/8 GB VPS until measured on the target VPS with the protocol in `reviews/2026-12-07-fable/PASS_B.md` §E.6. **Measured [I]** at the verified commit (glibc release build, 4 shared cores): 17.5 MB idle RSS per instance; 367 MB for 20 warm instances; ~850 writes/s per instance at 32 clients with p99 ≈ 150 ms; a neighbour writing at 32 clients cuts another instance's reads by ~45 %. CPU and write-tail latency, not memory, are the limits.
 - **Observability [I/T]:**
-  - [I]: `tracing` logs, `/healthz`;
+  - [I]: `tracing` logs, `/healthz` (`select 1`);
+  - [T] **H0-12**: `/readyz` (database writable, migrations current, outbox lag and failed count, last verify);
+  - [T] **H0-9**: terminal failures listed and retryable;
   - [T] H1: per-operation spans + `request_id`;
-  - [T] **H0-9**: terminal failures listed and retryable.
-  - [D]: `/metrics` (second production instance), OTel export.
-- **Measurement [T]:** RAM, latency and disk per instance re-measured for S2 now, then at each phase end (`docs/metrics.md`). No capacity or distribution decision is made without those numbers.
+  - [D]: `/metrics`, OTel export, inventory-driven rolling upgrades, on-demand TLS with `ask` (fleet tooling, after five customers).
+- **Measurement [T]:** RAM, latency and disk per instance re-measured at each release and phase end (`docs/metrics.md`), including the release tag of the first customer.
 
 ## 12. Fitness functions
 F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINAL_REVIEW.md` E11.
 
 - **H0 subset [T]:**
-  - F1 agent default-deny;
+  - F1 agent default-deny (every command, through the engine);
   - F2 privacy scan;
   - F3 atomic audit;
   - F4 no provider calls in commands;
   - F5 restore;
-  - **F19 (new):** a terminal outbox failure appears in the failures list and can be retried.
+  - **F19:** a terminal outbox failure appears in the failures list and can be retried.
 
-## 13. Stress-test status (corrected)
-`FINAL_REVIEW.md` Part C, with one correction: **nothing counts as "supported" without an executable acceptance test.**
+## 13. Stress-test status
+`FINAL_REVIEW.md` Part C, corrected: **nothing counts as "supported" without an executable acceptance test.**
 
-- Scenario 7 (concurrent reservation) and scenario 13 (cloud → on-premises) move from ✅ to **"supported by design, unverified"**. Each gets an acceptance test before it's claimed: two concurrent writers on the last unit; a backup taken on cloud and restored and served on-premises.
-- The three ❌ scenarios (erasure, broken migration, total loss) are covered by H0-3/4, F8 and H0-6.
+- Scenario 7 (concurrent reservation) and scenario 13 (cloud → on-premises) are **"supported by design, unverified"**. Concurrent writers on the entity store are now **measured** (§11); the reservation scenario still needs its own acceptance test with the inventory module.
+- The three ❌ scenarios (erasure, broken migration, total loss) are covered by H0-3/4, F8/H0-15 and H0-6.
 
 ## 14. Roadmaps
 
@@ -181,10 +198,11 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
 
 | Horizon | Contents | Exit |
 |---|---|---|
-| **H0: safe production** | H0-0 [I] … H0-8, **plus H0-9** (minimal failure visibility, added by this baseline [P]) | Deploy gate opens (F2 green), F1–F5 + F19 green, restore test passed. **H0 readiness sets the launch date** [P] |
-| **H1: self-describing platform** | SDK boundary, `/v1/describe`, output/error contracts, `Ctx` + spans, `x-type` and renderer registries, testkit conformance, export, atomic changesets, deploy by tag, `cargo deny`, local-AI compatibility (below), doc consolidation | All modules pass conformance; F6–F10, F13, F17, F18 green |
-| **H2: configurable CRM** | Configuration documents (fields, views, automations) under R1–R7, `x-ref`, due jobs, per-key overrides | First CRM-type customer runs on configuration only |
-| **H3: composable business runtime** | Kernel nouns (Party, Item, Document), extension slots, state machines, money in documents, Zibal with payment intent rows, Kavenegar, fleet inventory | Second real business type |
+| **H0: safe production** | In order (FD-9): ① H0-11 origin check · ② H0-1 agents `Ask` in the engine · ③ H0-2 → H0-3 → H0-4 privacy chain · ④ H0-5 task supervision · ⑤ H0-6 backup/restore · ⑥ H0-10 password and sessions · ⑦ H0-12 `/readyz` · ⑧ H0-13 lifecycle scripts, inventory, Caddyfile, unit limits · ⑨ H0-14 deploy by tag · ⑩ H0-7 invariant tests + `notify::link` fix + user events, H0-8 privacy notice (text from the founder) · ⑪ H0-15 first fixture DB, H0-16 reserved tables + `key_file`. Plus H0-0 deploy gate (PR #14) and H0-9 failure visibility. Items ①–⑥ are the security track; ⑦–⑨ may run in parallel but are required before the first customer | **First customer ready:** F1, F2, F3, F5, F19 green; `provision` builds a TLS instance in under 5 minutes; `upgrade` to a broken tag rolls back; `restore` from the nightly backup passes `audit verify`; `move` to a second server serves the same site and leads; a cross-origin request with a valid cookie gets 403, including from a sibling subdomain; a password change revokes other sessions; `/readyz` is 200 after deploy and 503 within 15 minutes of a terminal outbox failure; the Persian privacy notice is published; a `docs/metrics.md` row exists for the release tag. **H0 readiness sets the launch date** |
+| **H1: self-describing platform** (after the first customer) | SDK boundary + three leaks; `site` migration (§7); module-qualified names (K14); module settings; `/v1/describe`; output/error contracts; `Ctx` + spans; generated reads; `x-type` and renderer registries; testkit conformance; atomic changesets + K17; dead-letter view; config export; `cargo deny`; fixture per tag; local-AI compatibility (below) | No SQL on `site_` tables in the server; blocks have two providers; an agent proposal for `faq_item.create`; `partial` changeset state removed; F6–F10, F13, F17, F18 green |
+| **Design system** (after the first customer; §20) | Token source, Orosi manifest, contrast script → renderer registry, list columns, responsive shell → headless primitives after the RTL and Persian-calendar check, component lab → public theme consumes the manifest → Simple shell → Workspace shell → charts with the lead funnel | Contrast, axe and screenshot gates green; Lighthouse budget met |
+| **H2: configurable CRM** | Configuration documents (fields, views, automations) under R1–R7, `x-ref`, filters, saved views, due jobs, per-key overrides | First CRM-type customer runs on configuration only |
+| **H3: composable business runtime** | Kernel nouns (Party, Item, Document), extension slots, state machines, money in documents, Zibal with payment intent rows, Kavenegar + second SMS gateway, storage adapter | Second real business type; every adapter's contract suite green |
 | **H4: module ecosystem** | `ground-sdk` crate + CLA, third-party modules after review, private registry if needed | First outside module merged |
 
 **Local AI [T] H1:**
@@ -194,29 +212,31 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
   - documented configuration;
   - failover order (local ↔ AvalAI) with predictable errors;
   - the same redaction rules.
-- **Until then, the claim is a target** (see the `CLAUDE.md` correction).
+- **Until then, the claim is a target.**
 
 **Commercial (owner's track, not engineering)**
-- **C0:** first paying customer;
+- **C0:** first paying customer, onboarded by the founder with the lifecycle scripts (FD-4);
 - **C1:** website services;
 - **C2:** customer management;
 - **C3:** business automation;
 - **C4:** industry solutions.
 
-Customer requirements set engineering priority. C0 needs H0, not H4.
+Customer requirements set engineering priority. C0 needs H0, not H4. Whether a brochure site needs media uploads before anything else is an open product question; if yes, media goes before the design-system work.
 
 ## 15. Deferred and rejected
 - **Deferred until evidence:**
+  - control plane as a `ground` instance, host agent, self-service demos and SMS-code sign-up: until five paying customers (FD-4);
+  - Connections page, metering and billing: until the first customer uses our provider accounts;
+  - fleet tooling: rolling upgrades, `/metrics`, on-demand TLS with `ask` (past ~50 domains);
+  - Workspace shell until the editor needs it; data-visualisation primitives until the lead funnel;
   - Redis (measured need);
   - Kubernetes (operational scale);
   - WASM plugins (untrusted runtime extensions required);
   - workflow engine (several durable multi-step use cases);
   - microservices and distributed execution (independently measurable requirements);
   - OpenAPI (first external client);
-  - `/metrics` + OTel;
   - private registry;
   - AI gateway service;
-  - fleet tooling;
   - three-way pack upgrade;
   - quantities, addresses, geometry, files;
   - `module.lock.json`;
@@ -228,30 +248,46 @@ Customer requirements set engineering priority. C0 needs H0, not H4.
   - unrestricted overrides;
   - a DB-defined core metamodel;
   - a custom package resolver;
-  - dynamic native libraries.
+  - dynamic native libraries;
+  - a shared multi-tenant process (instances keep one process and one database each);
+  - letting modules ship UI code.
 
-**This supersedes the blanket "Reject" lists in `FINAL_REVIEW.md` E13 and Part D.**
+This list governs over the reject lists in `FINAL_REVIEW.md` E13/Part D and `reviews/2026-12-07-fable/PASS_B.md` §K (ERRATA E5).
 
 ## 16. Comparative research status
-`FINAL_REVIEW.md` Part B is **prior knowledge, not verified external evidence**. No baseline decision depends on it. The decisions above stand on repository evidence and ADRs. Any future "adopt X from Y" must cite Y's primary documentation.
+`FINAL_REVIEW.md` Part B is prior knowledge, not verified external evidence. The 2026-12-07 independent review consulted search-result text for Odoo (database per tenant, `dbfilter`), Frappe (DocType metadata in the database), Drupal (configuration export/import), VS Code (contribution points), the Design Tokens format 2025.10, SQLite backup methods, systemd resource control and Caddy on-demand TLS. Primary pages were unreachable from that session; these remain secondary evidence. No baseline decision depends on them. Any future "adopt X from Y" must cite Y's primary documentation.
 
-## 17. Proposed ADR amendments [P] (exact text, for founder approval)
+## 17. ADR changes in this baseline
+- **ADR 0008** amended: one generic store; a repository trait only with a second backend.
+- **ADR 0009** amended: no hard module→module dependencies; cross-module mutations via the owner's operations; namespaced, append-only extensions; `sdk` range in the manifest.
+- **ADR 0017** amended: backup is a consistent, encrypted, off-host copy with a restore test; `ground export` replaces `export manifest`.
+- **ADR 0020** (new): deployment model.
+- **ADR 0021** (new): design system (Rangnameh).
+- **ADR 0022** (new): module-qualified identifiers.
 
-**ADR 0008: append:**
-> **Amendment (baseline v1).** In practice SQL lives in the kernel: one generic `EntityStore` plus kernel stores, all sqlx. Modules write no SQL; they persist through the SDK boundary. A repository *trait* is introduced only when a second backend is actually built; until then the store's integration tests are the contract any second implementation must pass. The original "repository traits per module" is withdrawn.
+## 18. Founder decisions
+All sixteen items were decided on 2026-12-07 (`reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). **Still open:**
+1. **Off-host backup destination inside Iran** (FD-8): ArvanCloud object storage or a second VPS.
+2. **Toman or rial display default** (FD-14): with the first commerce consumer.
+3. **Not decidable from the repository:** pricing; whether Bale-only notifications are acceptable before SMS; which local model and machine serve on-premises AI during cutoffs; whether brochure sites need media uploads first; the candidate primitive library's RTL keyboard behaviour, Persian-calendar support and licence.
 
-**ADR 0009: append:**
-> **Amendment (baseline v1).** (a) Modules never declare hard dependencies on other modules; they may handle another module's events optionally. (b) Cross-module mutations go only through the owning module's published operations. (c) Extension = namespaced fields in the extender's own extension table plus append-only UI contributions; no module overrides another's fields, views or operations. Removing an owner with live extenders is refused. (d) The manifest's `kernel` range is replaced by an `sdk` range, checked at boot. (e) Mechanisms (c) wait for a second real consumer.
+## 19. Corrections applied with this baseline
+- **Brand (FD-12):** Karbaft (`karbaft.ir`) replaces Houshkar **as the product brand** in the platform spec. The Houshkar lead engine, the existing `houshkar.ir` app and the ADR 0018/0019 mentions of them are unchanged. Ground remains the engine name.
+- **Phase S timebox (FD-16):** platform spec Phase S items 4–7 (SMS-code login, provisioning host agent, demos, Connections and metering, wildcard certificate, smsgate failover) are recorded as moved to Phase W.
+- **`KERNEL.md`:** primitives with two real consumers move from Candidates to Proposed, with review dates.
+- **`docs/PRIMITIVES.md`:** statuses refreshed to the verified commit.
+- **Wave-0 spec:** marked historical; the platform spec and this baseline supersede it.
 
-## 18. Remaining founder decisions
-1. **Approve, amend or reject** this candidate as Baseline v1.0, after the independent review.
-2. **ADR 0008/0009 amendments** (§17).
-3. **H0-9** as an H0 addition (minimal failure list + retry, no monitoring platform).
-4. **RPO 1 h / RTO 4 h** as initial targets, and the off-server backup location inside Iran (provider, encryption-key custody).
-5. **First-party-only native modules** until H4.
-6. **The `CLAUDE.md` corrections** below (applied in the docs PR for review; revert if you disagree).
+## 20. Design system: Rangnameh [T] (FD-10, ADR 0021; build after the first paying customer)
+- **One token source** in the Design Tokens Community Group format (2025.10):
+  - primitive tokens: the six palettes Orosi, Ronas, Zaferan, Khesht, Hirkan and Tazhib as OKLCH ramps, plus neutrals, type, space, radius, elevation, motion and breakpoints;
+  - semantic tokens: surface, text, accent, state, focus, border, motion, radius;
+  - component tokens;
+  - a separate decorative layer (gradients, materials, geometry) never used for text, controls or state.
 
-## 19. Corrections applied with this candidate
-`.claude/CLAUDE.md` (docs branch, reviewable in PR #12):
-- **Local model:** "first-class" becomes a target with its H1 definition.
-- **Manifests:** "`export manifest` writes state back" becomes "planned for H1". The apply command is named as it exists: `ground pack apply --dry-run`.
+  Compiled to CSS custom properties, a TypeScript module and a Rust module for minijinja filters.
+- **Theme manifests** map semantic tokens per mode (light, dark) and are versioned like packs. Karbaft's manifest dresses the marketing site and the dashboard; each customer's manifest dresses its public site. `ThemeTokens` becomes a projection of the active manifest. **Orosi light and dark first.**
+- **Primitives:** a headless, accessible Svelte 5 library styled by tokens, for dialogs, menus, popovers, tabs, comboboxes and date pickers. It is adopted only after an RTL keyboard and Persian-calendar check. Native-element primitives are built in-house.
+- **Shells** (`Simple` mobile, `Admin`, `Workspace`) own layout; logical properties only.
+- **Gates:** WCAG AA contrast script over every semantic pair in both modes; axe-core and Playwright screenshots on a component lab; a Lighthouse budget on the public home page; `prefers-reduced-motion`.
+- **Supersedes** `REVIEW_ROUND_2.md` §G ("do not unify admin and public design tokens"): the token *structure* and primitives are shared, theme manifests stay separate.

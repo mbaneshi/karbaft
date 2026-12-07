@@ -1,5 +1,7 @@
 # Wave 0: dashboard-first core CMS — design
 
+> **Historical.** Superseded by the platform spec (`2026-12-06-platform-design.md`) and the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`). Kept as the record of wave 0.
+
 Issue: [#3](https://github.com/mbaneshi/svelte-rust-stack/issues/3) · Vision: [VISION.md](../../../VISION.md) · Status: approved 2026-12-06
 
 ## Intent
