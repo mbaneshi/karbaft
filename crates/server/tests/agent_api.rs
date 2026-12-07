@@ -275,3 +275,60 @@ async fn chat_without_agent_chat_permission_is_forbidden() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["code"], "auth.forbidden");
 }
+
+#[tokio::test]
+async fn conversations_are_private_to_their_owner() {
+    let f = fake(vec![Ok(AiResponse {
+        content: "سلام صاحب.".into(),
+        tool_calls: vec![],
+    })]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "شمارهٔ من ۰۹۱۲۳۴۵۶۷۸۹ است"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = body["conversation_id"].as_str().unwrap().to_owned();
+
+    create_user(&t.state.pool, "other", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let other = login(&t.app, "other").await;
+    let uri = format!("/v1/agent/conversations/{id}");
+    let (status, body) = call(&t.app, "GET", &uri, Some(&other), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "agent.conversation_not_found");
+    assert!(!body.to_string().contains("۰۹۱۲"));
+
+    for conversation_id in [id.as_str(), "made-up"] {
+        let (status, body) = call(
+            &t.app,
+            "POST",
+            "/v1/agent/chat",
+            Some(&other),
+            Some(json!({"conversation_id": conversation_id, "text": "ادامه"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "agent.conversation_not_found");
+    }
+    assert_eq!(f.seen.lock().unwrap().len(), 1);
+
+    // The owner still has it, untouched.
+    let (status, body) = call(&t.app, "GET", &uri, Some(&t.owner), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["messages"].as_array().unwrap().len(), 2);
+    let (status, _) = call(
+        &t.app,
+        "GET",
+        "/v1/agent/conversations/made-up",
+        Some(&t.owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

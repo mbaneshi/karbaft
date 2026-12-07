@@ -95,16 +95,18 @@ async fn chat(
     })))
 }
 
-/// `{messages: [{role, content}]}`, oldest first, without tool messages.
+/// `{messages: [{role, content}]}`, oldest first, without tool messages;
+/// 404 `agent.conversation_not_found` unless it is the caller's.
 async fn conversation(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     require_chat(&state, &user)?;
-    let messages = agent::conversation(&state.pool, &id)
+    let messages = agent::conversation(&state.pool, &user.sub, &id)
         .await
-        .map_err(|e| Problem::internal(&e))?;
+        .map_err(|e| Problem::internal(&e))?
+        .ok_or_else(Problem::conversation_not_found)?;
     let messages: Vec<Value> = messages
         .into_iter()
         .filter(|m| m.role != ground_core::capability::Role::Tool)

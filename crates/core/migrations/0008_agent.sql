@@ -20,8 +20,11 @@ CREATE INDEX changeset_status ON changeset (status, created_at);
 
 -- Chat history of the agent panel (Task 6). Owner data, deletable: it is
 -- deliberately not event-logged (ruling S2-R4). `content` is a JSON Message.
+-- `owner` is the sub of the person whose agent holds the conversation; only
+-- they may read or continue it.
 CREATE TABLE agent_message (
     conversation_id TEXT NOT NULL,
+    owner TEXT NOT NULL,
     seq INTEGER NOT NULL,
     role TEXT NOT NULL,
     content TEXT NOT NULL,

@@ -63,6 +63,10 @@ pub enum AgentError {
     /// No ai provider is configured (`capability.missing`).
     #[error("missing capability: ai")]
     Missing,
+    /// No conversation with this id belongs to the caller
+    /// (`agent.conversation_not_found`).
+    #[error("conversation not found")]
+    ConversationNotFound,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -146,17 +150,34 @@ pub struct TurnOutcome {
     pub changeset_id: Option<String>,
 }
 
-/// The stored messages of a conversation, oldest first (empty when unknown).
-pub async fn conversation(pool: &SqlitePool, id: &str) -> anyhow::Result<Vec<Message>> {
-    let rows: Vec<String> = sqlx::query_scalar(
-        "SELECT content FROM agent_message WHERE conversation_id = ? ORDER BY seq",
+/// The person a turn acts for: the human behind an `Actor::agent_for` sub.
+fn owner_of(ctx: &Ctx) -> &str {
+    ctx.actor
+        .sub
+        .strip_prefix("agent:")
+        .unwrap_or(&ctx.actor.sub)
+}
+
+/// The stored messages of `owner`'s conversation `id`, oldest first; `None`
+/// when it does not exist or belongs to someone else.
+pub async fn conversation(
+    pool: &SqlitePool,
+    owner: &str,
+    id: &str,
+) -> anyhow::Result<Option<Vec<Message>>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT owner, content FROM agent_message WHERE conversation_id = ? ORDER BY seq",
     )
     .bind(id)
     .fetch_all(pool)
     .await?;
+    if rows.is_empty() || rows.iter().any(|(o, _)| o != owner) {
+        return Ok(None);
+    }
     rows.iter()
-        .map(|r| serde_json::from_str(r).context("stored agent message corrupt"))
-        .collect()
+        .map(|(_, c)| serde_json::from_str(c).context("stored agent message corrupt"))
+        .collect::<anyhow::Result<_>>()
+        .map(Some)
 }
 
 /// What one turn offers the model.
@@ -361,12 +382,23 @@ pub async fn run_turn(
     if !deps.ai.has_provider() {
         return Err(AgentError::Missing);
     }
+    let continuing = conversation_id.is_some();
+    let owner = owner_of(ctx);
     let conversation_id = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
     let _one_at_a_time = deps.locks.lock(&conversation_id).await;
+    // Only an existing conversation of the caller's can be continued; a new
+    // one always gets a fresh id.
+    let prior = if continuing {
+        conversation(&deps.pool, owner, &conversation_id)
+            .await?
+            .ok_or(AgentError::ConversationNotFound)?
+    } else {
+        Vec::new()
+    };
 
     let brain: Brain = deps.settings.get_typed().await?;
     let mut context = vec![Message::system(&system_prompt(&brain))];
-    context.extend(conversation(&deps.pool, &conversation_id).await?);
+    context.extend(prior);
     let tools = toolbox(deps, ctx);
 
     let mut new = vec![Message::user(text)];
@@ -421,6 +453,7 @@ pub async fn run_turn(
     store(
         deps,
         ctx,
+        owner,
         &conversation_id,
         &new,
         json!({"conversation_id": conversation_id, "model_calls": model_calls,
@@ -438,6 +471,7 @@ pub async fn run_turn(
 async fn store(
     deps: &AgentDeps,
     ctx: &Ctx,
+    owner: &str,
     conversation_id: &str,
     messages: &[Message],
     after: Value,
@@ -453,10 +487,11 @@ async fn store(
     for (seq, m) in (last + 1..).zip(messages) {
         let role = serde_json::to_value(m.role)?;
         sqlx::query(
-            "INSERT INTO agent_message (conversation_id, seq, role, content, at)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(conversation_id)
+        .bind(owner)
         .bind(seq)
         .bind(role.as_str().unwrap_or_default())
         .bind(serde_json::to_string(m)?)

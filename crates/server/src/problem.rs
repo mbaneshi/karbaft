@@ -72,6 +72,14 @@ impl Problem {
         )
     }
 
+    pub fn conversation_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "agent.conversation_not_found",
+            "conversation not found",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,
@@ -228,6 +236,7 @@ impl From<AgentError> for Problem {
                 )
             }
             AgentError::Missing => Problem::from(CommandError::CapabilityMissing("ai".into())),
+            AgentError::ConversationNotFound => Problem::conversation_not_found(),
             AgentError::Other(err) => Problem::internal(&err),
         }
     }

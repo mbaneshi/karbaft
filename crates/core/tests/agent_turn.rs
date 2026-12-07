@@ -22,6 +22,7 @@ struct T {
     deps: AgentDeps,
     fake: Arc<FakeAi>,
     agent: Ctx,
+    owner_sub: String,
     page_id: String,
 }
 
@@ -102,6 +103,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
         deps,
         fake,
         agent: Ctx::system(Actor::agent_for(&owner)),
+        owner_sub: owner.sub.clone(),
         page_id: out["id"].as_str().unwrap().to_owned(),
     }
 }
@@ -152,10 +154,16 @@ async fn stored_title(t: &T) -> (i64, String) {
     )
 }
 
-async fn tool_messages(t: &T, conversation_id: &str) -> Vec<Message> {
-    agent::conversation(&t.pool, conversation_id)
+async fn history(t: &T, conversation_id: &str) -> Vec<Message> {
+    agent::conversation(&t.pool, &t.owner_sub, conversation_id)
         .await
         .unwrap()
+        .expect("the owner's conversation")
+}
+
+async fn tool_messages(t: &T, conversation_id: &str) -> Vec<Message> {
+    history(t, conversation_id)
+        .await
         .into_iter()
         .filter(|m| m.role == Role::Tool)
         .collect()
@@ -280,9 +288,7 @@ async fn turn_redacts_owner_phone() {
         .unwrap()
         .unwrap();
     assert_eq!(view.ops[0].input["props"]["title"], "تماس: ۰۹۱۲۳۴۵۶۷۸۹");
-    let history = agent::conversation(&t.pool, &out.conversation_id)
-        .await
-        .unwrap();
+    let history = history(&t, &out.conversation_id).await;
     assert!(history.iter().all(|m| {
         !m.content.contains("[PHONE_1]")
             && m.tool_calls
@@ -420,16 +426,15 @@ async fn conversation_continues_with_history() {
         .map(|m| m.content.as_str())
         .collect();
     assert_eq!(contents, ["یک", "اول", "دو"]);
-    let history = agent::conversation(&t.pool, &a.conversation_id)
-        .await
-        .unwrap();
+    let history = history(&t, &a.conversation_id).await;
     assert_eq!(history.len(), 4);
 }
 
 #[tokio::test]
 async fn turns_on_one_conversation_are_serialized() {
-    let t = setup(vec![text("اول"), text("دوم")]).await;
-    let id = "c-serial";
+    let t = setup(vec![text("صفر"), text("اول"), text("دوم")]).await;
+    let first = run_turn(&t.deps, &t.agent, None, "شروع").await.unwrap();
+    let id = first.conversation_id.as_str();
     let (a, b) = tokio::join!(
         run_turn(&t.deps, &t.agent, Some(id), "یک"),
         run_turn(&t.deps, &t.agent, Some(id), "دو"),
@@ -439,6 +444,32 @@ async fn turns_on_one_conversation_are_serialized() {
     // The later turn saw the earlier one's whole exchange.
     let seen = t.fake.seen.lock().unwrap().clone();
     let lens: Vec<usize> = seen.iter().map(|r| r.messages.len()).collect();
-    assert_eq!(lens, [2, 4]);
-    assert_eq!(agent::conversation(&t.pool, id).await.unwrap().len(), 4);
+    assert_eq!(lens, [2, 4, 6]);
+    assert_eq!(history(&t, id).await.len(), 6);
+}
+
+#[tokio::test]
+async fn conversations_belong_to_their_owner() {
+    let t = setup(vec![text("اول"), text("نباید")]).await;
+    let a = run_turn(&t.deps, &t.agent, None, "یک").await.unwrap();
+    let other = create_user(&t.pool, "other", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let b = Ctx::system(Actor::agent_for(&other));
+    // Neither readable nor continuable by someone else, nor by an invented id.
+    assert!(
+        agent::conversation(&t.pool, &other.sub, &a.conversation_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    for id in [a.conversation_id.as_str(), "made-up"] {
+        let r = run_turn(&t.deps, &b, Some(id), "دو").await;
+        assert!(matches!(r, Err(AgentError::ConversationNotFound)), "{r:?}");
+    }
+    let r = run_turn(&t.deps, &t.agent, Some("made-up"), "دو").await;
+    assert!(matches!(r, Err(AgentError::ConversationNotFound)), "{r:?}");
+    // Nothing reached the model and nothing was added.
+    assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
+    assert_eq!(history(&t, &a.conversation_id).await.len(), 2);
 }
