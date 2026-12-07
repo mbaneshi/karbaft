@@ -45,15 +45,22 @@ the chain detects edits, but only an anchored head detects truncation of the
 tail (ADR 0005).
 
 On-prem the unit runs with `DynamicUser`, so a shell user can't open the data
-directory. Either stop the unit first, or run the command inside the same
-sandbox:
+directory. Run one-off commands inside the same sandbox **and as the same
+user** (`User=ground-<site>`):
 
 ```sh
-sudo systemd-run --wait --pipe -p DynamicUser=yes -p StateDirectory=ground/<site> \
+sudo systemd-run --wait --pipe -p DynamicUser=yes -p User=ground-<site> \
+  -p StateDirectory=ground/<site> \
   /usr/local/bin/ground audit verify --config /etc/ground/<site>.toml
 ```
 
 (For `user add`, pipe the password into `systemd-run --pipe`.)
+
+**Never leave out `-p User=ground-<site>`.** Without it the command gets its
+own random user, systemd re-owns the state directory to that user, and the
+running site can no longer write: logins fail with a server error and the
+journal says `attempt to write a readonly database`. If that already
+happened, `sudo systemctl restart ground@<site>` hands the directory back.
 
 ## Two targets
 
@@ -131,4 +138,36 @@ To erase one person on request, an admin runs `lead.erase` with the
 lead's id (`POST /v1/commands/lead.erase`, body `{"id": "…"}`). The
 event log records that a lead was erased, never who. Backups taken
 before the erasure still hold the row until they rotate out.
+
+## Backup and restore (H0-6)
+
+`ground backup --config <file> --dir <dir> [--keep-days 30]` writes
+`<dir>/ground-<UTC time>.db`, a consistent copy taken while the site keeps
+running, then deletes its own backups older than `--keep-days` (other files
+in `<dir>` are never touched). It prints the new file's path.
+
+On-prem, the daily timer does this as the site's user:
+
+```sh
+sudo systemctl enable --now ground-backup@<site>.timer   # 03:30 ± 30 min
+sudo systemctl start ground-backup@<site>                # one now
+sudo ls /var/lib/private/ground-backups/<site>/
+```
+
+Copy backups off the machine too: a disk failure takes the backup
+directory with it. Backups hold personal data: keep them private, and know
+that a lead erased today stays in older backups until they rotate out.
+
+### Restore
+
+1. `sudo systemctl stop ground@<site>`
+2. Keep the current database aside, don't delete it:
+   `sudo mv /var/lib/private/ground/<site>/ground.db{,.before-restore}` and
+   remove its `ground.db-wal` and `ground.db-shm` (move them aside the same
+   way).
+3. `sudo cp /var/lib/private/ground-backups/<site>/ground-<time>.db /var/lib/private/ground/<site>/ground.db`
+4. `sudo systemctl start ground@<site>` (systemd gives the file to the
+   site's user).
+5. Check: `audit verify` (one-off command above) prints `ok`, the site and
+   the dashboard load, and the head hash matches the one you recorded.
 
