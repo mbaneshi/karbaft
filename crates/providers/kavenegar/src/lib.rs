@@ -1,0 +1,173 @@
+//! Kavenegar SMS provider: the REST API at `api.kavenegar.com`.
+//!
+//! The API key sits in the request path (`/v1/<key>/sms/send.json`), so it is
+//! kept out of every error, `Debug` output and log line: reqwest errors are
+//! stripped of their URL, and every message is scrubbed of the key before it
+//! leaves this crate.
+
+use async_trait::async_trait;
+use ground_core::capability::{CapabilityError, SmsProvider};
+use reqwest::StatusCode;
+use serde_json::Value;
+use std::time::Duration;
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub struct Kavenegar {
+    key: String,
+    api_base: url::Url,
+    sender: Option<String>,
+    client: reqwest::Client,
+}
+
+impl std::fmt::Debug for Kavenegar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kavenegar")
+            .field("key", &"[redacted]")
+            .field("api_base", &self.api_base.as_str())
+            .field("sender", &self.sender)
+            .finish()
+    }
+}
+
+impl Kavenegar {
+    pub fn default_api_base() -> url::Url {
+        url::Url::parse("https://api.kavenegar.com/").expect("static url")
+    }
+
+    /// `sender` is the line number to send from; `None` uses the account default.
+    pub fn new(
+        key: impl Into<String>,
+        api_base: url::Url,
+        sender: Option<String>,
+        timeout: Option<Duration>,
+    ) -> anyhow::Result<Kavenegar> {
+        let key = key.into().trim().to_owned();
+        anyhow::ensure!(!key.is_empty(), "kavenegar api key is empty");
+        anyhow::ensure!(
+            !api_base.cannot_be_a_base(),
+            "kavenegar api_base must be an http(s) base url"
+        );
+        let client = reqwest::Client::builder()
+            .timeout(timeout.unwrap_or(DEFAULT_TIMEOUT))
+            .build()
+            .map_err(|e| anyhow::anyhow!("building http client: {}", e.without_url()))?;
+        Ok(Kavenegar {
+            key,
+            api_base,
+            sender,
+            client,
+        })
+    }
+
+    /// `{api_base}/v1/{key}/{method}`. Never log or return this URL.
+    fn url(&self, method: &str) -> url::Url {
+        let mut u = self.api_base.clone();
+        {
+            let mut segs = u.path_segments_mut().expect("checked in new");
+            segs.pop_if_empty().push("v1").push(&self.key);
+            for part in method.split('/') {
+                segs.push(part);
+            }
+        }
+        u
+    }
+
+    fn scrub(&self, s: &str) -> String {
+        s.replace(&self.key, "[redacted]")
+    }
+
+    fn transport(&self, e: reqwest::Error) -> CapabilityError {
+        let e = e.without_url();
+        let msg = self.scrub(&format!("kavenegar: {e}"));
+        if e.is_decode() {
+            CapabilityError::Other(anyhow::anyhow!(msg))
+        } else {
+            CapabilityError::Unavailable(msg)
+        }
+    }
+
+    async fn call(&self, method: &str, params: &[(&str, &str)]) -> Result<String, CapabilityError> {
+        let resp = self
+            .client
+            .get(self.url(method))
+            .query(params)
+            .send()
+            .await
+            .map_err(|e| self.transport(e))?;
+        let http = resp.status();
+        let body: Option<Value> = resp.json().await.ok();
+        // Kavenegar reports its own status in `return.status`; it wins over HTTP.
+        let status = body
+            .as_ref()
+            .and_then(|b| b["return"]["status"].as_u64())
+            .map(|s| s as u16)
+            .unwrap_or(http.as_u16());
+        if status == 200 {
+            return body
+                .as_ref()
+                .and_then(|b| b["entries"].as_array()?.first())
+                .and_then(|e| match &e["messageid"] {
+                    Value::Number(n) => Some(n.to_string()),
+                    Value::String(s) if !s.is_empty() => Some(s.clone()),
+                    _ => None,
+                })
+                .ok_or_else(|| {
+                    CapabilityError::Other(anyhow::anyhow!("kavenegar: reply has no message id"))
+                });
+        }
+        let note = body
+            .as_ref()
+            .and_then(|b| b["return"]["message"].as_str())
+            .unwrap_or("");
+        Err(self.map_status(status, note))
+    }
+
+    fn map_status(&self, status: u16, note: &str) -> CapabilityError {
+        let msg = self.scrub(&format!("kavenegar: status {status} {note}"));
+        match status {
+            401 | 403 => CapabilityError::Auth,
+            418 => CapabilityError::Quota,
+            411 => CapabilityError::InvalidRecipient,
+            s if StatusCode::from_u16(s).is_ok_and(|c| c.is_server_error()) => {
+                CapabilityError::Unavailable(msg)
+            }
+            _ => CapabilityError::Other(anyhow::anyhow!(msg)),
+        }
+    }
+
+    /// Sends through a pre-approved template (`verify/lookup`), the route for
+    /// OTP codes. `tokens` fill `%token`, `%token2`, `%token3` in order (at most 3).
+    pub async fn send_template(
+        &self,
+        to: &str,
+        template: &str,
+        tokens: &[&str],
+    ) -> Result<String, CapabilityError> {
+        if tokens.is_empty() || tokens.len() > 3 {
+            return Err(CapabilityError::Other(anyhow::anyhow!(
+                "kavenegar: a template takes 1 to 3 tokens"
+            )));
+        }
+        let mut params = vec![("receptor", to), ("template", template)];
+        for (name, t) in ["token", "token2", "token3"].iter().zip(tokens) {
+            params.push((name, t));
+        }
+        self.call("verify/lookup.json", &params).await
+    }
+}
+
+#[async_trait]
+impl SmsProvider for Kavenegar {
+    fn id(&self) -> &'static str {
+        "kavenegar"
+    }
+
+    async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
+        let mut params = vec![("receptor", to), ("message", text)];
+        if let Some(s) = &self.sender {
+            params.push(("sender", s));
+        }
+        self.call("sms/send.json", &params).await
+    }
+}
