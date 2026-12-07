@@ -11,8 +11,8 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0005](0005-event-log.md) | One append-only, hash-chained event log (before/after, actor, command) | one-way | accepted |
 | [0006](0006-commands.md) | Every action is a typed Command through Policy; agents are actors with autonomy levels | one-way | accepted, in M1 |
 | [0007](0007-api-contract.md) | `/v1` API, problem+json with stable codes; the dashboard uses only this API | one-way | accepted, in M1 |
-| [0008](0008-sql-behind-traits.md) | SQLite via sqlx behind repository traits with contract tests | two-way | accepted |
-| [0009](0009-modules-extend-kernel.md) | Modules extend the kernel, never modify it (ten rules) | one-way | accepted; tables arrive with first business module |
+| [0008](0008-sql-behind-traits.md) | SQLite via sqlx; one generic store in the kernel, a repository trait only with a second backend (amended) | two-way | accepted, amended |
+| [0009](0009-modules-extend-kernel.md) | Modules extend the kernel, never modify it (ten rules) | one-way | accepted, amended (no hard module dependencies; namespaced extensions); tables arrive with first business module |
 | [0010](0010-custom-fields.md) | Module types = real tables; user custom fields = JSON column + generated columns | one-way | accepted, not built |
 | [0011](0011-immutable-documents.md) | Posted documents are immutable; reversal only; gapless numbering | one-way | accepted, not built |
 | [0012](0012-migrations-and-versions.md) | Forward-only additive migrations, offline upgrades, module semver | one-way | accepted |
@@ -20,6 +20,9 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0014](0014-identity.md) | Users are per instance; cross-business identity later via SSO | two-way | accepted |
 | [0015](0015-sync.md) | Server is authoritative; HLC/CRDT deferred | two-way | accepted |
 | [0016](0016-agent-operator.md) | The agent is a primary operator: changesets, business brain, skills, MCP | one-way (the path) | direction; built in wave 1 |
-| [0017](0017-export.md) | Every site is fully exportable | one-way | accepted |
+| [0017](0017-export.md) | Every site is fully exportable; backup is a consistent encrypted off-host copy (amended) | one-way | accepted, amended |
 | [0018](0018-own-infra-cost.md) | The owner's infra cost is solved by server migration outside ground; own sites join ground as proof consumers when their modules fit (amended); server roles | two-way | accepted, amended |
 | [0019](0019-platform-services-and-provider-accounts.md) | Platform services (data, SMS, AI, payments, Bale, social) built on ground; provider accounts ours by default, bring-your-own optional; metered and capped | two-way | accepted, not built |
+| [0020](0020-deployment-model.md) | One process and one SQLite per business; systemd template units with limits behind a generated Caddyfile | two-way | accepted, not built (H0-13) |
+| [0021](0021-design-system.md) | One token structure, separate theme manifests; headless primitives after an RTL check | two-way | accepted, after the first customer |
+| [0022](0022-module-qualified-identifiers.md) | Module-qualified entity and operation names, short aliases while unambiguous | one-way | accepted, H1 |

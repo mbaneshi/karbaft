@@ -1,6 +1,12 @@
-# Houshkar platform: an AI-first site and business builder on `ground` — design
+# Karbaft platform: an AI-first site and business builder on `ground` — design
 
 Status: **approved by the owner 2026-12-06** · Supersedes the row-based build order in [`docs/PRIMITIVES.md`](../../PRIMITIVES.md) and the surveying-office deadline (see [What this changes](#what-this-changes)).
+
+> **Amended 2026-12-07 by the Architecture Baseline v1.0** (`docs/architecture/ARCHITECTURE_BASELINE.md`; founder decisions in `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`):
+> - **Brand (FD-12):** the customer brand is **Karbaft** (`karbaft.ir`, `*.karbaft.ir`), replacing Houshkar as a brand only. The Houshkar lead engine and the existing `houshkar.ir` app keep their names. `ground` remains the engine.
+> - **Phase S timebox (FD-16):** items 4, 6 and 7 of the cut list below (SMS-code login, demo provisioning and the host agent, the Connections page and metering, the wildcard certificate and `smsgate` failover) missed the date and **moved to Phase W**. Item 5 (export/import) is an H1 target (baseline §9).
+> - **Operations (FD-4/5/6, ADR 0020):** the control plane, host agent and self-service demos are deferred until five paying customers; the first customers are provisioned by script. Instances run as systemd units behind **Caddy**, not Traefik. Until the same-origin check (H0-11) lands, each customer gets its own domain.
+> - **Before any customer:** the H0 safety phase (baseline §14).
 
 ## Intent
 
@@ -13,7 +19,7 @@ A platform in the class of **Wix and Squarespace**: a non-technical owner gets a
   - No foreign runtime dependency in anything a visitor loads.
 - **Customizable, maintainable and portable.** Every feature is a module wired by one engine. Every site is a directory that can be exported, moved, or run on a mini PC in the shop.
 
-The customer brand is **Houshkar** (`houshkar.ir`, sites and demos under `*.houshkar.ir`). Our own operations run under **aiautobiz** ([ADR 0018](../../adr/0018-own-infra-cost.md), amended).
+The customer brand is **Karbaft** (`karbaft.ir`, sites and demos under `*.karbaft.ir`; renamed from Houshkar on 2026-12-07). Our own operations run under **aiautobiz** ([ADR 0018](../../adr/0018-own-infra-cost.md), amended).
 
 ## Why
 
@@ -28,7 +34,7 @@ The customer brand is **Houshkar** (`houshkar.ir`, sites and demos under `*.hous
 2. **The agent operates the site** through the same Commands as a person, with preview, approval and undo.
 3. **Providers are swappable** behind capability interfaces (adapters), configured per site on the Connections page, metered and capped ([ADR 0019](../../adr/0019-platform-services-and-provider-accounts.md)).
 4. **The platform layer:**
-   - provisioning sites on `*.houshkar.ir` and custom domains
+   - provisioning sites on `*.karbaft.ir` and custom domains
    - starter packs per industry
    - self-service demos (an SMS code → your own demo site, which expires)
    - accounts, metering and billing
@@ -183,14 +189,14 @@ It runs under our operations (aiautobiz, on webcad). It drives a small **host ag
   - At about 12 MB per site, 100 sites fit in about 1.2 GB.
   - Isolation and portability are trivial.
   - A multi-tenant single process stays possible later, because the per-site data layout doesn't change.
-- **Domains:** `<name>.houshkar.ir` immediately. A custom domain once its DNS points to us (HTTP-01 certificate).
-  - The wildcard certificate for `*.houshkar.ir` uses a DNS-01 challenge against **Arvan DNS**, which already hosts `houshkar.ir` and `aiautobiz.ir`.
+- **Domains:** `<name>.karbaft.ir` immediately. A custom domain once its DNS points to us (HTTP-01 certificate).
+  - The wildcard certificate for `*.karbaft.ir` uses a DNS-01 challenge against **Arvan DNS**.
   - The proxy is the **existing Traefik on arvan-box** (file provider, one router file per site). The Caddy example in `deploy/` stays for standalone and `onprem` installs.
 - **Getting from sign-up into your own site:** the control plane verifies the phone by SMS code, then redirects to the new site with a **signed, single-use, 60-second login token**. The site checks it against the control plane's public key and creates or links a local user with that phone. Users stay per instance (ADR 0014); the token is only a handoff, not shared identity.
 - **Demos:**
   1. Pick an industry.
   2. Enter a mobile number and get an SMS code. Login is the phone number plus that code; no password is ever sent by SMS.
-  3. Get your own `try-<id>.houshkar.ir` site, seeded from the starter pack.
+  3. Get your own `try-<id>.karbaft.ir` site, seeded from the starter pack.
   4. It expires after 7 days unless converted to a real site.
   5. It runs on our provider accounts with tight caps.
 
@@ -219,11 +225,11 @@ The slice proves the whole stack end to end with each layer at its simplest. The
 2. Modules: pages + blog, forms → leads.
 3. Adapters: `sms` (Kavenegar + `smsgate`), `messenger` (Bale), `ai` (AvalAI), `storage` (local).
 4. The agent: business brain, chat panel, changesets with preview and approve.
-5. Platform: provisioning on arvan-box via the host agent, `*.houshkar.ir`, one starter pack, demos by SMS code.
+5. Platform: provisioning on arvan-box via the host agent, `*.karbaft.ir`, one starter pack, demos by SMS code.
 6. Export/import.
 
 **North-star demo (Phase S acceptance):**
-1. A visitor on `houshkar.ir` picks "professional services" (lawyer, engineer, consultant, surveyor) and enters their mobile number.
+1. A visitor on `karbaft.ir` picks "professional services" (lawyer, engineer, consultant, surveyor) and enters their mobile number.
 2. They get an SMS code and land in their own demo site, seeded from the starter pack.
 3. They type "change the headline to … and add a contact form under the services" in the chat panel.
 4. The agent produces a changeset. The visitor previews and approves it, and the public site updates.
@@ -235,7 +241,7 @@ The slice proves the whole stack end to end with each layer at its simplest. The
 1. Engine: module manifest + derive, the generated dashboard, Commands as agent tools.
 2. Site model + the pages/blog module + forms → leads + the Bale new-lead message (platform bot).
 3. Agent: business brain, chat panel, changesets with preview and approve, via AvalAI through the provider gateway.
-4. SMS-code login (Kavenegar) + demo provisioning on arvan-box (host agent, `try-<id>.houshkar.ir`, the sign-up handoff token).
+4. SMS-code login (Kavenegar) + demo provisioning on arvan-box (host agent, `try-<id>.karbaft.ir`, the sign-up handoff token).
 5. Export/import.
 6. Connections page + metering caps.
 7. The wildcard certificate (until then, one HTTP-01 certificate per demo subdomain), and `smsgate` failover.
@@ -291,7 +297,7 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 - Build `ground`'s platform first. The surveying office is no longer first.
 - Platform services are built on our stack; provider accounts are ours by default, with bring-your-own optional (ADR 0019).
 - Server roles: webcad runs our operations (aiautobiz), arvan-box hosts sites, ubu is the lab.
-- houshkar.ir is the customer brand. rah-andaz serves client sign-ups (rah-andaz PR #88).
+- Karbaft (`karbaft.ir`) is the customer brand (renamed from houshkar.ir on 2026-12-07; the `houshkar.ir` app keeps its name). rah-andaz serves client sign-ups (rah-andaz PR #88).
 
 ## Calls made by Claude (check these)
 

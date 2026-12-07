@@ -25,6 +25,14 @@ In the kernel with two consumers; interface may still change. Each row carries i
 
 | Primitive | What it does | Consumers | Review by |
 |---|---|---|---|
+| Event log | Append-only, hash-chained record of every change with before/after ([ADR 0005](docs/adr/0005-event-log.md)) | settings, entity stores (site, leads, faq), changesets | 2027-02-05 |
+| Commands + Policy | Every action is a typed Command checked by a deny-by-default Policy, with agent autonomy levels ([ADR 0006](docs/adr/0006-commands.md)) | settings, generated entity commands (site, leads, faq), `page.*`, `changeset.*` | 2027-02-05 |
+| Ctx (Clock, IdGen) | Time and ids reach code only through a context, never globals | every write path (settings, entity stores, outbox, changesets) | 2027-02-05 |
+| Entity store | A Rust struct → table, JSON Schema, validated optimistic-locked storage and generated create/update/delete Commands | `site` (page, post), `leads` (lead), `faq` (faq_item) | 2027-02-05 |
+| Module registry | A module declares manifest, entities, settings and commands once; the registry builds tables, guarded commands and per-site enablement | `site`, `leads`, `faq` | 2027-02-05 |
+| Erased commands | Typed Commands exposed uniformly (`/v1/commands`, `/v1/agent/tools`) via a type-erased registry | `/v1/commands`, `/v1/agent/tools`, the agent toolbox, changeset approval | 2027-02-05 |
+
+Moved from Candidates on 2026-12-07 with the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`). None is `admitted` yet: module-qualified identifiers (ADR 0022) and the SDK boundary (baseline §7) will still change their interfaces in H1.
 
 ## Candidates
 
@@ -34,15 +42,9 @@ Primitives that M1 and S1 actually needed. "Needed by" lists the code that uses 
 |---|---|---|---|
 | Settings registry | A Rust struct → JSON Schema with `x-label`/`x-widget` → generated dashboard form, validated, optimistic-locked | site settings (M1) | Next consumers: content types (M2), plugin settings (M3 analytics) |
 | Event bus | In-process broadcast of domain events after commit | live config reload (M1) | Next: plugin hooks (M2), analytics (M3) |
-| Event log | Append-only, hash-chained record of every change with before/after ([ADR 0005](docs/adr/0005-event-log.md)) | settings updates (M1) | Replaces the old `audit` table; `ground audit verify` |
-| Commands + Policy | Every action is a typed Command checked by a deny-by-default Policy, with agent autonomy levels ([ADR 0006](docs/adr/0006-commands.md)) | `settings.update` (M1) | Seed of the MCP server; `GET /v1/commands` |
 | Auth / session | argon2id passwords, opaque session cookie whose token is stored only as a hash | dashboard login (M1) | Phone + OTP joins in M4 |
-| Ctx (Clock, IdGen) | Time and ids reach code only through a context, never globals | every write (M1) | Makes tests deterministic; no single-site assumptions |
 | Persian text | `normalize_on_save` (ي/ك only) and `search_key` ([ADR 0004](docs/adr/0004-persian-text.md)) | settings strings (M1) | First search consumer: content (M2) |
-| Entity store | A Rust struct → table, JSON Schema, validated optimistic-locked storage and generated create/update/delete Commands | site settings pattern (M1), `notes` test module, `faq` | Second consumer is a test module; `faq` is the first real one. Interface may still change |
-| Module registry | A module declares manifest, entities, settings and commands once; the registry builds tables, guarded commands and per-site enablement | `notes` test module, `faq` | `GET /v1/modules`; `faq` arrived with no kernel, server or dashboard change |
 | Capability seam | Providers (e.g. SMS) reach modules only through a trait in `Capabilities`, so a second provider can be added for failover | `sms` trait + contract harness | One consumer so far; the first real adapter (Kavenegar) is the second |
-| Erased commands | Typed Commands exposed uniformly (`/v1/commands`, `/v1/agent/tools`) via a type-erased registry | `settings.update`, `faq_item.*` and `note.*` generated CRUD | Feeds the agent tool list; names map `.` to `__` |
 | Site model | Pages built from typed blocks (props validated by JSON Schema), blog posts and theme tokens (settings group `theme`); a built-in kernel module (S1-R1) the public renderer reads | the `professional` starter pack (S1), through the public renderer and the dashboard block editor | One consumer: one pack, one business archetype. The next pack is the second. Blocks are built in, not yet pluggable |
 | Intake entities + visitor actor | An entity declares `INTAKE_FIELDS`; a `<type>.intake` command keeps only those, runs as the anonymous `visitor` actor (Auto commands only) and is logged as `visitor` | `lead` via the public form route `POST /f/{slug}/{block}` (S1) | Retention declared per entity (`RETENTION_DAYS`); purge waits for the Phase W scheduler |
 | Outbox | Messages enqueued inside the business transaction, delivered by a worker with retry and backoff; delivery bookkeeping is not event-logged (S1-R2) | lead notification to the owner, Bale chat-link confirmation (S1) | One channel (`bale`); SMS is the next consumer |

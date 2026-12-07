@@ -1,5 +1,7 @@
 # Primitives catalog
 
+> Statuses refreshed on 2026-12-07 against the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`), which governs build order. The row-based order below is historical (superseded by the platform spec).
+
 A **primitive** is a capability almost every app needs, built once and reused: commands, identity, content, media, messages and so on. This file lists the primitives we expect to need, what state each is in, and which real consumers prove it. The kernel's admission ledger is [`KERNEL.md`](../KERNEL.md). This catalog is the map, and the ledger is the record.
 
 The risk isn't choosing the wrong primitives: the set most apps need is well known. The risk is making them **too general too early**. Every rule below guards against that.
@@ -20,30 +22,30 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 | 1 | Command + event log + audit | done (M1) | site settings; content (row 1) | everything |
 | 2 | Schema registry + SchemaForm | done (M1) | site settings; content types (row 1) | everything |
 | 3 | Identity: user, membership, role, Policy, **phone OTP login** | partial: password, session, deny-by-default Policy, one `admin` role; OTP in row 1b | dashboard login; OTP login over the outbox | everything |
-| 4 | Revision / changeset + approval (for the agent) | partial: settings revisions only | agent drafts (row 2); content revisions UI | every app with an agent |
-| 5 | Content: Markdown document, page, slug, SEO meta | planned (row 1a) | project site; surveying office site | sites, blogs, catalogs |
+| 4 | Revision / changeset + approval (for the agent) | partial: settings revisions; agent changesets with preview and approve (S2); atomic changesets in H1 | agent drafts (row 2); content revisions UI | every app with an agent |
+| 5 | Content: Markdown document, page, slug, SEO meta | partial: pages with typed blocks and blog posts (S1); no SEO fields, menus or sitemap | project site; surveying office site | sites, blogs, catalogs |
 | 6 | Media / blob: storage and image resizing | planned (row 1a) | post images; page images | everything |
 | 7 | **Party + activity timeline** | planned: Party in row 1a, timeline in row 1b | leads from intake; messages sent by the outbox | CRM, clinics, sales, support |
-| 8 | **Intake**: public form → record + source + spam protection | planned: thin in row 1a, ALTCHA in row 1b | surveying office request form; project site contact form | every business that wants customers |
-| 9 | **Outbox**: messages (SMS, Bale, email) with templates, retry and consent | planned (row 1b) | OTP codes; lead auto-reply | follow-up, OTP, appointment reminders |
+| 8 | **Intake**: public form → record + source + spam protection | partial: thin intake with rate limit and per-entity retention (S1); no ALTCHA; retention sweep in H0-4 | surveying office request form; project site contact form | every business that wants customers |
+| 9 | **Outbox**: messages (SMS, Bale, email) with templates, retry and consent | partial: outbox with retry and backoff, Bale only (S1); failure visibility in H0-9 | OTP codes; lead auto-reply | follow-up, OTP, appointment reminders |
 | 10 | **Scheduler / jobs**: delayed work, cron, retry | planned (row 1b) | scheduled publishing; lead follow-up reminder | follow-up, scheduled publishing |
 | 11 | Workflow: trigger → condition → action (or agent) → approval | planned (row 2) | lead follow-up; content approval | automation |
-| 12 | Agent runtime: tools = Commands, business brain, MCP | planned (row 2) | lead replies; content drafts | the product's core |
+| 12 | Agent runtime: tools = Commands, business brain, MCP | partial: business brain, chat panel, tools from Commands (S2); no MCP; engine-level `Ask` default in H0-1 | lead replies; content drafts | the product's core |
 | 13 | Metrics / reports: metric definitions and read models | planned (row 2) | analytics plugin (replaces Umami); lead funnel | every dashboard |
 | 14 | Search: Persian full-text (SQLite FTS5 + normalization) | partial: `search_key` normalization only | content search; party search | everything |
 | 15 | Payment intent | planned (row 3) | paid appointments; store checkout | stores, paid bookings, invoices |
-| 16 | Module registry + feature flags | partial: command and settings registries | turning modules on per site | enabling modules on demand |
-| 17 | Export / backup | — ([ADR 0017](adr/0017-export.md)) | site backup; data export on request | everything |
+| 16 | Module registry + feature flags | partial: module registry with per-site enablement (Phase E); module-qualified names in H1 (ADR 0022) | turning modules on per site | enabling modules on demand |
+| 17 | Export / backup | — export in H1; backup in H0-6 ([ADR 0017](adr/0017-export.md), amended) | site backup; data export on request | everything |
 | 18 | **Connections + metering**: per-site provider accounts (ours by default, bring-your-own optional), secrets, usage caps | planned (row 1b, with SMS) ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)) | OTP over our SMS account; demo sites with capped use | every site that sends, pays or calls AI |
 
 ## Layer 2: Iranian adapters (each behind a trait)
 
 | Seam | Providers | Status |
 |---|---|---|
-| SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | planned (row 1b, for the outbox) |
-| Messengers | Bale, Eitaa, Telegram | Bale: one message per new lead in row 1a; the adapter in row 1b |
+| SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | capability trait and contract suite only; adapters moved to Phase W (FD-16) |
+| Messengers | Bale, Eitaa, Telegram | Bale adapter with outbox delivery and chat linking (S1); Eitaa and Telegram — |
 | Payments | Zibal, Sepal, Zarinpal | planned (row 3) |
-| AI | AvalAI, local model | planned (row 2) |
+| AI | AvalAI, local model | AvalAI through the OpenAI-compatible adapter (S2); local model untested (H1) |
 | Maps | Neshan, Balad | — |
 | File storage and CDN | Arvan Object Storage (S3-compatible), local disk | planned (row 1a, for media) |
 | Tax | Moadian (national e-invoicing) | later |
