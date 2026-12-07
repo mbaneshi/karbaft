@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 pub struct ThemeTokens {
     #[schemars(
         regex(pattern = "^#[0-9A-Fa-f]{6}$"),
-        extend("x-label" = "رنگ اصلی", "x-widget" = "text")
+        extend("x-label" = "رنگ اصلی", "x-widget" = "color")
     )]
     pub primary: String,
     #[schemars(
         regex(pattern = "^#[0-9A-Fa-f]{6}$"),
-        extend("x-label" = "رنگ تأکید", "x-widget" = "text")
+        extend("x-label" = "رنگ تأکید", "x-widget" = "color")
     )]
     pub accent: String,
     #[schemars(range(max = 32), extend("x-label" = "گردی گوشه‌ها"))]

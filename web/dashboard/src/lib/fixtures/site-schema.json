@@ -20,7 +20,7 @@
 			"type": "string",
 			"pattern": "^#[0-9a-fA-F]{6}$",
 			"x-label": "رنگ اصلی",
-			"x-widget": "text"
+			"x-widget": "color"
 		},
 		"show_tagline": {
 			"type": "boolean",
