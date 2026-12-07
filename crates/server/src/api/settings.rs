@@ -51,6 +51,7 @@ async fn put_group(
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
+        cause: None,
     };
     let input = json!({
         "group": group,

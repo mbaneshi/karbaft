@@ -4,6 +4,7 @@ use ground_core::ctx::Ctx;
 use ground_core::db;
 use ground_core::eventlog::{self, NewEvent};
 use ground_core::events::Bus;
+use ground_core::notify::NotifySettings;
 use ground_core::policy::RolePolicy;
 use ground_core::settings::commands::UpdateSettings;
 use ground_core::settings::site::SiteSettings;
@@ -27,6 +28,7 @@ async fn setup() -> T {
         .unwrap();
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
+    registry.register::<NotifySettings>();
     let store = SettingsStore::new(pool.clone(), Arc::new(registry), Bus::new());
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(UpdateSettings::new(store));
@@ -207,6 +209,7 @@ async fn append_is_usable_directly() {
             event: "thing.made",
             before: None,
             after: Some(json!({"a": 1})),
+            changed: None,
         },
     )
     .await
@@ -300,4 +303,94 @@ async fn concurrent_updates_never_error_as_other() {
     assert_eq!(ok, 1);
     let v = eventlog::verify(&t.pool).await.unwrap();
     assert_eq!((v.rows, v.first_bad_seq), (1, None));
+}
+
+// --- H0-3 ---
+
+#[tokio::test]
+async fn new_columns_are_hashed_and_tamper_is_detected() {
+    let t = setup().await;
+    t.commands
+        .run(&t.admin, "settings.update", input("اول", 0))
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.admin, "settings.update", input("دوم", 1))
+        .await
+        .unwrap();
+    let changed: Option<String> = sqlx::query_scalar("SELECT changed FROM event_log WHERE seq = 2")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(changed.as_deref(), Some(r#"["name"]"#));
+    assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
+    sqlx::query("DROP TRIGGER event_log_no_update")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE event_log SET changed = '["tagline"]' WHERE seq = 2"#)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        eventlog::verify(&t.pool).await.unwrap().first_bad_seq,
+        Some(2)
+    );
+}
+
+#[tokio::test]
+async fn cause_is_recorded_and_hashed() {
+    let t = setup().await;
+    let caused = Ctx {
+        cause: Some("changeset:abc".to_owned()),
+        ..t.admin.clone()
+    };
+    t.commands
+        .run(&caused, "settings.update", input("اول", 0))
+        .await
+        .unwrap();
+    let cause: Option<String> = sqlx::query_scalar("SELECT cause FROM event_log WHERE seq = 1")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(cause.as_deref(), Some("changeset:abc"));
+    assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
+    sqlx::query("DROP TRIGGER event_log_no_update")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE event_log SET cause = 'changeset:other' WHERE seq = 1")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        eventlog::verify(&t.pool).await.unwrap().first_bad_seq,
+        Some(1)
+    );
+}
+
+#[tokio::test]
+async fn notify_chat_id_never_enters_the_log() {
+    let t = setup().await;
+    t.commands
+        .run(
+            &t.admin,
+            "settings.update",
+            json!({"group": "notify", "version": 0, "value": {"bale_chat_id": "5551234"}}),
+        )
+        .await
+        .unwrap();
+    let all: Vec<String> = sqlx::query_scalar(
+        "SELECT coalesce(before,'') || coalesce(after,'') || coalesce(changed,'') FROM event_log",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(all.len(), 1);
+    assert!(!all[0].contains("5551234"), "{}", all[0]);
+    assert!(
+        all[0].contains("bale_chat_id"),
+        "the field name is recorded: {}",
+        all[0]
+    );
 }

@@ -37,6 +37,7 @@ pub struct NotifySettings {
 impl SettingsGroup for NotifySettings {
     const GROUP: &'static str = "notify";
     const LABEL: &'static str = "اعلان‌ها";
+    // AUDIT_VALUES stays empty: the owner's Bale chat id is personal (K6).
 }
 
 /// `notify.link_code`: issues a 6-digit code the owner sends to the bot.
@@ -111,6 +112,7 @@ impl Command for LinkCode {
                 event: "link_code.issued",
                 before: None,
                 after: Some(json!({ "expires_at": expires_at })),
+                changed: None,
             },
         )
         .await?;
@@ -169,6 +171,7 @@ async fn link(
         actor: crate::auth::Actor::system(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),
+        cause: None,
     };
     let now = to_db(clock.now());
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -238,18 +241,18 @@ async fn link(
         .map(|(t, _)| serde_json::from_str::<Value>(&t))
         .transpose()?;
     // The writes above hold the write lock, so the chain cannot fork.
-    eventlog::append(
-        &mut tx,
-        &ctx,
-        None,
+    eventlog::append(&mut tx, &ctx, None, {
+        let (before, after, changed) =
+            eventlog::safe_payload(NotifySettings::AUDIT_VALUES, before, Some(value));
         NewEvent {
             entity_type: "settings",
             entity_id: group,
             event: "linked",
             before,
-            after: Some(value),
-        },
-    )
+            after,
+            changed,
+        }
+    })
     .await?;
 
     let site = read_group::<SiteSettings>(&mut tx)

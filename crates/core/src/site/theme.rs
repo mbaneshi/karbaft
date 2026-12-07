@@ -37,4 +37,5 @@ impl Default for ThemeTokens {
 impl SettingsGroup for ThemeTokens {
     const GROUP: &'static str = "theme";
     const LABEL: &'static str = "پوسته";
+    const AUDIT_VALUES: &'static [&'static str] = &["primary", "accent", "radius", "scale"];
 }

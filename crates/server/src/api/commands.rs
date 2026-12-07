@@ -31,6 +31,7 @@ async fn run(
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
+        cause: None,
     };
     Ok(Json(state.commands.run(&ctx, &name, input).await?))
 }

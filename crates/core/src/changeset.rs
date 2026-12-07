@@ -333,6 +333,7 @@ impl Changesets {
                     "ops": ops_json,
                     "summary_len": summary.chars().count(),
                 })),
+                changed: None,
             },
         )
         .await?;
@@ -673,6 +674,7 @@ impl Changesets {
                 event,
                 before: None,
                 after: Some(after),
+                changed: None,
             },
         )
         .await?;
@@ -697,8 +699,13 @@ impl Changesets {
         }
         let commands = self.registry()?;
         let mut results = Vec::with_capacity(row.ops.len());
+        // Each op runs as the approver, and its events say why (H0-3).
+        let op_ctx = Ctx {
+            cause: Some(format!("changeset:{id}")),
+            ..ctx.clone()
+        };
         for (n, op) in row.ops.iter().enumerate() {
-            match commands.run(ctx, &op.command, op.input.clone()).await {
+            match commands.run(&op_ctx, &op.command, op.input.clone()).await {
                 Ok(out) => results.push(out),
                 // Nothing applied yet: the changeset stays proposed.
                 Err(e) if n == 0 => return Err(e),

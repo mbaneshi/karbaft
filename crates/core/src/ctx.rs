@@ -10,6 +10,10 @@ pub struct Ctx {
     pub actor: Actor,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
+    /// Why this happened, when it is not the actor's own initiative: e.g.
+    /// `changeset:<id>` for an op applied by approving an agent's changeset.
+    /// Recorded in `event_log.cause` (H0-3).
+    pub cause: Option<String>,
 }
 
 impl Ctx {
@@ -19,6 +23,7 @@ impl Ctx {
             actor,
             clock: Arc::new(SystemClock),
             ids: Arc::new(UuidV7),
+            cause: None,
         }
     }
 }

@@ -21,6 +21,9 @@ pub trait SettingsGroup:
 {
     const GROUP: &'static str;
     const LABEL: &'static str;
+    /// Fields whose values may enter the event log; safe by default (see
+    /// [`crate::entity::Entity::AUDIT_VALUES`]).
+    const AUDIT_VALUES: &'static [&'static str] = &[];
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -47,6 +50,7 @@ struct Entry {
     schema: Value,
     validator: jsonschema::Validator,
     default: Value,
+    audit_values: &'static [&'static str],
     typed_check: fn(&Value) -> Result<(), serde_json::Error>,
 }
 
@@ -70,6 +74,7 @@ impl Registry {
             schema,
             validator,
             default,
+            audit_values: G::AUDIT_VALUES,
             typed_check: |v| serde_json::from_value::<G>(v.clone()).map(|_| ()),
         });
     }
@@ -231,18 +236,18 @@ impl SettingsStore {
             .map(|t| serde_json::from_str::<Value>(&t))
             .transpose()
             .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
-        eventlog::append(
-            &mut tx,
-            ctx,
-            Some("settings.update"),
+        eventlog::append(&mut tx, ctx, Some("settings.update"), {
+            let (before, after, changed) =
+                eventlog::safe_payload(entry.audit_values, before, Some(value));
             NewEvent {
                 entity_type: "settings",
                 entity_id: group,
                 event: "settings.updated",
                 before,
-                after: Some(value),
-            },
-        )
+                after,
+                changed,
+            }
+        })
         .await?;
         tx.commit().await?;
 

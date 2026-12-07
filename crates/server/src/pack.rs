@@ -81,6 +81,7 @@ fn seeder(state: &AppState) -> Ctx {
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
+        cause: None,
     }
 }
 

@@ -498,11 +498,22 @@ async fn lead_events_carry_no_personal_values() {
     for p in [&rows[0].0, &rows[0].1].into_iter().flatten() {
         assert_eq!(p, "{}");
     }
-    let all: Vec<String> =
-        sqlx::query_scalar("SELECT coalesce(before,'') || coalesce(after,'') FROM event_log")
-            .fetch_all(&t.state.pool)
+    let changed: Option<String> =
+        sqlx::query_scalar("SELECT changed FROM event_log WHERE event = 'lead.created'")
+            .fetch_one(&t.state.pool)
             .await
             .unwrap();
+    assert_eq!(
+        changed.as_deref(),
+        Some(r#"["message","name","page","phone","status"]"#),
+        "H0-3: names only"
+    );
+    let all: Vec<String> = sqlx::query_scalar(
+        "SELECT coalesce(before,'') || coalesce(after,'') || coalesce(changed,'') FROM event_log",
+    )
+    .fetch_all(&t.state.pool)
+    .await
+    .unwrap();
     for text in all {
         for secret in ["مریم", "9123456789", "سلام"] {
             assert!(

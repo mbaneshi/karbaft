@@ -15,6 +15,50 @@ pub struct NewEvent<'a> {
     pub event: &'a str,
     pub before: Option<Value>,
     pub after: Option<Value>,
+    /// Names of the top-level fields this event changed; never values (H0-3).
+    pub changed: Option<Vec<String>>,
+}
+
+/// The safe event form of a write (K6, H0-2/H0-3): `before` and `after`
+/// keep only the `allow`ed keys, and `changed` lists the names of the
+/// top-level fields that changed (create: fields set to a non-null value;
+/// update: fields whose value differs; delete: none). Never any values.
+pub fn safe_payload(
+    allow: &[impl AsRef<str>],
+    before: Option<Value>,
+    after: Option<Value>,
+) -> (Option<Value>, Option<Value>, Option<Vec<String>>) {
+    let changed = match (&before, &after) {
+        (_, None) => None,
+        (b, Some(a)) => {
+            let empty = serde_json::Map::new();
+            let b = b.as_ref().and_then(Value::as_object).unwrap_or(&empty);
+            let a = a.as_object().unwrap_or(&empty);
+            let mut names: Vec<String> = a
+                .keys()
+                .chain(b.keys())
+                .filter(|k| {
+                    let (old, new) = (b.get(*k), a.get(*k));
+                    old.filter(|v| !v.is_null()) != new.filter(|v| !v.is_null())
+                })
+                .cloned()
+                .collect();
+            names.sort();
+            names.dedup();
+            Some(names)
+        }
+    };
+    let keep = |v: Option<Value>| {
+        v.map(|d| match d {
+            Value::Object(o) => Value::Object(
+                o.into_iter()
+                    .filter(|(k, _)| allow.iter().any(|a| a.as_ref() == k))
+                    .collect(),
+            ),
+            _ => Value::Object(Default::default()),
+        })
+    };
+    (keep(before), keep(after), changed)
 }
 
 pub struct Verify {
@@ -38,11 +82,15 @@ struct Fields<'a> {
     event: &'a str,
     before: Option<&'a str>,
     after: Option<&'a str>,
+    cause: Option<&'a str>,
+    changed: Option<&'a str>,
 }
 
 /// The canonical form that gets hashed. Fields are declared in byte-wise
 /// alphabetical order, which is the order the chain has always used, so the
 /// output does not depend on serde_json's map implementation (`preserve_order`).
+/// `cause` and `changed` (H0-3) are left out when null, so rows written
+/// before they existed hash exactly as they always did (M6).
 #[derive(Serialize)]
 struct Canonical<'a> {
     actor: Option<&'a str>,
@@ -50,6 +98,10 @@ struct Canonical<'a> {
     after: Option<&'a str>,
     at: &'a str,
     before: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cause: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changed: Option<&'a str>,
     command: Option<&'a str>,
     entity_id: &'a str,
     entity_type: &'a str,
@@ -67,6 +119,8 @@ fn hash_of(prev_hash: &str, f: &Fields<'_>) -> String {
         after: f.after,
         at: f.at,
         before: f.before,
+        cause: f.cause,
+        changed: f.changed,
         command: f.command,
         entity_id: f.entity_id,
         entity_type: f.entity_type,
@@ -108,6 +162,10 @@ pub async fn append(
     };
     let before = e.before.map(|v| v.to_string());
     let after = e.after.map(|v| v.to_string());
+    let changed = e
+        .changed
+        .map(|c| serde_json::to_string(&c).expect("names serialize"));
+    let cause = ctx.cause.as_deref();
     let hash = hash_of(
         &prev_hash,
         &Fields {
@@ -122,12 +180,14 @@ pub async fn append(
             event: e.event,
             before: before.as_deref(),
             after: after.as_deref(),
+            cause,
+            changed: changed.as_deref(),
         },
     );
     sqlx::query(
         "INSERT INTO event_log (seq, id, at, actor, actor_kind, command, entity_type, entity_id,
-                                event, before, after, prev_hash, hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                event, before, after, prev_hash, hash, cause, changed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(seq)
     .bind(&id)
@@ -142,6 +202,8 @@ pub async fn append(
     .bind(&after)
     .bind(&prev_hash)
     .bind(&hash)
+    .bind(cause)
+    .bind(&changed)
     .execute(&mut *tx)
     .await
     .context("appending to event_log")?;
@@ -162,13 +224,15 @@ type Row = (
     Option<String>,
     String,
     String,
+    Option<String>,
+    Option<String>,
 );
 
 /// Recomputes the whole chain in `seq` order and reports the first bad row.
 pub async fn verify(pool: &SqlitePool) -> anyhow::Result<Verify> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT seq, id, at, actor, actor_kind, command, entity_type, entity_id, event,
-                before, after, prev_hash, hash
+                before, after, prev_hash, hash, cause, changed
          FROM event_log ORDER BY seq",
     )
     .fetch_all(pool)
@@ -190,6 +254,8 @@ pub async fn verify(pool: &SqlitePool) -> anyhow::Result<Verify> {
                 event: &r.8,
                 before: r.9.as_deref(),
                 after: r.10.as_deref(),
+                cause: r.13.as_deref(),
+                changed: r.14.as_deref(),
             },
         );
         if r.0 != i as i64 + 1 || r.11 != prev || r.12 != expected {
@@ -222,6 +288,8 @@ mod tests {
             event: "updated",
             before: Some(r#"{"name":"قبل"}"#),
             after: Some(r#"{"name":"بعد"}"#),
+            cause: None,
+            changed: None,
         }
     }
 

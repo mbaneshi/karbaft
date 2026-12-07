@@ -477,3 +477,48 @@ fn phone_normalizer_cases() {
         assert_eq!(normalize_ir_mobile(i).as_deref(), o, "{i}");
     }
 }
+
+// --- H0-3: changed-field names, never values ---
+
+#[tokio::test]
+async fn events_record_changed_field_names_only() {
+    let mut t = setup().await;
+    with::<Contact>(&mut t).await;
+    let out = t
+        .commands
+        .run(
+            &t.admin,
+            "contact.create",
+            json!({"data": {"title": "office", "phone": "09123456789"}}),
+        )
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    t.commands
+        .run(
+            &t.admin,
+            "contact.update",
+            json!({"id": id, "data": {"title": "office", "phone": "09351112233"}, "version": 1}),
+        )
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.admin, "contact.delete", json!({"id": id, "version": 2}))
+        .await
+        .unwrap();
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT event, changed, after FROM event_log WHERE entity_type = 'contact' ORDER BY seq",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(rows[0].1.as_deref(), Some(r#"["phone","title"]"#));
+    assert_eq!(rows[1].1.as_deref(), Some(r#"["phone"]"#));
+    assert_eq!(rows[2].1, None, "a delete records no field list");
+    for (_, changed, after) in &rows {
+        for text in [changed, after].into_iter().flatten() {
+            assert!(!text.contains("0912") && !text.contains("0935"), "{text}");
+        }
+    }
+    assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
+}
