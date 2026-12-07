@@ -4,6 +4,8 @@ import type { Problem } from './api';
 const PROBLEMS: Record<string, string> = {
 	'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
 	'auth.invalid_credentials': 'نام کاربری یا گذرواژه درست نیست.',
+	'auth.wrong_password': 'گذرواژه‌ی فعلی درست نیست.',
+	'auth.weak_password': 'گذرواژه‌ی تازه باید دست‌کم ۸ نویسه باشد و با گذرواژه‌ی فعلی فرق کند.',
 	'auth.forbidden': 'اجازه‌ی این کار را ندارید.',
 	'command.not_found': 'این دستور وجود ندارد.',
 	'command.needs_approval': 'این کار به تأیید نیاز دارد.',
@@ -129,3 +131,20 @@ export const AGENT = {
 	no: 'خیر',
 	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند'
 } as const;
+
+export const ACCOUNT = {
+	nav: 'حساب',
+	title: 'حساب کاربری',
+	changeTitle: 'تغییر گذرواژه',
+	current: 'گذرواژه‌ی فعلی',
+	next: 'گذرواژه‌ی تازه',
+	confirm: 'تکرار گذرواژه‌ی تازه',
+	mismatch: 'دو گذرواژه‌ی تازه یکی نیستند.',
+	save: 'تغییر گذرواژه',
+	saved: 'گذرواژه تغییر کرد. دستگاه‌های دیگر از حساب خارج شدند.',
+	devicesTitle: 'دستگاه‌های دیگر',
+	devicesHint: 'اگر جای دیگری وارد شده‌اید و دیگر به آن دسترسی ندارید، از آن‌جا خارج شوید.',
+	revoke: 'خروج از همه‌ی دستگاه‌های دیگر',
+	revoked: (n: number) => (n === 0 ? 'دستگاه دیگری وارد نبود.' : `از ${n.toLocaleString('fa-IR')} دستگاه دیگر خارج شدید.`)
+};
+

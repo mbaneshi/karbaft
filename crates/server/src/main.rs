@@ -85,6 +85,14 @@ enum AuditCommand {
 
 #[derive(Subcommand)]
 enum UserCommand {
+    /// Reset a user's password (new one on stdin) and end all of their
+    /// sessions: the recovery path for a lost or leaked password.
+    SetPassword {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        username: String,
+    },
     /// Add a user. The password is read from stdin, never from arguments.
     Add {
         #[arg(long)]
@@ -179,6 +187,18 @@ async fn main() -> anyhow::Result<()> {
             let pool = db::open(&config.data_dir).await?;
             let user = auth::create_user(&pool, &username, &password, &role).await?;
             eprintln!("created user {} ({})", user.username, user.sub);
+            Ok(())
+        }
+        Command::User {
+            command: UserCommand::SetPassword { config, username },
+        } => {
+            let config = Config::load(&config)?;
+            let password = read_password()?;
+            let db_file = config.data_dir.join(db::DB_FILE);
+            anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+            let pool = db::open(&config.data_dir).await?;
+            let ended = auth::set_password(&pool, &username, &password).await?;
+            eprintln!("password set for {username}; {ended} session(s) ended");
             Ok(())
         }
         Command::Pack {

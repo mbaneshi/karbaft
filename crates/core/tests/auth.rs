@@ -1,5 +1,6 @@
 use ground_core::auth::{
-    ActorKind, AuthError, PasswordGate, User, create_user, login, logout, session_user,
+    ActorKind, AuthError, PasswordGate, User, create_user, login, logout, revoke_other_sessions,
+    session_user, set_password,
 };
 use ground_core::db;
 use std::time::Duration;
@@ -117,4 +118,93 @@ async fn login_is_bounded() {
 
     drop(held);
     assert!(gate.login(&pool, "admin", "pw-123456").await.is_ok());
+}
+
+// H0-10: password change, session revocation, CLI reset.
+
+#[tokio::test]
+async fn changing_the_password_keeps_this_session_and_ends_the_others() {
+    let (_d, pool) = pool().await;
+    let user = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let here = login(&pool, "admin", "pw-123456").await.unwrap();
+    let phone = login(&pool, "admin", "pw-123456").await.unwrap();
+    let laptop = login(&pool, "admin", "pw-123456").await.unwrap();
+    let gate = PasswordGate::new(1, Duration::from_secs(5));
+
+    let revoked = gate
+        .change_password(&pool, &user.sub, "pw-123456", "new-pass-2026", &here)
+        .await
+        .unwrap();
+    assert_eq!(revoked, 2);
+    assert!(session_user(&pool, &here).await.unwrap().is_some());
+    for gone in [&phone, &laptop] {
+        assert!(session_user(&pool, gone).await.unwrap().is_none());
+    }
+    assert!(matches!(
+        login(&pool, "admin", "pw-123456").await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert!(login(&pool, "admin", "new-pass-2026").await.is_ok());
+}
+
+#[tokio::test]
+async fn a_wrong_current_password_or_a_weak_new_one_changes_nothing() {
+    let (_d, pool) = pool().await;
+    let user = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let here = login(&pool, "admin", "pw-123456").await.unwrap();
+    let other = login(&pool, "admin", "pw-123456").await.unwrap();
+    let gate = PasswordGate::new(1, Duration::from_secs(5));
+
+    let wrong = gate
+        .change_password(&pool, &user.sub, "nope-nope", "new-pass-2026", &here)
+        .await;
+    assert!(matches!(wrong, Err(AuthError::WrongPassword)), "{wrong:?}");
+    for (new, why) in [("short", "too short"), ("pw-123456", "unchanged")] {
+        let weak = gate
+            .change_password(&pool, &user.sub, "pw-123456", new, &here)
+            .await;
+        assert!(
+            matches!(weak, Err(AuthError::WeakPassword(_))),
+            "{why}: {weak:?}"
+        );
+    }
+    assert!(login(&pool, "admin", "pw-123456").await.is_ok());
+    assert!(session_user(&pool, &other).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn revoking_other_sessions_keeps_only_this_one() {
+    let (_d, pool) = pool().await;
+    let user = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let here = login(&pool, "admin", "pw-123456").await.unwrap();
+    let other = login(&pool, "admin", "pw-123456").await.unwrap();
+    let n = revoke_other_sessions(&pool, &user.sub, &here)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    assert!(session_user(&pool, &here).await.unwrap().is_some());
+    assert!(session_user(&pool, &other).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_cli_reset_ends_every_session() {
+    let (_d, pool) = pool().await;
+    create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let a = login(&pool, "admin", "pw-123456").await.unwrap();
+    assert_eq!(
+        set_password(&pool, "admin", "reset-pass-1").await.unwrap(),
+        1
+    );
+    assert!(session_user(&pool, &a).await.unwrap().is_none());
+    assert!(login(&pool, "admin", "reset-pass-1").await.is_ok());
+    assert!(set_password(&pool, "ghost", "reset-pass-1").await.is_err());
+    assert!(set_password(&pool, "admin", "short").await.is_err());
 }

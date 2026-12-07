@@ -8,6 +8,8 @@ import {
 	login,
 	logout,
 	me,
+	changePassword,
+	revokeSessions,
 	modules,
 	Problem,
 	putSettings,
@@ -31,6 +33,14 @@ describe('api routes', () => {
 		['login', () => login('a', 'b'), 'POST', '/v1/auth/login', { username: 'a', password: 'b' }],
 		['logout', () => logout(), 'POST', '/v1/auth/logout'],
 		['me', () => me(), 'GET', '/v1/auth/me'],
+		[
+			'changePassword',
+			() => changePassword('old-pass', 'new-pass-1'),
+			'POST',
+			'/v1/auth/password',
+			{ current: 'old-pass', new: 'new-pass-1' }
+		],
+		['revokeSessions', () => revokeSessions(), 'POST', '/v1/auth/sessions/revoke'],
 		['schema', () => schema(), 'GET', '/v1/schema'],
 		['getSettings', () => getSettings('site'), 'GET', '/v1/settings/site'],
 		[

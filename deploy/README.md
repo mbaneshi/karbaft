@@ -23,7 +23,20 @@ printf '%s\n' "$PASSWORD" | ground user add --config /etc/ground/<site>.toml --u
 ```
 
 The password is read from stdin, never from the command line, so it doesn't
-end up in shell history or `ps`.
+end up in shell history or `ps`. Read it into the variable without echo
+first (`read -rs PASSWORD`), so it never appears on screen either.
+
+To reset a lost or leaked password (it also signs that user out everywhere):
+
+```sh
+read -rs PASSWORD
+printf '%s\n' "$PASSWORD" | ground user set-password --config /etc/ground/<site>.toml --username admin
+unset PASSWORD
+```
+
+A signed-in user changes their own password on the dashboard's Account page
+(at least 8 characters); that signs out their other devices and keeps this
+one. The same page has "sign out of all other devices".
 
 That is the on-prem form (the binary is installed). In cloud mode there is no
 shell on the VM's image, so run the same subcommands through the image, with

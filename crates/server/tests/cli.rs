@@ -391,3 +391,52 @@ fn backup_refuses_a_missing_database() {
         "no empty db created"
     );
 }
+
+/// H0-10: the CLI reset sets a new password and ends every session.
+#[tokio::test]
+async fn user_set_password_resets_and_signs_everyone_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    ground()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    ground()
+        .args(["user", "add", "--config"])
+        .arg(&cfg)
+        .args(["--username", "admin"])
+        .write_stdin("pw-123456\n")
+        .assert()
+        .success();
+    let token = {
+        let pool = db::open(&dir.path().join("data")).await.unwrap();
+        let t = auth::login(&pool, "admin", "pw-123456").await.unwrap();
+        pool.close().await;
+        t
+    };
+    for (pw, ok) in [("short\n", false), ("fresh-pass-1\n", true)] {
+        let a = ground()
+            .args(["user", "set-password", "--config"])
+            .arg(&cfg)
+            .args(["--username", "admin"])
+            .write_stdin(pw)
+            .assert();
+        if ok {
+            a.success();
+        } else {
+            a.failure();
+        }
+    }
+    ground()
+        .args(["user", "set-password", "--config"])
+        .arg(&cfg)
+        .args(["--username", "nobody"])
+        .write_stdin("fresh-pass-1\n")
+        .assert()
+        .failure();
+    let pool = db::open(&dir.path().join("data")).await.unwrap();
+    assert!(auth::session_user(&pool, &token).await.unwrap().is_none());
+    assert!(auth::login(&pool, "admin", "pw-123456").await.is_err());
+    assert!(auth::login(&pool, "admin", "fresh-pass-1").await.is_ok());
+}

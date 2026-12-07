@@ -4,7 +4,7 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { logout, me, modules, NETWORK_ERROR, Problem, schema } from '$lib/api';
-	import { AGENT, problemMessage } from '$lib/messages';
+	import { ACCOUNT, AGENT, problemMessage } from '$lib/messages';
 	import type { EntityInfo, Group } from '$lib/types';
 
 	let { children } = $props();
@@ -68,6 +68,7 @@
 				>
 			{/each}
 			<a href="{base}/agent" aria-current={page.url.pathname.startsWith(`${base}/agent`) ? 'page' : undefined}>{AGENT.nav}</a>
+			<a href="{base}/account" aria-current={page.url.pathname.startsWith(`${base}/account`) ? 'page' : undefined}>{ACCOUNT.nav}</a>
 			<button type="button" onclick={signOut}>خروج</button>
 		</nav>
 		<main>{@render children()}</main>
