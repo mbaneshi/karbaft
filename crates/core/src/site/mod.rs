@@ -2,6 +2,7 @@
 //! A kernel module (compile-time like any other) the public renderer reads.
 
 pub mod blocks;
+pub mod edit;
 pub mod page;
 pub mod post;
 pub mod theme;
@@ -29,5 +30,6 @@ impl Module for SiteModule {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Page>();
         m.entity::<Post>();
+        m.store_commands(edit::commands);
     }
 }
