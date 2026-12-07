@@ -63,6 +63,14 @@ impl Problem {
         )
     }
 
+    pub fn changeset_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "changeset.not_found",
+            "changeset not found",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,
@@ -183,6 +191,17 @@ impl From<CommandError> for Problem {
                 StatusCode::CONFLICT,
                 "capability.missing",
                 format!("missing capability: {cap}"),
+            ),
+            CommandError::ChangesetNotFound => Problem::changeset_not_found(),
+            CommandError::ChangesetDecided => Problem::new(
+                StatusCode::CONFLICT,
+                "changeset.decided",
+                "this changeset was already applied or rejected",
+            ),
+            CommandError::ChangesetStale => Problem::new(
+                StatusCode::CONFLICT,
+                "changeset.stale",
+                "a page changed after this changeset was proposed",
             ),
             CommandError::Other(err) => Problem::internal(&err),
         }

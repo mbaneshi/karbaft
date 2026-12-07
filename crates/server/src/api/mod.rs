@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod auth;
+pub mod changesets;
 pub mod commands;
 pub mod entities;
 pub mod modules;
@@ -14,6 +15,7 @@ pub fn api_router() -> Router<AppState> {
         "/v1",
         auth::routes()
             .merge(agent::routes())
+            .merge(changesets::routes())
             .merge(settings::routes())
             .merge(commands::routes())
             .merge(modules::routes())

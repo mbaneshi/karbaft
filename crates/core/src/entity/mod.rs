@@ -135,7 +135,7 @@ impl EntityDef {
     /// Normalizes strings, validates against the schema and returns the
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
-    fn validate(&self, data: Value) -> Result<Value, CommandError> {
+    pub(crate) fn validate(&self, data: Value) -> Result<Value, CommandError> {
         let data = normalize_strings(data);
         let mut errors = FieldErrors::default();
         for (pointer, code, message) in schema_errors(&self.validator, &data) {

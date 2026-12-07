@@ -77,6 +77,12 @@ pub enum CommandError {
     ModuleUnknown,
     #[error("missing capability: {0}")]
     CapabilityMissing(String),
+    #[error("changeset not found")]
+    ChangesetNotFound,
+    #[error("changeset already decided")]
+    ChangesetDecided,
+    #[error("a page changed after the changeset was proposed")]
+    ChangesetStale,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -96,6 +102,9 @@ impl CommandError {
             CommandError::ModuleDisabled => "module.disabled",
             CommandError::ModuleUnknown => "module.unknown",
             CommandError::CapabilityMissing(_) => "capability.missing",
+            CommandError::ChangesetNotFound => "changeset.not_found",
+            CommandError::ChangesetDecided => "changeset.decided",
+            CommandError::ChangesetStale => "changeset.stale",
             CommandError::Other(_) => "internal",
         }
     }
@@ -224,6 +233,12 @@ impl Commands {
             },
         }
         cmd.run(ctx, input).await
+    }
+
+    /// The input schema of a registered command (whether or not it is
+    /// currently available); `None` for an unknown name.
+    pub fn input_schema(&self, name: &str) -> Option<Value> {
+        self.by_name.get(name).map(|c| c.input_schema())
     }
 
     /// `[{ name, description, permission, autonomy, input_schema }]`, sorted by name.

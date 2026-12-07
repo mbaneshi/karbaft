@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod auth;
 pub mod capability;
+pub mod changeset;
 pub mod clock;
 pub mod command;
 pub mod config;

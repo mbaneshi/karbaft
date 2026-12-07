@@ -10,6 +10,7 @@ use axum::Router;
 use ground_core::{
     agent::Brain,
     auth::PasswordGate,
+    changeset::Changesets,
     clock::{Clock, SystemClock},
     command::Commands,
     config::Config,
@@ -47,6 +48,8 @@ pub struct AppState {
     pub passwords: PasswordGate,
     pub modules: Arc<ModuleRegistry>,
     pub entities: EntityStore,
+    /// Queued agent writes awaiting a person's approval.
+    pub changesets: Changesets,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
 }
@@ -199,6 +202,11 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
+    let changesets = Changesets::new(pool.clone(), modules.entity("page"));
+    changesets.register_commands(&mut commands);
+    let commands = Arc::new(commands);
+    // `changeset.approve` runs ops through the registry it lives in.
+    changesets.bind(&commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
@@ -210,13 +218,14 @@ pub async fn build_state(
         config: Arc::new(config),
         live,
         renderer,
-        commands: Arc::new(commands),
+        commands,
         policy,
         clock,
         ids,
         passwords: PasswordGate::standard(),
         modules: Arc::new(modules),
         entities,
+        changesets,
         intake_limiter: Arc::new(RateLimiter::intake()),
     };
     Ok(state)

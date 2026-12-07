@@ -157,9 +157,36 @@ fn render_block(state: &AppState, page: &Page, block: &Block, form: &FormState) 
     }
 }
 
+/// The visible marker of a private preview.
+pub const PREVIEW_BANNER: &str = "پیش‌نمایش — هنوز منتشر نشده";
+
+/// Puts the preview banner right after `<body …>` (or first, if a theme has
+/// no body tag), so no theme can render a preview that looks published.
+fn with_banner(html: String) -> String {
+    let banner = format!(
+        "<div class=\"preview-banner\" role=\"status\" style=\"position:sticky;top:0;z-index:1000;\
+         padding:.6rem 1rem;background:#b3261e;color:#fff;text-align:center;font-weight:700\">\
+         {PREVIEW_BANNER}</div>"
+    );
+    let at = html
+        .find("<body")
+        .and_then(|i| html[i..].find('>').map(|j| i + j + 1))
+        .unwrap_or(0);
+    let mut out = html;
+    out.insert_str(at, &banner);
+    out
+}
+
 /// Renders a whole page. `form` carries the sent/error state of form blocks
-/// (`FormState::default()` for a plain view).
-pub async fn render_page(state: &AppState, page: &Page, form: &FormState) -> Response {
+/// (`FormState::default()` for a plain view). `preview` marks a private,
+/// unpublished render: a banner, `X-Robots-Tag: noindex` and
+/// `Cache-Control: no-store`.
+pub async fn render_page(
+    state: &AppState,
+    page: &Page,
+    form: &FormState,
+    preview: bool,
+) -> Response {
     let sections: Vec<Vec<Value>> = page
         .doc
         .sections
@@ -177,6 +204,14 @@ pub async fn render_page(state: &AppState, page: &Page, form: &FormState) -> Res
         "page.html",
         context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },
     ) {
+        Ok(html) if preview => (
+            [
+                (header::HeaderName::from_static("x-robots-tag"), "noindex"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            Html(with_banner(html)),
+        )
+            .into_response(),
         Ok(html) => ok_html(html),
         Err(e) => server_error(state, "page.html", &e),
     }
@@ -189,7 +224,7 @@ async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>) -> Resp
                 sent: q.sent.as_deref() == Some("1"),
                 ..Default::default()
             };
-            return render_page(&state, &page, &form).await;
+            return render_page(&state, &page, &form, false).await;
         }
         Ok(None) => {}
         Err(e) => return server_error(&state, "home page lookup", &e),
@@ -212,7 +247,7 @@ async fn page_by_slug(
                 sent: q.sent.as_deref() == Some("1"),
                 ..Default::default()
             };
-            render_page(&state, &page, &form).await
+            render_page(&state, &page, &form, false).await
         }
         Ok(None) => not_found(&state).await,
         Err(e) => server_error(&state, "page lookup", &e),
