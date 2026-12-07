@@ -137,6 +137,14 @@ impl Problem {
     }
 
     /// Logs the real error; the response carries only a generic detail.
+    pub fn cross_origin() -> Problem {
+        Problem::new(
+            StatusCode::FORBIDDEN,
+            "request.cross_origin",
+            "cross-origin requests may not change data",
+        )
+    }
+
     pub fn internal(err: &anyhow::Error) -> Problem {
         tracing::error!(error = ?err, "internal server error");
         Problem::new(

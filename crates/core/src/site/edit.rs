@@ -174,7 +174,7 @@ impl Command for SetBlock {
     const NAME: &'static str = "page.set_block";
     const DESCRIPTION: &'static str = "Change props of one block on a page (shallow merge, null removes a key); optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SetBlockInput;
     type Output = Value;
 
@@ -190,7 +190,7 @@ impl Command for AddBlock {
     const NAME: &'static str = "page.add_block";
     const DESCRIPTION: &'static str = "Add a block as a new section after the section holding `after` (or last); optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = AddBlockInput;
     type Output = Value;
 

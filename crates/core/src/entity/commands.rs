@@ -109,8 +109,11 @@ impl ErasedCommand for CrudCommand {
     }
     fn autonomy(&self) -> Autonomy {
         match self.op {
-            Op::Create | Op::Update | Op::Intake => Autonomy::Auto,
-            Op::Delete => Autonomy::Ask,
+            // K4: agents write only through approval. Intake stays `Auto`
+            // because it is the anonymous visitor's path and accepts only the
+            // entity's intake fields (F1 allowlist).
+            Op::Intake => Autonomy::Auto,
+            Op::Create | Op::Update | Op::Delete => Autonomy::Ask,
         }
     }
     fn input_schema(&self) -> Value {

@@ -38,7 +38,7 @@ They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian
 | K1 | Every mutation and its audit event commit in one transaction | [I] stores · [T] all hand-written commands | Tests F3 (H0-7) |
 | K2 | The audit log is append-only and hash-chained | [I] | DB triggers, `audit verify` |
 | K3 | Every mutation runs through `Commands::run` (policy, then autonomy) | [I] HTTP/CLI/agent · [T] read path | F1, F11 |
-| K4 | Agents cannot write without approval unless a command opts into `Auto`; the rule lives in the engine, not in one call site | [I] in the chat loop only (the toolbox admits only simulatable page commands; ERRATA E1) · [T] in the engine **H0-1** | F1 |
+| K4 | Agents cannot write without approval unless a command opts into `Auto`; the rule lives in the engine, not in one call site | [I] in the engine (H0-1, #20): generated create/update/delete and `page.*` are `Ask`; only `*.intake` is `Auto` | F1 (`crates/server/tests/h0_safety.rs`) |
 | K5 | Commands never call external providers; effects go through the outbox | [I] by convention · [T] tested | F4 (H0-7) |
 | K6 | Audit payloads carry no personal values (allowlist) | [T] **H0-2/H0-3** | F2; deploy gate [T] H0-0 (PR #14) |
 | K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [T] visibility **H0-9** | Outbox test + F19 |
@@ -49,7 +49,7 @@ They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian
 | K12 | Instants are stored UTC; other temporal kinds keep their own semantic type (§5) | [I] instants · [T] the rest | Shared test vectors F7 |
 | K13 | Native modules are trusted code; the SDK is an engineering boundary, not a sandbox | [T] | Review + `cargo deny` |
 | K14 | Entity type and operation identifiers are module-qualified (`<module>.<type>`, `<module>.<type>.<action>`); unqualified aliases resolve only while unambiguous | [T] H1 (FD-2), before `/v1` freezes | Boot check; snapshot F6 |
-| K15 | Mutating `/v1` requests carrying a session cookie are accepted only from the same origin (`Origin` or `Sec-Fetch-Site`), including body-less routes | [T] **H0-11**; a hard prerequisite for hosting two customers under one parent domain (ERRATA E2) | 403 tests, including from a sibling subdomain |
+| K15 | Mutating `/v1` requests carrying a session cookie are accepted only from the same origin (`Origin` or `Sec-Fetch-Site`), including body-less routes | [I] **H0-11** (#20): `Sec-Fetch-Site`, else `Origin` vs `Host`; header-less clients pass. Required before hosting two customers under one parent domain (ERRATA E2) | 403 tests, including from a sibling subdomain |
 | K16 | The `System` actor may run only an allow-listed command set | [T] H1 | Boot/registry test |
 | K17 | A changeset's approver must hold every permission its operations need (proposer ∩ approver) | [T] H1, with atomic changesets (FD-9; numbered K5 in `REVIEW_ROUND_2.md`) | Approval test |
 
