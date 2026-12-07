@@ -1,9 +1,9 @@
 # svelte-rust-stack
 
-Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress in one binary; business ERP and public systems come later. Vision: `VISION.md`. Kernel ledger: `KERNEL.md`. Ideas not being built: `PARKING.md`.
+Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress in one binary; business ERP and public systems come later. Vision: `VISION.md`. Kernel ledger: `KERNEL.md`. Architecture: `docs/architecture/ARCHITECTURE_BASELINE.md`. Ideas not being built: `PARKING.md`.
 
 ## Hard constraints
-- **Iranian providers only** at runtime: AvalAI (LLM online) plus a local model (first-class, for cutoffs), ArvanCloud (hosting/CDN/storage), Kavenegar + a second SMS gateway (SMS), Zibal (payments). Wrap each behind an adapter so a second provider can be added for failover.
+- **Iranian providers only** at runtime: AvalAI (LLM online) plus a local model through the same OpenAI-compatible contract (target: first-class for cutoffs, meaning a tested local server, documented config and failover; not yet verified — H1), ArvanCloud (hosting/CDN/storage), Kavenegar + a second SMS gateway (SMS), Zibal (payments). Wrap each behind an adapter so a second provider can be added for failover.
 - **No foreign runtime dependencies** in what users load: no Google Fonts, foreign CDNs or analytics. Vendor assets instead, because they may be filtered in Iran.
 - **Persian-first:** RTL UI and Jalali dates everywhere. Commerce must integrate with the national e-invoicing system (سامانه مودیان).
 - **Two deploy targets from one binary:** `cloud` (ArvanCloud) and `onprem` (mini PC in the business). Every feature works in both.
@@ -12,7 +12,7 @@ Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress
 - **Platform services are ours:** data, SMS, AI, payments, Bale and social are built on ground and configured per site on the Connections page; provider accounts are ours by default (metered, capped), bring-your-own optional (ADR 0019).
 - **Plugins are compile-time crates** (WASM is parked). External tools (e.g. the Houshkar lead engine) stay userland and talk to the kernel via its API.
 - **Lead and customer data is personal data:** retention rule, audit on export, redaction before any AI call.
-- **Manifests seed, the dashboard owns:** `apply manifest` is idempotent with a diff preview; `export manifest` writes state back.
+- **Manifests seed, the dashboard owns:** `ground pack apply` adds only what is missing, with a `--dry-run` preview; an export that writes state back is planned for H1 and does not exist yet.
 - **License:** kernel/server AGPL-3.0; plugin SDK/API and themes Apache-2.0.
 
 ## Stack
