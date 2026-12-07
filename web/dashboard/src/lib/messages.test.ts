@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from './api';
-import { fieldMessage, problemMessage, UI } from './messages';
+import { AGENT, fieldMessage, problemMessage, UI } from './messages';
 
 const problem = (code?: string) =>
 	new Problem({ status: 400, title: 'Bad', detail: 'English detail', code });
@@ -84,4 +84,23 @@ describe('UI copy', () => {
 		});
 	}
 	it('has distinct strings', () => expect(new Set(Object.values(UI)).size).toBe(Object.keys(UI).length));
+});
+
+describe('S2 copy', () => {
+	it('messages has Persian for all S2 codes', () => {
+		const codes = ['changeset.not_found', 'changeset.decided', 'changeset.stale', 'agent.unavailable', 'agent.conversation_not_found', 'block.not_found', 'block.taken', 'block.type'];
+		const fb = problemMessage(problem('nope'));
+		for (const c of codes) {
+			const m = problemMessage(problem(c));
+			expect(m).not.toBe(fb);
+			expect(m).not.toMatch(/[a-z]/i);
+		}
+		expect(problemMessage(problem('changeset.stale'))).toBe('صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.');
+		expect(problemMessage(problem('agent.unavailable'))).toBe('دستیار هوش مصنوعی فعلاً در دسترس نیست.');
+	});
+	it('AGENT strings are distinct Persian', () => {
+		const vals = Object.values(AGENT);
+		expect(new Set(vals).size).toBe(vals.length);
+		for (const v of vals) expect(v).not.toMatch(/[a-z]/i);
+	});
 });

@@ -12,3 +12,8 @@ New ideas land here the moment they appear: recorded, not built. Something moves
 | 2026-12-06 | Shared platform Bale bot across sites | Per-site `getUpdates` polling consumes other sites' updates, so one bot token can serve one site only (S1-R4). Route updates through the control plane in S3/S5. |
 | 2026-12-06 | ALTCHA proof-of-work on public forms (self-hosted) | Moved from the wave-0 spec to Phase W (S1-R5); today a honeypot plus 5 submissions per IP per 10 minutes. |
 | 2026-12-06 | Server-side Jalali dates on the blog listing | Posts store ISO dates; the public blog should show Jalali dates rendered on the server, not in the browser. |
+| 2026-12-07 | Owner chat with the agent over Bale | S2 builds the dashboard chat panel only (S2-R6). Bale chat comes after Phase S. |
+| 2026-12-07 | Per-skill agent autonomy | S2 queues every agent write into a changeset (S2-R2). Autonomy per skill needs skills as data, which is Phase W. |
+| 2026-12-07 | Agent conversations on the Party timeline | Conversations live in deletable `agent_message` rows plus a metadata-only `agent.turn` event (S2-R4). Backfill once Party exists in Phase W. |
+| 2026-12-07 | Provider gateway with metering and caps | S2 calls AvalAI directly with the site's own key (S2-R1). The gateway belongs to the control plane (S3/S5) and speaks the same protocol. |
+| 2026-12-07 | Transaction-threaded changeset apply | Approval runs commands one by one (S2-R3), so a write landing mid-apply can leave status `partial`. Thread one transaction through `Commands::run` later. |

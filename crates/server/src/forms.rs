@@ -293,7 +293,7 @@ pub async fn submit(
     // 4. Phone.
     let Some(phone) = normalize_ir_mobile(&values["phone"]) else {
         let errors = BTreeMap::from([("phone".to_owned(), PHONE_ERROR.to_owned())]);
-        return render_page(&state, &page, &rerender(errors)).await;
+        return render_page(&state, &page, &rerender(errors), false).await;
     };
 
     // 5. Intake as an anonymous visitor.
@@ -322,7 +322,7 @@ pub async fn submit(
                 tracing::warn!(target_type = %target, codes = ?e.codes, "form intake rejected at the root");
                 return server_error(&state, "form intake", &"invalid input");
             }
-            render_page(&state, &page, &rerender(errors)).await
+            render_page(&state, &page, &rerender(errors), false).await
         }
         Err(
             CommandError::Forbidden { .. }

@@ -1,0 +1,411 @@
+use ground_core::auth::{Actor, ActorKind, create_user};
+use ground_core::changeset::{Changesets, Op};
+use ground_core::command::{CommandError, Commands};
+use ground_core::ctx::Ctx;
+use ground_core::events::Bus;
+use ground_core::module::{Capabilities, ModuleRegistry};
+use ground_core::policy::RolePolicy;
+use ground_core::settings::Registry;
+use ground_core::site::SiteModule;
+use ground_core::{db, eventlog};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+struct T {
+    _dir: tempfile::TempDir,
+    pool: sqlx::SqlitePool,
+    commands: Arc<Commands>,
+    changesets: Changesets,
+    human: Ctx,
+    agent: Ctx,
+    page_id: String,
+}
+
+fn home() -> Value {
+    json!({
+        "slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [
+            {"blocks": [{"id": "hero", "type": "hero", "props": {"title": "سلام"}}]},
+            {"blocks": [{"id": "services", "type": "text", "props": {"markdown": "خدمات"}}]},
+        ]}
+    })
+}
+
+async fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let modules = ModuleRegistry::build(
+        vec![Box::new(SiteModule)],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut commands,
+        &Capabilities::default(),
+        Arc::new(ground_core::clock::SystemClock),
+        Arc::new(ground_core::ids::UuidV7),
+        Bus::new(),
+    )
+    .await
+    .unwrap();
+    let changesets = Changesets::new(pool.clone(), modules.entity("page"));
+    changesets.register_commands(&mut commands);
+    let commands = Arc::new(commands);
+    changesets.bind(&commands);
+    let agent = Actor {
+        sub: format!("agent:{}", admin.sub),
+        username: "agent".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    };
+    let human = Ctx::system(admin);
+    let out = commands
+        .run(&human, "page.create", json!({"data": home()}))
+        .await
+        .unwrap();
+    T {
+        _dir: dir,
+        pool,
+        commands,
+        changesets,
+        human,
+        agent: Ctx::system(agent),
+        page_id: out["id"].as_str().unwrap().to_owned(),
+    }
+}
+
+fn set_title(page_id: &str, version: i64, title: &str) -> Op {
+    Op {
+        command: "page.set_block".into(),
+        input: json!({"page_id": page_id, "version": version, "block_id": "hero",
+                      "props": {"title": title}}),
+    }
+}
+
+async fn page_data(t: &T) -> (i64, Value) {
+    let (v, d): (i64, String) = sqlx::query_as("SELECT version, data FROM site_page WHERE id = ?")
+        .bind(&t.page_id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    (v, serde_json::from_str(&d).unwrap())
+}
+
+async fn status(t: &T, id: &str) -> String {
+    sqlx::query_scalar("SELECT status FROM changeset WHERE id = ?")
+        .bind(id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
+async fn approve(t: &T, ctx: &Ctx, id: &str) -> Result<Value, CommandError> {
+    t.commands
+        .run(ctx, "changeset.approve", json!({"id": id}))
+        .await
+}
+
+#[tokio::test]
+async fn propose_then_approve_applies_and_logs() {
+    let t = setup().await;
+    let id = t
+        .changesets
+        .propose(
+            &t.agent,
+            "تیتر تازه",
+            vec![set_title(&t.page_id, 1, "تیتر تازه")],
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(status(&t, &id).await, "proposed");
+    let view = t.changesets.get(&id).await.unwrap().unwrap();
+    assert_eq!(view.changes.len(), 1);
+    assert_eq!(view.changes[0].base_version, 1);
+    assert_eq!(
+        view.changes[0].after.doc.sections[0].blocks[0].props["title"],
+        "تیتر تازه"
+    );
+    // Proposing changes nothing yet.
+    assert_eq!(page_data(&t).await.0, 1);
+
+    let out = approve(&t, &t.human, &id).await.unwrap();
+    assert_eq!(out["status"], "applied");
+    let (version, data) = page_data(&t).await;
+    assert_eq!(version, 2);
+    assert_eq!(
+        data["doc"]["sections"][0]["blocks"][0]["props"]["title"],
+        "تیتر تازه"
+    );
+    assert_eq!(status(&t, &id).await, "applied");
+    let view = t.changesets.get(&id).await.unwrap().unwrap();
+    assert!(view.changes.is_empty());
+    assert_eq!(view.decided_by.as_deref(), Some(t.human.actor.sub.as_str()));
+
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT event, actor_kind FROM event_log
+         WHERE event IN ('changeset.proposed', 'page.updated', 'changeset.applied') ORDER BY seq",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    let rows: Vec<(&str, &str)> = rows.iter().map(|(e, k)| (e.as_str(), k.as_str())).collect();
+    assert_eq!(
+        rows,
+        [
+            ("changeset.proposed", "agent"),
+            ("page.updated", "human"),
+            ("changeset.applied", "human"),
+        ]
+    );
+    let after: String =
+        sqlx::query_scalar("SELECT after FROM event_log WHERE event = 'changeset.applied'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    let after: Value = serde_json::from_str(&after).unwrap();
+    assert_eq!(after["id"], id);
+    assert_eq!(after["proposed_by"], t.agent.actor.sub);
+    assert_eq!(after["results"][0]["version"], 2);
+    let v = eventlog::verify(&t.pool).await.unwrap();
+    assert_eq!(v.first_bad_seq, None);
+}
+
+#[tokio::test]
+async fn approve_stale_applies_nothing() {
+    let t = setup().await;
+    let id = t
+        .changesets
+        .propose(
+            &t.agent,
+            "s",
+            vec![set_title(&t.page_id, 1, "از دستیار")],
+            None,
+        )
+        .await
+        .unwrap();
+    let mut edited = home();
+    edited["title"] = json!("ویرایش انسان");
+    t.commands
+        .run(
+            &t.human,
+            "page.update",
+            json!({"id": t.page_id, "version": 1, "data": edited}),
+        )
+        .await
+        .unwrap();
+    let err = approve(&t, &t.human, &id).await.unwrap_err();
+    assert_eq!(err.code(), "changeset.stale");
+    let (version, data) = page_data(&t).await;
+    assert_eq!(version, 2);
+    assert_eq!(data["title"], "ویرایش انسان");
+    assert_eq!(
+        data["doc"]["sections"][0]["blocks"][0]["props"]["title"],
+        "سلام"
+    );
+    assert_eq!(status(&t, &id).await, "proposed");
+    let view = t.changesets.get(&id).await.unwrap().unwrap();
+    assert!(view.stale);
+}
+
+#[tokio::test]
+async fn approve_twice_is_decided() {
+    let t = setup().await;
+    let id = t
+        .changesets
+        .propose(&t.agent, "s", vec![set_title(&t.page_id, 1, "نو")], None)
+        .await
+        .unwrap();
+    approve(&t, &t.human, &id).await.unwrap();
+    let err = approve(&t, &t.human, &id).await.unwrap_err();
+    assert_eq!(err.code(), "changeset.decided");
+    let err = t
+        .commands
+        .run(&t.human, "changeset.reject", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "changeset.decided");
+    let err = approve(&t, &t.human, "nope").await.unwrap_err();
+    assert_eq!(err.code(), "changeset.not_found");
+}
+
+#[tokio::test]
+async fn reject_marks_rejected_and_logs() {
+    let t = setup().await;
+    let id = t
+        .changesets
+        .propose(&t.agent, "s", vec![set_title(&t.page_id, 1, "نو")], None)
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.human, "changeset.reject", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(status(&t, &id).await, "rejected");
+    assert_eq!(page_data(&t).await.0, 1);
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM event_log WHERE event = 'changeset.rejected'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(n, 1);
+    let listed = t.changesets.list(Some("proposed")).await.unwrap();
+    assert!(listed.is_empty());
+    let listed = t.changesets.list(None).await.unwrap();
+    assert_eq!(listed.len(), 1);
+}
+
+#[tokio::test]
+async fn agent_cannot_approve() {
+    let t = setup().await;
+    let id = t
+        .changesets
+        .propose(&t.agent, "s", vec![set_title(&t.page_id, 1, "نو")], None)
+        .await
+        .unwrap();
+    for name in ["changeset.approve", "changeset.reject"] {
+        let err = t
+            .commands
+            .run(&t.agent, name, json!({"id": id}))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CommandError::Forbidden { .. }), "{err:?}");
+    }
+    assert_eq!(status(&t, &id).await, "proposed");
+}
+
+#[tokio::test]
+async fn propose_rejects_invalid_op() {
+    let t = setup().await;
+    let mut op = set_title(&t.page_id, 1, "نو");
+    op.input["block_id"] = json!("nope");
+    let err = t
+        .changesets
+        .simulate(std::slice::from_ref(&op))
+        .await
+        .unwrap_err();
+    assert_eq!(err.op, 0);
+    assert_eq!(
+        err.errors.codes.get("/block_id").map(String::as_str),
+        Some("block.not_found")
+    );
+    let err = t
+        .changesets
+        .propose(&t.agent, "s", vec![op], None)
+        .await
+        .unwrap_err();
+    let CommandError::Invalid(errors) = err else {
+        panic!("{err:?}")
+    };
+    assert_eq!(
+        errors
+            .codes
+            .get("/ops/0/input/block_id")
+            .map(String::as_str),
+        Some("block.not_found")
+    );
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM changeset")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn simulate_chains_ops_on_same_page() {
+    let t = setup().await;
+    let ops = vec![
+        Op {
+            command: "page.add_block".into(),
+            input: json!({"page_id": t.page_id, "version": 1, "after": "services",
+                          "block": {"id": "contact", "type": "form", "props": {"target": "lead"}}}),
+        },
+        Op {
+            command: "page.set_block".into(),
+            input: json!({"page_id": t.page_id, "version": 2, "block_id": "contact",
+                          "props": {"title": "تماس با ما"}}),
+        },
+    ];
+    let sim = t.changesets.simulate(&ops).await.unwrap();
+    assert_eq!(sim.pages.len(), 1);
+    let change = &sim.pages[0];
+    assert_eq!(change.base_version, 1);
+    assert_eq!(change.slug, "home");
+    assert_eq!(change.before.as_ref().unwrap().doc.sections.len(), 2);
+    let added = &change.after.doc.sections[2].blocks[0];
+    assert_eq!(added.id, "contact");
+    assert_eq!(added.props["title"], "تماس با ما");
+
+    // A second op carrying the first op's version would conflict on approval.
+    let mut stale = ops.clone();
+    stale[1].input["version"] = json!(1);
+    let err = t.changesets.simulate(&stale).await.unwrap_err();
+    assert_eq!(err.op, 1);
+    assert_eq!(
+        err.errors.codes.get("/version").map(String::as_str),
+        Some("entity.conflict")
+    );
+
+    // The whole chain applies on approval.
+    let id = t
+        .changesets
+        .propose(&t.agent, "s", ops, None)
+        .await
+        .unwrap();
+    approve(&t, &t.human, &id).await.unwrap();
+    let (version, data) = page_data(&t).await;
+    assert_eq!(version, 3);
+    assert_eq!(
+        data["doc"]["sections"][2]["blocks"][0]["props"]["title"],
+        "تماس با ما"
+    );
+}
+
+#[tokio::test]
+async fn simulate_refuses_ops_it_cannot_preview() {
+    let t = setup().await;
+    // Only the page ops the preview replays can be queued: anything else
+    // would be approved unseen.
+    for (command, input) in [
+        (
+            "post.create",
+            json!({"data": {"slug": "x", "title": "نوشته", "body": "متن", "published": false}}),
+        ),
+        (
+            "settings.update",
+            json!({"group": "site", "version": 0, "value": {}}),
+        ),
+        ("page.delete", json!({"id": "x", "version": 1})),
+        (
+            "modules.set_enabled",
+            json!({"module": "faq", "enabled": false}),
+        ),
+        ("no.such", json!({})),
+        ("changeset.approve", json!({})),
+    ] {
+        let op = Op {
+            command: command.into(),
+            input,
+        };
+        let err = t
+            .changesets
+            .simulate(std::slice::from_ref(&op))
+            .await
+            .unwrap_err();
+        assert_eq!(err.op, 0);
+        assert_eq!(
+            err.errors.codes.get("/command").map(String::as_str),
+            Some("command.forbidden"),
+            "{command}: {err:?}"
+        );
+        assert!(
+            t.changesets
+                .propose(&t.agent, "s", vec![op], None)
+                .await
+                .is_err(),
+            "{command}"
+        );
+    }
+}

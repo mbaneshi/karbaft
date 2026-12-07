@@ -31,6 +31,8 @@ const RESERVED_TABLES: &[&str] = &[
     "audit",
     "event_log",
     "site_modules",
+    "changeset",
+    "agent_message",
     "_sqlx_migrations",
 ];
 
@@ -72,7 +74,11 @@ pub struct ModuleBuilder {
     entities: Vec<EntityDef>,
     settings: Vec<SettingsDecl>,
     commands: Vec<Box<dyn ErasedCommand>>,
+    store_commands: Vec<StoreCommands>,
 }
+
+/// Builds commands once the entity store exists (they need to write entities).
+pub type StoreCommands = fn(&EntityStore, &[Arc<EntityDef>]) -> Vec<Box<dyn ErasedCommand>>;
 
 impl ModuleBuilder {
     pub fn entity<E: Entity>(&mut self) {
@@ -88,6 +94,11 @@ impl ModuleBuilder {
             }),
             register: |r| r.register::<G>(),
         });
+    }
+
+    /// Commands that read and write this module's entities through the store.
+    pub fn store_commands(&mut self, f: StoreCommands) {
+        self.store_commands.push(f);
     }
 
     pub fn command<C: Command + 'static>(&mut self, cmd: C) {
@@ -226,6 +237,7 @@ impl ModuleRegistry {
                 entities: Vec::new(),
                 settings: Vec::new(),
                 commands: Vec::new(),
+                store_commands: Vec::new(),
             };
             module.register(&mut builder);
             if !builder.settings.is_empty() {
@@ -278,6 +290,15 @@ impl ModuleRegistry {
             for def in &entities {
                 store.ensure_table(def).await?;
                 for cmd in crud_commands(def.clone(), store.clone()) {
+                    guarded.push(Guarded {
+                        module: manifest.id.clone(),
+                        cache: cache.clone(),
+                        inner: cmd,
+                    });
+                }
+            }
+            for f in &builder.store_commands {
+                for cmd in f(&store, &entities) {
                     guarded.push(Guarded {
                         module: manifest.id.clone(),
                         cache: cache.clone(),

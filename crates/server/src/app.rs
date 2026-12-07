@@ -8,7 +8,9 @@ use crate::{
 };
 use axum::Router;
 use ground_core::{
+    agent::{AgentDeps, Brain},
     auth::PasswordGate,
+    changeset::Changesets,
     clock::{Clock, SystemClock},
     command::Commands,
     config::Config,
@@ -24,6 +26,7 @@ use ground_core::{
     site::{SiteModule, theme::ThemeTokens},
 };
 use ground_provider_bale::Bale;
+use ground_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +48,10 @@ pub struct AppState {
     pub passwords: PasswordGate,
     pub modules: Arc<ModuleRegistry>,
     pub entities: EntityStore,
+    /// Queued agent writes awaiting a person's approval.
+    pub changesets: Changesets,
+    /// The chat agent's dependencies (its ai sender may have no provider).
+    pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
 }
@@ -56,11 +63,21 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     build_app_with(config, modules, caps).await
 }
 
-/// Providers from the site config: Bale when `[bale]` is present.
+/// Providers from the site config: Bale when `[bale]` is present, then each
+/// `[[ai]]` in file order (failover order).
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
     let mut caps = Capabilities::default();
     if let Some(b) = &config.bale {
         caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
+    }
+    for a in &config.ai {
+        caps = caps.with_ai(Arc::new(OpenAiCompat::new(
+            a.id.clone(),
+            a.api_base.clone(),
+            a.token.clone(),
+            a.model.clone(),
+            Duration::from_secs(a.timeout_secs),
+        )?));
     }
     Ok(caps)
 }
@@ -161,6 +178,7 @@ pub async fn build_state(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeTokens>();
+    registry.register::<Brain>();
     registry.register::<NotifySettings>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
@@ -186,9 +204,23 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
+    let changesets = Changesets::new(pool.clone(), modules.entity("page"));
+    changesets.register_commands(&mut commands);
+    let commands = Arc::new(commands);
+    // `changeset.approve` runs ops through the registry it lives in.
+    changesets.bind(&commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
+    let agent = AgentDeps::new(
+        pool.clone(),
+        caps.ai(),
+        commands.clone(),
+        changesets.clone(),
+        settings.clone(),
+        entities.clone(),
+        modules.entity("page"),
+    );
     let state = AppState {
         pool,
         settings,
@@ -197,13 +229,15 @@ pub async fn build_state(
         config: Arc::new(config),
         live,
         renderer,
-        commands: Arc::new(commands),
+        commands,
         policy,
         clock,
         ids,
         passwords: PasswordGate::standard(),
         modules: Arc::new(modules),
         entities,
+        changesets,
+        agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
     };
     Ok(state)
@@ -222,6 +256,7 @@ mod tests {
             key_file: None,
             timezone: "Asia/Tehran".into(),
             bale,
+            ai: vec![],
             trust_proxy: false,
         }
     }

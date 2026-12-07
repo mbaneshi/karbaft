@@ -22,6 +22,10 @@ pub struct Config {
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]
     pub bale: Option<BaleConfig>,
+    /// `[[ai]]`: OpenAI-compatible providers (AvalAI, a local model). Order
+    /// is failover order. Empty: no ai capability.
+    #[serde(default)]
+    pub ai: Vec<AiConfig>,
     /// Behind a reverse proxy: take the client address from the last
     /// `X-Forwarded-For` entry (the one our proxy appended) instead of the
     /// TCP peer. Off by default: the header is client-controlled.
@@ -82,6 +86,83 @@ impl std::fmt::Debug for BaleConfig {
     }
 }
 
+/// One `[[ai]]` entry. Hand-deserialized like `BaleConfig`: no error quotes a
+/// value, so the token cannot leak through a config error.
+#[derive(Clone)]
+pub struct AiConfig {
+    pub id: String,
+    pub api_base: url::Url,
+    pub model: String,
+    /// Secret: absent for a local model. Never logged or shown.
+    pub token: Option<String>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for AiConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<AiConfig, D::Error> {
+        use serde::de::Error;
+        let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
+            return Err(D::Error::custom("[[ai]] entry must be a table"));
+        };
+        if let Some(k) = t.keys().find(|k| {
+            !matches!(
+                k.as_str(),
+                "id" | "api_base" | "model" | "token" | "timeout_secs"
+            )
+        }) {
+            let k: String = k.chars().take(32).collect();
+            return Err(D::Error::custom(format!(
+                "unknown key `{k}` in [[ai]]; expected `id`, `api_base`, `model`, `token` or `timeout_secs`"
+            )));
+        }
+        let string = |key: &str| -> Result<Option<String>, D::Error> {
+            match t.get(key) {
+                None => Ok(None),
+                Some(toml::Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.clone())),
+                Some(toml::Value::String(_)) => {
+                    Err(D::Error::custom(format!("[[ai]] {key} is empty")))
+                }
+                Some(_) => Err(D::Error::custom(format!("[[ai]] {key} must be a string"))),
+            }
+        };
+        let id = string("id")?.ok_or_else(|| D::Error::custom("[[ai]] id is missing"))?;
+        let model = string("model")?.ok_or_else(|| D::Error::custom("[[ai]] model is missing"))?;
+        let token = string("token")?;
+        let api_base =
+            string("api_base")?.ok_or_else(|| D::Error::custom("[[ai]] api_base is missing"))?;
+        let api_base = url::Url::parse(&api_base)
+            .map_err(|e| D::Error::custom(format!("[[ai]] api_base is not a valid url: {e}")))?;
+        let timeout_secs = match t.get("timeout_secs") {
+            None => 60,
+            Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[[ai]] timeout_secs must be a positive integer",
+                ));
+            }
+        };
+        Ok(AiConfig {
+            id,
+            api_base,
+            model,
+            token,
+            timeout_secs,
+        })
+    }
+}
+
+impl std::fmt::Debug for AiConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AiConfig")
+            .field("id", &self.id)
+            .field("api_base", &self.api_base.as_str())
+            .field("model", &self.model)
+            .field("token", &self.token.as_ref().map(|_| "[redacted]"))
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
+}
+
 fn default_bale_api_base() -> url::Url {
     url::Url::parse("https://tapi.bale.ai/").expect("static url")
 }
@@ -122,5 +203,53 @@ impl Config {
     /// The site's time zone; validated by `load`.
     pub fn tz(&self) -> chrono_tz::Tz {
         self.timezone.parse().unwrap_or(chrono_tz::Asia::Tehran)
+    }
+}
+
+#[cfg(test)]
+mod ai_tests {
+    use super::*;
+
+    const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+
+    fn load(extra: &str) -> anyhow::Result<Config> {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("site.toml");
+        std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+        Config::load(&p)
+    }
+
+    #[test]
+    fn ai_config_error_never_echoes_token() {
+        let e = load(
+            "[[ai]]\nid = \"a\"\napi_base = \"http://h/v1\"\nmodel = \"m\"\ntoken = \"sk-SECRET\"\nbogus = 1\n",
+        )
+        .unwrap_err();
+        let shown = format!("{e} {e:?} {e:#}");
+        assert!(!shown.contains("SECRET"), "{shown}");
+        assert!(shown.contains("bogus"), "{shown}");
+        let e = load("[[ai]]\nid = \"a\"\napi_base = 5\nmodel = \"m\"\ntoken = \"sk-SECRET\"\n")
+            .unwrap_err();
+        assert!(!format!("{e:#}").contains("SECRET"));
+    }
+
+    #[test]
+    fn ai_order_preserved() {
+        let c = load(
+            "[[ai]]\nid = \"avalai\"\napi_base = \"https://api.avalai.ir/v1\"\nmodel = \"m1\"\ntoken = \"t\"\n\
+             [[ai]]\nid = \"local\"\napi_base = \"http://127.0.0.1:8080/v1\"\nmodel = \"m2\"\ntimeout_secs = 5\n",
+        )
+        .unwrap();
+        let ids: Vec<_> = c.ai.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["avalai", "local"]);
+        assert_eq!(c.ai[0].timeout_secs, 60);
+        assert_eq!(c.ai[1].timeout_secs, 5);
+        assert!(c.ai[1].token.is_none());
+        assert!(!format!("{:?}", c.ai[0]).contains("\"t\""));
+    }
+
+    #[test]
+    fn ai_defaults_to_empty() {
+        assert!(load("").unwrap().ai.is_empty());
     }
 }

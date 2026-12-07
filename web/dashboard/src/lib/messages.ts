@@ -11,6 +11,14 @@ const PROBLEMS: Record<string, string> = {
 	'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',
 	'entity.not_found': 'این مورد پیدا نشد.',
 	'entity.conflict': 'این مورد در جای دیگری تغییر کرده. دوباره بارگذاری کنید.',
+	'changeset.not_found': 'این پیشنهاد پیدا نشد.',
+	'changeset.decided': 'درباره‌ی این پیشنهاد پیش‌تر تصمیم گرفته شده است.',
+	'changeset.stale': 'صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.',
+	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
+	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
+	'block.not_found': 'این بلوک پیدا نشد.',
+	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
+	'block.type': 'نوع این بلوک درست نیست.',
 	'module.disabled': 'این بخش فعال نیست.',
 	'validation.failed': 'چند مورد را باید اصلاح کنید.',
 	'request.malformed': 'درخواست نامعتبر است.',
@@ -97,3 +105,27 @@ export const REVISION_EVENTS: Record<string, string> = {
 	updated: 'ویرایش',
 	deleted: 'حذف'
 };
+
+/** Copy for the agent chat panel and changeset cards. */
+export const AGENT = {
+	nav: 'دستیار',
+	send: 'ارسال',
+	thinking: 'در حال فکر کردن…',
+	placeholder: 'از دستیار بخواهید…',
+	preview: 'پیش‌نمایش',
+	approve: 'تأیید و انتشار',
+	reject: 'رد',
+	before: 'قبل',
+	after: 'بعد',
+	added: 'افزوده',
+	published: 'منتشر شد',
+	rejected: 'رد شد',
+	viewPage: 'دیدن صفحه',
+	pending: 'پیشنهادهای در انتظار',
+	fieldTitle: 'عنوان',
+	fieldSlug: 'نشانی',
+	fieldPublished: 'منتشرشده',
+	yes: 'بله',
+	no: 'خیر',
+	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند'
+} as const;

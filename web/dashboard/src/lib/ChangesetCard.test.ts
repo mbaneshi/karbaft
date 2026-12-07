@@ -1,0 +1,125 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api', async (orig) => {
+	const real = await orig<typeof import('$lib/api')>();
+	return { ...real, approveChangeset: vi.fn(), rejectChangeset: vi.fn() };
+});
+
+import * as api from '$lib/api';
+import ChangesetCard from './ChangesetCard.svelte';
+import type { ChangesetView } from './types';
+
+const page = (title: string) => ({
+	slug: 'home',
+	title: 'خانه',
+	published: true,
+	doc: { sections: [{ blocks: [{ id: 'hero', type: 'hero', props: { title } }] }] }
+});
+const view = (over: Partial<ChangesetView> = {}): ChangesetView => ({
+	id: 'c1',
+	status: 'proposed',
+	summary: 'تغییر عنوان',
+	changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: page('قدیمی'), after: page('جدید') }],
+	stale: false,
+	...over
+});
+
+beforeEach(() => vi.resetAllMocks());
+
+describe('ChangesetCard', () => {
+	it('renders before/after for a changed hero title', () => {
+		render(ChangesetCard, { changeset: view() });
+		expect(screen.getByText('قدیمی')).toBeInTheDocument();
+		expect(screen.getByText('جدید')).toBeInTheDocument();
+		expect(screen.getByText('تغییر عنوان')).toBeInTheDocument();
+		const link = screen.getByRole('link', { name: 'پیش‌نمایش' });
+		expect(link).toHaveAttribute('href', '/v1/changesets/c1/preview/p1');
+		expect(link).toHaveAttribute('target', '_blank');
+	});
+
+	it('approve calls api and shows published state', async () => {
+		vi.mocked(api.approveChangeset).mockResolvedValue(view({ status: 'approved' }));
+		render(ChangesetCard, { changeset: view() });
+		await fireEvent.click(screen.getByRole('button', { name: 'تأیید و انتشار' }));
+		await waitFor(() => expect(screen.getByText(/منتشر شد/)).toBeInTheDocument());
+		expect(api.approveChangeset).toHaveBeenCalledWith('c1');
+		expect(screen.getByRole('link', { name: 'دیدن صفحه' })).toHaveAttribute('href', '/');
+	});
+
+	it('stale shows Persian message and keeps buttons', async () => {
+		vi.mocked(api.approveChangeset).mockRejectedValue(
+			new api.Problem({ status: 409, title: 'x', detail: 'x', code: 'changeset.stale' })
+		);
+		render(ChangesetCard, { changeset: view() });
+		await fireEvent.click(screen.getByRole('button', { name: 'تأیید و انتشار' }));
+		await waitFor(() =>
+			expect(screen.getByRole('alert')).toHaveTextContent('صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.')
+		);
+		expect(screen.getByRole('button', { name: 'تأیید و انتشار' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'رد' })).toBeInTheDocument();
+	});
+
+	it('shows page-level slug and published changes as before/after', () => {
+		const before = page('یکسان');
+		const after = { ...page('یکسان'), slug: 'about', published: false };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [{ command: 'page.update', input: { id: 'p1', data: after } }],
+				changes: [{ page_id: 'p1', slug: 'about', base_version: 1, before, after }]
+			})
+		});
+		const slug = screen.getByTestId('field-slug');
+		expect(slug).toHaveTextContent('قبل: home');
+		expect(slug).toHaveTextContent('بعد: about');
+		const published = screen.getByTestId('field-published');
+		expect(published).toHaveTextContent('قبل: بله');
+		expect(published).toHaveTextContent('بعد: خیر');
+		expect(screen.queryByTestId('field-title')).toBeNull();
+		expect(screen.queryByTestId('other-ops')).toBeNull();
+	});
+
+	it('shows a page title change', () => {
+		const after = { ...page('قدیمی'), title: 'درباره‌ی ما' };
+		render(ChangesetCard, {
+			changeset: view({ changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: page('قدیمی'), after }] })
+		});
+		const title = screen.getByTestId('field-title');
+		expect(title).toHaveTextContent('قبل: خانه');
+		expect(title).toHaveTextContent('بعد: درباره‌ی ما');
+	});
+
+	it('lists ops the preview does not show', () => {
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [
+					{ command: 'page.set_block', input: { page_id: 'p1', block_id: 'hero', props: { title: 'جدید' } } },
+					{ command: 'settings.update', input: { group: 'notify' } },
+					{ command: 'page.set_block', input: { page_id: 'gone', block_id: 'hero', props: {} } },
+					{ command: 'page.create', input: { data: page('x') } }
+				]
+			})
+		});
+		const other = screen.getByTestId('other-ops');
+		expect(other).toHaveTextContent('settings.update');
+		expect(other).toHaveTextContent('page.create');
+		expect(other.querySelectorAll('li')).toHaveLength(3);
+	});
+
+	it('does not list a created page that the preview shows', () => {
+		const created = { ...page('تازه'), slug: 'new' };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [{ command: 'page.create', input: { data: created } }],
+				changes: [{ page_id: 'new-0', slug: 'new', base_version: 0, before: null, after: created }]
+			})
+		});
+		expect(screen.queryByTestId('other-ops')).toBeNull();
+		expect(screen.getByTestId('field-slug')).toHaveTextContent('بعد: new');
+	});
+
+	it('shows the stale message up front', () => {
+		render(ChangesetCard, { changeset: view({ stale: true }) });
+		expect(screen.getByRole('alert')).toBeInTheDocument();
+	});
+});

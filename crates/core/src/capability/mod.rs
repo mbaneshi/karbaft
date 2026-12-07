@@ -4,12 +4,18 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+pub mod ai;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
 pub mod messenger;
+pub mod redact;
 pub mod sms;
 
+pub use ai::{
+    AiProvider, AiRequest, AiResponse, AiSender, FakeAi, Message, Role, ToolCall, ToolSpec,
+};
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
+pub use redact::Redactor;
 pub use sms::{CapabilityError, FakeSms, SmsProvider, SmsSender, normalize_ir_mobile};
 
 #[derive(Clone, Default)]
@@ -18,6 +24,7 @@ pub struct Capabilities {
     names: BTreeSet<String>,
     sms: Vec<Arc<dyn SmsProvider>>,
     messenger: Vec<Arc<dyn MessengerProvider>>,
+    ai: Vec<Arc<dyn AiProvider>>,
 }
 
 impl std::fmt::Debug for Capabilities {
@@ -29,13 +36,14 @@ impl std::fmt::Debug for Capabilities {
                 "messenger",
                 &self.messenger.iter().map(|p| p.id()).collect::<Vec<_>>(),
             )
+            .field("ai", &self.ai.iter().map(|p| p.id()).collect::<Vec<_>>())
             .finish()
     }
 }
 
 impl Capabilities {
-    /// Name-only capabilities, for tests and not-yet-built seams. `sms` and
-    /// `messenger` are always derived from real providers, never from a name.
+    /// Name-only capabilities, for tests and not-yet-built seams. `sms`,
+    /// `messenger` and `ai` are always derived from real providers, never from a name.
     pub fn new<I, S>(names: I) -> Capabilities
     where
         I: IntoIterator<Item = S>,
@@ -45,10 +53,11 @@ impl Capabilities {
             names: names
                 .into_iter()
                 .map(Into::into)
-                .filter(|n| n != "sms" && n != "messenger")
+                .filter(|n| n != "sms" && n != "messenger" && n != "ai")
                 .collect(),
             sms: Vec::new(),
             messenger: Vec::new(),
+            ai: Vec::new(),
         }
     }
 
@@ -64,10 +73,17 @@ impl Capabilities {
         self
     }
 
+    /// Add an ai provider; providers are tried in the order added.
+    pub fn with_ai(mut self, p: Arc<dyn AiProvider>) -> Capabilities {
+        self.ai.push(p);
+        self
+    }
+
     pub fn has(&self, name: &str) -> bool {
         match name {
             "sms" => !self.sms.is_empty(),
             "messenger" => !self.messenger.is_empty(),
+            "ai" => !self.ai.is_empty(),
             other => self.names.contains(other),
         }
     }
@@ -78,5 +94,9 @@ impl Capabilities {
 
     pub fn messenger(&self) -> MessengerSender {
         MessengerSender::new(self.messenger.clone())
+    }
+
+    pub fn ai(&self) -> AiSender {
+        AiSender::new(self.ai.clone())
     }
 }

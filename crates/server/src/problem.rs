@@ -6,6 +6,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use ground_core::agent::AgentError;
 use ground_core::auth::AuthError;
 use ground_core::command::{CommandError, FieldErrors};
 use ground_core::settings::SettingsError;
@@ -63,6 +64,22 @@ impl Problem {
         )
     }
 
+    pub fn changeset_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "changeset.not_found",
+            "changeset not found",
+        )
+    }
+
+    pub fn conversation_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "agent.conversation_not_found",
+            "conversation not found",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,
@@ -102,6 +119,13 @@ impl Problem {
                 "the submitted input is invalid",
             )
         }
+    }
+
+    /// `validation.failed` with one field error.
+    pub fn invalid_field(pointer: &str, code: &str, message: &str) -> Problem {
+        let mut errors = FieldErrors::default();
+        errors.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
+        Problem::invalid(errors)
     }
 
     fn rate_limited() -> Problem {
@@ -184,7 +208,36 @@ impl From<CommandError> for Problem {
                 "capability.missing",
                 format!("missing capability: {cap}"),
             ),
+            CommandError::ChangesetNotFound => Problem::changeset_not_found(),
+            CommandError::ChangesetDecided => Problem::new(
+                StatusCode::CONFLICT,
+                "changeset.decided",
+                "this changeset was already applied or rejected",
+            ),
+            CommandError::ChangesetStale => Problem::new(
+                StatusCode::CONFLICT,
+                "changeset.stale",
+                "a page changed after this changeset was proposed",
+            ),
             CommandError::Other(err) => Problem::internal(&err),
+        }
+    }
+}
+
+impl From<AgentError> for Problem {
+    fn from(e: AgentError) -> Problem {
+        match e {
+            AgentError::Unavailable(detail) => {
+                tracing::warn!(%detail, "ai provider unavailable");
+                Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "agent.unavailable",
+                    "the ai service is unavailable; try again shortly",
+                )
+            }
+            AgentError::Missing => Problem::from(CommandError::CapabilityMissing("ai".into())),
+            AgentError::ConversationNotFound => Problem::conversation_not_found(),
+            AgentError::Other(err) => Problem::internal(&err),
         }
     }
 }
