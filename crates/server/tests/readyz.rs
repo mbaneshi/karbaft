@@ -30,6 +30,7 @@ fn config(dir: &std::path::Path) -> Config {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
     }
 }

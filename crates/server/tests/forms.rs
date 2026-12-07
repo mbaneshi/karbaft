@@ -67,6 +67,7 @@ async fn setup_with(link: bool, trust_proxy: bool) -> T {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy,
     };
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];

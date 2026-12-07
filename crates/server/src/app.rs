@@ -27,6 +27,7 @@ use ground_core::{
     site::{SiteModule, theme::ThemeTokens},
 };
 use ground_provider_bale::Bale;
+use ground_provider_kavenegar::Kavenegar;
 use ground_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -74,12 +75,30 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     build_app_with(config, modules, caps).await
 }
 
-/// Providers from the site config: Bale when `[bale]` is present, then each
-/// `[[ai]]` in file order (failover order).
+/// Providers from the site config: Bale when `[bale]` is present, each
+/// `[[sms]]` and then each `[[ai]]` in file order (failover order).
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
     let mut caps = Capabilities::default();
     if let Some(b) = &config.bale {
         caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
+    }
+    for s in &config.sms {
+        // The key lives in a file, never in the config; errors name the path only.
+        let key = std::fs::read_to_string(&s.key_file).map_err(|e| {
+            anyhow::anyhow!(
+                "reading [[sms]] key_file {}: {}",
+                s.key_file.display(),
+                e.kind()
+            )
+        })?;
+        caps = caps.with_sms(Arc::new(Kavenegar::new(
+            key,
+            s.api_base
+                .clone()
+                .unwrap_or_else(Kavenegar::default_api_base),
+            s.sender.clone(),
+            Some(Duration::from_secs(s.timeout_secs)),
+        )?));
     }
     for a in &config.ai {
         caps = caps.with_ai(Arc::new(OpenAiCompat::new(
@@ -351,6 +370,7 @@ mod tests {
             timezone: "Asia/Tehran".into(),
             bale,
             ai: vec![],
+            sms: vec![],
             trust_proxy: false,
         }
     }
@@ -366,6 +386,29 @@ mod tests {
         assert!(proxy_warning(&c).is_none());
         c.bind = "[::1]:8081".parse().unwrap();
         assert!(proxy_warning(&c).is_some());
+    }
+
+    #[test]
+    fn sms_config_gives_the_sms_capability() {
+        use ground_core::config::SmsConfig;
+        let dir = tempfile::tempdir().unwrap();
+        let key_file = dir.path().join("kv.key");
+        std::fs::write(&key_file, "SECRETKEY\n").unwrap();
+        let mut c = config(None);
+        assert!(!capabilities(&c).unwrap().has("sms"));
+        c.sms = vec![SmsConfig {
+            provider: "kavenegar".into(),
+            key_file: key_file.clone(),
+            api_base: None,
+            sender: None,
+            timeout_secs: 10,
+        }];
+        let caps = capabilities(&c).unwrap();
+        assert!(caps.has("sms"));
+        assert!(!format!("{caps:?}").contains("SECRET"));
+        c.sms[0].key_file = dir.path().join("missing");
+        let e = capabilities(&c).unwrap_err();
+        assert!(format!("{e:#}").contains("key_file"));
     }
 
     #[test]
