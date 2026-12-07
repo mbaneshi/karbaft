@@ -57,3 +57,20 @@ async fn pack_with_forms_applies_when_the_target_exists() {
     let pro = pack::by_name("professional").unwrap();
     pack::apply(&state, &pro, false).await.unwrap();
 }
+
+#[tokio::test]
+async fn karbaft_pack_applies_without_the_leads_module() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let kb = pack::by_name("karbaft").unwrap();
+    let changes = pack::apply(&state, &kb, false).await.unwrap();
+    let added: Vec<String> = changes.iter().map(|c| c.to_string()).collect();
+    for want in [
+        "+ theme theme",
+        "+ page home",
+        "+ page about",
+        "+ page contact",
+        "+ post karbaft-goes-live",
+    ] {
+        assert!(added.iter().any(|a| a == want), "{want} not in {added:?}");
+    }
+}
