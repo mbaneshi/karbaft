@@ -16,7 +16,7 @@ pub use ai::{
 };
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
 pub use redact::Redactor;
-pub use sms::{CapabilityError, FakeSms, SmsProvider, SmsSender, normalize_ir_mobile};
+pub use sms::{CapabilityError, FakeSms, SmsProvider, SmsSender};
 
 #[derive(Clone, Default)]
 pub struct Capabilities {

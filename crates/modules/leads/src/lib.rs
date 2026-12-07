@@ -29,7 +29,7 @@ pub enum LeadStatus {
 pub struct Lead {
     #[schemars(length(min = 1, max = 80), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
-    #[schemars(extend("x-label" = "تلفن", "x-widget" = "text"))]
+    #[schemars(extend("x-label" = "تلفن", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     #[serde(default)]
     #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "text"))]
@@ -40,11 +40,6 @@ pub struct Lead {
     #[serde(default)]
     #[schemars(extend("x-label" = "وضعیت"))]
     pub status: LeadStatus,
-}
-
-/// `^09\d{9}$`: the form normalises the phone before intake.
-fn is_normal_mobile(s: &str) -> bool {
-    s.len() == 11 && s.starts_with("09") && s.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// The Bale message for the owner.
@@ -66,6 +61,7 @@ impl Entity for Lead {
     const TITLE_FIELD: &'static str = "name";
     const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "page"];
     const RETENTION_DAYS: Option<u32> = Some(730);
+    // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 
     async fn on_created(
         tx: &mut SqliteConnection,
@@ -75,14 +71,6 @@ impl Entity for Lead {
     ) -> anyhow::Result<()> {
         notify::owner(tx, ctx, &owner_text(data)).await?;
         Ok(())
-    }
-
-    fn check(data: &Value) -> Vec<(String, String)> {
-        if is_normal_mobile(data["phone"].as_str().unwrap_or("")) {
-            vec![]
-        } else {
-            vec![("/phone".to_owned(), "phone".to_owned())]
-        }
     }
 }
 
@@ -101,27 +89,6 @@ impl Module for Leads {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn phone_must_be_normalised() {
-        for ok in ["09123456789", "09000000000"] {
-            assert!(Lead::check(&json!({"phone": ok})).is_empty(), "{ok}");
-        }
-        for bad in [
-            "9123456789",
-            "+989123456789",
-            "0912345678",
-            "091234567890",
-            "۰۹۱۲۳۴۵۶۷۸۹",
-            "",
-        ] {
-            assert_eq!(
-                Lead::check(&json!({"phone": bad})),
-                vec![("/phone".to_owned(), "phone".to_owned())],
-                "{bad}"
-            );
-        }
-    }
 
     #[test]
     fn owner_text_layout() {

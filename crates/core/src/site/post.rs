@@ -26,6 +26,9 @@ impl Entity for Post {
     const LABEL: &'static str = "نوشته";
     const LABEL_PLURAL: &'static str = "نوشته‌ها";
     const TITLE_FIELD: &'static str = "title";
+    /// Every field: post content is not personal, and revisions restore from these.
+    const AUDIT_VALUES: &'static [&'static str] =
+        &["slug", "title", "body", "published", "published_at"];
 
     fn check(data: &Value) -> Vec<(String, String)> {
         if slug_ok(data["slug"].as_str().unwrap_or("")) {

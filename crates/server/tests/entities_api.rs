@@ -29,6 +29,7 @@ impl Entity for Note {
     const LABEL: &'static str = "یادداشت";
     const LABEL_PLURAL: &'static str = "یادداشت‌ها";
     const TITLE_FIELD: &'static str = "title";
+    const AUDIT_VALUES: &'static [&'static str] = &["title", "body"];
 }
 
 struct Notes;

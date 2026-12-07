@@ -14,7 +14,6 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use ground_core::{
     auth::Actor,
-    capability::normalize_ir_mobile,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
 };
@@ -290,13 +289,7 @@ pub async fn submit(
         values: values.clone(),
     };
 
-    // 4. Phone.
-    let Some(phone) = normalize_ir_mobile(&values["phone"]) else {
-        let errors = BTreeMap::from([("phone".to_owned(), PHONE_ERROR.to_owned())]);
-        return render_page(&state, &page, &rerender(errors), false).await;
-    };
-
-    // 5. Intake as an anonymous visitor.
+    // 4. Intake (the core normalizes the phone: `x-type: phone`) as an anonymous visitor.
     let ctx = Ctx {
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
@@ -304,7 +297,7 @@ pub async fn submit(
     };
     let input = json!({"data": {
         "name": values["name"],
-        "phone": phone,
+        "phone": values["phone"],
         "message": values["message"],
         "page": page.slug,
     }});
@@ -313,7 +306,7 @@ pub async fn submit(
         .run(&ctx, &format!("{target}.intake"), input)
         .await
     {
-        // 6. POST/redirect/GET.
+        // 5. POST/redirect/GET.
         Ok(_) => sent(&state, &page.slug, &block_id),
         Err(CommandError::Invalid(e)) => {
             let errors = field_errors(&e);

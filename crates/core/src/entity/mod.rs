@@ -33,6 +33,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     const INTAKE_FIELDS: &'static [&'static str] = &[];
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
+    /// Top-level fields whose *values* may be copied into the event log
+    /// (K6). Safe by default: an entity that lists nothing logs no values,
+    /// only that an event happened. List only non-personal fields; an
+    /// entity's revision history shows exactly these fields.
+    const AUDIT_VALUES: &'static [&'static str] = &[];
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -81,6 +86,10 @@ pub struct EntityDef {
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
     pub retention_days: Option<u32>,
+    /// See [`Entity::AUDIT_VALUES`].
+    pub audit_values: Vec<String>,
+    /// Top-level properties with `x-type: phone`, normalized on every write.
+    phone_fields: Vec<String>,
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -111,6 +120,7 @@ impl EntityDef {
         );
         let schema = serde_json::to_value(schemars::schema_for!(E)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
+        let phone_fields = fields_of_type(&schema, crate::types::PHONE);
         EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -121,11 +131,45 @@ impl EntityDef {
             schema,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
             retention_days: E::RETENTION_DAYS,
+            audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
+            phone_fields,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
             on_created: on_created_of::<E>,
         }
+    }
+
+    /// Replaces each present, non-null phone field with its canonical form,
+    /// or records a `phone` error for it.
+    fn normalize_phones(&self, data: &mut Value, errors: &mut FieldErrors) {
+        let Some(obj) = data.as_object_mut() else {
+            return;
+        };
+        for f in &self.phone_fields {
+            let Some(v) = obj.get_mut(f) else { continue };
+            let Some(s) = v.as_str() else { continue };
+            match crate::types::phone::normalize_ir_mobile(s) {
+                Some(n) => *v = Value::String(n),
+                None => errors.insert(
+                    format!("/data/{f}"),
+                    crate::types::PHONE.to_owned(),
+                    "not an Iranian mobile number".to_owned(),
+                ),
+            }
+        }
+    }
+
+    /// The event-log form of `data`: only [`Entity::AUDIT_VALUES`] keys.
+    fn audit_payload(&self, data: Option<Value>) -> Option<Value> {
+        data.map(|d| match d {
+            Value::Object(o) => Value::Object(
+                o.into_iter()
+                    .filter(|(k, _)| self.audit_values.iter().any(|a| a == k))
+                    .collect(),
+            ),
+            _ => Value::Object(Default::default()),
+        })
     }
 
     pub fn is_intake(&self) -> bool {
@@ -136,8 +180,10 @@ impl EntityDef {
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
     pub(crate) fn validate(&self, data: Value) -> Result<Value, CommandError> {
-        let data = normalize_strings(data);
+        let mut data = normalize_strings(data);
         let mut errors = FieldErrors::default();
+        self.normalize_phones(&mut data, &mut errors);
+        // `insert` keeps the first error per pointer, so a phone error wins.
         for (pointer, code, message) in schema_errors(&self.validator, &data) {
             errors.insert(format!("/data{pointer}"), code, message);
         }
@@ -540,10 +586,31 @@ async fn append(
             entity_type: &def.type_,
             entity_id: id,
             event: &event,
-            before,
-            after,
+            before: def.audit_payload(before),
+            after: def.audit_payload(after),
         },
     )
     .await?;
     Ok(())
+}
+
+/// Names of the schema's top-level properties whose `x-type` is `ty`,
+/// looking through `Option` wrappers (`anyOf`/`oneOf` with `null`).
+fn fields_of_type(schema: &Value, ty: &str) -> Vec<String> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    props
+        .iter()
+        .filter(|(_, p)| {
+            p.get("x-type").and_then(Value::as_str) == Some(ty)
+                || ["anyOf", "oneOf"].iter().any(|k| {
+                    p.get(*k).and_then(Value::as_array).is_some_and(|alts| {
+                        alts.iter()
+                            .any(|a| a.get("x-type").and_then(Value::as_str) == Some(ty))
+                    })
+                })
+        })
+        .map(|(k, _)| k.clone())
+        .collect()
 }

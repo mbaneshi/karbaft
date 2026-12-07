@@ -308,3 +308,172 @@ async fn unknown_keys_are_dropped() {
     let got = t.store.get(&t.def, &id).await.unwrap().unwrap();
     assert_eq!(got["data"], json!({"title": "x", "body": "b"}));
 }
+
+// --- H0-2: audit values allowlist and the phone type ---
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Contact {
+    title: String,
+    #[schemars(extend("x-type" = "phone"))]
+    phone: String,
+    #[serde(default)]
+    #[schemars(extend("x-type" = "phone"))]
+    alt: Option<String>,
+}
+
+impl Entity for Contact {
+    const TYPE: &'static str = "contact";
+    const LABEL: &'static str = "مخاطب";
+    const LABEL_PLURAL: &'static str = "مخاطبان";
+    const TITLE_FIELD: &'static str = "title";
+    const AUDIT_VALUES: &'static [&'static str] = &["title"];
+}
+
+async fn with<E: Entity>(t: &mut T) -> Arc<EntityDef> {
+    let def = Arc::new(EntityDef::of::<E>("test"));
+    t.store.ensure_table(&def).await.unwrap();
+    for c in crud_commands(def.clone(), t.store.clone()) {
+        t.commands.register_erased(c);
+    }
+    def
+}
+
+async fn payloads(pool: &SqlitePool, entity_type: &str) -> Vec<(Option<String>, Option<String>)> {
+    sqlx::query_as("SELECT before, after FROM event_log WHERE entity_type = ? ORDER BY seq")
+        .bind(entity_type)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn entity_without_audit_values_logs_no_values() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("secret-a")}))
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    t.commands
+        .run(
+            &t.admin,
+            "note.update",
+            json!({"id": id, "data": note("secret-b"), "version": 1}),
+        )
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.admin, "note.delete", json!({"id": id, "version": 2}))
+        .await
+        .unwrap();
+    let rows = payloads(&t.pool, "note").await;
+    assert_eq!(rows.len(), 3);
+    for (before, after) in &rows {
+        for p in [before, after].into_iter().flatten() {
+            assert_eq!(p, "{}", "no values for an unlisted entity");
+        }
+    }
+    assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
+}
+
+#[tokio::test]
+async fn only_listed_fields_are_logged() {
+    let mut t = setup().await;
+    with::<Contact>(&mut t).await;
+    t.commands
+        .run(
+            &t.admin,
+            "contact.create",
+            json!({"data": {"title": "office", "phone": "09123456789"}}),
+        )
+        .await
+        .unwrap();
+    let rows = payloads(&t.pool, "contact").await;
+    let after: Value = serde_json::from_str(rows[0].1.as_deref().unwrap()).unwrap();
+    assert_eq!(after, json!({"title": "office"}));
+}
+
+#[tokio::test]
+async fn phone_fields_are_stored_canonical() {
+    let mut t = setup().await;
+    let def = with::<Contact>(&mut t).await;
+    for input in [
+        "+98 912 345 6789",
+        "0098-912-345-6789",
+        "۰۹۱۲۳۴۵۶۷۸۹",
+        "9123456789",
+    ] {
+        let out = t
+            .commands
+            .run(
+                &t.admin,
+                "contact.create",
+                json!({"data": {"title": "x", "phone": input, "alt": "+989121112233"}}),
+            )
+            .await
+            .unwrap();
+        let row = t
+            .store
+            .get(&def, out["id"].as_str().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row["data"]["phone"], "09123456789", "{input}");
+        assert_eq!(row["data"]["alt"], "09121112233");
+    }
+    // An absent optional phone is fine.
+    t.commands
+        .run(
+            &t.admin,
+            "contact.create",
+            json!({"data": {"title": "x", "phone": "09123456789"}}),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn invalid_phone_is_a_field_error() {
+    let mut t = setup().await;
+    with::<Contact>(&mut t).await;
+    for bad in ["0912345678", "02188776655", "abc", ""] {
+        let err = t
+            .commands
+            .run(
+                &t.admin,
+                "contact.create",
+                json!({"data": {"title": "x", "phone": bad}}),
+            )
+            .await
+            .unwrap_err();
+        match err {
+            CommandError::Invalid(f) => {
+                assert_eq!(
+                    f.codes.get("/data/phone").map(String::as_str),
+                    Some("phone"),
+                    "{bad}: {f:?}"
+                );
+            }
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn phone_normalizer_cases() {
+    use ground_core::types::phone::normalize_ir_mobile;
+    for (i, o) in [
+        ("09123456789", Some("09123456789")),
+        ("+98 912 345 6789", Some("09123456789")),
+        ("00989123456789", Some("09123456789")),
+        ("9123456789", Some("09123456789")),
+        ("۰۹۱۲۳۴۵۶۷۸۹", Some("09123456789")),
+        ("٠٩١٢٣٤٥٦٧٨٩", Some("09123456789")),
+        ("0912345678", None),
+        ("02188776655", None),
+        ("", None),
+    ] {
+        assert_eq!(normalize_ir_mobile(i).as_deref(), o, "{i}");
+    }
+}
