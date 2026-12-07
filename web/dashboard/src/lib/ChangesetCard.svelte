@@ -1,0 +1,119 @@
+<script lang="ts">
+	import { approveChangeset, NETWORK_ERROR, previewUrl, Problem, rejectChangeset } from './api';
+	import { AGENT, problemMessage } from './messages';
+	import type { ChangesetChange, ChangesetView, PageBlock } from './types';
+
+	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
+		$props();
+
+	let status = $state('');
+	let failure = $state('');
+	let busy = $state(false);
+	let stale = $state(false);
+
+	const current = $derived(status || changeset.status);
+	const isStale = $derived(stale || (changeset.stale && current === 'proposed'));
+
+	type Diff = { id: string; kind: 'added' | 'changed'; props: { key: string; before: string; after: string }[] };
+
+	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+
+	function blocks(p: ChangesetChange['before']): Map<string, PageBlock> {
+		const m = new Map<string, PageBlock>();
+		for (const s of p?.doc.sections ?? []) for (const b of s.blocks) m.set(b.id, b);
+		return m;
+	}
+
+	function diff(c: ChangesetChange): Diff[] {
+		const before = blocks(c.before);
+		const out: Diff[] = [];
+		for (const b of blocks(c.after).values()) {
+			const old = before.get(b.id);
+			if (!old) {
+				out.push({
+					id: b.id,
+					kind: 'added',
+					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) }))
+				});
+				continue;
+			}
+			const keys = new Set([...Object.keys(old.props), ...Object.keys(b.props)]);
+			const props = [...keys]
+				.filter((k) => JSON.stringify(old.props[k]) !== JSON.stringify(b.props[k]))
+				.map((key) => ({ key, before: show(old.props[key]), after: show(b.props[key]) }));
+			if (props.length) out.push({ id: b.id, kind: 'changed', props });
+		}
+		return out;
+	}
+
+	async function decide(kind: 'approve' | 'reject') {
+		busy = true;
+		failure = '';
+		try {
+			await (kind === 'approve' ? approveChangeset : rejectChangeset)(changeset.id);
+			status = kind === 'approve' ? 'approved' : 'rejected';
+			ondecided?.(status);
+		} catch (e) {
+			if (e instanceof Problem) {
+				if (e.code === 'changeset.stale') stale = true;
+				failure = problemMessage(e);
+			} else failure = NETWORK_ERROR;
+		} finally {
+			busy = false;
+		}
+	}
+
+	const publicUrl = (slug: string) => (slug === 'home' ? '/' : `/${slug}`);
+</script>
+
+<article class="changeset">
+	<p class="summary" dir="auto">{changeset.summary}</p>
+	{#if isStale}
+		<p class="error" role="alert">{problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }))}</p>
+	{/if}
+	{#each changeset.changes as c (c.page_id)}
+		<section class="page-change">
+			<h3 dir="auto">{c.after.title} <small dir="ltr">/{c.slug}</small></h3>
+			<ul>
+				{#each diff(c) as d (d.id)}
+					<li>
+						<strong dir="ltr">{d.id}</strong>
+						{#if d.kind === 'added'}<em>{AGENT.added}</em>{/if}
+						{#each d.props as p (p.key)}
+							<div class="prop"><code dir="ltr">{p.key}</code>
+								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <span dir="auto">{p.before}</span></div>{/if}
+								<div class="after">{AGENT.after}: <span dir="auto">{p.after}</span></div>
+							</div>
+						{/each}
+					</li>
+				{/each}
+			</ul>
+			{#if current === 'proposed'}
+				<a href={previewUrl(changeset.id, c.page_id)} target="_blank" rel="noopener">{AGENT.preview}</a>
+			{/if}
+		</section>
+	{/each}
+	{#if failure && !isStale}<p class="error" role="alert">{failure}</p>{/if}
+	{#if current === 'approved' || current === 'applied'}
+		<p class="ok">{AGENT.published}
+			{#each changeset.changes as c (c.page_id)}
+				<a href={publicUrl(c.slug)} target="_blank" rel="noopener">{AGENT.viewPage}</a>
+			{/each}
+		</p>
+	{:else if current === 'rejected'}
+		<p>{AGENT.rejected}</p>
+	{:else}
+		<div class="actions">
+			<button type="button" disabled={busy} onclick={() => decide('approve')}>{AGENT.approve}</button>
+			<button type="button" disabled={busy} onclick={() => decide('reject')}>{AGENT.reject}</button>
+		</div>
+	{/if}
+</article>
+
+<style>
+	.changeset { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.75rem; background: #fff; margin-block: 0.5rem; }
+	.before { color: var(--bad); }
+	.after, .ok { color: var(--good); }
+	.error { color: var(--bad); }
+	.actions { display: flex; gap: 0.5rem; }
+</style>
