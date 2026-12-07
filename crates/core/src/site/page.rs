@@ -68,6 +68,8 @@ impl Entity for Page {
     const LABEL: &'static str = "صفحه";
     const LABEL_PLURAL: &'static str = "صفحه‌ها";
     const TITLE_FIELD: &'static str = "title";
+    /// Every field: page content is not personal, and revisions restore from these.
+    const AUDIT_VALUES: &'static [&'static str] = &["slug", "title", "doc", "published"];
 
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];

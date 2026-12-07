@@ -28,6 +28,7 @@ impl Entity for Ticket {
     const TITLE_FIELD: &'static str = "name";
     const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone"];
     const RETENTION_DAYS: Option<u32> = Some(365);
+    const AUDIT_VALUES: &'static [&'static str] = &["name", "phone", "status"];
 
     /// Records the id in a side table; a ticket named "fail" makes it fail
     /// after that write, so the rollback is observable.

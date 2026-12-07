@@ -472,3 +472,43 @@ async fn form_block_has_each_field_once() {
     let body = res.into_body().collect().await.unwrap().to_bytes();
     assert_form_markup(std::str::from_utf8(&body).unwrap());
 }
+
+/// H0-2 (K6): a lead's personal values never enter the event log, and the
+/// phone is stored canonical whatever form the visitor typed it in.
+#[tokio::test]
+async fn lead_events_carry_no_personal_values() {
+    let t = setup(true).await;
+    let (status, _, _) = submit(
+        &t,
+        &[
+            ("name", "مریم"),
+            ("phone", "+98 912 345 6789"),
+            ("message", "سلام، لطفاً تماس بگیرید"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(leads(&t).await[0]["phone"], "09123456789");
+    let rows: Vec<(Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT before, after FROM event_log WHERE entity_type = 'lead'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 1);
+    for p in [&rows[0].0, &rows[0].1].into_iter().flatten() {
+        assert_eq!(p, "{}");
+    }
+    let all: Vec<String> =
+        sqlx::query_scalar("SELECT coalesce(before,'') || coalesce(after,'') FROM event_log")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    for text in all {
+        for secret in ["مریم", "9123456789", "سلام"] {
+            assert!(
+                !text.contains(secret),
+                "{secret} leaked into the event log: {text}"
+            );
+        }
+    }
+}

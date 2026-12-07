@@ -18,4 +18,5 @@ pub mod policy;
 pub mod settings;
 pub mod site;
 pub mod text;
+pub mod types;
 pub(crate) mod validate;

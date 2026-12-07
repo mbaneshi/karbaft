@@ -26,6 +26,7 @@ impl Entity for FaqItem {
     const LABEL: &'static str = "پرسش";
     const LABEL_PLURAL: &'static str = "پرسش‌های متداول";
     const TITLE_FIELD: &'static str = "question";
+    const AUDIT_VALUES: &'static [&'static str] = &["question", "answer", "position", "published"];
 }
 
 pub struct Faq;

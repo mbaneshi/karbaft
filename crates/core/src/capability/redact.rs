@@ -2,7 +2,7 @@
 //! Placeholders (`[PHONE_1]`, `[EMAIL_1]`, `[CARD_1]`) are stable within one
 //! `Redactor`, and `restore` puts the originals back.
 
-use super::sms::normalize_ir_mobile;
+use crate::types::phone::normalize_ir_mobile;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
