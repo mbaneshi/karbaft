@@ -5,13 +5,22 @@
 use super::sms::normalize_ir_mobile;
 use std::collections::BTreeMap;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Redactor {
     /// (kind, canonical value) to placeholder.
     seen: BTreeMap<(&'static str, String), String>,
     /// placeholder to the first original text that produced it.
     originals: BTreeMap<String, String>,
     counts: BTreeMap<&'static str, usize>,
+}
+
+/// Counts only: the maps hold the personal data this type exists to hide.
+impl std::fmt::Debug for Redactor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Redactor")
+            .field("counts", &self.counts)
+            .finish_non_exhaustive()
+    }
 }
 
 fn digit_val(c: char) -> Option<u8> {
@@ -24,7 +33,7 @@ fn digit_val(c: char) -> Option<u8> {
 }
 
 fn is_sep(c: char) -> bool {
-    matches!(c, ' ' | '-' | '\u{a0}')
+    matches!(c, ' ' | '-' | '\u{a0}' | '.' | '/')
 }
 
 /// Email spans (start, end exclusive) in `chars`.
@@ -116,6 +125,11 @@ impl Redactor {
         let joined = |x: (usize, usize), y: (usize, usize)| {
             x.1 < y.0 && chars[x.1..y.0].iter().all(|&c| is_sep(c))
         };
+        // `(0912) 345 6789`: the first gap may close a `(` opened before the
+        // first token.
+        let closes_paren = |x: (usize, usize), y: (usize, usize)| {
+            x.1 < y.0 && chars[x.1] == ')' && chars[x.1 + 1..y.0].iter().all(|&c| is_sep(c))
+        };
 
         let mut k = 0;
         while k < toks.len() {
@@ -144,25 +158,41 @@ impl Redactor {
                 continue;
             }
             // Phone: longest run of joined tokens (up to 14 digits) that normalizes.
+            let first = toks[k].0;
+            let open = first > 0 && chars[first - 1] == '(' && !taken[first - 1];
+            let mut paren = false;
             let mut best = None;
             let mut digits = 0;
             let mut j = k;
-            while j < toks.len() && (j == k || joined(toks[j - 1], toks[j])) {
+            while j < toks.len() {
+                if j > k && !joined(toks[j - 1], toks[j]) {
+                    if j == k + 1 && open && closes_paren(toks[k], toks[j]) {
+                        paren = true;
+                    } else {
+                        break;
+                    }
+                }
                 digits += ndig(toks[j]);
                 if digits > 14 {
                     break;
                 }
                 if digits >= 10 {
-                    let text: String = chars[toks[k].0..toks[j].1].iter().collect();
-                    if let Some(n) = normalize_ir_mobile(&text) {
-                        best = Some((j, n, text));
+                    let canon: String = chars[first..toks[j].1]
+                        .iter()
+                        .filter_map(|&c| digit_val(c))
+                        .map(|d| char::from(b'0' + d))
+                        .collect();
+                    if let Some(n) = normalize_ir_mobile(&canon) {
+                        best = Some((j, n));
                     }
                 }
                 j += 1;
             }
-            if let Some((e, canon, text)) = best {
+            if let Some((e, canon)) = best {
+                let a = if paren && e > k { first - 1 } else { first };
+                let text: String = chars[a..toks[e].1].iter().collect();
                 let p = self.placeholder("PHONE", canon, &text);
-                reps.push((toks[k].0, toks[e].1, p));
+                reps.push((a, toks[e].1, p));
                 k = e + 1;
             } else {
                 k += 1;
@@ -260,6 +290,51 @@ mod tests {
             "[EMAIL_1] [PHONE_1] [EMAIL_2] [PHONE_2] [EMAIL_1]"
         );
         assert_eq!(r.redact("09122222222"), "[PHONE_2]");
+    }
+
+    #[test]
+    fn redact_mobile_with_dots_slashes_and_parens() {
+        for (i, o) in [
+            ("(0912) 345 6789", "[PHONE_1]"),
+            ("زنگ: (۰۹۱۲)۳۴۵۶۷۸۹ لطفا", "زنگ: [PHONE_1] لطفا"),
+            ("0912.345.6789", "[PHONE_1]"),
+            ("0912/345/6789", "[PHONE_1]"),
+            ("(0912 345 6789)", "([PHONE_1])"),
+        ] {
+            let mut r = Redactor::default();
+            let red = r.redact(i);
+            assert_eq!(red, o, "{i}");
+            assert_eq!(r.restore(&red), i, "{i}");
+        }
+    }
+
+    #[test]
+    fn redact_leaves_decimals_dates_and_prices_with_dots() {
+        for s in [
+            "۱۲.۵ متر",
+            "12.5",
+            "تاریخ ۱۴۰۳/۰۹/۱۶",
+            "1403/09/16",
+            "قیمت 1.500.000 تومان",
+            "(بند 3) ماده‌ی ۱۲",
+        ] {
+            assert_eq!(Redactor::default().redact(s), s);
+        }
+        assert_eq!(
+            Redactor::default().redact("1403/09/16 09123456789"),
+            "1403/09/16 [PHONE_1]"
+        );
+    }
+
+    #[test]
+    fn debug_shows_counts_not_values() {
+        let mut r = Redactor::default();
+        r.redact("a.b@x.ir 09123456789 6037-9911-2233-4455");
+        let d = format!("{r:?}");
+        for v in ["a.b@x.ir", "0912", "345", "6789", "6037", "4455"] {
+            assert!(!d.contains(v), "{d}");
+        }
+        assert!(d.contains("PHONE"), "{d}");
     }
 
     #[test]
