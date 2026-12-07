@@ -1,4 +1,4 @@
-use crate::{app::AppState, problem::Problem};
+use crate::{app::AppState, forms::ClientKey, problem::Problem};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, State, rejection::JsonRejection},
@@ -65,15 +65,56 @@ struct LoginBody {
     password: String,
 }
 
+/// The per-username throttle key: case-folded, length-capped, so variants
+/// of one name share a budget and a long name cannot bloat the map.
+fn user_key(username: &str) -> String {
+    username.trim().to_lowercase().chars().take(64).collect()
+}
+
+/// Failed sign-ins are counted per client address and per username (#53);
+/// over either limit the attempt is refused before the password is checked.
+/// Successful sign-ins are never counted.
 async fn login(
     State(state): State<AppState>,
+    ClientKey(client): ClientKey,
     body: Result<Json<LoginBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
     let Json(body) = body?;
-    let token = state
+    let now = state.clock.now();
+    let user = user_key(&body.username);
+    let wait = [
+        state.login_by_ip.retry_after(&client, now),
+        state.login_by_user.retry_after(&user, now),
+    ]
+    .into_iter()
+    .flatten()
+    .max();
+    if let Some(wait) = wait {
+        tracing::warn!(client = %client, "sign-in throttled");
+        let secs = wait.num_seconds().max(1).to_string();
+        return Ok((
+            [(
+                header::RETRY_AFTER,
+                HeaderValue::from_str(&secs).expect("digits"),
+            )],
+            Problem::too_many_attempts(),
+        )
+            .into_response());
+    }
+    let token = match state
         .passwords
         .login(&state.pool, &body.username, &body.password)
-        .await?;
+        .await
+    {
+        Ok(token) => token,
+        Err(e) => {
+            if matches!(e, auth::AuthError::InvalidCredentials) {
+                state.login_by_ip.record(&client, now);
+                state.login_by_user.record(&user, now);
+            }
+            return Err(e.into());
+        }
+    };
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, cookie_header(&state, &token, false))],

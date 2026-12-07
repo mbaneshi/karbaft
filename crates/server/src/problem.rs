@@ -136,6 +136,15 @@ impl Problem {
         )
     }
 
+    /// Too many failed sign-ins from this address or for this username (#53).
+    pub fn too_many_attempts() -> Problem {
+        Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "auth.too_many_attempts",
+            "too many failed sign-in attempts; try again later",
+        )
+    }
+
     /// Logs the real error; the response carries only a generic detail.
     pub fn cross_origin() -> Problem {
         Problem::new(
