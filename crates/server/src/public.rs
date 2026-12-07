@@ -19,6 +19,8 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog", get(blog))
         .route("/blog/{slug}", get(blog_post))
         .route("/static/{*path}", get(static_file))
+        .route("/robots.txt", get(crate::seo::robots))
+        .route("/sitemap.xml", get(crate::seo::sitemap))
         .route(
             "/f/{slug}/{block_id}",
             post(forms::submit).layer(DefaultBodyLimit::max(forms::BODY_LIMIT)),

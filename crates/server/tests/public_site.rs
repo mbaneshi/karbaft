@@ -285,3 +285,98 @@ async fn malformed_block_shape_is_skipped_not_500() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("عنوان سالم"));
 }
+
+async fn get_typed(app: &Router, uri: &str) -> (StatusCode, String, String) {
+    let res = app
+        .clone()
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let ctype = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, ctype, String::from_utf8(body.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn sitemap_lists_published_pages_and_posts_only() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let doc = json!({"sections": []});
+    for (slug, published) in [
+        ("home", true),
+        ("services", true),
+        ("about-us", true),
+        ("secret", false),
+    ] {
+        create(
+            &app,
+            &cookie,
+            "page",
+            json!({"slug": slug, "title": slug, "published": published, "doc": doc}),
+        )
+        .await;
+    }
+    create(
+        &app,
+        &cookie,
+        "post",
+        json!({"slug": "hello", "title": "سلام", "body": "x",
+        "published": true, "published_at": "2026-12-01"}),
+    )
+    .await;
+    create(
+        &app,
+        &cookie,
+        "post",
+        json!({"slug": "draft-post", "title": "پیش‌نویس", "body": "x",
+        "published": false}),
+    )
+    .await;
+
+    let (status, ctype, xml) = get_typed(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ctype.starts_with("application/xml"), "{ctype}");
+    assert!(
+        xml.starts_with(r#"<?xml version="1.0" encoding="UTF-8"?>"#),
+        "{xml}"
+    );
+    assert!(xml.contains(r#"<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#));
+    for loc in [
+        "http://127.0.0.1/",
+        "http://127.0.0.1/services",
+        "http://127.0.0.1/about-us",
+        "http://127.0.0.1/blog",
+        "http://127.0.0.1/blog/hello",
+    ] {
+        assert!(
+            xml.contains(&format!("<loc>{loc}</loc>")),
+            "missing {loc}: {xml}"
+        );
+    }
+    for absent in ["secret", "draft-post", "/home<"] {
+        assert!(!xml.contains(absent), "{absent} must not be listed: {xml}");
+    }
+    assert_eq!(xml.matches("<url>").count(), 5);
+    assert_eq!(xml.matches("<lastmod>").count(), 5, "{xml}");
+}
+
+#[tokio::test]
+async fn robots_txt_points_to_the_sitemap_and_hides_private_paths() {
+    let (app, _state, _cookie, _dir) = setup().await;
+    let (status, ctype, body) = get_typed(&app, "/robots.txt").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ctype.starts_with("text/plain"), "{ctype}");
+    for line in [
+        "User-agent: *",
+        "Disallow: /admin",
+        "Disallow: /v1/",
+        "Disallow: /f/",
+        "Sitemap: http://127.0.0.1/sitemap.xml",
+    ] {
+        assert!(body.lines().any(|l| l == line), "missing {line:?}: {body}");
+    }
+}
