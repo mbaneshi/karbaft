@@ -901,6 +901,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "toml",
  "tower",
  "tracing",
  "tracing-subscriber",

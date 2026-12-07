@@ -27,6 +27,7 @@ fn config_in(dir: &tempfile::TempDir) -> Config {
         ai: vec![],
         sms: vec![],
         trust_proxy: false,
+        wallet: None,
     }
 }
 

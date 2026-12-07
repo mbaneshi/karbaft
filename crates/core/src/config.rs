@@ -35,6 +35,20 @@ pub struct Config {
     /// TCP peer. Off by default: the header is client-controlled.
     #[serde(default)]
     pub trust_proxy: bool,
+    /// `[wallet]`: operator settings for the prepaid wallet (#59).
+    #[serde(default)]
+    pub wallet: Option<WalletConfig>,
+}
+
+/// `[wallet]` in the site config file. Owned by the operator (Karbaft),
+/// never editable from the dashboard.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WalletConfig {
+    /// `[wallet.prices]`: overrides any list stored with
+    /// `ground wallet prices set`.
+    #[serde(default)]
+    pub prices: Option<crate::wallet::PriceList>,
 }
 
 /// `[bale]`. Deserialized by hand from a raw TOML value so that no error
@@ -286,6 +300,10 @@ impl Config {
                 path.display()
             )
         })?;
+        if let Some(p) = config.wallet.as_ref().and_then(|w| w.prices.as_ref()) {
+            p.validate()
+                .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;
+        }
         Ok(config)
     }
 
@@ -355,5 +373,40 @@ mod ai_tests {
     #[test]
     fn ai_defaults_to_empty() {
         assert!(load("").unwrap().ai.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod wallet_tests {
+    use super::*;
+
+    const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+
+    fn load(extra: &str) -> anyhow::Result<Config> {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("site.toml");
+        std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+        Config::load(&p)
+    }
+
+    #[test]
+    fn wallet_prices_load_from_the_config_file() {
+        let c = load(
+            "[wallet.prices]\nai_markup_percent = 20\nmin_charge_rial = 500\n\
+             [[wallet.prices.ai_models]]\nmodel = \"*\"\nprompt_per_1k_rial = 100\n\
+             completion_per_1k_rial = 400\n",
+        )
+        .unwrap();
+        let p = c.wallet.unwrap().prices.unwrap();
+        assert_eq!((p.ai_markup_percent, p.min_charge_rial), (20, 500));
+        assert_eq!(p.ai_hold_rial, 50_000);
+        assert_eq!(p.ai_models[0].completion_per_1k_rial, 400);
+        assert!(load("").unwrap().wallet.is_none());
+    }
+
+    #[test]
+    fn invalid_wallet_prices_are_refused() {
+        assert!(load("[wallet.prices]\nai_markup_percent = 5000\n").is_err());
+        assert!(load("[wallet.prices]\nnope = 1\n").is_err());
     }
 }

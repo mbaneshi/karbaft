@@ -1,4 +1,15 @@
-import type { ChatReply, ChangesetView, ChatMessage, EntityRow, Revision, Errors, Group, ModuleInfo } from './types';
+import type {
+	ChatReply,
+	ChangesetView,
+	ChatMessage,
+	EntityRow,
+	Revision,
+	Errors,
+	Group,
+	LedgerEntry,
+	ModuleInfo,
+	WalletStatus
+} from './types';
 
 /** A non-2xx API response, parsed from application/problem+json. */
 export class Problem extends Error {
@@ -145,3 +156,10 @@ export const rejectChangeset = (id: string) =>
 	request<ChangesetView>('POST', `/v1/changesets/${encodeURIComponent(id)}/reject`);
 export const previewUrl = (id: string, pageId: string) =>
 	`/v1/changesets/${encodeURIComponent(id)}/preview/${encodeURIComponent(pageId)}`;
+
+export const wallet = () => request<WalletStatus>('GET', '/v1/wallet');
+export const walletLedger = (before?: number | null, limit = 50) => {
+	const qs = new URLSearchParams({ limit: String(limit) });
+	if (before) qs.set('before', String(before));
+	return request<{ items: LedgerEntry[]; next: number | null }>('GET', `/v1/wallet/ledger?${qs}`);
+};

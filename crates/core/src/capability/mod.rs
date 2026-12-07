@@ -12,7 +12,7 @@ pub mod redact;
 pub mod sms;
 
 pub use ai::{
-    AiProvider, AiRequest, AiResponse, AiSender, FakeAi, Message, Role, ToolCall, ToolSpec,
+    AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
 };
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
 pub use redact::Redactor;

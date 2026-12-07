@@ -85,6 +85,7 @@ async fn setup() -> T {
         ai: vec![],
         sms: vec![],
         trust_proxy: false,
+        wallet: None,
     };
     let (app, state) = build_app(config).await.unwrap();
     let user = create_user(&state.pool, "admin", "pw-123456", "admin")

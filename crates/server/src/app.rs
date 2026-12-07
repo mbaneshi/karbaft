@@ -25,6 +25,7 @@ use ground_core::{
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{SiteModule, theme::ThemeTokens},
+    wallet,
 };
 use ground_provider_bale::Bale;
 use ground_provider_kavenegar::Kavenegar;
@@ -232,6 +233,28 @@ fn spawn_retention_sweep(
     });
 }
 
+const HOLD_EXPIRY_EVERY: Duration = Duration::from_secs(60);
+
+/// Releases wallet holds older than 15 minutes, every minute (C1). Errors
+/// are logged and retried at the next tick; a panic restarts it (H0-5).
+fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Clock>) {
+    supervise_on(tasks, "wallet-hold-expiry", move || {
+        let (pool, clock) = (pool.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(HOLD_EXPIRY_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                match wallet::release_expired(&pool, clock.clone()).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(released = n, "expired wallet holds released"),
+                    Err(e) => tracing::warn!(error = %e, "wallet hold expiry failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -259,6 +282,7 @@ pub async fn build_app_with(
         state.modules.clone(),
         state.clock.clone(),
     );
+    spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),
@@ -328,7 +352,8 @@ pub async fn build_state(
         settings.clone(),
         entities.clone(),
         modules.entity("page"),
-    );
+    )
+    .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let state = AppState {
         pool,
         settings,
@@ -372,6 +397,7 @@ mod tests {
             ai: vec![],
             sms: vec![],
             trust_proxy: false,
+            wallet: None,
         }
     }
 

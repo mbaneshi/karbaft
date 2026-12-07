@@ -75,6 +75,7 @@ fn call(id: &str, name: &str, args: Value) -> AiResponse {
             name: name.into(),
             arguments: args.to_string(),
         }],
+        usage: None,
     }
 }
 
@@ -90,6 +91,7 @@ async fn setup(fake: Arc<FakeAi>) -> (Router, AppState, tempfile::TempDir) {
         ai: vec![],
         sms: vec![],
         trust_proxy: false,
+        wallet: None,
     };
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(ground_modules::all());
@@ -167,6 +169,7 @@ async fn north_star_agent() {
         Ok(AiResponse {
             content: "تیتر را عوض کردم و زیر خدمات یک فرم تماس گذاشتم. پیش‌نمایش آماده است.".into(),
             tool_calls: vec![],
+            usage: None,
         }),
     ]);
     let (status, body) = post_json(

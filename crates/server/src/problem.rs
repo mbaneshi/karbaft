@@ -263,6 +263,17 @@ impl From<AgentError> for Problem {
             }
             AgentError::Missing => Problem::from(CommandError::CapabilityMissing("ai".into())),
             AgentError::ConversationNotFound => Problem::conversation_not_found(),
+            AgentError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            } => Problem::new(
+                StatusCode::PAYMENT_REQUIRED,
+                "wallet.insufficient_funds",
+                format!(
+                    "the wallet cannot cover this: needed {needed_rial} rial, \
+                     available {available_rial} rial"
+                ),
+            ),
             AgentError::Other(err) => Problem::internal(&err),
         }
     }
