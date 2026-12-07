@@ -14,7 +14,7 @@ use ground_core::{
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
-    settings::SettingsGroup,
+    settings::{SettingsGroup, site::SiteSettings},
     site::{Page, Post, theme::ThemeTokens},
 };
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,9 @@ pub struct Pack {
     pub theme: ThemeTokens,
     #[serde(default)]
     pub brain: Option<Brain>,
+    /// Site name and tagline; seeded only on a site that never set them.
+    #[serde(default)]
+    pub site: Option<SiteSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
 }
@@ -48,10 +51,14 @@ impl std::fmt::Display for PackChange {
     }
 }
 
-const PACKS: &[(&str, &str)] = &[(
-    "professional",
-    include_str!("../../../packs/professional/pack.json"),
-)];
+const PACKS: &[(&str, &str)] = &[
+    (
+        "professional",
+        include_str!("../../../packs/professional/pack.json"),
+    ),
+    // Our own marketing site (customer zero, FD-12a): no forms until H0-3.
+    ("karbaft", include_str!("../../../packs/karbaft/pack.json")),
+];
 
 /// Names of the built-in packs.
 pub fn names() -> Vec<&'static str> {
@@ -170,25 +177,39 @@ pub async fn apply(
         });
     }
 
-    if let Some(brain) = &pack.brain {
-        let group = Brain::GROUP;
+    let groups = [
+        (
+            "site",
+            SiteSettings::GROUP,
+            pack.site.as_ref().map(serde_json::to_value),
+        ),
+        (
+            "brain",
+            Brain::GROUP,
+            pack.brain.as_ref().map(serde_json::to_value),
+        ),
+    ];
+    for (kind, group, value) in groups {
+        let Some(value) = value.transpose()? else {
+            continue;
+        };
         let (_, version) = state
             .settings
             .get(group)
             .await
-            .map_err(|e| anyhow!("reading brain settings: {e}"))?;
+            .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
         if version == 0 {
             if !dry_run {
-                let input = json!({"group": group, "value": brain, "version": 0});
+                let input = json!({"group": group, "value": value, "version": 0});
                 run(state, &ctx, "settings.update", input).await?;
             }
             out.push(PackChange::Added {
-                kind: "brain".into(),
+                kind: kind.into(),
                 slug: group.into(),
             });
         } else {
             out.push(PackChange::Kept {
-                kind: "brain".into(),
+                kind: kind.into(),
                 slug: group.into(),
             });
         }
