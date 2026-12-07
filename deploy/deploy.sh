@@ -57,14 +57,17 @@ onprem)
   (cd "$root" && cargo build --release --locked --bin ground --target "$target" --no-default-features --features "$features")
   scp "$root/target/$target/release/ground" "$DEPLOY_HOST:/tmp/ground"
   scp "$root/deploy/ground.service" "$DEPLOY_HOST:/tmp/ground@.service"
+  scp "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$DEPLOY_HOST:/tmp/"
   ssh "$DEPLOY_HOST" bash -s -- "$site" <<'REMOTE'
 set -euo pipefail
 site=$1
 sudo install -m 0755 /tmp/ground /usr/local/bin/ground
 sudo install -m 0644 /tmp/ground@.service /etc/systemd/system/ground@.service
+sudo install -m 0644 /tmp/ground-backup@.service /tmp/ground-backup@.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable "ground@$site"
 sudo systemctl restart "ground@$site"
+sudo systemctl enable --now "ground-backup@$site.timer"
 REMOTE
   ;;
 *) usage ;;

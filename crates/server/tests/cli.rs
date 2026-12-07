@@ -278,3 +278,116 @@ fn pack_with_lead_forms_is_refused_without_the_leads_module() {
     let err = String::from_utf8(out.stderr).unwrap();
     assert!(err.contains("targets `lead`"), "{err}");
 }
+
+/// H0-6 acceptance: data → `ground backup` → a fresh directory → the site
+/// serves the same pages and leads, and the audit chain verifies.
+#[tokio::test]
+async fn backup_restores_into_a_fresh_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    {
+        let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+        let admin = auth::create_user(&state.pool, "admin", "pw-123456", "admin")
+            .await
+            .unwrap();
+        let ctx = Ctx::system(admin);
+        state
+            .commands
+            .run(
+                &ctx,
+                "page.create",
+                serde_json::json!({"data": {"slug": "home", "title": "خانهٔ پشتیبان",
+                    "published": true, "doc": {"sections": []}}}),
+            )
+            .await
+            .unwrap();
+        #[cfg(feature = "leads")]
+        state
+            .commands
+            .run(
+                &ctx,
+                "lead.create",
+                serde_json::json!({"data": {"name": "مریم", "phone": "09123456789", "page": "home"}}),
+            )
+            .await
+            .unwrap();
+        state.pool.close().await;
+    }
+
+    let backups = dir.path().join("backups");
+    let out = ground()
+        .args(["backup", "--config"])
+        .arg(&cfg)
+        .arg("--dir")
+        .arg(&backups)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let file = PathBuf::from(String::from_utf8(out).unwrap().trim());
+    assert!(file.starts_with(&backups), "{}", file.display());
+    let name = file.file_name().unwrap().to_str().unwrap();
+    assert!(
+        name.starts_with("ground-") && name.ends_with(".db"),
+        "{name}"
+    );
+
+    // Restore: the backup becomes ground.db in an empty data directory.
+    let fresh = tempfile::tempdir().unwrap();
+    let fresh_cfg = write_config(fresh.path());
+    std::fs::create_dir_all(fresh.path().join("data")).unwrap();
+    std::fs::copy(&file, fresh.path().join("data").join(db::DB_FILE)).unwrap();
+    ground()
+        .args(["audit", "verify", "--config"])
+        .arg(&fresh_cfg)
+        .assert()
+        .success();
+
+    let (app, state) = build_app(Config::load(&fresh_cfg).unwrap()).await.unwrap();
+    use tower::ServiceExt;
+    let res = app
+        .oneshot(
+            axum::http::Request::get("/")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert!(String::from_utf8_lossy(&body).contains("خانهٔ پشتیبان"));
+    #[cfg(feature = "leads")]
+    {
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM leads_lead")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+    }
+    assert!(auth::login(&state.pool, "admin", "pw-123456").await.is_ok());
+    assert_eq!(
+        eventlog::verify(&state.pool).await.unwrap().first_bad_seq,
+        None
+    );
+}
+
+#[test]
+fn backup_refuses_a_missing_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    ground()
+        .args(["backup", "--config"])
+        .arg(&cfg)
+        .arg("--dir")
+        .arg(dir.path().join("backups"))
+        .assert()
+        .failure();
+    assert!(
+        !dir.path().join("data").join(db::DB_FILE).exists(),
+        "no empty db created"
+    );
+}

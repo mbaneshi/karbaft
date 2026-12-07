@@ -41,6 +41,17 @@ enum Command {
         #[command(subcommand)]
         command: UserCommand,
     },
+    /// Copy the database to `<dir>/ground-<UTC time>.db` (safe while the
+    /// site runs), then delete this command's backups older than
+    /// `--keep-days`. Prints the new file's path.
+    Backup {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        dir: PathBuf,
+        #[arg(long, default_value_t = 30)]
+        keep_days: u32,
+    },
     /// Seed the site from a starter pack.
     Pack {
         #[command(subcommand)]
@@ -96,6 +107,28 @@ async fn main() -> anyhow::Result<()> {
 
     match Cli::parse().command {
         Command::Serve { config } => serve(Config::load(&config)?).await,
+        Command::Backup {
+            config,
+            dir,
+            keep_days,
+        } => {
+            let config = Config::load(&config)?;
+            let db_file = config.data_dir.join(db::DB_FILE);
+            // Never create an empty database just to back it up.
+            anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+            let pool = db::open(&config.data_dir).await?;
+            let now = chrono::Utc::now();
+            let file = ground_core::backup::backup_into(&pool, &dir, now).await?;
+            let removed = ground_core::backup::rotate(
+                &dir,
+                now - chrono::Duration::days(i64::from(keep_days)),
+            )?;
+            for old in &removed {
+                eprintln!("removed {}", old.display());
+            }
+            println!("{}", file.display());
+            Ok(())
+        }
         Command::Migrate { config } => {
             let config = Config::load(&config)?;
             db::open(&config.data_dir).await?;

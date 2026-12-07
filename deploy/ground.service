@@ -11,6 +11,10 @@ ExecStart=/usr/local/bin/ground serve --config /etc/ground/%i.toml
 Restart=on-failure
 RestartSec=2
 DynamicUser=yes
+# A named dynamic user: every unit that says User=ground-%i (the backup
+# timer, one-off commands) shares this uid, so none of them re-owns the
+# state directory behind the running site's back.
+User=ground-%i
 StateDirectory=ground/%i
 NoNewPrivileges=yes
 ProtectSystem=strict
