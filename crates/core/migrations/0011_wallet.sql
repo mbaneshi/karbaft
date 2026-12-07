@@ -55,3 +55,14 @@ CREATE TRIGGER ledger_entry_no_delete BEFORE DELETE ON ledger_entry
 BEGIN
     SELECT RAISE(ABORT, 'ledger_entry is append-only');
 END;
+
+-- The operator's price list (Karbaft's, not the business owner's): set only
+-- by `ground wallet prices set`, never through /v1 or the dashboard. A
+-- `[wallet.prices]` table in the site config file takes precedence.
+CREATE TABLE wallet_price_list (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    value      TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);

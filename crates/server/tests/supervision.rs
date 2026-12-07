@@ -52,6 +52,7 @@ async fn the_outbox_worker_survives_a_panic() {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        wallet: None,
     };
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let messenger = Arc::new(PanicsOnce::default());

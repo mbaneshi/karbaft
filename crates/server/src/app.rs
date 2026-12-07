@@ -25,7 +25,7 @@ use ground_core::{
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{SiteModule, theme::ThemeTokens},
-    wallet::{self, PriceList},
+    wallet,
 };
 use ground_provider_bale::Bale;
 use ground_provider_openai_compat::OpenAiCompat;
@@ -260,7 +260,6 @@ pub async fn build_state(
     registry.register::<ThemeTokens>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
-    registry.register::<PriceList>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
@@ -301,7 +300,8 @@ pub async fn build_state(
         settings.clone(),
         entities.clone(),
         modules.entity("page"),
-    );
+    )
+    .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let state = AppState {
         pool,
         settings,
@@ -342,6 +342,7 @@ mod tests {
             bale,
             ai: vec![],
             trust_proxy: false,
+            wallet: None,
         }
     }
 

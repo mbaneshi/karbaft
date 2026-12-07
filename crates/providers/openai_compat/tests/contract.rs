@@ -13,6 +13,19 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// A chat-completions body in AvalAI's documented shape: `usage` plus a
+/// top-level `estimated_cost` whose `irt` is toman.
+const AVALAI_RECORDED: &str = r#"{
+  "id": "chatcmpl-rec1",
+  "object": "chat.completion",
+  "created": 1796600000,
+  "model": "gpt-4o-mini",
+  "choices": [{"index": 0, "finish_reason": "stop",
+               "message": {"role": "assistant", "content": "ok"}}],
+  "usage": {"prompt_tokens": 900, "completion_tokens": 100, "total_tokens": 1000},
+  "estimated_cost": {"unit": "0.0002200000", "irt": 25.5, "exchange_rate": 115250}
+}"#;
+
 type Seen = Arc<Mutex<Vec<(HeaderMap, Value)>>>;
 
 #[derive(Clone)]
@@ -39,11 +52,11 @@ async fn chat(State(m): State<Mock>, headers: HeaderMap, Json(body): Json<Value>
                 .into_response();
         }
         "usage" => {
-            return Json(json!({"model": "gpt-4o-mini",
-                "choices": [{"message": {"role": "assistant", "content": "ok"}}],
-                "usage": {"prompt_tokens": 900, "completion_tokens": 100, "total_tokens": 1000,
-                          "estimated_cost": {"irt": 25.5}}}))
-            .into_response();
+            return (
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                AVALAI_RECORDED,
+            )
+                .into_response();
         }
         _ => {}
     }

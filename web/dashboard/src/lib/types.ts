@@ -130,6 +130,17 @@ export interface WalletStatus {
 	available_rial: number;
 	holds: { id: number; at: string; amount_rial: number; capability: string; expires_at: string }[];
 	totals: { capability: string; spent_rial: number; quantity: number; uses: number }[];
+	/** The operator's prices: shown read-only, never editable here. */
+	prices: PriceList;
+	prices_source: 'config' | 'operator' | 'default';
+}
+
+export interface PriceList {
+	ai_hold_rial: number;
+	min_charge_rial: number;
+	ai_markup_percent: number;
+	ai_models: { model: string; prompt_per_1k_rial: number; completion_per_1k_rial: number }[];
+	units: { capability: string; unit: string; rial_per_unit: number }[];
 }
 
 /** One row of `GET /v1/wallet/ledger`. */

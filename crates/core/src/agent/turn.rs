@@ -144,6 +144,9 @@ pub struct AgentDeps {
     /// The `page` entity; `None` without the site module (no page tools).
     pub page: Option<Arc<EntityDef>>,
     pub locks: ConversationLocks,
+    /// `[wallet.prices]` from the site config; `None` uses the operator's
+    /// stored list or the defaults (see [`wallet::prices`]).
+    pub config_prices: Option<Arc<wallet::PriceList>>,
 }
 
 impl AgentDeps {
@@ -165,7 +168,14 @@ impl AgentDeps {
             entities,
             page,
             locks: ConversationLocks::default(),
+            config_prices: None,
         }
+    }
+
+    /// The prices from the site config file, which take precedence.
+    pub fn with_config_prices(mut self, prices: Option<wallet::PriceList>) -> AgentDeps {
+        self.config_prices = prices.map(Arc::new);
+        self
     }
 }
 
@@ -430,7 +440,7 @@ pub async fn run_turn(
     let mut context = vec![Message::system(&system_prompt(&brain))];
     context.extend(prior);
     let tools = toolbox(deps, ctx);
-    let prices = wallet::price_list(&deps.settings).await?;
+    let (prices, _) = wallet::prices(&deps.pool, deps.config_prices.as_deref()).await?;
     let purse = WalletCtx::new(&deps.pool, ctx);
     let turn_ref = ctx.ids.new_id();
 

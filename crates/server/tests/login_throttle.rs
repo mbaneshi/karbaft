@@ -24,6 +24,7 @@ async fn setup(base_url: &str) -> (Router, tempfile::TempDir) {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        wallet: None,
     };
     let (app, state) = build_app(config).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")

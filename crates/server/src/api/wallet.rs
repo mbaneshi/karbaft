@@ -1,6 +1,7 @@
 //! The site's wallet over HTTP (#59): balance, open holds, per-capability
-//! totals and the ledger. Read-only: credit is added by a verified payment
-//! or the `ground wallet topup` CLI, never by the dashboard.
+//! totals, the ledger and the price list. Read-only: credit is added by a
+//! verified payment or the `ground wallet topup` CLI, and prices are the
+//! operator's (config file or `ground wallet prices set`), never set here.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
@@ -33,7 +34,14 @@ async fn status(
     let s = wallet::status(&state.pool)
         .await
         .map_err(|e| Problem::internal(&e))?;
-    Ok(Json(json!(s)))
+    let config_prices = state.agent.config_prices.as_deref();
+    let (prices, source) = wallet::prices(&state.pool, config_prices)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    let mut body = json!(s);
+    body["prices"] = json!(prices);
+    body["prices_source"] = json!(source);
+    Ok(Json(body))
 }
 
 #[derive(Deserialize)]

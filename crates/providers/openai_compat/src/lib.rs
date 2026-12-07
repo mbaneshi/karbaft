@@ -160,21 +160,18 @@ pub fn usage(body: &Value, requested_model: &str) -> Option<AiUsage> {
     })
 }
 
-/// AvalAI reports an estimated cost in toman. Accepted shapes, first match
-/// wins: `usage.estimated_cost` or `estimated_cost` as a number, or as an
-/// object with an `irt` or `toman` number. Converted to rials (x10), rounded
-/// up; a negative or non-finite value is ignored.
+/// AvalAI's documented estimate: a top-level
+/// `"estimated_cost": {"unit": "0.0000066000", "irt": 0.76, "exchange_rate": 115250}`
+/// next to `usage`, where `irt` is toman. Converted to rials (x10), rounded
+/// up. Absent, non-numeric, negative or non-finite: `None`. AvalAI notes the
+/// field is not guaranteed and is an estimate (the exact cost is in its
+/// transactions lookup API).
 fn avalai_cost_rial(body: &Value) -> Option<i64> {
-    let toman = |v: &Value| -> Option<f64> {
-        v.as_f64()
-            .or_else(|| v.get("irt").and_then(Value::as_f64))
-            .or_else(|| v.get("toman").and_then(Value::as_f64))
-    };
-    let t = body["usage"]
-        .get("estimated_cost")
-        .and_then(toman)
-        .or_else(|| body.get("estimated_cost").and_then(toman))?;
-    (t.is_finite() && (0.0..1e15).contains(&t)).then(|| (t * 10.0).ceil() as i64)
+    let irt = &body.get("estimated_cost")?["irt"];
+    let toman = irt
+        .as_f64()
+        .or_else(|| irt.as_str().and_then(|s| s.trim().parse::<f64>().ok()))?;
+    (toman.is_finite() && (0.0..1e15).contains(&toman)).then(|| (toman * 10.0).ceil() as i64)
 }
 
 #[async_trait]
@@ -270,14 +267,18 @@ mod tests {
 
     #[test]
     fn avalai_cost_in_toman_becomes_rial() {
-        let body = json!({"usage": {"prompt_tokens": 1, "completion_tokens": 1,
-                                    "estimated_cost": {"irt": 12.34}}});
-        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(124));
-        let body = json!({"usage": {"estimated_cost": 50}});
-        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(500));
-        let body = json!({"estimated_cost": {"toman": 7}, "usage": {}});
-        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(70));
-        let body = json!({"usage": {"estimated_cost": -3}});
+        let body = json!({"usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                          "estimated_cost": {"unit": "0.0000066000", "irt": 0.76,
+                                             "exchange_rate": 115250}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(8));
+        let body = json!({"usage": {}, "estimated_cost": {"irt": "12.5"}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(125));
+        // only the documented place counts
+        let body = json!({"usage": {"estimated_cost": {"irt": 50}}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
+        let body = json!({"usage": {}, "estimated_cost": {"irt": -3}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
+        let body = json!({"usage": {}, "estimated_cost": {"unit": "0.1"}});
         assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
     }
 

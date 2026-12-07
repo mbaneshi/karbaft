@@ -340,3 +340,96 @@ async fn ledger_is_append_only_and_events_carry_no_reference() {
         "{after}"
     );
 }
+
+#[tokio::test]
+async fn topup_tx_commits_and_rolls_back_with_the_callers_transaction() {
+    let t = setup().await;
+    let ctx = system();
+    // rolled back: no credit, no ledger row, no event
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    wallet::topup_tx(&mut tx, &ctx, 5000, "pay-x")
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(wallet::status(&t.pool).await.unwrap().mode, "free");
+    let events: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'wallet.topup'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(events, 0);
+    // committed, then idempotent inside a second transaction
+    for _ in 0..2 {
+        let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        wallet::topup_tx(&mut tx, &ctx, 5000, "pay-x")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(balances(&t.pool).await, (5000, 0));
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    assert!(
+        wallet::topup_tx(&mut tx, &agent(), 1, "pay-y")
+            .await
+            .unwrap_err()
+            .is_forbidden()
+    );
+}
+
+#[tokio::test]
+async fn prices_come_from_config_then_operator_then_defaults() {
+    let t = setup().await;
+    let (p, src) = wallet::prices(&t.pool, None).await.unwrap();
+    assert_eq!(
+        (p, src),
+        (wallet::PriceList::default(), wallet::PriceSource::Default)
+    );
+    let stored = wallet::PriceList {
+        min_charge_rial: 900,
+        ..wallet::PriceList::default()
+    };
+    let ctx = system();
+    wallet::set_prices(&WalletCtx::new(&t.pool, &ctx), &stored)
+        .await
+        .unwrap();
+    let (p, src) = wallet::prices(&t.pool, None).await.unwrap();
+    assert_eq!(
+        (p.min_charge_rial, src),
+        (900, wallet::PriceSource::Operator)
+    );
+    let from_config = wallet::PriceList {
+        min_charge_rial: 1,
+        ..wallet::PriceList::default()
+    };
+    let (p, src) = wallet::prices(&t.pool, Some(&from_config)).await.unwrap();
+    assert_eq!((p.min_charge_rial, src), (1, wallet::PriceSource::Config));
+}
+
+#[tokio::test]
+async fn only_the_operator_or_system_may_set_prices() {
+    let t = setup().await;
+    let prices = wallet::PriceList::default();
+    for ctx in [
+        agent(),
+        Ctx::system(Actor::visitor(vec!["*:*".into()])),
+        Ctx::system(actor(ActorKind::Human, &["settings:*", "wallet:topup"])),
+    ] {
+        let e = wallet::set_prices(&WalletCtx::new(&t.pool, &ctx), &prices)
+            .await
+            .unwrap_err();
+        assert!(e.is_forbidden(), "{e:?}");
+    }
+    let op = Ctx::system(actor(ActorKind::Human, &["wallet:prices"]));
+    wallet::set_prices(&WalletCtx::new(&t.pool, &op), &prices)
+        .await
+        .unwrap();
+    let bad = wallet::PriceList {
+        ai_markup_percent: -1,
+        ..wallet::PriceList::default()
+    };
+    assert!(
+        wallet::set_prices(&WalletCtx::new(&t.pool, &op), &bad)
+            .await
+            .is_err()
+    );
+}

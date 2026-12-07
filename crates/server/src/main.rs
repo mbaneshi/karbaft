@@ -85,6 +85,28 @@ enum WalletCommand {
         #[arg(long = "ref")]
         reference: String,
     },
+    /// The operator's price list (never editable from the dashboard).
+    Prices {
+        #[command(subcommand)]
+        command: PricesCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum PricesCommand {
+    /// Print the effective price list as TOML and where it comes from.
+    Show {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Store a price list from a TOML file (the shape of `[wallet.prices]`).
+    /// A `[wallet.prices]` table in the config file still takes precedence.
+    Set {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        file: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -246,25 +268,55 @@ async fn main() -> anyhow::Result<()> {
 async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     use ground_core::wallet;
     let config = match &command {
-        WalletCommand::Show { config } | WalletCommand::Topup { config, .. } => config,
+        WalletCommand::Show { config }
+        | WalletCommand::Topup { config, .. }
+        | WalletCommand::Prices {
+            command: PricesCommand::Show { config } | PricesCommand::Set { config, .. },
+        } => config,
     };
     let config = Config::load(config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let pool = db::open(&config.data_dir).await?;
+    // The person at the server's console: a Human holding only the
+    // operator's wallet permissions (agents can never reach this path).
+    let operator = auth::Actor {
+        sub: "operator:cli".to_owned(),
+        username: "operator".to_owned(),
+        perms: vec![
+            wallet::TOPUP_PERMISSION.to_owned(),
+            wallet::PRICES_PERMISSION.to_owned(),
+        ],
+        kind: auth::ActorKind::Human,
+    };
+    let ctx = ground_core::ctx::Ctx::system(operator);
+    let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
+    if let WalletCommand::Prices { command } = &command {
+        if let PricesCommand::Set { file, .. } = command {
+            let text = std::fs::read_to_string(file)
+                .with_context(|| format!("reading {}", file.display()))?;
+            let prices: wallet::PriceList = toml::from_str(&text)
+                .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
+            wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            eprintln!("price list stored");
+            if from_config.is_some() {
+                eprintln!("note: [wallet.prices] in the config file overrides the stored list");
+            }
+        }
+        let (prices, source) = wallet::prices(&pool, from_config).await?;
+        println!(
+            "# source: {}",
+            serde_json::to_value(source)?.as_str().unwrap_or("")
+        );
+        print!("{}", toml::to_string(&prices)?);
+        return Ok(());
+    }
     if let WalletCommand::Topup {
         rial, reference, ..
     } = &command
     {
-        // The person at the server's console: a Human holding only the
-        // top-up permission (agents can never reach this path).
-        let operator = auth::Actor {
-            sub: "operator:cli".to_owned(),
-            username: "operator".to_owned(),
-            perms: vec![wallet::TOPUP_PERMISSION.to_owned()],
-            kind: auth::ActorKind::Human,
-        };
-        let ctx = ground_core::ctx::Ctx::system(operator);
         wallet::topup(&wallet::WalletCtx::new(&pool, &ctx), *rial, reference)
             .await
             .map_err(|e| anyhow::anyhow!("{e}"))?;

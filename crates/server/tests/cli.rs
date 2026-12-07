@@ -480,3 +480,42 @@ fn wallet_topup_is_idempotent_and_show_prints_the_balance() {
         .assert()
         .failure();
 }
+
+#[test]
+fn wallet_prices_are_set_and_shown_by_the_operator() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let prices = dir.path().join("prices.toml");
+    std::fs::write(&prices, "min_charge_rial = 700\nai_markup_percent = 20\n").unwrap();
+    ground()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    ground()
+        .args(["wallet", "prices", "set", "--config"])
+        .arg(&cfg)
+        .arg("--file")
+        .arg(&prices)
+        .assert()
+        .success();
+    let out = ground()
+        .args(["wallet", "prices", "show", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("# source: operator"), "{out}");
+    assert!(out.contains("min_charge_rial = 700"), "{out}");
+    std::fs::write(&prices, "ai_markup_percent = 5000\n").unwrap();
+    ground()
+        .args(["wallet", "prices", "set", "--config"])
+        .arg(&cfg)
+        .arg("--file")
+        .arg(&prices)
+        .assert()
+        .failure();
+}

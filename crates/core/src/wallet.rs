@@ -26,9 +26,7 @@ use crate::clock::{Clock, to_db};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::policy::{Decision, Policy, RolePolicy};
-use crate::settings::{SettingsError, SettingsGroup, SettingsStore};
 use anyhow::anyhow;
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
@@ -42,6 +40,9 @@ pub const MAX_AMOUNT_RIAL: i64 = 1_000_000_000_000_000;
 
 /// The permission a human needs for [`topup`].
 pub const TOPUP_PERMISSION: &str = "wallet:topup";
+
+/// The permission a human needs for [`set_prices`].
+pub const PRICES_PERMISSION: &str = "wallet:prices";
 
 /// The capability name AI usage is charged under.
 pub const AI_CAPABILITY: &str = "ai";
@@ -108,6 +109,7 @@ enum Op {
     Capture,
     Release,
     Topup,
+    SetPrices,
 }
 
 /// The wallet's policy. Visitors may do nothing. Top-ups are for the
@@ -122,11 +124,19 @@ fn authorize(ctx: &Ctx, op: Op) -> Result<(), WalletError> {
     match (ctx.actor.kind, op) {
         (ActorKind::Visitor, _) => deny("visitors may not use the wallet"),
         (ActorKind::Agent, Op::Topup) => deny("agents may not top up the wallet"),
-        (ActorKind::System, Op::Topup) => Ok(()),
-        (ActorKind::Human, Op::Topup) => match RolePolicy.check(&ctx.actor, TOPUP_PERMISSION) {
-            Decision::Allow => Ok(()),
-            Decision::Deny { reason } => deny(&reason),
-        },
+        (ActorKind::Agent, Op::SetPrices) => deny("agents may not set prices"),
+        (ActorKind::System, Op::Topup | Op::SetPrices) => Ok(()),
+        (ActorKind::Human, Op::Topup | Op::SetPrices) => {
+            let perm = if op == Op::Topup {
+                TOPUP_PERMISSION
+            } else {
+                PRICES_PERMISSION
+            };
+            match RolePolicy.check(&ctx.actor, perm) {
+                Decision::Allow => Ok(()),
+                Decision::Deny { reason } => deny(&reason),
+            }
+        }
         (_, Op::Hold | Op::Capture | Op::Release) => Ok(()),
     }
 }
@@ -495,7 +505,23 @@ pub async fn topup(
     amount_rial: i64,
     reference: &str,
 ) -> Result<(), WalletError> {
-    authorize(w.ctx, Op::Topup)?;
+    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    topup_tx(&mut tx, w.ctx, amount_rial, reference).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// [`topup`] inside the caller's transaction, so a verified payment and its
+/// credit commit or roll back together (lane L3). Same policy, idempotency
+/// and event-log row. Begin the transaction with `BEGIN IMMEDIATE`: a
+/// deferred one that has only read could fail to upgrade to a write.
+pub async fn topup_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    amount_rial: i64,
+    reference: &str,
+) -> Result<(), WalletError> {
+    authorize(ctx, Op::Topup)?;
     amount_ok("amount_rial", amount_rial)?;
     if amount_rial == 0 {
         return Err(anyhow!("a top-up must be more than 0 rial").into());
@@ -503,12 +529,11 @@ pub async fn topup(
     if reference.trim().is_empty() {
         return Err(anyhow!("a top-up needs a reference").into());
     }
-    let now = to_db(w.ctx.clock.now());
-    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let now = to_db(ctx.clock.now());
     let seen: Option<i64> =
         sqlx::query_scalar("SELECT amount_rial FROM ledger_entry WHERE kind = 'topup' AND ref = ?")
             .bind(reference)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
     match seen {
         Some(a) if a == amount_rial => return Ok(()),
@@ -525,17 +550,17 @@ pub async fn topup(
          VALUES (1, 0, 0, 0, ?) ON CONFLICT (id) DO NOTHING",
     )
     .bind(&now)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     sqlx::query(
         "UPDATE wallet SET balance_rial = balance_rial + ?, version = version + 1 WHERE id = 1",
     )
     .bind(amount_rial)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     append_ledger(
-        &mut tx,
-        w.ctx,
+        tx,
+        ctx,
         &now,
         LedgerRow {
             kind: "topup",
@@ -551,14 +576,13 @@ pub async fn topup(
     )
     .await?;
     log(
-        &mut tx,
-        w.ctx,
+        tx,
+        ctx,
         "wallet.topup",
         "1",
         json!({"amount_rial": amount_rial}),
     )
     .await?;
-    tx.commit().await?;
     Ok(())
 }
 
@@ -707,50 +731,38 @@ pub async fn ledger(
 
 /// Rials per 1k tokens for models whose name starts with `model`
 /// (`*` matches every model).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AiModelPrice {
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "مدل (پیشوند نام یا *)"))]
     pub model: String,
-    #[schemars(range(min = 0), extend("x-label" = "ریال برای هر هزار توکن ورودی"))]
     pub prompt_per_1k_rial: i64,
-    #[schemars(range(min = 0), extend("x-label" = "ریال برای هر هزار توکن خروجی"))]
     pub completion_per_1k_rial: i64,
 }
 
 /// Rials per unit of a metered capability (per SMS, per GB-month, ...).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitPrice {
-    #[schemars(length(min = 1, max = 40), extend("x-label" = "قابلیت"))]
     pub capability: String,
-    #[schemars(length(min = 1, max = 40), extend("x-label" = "واحد"))]
     pub unit: String,
-    #[schemars(range(min = 0), extend("x-label" = "ریال برای هر واحد"))]
     pub rial_per_unit: i64,
 }
 
-/// The settings group `price_list`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+/// The operator's price list. Prices are Karbaft's, not the business
+/// owner's: they come from `[wallet.prices]` in the site config file or from
+/// `ground wallet prices set`, never from /v1 or the dashboard (read-only
+/// there). Missing keys take the defaults.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct PriceList {
-    /// Reserved before each AI call and the most one call is charged when
-    /// the provider reports no usage.
-    #[schemars(
-        range(min = 0, max = 100000000),
-        extend("x-label" = "مبلغ رزرو هر درخواست هوش مصنوعی (ریال)")
-    )]
+    /// Reserved before each AI call.
     pub ai_hold_rial: i64,
-    /// Added to a provider-reported cost, in percent.
-    #[schemars(
-        range(min = 0, max = 1000),
-        extend("x-label" = "درصد افزوده روی هزینهٔ اعلام‌شدهٔ ارائه‌دهنده")
-    )]
+    /// Charged for an AI call whose provider reports no usage.
+    pub min_charge_rial: i64,
+    /// Added to a provider-reported cost, in percent (0..=1000).
     pub ai_markup_percent: i64,
     /// Used when the provider reports tokens but no cost.
-    #[schemars(length(max = 30), extend("x-label" = "قیمت توکن بر اساس مدل"))]
     pub ai_models: Vec<AiModelPrice>,
-    #[schemars(length(max = 30), extend("x-label" = "قیمت قابلیت‌های دیگر"))]
     pub units: Vec<UnitPrice>,
 }
 
@@ -758,19 +770,12 @@ impl Default for PriceList {
     fn default() -> Self {
         PriceList {
             ai_hold_rial: 50_000,
+            min_charge_rial: 0,
             ai_markup_percent: 0,
             ai_models: Vec::new(),
             units: Vec::new(),
         }
     }
-}
-
-impl SettingsGroup for PriceList {
-    const GROUP: &'static str = "price_list";
-    const LABEL: &'static str = "تعرفه‌ها";
-    /// Prices are not personal data.
-    const AUDIT_VALUES: &'static [&'static str] =
-        &["ai_hold_rial", "ai_markup_percent", "ai_models", "units"];
 }
 
 fn ceil_div(n: i128, d: i128) -> i128 {
@@ -782,13 +787,44 @@ fn clamp_rial(v: i128) -> i64 {
 }
 
 impl PriceList {
+    /// Every amount within 0..=`MAX_AMOUNT_RIAL`, markup within 0..=1000,
+    /// names non-empty.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        let amount = |name: &str, v: i64| {
+            anyhow::ensure!(
+                (0..=MAX_AMOUNT_RIAL).contains(&v),
+                "{name} must be between 0 and {MAX_AMOUNT_RIAL}, got {v}"
+            );
+            Ok(())
+        };
+        amount("ai_hold_rial", self.ai_hold_rial)?;
+        amount("min_charge_rial", self.min_charge_rial)?;
+        anyhow::ensure!(
+            (0..=1000).contains(&self.ai_markup_percent),
+            "ai_markup_percent must be between 0 and 1000"
+        );
+        for m in &self.ai_models {
+            anyhow::ensure!(!m.model.trim().is_empty(), "ai_models: model is empty");
+            amount("prompt_per_1k_rial", m.prompt_per_1k_rial)?;
+            amount("completion_per_1k_rial", m.completion_per_1k_rial)?;
+        }
+        for u in &self.units {
+            anyhow::ensure!(
+                !u.capability.trim().is_empty() && !u.unit.trim().is_empty(),
+                "units: capability and unit must not be empty"
+            );
+            amount("rial_per_unit", u.rial_per_unit)?;
+        }
+        Ok(())
+    }
+
     /// The rials one AI call costs. With a provider-reported cost: that
     /// cost plus the markup. Otherwise tokens at the best-matching model
     /// price (longest prefix, then `*`; none matching costs 0). With no
-    /// usage reported at all: the hold amount, so nothing goes unbilled.
+    /// usage reported at all: `min_charge_rial`.
     pub fn ai_charge(&self, usage: Option<&AiUsage>) -> i64 {
         let Some(u) = usage else {
-            return self.ai_hold_rial;
+            return self.min_charge_rial.max(0);
         };
         if let Some(cost) = u.cost_rial {
             let markup = i128::from(self.ai_markup_percent.clamp(0, 1000));
@@ -827,14 +863,84 @@ impl PriceList {
     }
 }
 
-/// The stored price list, or the default when the group is not registered
-/// or never saved.
-pub async fn price_list(settings: &SettingsStore) -> anyhow::Result<PriceList> {
-    match settings.get(PriceList::GROUP).await {
-        Ok((value, _)) => Ok(serde_json::from_value(value)?),
-        Err(SettingsError::UnknownGroup) => Ok(PriceList::default()),
-        Err(e) => Err(anyhow!("{e}")),
+/// Where the effective prices came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PriceSource {
+    /// `[wallet.prices]` in the site config file.
+    Config,
+    /// `ground wallet prices set`.
+    Operator,
+    Default,
+}
+
+/// The effective price list: the config file's `[wallet.prices]` when
+/// present, else what the operator stored, else the defaults.
+pub async fn prices(
+    pool: &SqlitePool,
+    from_config: Option<&PriceList>,
+) -> anyhow::Result<(PriceList, PriceSource)> {
+    if let Some(p) = from_config {
+        return Ok((p.clone(), PriceSource::Config));
     }
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT value FROM wallet_price_list WHERE id = 1")
+            .fetch_optional(pool)
+            .await?;
+    match stored {
+        Some(v) => Ok((
+            serde_json::from_str(&v).map_err(|e| anyhow!("stored price list corrupt: {e}"))?,
+            PriceSource::Operator,
+        )),
+        None => Ok((PriceList::default(), PriceSource::Default)),
+    }
+}
+
+/// Stores the operator's price list (`ground wallet prices set`). Only the
+/// System actor or a Human holding `wallet:prices`; never reachable over
+/// /v1. One transaction with an event-log row carrying the prices (not
+/// personal data).
+pub async fn set_prices(w: &WalletCtx<'_>, prices: &PriceList) -> Result<(), WalletError> {
+    authorize(w.ctx, Op::SetPrices)?;
+    prices.validate()?;
+    let text = serde_json::to_string(prices).map_err(|e| anyhow!(e))?;
+    let now = to_db(w.ctx.clock.now());
+    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let before: Option<String> =
+        sqlx::query_scalar("SELECT value FROM wallet_price_list WHERE id = 1")
+            .fetch_optional(&mut *tx)
+            .await?;
+    sqlx::query(
+        "INSERT INTO wallet_price_list (id, value, version, updated_by, updated_at)
+         VALUES (1, ?, 1, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET value = excluded.value, version = version + 1,
+             updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+    )
+    .bind(&text)
+    .bind(&w.ctx.actor.sub)
+    .bind(&now)
+    .execute(&mut *tx)
+    .await?;
+    let before = before
+        .map(|b| serde_json::from_str::<serde_json::Value>(&b))
+        .transpose()
+        .map_err(|e| anyhow!("stored price list corrupt: {e}"))?;
+    eventlog::append(
+        &mut tx,
+        w.ctx,
+        Some("wallet.prices.set"),
+        NewEvent {
+            entity_type: "wallet",
+            entity_id: "price_list",
+            event: "wallet.prices.set",
+            before,
+            after: Some(json!(prices)),
+            changed: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -899,8 +1005,26 @@ mod tests {
     }
 
     #[test]
-    fn no_usage_charges_the_hold() {
-        assert_eq!(PriceList::default().ai_charge(None), 50_000);
+    fn no_usage_charges_the_minimum_not_the_hold() {
+        assert_eq!(PriceList::default().ai_charge(None), 0);
+        let prices = PriceList {
+            min_charge_rial: 700,
+            ..PriceList::default()
+        };
+        assert_eq!(prices.ai_charge(None), 700);
+    }
+
+    #[test]
+    fn partial_price_list_takes_defaults_and_validates() {
+        let p: PriceList = serde_json::from_str(r#"{"ai_markup_percent": 20}"#).unwrap();
+        assert_eq!(p.ai_hold_rial, 50_000);
+        assert!(p.validate().is_ok());
+        let bad = PriceList {
+            ai_markup_percent: 5000,
+            ..PriceList::default()
+        };
+        assert!(bad.validate().is_err());
+        assert!(serde_json::from_str::<PriceList>(r#"{"nope": 1}"#).is_err());
     }
 
     #[test]

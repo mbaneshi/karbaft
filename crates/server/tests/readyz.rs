@@ -24,6 +24,7 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        wallet: None,
     };
     let (app, state) = build_app(config).await.unwrap();
     health::refresh_audit(&state).await;

@@ -81,6 +81,7 @@ async fn setup(caps: Capabilities) -> (Router, AppState, String, tempfile::TempD
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        wallet: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
         .await
@@ -191,4 +192,45 @@ async fn chat_without_funds_is_402_insufficient_funds() {
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
     assert_eq!(body["code"], "wallet.insufficient_funds");
     assert!(fake.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn owner_cannot_change_prices_and_sees_them_read_only() {
+    let (app, state, owner, _dir) = setup(Capabilities::default()).await;
+    let (_, schema) = call(&app, "GET", "/v1/schema", Some(&owner), None).await;
+    assert!(!schema.to_string().contains("price_list"), "{schema}");
+    let (status, _) = call(
+        &app,
+        "PUT",
+        "/v1/settings/price_list",
+        Some(&owner),
+        Some(json!({"value": {"ai_hold_rial": 0}, "version": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for name in ["wallet.prices.set", "wallet.set_prices", "wallet.topup"] {
+        let (status, _) = call(
+            &app,
+            "POST",
+            &format!("/v1/commands/{name}"),
+            Some(&owner),
+            Some(json!({"ai_hold_rial": 0})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
+    }
+    let (status, _) = call(
+        &app,
+        "PUT",
+        "/v1/wallet",
+        Some(&owner),
+        Some(json!({"prices": {"ai_hold_rial": 0}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    let (_, body) = call(&app, "GET", "/v1/wallet", Some(&owner), None).await;
+    assert_eq!(body["prices_source"], "default");
+    assert_eq!(body["prices"]["ai_hold_rial"], 50_000);
+    let (p, _) = wallet::prices(&state.pool, None).await.unwrap();
+    assert_eq!(p, wallet::PriceList::default());
 }

@@ -593,3 +593,38 @@ async fn free_mode_turn_records_usage_at_zero() {
     assert_eq!(s.totals[0].spent_rial, 0);
     assert_eq!(s.totals[0].quantity, 1000.0);
 }
+
+#[tokio::test]
+async fn no_usage_charges_the_minimum_and_releases_the_rest() {
+    let t = setup(vec![text("سلام.")]).await;
+    fund(&t, 100_000).await;
+    let ctx = Ctx::system(Actor::system());
+    ground_core::wallet::set_prices(
+        &ground_core::wallet::WalletCtx::new(&t.pool, &ctx),
+        &ground_core::wallet::PriceList {
+            min_charge_rial: 700,
+            ..ground_core::wallet::PriceList::default()
+        },
+    )
+    .await
+    .unwrap();
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (99_300, 0));
+}
+
+#[tokio::test]
+async fn config_prices_take_precedence_in_the_turn() {
+    let mut t = setup(vec![text("سلام.")]).await;
+    fund(&t, 100_000).await;
+    t.deps = t
+        .deps
+        .clone()
+        .with_config_prices(Some(ground_core::wallet::PriceList {
+            min_charge_rial: 50,
+            ..ground_core::wallet::PriceList::default()
+        }));
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!(s.balance_rial, 99_950);
+}

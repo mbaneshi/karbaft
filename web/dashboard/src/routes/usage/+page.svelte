@@ -100,6 +100,36 @@
 		{/if}
 	</section>
 
+	<section class="card" aria-labelledby="prices-title">
+		<h2 id="prices-title">{USAGE.pricesTitle}</h2>
+		<p>{USAGE.pricesHint}</p>
+		<dl class="balances">
+			<div><dt>{USAGE.holdPerCall}</dt><dd>{rial(status.prices.ai_hold_rial)}</dd></div>
+			<div><dt>{USAGE.minCharge}</dt><dd>{rial(status.prices.min_charge_rial)}</dd></div>
+			<div><dt>{USAGE.markup}</dt><dd>٪{status.prices.ai_markup_percent.toLocaleString('fa-IR')}</dd></div>
+		</dl>
+		{#if status.prices.ai_models.length > 0}
+			<table>
+				<thead><tr><th>{USAGE.model}</th><th>{USAGE.per1kIn}</th><th>{USAGE.per1kOut}</th></tr></thead>
+				<tbody>
+					{#each status.prices.ai_models as m (m.model)}
+						<tr><td dir="ltr">{m.model}</td><td>{rial(m.prompt_per_1k_rial)}</td><td>{rial(m.completion_per_1k_rial)}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+		{#if status.prices.units.length > 0}
+			<table>
+				<thead><tr><th>{USAGE.capability}</th><th>{USAGE.unit}</th><th>{USAGE.perUnit}</th></tr></thead>
+				<tbody>
+					{#each status.prices.units as u (u.capability + u.unit)}
+						<tr><td>{capabilityLabel(u.capability)}</td><td>{u.unit}</td><td>{rial(u.rial_per_unit)}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
+
 	<section class="card">
 		<h2>{USAGE.ledgerTitle}</h2>
 		{#if entries.length === 0}

@@ -17,7 +17,15 @@ const prepaid: WalletStatus = {
 	held_rial: 50000,
 	available_rial: 147000,
 	holds: [{ id: 3, at: '2026-12-07T10:00:00.000Z', amount_rial: 50000, capability: 'ai', expires_at: '2026-12-07T10:15:00.000Z' }],
-	totals: [{ capability: 'ai', spent_rial: 3000, quantity: 1000, uses: 1 }]
+	totals: [{ capability: 'ai', spent_rial: 3000, quantity: 1000, uses: 1 }],
+	prices: {
+		ai_hold_rial: 50000,
+		min_charge_rial: 700,
+		ai_markup_percent: 20,
+		ai_models: [{ model: 'gpt-4o-mini', prompt_per_1k_rial: 300, completion_per_1k_rial: 1200 }],
+		units: []
+	},
+	prices_source: 'operator'
 };
 
 function entry(id: number, kind: LedgerEntry['kind'], amount: number): LedgerEntry {
@@ -50,6 +58,16 @@ describe('usage page', () => {
 		expect(screen.getByText(USAGE.kinds.capture)).toBeInTheDocument();
 		expect(screen.queryByText(USAGE.freeMode)).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: USAGE.more })).not.toBeInTheDocument();
+	});
+
+	it('shows the prices read-only, with no way to edit them', async () => {
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		render(Page);
+		const prices = await screen.findByRole('region', { name: USAGE.pricesTitle });
+		expect(prices).toHaveTextContent(rial(700));
+		expect(prices).toHaveTextContent('gpt-4o-mini');
+		expect(prices.querySelector('input, form, button')).toBeNull();
 	});
 
 	it('explains free mode', async () => {
