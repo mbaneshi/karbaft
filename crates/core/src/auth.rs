@@ -294,7 +294,7 @@ impl PasswordGate {
         }
         let n = new.to_owned();
         let new_phc = self.run(move || hash_password(&n)).await??;
-        let mut tx = pool.begin().await?;
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
             .bind(&new_phc)
             .bind(user_id)
@@ -332,7 +332,7 @@ pub async fn revoke_other_sessions(
 pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyhow::Result<u64> {
     check_new_password(new).map_err(|e| anyhow!(e))?;
     let phc = hash_password(new)?;
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
         .bind(username)
         .fetch_optional(&mut *tx)
@@ -358,7 +358,7 @@ async fn insert_user(
     phc: &str,
     role: &str,
 ) -> anyhow::Result<User> {
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let role_row: Option<(String, String)> =
         sqlx::query_as("SELECT id, perms FROM roles WHERE name = ?")
             .bind(role)
