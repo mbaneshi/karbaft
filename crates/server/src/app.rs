@@ -65,6 +65,8 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
+    /// Privacy-preserving page-view counts, buffered in memory (C6).
+    pub analytics: Arc<crate::analytics::Analytics>,
     /// Wallet top-up through the payment gateway (C4).
     pub payments: Payments,
     /// The background write probe's last success, for `/readyz` (#58).
@@ -247,6 +249,27 @@ fn spawn_retention_sweep(
     });
 }
 
+const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
+
+/// Flushes the page-view buffer to the database every 60 s; a failed flush
+/// keeps its counts for the next tick, a panic restarts the task (H0-5).
+fn spawn_analytics_flush(state: AppState) {
+    let tasks = state.tasks.clone();
+    supervise_on(&tasks, "analytics-flush", move || {
+        let state = state.clone();
+        async move {
+            let mut tick = tokio::time::interval(ANALYTICS_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                if let Err(e) = state.analytics.flush(&state.pool).await {
+                    tracing::warn!(error = %e, "analytics flush failed; will retry");
+                }
+            }
+        }
+    });
+}
+
 const HOLD_EXPIRY_EVERY: Duration = Duration::from_secs(60);
 
 /// Releases wallet holds older than 15 minutes, every minute (C1). Errors
@@ -284,6 +307,7 @@ pub async fn build_app_with(
         &state.bus,
     );
     crate::health::spawn_audit_verifier(state.clone());
+    spawn_analytics_flush(state.clone());
     crate::health::spawn_write_probe(state.clone());
     spawn_outbox_worker(
         &state.tasks,
@@ -399,6 +423,7 @@ pub async fn build_state(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         audit: Arc::default(),
+        analytics: Arc::default(),
         payments,
         readiness: Arc::default(),
         tasks: Arc::default(),

@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod analytics;
 pub mod auth;
 pub mod changesets;
 pub mod commands;
@@ -15,6 +16,7 @@ pub fn api_router() -> Router<AppState> {
     Router::new().nest(
         "/v1",
         auth::routes()
+            .merge(analytics::routes())
             .merge(agent::routes())
             .merge(changesets::routes())
             .merge(settings::routes())

@@ -157,6 +157,17 @@ export const rejectChangeset = (id: string) =>
 export const previewUrl = (id: string, pageId: string) =>
 	`/v1/changesets/${encodeURIComponent(id)}/preview/${encodeURIComponent(pageId)}`;
 
+export interface AnalyticsReport {
+	days: number;
+	total: number;
+	per_day: { day: string; views: number }[];
+	top_pages: { path: string; views: number }[];
+	top_referrers: { host: string; views: number }[];
+	dropped: number;
+}
+export const analytics = (days: 7 | 30 | 90) =>
+	request<AnalyticsReport>('GET', `/v1/analytics?days=${days}`);
+
 export interface TopupStart {
 	intent_id: string;
 	track_id: string;

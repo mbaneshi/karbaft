@@ -394,7 +394,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     if let Some(w) = ground_server::app::proxy_warning(&config) {
         tracing::warn!("{w}");
     }
-    let (app, _state) = ground_server::app::build_app(config).await?;
+    let (app, state) = ground_server::app::build_app(config).await?;
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .with_context(|| format!("binding {bind}"))?;
@@ -409,6 +409,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     )
     .with_graceful_shutdown(shutdown())
     .await?;
+    // Counts buffered since the last tick would otherwise be lost.
+    match state.analytics.flush(&state.pool).await {
+        Ok(n) => tracing::info!(keys = n, "analytics flushed"),
+        Err(e) => tracing::warn!(error = %e, "analytics flush at shutdown failed"),
+    }
     Ok(())
 }
 
