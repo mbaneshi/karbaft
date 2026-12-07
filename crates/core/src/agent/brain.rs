@@ -46,6 +46,10 @@ pub struct Brain {
 impl SettingsGroup for Brain {
     const GROUP: &'static str = "brain";
     const LABEL: &'static str = "شناخت کسب‌وکار";
+    /// The business's public description; no personal data.
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "name", "industry", "services", "area", "hours", "tone", "audience", "faqs",
+    ];
 }
 
 /// A compact Persian block of the non-empty fields; `""` for an empty brain.

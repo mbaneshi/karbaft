@@ -513,6 +513,7 @@ async fn store(
             event: "agent.turn",
             before: None,
             after: Some(after),
+            changed: None,
         },
     )
     .await?;

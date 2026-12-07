@@ -120,6 +120,7 @@ async fn audit_verify_prints_the_head_hash() {
         },
         clock: Arc::new(SystemClock),
         ids: Arc::new(UuidV7),
+        cause: None,
     };
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     for event in ["one", "two"] {
@@ -133,6 +134,7 @@ async fn audit_verify_prints_the_head_hash() {
                 event,
                 before: None,
                 after: None,
+                changed: None,
             },
         )
         .await

@@ -54,6 +54,7 @@ fn ctx(state: &AppState, user: ground_core::auth::Actor) -> Ctx {
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
+        cause: None,
     }
 }
 

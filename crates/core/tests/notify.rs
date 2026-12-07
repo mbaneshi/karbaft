@@ -46,6 +46,7 @@ async fn setup() -> T {
         actor: Actor::system(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),
+        cause: None,
     };
     let fake = Arc::new(FakeMessenger::default());
     let caps = Capabilities::default().with_messenger(fake.clone());

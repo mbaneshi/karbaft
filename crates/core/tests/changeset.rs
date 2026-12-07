@@ -160,6 +160,16 @@ async fn propose_then_approve_applies_and_logs() {
             ("changeset.applied", "human"),
         ]
     );
+    let cause: Option<String> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'page.updated'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        cause,
+        Some(format!("changeset:{id}")),
+        "H0-3: why the approver's op ran"
+    );
     let after: String =
         sqlx::query_scalar("SELECT after FROM event_log WHERE event = 'changeset.applied'")
             .fetch_one(&t.pool)

@@ -160,18 +160,6 @@ impl EntityDef {
         }
     }
 
-    /// The event-log form of `data`: only [`Entity::AUDIT_VALUES`] keys.
-    fn audit_payload(&self, data: Option<Value>) -> Option<Value> {
-        data.map(|d| match d {
-            Value::Object(o) => Value::Object(
-                o.into_iter()
-                    .filter(|(k, _)| self.audit_values.iter().any(|a| a == k))
-                    .collect(),
-            ),
-            _ => Value::Object(Default::default()),
-        })
-    }
-
     pub fn is_intake(&self) -> bool {
         !self.intake_fields.is_empty()
     }
@@ -576,6 +564,7 @@ async fn append(
     op: &str,
 ) -> Result<(), CommandError> {
     // The data write above already holds the write lock, so the chain cannot fork.
+    let (before, after, changed) = eventlog::safe_payload(&def.audit_values, before, after);
     let event = format!("{}.{verb}", def.type_);
     let command = format!("{}.{op}", def.type_);
     eventlog::append(
@@ -586,8 +575,9 @@ async fn append(
             entity_type: &def.type_,
             entity_id: id,
             event: &event,
-            before: def.audit_payload(before),
-            after: def.audit_payload(after),
+            before,
+            after,
+            changed,
         },
     )
     .await?;

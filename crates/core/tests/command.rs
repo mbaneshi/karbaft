@@ -184,6 +184,7 @@ async fn fixed_clock_flows_into_audit() {
         actor: actor(&["*:*"], ActorKind::Human),
         clock: Arc::new(FixedClock(at)),
         ids: Arc::new(UuidV7),
+        cause: None,
     };
     t.commands
         .run(&c, "settings.update", input())

@@ -294,6 +294,7 @@ pub async fn submit(
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
+        cause: None,
     };
     let input = json!({"data": {
         "name": values["name"],

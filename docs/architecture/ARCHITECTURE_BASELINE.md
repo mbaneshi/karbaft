@@ -40,7 +40,7 @@ They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian
 | K3 | Every mutation runs through `Commands::run` (policy, then autonomy) | [I] HTTP/CLI/agent · [T] read path | F1, F11 |
 | K4 | Agents cannot write without approval unless a command opts into `Auto`; the rule lives in the engine, not in one call site | [I] in the engine (H0-1, #20): generated create/update/delete and `page.*` are `Ask`; only `*.intake` is `Auto` | F1 (`crates/server/tests/h0_safety.rs`) |
 | K5 | Commands never call external providers; effects go through the outbox | [I] by convention · [T] tested | F4 (H0-7) |
-| K6 | Audit payloads carry no personal values (allowlist) | entity events [I] **H0-2** (`Entity::AUDIT_VALUES`); other events [T] **H0-3** | F2; deploy gate [T] H0-0 (PR #14) |
+| K6 | Audit payloads carry no personal values (allowlist) | [I] **H0-2/H0-3** (`Entity::AUDIT_VALUES`, `SettingsGroup::AUDIT_VALUES`, `changed` names, `cause`; test `crates/core/tests/event_privacy.rs`); physical cleanup [T] **H0-4** | F2; deploy gate [T] H0-0 (PR #14) |
 | K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [T] visibility **H0-9** | Outbox test + F19 |
 | K8 | Only the owning module mutates its entities; others use its operations or approved extension points | [I] trivially (no cross-module writes exist) · [T] rule | F9 |
 | K9 | Configuration binds only registered names, validated at activation and re-checked at execution (R1–R7) | [I] capabilities, blocks · [T] form target, widgets | F10 |

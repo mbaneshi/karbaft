@@ -281,6 +281,7 @@ impl ModuleRegistry {
             actor: Actor::system(),
             clock,
             ids: id_gen,
+            cause: None,
         };
         let now = crate::clock::to_db(boot.clock.now());
         for c in collected {
@@ -369,6 +370,7 @@ impl ModuleRegistry {
                         event: if state.0 { "enabled" } else { "disabled" },
                         before,
                         after: Some(json!({"enabled": state.0, "reason": state.1})),
+                        changed: None,
                     },
                 )
                 .await?;
@@ -518,6 +520,7 @@ impl ModuleRegistry {
                 event: if enabled { "enabled" } else { "disabled" },
                 before: before.map(|(e, r)| json!({"enabled": e != 0, "reason": r})),
                 after: Some(json!({"enabled": enabled, "reason": null})),
+                changed: None,
             },
         )
         .await?;

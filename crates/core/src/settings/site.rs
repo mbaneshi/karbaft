@@ -34,5 +34,7 @@ impl Default for SiteSettings {
 
 impl SettingsGroup for SiteSettings {
     const GROUP: &'static str = "site";
+    const AUDIT_VALUES: &'static [&'static str] =
+        &["name", "tagline", "primary_color", "show_tagline"];
     const LABEL: &'static str = "تنظیمات سایت";
 }

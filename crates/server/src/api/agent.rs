@@ -80,6 +80,7 @@ async fn chat(
         actor: Actor::agent_for(&user),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
+        cause: None,
     };
     let out = agent::run_turn(
         &state.agent,
