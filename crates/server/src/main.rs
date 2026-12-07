@@ -35,9 +35,19 @@ enum Command {
     Health {
         #[arg(long)]
         config: PathBuf,
-        /// Probe `/readyz` (the site can do its job) instead of `/healthz`.
+        /// Probe `/readyz` (loopback only: the site can do its job) instead of `/healthz`.
         #[arg(long)]
         ready: bool,
+    },
+    /// Report the site's state from its database (read-only): migrations,
+    /// heartbeat, audit chain, outbox, providers, backup age. Exits 0
+    /// healthy, 1 degraded, 2 critical.
+    Status {
+        #[arg(long)]
+        config: PathBuf,
+        /// The backup directory, to report the newest backup's age.
+        #[arg(long)]
+        backup_dir: Option<PathBuf>,
     },
     /// Manage users.
     User {
@@ -178,6 +188,14 @@ async fn main() -> anyhow::Result<()> {
                     std::process::exit(1);
                 }
             }
+        }
+        Command::Status { config, backup_dir } => {
+            let config = Config::load(&config)?;
+            let report =
+                ground_server::status::report(&config, backup_dir.as_deref(), chrono::Utc::now())
+                    .await;
+            println!("{report}");
+            std::process::exit(report.level().exit_code());
         }
         Command::User {
             command:
