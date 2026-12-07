@@ -8,13 +8,15 @@ pub mod ai;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
 pub mod messenger;
+pub mod payments;
 pub mod redact;
 pub mod sms;
 
 pub use ai::{
-    AiProvider, AiRequest, AiResponse, AiSender, FakeAi, Message, Role, ToolCall, ToolSpec,
+    AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
 };
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
+pub use payments::{FakePayments, Inquiry, PaymentError, PaymentProvider, PaymentStart, Verified};
 pub use redact::Redactor;
 pub use sms::{CapabilityError, FakeSms, SmsProvider, SmsSender};
 
@@ -25,6 +27,8 @@ pub struct Capabilities {
     sms: Vec<Arc<dyn SmsProvider>>,
     messenger: Vec<Arc<dyn MessengerProvider>>,
     ai: Vec<Arc<dyn AiProvider>>,
+    /// At most one: a payment is bound to the provider that issued it.
+    payments: Option<Arc<dyn PaymentProvider>>,
 }
 
 impl std::fmt::Debug for Capabilities {
@@ -37,6 +41,7 @@ impl std::fmt::Debug for Capabilities {
                 &self.messenger.iter().map(|p| p.id()).collect::<Vec<_>>(),
             )
             .field("ai", &self.ai.iter().map(|p| p.id()).collect::<Vec<_>>())
+            .field("payments", &self.payments.as_ref().map(|p| p.id()))
             .finish()
     }
 }
@@ -53,11 +58,12 @@ impl Capabilities {
             names: names
                 .into_iter()
                 .map(Into::into)
-                .filter(|n| n != "sms" && n != "messenger" && n != "ai")
+                .filter(|n| n != "sms" && n != "messenger" && n != "ai" && n != "payments")
                 .collect(),
             sms: Vec::new(),
             messenger: Vec::new(),
             ai: Vec::new(),
+            payments: None,
         }
     }
 
@@ -79,11 +85,18 @@ impl Capabilities {
         self
     }
 
+    /// Set the payment provider (replacing any earlier one).
+    pub fn with_payments(mut self, p: Arc<dyn PaymentProvider>) -> Capabilities {
+        self.payments = Some(p);
+        self
+    }
+
     pub fn has(&self, name: &str) -> bool {
         match name {
             "sms" => !self.sms.is_empty(),
             "messenger" => !self.messenger.is_empty(),
             "ai" => !self.ai.is_empty(),
+            "payments" => self.payments.is_some(),
             other => self.names.contains(other),
         }
     }
@@ -98,5 +111,9 @@ impl Capabilities {
 
     pub fn ai(&self) -> AiSender {
         AiSender::new(self.ai.clone())
+    }
+
+    pub fn payments(&self) -> Option<Arc<dyn PaymentProvider>> {
+        self.payments.clone()
     }
 }

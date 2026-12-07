@@ -73,10 +73,28 @@ pub struct AiRequest {
     pub tools: Vec<ToolSpec>,
 }
 
+/// What one completion cost, as the provider reported it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiUsage {
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    /// The provider's own cost estimate in rials, when it sends one
+    /// (AvalAI reports toman; the provider converts, x10).
+    pub cost_rial: Option<i64>,
+    /// The model that answered, as the provider named it.
+    pub model: String,
+    /// The provider id that answered; filled in by `AiSender`.
+    #[serde(default)]
+    pub provider: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiResponse {
     pub content: String,
     pub tool_calls: Vec<ToolCall>,
+    /// `None` when the provider reported no usage (e.g. `FakeAi` by default).
+    #[serde(default)]
+    pub usage: Option<AiUsage>,
 }
 
 #[async_trait]
@@ -122,6 +140,11 @@ impl AiSender {
         for p in &self.providers {
             match p.complete(&safe).await {
                 Ok(mut resp) => {
+                    if let Some(u) = &mut resp.usage
+                        && u.provider.is_empty()
+                    {
+                        u.provider = p.id().to_owned();
+                    }
                     resp.content = r.restore(&resp.content);
                     for tc in &mut resp.tool_calls {
                         tc.arguments = r.restore(&tc.arguments);
@@ -161,6 +184,7 @@ impl AiProvider for FakeAi {
             None => Ok(AiResponse {
                 content: "باشه.".into(),
                 tool_calls: Vec::new(),
+                usage: None,
             }),
         }
     }
@@ -203,6 +227,7 @@ mod tests {
                 name: name.into(),
                 arguments: args.into(),
             }],
+            usage: None,
         }
     }
 
@@ -212,6 +237,7 @@ mod tests {
             Ok(AiResponse {
                 content: "سلام".into(),
                 tool_calls: vec![],
+                usage: None,
             }),
             Ok(call("ping", "{\"x\":1}")),
         ]);
@@ -265,6 +291,7 @@ mod tests {
         let b = scripted(vec![Ok(AiResponse {
             content: "from b".into(),
             tool_calls: vec![],
+            usage: None,
         })]);
         let s = AiSender::new(vec![
             Arc::new(Named("a", || CapabilityError::Auth)),

@@ -1,4 +1,15 @@
-import type { ChatReply, ChangesetView, ChatMessage, EntityRow, Revision, Errors, Group, ModuleInfo } from './types';
+import type {
+	ChatReply,
+	ChangesetView,
+	ChatMessage,
+	EntityRow,
+	Revision,
+	Errors,
+	Group,
+	LedgerEntry,
+	ModuleInfo,
+	WalletStatus
+} from './types';
 
 /** A non-2xx API response, parsed from application/problem+json. */
 export class Problem extends Error {
@@ -156,3 +167,19 @@ export interface AnalyticsReport {
 }
 export const analytics = (days: 7 | 30 | 90) =>
 	request<AnalyticsReport>('GET', `/v1/analytics?days=${days}`);
+
+export interface TopupStart {
+	intent_id: string;
+	track_id: string;
+	redirect_url: string;
+}
+/** Opens a wallet top-up payment; returns the gateway page to send the payer to. */
+export const topup = (amountRial: number) =>
+	request<TopupStart>('POST', '/v1/wallet/topup', { amount_rial: amountRial });
+
+export const wallet = () => request<WalletStatus>('GET', '/v1/wallet');
+export const walletLedger = (before?: number | null, limit = 50) => {
+	const qs = new URLSearchParams({ limit: String(limit) });
+	if (before) qs.set('before', String(before));
+	return request<{ items: LedgerEntry[]; next: number | null }>('GET', `/v1/wallet/ledger?${qs}`);
+};

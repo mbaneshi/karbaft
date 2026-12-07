@@ -1,4 +1,4 @@
-use crate::supervise::supervise;
+use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     forms::RateLimiter,
@@ -22,12 +22,16 @@ use ground_core::{
     module::{Capabilities, Module, ModuleRegistry},
     notify::{self, LinkCode, NotifySettings},
     outbox,
+    payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{SiteModule, theme::ThemeTokens},
+    wallet,
 };
 use ground_provider_bale::Bale;
+use ground_provider_kavenegar::Kavenegar;
 use ground_provider_openai_compat::OpenAiCompat;
+use ground_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -63,6 +67,12 @@ pub struct AppState {
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
     pub analytics: Arc<crate::analytics::Analytics>,
+    /// Wallet top-up through the payment gateway (C4).
+    pub payments: Payments,
+    /// The background write probe's last success, for `/readyz` (#58).
+    pub readiness: Arc<crate::health::Readiness>,
+    /// Recent panics of supervised tasks, for `/readyz` (#58).
+    pub tasks: Arc<TaskBoard>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -72,12 +82,31 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     build_app_with(config, modules, caps).await
 }
 
-/// Providers from the site config: Bale when `[bale]` is present, then each
-/// `[[ai]]` in file order (failover order).
+/// Providers from the site config: Bale when `[bale]` is present, each
+/// `[[sms]]` and then each `[[ai]]` in file order (failover order), then
+/// Zibal when `[zibal]` is.
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
     let mut caps = Capabilities::default();
     if let Some(b) = &config.bale {
         caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
+    }
+    for s in &config.sms {
+        // The key lives in a file, never in the config; errors name the path only.
+        let key = std::fs::read_to_string(&s.key_file).map_err(|e| {
+            anyhow::anyhow!(
+                "reading [[sms]] key_file {}: {}",
+                s.key_file.display(),
+                e.kind()
+            )
+        })?;
+        caps = caps.with_sms(Arc::new(Kavenegar::new(
+            key,
+            s.api_base
+                .clone()
+                .unwrap_or_else(Kavenegar::default_api_base),
+            s.sender.clone(),
+            Some(Duration::from_secs(s.timeout_secs)),
+        )?));
     }
     for a in &config.ai {
         caps = caps.with_ai(Arc::new(OpenAiCompat::new(
@@ -86,6 +115,15 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
             a.token.clone(),
             a.model.clone(),
             Duration::from_secs(a.timeout_secs),
+        )?));
+    }
+    if let Some(z) = &config.zibal {
+        caps = caps.with_payments(Arc::new(Zibal::new(
+            z.merchant.clone(),
+            z.api_base
+                .clone()
+                .unwrap_or_else(ground_provider_zibal::default_api_base),
+            Duration::from_secs(z.timeout_secs),
         )?));
     }
     Ok(caps)
@@ -106,11 +144,16 @@ const OUTBOX_BATCH: u32 = 20;
 
 /// Delivers due outbox rows every 5 s. Not started when no messenger is
 /// configured (rows wait); errors are logged, panics restart it (H0-5).
-fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
+fn spawn_outbox_worker(
+    tasks: &Arc<TaskBoard>,
+    pool: SqlitePool,
+    caps: Capabilities,
+    clock: Arc<dyn Clock>,
+) {
     if !caps.has("messenger") {
         return;
     }
-    supervise("outbox", move || {
+    supervise_on(tasks, "outbox", move || {
         let (pool, caps, clock) = (pool.clone(), caps.clone(), clock.clone());
         async move {
             let mut tick = tokio::time::interval(OUTBOX_EVERY);
@@ -130,12 +173,18 @@ const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 /// While a link code is live, polls the bot every 3 s for the code; idle
 /// sites make no Bale calls. The offset lives in memory, outside the task,
 /// so a restart after a panic (H0-5) does not replay old updates.
-fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>, bus: Bus) {
+fn spawn_link_poller(
+    tasks: &Arc<TaskBoard>,
+    pool: SqlitePool,
+    caps: Capabilities,
+    clock: Arc<dyn Clock>,
+    bus: Bus,
+) {
     if !caps.has("messenger") {
         return;
     }
     let offset = Arc::new(AtomicI64::new(0));
-    supervise("bale-link-poller", move || {
+    supervise_on(tasks, "bale-link-poller", move || {
         let (pool, caps, clock, bus, offset) = (
             pool.clone(),
             caps.clone(),
@@ -171,8 +220,13 @@ const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Runs the retention sweep at start-up and then daily (H0-4). Errors are
 /// logged and retried at the next tick; a panic restarts it (H0-5).
-fn spawn_retention_sweep(pool: SqlitePool, modules: Arc<ModuleRegistry>, clock: Arc<dyn Clock>) {
-    supervise("retention-sweep", move || {
+fn spawn_retention_sweep(
+    tasks: &Arc<TaskBoard>,
+    pool: SqlitePool,
+    modules: Arc<ModuleRegistry>,
+    clock: Arc<dyn Clock>,
+) {
+    supervise_on(tasks, "retention-sweep", move || {
         let (pool, modules, clock) = (pool.clone(), modules.clone(), clock.clone());
         async move {
             let mut tick = tokio::time::interval(RETENTION_EVERY);
@@ -200,7 +254,8 @@ const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
 /// Flushes the page-view buffer to the database every 60 s; a failed flush
 /// keeps its counts for the next tick, a panic restarts the task (H0-5).
 fn spawn_analytics_flush(state: AppState) {
-    supervise("analytics-flush", move || {
+    let tasks = state.tasks.clone();
+    supervise_on(&tasks, "analytics-flush", move || {
         let state = state.clone();
         async move {
             let mut tick = tokio::time::interval(ANALYTICS_EVERY);
@@ -215,6 +270,28 @@ fn spawn_analytics_flush(state: AppState) {
     });
 }
 
+const HOLD_EXPIRY_EVERY: Duration = Duration::from_secs(60);
+
+/// Releases wallet holds older than 15 minutes, every minute (C1). Errors
+/// are logged and retried at the next tick; a panic restarts it (H0-5).
+fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Clock>) {
+    supervise_on(tasks, "wallet-hold-expiry", move || {
+        let (pool, clock) = (pool.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(HOLD_EXPIRY_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                match wallet::release_expired(&pool, clock.clone()).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(released = n, "expired wallet holds released"),
+                    Err(e) => tracing::warn!(error = %e, "wallet hold expiry failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -222,16 +299,31 @@ pub async fn build_app_with(
     caps: Capabilities,
 ) -> anyhow::Result<(Router, AppState)> {
     let state = build_state(config, modules, caps.clone()).await?;
-    spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
+    crate::pay::spawn_reconciler(state.clone());
+    spawn_reloader(
+        &state.tasks,
+        state.live.clone(),
+        state.settings.clone(),
+        &state.bus,
+    );
     crate::health::spawn_audit_verifier(state.clone());
     spawn_analytics_flush(state.clone());
-    spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
+    crate::health::spawn_write_probe(state.clone());
+    spawn_outbox_worker(
+        &state.tasks,
+        state.pool.clone(),
+        caps.clone(),
+        state.clock.clone(),
+    );
     spawn_retention_sweep(
+        &state.tasks,
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
     );
+    spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
     spawn_link_poller(
+        &state.tasks,
         state.pool.clone(),
         caps,
         state.clock.clone(),
@@ -241,6 +333,7 @@ pub async fn build_app_with(
         .merge(api::api_router())
         .merge(admin::admin_router())
         .merge(health::health_router())
+        .merge(crate::pay::callback_routes())
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))
@@ -283,6 +376,14 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
+    // Verified payments credit the wallet primitive (C1).
+    let payments = Payments::new(
+        pool.clone(),
+        caps.payments(),
+        config.base_url.join("pay/callback")?,
+    );
+    payments.set_wallet(Arc::new(crate::pay::CoreWallet));
+    commands.register(TopupRequest::new(payments.clone()));
     let changesets = Changesets::new(pool.clone(), modules.entity("page"));
     changesets.register_commands(&mut commands);
     let commands = Arc::new(commands);
@@ -299,7 +400,8 @@ pub async fn build_state(
         settings.clone(),
         entities.clone(),
         modules.entity("page"),
-    );
+    )
+    .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let state = AppState {
         pool,
         settings,
@@ -322,6 +424,9 @@ pub async fn build_state(
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         audit: Arc::default(),
         analytics: Arc::default(),
+        payments,
+        readiness: Arc::default(),
+        tasks: Arc::default(),
     };
     Ok(state)
 }
@@ -340,7 +445,10 @@ mod tests {
             timezone: "Asia/Tehran".into(),
             bale,
             ai: vec![],
+            sms: vec![],
             trust_proxy: false,
+            zibal: None,
+            wallet: None,
         }
     }
 
@@ -358,6 +466,29 @@ mod tests {
     }
 
     #[test]
+    fn sms_config_gives_the_sms_capability() {
+        use ground_core::config::SmsConfig;
+        let dir = tempfile::tempdir().unwrap();
+        let key_file = dir.path().join("kv.key");
+        std::fs::write(&key_file, "SECRETKEY\n").unwrap();
+        let mut c = config(None);
+        assert!(!capabilities(&c).unwrap().has("sms"));
+        c.sms = vec![SmsConfig {
+            provider: "kavenegar".into(),
+            key_file: key_file.clone(),
+            api_base: None,
+            sender: None,
+            timeout_secs: 10,
+        }];
+        let caps = capabilities(&c).unwrap();
+        assert!(caps.has("sms"));
+        assert!(!format!("{caps:?}").contains("SECRET"));
+        c.sms[0].key_file = dir.path().join("missing");
+        let e = capabilities(&c).unwrap_err();
+        assert!(format!("{e:#}").contains("key_file"));
+    }
+
+    #[test]
     fn bale_config_gives_the_messenger_capability() {
         assert!(!capabilities(&config(None)).unwrap().has("messenger"));
         let caps = capabilities(&config(Some(BaleConfig {
@@ -366,6 +497,21 @@ mod tests {
         })))
         .unwrap();
         assert!(caps.has("messenger"));
+        assert!(!format!("{caps:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn zibal_config_gives_the_payments_capability() {
+        assert!(!capabilities(&config(None)).unwrap().has("payments"));
+        let mut c = config(None);
+        c.zibal = Some(ground_core::config::ZibalConfig {
+            merchant: "m-SECRET".into(),
+            api_base: None,
+            timeout_secs: 5,
+        });
+        let caps = capabilities(&c).unwrap();
+        assert!(caps.has("payments"));
+        assert_eq!(caps.payments().unwrap().id(), "zibal");
         assert!(!format!("{caps:?}").contains("SECRET"));
     }
 }

@@ -1,0 +1,247 @@
+//! Runs the SMS contract suite against `Kavenegar`, pointed at a fake
+//! Kavenegar API served by axum on 127.0.0.1, with recorded-shape replies.
+
+use axum::Form;
+use axum::extract::{Path, RawQuery};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
+use ground_core::capability::contract::sms_contract;
+use ground_core::capability::{CapabilityError, SmsProvider};
+use ground_provider_kavenegar::Kavenegar;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+const KEY: &str = "SECRETKEY-do-not-leak";
+
+fn reply(http: StatusCode, status: u16, message: &str, entries: Value) -> Response {
+    (
+        http,
+        Json(json!({"return": {"status": status, "message": message}, "entries": entries})),
+    )
+        .into_response()
+}
+
+fn ok_entry(id: u64) -> Value {
+    json!([{"messageid": id, "message": "x", "status": 1, "statustext": "در صف ارسال",
+            "sender": "10004346", "receptor": "09121234567", "cost": 120}])
+}
+
+fn outcome(receptor: &str) -> Response {
+    match receptor {
+        "09121234567" => reply(StatusCode::OK, 200, "تایید شد", ok_entry(8792343)),
+        "09120000418" => reply(
+            StatusCode::IM_A_TEAPOT,
+            418,
+            "اعتبار حساب شما کافی نیست",
+            json!(null),
+        ),
+        "09120000500" => reply(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            500,
+            "خطای داخلی",
+            json!(null),
+        ),
+        "09120000403" => reply(StatusCode::OK, 403, "کلید نامعتبر", json!(null)),
+        "09120000422" => reply(StatusCode::OK, 422, "کاراکتر نامعتبر", json!(null)),
+        "09120000502" => (StatusCode::BAD_GATEWAY, "bad gateway").into_response(),
+        _ => reply(
+            StatusCode::PRECONDITION_FAILED,
+            411,
+            "گیرنده نامعتبر",
+            json!(null),
+        ),
+    }
+}
+
+async fn send(
+    Path(key): Path<String>,
+    RawQuery(query): RawQuery,
+    Form(q): Form<HashMap<String, String>>,
+) -> Response {
+    assert!(
+        query.is_none(),
+        "message must not travel in the URL: {query:?}"
+    );
+    if key != KEY {
+        return reply(StatusCode::FORBIDDEN, 403, "apikey نامعتبر", json!(null));
+    }
+    assert!(q.contains_key("message"));
+    outcome(q.get("receptor").map(String::as_str).unwrap_or(""))
+}
+
+async fn lookup(
+    Path(key): Path<String>,
+    RawQuery(query): RawQuery,
+    Form(q): Form<HashMap<String, String>>,
+) -> Response {
+    assert!(
+        query.is_none(),
+        "tokens must not travel in the URL: {query:?}"
+    );
+    if key != KEY {
+        return reply(StatusCode::FORBIDDEN, 403, "apikey نامعتبر", json!(null));
+    }
+    if q.get("template").map(String::as_str) != Some("otp") {
+        return reply(StatusCode::BAD_REQUEST, 424, "قالب یافت نشد", json!(null));
+    }
+    let tokens = format!(
+        "{}|{}|{}",
+        q.get("token").map(String::as_str).unwrap_or(""),
+        q.get("token2").map(String::as_str).unwrap_or(""),
+        q.get("token3").map(String::as_str).unwrap_or("")
+    );
+    // message id derived from tokens so the test can see they arrived
+    if tokens == "123456||" {
+        outcome(q.get("receptor").map(String::as_str).unwrap_or(""))
+    } else if tokens == "a|b|c" {
+        reply(StatusCode::OK, 200, "ok", json!([{"messageid": "str-77"}]))
+    } else {
+        reply(StatusCode::BAD_REQUEST, 428, "token", json!(null))
+    }
+}
+
+async fn fake() -> url::Url {
+    let app = Router::new()
+        .route("/v1/{key}/sms/send.json", post(send))
+        .route("/v1/{key}/verify/lookup.json", post(lookup));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}/").parse().unwrap()
+}
+
+fn assert_no_key(e: &CapabilityError) {
+    let shown = format!("{e} {e:?} {e:#}");
+    assert!(!shown.contains(KEY), "key leaked: {shown}");
+    assert!(!shown.contains("SECRET"), "key leaked: {shown}");
+}
+
+async fn client() -> Kavenegar {
+    Kavenegar::new(KEY, fake().await, Some("10004346".into()), None).unwrap()
+}
+
+#[tokio::test]
+async fn kavenegar_passes_sms_contract() {
+    let base = fake().await;
+    sms_contract(move || Arc::new(Kavenegar::new(KEY, base.clone(), None, None).unwrap())).await;
+}
+
+#[tokio::test]
+async fn send_returns_message_id() {
+    let k = client().await;
+    assert_eq!(k.id(), "kavenegar");
+    assert_eq!(k.send("09121234567", "سلام").await.unwrap(), "8792343");
+}
+
+#[tokio::test]
+async fn status_mapping() {
+    let k = client().await;
+    let e = k.send("09120000418", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Quota), "{e:?}");
+    let e = k.send("09120000500", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert_no_key(&e);
+    let e = k.send("09120000502", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    let e = k.send("09120000403", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
+    let e = k.send("09120000422", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
+    assert_no_key(&e);
+    let e = k.send("12345", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::InvalidRecipient), "{e:?}");
+
+    // wrong key: HTTP 403
+    let wrong = Kavenegar::new("WRONG", fake().await, None, None).unwrap();
+    let e = wrong.send("09121234567", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
+}
+
+#[tokio::test]
+async fn template_sends_tokens() {
+    let k = client().await;
+    assert_eq!(
+        k.send_template("09121234567", "otp", &["123456"])
+            .await
+            .unwrap(),
+        "8792343"
+    );
+    assert_eq!(
+        k.send_template("09121234567", "otp", &["a", "b", "c"])
+            .await
+            .unwrap(),
+        "str-77"
+    );
+    let e = k
+        .send_template("09121234567", "nope", &["1"])
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
+    let e = k
+        .send_template("09121234567", "otp", &[])
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
+    let e = k
+        .send_template("12345", "otp", &["123456"])
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CapabilityError::InvalidRecipient), "{e:?}");
+}
+
+#[tokio::test]
+async fn connect_error_is_unavailable_and_hides_key() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    drop(listener);
+    let k = Kavenegar::new(KEY, format!("http://{addr}/").parse().unwrap(), None, None).unwrap();
+    let e = k.send("09121234567", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert_no_key(&e);
+}
+
+#[tokio::test]
+async fn timeout_is_unavailable() {
+    async fn slow() -> Response {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        StatusCode::OK.into_response()
+    }
+    let app = Router::new().route("/v1/{key}/sms/send.json", post(slow));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let k = Kavenegar::new(
+        KEY,
+        format!("http://{addr}/").parse().unwrap(),
+        None,
+        Some(Duration::from_millis(100)),
+    )
+    .unwrap();
+    let e = k.send("09121234567", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert_no_key(&e);
+}
+
+#[test]
+fn debug_hides_key_and_empty_key_rejected() {
+    let k = Kavenegar::new(KEY, Kavenegar::default_api_base(), None, None).unwrap();
+    let shown = format!("{k:?}");
+    assert!(!shown.contains("SECRET"), "{shown}");
+    assert!(shown.contains("api.kavenegar.com"), "{shown}");
+    assert!(Kavenegar::new("  ", Kavenegar::default_api_base(), None, None).is_err());
+}
+
+/// Real API: `KAVENEGAR_API_KEY` and `KAVENEGAR_TEST_RECEPTOR` (a number you own).
+#[tokio::test]
+#[ignore = "calls the real Kavenegar API and sends an SMS"]
+async fn real_api_smoke() {
+    let key = std::env::var("KAVENEGAR_API_KEY").expect("KAVENEGAR_API_KEY");
+    let to = std::env::var("KAVENEGAR_TEST_RECEPTOR").expect("KAVENEGAR_TEST_RECEPTOR");
+    let k = Kavenegar::new(key, Kavenegar::default_api_base(), None, None).unwrap();
+    let id = k.send(&to, "ground smoke test").await.unwrap();
+    assert!(!id.is_empty());
+}
