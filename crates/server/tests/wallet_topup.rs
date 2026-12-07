@@ -11,7 +11,6 @@ use ground_core::{
     capability::{Capabilities, FakePayments},
     config::Config,
     module::Module,
-    payment::FakeWallet,
     site::SiteModule,
 };
 use ground_server::app::{AppState, build_app_with};
@@ -24,11 +23,10 @@ struct T {
     app: Router,
     state: AppState,
     gateway: Arc<FakePayments>,
-    wallet: Arc<FakeWallet>,
     _dir: tempfile::TempDir,
 }
 
-async fn setup(with_wallet: bool) -> T {
+async fn setup(with_gateway: bool) -> T {
     let dir = tempfile::tempdir().unwrap();
     let config = Config {
         data_dir: dir.path().to_path_buf(),
@@ -39,16 +37,18 @@ async fn setup(with_wallet: bool) -> T {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        sms: vec![],
+        wallet: None,
         zibal: None,
     };
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let gateway = Arc::new(FakePayments::default());
-    let caps = Capabilities::default().with_payments(gateway.clone());
+    let caps = if with_gateway {
+        Capabilities::default().with_payments(gateway.clone())
+    } else {
+        Capabilities::default()
+    };
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
-    let wallet = Arc::new(FakeWallet::new(state.pool.clone()));
-    if with_wallet {
-        assert!(state.payments.set_wallet(wallet.clone()));
-    }
     create_user(&state.pool, "admin", "pw-123456", "admin")
         .await
         .unwrap();
@@ -56,9 +56,23 @@ async fn setup(with_wallet: bool) -> T {
         app,
         state,
         gateway,
-        wallet,
         _dir: dir,
     }
+}
+
+/// The real wallet's balance: the callback credits the wallet primitive.
+async fn balance(t: &T) -> i64 {
+    ground_core::wallet::status(&t.state.pool)
+        .await
+        .unwrap()
+        .balance_rial
+}
+
+async fn topups(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM ledger_entry WHERE kind = 'topup'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
 }
 
 fn req(method: &str, uri: &str, cookie: Option<&str>, body: Option<Value>) -> Request<Body> {
@@ -146,15 +160,15 @@ async fn topup_callback_credits_once_and_redirects_to_the_dashboard() {
     // `success=0` from the browser is not trusted either way: verify decides.
     let loc = callback(&t, &format!("trackId={track}&success=0&status=2")).await;
     assert_eq!(loc, "/admin/wallet?topup=ok");
-    assert_eq!(t.wallet.balance().await, 500_000);
+    assert_eq!(balance(&t).await, 500_000);
 
     // Replays credit nothing more.
     for _ in 0..2 {
         let loc = callback(&t, &format!("trackId={track}&success=1&status=2")).await;
         assert_eq!(loc, "/admin/wallet?topup=ok");
     }
-    assert_eq!(t.wallet.balance().await, 500_000);
-    assert_eq!(t.wallet.credits().await, 1);
+    assert_eq!(balance(&t).await, 500_000);
+    assert_eq!(topups(&t).await, 1);
 }
 
 #[tokio::test]
@@ -175,7 +189,7 @@ async fn unpaid_unknown_and_missing_track_ids_credit_nothing() {
         callback(&t, "success=1").await,
         "/admin/wallet?topup=unknown"
     );
-    assert_eq!(t.wallet.balance().await, 0);
+    assert_eq!(balance(&t).await, 0);
 }
 
 #[tokio::test]
@@ -197,7 +211,7 @@ async fn topup_needs_a_signed_in_owner_and_valid_amount() {
 }
 
 #[tokio::test]
-async fn topup_without_a_wallet_is_refused() {
+async fn topup_without_a_gateway_is_refused() {
     let t = setup(false).await;
     let cookie = login(&t.app).await;
     let res = topup(&t, Some(&cookie), 500_000).await;

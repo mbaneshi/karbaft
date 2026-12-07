@@ -84,8 +84,10 @@ async fn setup(caps: Capabilities) -> T {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         zibal: None,
+        wallet: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
         .await
@@ -200,10 +202,12 @@ async fn chat_roundtrip_returns_reply_and_changeset() {
                                   "props": {"title": "تیتر تازه"}})
                 .to_string(),
             }],
+            usage: None,
         }),
         Ok(AiResponse {
             content: "تیتر را عوض کردم.".into(),
             tool_calls: vec![],
+            usage: None,
         }),
     ]);
     let (status, body) = call(
@@ -282,6 +286,7 @@ async fn conversations_are_private_to_their_owner() {
     let f = fake(vec![Ok(AiResponse {
         content: "سلام صاحب.".into(),
         tool_calls: vec![],
+        usage: None,
     })]);
     let t = setup(Capabilities::default().with_ai(f.clone())).await;
     let (status, body) = call(

@@ -5,6 +5,7 @@ pub mod commands;
 pub mod entities;
 pub mod modules;
 pub mod settings;
+pub mod wallet;
 
 use crate::app::AppState;
 use axum::{Router, middleware};
@@ -21,6 +22,7 @@ pub fn api_router() -> Router<AppState> {
             .merge(modules::routes())
             .merge(entities::routes())
             .merge(crate::pay::api_routes())
+            .merge(wallet::routes())
             .layer(middleware::from_fn(crate::origin::same_origin)),
     )
 }

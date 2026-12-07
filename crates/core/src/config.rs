@@ -26,6 +26,10 @@ pub struct Config {
     /// is failover order. Empty: no ai capability.
     #[serde(default)]
     pub ai: Vec<AiConfig>,
+    /// `[[sms]]`: SMS providers (`provider = "kavenegar"`). Order is failover
+    /// order. Empty: no sms capability.
+    #[serde(default)]
+    pub sms: Vec<SmsConfig>,
     /// Behind a reverse proxy: take the client address from the last
     /// `X-Forwarded-For` entry (the one our proxy appended) instead of the
     /// TCP peer. Off by default: the header is client-controlled.
@@ -35,6 +39,9 @@ pub struct Config {
     /// payments capability, and top-up is refused.
     #[serde(default)]
     pub zibal: Option<ZibalConfig>,
+    /// `[wallet]`: operator settings for the prepaid wallet (#59).
+    #[serde(default)]
+    pub wallet: Option<WalletConfig>,
 }
 
 /// `[zibal]`. Hand-deserialized like `BaleConfig`: no error quotes a value,
@@ -103,6 +110,17 @@ impl std::fmt::Debug for ZibalConfig {
             .field("timeout_secs", &self.timeout_secs)
             .finish()
     }
+}
+
+/// `[wallet]` in the site config file. Owned by the operator (Karbaft),
+/// never editable from the dashboard.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WalletConfig {
+    /// `[wallet.prices]`: overrides any list stored with
+    /// `ground wallet prices set`.
+    #[serde(default)]
+    pub prices: Option<crate::wallet::PriceList>,
 }
 
 /// `[bale]`. Deserialized by hand from a raw TOML value so that no error
@@ -235,6 +253,91 @@ impl std::fmt::Debug for AiConfig {
     }
 }
 
+/// One `[[sms]]` entry. The API key is never in the config: `key_file` names a
+/// file holding it. Hand-deserialized so no error quotes a value.
+#[derive(Clone)]
+pub struct SmsConfig {
+    /// Only `"kavenegar"` for now.
+    pub provider: String,
+    /// File holding the provider API key.
+    pub key_file: PathBuf,
+    pub api_base: Option<url::Url>,
+    /// Sender line number; absent: the account default.
+    pub sender: Option<String>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for SmsConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<SmsConfig, D::Error> {
+        use serde::de::Error;
+        let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
+            return Err(D::Error::custom("[[sms]] entry must be a table"));
+        };
+        if let Some(k) = t.keys().find(|k| {
+            !matches!(
+                k.as_str(),
+                "provider" | "key_file" | "api_base" | "sender" | "timeout_secs"
+            )
+        }) {
+            let k: String = k.chars().take(32).collect();
+            return Err(D::Error::custom(format!(
+                "unknown key `{k}` in [[sms]]; expected `provider`, `key_file`, `api_base`, `sender` or `timeout_secs`"
+            )));
+        }
+        let string = |key: &str| -> Result<Option<String>, D::Error> {
+            match t.get(key) {
+                None => Ok(None),
+                Some(toml::Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.clone())),
+                Some(toml::Value::String(_)) => {
+                    Err(D::Error::custom(format!("[[sms]] {key} is empty")))
+                }
+                Some(_) => Err(D::Error::custom(format!("[[sms]] {key} must be a string"))),
+            }
+        };
+        let provider =
+            string("provider")?.ok_or_else(|| D::Error::custom("[[sms]] provider is missing"))?;
+        if provider != "kavenegar" {
+            return Err(D::Error::custom(
+                "[[sms]] provider is not supported; expected `kavenegar`",
+            ));
+        }
+        let key_file =
+            string("key_file")?.ok_or_else(|| D::Error::custom("[[sms]] key_file is missing"))?;
+        let api_base = string("api_base")?
+            .map(|s| url::Url::parse(&s))
+            .transpose()
+            .map_err(|e| D::Error::custom(format!("[[sms]] api_base is not a valid url: {e}")))?;
+        let timeout_secs = match t.get("timeout_secs") {
+            None => 10,
+            Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[[sms]] timeout_secs must be a positive integer",
+                ));
+            }
+        };
+        Ok(SmsConfig {
+            provider,
+            key_file: PathBuf::from(key_file),
+            api_base,
+            sender: string("sender")?,
+            timeout_secs,
+        })
+    }
+}
+
+impl std::fmt::Debug for SmsConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SmsConfig")
+            .field("provider", &self.provider)
+            .field("key_file", &self.key_file)
+            .field("api_base", &self.api_base.as_ref().map(|u| u.as_str()))
+            .field("sender", &self.sender)
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
+}
+
 fn default_bale_api_base() -> url::Url {
     url::Url::parse("https://tapi.bale.ai/").expect("static url")
 }
@@ -269,6 +372,10 @@ impl Config {
                 path.display()
             )
         })?;
+        if let Some(p) = config.wallet.as_ref().and_then(|w| w.prices.as_ref()) {
+            p.validate()
+                .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;
+        }
         Ok(config)
     }
 
@@ -321,6 +428,21 @@ mod ai_tests {
     }
 
     #[test]
+    fn sms_entries_parse_and_reject_bad_input() {
+        let c =
+            load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k/kv\"\nsender = \"1000\"\n")
+                .unwrap();
+        assert_eq!(c.sms.len(), 1);
+        assert_eq!(c.sms[0].timeout_secs, 10);
+        assert_eq!(c.sms[0].sender.as_deref(), Some("1000"));
+        assert!(load("").unwrap().sms.is_empty());
+        let e = load("[[sms]]\nprovider = \"nope\"\nkey_file = \"/k\"\n").unwrap_err();
+        assert!(format!("{e:#}").contains("not supported"));
+        assert!(load("[[sms]]\nprovider = \"kavenegar\"\n").is_err());
+        assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\nbogus = 1\n").is_err());
+    }
+
+    #[test]
     fn ai_defaults_to_empty() {
         assert!(load("").unwrap().ai.is_empty());
     }
@@ -359,5 +481,40 @@ mod zibal_tests {
         let e = load("[zibal]\nmerchant = \"m-SECRET\"\napi_base = 5\n").unwrap_err();
         assert!(!format!("{e:#}").contains("SECRET"));
         assert!(load("[zibal]\nmerchant = \" \"\n").is_err());
+    }
+}
+
+#[cfg(test)]
+mod wallet_tests {
+    use super::*;
+
+    const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+
+    fn load(extra: &str) -> anyhow::Result<Config> {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("site.toml");
+        std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+        Config::load(&p)
+    }
+
+    #[test]
+    fn wallet_prices_load_from_the_config_file() {
+        let c = load(
+            "[wallet.prices]\nai_markup_percent = 20\nmin_charge_rial = 500\n\
+             [[wallet.prices.ai_models]]\nmodel = \"*\"\nprompt_per_1k_rial = 100\n\
+             completion_per_1k_rial = 400\n",
+        )
+        .unwrap();
+        let p = c.wallet.unwrap().prices.unwrap();
+        assert_eq!((p.ai_markup_percent, p.min_charge_rial), (20, 500));
+        assert_eq!(p.ai_hold_rial, 50_000);
+        assert_eq!(p.ai_models[0].completion_per_1k_rial, 400);
+        assert!(load("").unwrap().wallet.is_none());
+    }
+
+    #[test]
+    fn invalid_wallet_prices_are_refused() {
+        assert!(load("[wallet.prices]\nai_markup_percent = 5000\n").is_err());
+        assert!(load("[wallet.prices]\nnope = 1\n").is_err());
     }
 }

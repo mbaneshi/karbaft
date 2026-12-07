@@ -4,7 +4,7 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { logout, me, modules, NETWORK_ERROR, Problem, schema } from '$lib/api';
-	import { ACCOUNT, AGENT, problemMessage } from '$lib/messages';
+	import { ACCOUNT, AGENT, USAGE, problemMessage } from '$lib/messages';
 	import { WALLET } from '$lib/wallet';
 	import type { EntityInfo, Group } from '$lib/types';
 
@@ -69,6 +69,7 @@
 				>
 			{/each}
 			<a href="{base}/agent" aria-current={page.url.pathname.startsWith(`${base}/agent`) ? 'page' : undefined}>{AGENT.nav}</a>
+			<a href="{base}/usage" aria-current={page.url.pathname.startsWith(`${base}/usage`) ? 'page' : undefined}>{USAGE.nav}</a>
 			<a href="{base}/wallet" aria-current={page.url.pathname.startsWith(`${base}/wallet`) ? 'page' : undefined}>{WALLET.nav}</a>
 			<a href="{base}/account" aria-current={page.url.pathname.startsWith(`${base}/account`) ? 'page' : undefined}>{ACCOUNT.nav}</a>
 			<button type="button" onclick={signOut}>خروج</button>

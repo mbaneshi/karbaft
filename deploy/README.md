@@ -186,19 +186,33 @@ that a lead erased today stays in older backups until they rotate out.
 5. Check: `audit verify` (one-off command above) prints `ok`, the site and
    the dashboard load, and the head hash matches the one you recorded.
 
-## Readiness (H0-12)
+## Health, readiness and status (H0-12, #58)
 
-`GET /healthz` only says the process answers. `GET /readyz` says the site can
-do its job, and is what scripts and deploys should check
-(`ground health --config <file> --ready` probes it locally, exit 1 if not
-ready). It returns 503 `not_ready` when any of these fail:
+- `GET /healthz` is public and cheap: `ok` when the process answers and the
+  database reads, 503 otherwise. It writes nothing and returns no details.
+  Use it for the proxy's or Traefik's health check.
+- `GET /readyz` answers on loopback only. A request carrying
+  `X-Forwarded-For`, `Forwarded` or `X-Real-IP` (anything through the
+  proxy), or from another host, gets 404. Deploys and upgrades check it with
+  `ground health --config <file> --ready` on the host (exit 1 if not ready).
+  It returns 503 `not_ready` when any of these fail:
+  - `write_probe`: a background task writes a heartbeat row every 30 s; no
+    successful write in the last 90 s is `stale`;
+  - `migrations`: a migration this binary carries is not applied;
+  - `audit`: the audit chain is still `initializing`, `broken`, `failed`
+    to verify, or its last verification is older than 26 hours (`stale`);
+  - `tasks`: a critical background task (probe, audit, retention sweep,
+    settings reloader) panicked 3 times in 10 minutes (`crash_loop`).
 
-- the database refuses a write (the failure `/healthz` cannot see);
-- a migration this binary carries is not applied;
-- a notification has been due for 15 minutes or more, or one failed for
-  good in the last 24 hours (look at the dashboard or the journal);
-- the audit chain did not verify (checked at start-up and daily).
-
-The JSON body names the failing check; it holds counts only, never message
-text.
+  Each check gives up after 2 s. The body lists check names and states only.
+  Outbox and provider state are not readiness inputs: a Bale or AI outage
+  must not take the site out of rotation.
+- `ground status --config <file> [--backup-dir <dir>]` reads the site's
+  database read-only and prints the full picture: migrations, heartbeat
+  age, audit chain, outbox (pending, oldest due, failed in 24 h), configured
+  providers and, with `--backup-dir`, the newest backup's age. It ends with
+  an overall level and exits 0 `healthy`, 1 `degraded` or 2 `critical`. An
+  outbox, provider or backup problem is `degraded`; a stale heartbeat, a
+  missing migration or a broken audit chain is `critical`. Task restarts
+  live in the running process; read them in the service log.
 

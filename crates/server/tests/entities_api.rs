@@ -60,8 +60,10 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         zibal: None,
+        wallet: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(Notes)], Capabilities::default())
         .await

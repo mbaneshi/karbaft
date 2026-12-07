@@ -120,6 +120,7 @@ fn calls(cs: &[(&str, &str)]) -> Result<AiResponse, CapabilityError> {
                 arguments: (*args).into(),
             })
             .collect(),
+        usage: None,
     })
 }
 
@@ -131,6 +132,7 @@ fn text(s: &str) -> Result<AiResponse, CapabilityError> {
     Ok(AiResponse {
         content: s.into(),
         tool_calls: vec![],
+        usage: None,
     })
 }
 
@@ -500,4 +502,129 @@ async fn conversations_belong_to_their_owner() {
     // Nothing reached the model and nothing was added.
     assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
     assert_eq!(history(&t, &a.conversation_id).await.len(), 2);
+}
+
+fn priced(s: &str, cost_rial: i64) -> Result<AiResponse, CapabilityError> {
+    Ok(AiResponse {
+        content: s.into(),
+        tool_calls: vec![],
+        usage: Some(ground_core::capability::AiUsage {
+            prompt_tokens: 800,
+            completion_tokens: 200,
+            cost_rial: Some(cost_rial),
+            model: "gpt-4o-mini".into(),
+            provider: String::new(),
+        }),
+    })
+}
+
+async fn fund(t: &T, rial: i64) {
+    let ctx = Ctx::system(Actor::system());
+    ground_core::wallet::topup(
+        &ground_core::wallet::WalletCtx::new(&t.pool, &ctx),
+        rial,
+        "seed",
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn turn_holds_then_captures_the_reported_cost() {
+    let t = setup(vec![]).await;
+    fund(&t, 200_000).await;
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([priced("سلام.", 3_000)]);
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (197_000, 0));
+    let entries = ground_core::wallet::ledger(&t.pool, None, 10)
+        .await
+        .unwrap();
+    let cap = entries.iter().find(|e| e.kind == "capture").unwrap();
+    assert_eq!(cap.amount_rial, 3_000);
+    assert_eq!(cap.capability.as_deref(), Some("ai"));
+    assert_eq!(cap.provider.as_deref(), Some("fake"));
+    assert_eq!(cap.unit.as_deref(), Some("token"));
+    assert_eq!(cap.quantity, Some(1000.0));
+    assert!(entries.iter().any(|e| e.kind == "hold"));
+}
+
+#[tokio::test]
+async fn turn_without_funds_is_refused_before_the_model_is_called() {
+    let t = setup(vec![]).await;
+    fund(&t, 10).await;
+    let r = run_turn(&t.deps, &t.agent, None, "سلام").await;
+    match r {
+        Err(AgentError::InsufficientFunds {
+            needed_rial,
+            available_rial,
+        }) => assert_eq!((needed_rial, available_rial), (50_000, 10)),
+        other => panic!("{other:?}"),
+    }
+    assert!(t.fake.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn failed_ai_call_releases_its_hold() {
+    let t = setup(vec![Err(CapabilityError::Unavailable("down".into()))]).await;
+    fund(&t, 100_000).await;
+    assert!(run_turn(&t.deps, &t.agent, None, "سلام").await.is_err());
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (100_000, 0));
+    let kinds: Vec<String> = ground_core::wallet::ledger(&t.pool, None, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.kind)
+        .collect();
+    assert_eq!(kinds, ["release", "hold", "topup"]);
+}
+
+#[tokio::test]
+async fn free_mode_turn_records_usage_at_zero() {
+    let t = setup(vec![priced("سلام.", 3_000)]).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!(s.mode, "free");
+    assert_eq!(s.totals[0].spent_rial, 0);
+    assert_eq!(s.totals[0].quantity, 1000.0);
+}
+
+#[tokio::test]
+async fn no_usage_charges_the_minimum_and_releases_the_rest() {
+    let t = setup(vec![text("سلام.")]).await;
+    fund(&t, 100_000).await;
+    let ctx = Ctx::system(Actor::system());
+    ground_core::wallet::set_prices(
+        &ground_core::wallet::WalletCtx::new(&t.pool, &ctx),
+        &ground_core::wallet::PriceList {
+            min_charge_rial: 700,
+            ..ground_core::wallet::PriceList::default()
+        },
+    )
+    .await
+    .unwrap();
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (99_300, 0));
+}
+
+#[tokio::test]
+async fn config_prices_take_precedence_in_the_turn() {
+    let mut t = setup(vec![text("سلام.")]).await;
+    fund(&t, 100_000).await;
+    t.deps = t
+        .deps
+        .clone()
+        .with_config_prices(Some(ground_core::wallet::PriceList {
+            min_charge_rial: 50,
+            ..ground_core::wallet::PriceList::default()
+        }));
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!(s.balance_rial, 99_950);
 }

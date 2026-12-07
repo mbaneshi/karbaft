@@ -95,7 +95,8 @@ pub fn spawn_reconciler(state: AppState) {
     if !state.payments.has_provider() {
         return;
     }
-    crate::supervise::supervise("payment-reconcile", move || {
+    let tasks = state.tasks.clone();
+    crate::supervise::supervise_on(&tasks, "payment-reconcile", move || {
         let state = state.clone();
         async move {
             let mut tick = tokio::time::interval(RECONCILE_EVERY);
@@ -125,5 +126,24 @@ async fn reconcile_once(payments: &Payments, ctx: &Ctx) {
             "payment reconcile"
         ),
         Err(e) => tracing::warn!(error = %e, "payment reconcile failed; will retry"),
+    }
+}
+
+/// The wallet primitive (C1) behind the payments seam: a verified payment
+/// credits the wallet inside the callback's transaction (#61, #59).
+pub struct CoreWallet;
+
+#[async_trait::async_trait]
+impl ground_core::payment::WalletSink for CoreWallet {
+    async fn topup_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        ctx: &ground_core::ctx::Ctx,
+        amount_rial: i64,
+        reference: &str,
+    ) -> anyhow::Result<()> {
+        ground_core::wallet::topup_tx(tx, ctx, amount_rial, reference)
+            .await
+            .map_err(anyhow::Error::from)
     }
 }

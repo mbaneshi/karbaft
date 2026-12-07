@@ -22,8 +22,10 @@ async fn site_with(modules: Vec<Box<dyn Module>>) -> (AppState, tempfile::TempDi
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         zibal: None,
+        wallet: None,
     };
     let (_app, state) = build_app_with(config, modules, Capabilities::default())
         .await

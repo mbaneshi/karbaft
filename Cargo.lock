@@ -847,6 +847,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-provider-kavenegar"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "ground-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "ground-provider-openai-compat"
 version = "0.0.1"
 dependencies = [
@@ -888,6 +902,7 @@ dependencies = [
  "ground-core",
  "ground-modules",
  "ground-provider-bale",
+ "ground-provider-kavenegar",
  "ground-provider-openai-compat",
  "ground-provider-zibal",
  "http-body-util",
@@ -901,6 +916,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "toml",
  "tower",
  "tracing",
  "tracing-subscriber",
