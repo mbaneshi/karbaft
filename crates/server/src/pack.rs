@@ -10,6 +10,7 @@
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
 use ground_core::{
+    agent::Brain,
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
@@ -25,11 +26,13 @@ pub struct Pack {
     pub id: String,
     pub version: u32,
     pub theme: ThemeTokens,
+    #[serde(default)]
+    pub brain: Option<Brain>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
 }
 
-/// One line of the plan: `kind` is `theme`, `page` or `post`.
+/// One line of the plan: `kind` is `theme`, `brain`, `page` or `post`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackChange {
     Added { kind: String, slug: String },
@@ -129,6 +132,30 @@ pub async fn apply(
             kind: "theme".into(),
             slug: theme,
         });
+    }
+
+    if let Some(brain) = &pack.brain {
+        let group = Brain::GROUP;
+        let (_, version) = state
+            .settings
+            .get(group)
+            .await
+            .map_err(|e| anyhow!("reading brain settings: {e}"))?;
+        if version == 0 {
+            if !dry_run {
+                let input = json!({"group": group, "value": brain, "version": 0});
+                run(state, &ctx, "settings.update", input).await?;
+            }
+            out.push(PackChange::Added {
+                kind: "brain".into(),
+                slug: group.into(),
+            });
+        } else {
+            out.push(PackChange::Kept {
+                kind: "brain".into(),
+                slug: group.into(),
+            });
+        }
     }
 
     for page in &pack.pages {

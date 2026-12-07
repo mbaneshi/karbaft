@@ -1,3 +1,4 @@
+use ground_core::agent::Brain;
 use ground_core::auth::create_user;
 use ground_core::command::{CommandError, Commands};
 use ground_core::ctx::Ctx;
@@ -29,6 +30,7 @@ async fn setup() -> T {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
     settings.register::<ThemeTokens>();
+    settings.register::<Brain>();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
         pool.clone(),
@@ -303,6 +305,33 @@ async fn theme_rejects_bad_color() {
         other => panic!("expected Invalid, got {other:?}"),
     }
     run("#112233").await.unwrap();
+}
+
+#[tokio::test]
+async fn brain_rejects_31_services() {
+    let t = setup().await;
+    let store = SettingsStore::new(t.pool.clone(), t.settings.clone(), Bus::new());
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    commands.register(UpdateSettings::new(store));
+    let services: Vec<Value> = (0..31).map(|i| json!({"name": format!("s{i}")})).collect();
+    let v = json!({"name": "", "industry": "", "services": services, "area": "",
+        "hours": "", "tone": "", "audience": "", "faqs": []});
+    match commands
+        .run(
+            &t.admin,
+            "settings.update",
+            json!({"group": "brain", "value": v, "version": 0}),
+        )
+        .await
+    {
+        Err(CommandError::Invalid(e)) => {
+            assert_eq!(
+                e.codes.get("/services").map(String::as_str),
+                Some("maxItems")
+            )
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
 }
 
 #[tokio::test]

@@ -8,6 +8,7 @@ use crate::{
 };
 use axum::Router;
 use ground_core::{
+    agent::Brain,
     auth::PasswordGate,
     clock::{Clock, SystemClock},
     command::Commands,
@@ -172,6 +173,7 @@ pub async fn build_state(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeTokens>();
+    registry.register::<Brain>();
     registry.register::<NotifySettings>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);

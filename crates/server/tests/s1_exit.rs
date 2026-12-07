@@ -166,7 +166,7 @@ async fn pack_dry_run_writes_nothing() {
     };
     let before = events().await;
     let changes = pack::apply(&t.state, &professional(), true).await.unwrap();
-    assert_eq!(changes.len(), 5, "{changes:?}");
+    assert_eq!(changes.len(), 6, "{changes:?}");
     assert!(
         changes
             .iter()
@@ -224,6 +224,40 @@ async fn pack_keeps_an_owner_edited_page_and_theme() {
     assert_eq!(title, "دربارهٔ من");
     let (_, body) = get(&t.app, "/").await;
     assert!(body.contains("#000000"), "owner theme kept");
+}
+
+#[tokio::test]
+async fn pack_seeds_brain_once() {
+    let t = setup().await;
+    let name = professional().brain.expect("pack has a brain").name;
+    assert!(!name.is_empty());
+    pack::apply(&t.state, &professional(), false).await.unwrap();
+    let (v, version) = t.state.settings.get("brain").await.unwrap();
+    assert_eq!(v["name"], name.as_str());
+
+    let admin = login(&t.app).await;
+    let mut edited = v.clone();
+    edited["name"] = json!("نام تازه");
+    let (status, body) = send(
+        &t.app,
+        Request::post("/v1/commands/settings.update")
+            .header(header::COOKIE, &admin)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"group": "brain", "value": edited, "version": version}).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert!(status.is_success(), "{body}");
+
+    let changes = pack::apply(&t.state, &professional(), false).await.unwrap();
+    assert!(changes.contains(&PackChange::Kept {
+        kind: "brain".into(),
+        slug: "brain".into()
+    }));
+    let (v, _) = t.state.settings.get("brain").await.unwrap();
+    assert_eq!(v["name"], "نام تازه");
 }
 
 #[tokio::test]

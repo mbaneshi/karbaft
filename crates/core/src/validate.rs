@@ -5,7 +5,7 @@ use serde_json::Value;
 
 /// The JSON-Schema keywords the dashboard has Persian copy for; anything else is `invalid`.
 pub(crate) fn keyword_code(keyword: &str) -> &'static str {
-    const KNOWN: [&str; 9] = [
+    const KNOWN: [&str; 11] = [
         "minLength",
         "maxLength",
         "pattern",
@@ -15,6 +15,8 @@ pub(crate) fn keyword_code(keyword: &str) -> &'static str {
         "enum",
         "minimum",
         "maximum",
+        "minItems",
+        "maxItems",
     ];
     KNOWN
         .iter()
