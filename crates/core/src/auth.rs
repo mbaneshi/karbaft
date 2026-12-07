@@ -69,6 +69,24 @@ impl Actor {
         }
     }
 
+    /// The AI agent acting for `user` (ruling S2-R7): the user's permissions
+    /// minus any `changeset:*` grant, so an agent never decides its own
+    /// changesets. `*:*` is kept; the `changeset.*` commands are `Never` for
+    /// agents and simulation refuses them anyway.
+    pub fn agent_for(user: &Actor) -> Actor {
+        Actor {
+            sub: format!("agent:{}", user.sub),
+            username: format!("agent:{}", user.username),
+            perms: user
+                .perms
+                .iter()
+                .filter(|p| !p.starts_with("changeset:"))
+                .cloned()
+                .collect(),
+            kind: ActorKind::Agent,
+        }
+    }
+
     /// `*:*` matches everything, `group:*` matches any action in that group,
     /// anything else must match exactly.
     pub fn can(&self, perm: &str) -> bool {
@@ -326,7 +344,33 @@ pub async fn logout(pool: &SqlitePool, token: &str) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::ActorKind;
+    use super::{Actor, ActorKind};
+
+    #[test]
+    fn agent_for_drops_changeset_grants_and_keeps_the_rest() {
+        let user = Actor {
+            sub: "u1".into(),
+            username: "owner".into(),
+            perms: vec![
+                "page:*".into(),
+                "changeset:approve".into(),
+                "changeset:*".into(),
+                "settings:read".into(),
+            ],
+            kind: ActorKind::Human,
+        };
+        let a = Actor::agent_for(&user);
+        assert_eq!(a.kind, ActorKind::Agent);
+        assert_eq!(a.sub, "agent:u1");
+        assert_eq!(a.perms, vec!["page:*", "settings:read"]);
+        assert!(!a.can("changeset:approve"));
+
+        let owner = Actor {
+            perms: vec!["*:*".into()],
+            ..user
+        };
+        assert_eq!(Actor::agent_for(&owner).perms, vec!["*:*"]);
+    }
 
     #[test]
     fn unknown_actor_kind_fails_closed() {

@@ -8,7 +8,7 @@ use crate::{
 };
 use axum::Router;
 use ground_core::{
-    agent::Brain,
+    agent::{AgentDeps, Brain},
     auth::PasswordGate,
     changeset::Changesets,
     clock::{Clock, SystemClock},
@@ -50,6 +50,8 @@ pub struct AppState {
     pub entities: EntityStore,
     /// Queued agent writes awaiting a person's approval.
     pub changesets: Changesets,
+    /// The chat agent's dependencies (its ai sender may have no provider).
+    pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
 }
@@ -210,6 +212,15 @@ pub async fn build_state(
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
+    let agent = AgentDeps::new(
+        pool.clone(),
+        caps.ai(),
+        commands.clone(),
+        changesets.clone(),
+        settings.clone(),
+        entities.clone(),
+        modules.entity("page"),
+    );
     let state = AppState {
         pool,
         settings,
@@ -226,6 +237,7 @@ pub async fn build_state(
         modules: Arc::new(modules),
         entities,
         changesets,
+        agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
     };
     Ok(state)

@@ -1,0 +1,277 @@
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use ground_core::{
+    auth::create_user,
+    capability::{AiResponse, CapabilityError, FakeAi, ToolCall},
+    config::Config,
+    module::Capabilities,
+    site::SiteModule,
+};
+use ground_server::app::{AppState, build_app_with};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+struct T {
+    app: Router,
+    state: AppState,
+    owner: String,
+    page_id: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn login(app: &Router, username: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn setup(caps: Capabilities) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        data_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        base_url: "http://127.0.0.1/".parse().unwrap(),
+        key_file: None,
+        timezone: "Asia/Tehran".into(),
+        bale: None,
+        ai: vec![],
+        trust_proxy: false,
+    };
+    let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
+        .await
+        .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    let page = json!({"slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "hero", "type": "hero", "props": {"title": "تیتر قدیمی"}}]}]}});
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/entities/page",
+        Some(&owner),
+        Some(json!({"data": page})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    T {
+        app,
+        state,
+        owner,
+        page_id: body["id"].as_str().unwrap().to_owned(),
+        _dir: dir,
+    }
+}
+
+fn fake(script: Vec<Result<AiResponse, CapabilityError>>) -> Arc<FakeAi> {
+    let f = FakeAi::default();
+    f.script.lock().unwrap().extend(script);
+    Arc::new(f)
+}
+
+#[tokio::test]
+async fn chat_requires_session() {
+    let t = setup(Capabilities::default().with_ai(fake(vec![]))).await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        None,
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["code"], "auth.unauthenticated");
+    let (status, _) = call(&t.app, "GET", "/v1/agent/conversations/x", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn chat_without_ai_is_capability_missing() {
+    let t = setup(Capabilities::default()).await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "capability.missing");
+}
+
+#[tokio::test]
+async fn chat_ai_down_is_agent_unavailable() {
+    let f = fake(vec![Err(CapabilityError::Unavailable("down".into()))]);
+    let t = setup(Capabilities::default().with_ai(f)).await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["code"], "agent.unavailable");
+}
+
+#[tokio::test]
+async fn chat_text_length_is_validated() {
+    let t = setup(Capabilities::default().with_ai(fake(vec![]))).await;
+    for text in [String::new(), "ب".repeat(2001)] {
+        let (status, body) = call(
+            &t.app,
+            "POST",
+            "/v1/agent/chat",
+            Some(&t.owner),
+            Some(json!({"text": text})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(body["errors"].get("/text").is_some(), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn chat_roundtrip_returns_reply_and_changeset() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    f.script.lock().unwrap().extend([
+        Ok(AiResponse {
+            content: String::new(),
+            tool_calls: vec![ToolCall {
+                id: "c1".into(),
+                name: "page__set_block".into(),
+                arguments: json!({"page_id": t.page_id, "block_id": "hero",
+                                  "props": {"title": "تیتر تازه"}})
+                .to_string(),
+            }],
+        }),
+        Ok(AiResponse {
+            content: "تیتر را عوض کردم.".into(),
+            tool_calls: vec![],
+        }),
+    ]);
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "تیتر را عوض کن"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["reply"], "تیتر را عوض کردم.");
+    let conversation_id = body["conversation_id"].as_str().unwrap();
+    let changeset_id = body["changeset_id"].as_str().unwrap();
+
+    // Proposed by the owner's agent, not applied.
+    let view = t.state.changesets.get(changeset_id).await.unwrap().unwrap();
+    assert_eq!(view.status, "proposed");
+    assert!(view.proposed_by.starts_with("agent:"));
+    let (_, page) = call(
+        &t.app,
+        "GET",
+        &format!("/v1/entities/page/{}", t.page_id),
+        Some(&t.owner),
+        None,
+    )
+    .await;
+    assert_eq!(
+        page["data"]["doc"]["sections"][0]["blocks"][0]["props"]["title"],
+        "تیتر قدیمی"
+    );
+
+    let (status, history) = call(
+        &t.app,
+        "GET",
+        &format!("/v1/agent/conversations/{conversation_id}"),
+        Some(&t.owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let messages = history["messages"].as_array().unwrap();
+    assert!(messages.iter().all(|m| m["role"] != "tool"));
+    assert_eq!(messages.first().unwrap()["role"], "user");
+    assert_eq!(messages.first().unwrap()["content"], "تیتر را عوض کن");
+    assert_eq!(messages.last().unwrap()["content"], "تیتر را عوض کردم.");
+}
+
+#[tokio::test]
+async fn chat_without_agent_chat_permission_is_forbidden() {
+    let t = setup(Capabilities::default().with_ai(fake(vec![]))).await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-reader', 'reader', '[\"page:read\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    create_user(&t.state.pool, "reader", "pw-123456", "reader")
+        .await
+        .unwrap();
+    let reader = login(&t.app, "reader").await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&reader),
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "auth.forbidden");
+}

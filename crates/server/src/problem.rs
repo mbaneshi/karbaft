@@ -6,6 +6,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use ground_core::agent::AgentError;
 use ground_core::auth::AuthError;
 use ground_core::command::{CommandError, FieldErrors};
 use ground_core::settings::SettingsError;
@@ -112,6 +113,13 @@ impl Problem {
         }
     }
 
+    /// `validation.failed` with one field error.
+    pub fn invalid_field(pointer: &str, code: &str, message: &str) -> Problem {
+        let mut errors = FieldErrors::default();
+        errors.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
+        Problem::invalid(errors)
+    }
+
     fn rate_limited() -> Problem {
         Problem::new(
             StatusCode::TOO_MANY_REQUESTS,
@@ -204,6 +212,23 @@ impl From<CommandError> for Problem {
                 "a page changed after this changeset was proposed",
             ),
             CommandError::Other(err) => Problem::internal(&err),
+        }
+    }
+}
+
+impl From<AgentError> for Problem {
+    fn from(e: AgentError) -> Problem {
+        match e {
+            AgentError::Unavailable(detail) => {
+                tracing::warn!(%detail, "ai provider unavailable");
+                Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "agent.unavailable",
+                    "the ai service is unavailable; try again shortly",
+                )
+            }
+            AgentError::Missing => Problem::from(CommandError::CapabilityMissing("ai".into())),
+            AgentError::Other(err) => Problem::internal(&err),
         }
     }
 }

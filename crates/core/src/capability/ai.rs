@@ -97,6 +97,11 @@ impl AiSender {
         AiSender { providers }
     }
 
+    /// False when no provider is configured (the `ai` capability is missing).
+    pub fn has_provider(&self) -> bool {
+        !self.providers.is_empty()
+    }
+
     /// Redacts every message `content` and every tool-call `arguments` before
     /// any provider sees them, and restores both in the response.
     /// `Unavailable`, `Quota` and `Auth` fall through to the next provider;
