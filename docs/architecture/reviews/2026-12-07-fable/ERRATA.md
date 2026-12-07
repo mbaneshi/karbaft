@@ -1,0 +1,11 @@
+# Errata
+
+These corrections to the 2026-12-07 review were found by a second-pass accuracy check (the maintainer's session) and **accepted by the reviewer**. The pass documents are kept unchanged as the record; where they conflict with this file, this file wins.
+
+| # | Where | Correction |
+|---|---|---|
+| E1 | `PASS_A.md` F3 and the capability table; README summary | **Agent reach was overstated.** The chat agent's toolbox drops every command outside `SIMULATED_COMMANDS` (`crates/core/src/agent/turn.rs`), and the agent loop never calls `Commands::run`, so the model cannot change leads or FAQ items today. What remains is a **latent gap**: the protection lives in one call site, not in the engine. Generated create/update commands are `Auto`, and `/v1/agent/tools` lists them (for the logged-in human). Severity drops from production blocker to latent gap; H0-1 (agents default to `Ask`) and test F1 still close it |
+| E2 | `PROPOSED_AMENDMENTS.md` §2 (K15), §7 (H0-11) | **The cross-origin risk is more serious than stated.** JSON routes are protected by the browser's CORS preflight, but `POST /v1/changesets/{id}/approve`, `…/reject` and `/v1/auth/logout` take no body (`crates/server/src/api/changesets.rs`, `auth.rs`), so a plain HTML form can trigger them. `SameSite=Lax` treats `biz-a.karbaft.ir` and `biz-b.karbaft.ir` as the same site and sends the cookie: one customer's page could approve or reject another customer's pending changeset (given its id) and log them out. H0-11 becomes a **hard prerequisite for hosting two customers under one parent domain**; until then, give each customer its own domain. Also consider a `__Host-` cookie prefix and HTTPS-only cookies |
+| E3 | Labels | `[I]` means *inference* in the passes but *implemented* in `ARCHITECTURE_BASELINE.md`; `[D]` means *documented* in the passes but *deferred* in the baseline. Text quoted for the baseline uses the baseline's tags |
+| E4 | FD-12, `PROPOSED_AMENDMENTS.md` §12 | "Houshkar" names both the former **brand** (platform spec) and the **lead engine** tool (`.claude/CLAUDE.md`). The rename to Karbaft applies to the brand only; the lead-engine name is unchanged |
+| E5 | `PASS_B.md` §K, reject list | The review lists Kubernetes, Nix and Redis as *rejected*; the baseline classifies them as *deferred until evidence*. The baseline's wording governs |
