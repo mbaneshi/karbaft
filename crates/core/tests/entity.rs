@@ -226,7 +226,7 @@ async fn writes_event_log_and_chain_verifies() {
 }
 
 #[tokio::test]
-async fn delete_is_ask_for_agents() {
+async fn writes_are_ask_for_agents() {
     let t = setup().await;
     let agent = Ctx::system(Actor {
         sub: "agent-1".into(),
@@ -239,11 +239,21 @@ async fn delete_is_ask_for_agents() {
         .run(&agent, "note.delete", json!({"id": "x", "version": 1}))
         .await;
     assert!(matches!(r, Err(CommandError::NeedsApproval)));
-    // create stays Auto for agents
-    t.commands
+    // K4 (H0-1): create and update need approval too.
+    let r = t
+        .commands
         .run(&agent, "note.create", json!({"data": note("a")}))
-        .await
-        .unwrap();
+        .await;
+    assert!(matches!(r, Err(CommandError::NeedsApproval)));
+    let r = t
+        .commands
+        .run(
+            &agent,
+            "note.update",
+            json!({"id": "x", "version": 1, "data": note("b")}),
+        )
+        .await;
+    assert!(matches!(r, Err(CommandError::NeedsApproval)));
 }
 
 #[test]

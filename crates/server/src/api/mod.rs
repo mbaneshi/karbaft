@@ -7,7 +7,7 @@ pub mod modules;
 pub mod settings;
 
 use crate::app::AppState;
-use axum::Router;
+use axum::{Router, middleware};
 
 /// All `/v1` routes. Later tasks merge public and admin routes alongside.
 pub fn api_router() -> Router<AppState> {
@@ -19,6 +19,7 @@ pub fn api_router() -> Router<AppState> {
             .merge(settings::routes())
             .merge(commands::routes())
             .merge(modules::routes())
-            .merge(entities::routes()),
+            .merge(entities::routes())
+            .layer(middleware::from_fn(crate::origin::same_origin)),
     )
 }
