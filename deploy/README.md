@@ -184,3 +184,19 @@ that a lead erased today stays in older backups until they rotate out.
 5. Check: `audit verify` (one-off command above) prints `ok`, the site and
    the dashboard load, and the head hash matches the one you recorded.
 
+## Readiness (H0-12)
+
+`GET /healthz` only says the process answers. `GET /readyz` says the site can
+do its job, and is what scripts and deploys should check
+(`ground health --config <file> --ready` probes it locally, exit 1 if not
+ready). It returns 503 `not_ready` when any of these fail:
+
+- the database refuses a write (the failure `/healthz` cannot see);
+- a migration this binary carries is not applied;
+- a notification has been due for 15 minutes or more, or one failed for
+  good in the last 24 hours (look at the dashboard or the journal);
+- the audit chain did not verify (checked at start-up and daily).
+
+The JSON body names the failing check; it holds counts only, never message
+text.
+

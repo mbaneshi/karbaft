@@ -35,6 +35,9 @@ enum Command {
     Health {
         #[arg(long)]
         config: PathBuf,
+        /// Probe `/readyz` (the site can do its job) instead of `/healthz`.
+        #[arg(long)]
+        ready: bool,
     },
     /// Manage users.
     User {
@@ -161,9 +164,11 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Command::Health { config } => {
+        Command::Health { config, ready } => {
             let config = Config::load(&config)?;
-            match ground_server::health::probe(config.bind, std::time::Duration::from_secs(3)) {
+            let path = if ready { "/readyz" } else { "/healthz" };
+            match ground_server::health::probe(config.bind, path, std::time::Duration::from_secs(3))
+            {
                 Ok(()) => {
                     println!("ok");
                     Ok(())

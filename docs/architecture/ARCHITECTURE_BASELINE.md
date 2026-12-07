@@ -170,7 +170,7 @@ The metamodel is static; extensions are runtime documents validated against it. 
 - **Capacity [T]:** initial ceiling 40 instances per 4-core/8 GB VPS until measured on the target VPS with the protocol in `reviews/2026-12-07-fable/PASS_B.md` §E.6. **Measured [I]** at the verified commit (glibc release build, 4 shared cores): 17.5 MB idle RSS per instance; 367 MB for 20 warm instances; ~850 writes/s per instance at 32 clients with p99 ≈ 150 ms; a neighbour writing at 32 clients cuts another instance's reads by ~45 %. CPU and write-tail latency, not memory, are the limits.
 - **Observability [I/T]:**
   - [I]: `tracing` logs, `/healthz` (`select 1`);
-  - [T] **H0-12**: `/readyz` (database writable, migrations current, outbox lag and failed count, last verify);
+  - [I] **H0-12**: `/readyz` (database writable via a heartbeat write, migrations current, oldest due outbox message < 15 min and no terminal failure in 24 h, audit chain verified at start-up and daily); `ground health --ready`;
   - [T] **H0-9**: terminal failures listed and retryable;
   - [T] H1: per-operation spans + `request_id`;
   - [D]: `/metrics`, OTel export, inventory-driven rolling upgrades, on-demand TLS with `ask` (fleet tooling, after five customers).

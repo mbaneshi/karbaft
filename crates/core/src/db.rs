@@ -8,6 +8,19 @@ use std::time::Duration;
 
 pub const DB_FILE: &str = "ground.db";
 
+/// The migrations this binary carries.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// `(applied, carried)`: successful migrations in the database and the
+/// number this binary carries (H0-12).
+pub async fn migration_status(pool: &SqlitePool) -> anyhow::Result<(i64, i64)> {
+    let applied: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = 1")
+            .fetch_one(pool)
+            .await?;
+    Ok((applied, MIGRATOR.iter().count() as i64))
+}
+
 pub async fn open(data_dir: &Path) -> anyhow::Result<SqlitePool> {
     std::fs::create_dir_all(data_dir)
         .with_context(|| format!("creating data dir {}", data_dir.display()))?;
@@ -27,9 +40,6 @@ pub async fn open(data_dir: &Path) -> anyhow::Result<SqlitePool> {
         .connect_with(options)
         .await
         .context("opening database")?;
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .context("running migrations")?;
+    MIGRATOR.run(&pool).await.context("running migrations")?;
     Ok(pool)
 }
