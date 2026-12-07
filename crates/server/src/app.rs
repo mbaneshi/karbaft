@@ -1,4 +1,4 @@
-use crate::supervise::supervise;
+use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
     forms::RateLimiter,
@@ -61,6 +61,10 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
+    /// The background write probe's last success, for `/readyz` (#58).
+    pub readiness: Arc<crate::health::Readiness>,
+    /// Recent panics of supervised tasks, for `/readyz` (#58).
+    pub tasks: Arc<TaskBoard>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -104,11 +108,16 @@ const OUTBOX_BATCH: u32 = 20;
 
 /// Delivers due outbox rows every 5 s. Not started when no messenger is
 /// configured (rows wait); errors are logged, panics restart it (H0-5).
-fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
+fn spawn_outbox_worker(
+    tasks: &Arc<TaskBoard>,
+    pool: SqlitePool,
+    caps: Capabilities,
+    clock: Arc<dyn Clock>,
+) {
     if !caps.has("messenger") {
         return;
     }
-    supervise("outbox", move || {
+    supervise_on(tasks, "outbox", move || {
         let (pool, caps, clock) = (pool.clone(), caps.clone(), clock.clone());
         async move {
             let mut tick = tokio::time::interval(OUTBOX_EVERY);
@@ -128,12 +137,18 @@ const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 /// While a link code is live, polls the bot every 3 s for the code; idle
 /// sites make no Bale calls. The offset lives in memory, outside the task,
 /// so a restart after a panic (H0-5) does not replay old updates.
-fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>, bus: Bus) {
+fn spawn_link_poller(
+    tasks: &Arc<TaskBoard>,
+    pool: SqlitePool,
+    caps: Capabilities,
+    clock: Arc<dyn Clock>,
+    bus: Bus,
+) {
     if !caps.has("messenger") {
         return;
     }
     let offset = Arc::new(AtomicI64::new(0));
-    supervise("bale-link-poller", move || {
+    supervise_on(tasks, "bale-link-poller", move || {
         let (pool, caps, clock, bus, offset) = (
             pool.clone(),
             caps.clone(),
@@ -169,8 +184,13 @@ const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Runs the retention sweep at start-up and then daily (H0-4). Errors are
 /// logged and retried at the next tick; a panic restarts it (H0-5).
-fn spawn_retention_sweep(pool: SqlitePool, modules: Arc<ModuleRegistry>, clock: Arc<dyn Clock>) {
-    supervise("retention-sweep", move || {
+fn spawn_retention_sweep(
+    tasks: &Arc<TaskBoard>,
+    pool: SqlitePool,
+    modules: Arc<ModuleRegistry>,
+    clock: Arc<dyn Clock>,
+) {
+    supervise_on(tasks, "retention-sweep", move || {
         let (pool, modules, clock) = (pool.clone(), modules.clone(), clock.clone());
         async move {
             let mut tick = tokio::time::interval(RETENTION_EVERY);
@@ -200,15 +220,28 @@ pub async fn build_app_with(
     caps: Capabilities,
 ) -> anyhow::Result<(Router, AppState)> {
     let state = build_state(config, modules, caps.clone()).await?;
-    spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
+    spawn_reloader(
+        &state.tasks,
+        state.live.clone(),
+        state.settings.clone(),
+        &state.bus,
+    );
     crate::health::spawn_audit_verifier(state.clone());
-    spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
+    crate::health::spawn_write_probe(state.clone());
+    spawn_outbox_worker(
+        &state.tasks,
+        state.pool.clone(),
+        caps.clone(),
+        state.clock.clone(),
+    );
     spawn_retention_sweep(
+        &state.tasks,
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
     );
     spawn_link_poller(
+        &state.tasks,
         state.pool.clone(),
         caps,
         state.clock.clone(),
@@ -298,6 +331,8 @@ pub async fn build_state(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         audit: Arc::default(),
+        readiness: Arc::default(),
+        tasks: Arc::default(),
     };
     Ok(state)
 }
