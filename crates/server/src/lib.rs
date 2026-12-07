@@ -11,4 +11,5 @@ pub mod problem;
 pub mod public;
 pub mod render;
 pub mod seo;
+pub mod status;
 pub mod supervise;

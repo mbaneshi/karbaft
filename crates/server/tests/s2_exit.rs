@@ -89,6 +89,7 @@ async fn setup(fake: Arc<FakeAi>) -> (Router, AppState, tempfile::TempDir) {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     };

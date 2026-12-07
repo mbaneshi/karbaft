@@ -1,0 +1,138 @@
+//! `ground status` (#58): full detail from the database, read-only, with
+//! an overall level and exit codes 0 healthy / 1 degraded / 2 critical.
+
+use assert_cmd::Command;
+use ground_core::{
+    capability::Capabilities, clock, config::Config, module::Module, site::SiteModule,
+};
+use ground_server::app::{AppState, build_state};
+use ground_server::health;
+use std::path::{Path, PathBuf};
+
+fn write_config(dir: &Path) -> PathBuf {
+    let path = dir.join("site.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n",
+            dir.join("data")
+        ),
+    )
+    .unwrap();
+    path
+}
+
+/// A site as a running server leaves it: migrated, heartbeat fresh.
+async fn site(dir: &Path) -> (PathBuf, AppState) {
+    let cfg = write_config(dir);
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let state = build_state(
+        Config::load(&cfg).unwrap(),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    assert!(health::write_probe(&state).await);
+    (cfg, state)
+}
+
+fn status(cfg: &Path) -> (i32, String) {
+    let out = Command::cargo_bin("ground")
+        .unwrap()
+        .args(["status", "--config"])
+        .arg(cfg)
+        .output()
+        .unwrap();
+    (
+        out.status.code().unwrap(),
+        String::from_utf8(out.stdout).unwrap(),
+    )
+}
+
+fn minutes_ago(m: i64) -> String {
+    clock::to_db(clock::now_utc() - chrono::Duration::minutes(m))
+}
+
+#[tokio::test]
+async fn a_fresh_site_is_healthy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, _state) = site(dir.path()).await;
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("overall    healthy"), "{out}");
+    assert!(out.contains("messenger: none; ai: none"), "{out}");
+}
+
+#[tokio::test]
+async fn a_terminal_outbox_failure_is_degraded_not_critical() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, state) = site(dir.path()).await;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO outbox (id, channel, recipient, body, status, next_at, created_at)
+         VALUES ('f', 'bale', '1', '', 'failed', '{}', '{}')",
+        minutes_ago(3),
+        minutes_ago(30)
+    )))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("1 failed in 24 h"), "{out}");
+    assert!(out.contains("overall    degraded"), "{out}");
+}
+
+#[tokio::test]
+async fn a_stale_heartbeat_is_critical() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, state) = site(dir.path()).await;
+    sqlx::query("UPDATE heartbeat SET at = ?")
+        .bind(minutes_ago(5))
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("overall    critical"), "{out}");
+}
+
+#[test]
+fn a_missing_database_is_critical_and_not_created() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 2, "{out}");
+    assert!(!dir.path().join("data/ground.db").exists());
+}
+
+#[tokio::test]
+async fn backup_age_is_reported_when_the_dir_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, _state) = site(dir.path()).await;
+    let backups = dir.path().join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let run = || {
+        let out = Command::cargo_bin("ground")
+            .unwrap()
+            .args(["status", "--config"])
+            .arg(&cfg)
+            .arg("--backup-dir")
+            .arg(&backups)
+            .output()
+            .unwrap();
+        (
+            out.status.code().unwrap(),
+            String::from_utf8(out.stdout).unwrap(),
+        )
+    };
+    let (code, out) = run();
+    assert_eq!(code, 1, "no backup yet: {out}");
+    assert!(out.contains("no backup found"), "{out}");
+
+    let name = format!("ground-{}.db", chrono::Utc::now().format("%Y%m%dT%H%M%SZ"));
+    std::fs::write(backups.join(name), b"").unwrap();
+    let (code, out) = run();
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("latest taken 0 h ago"), "{out}");
+}

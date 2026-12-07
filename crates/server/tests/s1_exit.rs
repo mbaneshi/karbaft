@@ -51,6 +51,7 @@ async fn setup() -> T {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     };

@@ -22,6 +22,7 @@ async fn site_with(modules: Vec<Box<dyn Module>>) -> (AppState, tempfile::TempDi
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     };

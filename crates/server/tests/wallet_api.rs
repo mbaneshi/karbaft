@@ -80,6 +80,7 @@ async fn setup(caps: Capabilities) -> (Router, AppState, String, tempfile::TempD
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     };

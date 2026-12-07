@@ -84,6 +84,7 @@ async fn setup(caps: Capabilities) -> T {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     };

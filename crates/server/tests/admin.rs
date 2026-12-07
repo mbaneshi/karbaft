@@ -18,6 +18,7 @@ async fn setup() -> (Router, tempfile::TempDir) {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     };

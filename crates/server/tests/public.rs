@@ -25,6 +25,7 @@ fn config_in(dir: &tempfile::TempDir) -> Config {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
         wallet: None,
     }

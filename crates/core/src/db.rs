@@ -21,6 +21,23 @@ pub async fn migration_status(pool: &SqlitePool) -> anyhow::Result<(i64, i64)> {
     Ok((applied, MIGRATOR.iter().count() as i64))
 }
 
+/// Opens an existing site database read-only: no migrations, no create.
+/// For inspection commands (`ground status`, #58).
+pub async fn open_read_only(data_dir: &Path) -> anyhow::Result<SqlitePool> {
+    let file = data_dir.join(DB_FILE);
+    anyhow::ensure!(file.exists(), "no database at {}", file.display());
+    let options = SqliteConnectOptions::new()
+        .filename(file)
+        .read_only(true)
+        .busy_timeout(Duration::from_secs(2))
+        .pragma("temp_store", "MEMORY");
+    SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .context("opening database read-only")
+}
+
 pub async fn open(data_dir: &Path) -> anyhow::Result<SqlitePool> {
     std::fs::create_dir_all(data_dir)
         .with_context(|| format!("creating data dir {}", data_dir.display()))?;
