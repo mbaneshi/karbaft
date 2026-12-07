@@ -847,6 +847,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-provider-openai-compat"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "ground-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "ground-server"
 version = "0.0.1"
 dependencies = [
@@ -859,6 +873,7 @@ dependencies = [
  "ground-core",
  "ground-modules",
  "ground-provider-bale",
+ "ground-provider-openai-compat",
  "http-body-util",
  "mime_guess",
  "minijinja",

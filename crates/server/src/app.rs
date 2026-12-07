@@ -24,6 +24,7 @@ use ground_core::{
     site::{SiteModule, theme::ThemeTokens},
 };
 use ground_provider_bale::Bale;
+use ground_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,11 +57,21 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     build_app_with(config, modules, caps).await
 }
 
-/// Providers from the site config: Bale when `[bale]` is present.
+/// Providers from the site config: Bale when `[bale]` is present, then each
+/// `[[ai]]` in file order (failover order).
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
     let mut caps = Capabilities::default();
     if let Some(b) = &config.bale {
         caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
+    }
+    for a in &config.ai {
+        caps = caps.with_ai(Arc::new(OpenAiCompat::new(
+            a.id.clone(),
+            a.api_base.clone(),
+            a.token.clone(),
+            a.model.clone(),
+            Duration::from_secs(a.timeout_secs),
+        )?));
     }
     Ok(caps)
 }
@@ -222,6 +233,7 @@ mod tests {
             key_file: None,
             timezone: "Asia/Tehran".into(),
             bale,
+            ai: vec![],
             trust_proxy: false,
         }
     }

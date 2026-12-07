@@ -8,3 +8,17 @@ timezone = "Asia/Tehran"             # IANA name; times are stored in UTC, shown
 # address, so the last entry is trustworthy. Set to false only when ground is
 # reached directly, with no proxy in front: then the header is client-controlled.
 trust_proxy = true
+
+# AI providers (OpenAI-compatible). Order is failover order: the first that is
+# reachable and accepts the request answers. Repeat [[ai]] for each provider.
+# [[ai]]
+# id = "avalai"
+# api_base = "https://api.avalai.ir/v1"
+# model = "gpt-4o-mini"
+# token = "REPLACE-ME"                # SECRET: keep this file out of git and mode 0600
+# timeout_secs = 60                   # optional, default 60
+#
+# [[ai]]                              # a local model (llama.cpp, Ollama): no token
+# id = "local"
+# api_base = "http://127.0.0.1:8080/v1"
+# model = "qwen2.5"

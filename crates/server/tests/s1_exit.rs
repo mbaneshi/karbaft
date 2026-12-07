@@ -48,6 +48,7 @@ async fn setup() -> T {
         key_file: None,
         timezone: "Asia/Tehran".into(),
         bale: None,
+        ai: vec![],
         trust_proxy: false,
     };
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
