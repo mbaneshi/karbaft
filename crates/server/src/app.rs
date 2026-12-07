@@ -61,6 +61,8 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
+    /// Privacy-preserving page-view counts, buffered in memory (C6).
+    pub analytics: Arc<crate::analytics::Analytics>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -193,6 +195,26 @@ fn spawn_retention_sweep(pool: SqlitePool, modules: Arc<ModuleRegistry>, clock: 
     });
 }
 
+const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
+
+/// Flushes the page-view buffer to the database every 60 s; a failed flush
+/// keeps its counts for the next tick, a panic restarts the task (H0-5).
+fn spawn_analytics_flush(state: AppState) {
+    supervise("analytics-flush", move || {
+        let state = state.clone();
+        async move {
+            let mut tick = tokio::time::interval(ANALYTICS_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                if let Err(e) = state.analytics.flush(&state.pool).await {
+                    tracing::warn!(error = %e, "analytics flush failed; will retry");
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -202,6 +224,7 @@ pub async fn build_app_with(
     let state = build_state(config, modules, caps.clone()).await?;
     spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
     crate::health::spawn_audit_verifier(state.clone());
+    spawn_analytics_flush(state.clone());
     spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
     spawn_retention_sweep(
         state.pool.clone(),
@@ -298,6 +321,7 @@ pub async fn build_state(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         audit: Arc::default(),
+        analytics: Arc::default(),
     };
     Ok(state)
 }
