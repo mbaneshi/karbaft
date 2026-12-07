@@ -1,0 +1,6 @@
+id = "leads"
+version = "0.1.0"
+label = "سرنخ‌ها"
+kernel = ">=0.0.1"
+requires = []
+provides = ["leads"]

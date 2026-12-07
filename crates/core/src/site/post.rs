@@ -1,0 +1,37 @@
+use super::slug_ok;
+use crate::entity::Entity;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Post {
+    #[schemars(extend("x-label" = "نشانی", "x-widget" = "text"))]
+    pub slug: String,
+    #[schemars(
+        length(min = 1, max = 200),
+        extend("x-label" = "عنوان", "x-widget" = "text")
+    )]
+    pub title: String,
+    #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
+    pub body: String,
+    #[schemars(extend("x-label" = "منتشر شود"))]
+    pub published: bool,
+    #[schemars(extend("x-label" = "زمان انتشار"))]
+    pub published_at: Option<String>,
+}
+
+impl Entity for Post {
+    const TYPE: &'static str = "post";
+    const LABEL: &'static str = "نوشته";
+    const LABEL_PLURAL: &'static str = "نوشته‌ها";
+    const TITLE_FIELD: &'static str = "title";
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        if slug_ok(data["slug"].as_str().unwrap_or("")) {
+            vec![]
+        } else {
+            vec![("/slug".to_owned(), "slug".to_owned())]
+        }
+    }
+}

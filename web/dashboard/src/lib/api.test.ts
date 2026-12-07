@@ -11,6 +11,7 @@ import {
 	modules,
 	Problem,
 	putSettings,
+	revisions,
 	schema,
 	updateEntity
 } from './api';
@@ -132,5 +133,16 @@ describe('listEntities', () => {
 		const f = stub(json({ items: [], next: null }));
 		await listEntities('note', { q: 'کتاب', after: 'x' });
 		expect(f.mock.calls[0][0]).toBe('/v1/entities/note?q=%DA%A9%D8%AA%D8%A7%D8%A8&after=x');
+	});
+});
+
+describe('revisions', () => {
+	it('unwraps the server\'s {items} envelope', async () => {
+		const rev = { at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 3, data: { t: 1 } };
+		const f = stub(json({ items: [rev] }));
+		const out = await revisions('note', 'a b');
+		expect(f.mock.calls[0][0]).toBe('/v1/entities/note/a%20b/revisions');
+		expect(f.mock.calls[0][1].method).toBe('GET');
+		expect(out).toEqual([rev]);
 	});
 });

@@ -7,7 +7,15 @@ const CAPACITY: usize = 256;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    SettingsChanged { group: String },
+    SettingsChanged {
+        group: String,
+    },
+    /// An entity row was committed; `event` is `created`, `updated` or `deleted`.
+    EntityChanged {
+        type_: String,
+        id: String,
+        event: String,
+    },
 }
 
 #[derive(Clone)]

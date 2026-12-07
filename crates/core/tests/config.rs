@@ -29,3 +29,53 @@ fn bad_timezone_is_rejected_with_path() {
     assert!(err.contains("Mars/Olympus"), "{err}");
     assert!(err.contains(&path.display().to_string()), "{err}");
 }
+
+#[test]
+fn bale_is_optional_defaults_its_api_base_and_hides_its_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = Config::load(&write(dir.path(), "")).unwrap();
+    assert!(c.bale.is_none());
+
+    let c = Config::load(&write(dir.path(), "[bale]\ntoken = \"1:SECRET\"\n")).unwrap();
+    let bale = c.bale.as_ref().unwrap();
+    assert_eq!(bale.token, "1:SECRET");
+    assert_eq!(bale.api_base.as_str(), "https://tapi.bale.ai/");
+    let shown = format!("{c:?}");
+    assert!(!shown.contains("SECRET"), "{shown}");
+
+    let c = Config::load(&write(
+        dir.path(),
+        "[bale]\ntoken = \"1:x\"\napi_base = \"http://127.0.0.1:9/\"\n",
+    ))
+    .unwrap();
+    assert_eq!(c.bale.unwrap().api_base.as_str(), "http://127.0.0.1:9/");
+}
+
+#[test]
+fn bad_bale_section_errors_never_echo_the_token() {
+    let dir = tempfile::tempdir().unwrap();
+    for (case, extra) in [
+        ("unknown key", "[bale]\ntokn = \"1:SECRET-xyz\"\n"),
+        ("wrong type", "[bale]\ntoken = 987654321\n"),
+        ("syntax", "[bale]\ntoken = \"1:SECRET-xyz\n"),
+        (
+            "bad url",
+            "[bale]\ntoken = \"1:SECRET-xyz\"\napi_base = \"not a url\"\n",
+        ),
+        (
+            "missing token",
+            "[bale]\napi_base = \"https://tapi.bale.ai/\"\n# 1:SECRET-xyz\n",
+        ),
+        ("not a table", "bale = \"1:SECRET-xyz\"\n"),
+    ] {
+        let path = write(dir.path(), extra);
+        let err = format!(
+            "{:#} | {:?}",
+            Config::load(&path).unwrap_err(),
+            Config::load(&path).unwrap_err()
+        );
+        assert!(!err.contains("SECRET"), "{case}: {err}");
+        assert!(!err.contains("987654321"), "{case}: {err}");
+        assert!(err.contains(&path.display().to_string()), "{case}: {err}");
+    }
+}

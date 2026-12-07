@@ -1,5 +1,7 @@
 use crate::{
-    admin, api, health,
+    admin, api,
+    forms::RateLimiter,
+    health,
     live::{Live, spawn_reloader},
     public,
     render::Renderer,
@@ -15,11 +17,17 @@ use ground_core::{
     events::Bus,
     ids::{IdGen, UuidV7},
     module::{Capabilities, Module, ModuleRegistry},
+    notify::{self, LinkCode, NotifySettings},
+    outbox,
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
+    site::{SiteModule, theme::ThemeTokens},
 };
+use ground_provider_bale::Bale;
 use sqlx::SqlitePool;
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::MissedTickBehavior;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -37,10 +45,85 @@ pub struct AppState {
     pub passwords: PasswordGate,
     pub modules: Arc<ModuleRegistry>,
     pub entities: EntityStore,
+    /// Per-IP limit for public form submissions.
+    pub intake_limiter: Arc<RateLimiter>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
-    build_app_with(config, ground_modules::all(), Capabilities::default()).await
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(ground_modules::all());
+    let caps = capabilities(&config)?;
+    build_app_with(config, modules, caps).await
+}
+
+/// Providers from the site config: Bale when `[bale]` is present.
+pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
+    let mut caps = Capabilities::default();
+    if let Some(b) = &config.bale {
+        caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
+    }
+    Ok(caps)
+}
+
+/// A startup warning when the config looks like it sits behind a local
+/// reverse proxy (loopback bind) without `trust_proxy`: every visitor would
+/// then share the proxy's address, and so one public-form rate limit.
+pub fn proxy_warning(config: &Config) -> Option<&'static str> {
+    (config.bind.ip().is_loopback() && !config.trust_proxy).then_some(
+        "bind is a loopback address but trust_proxy is false: behind a reverse proxy every \
+         visitor shares one form rate limit; set trust_proxy = true",
+    )
+}
+
+const OUTBOX_EVERY: Duration = Duration::from_secs(5);
+const OUTBOX_BATCH: u32 = 20;
+
+/// Delivers due outbox rows every 5 s. Not started when no messenger is
+/// configured (rows wait); errors are logged, never fatal.
+fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
+    if !caps.has("messenger") {
+        return;
+    }
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(OUTBOX_EVERY);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            if let Err(e) = outbox::run_due(&pool, &caps, clock.as_ref(), OUTBOX_BATCH).await {
+                tracing::warn!(error = %e, "outbox run failed; will retry");
+            }
+        }
+    });
+}
+
+const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
+
+/// While a link code is live, polls the bot every 3 s for the code; idle
+/// sites make no Bale calls. The offset lives in memory. Errors are logged.
+fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>, bus: Bus) {
+    if !caps.has("messenger") {
+        return;
+    }
+    tokio::spawn(async move {
+        let mut offset = 0i64;
+        let mut tick = tokio::time::interval(LINK_POLL_EVERY);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            match notify::has_live_code(&pool, clock.as_ref()).await {
+                Ok(false) => continue,
+                Ok(true) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "link code check failed");
+                    continue;
+                }
+            }
+            if let Err(e) = notify::poll_links(&pool, &caps, clock.clone(), &bus, &mut offset).await
+            {
+                tracing::warn!(error = %e, "bale link poll failed; will retry");
+            }
+        }
+    });
 }
 
 /// The test seam: the module list and capabilities are injected.
@@ -49,9 +132,36 @@ pub async fn build_app_with(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<(Router, AppState)> {
+    let state = build_state(config, modules, caps.clone()).await?;
+    spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
+    spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
+    spawn_link_poller(
+        state.pool.clone(),
+        caps,
+        state.clock.clone(),
+        state.bus.clone(),
+    );
+    let app = Router::new()
+        .merge(api::api_router())
+        .merge(admin::admin_router())
+        .merge(health::health_router())
+        .merge(public::public_router())
+        .with_state(state.clone());
+    Ok((app, state))
+}
+
+/// The site's state with no background tasks and no router: what one-shot
+/// CLI commands (e.g. `pack apply`) run commands against.
+pub async fn build_state(
+    config: Config,
+    modules: Vec<Box<dyn Module>>,
+    caps: Capabilities,
+) -> anyhow::Result<AppState> {
     let pool = db::open(&config.data_dir).await?;
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
+    registry.register::<ThemeTokens>();
+    registry.register::<NotifySettings>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
@@ -65,6 +175,7 @@ pub async fn build_app_with(
         &caps,
         clock.clone(),
         ids.clone(),
+        bus.clone(),
     )
     .await?;
     let registry = Arc::new(registry);
@@ -74,9 +185,9 @@ pub async fn build_app_with(
         bus.clone(),
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
-    let entities = EntityStore::new(pool.clone());
+    commands.register(LinkCode::new(pool.clone()));
+    let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
-    spawn_reloader(live.clone(), settings.clone(), &bus);
     let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
     let state = AppState {
         pool,
@@ -93,12 +204,50 @@ pub async fn build_app_with(
         passwords: PasswordGate::standard(),
         modules: Arc::new(modules),
         entities,
+        intake_limiter: Arc::new(RateLimiter::intake()),
     };
-    let app = Router::new()
-        .merge(api::api_router())
-        .merge(admin::admin_router())
-        .merge(health::health_router())
-        .merge(public::public_router())
-        .with_state(state.clone());
-    Ok((app, state))
+    Ok(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ground_core::config::BaleConfig;
+
+    fn config(bale: Option<BaleConfig>) -> Config {
+        Config {
+            data_dir: "/tmp/unused".into(),
+            bind: "127.0.0.1:0".parse().unwrap(),
+            base_url: "http://127.0.0.1/".parse().unwrap(),
+            key_file: None,
+            timezone: "Asia/Tehran".into(),
+            bale,
+            trust_proxy: false,
+        }
+    }
+
+    #[test]
+    fn warns_on_loopback_without_trust_proxy() {
+        let mut c = config(None);
+        assert!(proxy_warning(&c).is_some());
+        c.trust_proxy = true;
+        assert!(proxy_warning(&c).is_none());
+        c.trust_proxy = false;
+        c.bind = "0.0.0.0:8081".parse().unwrap();
+        assert!(proxy_warning(&c).is_none());
+        c.bind = "[::1]:8081".parse().unwrap();
+        assert!(proxy_warning(&c).is_some());
+    }
+
+    #[test]
+    fn bale_config_gives_the_messenger_capability() {
+        assert!(!capabilities(&config(None)).unwrap().has("messenger"));
+        let caps = capabilities(&config(Some(BaleConfig {
+            token: "1:SECRET".into(),
+            api_base: "https://tapi.bale.ai/".parse().unwrap(),
+        })))
+        .unwrap();
+        assert!(caps.has("messenger"));
+        assert!(!format!("{caps:?}").contains("SECRET"));
+    }
 }

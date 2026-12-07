@@ -1,0 +1,3 @@
+<div class="block hero"><h1>{{ block.props.title }}</h1>
+{% if block.props.subtitle %}<p>{{ block.props.subtitle }}</p>{% endif %}
+{% if block.props.cta_label and block.props.cta_href %}<a class="btn" href="{{ block.props.cta_href|safe_url }}">{{ block.props.cta_label }}</a>{% endif %}</div>

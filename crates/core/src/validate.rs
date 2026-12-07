@@ -36,3 +36,28 @@ pub(crate) fn normalize_strings(v: Value) -> Value {
         other => other,
     }
 }
+
+/// Schema violations of `data` as `(pointer, code, message)`; a missing
+/// required property points at the property itself, not its parent.
+pub(crate) fn schema_errors(
+    validator: &jsonschema::Validator,
+    data: &Value,
+) -> Vec<(String, String, String)> {
+    use jsonschema::error::ValidationErrorKind;
+    validator
+        .iter_errors(data)
+        .map(|err| {
+            let mut pointer = err.instance_path().to_string();
+            if let ValidationErrorKind::Required { property } = err.kind()
+                && let Some(name) = property.as_str()
+            {
+                pointer = format!("{pointer}/{}", name.replace('~', "~0").replace('/', "~1"));
+            }
+            (
+                pointer,
+                keyword_code(err.kind().keyword()).to_owned(),
+                err.to_string(),
+            )
+        })
+        .collect()
+}

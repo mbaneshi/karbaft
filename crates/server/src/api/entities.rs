@@ -16,6 +16,7 @@ pub fn routes() -> Router<AppState> {
             "/entities/{type}/{id}",
             get(read).put(update).delete(remove),
         )
+        .route("/entities/{type}/{id}/revisions", get(revisions))
 }
 
 /// Unknown type, then permission, then module enablement (a caller without
@@ -98,6 +99,21 @@ async fn read(
     Ok(Json(json!({
         "id": row["id"], "version": row["version"], "data": row["data"],
     })))
+}
+
+/// `{items: [{at, actor, event, version, data}]}`, newest first.
+async fn revisions(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path((type_, id)): Path<(String, String)>,
+) -> Result<Json<Value>, Problem> {
+    let def = readable(&state, &user, &type_)?;
+    let items = state
+        .entities
+        .revisions(&def, &id)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    Ok(Json(json!({ "items": items })))
 }
 
 /// Writes are commands: policy, autonomy, enablement and validation all

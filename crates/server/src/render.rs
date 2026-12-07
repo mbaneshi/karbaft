@@ -25,9 +25,14 @@ impl Renderer {
         let mut env = Environment::new();
         env.set_fuel(Some(FUEL));
         load_templates(&mut env, theme_override.as_deref());
+        env.add_filter("markdown", markdown_filter);
+        env.add_filter("safe_url", crate::markdown::safe_href);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
+        error_env.add_filter("markdown", markdown_filter);
+        error_env.add_filter("safe_url", crate::markdown::safe_href);
+        env.add_filter("safe_url", crate::markdown::safe_href);
         Renderer {
             env,
             error_env,
@@ -69,14 +74,16 @@ impl Renderer {
     }
 }
 
+/// `{{ text|markdown }}`: sanitised HTML, marked safe for autoescape.
+fn markdown_filter(src: &str) -> Value {
+    Value::from_safe_string(crate::markdown::markdown_to_html(src))
+}
+
 fn load_templates(env: &mut Environment<'static>, theme_override: Option<&Path>) {
     for file in DefaultTheme::iter() {
         let Some(name) = file.strip_suffix(".html").map(|_| file.to_string()) else {
             continue;
         };
-        if name.contains('/') {
-            continue;
-        }
         let source = override_source(theme_override, &name).or_else(|| {
             let f = DefaultTheme::get(&name)?;
             String::from_utf8(f.data.into_owned()).ok()

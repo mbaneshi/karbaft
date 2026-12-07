@@ -11,6 +11,10 @@ pub enum CapabilityError {
     Unavailable(String),
     #[error("provider quota exhausted")]
     Quota,
+    /// The provider rejected our credentials (bad or revoked token): a
+    /// site-wide fault, not one message's.
+    #[error("provider rejected the credentials")]
+    Auth,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -61,8 +65,8 @@ impl SmsSender {
         SmsSender { providers }
     }
 
-    /// Normalizes first. `Unavailable` and `Quota` fall through to the next
-    /// provider; `InvalidRecipient` stops; the first Ok id wins.
+    /// Normalizes first. `Unavailable`, `Quota` and `Auth` fall through to the
+    /// next provider; `InvalidRecipient` stops; the first Ok id wins.
     pub async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
         let to = normalize_ir_mobile(to).ok_or(CapabilityError::InvalidRecipient)?;
         let mut last = CapabilityError::Unavailable("no sms provider configured".into());
@@ -72,7 +76,11 @@ impl SmsSender {
                 Err(CapabilityError::InvalidRecipient) => {
                     return Err(CapabilityError::InvalidRecipient);
                 }
-                Err(e @ (CapabilityError::Unavailable(_) | CapabilityError::Quota)) => last = e,
+                Err(
+                    e @ (CapabilityError::Unavailable(_)
+                    | CapabilityError::Quota
+                    | CapabilityError::Auth),
+                ) => last = e,
                 Err(e) => return Err(e),
             }
         }

@@ -9,12 +9,14 @@
 		modules,
 		NETWORK_ERROR,
 		Problem,
+		revisions as fetchRevisions,
 		updateEntity
 	} from '$lib/api';
 	import { fieldMessage, problemMessage, UI } from '$lib/messages';
-	import { entityPayload } from '$lib/entityPayload';
+	import { entityPayload, fillDefaults } from '$lib/entityPayload';
 	import SchemaForm from '$lib/SchemaForm.svelte';
-	import type { EntityInfo, Errors } from '$lib/types';
+	import Revisions from '$lib/Revisions.svelte';
+	import type { EntityInfo, Errors, Revision } from '$lib/types';
 
 	let info = $state<EntityInfo | null>(null);
 	let value = $state<Record<string, unknown>>({});
@@ -26,6 +28,8 @@
 	let conflict = $state(false);
 	let confirming = $state(false);
 	let busy = $state(false);
+	let history = $state<Revision[]>([]);
+	let restored = $state(false);
 
 	const type = $derived(page.params.type ?? '');
 	const id = $derived(page.params.id ?? '');
@@ -34,11 +38,7 @@
 	/** Widgets bind every field, so each property needs a value of its widget's type. */
 	function withDefaults(e: EntityInfo, data: Record<string, unknown>) {
 		const out = { ...data };
-		for (const [name, f] of Object.entries(e.schema.properties ?? {})) {
-			if (out[name] !== undefined) continue;
-			out[name] =
-				f.type === 'boolean' ? false : f.type === 'number' || f.type === 'integer' ? 0 : '';
-		}
+		fillDefaults(e.schema, out);
 		return out;
 	}
 
@@ -62,6 +62,8 @@
 		errorCodes = {};
 		conflict = false;
 		confirming = false;
+		restored = false;
+		history = [];
 		try {
 			const mods = await modules();
 			const found =
@@ -80,11 +82,30 @@
 				original = row.data;
 				value = withDefaults(found, row.data);
 				version = row.version;
+				void loadHistory();
 			}
 			info = found;
 		} catch (e) {
 			fail(e);
 		}
+	}
+
+	/** The history panel is a convenience: a failure here must not hide the form. */
+	async function loadHistory() {
+		try {
+			history = (await fetchRevisions(type, id)) ?? [];
+		} catch {
+			history = [];
+		}
+	}
+
+	/** Loads a revision into the form, unsaved; the version check still applies on save. */
+	function restore(data: Record<string, unknown>) {
+		if (!info) return;
+		value = withDefaults(info, structuredClone($state.snapshot(data)));
+		restored = true;
+		message = '';
+		errorCodes = {};
 	}
 
 	$effect(() => {
@@ -106,7 +127,10 @@
 				await goto(`${base}/e/${type}`);
 			} else {
 				version = (await updateEntity(type, id, v, version)).version;
+				original = v;
+				restored = false;
 				message = UI.saved;
+				void loadHistory();
 			}
 		} catch (e) {
 			fail(e);
@@ -138,6 +162,7 @@
 		{#if conflict}<button type="button" onclick={load}>{UI.reload}</button>{/if}
 	{/if}
 	{#if message}<p class="ok" role="status">{message}</p>{/if}
+	{#if restored}<p class="notice" role="status">{UI.restoredNotice}</p>{/if}
 	<SchemaForm schema={info.schema} bind:value {errorCodes} {busy} onsubmit={save} />
 	{#if !isNew}
 		{#if confirming}
@@ -148,6 +173,7 @@
 			<button type="button" onclick={() => (confirming = true)}>{UI.delete}</button>
 		{/if}
 	{/if}
+	{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
 {:else if failure}
 	<p class="error" role="alert">{failure}</p>
 {/if}

@@ -49,10 +49,27 @@ describe('fieldMessage', () => {
 	for (const [kw, text] of Object.entries(expected)) {
 		it(`maps ${kw}`, () => expect(fieldMessage(kw)).toBe(text));
 	}
+	// Codes introduced in S1 (pages, blocks, leads): each has its own copy.
+	const s1: Record<string, string> = {
+		slug: 'نشانی فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد و نباید از نشانی‌های رزروشده باشد.',
+		'slug.taken': 'این نشانی پیش‌تر استفاده شده است.',
+		phone: 'شمارهٔ موبایل درست نیست.',
+		minItems: 'تعداد موارد کمتر از حد مجاز است.',
+		maxItems: 'تعداد موارد بیشتر از حد مجاز است.',
+		'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
+		'block.unknown': 'این نوع بلوک شناخته نیست.',
+		'block.duplicate_id': 'شناسه‌ی این بلوک تکراری است.'
+	};
+	for (const [kw, text] of Object.entries(s1)) {
+		it(`maps S1 code ${kw}`, () => {
+			expect(fieldMessage(kw)).toBe(text);
+			expect(fieldMessage(kw)).not.toBe(fieldMessage('invalid'));
+		});
+	}
 	it('falls back for unknown keywords, with no ASCII letters anywhere', () => {
 		const fb = fieldMessage('invalid');
 		expect(fieldMessage('whatever')).toBe(fb);
-		for (const kw of ['minLength', 'maxLength', 'pattern', 'type', 'required', 'additionalProperties', 'enum', 'minimum', 'maximum', 'invalid']) {
+		for (const kw of ['minLength', 'maxLength', 'pattern', 'type', 'required', 'additionalProperties', 'enum', 'minimum', 'maximum', 'invalid', ...Object.keys(s1)]) {
 			expect(fieldMessage(kw, 1)).not.toMatch(/[a-z]/i);
 			expect(fieldMessage(kw, 3)).not.toMatch(/[a-z]/i);
 		}

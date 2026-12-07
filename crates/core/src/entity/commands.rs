@@ -1,4 +1,5 @@
-//! The generated `<type>.create|update|delete` commands.
+//! The generated `<type>.create|update|delete` commands, plus `<type>.intake`
+//! for intake entities.
 
 use super::{EntityDef, EntityStore};
 use crate::command::{Autonomy, CommandError, ErasedCommand, FieldErrors};
@@ -13,6 +14,8 @@ enum Op {
     Create,
     Update,
     Delete,
+    /// Public create: only the entity's intake fields are kept.
+    Intake,
 }
 
 struct CrudCommand {
@@ -47,6 +50,17 @@ fn parse<T: serde::de::DeserializeOwned>(input: Value) -> Result<T, CommandError
             format!("input does not match the command's schema: {e}"),
         ))
     })
+}
+
+/// Keeps only `fields` of an object; anything else is left for validation to reject.
+fn keep_fields(data: Value, fields: &[String]) -> Value {
+    match data {
+        Value::Object(mut o) => {
+            o.retain(|k, _| fields.iter().any(|f| f == k));
+            Value::Object(o)
+        }
+        other => other,
+    }
 }
 
 /// `{ properties: { data: <entity schema> } }` with the entity's `$defs`
@@ -95,13 +109,13 @@ impl ErasedCommand for CrudCommand {
     }
     fn autonomy(&self) -> Autonomy {
         match self.op {
-            Op::Create | Op::Update => Autonomy::Auto,
+            Op::Create | Op::Update | Op::Intake => Autonomy::Auto,
             Op::Delete => Autonomy::Ask,
         }
     }
     fn input_schema(&self) -> Value {
         match self.op {
-            Op::Create => input_schema(&self.def, false, false, true),
+            Op::Create | Op::Intake => input_schema(&self.def, false, false, true),
             Op::Update => input_schema(&self.def, true, true, true),
             Op::Delete => input_schema(&self.def, true, true, false),
         }
@@ -110,7 +124,13 @@ impl ErasedCommand for CrudCommand {
         match self.op {
             Op::Create => {
                 let i: CreateIn = parse(input)?;
-                let (id, version) = self.store.create(ctx, &self.def, i.data).await?;
+                let (id, version) = self.store.create(ctx, &self.def, i.data, "create").await?;
+                Ok(json!({"id": id, "version": version}))
+            }
+            Op::Intake => {
+                let i: CreateIn = parse(input)?;
+                let data = keep_fields(i.data, &self.def.intake_fields);
+                let (id, version) = self.store.create(ctx, &self.def, data, "intake").await?;
                 Ok(json!({"id": id, "version": version}))
             }
             Op::Update => {
@@ -130,32 +150,40 @@ impl ErasedCommand for CrudCommand {
     }
 }
 
-/// `<type>.create`, `<type>.update`, `<type>.delete`, in that order.
+/// `<type>.create`, `<type>.update`, `<type>.delete`, in that order, then
+/// `<type>.intake` (permission `<type>:intake`) for an intake entity.
 pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn ErasedCommand>> {
-    [
+    let mut ops = vec![
         (Op::Create, "create", "Create"),
         (Op::Update, "update", "Update"),
         (Op::Delete, "delete", "Delete"),
-    ]
-    .into_iter()
-    .map(|(op, verb, text)| {
-        Box::new(CrudCommand {
-            def: def.clone(),
-            store: store.clone(),
-            op,
-            name: format!("{}.{verb}", def.type_),
-            permission: format!("{}:write", def.type_),
-            description: format!(
-                "{text} a {} ({}); {}.",
-                def.type_,
-                def.label,
-                match op {
-                    Op::Create => "returns its id and version",
-                    Op::Update => "optimistic lock by version",
-                    Op::Delete => "optimistic lock by version, needs approval for agents",
-                }
-            ),
-        }) as Box<dyn ErasedCommand>
-    })
-    .collect()
+    ];
+    if def.is_intake() {
+        ops.push((Op::Intake, "intake", "Submit"));
+    }
+    ops.into_iter()
+        .map(|(op, verb, text)| {
+            Box::new(CrudCommand {
+                def: def.clone(),
+                store: store.clone(),
+                op,
+                name: format!("{}.{verb}", def.type_),
+                permission: match op {
+                    Op::Intake => format!("{}:intake", def.type_),
+                    _ => format!("{}:write", def.type_),
+                },
+                description: format!(
+                    "{text} a {} ({}); {}.",
+                    def.type_,
+                    def.label,
+                    match op {
+                        Op::Create => "returns its id and version",
+                        Op::Update => "optimistic lock by version",
+                        Op::Delete => "optimistic lock by version, needs approval for agents",
+                        Op::Intake => "public form submission, only the intake fields are kept",
+                    }
+                ),
+            }) as Box<dyn ErasedCommand>
+        })
+        .collect()
 }

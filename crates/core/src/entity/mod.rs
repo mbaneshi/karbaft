@@ -8,14 +8,16 @@ pub use commands::crud_commands;
 use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::events::{Bus, Event};
 use crate::text::search_key;
-use crate::validate::{keyword_code, normalize_strings};
+use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
-use jsonschema::error::ValidationErrorKind;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use sqlx::{AssertSqlSafe, SqlitePool};
+use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
+use std::future::Future;
+use std::pin::Pin;
 
 pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'static {
     /// e.g. "faq_item"; the table is `<module>_<TYPE>`, built by the registry.
@@ -26,6 +28,46 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     const LABEL_PLURAL: &'static str;
     /// The field shown in lists and used for `search_key`.
     const TITLE_FIELD: &'static str;
+    /// Fields an anonymous visitor may set through `<type>.intake`; a
+    /// non-empty list makes this an intake entity (e.g. a lead from a form).
+    const INTAKE_FIELDS: &'static [&'static str] = &[];
+    /// How long rows are kept (personal data); `None` = no retention rule.
+    const RETENTION_DAYS: Option<u32> = None;
+
+    /// Runs inside the create transaction, after the event-log append; an
+    /// `Err` rolls the whole create back (row, event and the hook's writes).
+    fn on_created(
+        _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Validation beyond the JSON Schema, on the canonical data: returns
+    /// `(pointer relative to data, code)` pairs, reported as `/data<pointer>`.
+    fn check(_data: &Value) -> Vec<(String, String)> {
+        vec![]
+    }
+}
+
+type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+type OnCreated = for<'a> fn(
+    &'a mut SqliteConnection,
+    &'a Ctx,
+    &'a str,
+    &'a Value,
+) -> BoxFuture<'a, anyhow::Result<()>>;
+
+fn on_created_of<'a, E: Entity>(
+    tx: &'a mut SqliteConnection,
+    ctx: &'a Ctx,
+    id: &'a str,
+    data: &'a Value,
+) -> BoxFuture<'a, anyhow::Result<()>> {
+    Box::pin(E::on_created(tx, ctx, id, data))
 }
 
 pub struct EntityDef {
@@ -36,10 +78,15 @@ pub struct EntityDef {
     pub label_plural: String,
     pub title_field: String,
     pub schema: Value,
+    /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
+    pub intake_fields: Vec<String>,
+    pub retention_days: Option<u32>,
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
     canonical: fn(Value) -> Result<Value, serde_json::Error>,
+    check: fn(&Value) -> Vec<(String, String)>,
+    on_created: OnCreated,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -72,9 +119,17 @@ impl EntityDef {
             label_plural: E::LABEL_PLURAL.to_owned(),
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
+            intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
+            retention_days: E::RETENTION_DAYS,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
+            check: E::check,
+            on_created: on_created_of::<E>,
         }
+    }
+
+    pub fn is_intake(&self) -> bool {
+        !self.intake_fields.is_empty()
     }
 
     /// Normalizes strings, validates against the schema and returns the
@@ -83,26 +138,24 @@ impl EntityDef {
     fn validate(&self, data: Value) -> Result<Value, CommandError> {
         let data = normalize_strings(data);
         let mut errors = FieldErrors::default();
-        for err in self.validator.iter_errors(&data) {
-            let mut pointer = err.instance_path().to_string();
-            if let ValidationErrorKind::Required { property } = err.kind()
-                && let Some(name) = property.as_str()
-            {
-                pointer = format!("{pointer}/{}", name.replace('~', "~0").replace('/', "~1"));
-            }
-            errors.insert(
-                format!("/data{pointer}"),
-                keyword_code(err.kind().keyword()).to_owned(),
-                err.to_string(),
-            );
+        for (pointer, code, message) in schema_errors(&self.validator, &data) {
+            errors.insert(format!("/data{pointer}"), code, message);
         }
         if !errors.is_empty() {
             return Err(CommandError::Invalid(errors));
         }
-        (self.canonical)(data).map_err(|e| {
+        let data = (self.canonical)(data).map_err(|e| {
             errors.insert("/data".to_owned(), "invalid".to_owned(), e.to_string());
-            CommandError::Invalid(errors)
-        })
+            CommandError::Invalid(errors.clone())
+        })?;
+        for (pointer, code) in (self.check)(&data) {
+            let message = format!("failed check {code:?}");
+            errors.insert(format!("/data{pointer}"), code, message);
+        }
+        if !errors.is_empty() {
+            return Err(CommandError::Invalid(errors));
+        }
+        Ok(data)
     }
 
     fn key_of(&self, data: &Value) -> String {
@@ -117,6 +170,21 @@ impl EntityDef {
 #[derive(Clone)]
 pub struct EntityStore {
     pool: SqlitePool,
+    bus: Bus,
+}
+
+/// One past state of an entity, read from the event log.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Revision {
+    pub at: String,
+    /// The actor's `sub`.
+    pub actor: String,
+    /// `created`, `updated` or `deleted`.
+    pub event: String,
+    /// The row's version after this event (a delete keeps the deleted version).
+    pub version: i64,
+    /// The data after this event; `None` for a delete.
+    pub data: Option<Value>,
 }
 
 fn row_json(id: String, version: i64, data: String, updated_at: String) -> anyhow::Result<Value> {
@@ -133,8 +201,57 @@ fn like_escape(s: &str) -> String {
 }
 
 impl EntityStore {
-    pub fn new(pool: SqlitePool) -> EntityStore {
-        EntityStore { pool }
+    /// `bus` receives `EntityChanged` after each committed write.
+    pub fn new(pool: SqlitePool, bus: Bus) -> EntityStore {
+        EntityStore { pool, bus }
+    }
+
+    fn changed(&self, def: &EntityDef, id: &str, event: &str) {
+        self.bus.emit(Event::EntityChanged {
+            type_: def.type_.clone(),
+            id: id.to_owned(),
+            event: event.to_owned(),
+        });
+    }
+
+    /// Newest first. Versions are counted from the log (create = 1, each
+    /// update + 1), matching the optimistic version the row carried.
+    pub async fn revisions(&self, def: &EntityDef, id: &str) -> anyhow::Result<Vec<Revision>> {
+        let prefix = format!("{}.", def.type_);
+        let rows: Vec<(String, Option<String>, String, Option<String>)> = sqlx::query_as(
+            "SELECT at, actor, event, after FROM event_log
+             WHERE entity_type = ? AND entity_id = ? ORDER BY seq",
+        )
+        .bind(&def.type_)
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut version = 0;
+        let mut out = Vec::new();
+        for (at, actor, event, after) in rows {
+            let Some(verb) = event.strip_prefix(&prefix) else {
+                continue;
+            };
+            match verb {
+                "created" => version = 1,
+                "updated" => version += 1,
+                "deleted" => {}
+                _ => continue,
+            }
+            let data = after
+                .map(|t| serde_json::from_str(&t))
+                .transpose()
+                .map_err(|e| anyhow!("stored event corrupt: {e}"))?;
+            out.push(Revision {
+                at,
+                actor: actor.unwrap_or_default(),
+                event: verb.to_owned(),
+                version,
+                data,
+            });
+        }
+        out.reverse();
+        Ok(out)
     }
 
     pub async fn ensure_table(&self, def: &EntityDef) -> anyhow::Result<()> {
@@ -203,11 +320,13 @@ impl EntityStore {
         row.map(|(id, v, d, u)| row_json(id, v, d, u)).transpose()
     }
 
+    /// `op` is the command verb recorded in the log (`create` or `intake`).
     pub(crate) async fn create(
         &self,
         ctx: &Ctx,
         def: &EntityDef,
         data: Value,
+        op: &str,
     ) -> Result<(String, i64), CommandError> {
         let data = def.validate(data)?;
         let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
@@ -232,7 +351,7 @@ impl EntityStore {
         .bind(&ctx.actor.sub)
         .execute(&mut *tx)
         .await
-        .map_err(anyhow::Error::from)?;
+        .map_err(|e| write_error(def, e))?;
         append(
             &mut tx,
             ctx,
@@ -240,11 +359,14 @@ impl EntityStore {
             "created",
             &id,
             None,
-            Some(data),
-            "create",
+            Some(data.clone()),
+            op,
         )
         .await?;
+        // Dropping `tx` on error rolls back the row, the event and the hook's writes.
+        (def.on_created)(&mut tx, ctx, &id, &data).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
+        self.changed(def, &id, "created");
         Ok((id, 1))
     }
 
@@ -281,7 +403,7 @@ impl EntityStore {
         .bind(expected_version)
         .execute(&mut *tx)
         .await
-        .map_err(anyhow::Error::from)?
+        .map_err(|e| write_error(def, e))?
         .rows_affected();
         if affected == 0 {
             return Err(conflict_or_missing(&mut tx, def, id).await);
@@ -298,6 +420,7 @@ impl EntityStore {
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
+        self.changed(def, id, "updated");
         Ok(new_version)
     }
 
@@ -329,8 +452,32 @@ impl EntityStore {
         }
         append(&mut tx, ctx, def, "deleted", id, before, None, "delete").await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
+        self.changed(def, id, "deleted");
         Ok(())
     }
+}
+
+/// A unique violation on an index named `<table>_<field>_uq` (the convention
+/// migrations follow for a unique entity field) becomes a field error
+/// `/data/<field>` with code `<field>.taken`; anything else stays internal.
+fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
+    if let Some(db) = e.as_database_error()
+        && db.is_unique_violation()
+        && let Some(index) = db.message().split("index '").nth(1)
+        && let Some(index) = index.split('\'').next()
+        && let Some(field) = index
+            .strip_prefix(&format!("{}_", def.table))
+            .and_then(|r| r.strip_suffix("_uq"))
+    {
+        let mut errors = FieldErrors::default();
+        errors.insert(
+            format!("/data/{field}"),
+            format!("{field}.taken"),
+            format!("{field} is already taken"),
+        );
+        return CommandError::Invalid(errors);
+    }
+    CommandError::Other(e.into())
 }
 
 async fn fetch_data(

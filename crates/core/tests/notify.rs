@@ -1,0 +1,336 @@
+use chrono::{DateTime, Duration, TimeZone, Utc};
+use ground_core::auth::Actor;
+use ground_core::capability::{Capabilities, FakeMessenger, Update};
+use ground_core::clock::Clock;
+use ground_core::command::{Command, Commands};
+use ground_core::ctx::Ctx;
+use ground_core::db;
+use ground_core::events::Bus;
+use ground_core::ids::UuidV7;
+use ground_core::notify::{self, LinkCode, NotifySettings};
+use ground_core::policy::RolePolicy;
+use ground_core::settings::{Registry, SettingsStore, site::SiteSettings};
+use serde_json::json;
+use sqlx::SqlitePool;
+use std::sync::{Arc, Mutex};
+
+struct ManualClock(Mutex<DateTime<Utc>>);
+impl ManualClock {
+    fn advance(&self, d: Duration) {
+        *self.0.lock().unwrap() += d;
+    }
+}
+impl Clock for ManualClock {
+    fn now(&self) -> DateTime<Utc> {
+        *self.0.lock().unwrap()
+    }
+}
+
+struct T {
+    _dir: tempfile::TempDir,
+    pool: SqlitePool,
+    clock: Arc<ManualClock>,
+    ctx: Ctx,
+    fake: Arc<FakeMessenger>,
+    caps: Capabilities,
+    store: SettingsStore,
+}
+
+async fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let clock = Arc::new(ManualClock(Mutex::new(
+        Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap(),
+    )));
+    let ctx = Ctx {
+        actor: Actor::system(),
+        clock: clock.clone(),
+        ids: Arc::new(UuidV7),
+    };
+    let fake = Arc::new(FakeMessenger::default());
+    let caps = Capabilities::default().with_messenger(fake.clone());
+    let mut reg = Registry::new();
+    reg.register::<SiteSettings>();
+    reg.register::<NotifySettings>();
+    let store = SettingsStore::new(pool.clone(), Arc::new(reg), Bus::new());
+    T {
+        _dir: dir,
+        pool,
+        clock,
+        ctx,
+        fake,
+        caps,
+        store,
+    }
+}
+
+fn human_ctx(t: &T) -> Ctx {
+    Ctx {
+        actor: Actor {
+            sub: "u".into(),
+            username: "u".into(),
+            perms: vec!["notify:write".into()],
+            kind: ground_core::auth::ActorKind::Human,
+        },
+        ..t.ctx.clone()
+    }
+}
+
+async fn insert_code(t: &T, code: &str, expires_in: Duration, used: bool) {
+    let exp = ground_core::clock::to_db(t.clock.now() + expires_in);
+    let used_at = used.then(|| ground_core::clock::to_db(t.clock.now()));
+    sqlx::query("INSERT INTO notify_link_codes (code, expires_at, used_at) VALUES (?, ?, ?)")
+        .bind(code)
+        .bind(exp)
+        .bind(used_at)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+}
+
+fn say(t: &T, id: i64, chat: &str, text: &str) {
+    t.fake.inbox.lock().unwrap().push(Update {
+        update_id: id,
+        chat_id: chat.into(),
+        text: text.into(),
+    });
+}
+
+async fn linked(t: &T) -> Option<String> {
+    t.store
+        .get_typed::<NotifySettings>()
+        .await
+        .unwrap()
+        .bale_chat_id
+}
+
+#[tokio::test]
+async fn link_code_is_six_digits_and_expires() {
+    let t = setup().await;
+    let cmd = LinkCode::new(t.pool.clone());
+    let out = cmd.execute(&t.ctx, Default::default()).await.unwrap();
+    let code = out.code.clone();
+    assert_eq!(code.len(), 6);
+    assert!(code.chars().all(|c| c.is_ascii_digit()));
+    assert_eq!(out.expires_at, "2026-12-06T10:10:00.000Z");
+    // A new code invalidates the earlier unused one.
+    let second = cmd.execute(&t.ctx, Default::default()).await.unwrap();
+    let live: Vec<(String,)> =
+        sqlx::query_as("SELECT code FROM notify_link_codes WHERE used_at IS NULL")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(live, vec![(second.code.clone(),)]);
+    // After 10 minutes it no longer links.
+    t.clock.advance(Duration::minutes(10));
+    say(&t, 1, "777", &second.code);
+    let mut off = 0;
+    let n = notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(linked(&t).await, None);
+}
+
+#[tokio::test]
+async fn link_code_is_ask_for_agents_and_runs_for_humans() {
+    let t = setup().await;
+    let mut cmds = Commands::new(Arc::new(RolePolicy));
+    cmds.register(LinkCode::new(t.pool.clone()));
+    let out = cmds
+        .run(&human_ctx(&t), "notify.link_code", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(out["code"].as_str().unwrap().len(), 6);
+}
+
+#[tokio::test]
+async fn poll_links_matches_code_and_stores_chat() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    say(&t, 5, "777", " ۱۲۳۴۵۶ ");
+    let mut off = 0;
+    let n = notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(off, 6);
+    assert_eq!(linked(&t).await.as_deref(), Some("777"));
+    let (event, actor): (String, String) = sqlx::query_as(
+        "SELECT event, actor_kind FROM event_log WHERE entity_type = 'settings' AND entity_id = 'notify'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!((event.as_str(), actor.as_str()), ("linked", "system"));
+    let (recipient, body): (String, String) =
+        sqlx::query_as("SELECT recipient, body FROM outbox WHERE channel = 'bale'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(recipient, "777");
+    assert_eq!(body, "گفتگوی بله به سایت سایت من وصل شد.");
+    // Single use: replaying the code does nothing.
+    say(&t, 6, "888", "123456");
+    let n = notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(off, 7);
+    assert_eq!(linked(&t).await.as_deref(), Some("777"));
+    assert_eq!(
+        ground_core::eventlog::verify(&t.pool)
+            .await
+            .unwrap()
+            .first_bad_seq,
+        None
+    );
+}
+
+#[tokio::test]
+async fn expired_or_used_code_ignored() {
+    let t = setup().await;
+    insert_code(&t, "111111", Duration::minutes(-1), false).await;
+    insert_code(&t, "222222", Duration::minutes(10), true).await;
+    say(&t, 1, "777", "111111");
+    say(&t, 2, "777", "222222");
+    say(&t, 3, "777", "hello");
+    let mut off = 0;
+    let n = notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(off, 4);
+    assert_eq!(linked(&t).await, None);
+    let (c,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM outbox")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(c, 0);
+}
+
+#[tokio::test]
+async fn owner_without_link_writes_nothing() {
+    let t = setup().await;
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(!notify::owner(&mut tx, &t.ctx, "hi").await.unwrap());
+    tx.commit().await.unwrap();
+    let (c,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM outbox")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(c, 0);
+}
+
+#[tokio::test]
+async fn owner_with_link_enqueues_in_tx() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    say(&t, 1, "777", "123456");
+    let mut off = 0;
+    notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM outbox")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(notify::owner(&mut tx, &t.ctx, "سرنخ جدید").await.unwrap());
+    drop(tx); // rolled back: nothing is written
+    let (c,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM outbox")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(c, 0);
+
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(notify::owner(&mut tx, &t.ctx, "سرنخ جدید").await.unwrap());
+    tx.commit().await.unwrap();
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT recipient, body FROM outbox WHERE channel = 'bale'")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(rows, vec![("777".to_string(), "سرنخ جدید".to_string())]);
+}
+
+#[tokio::test]
+async fn five_wrong_guesses_burn_the_code() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    for i in 1..=5 {
+        say(&t, i, "999", &format!("00000{i}"));
+    }
+    say(&t, 6, "999", "hello"); // chatter does not count
+    say(&t, 7, "777", "123456");
+    let mut off = 0;
+    let n = notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(linked(&t).await, None);
+}
+
+#[tokio::test]
+async fn chatter_and_four_misses_do_not_burn() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    for i in 1..=4 {
+        say(&t, i, "999", &format!("00000{i}"));
+    }
+    for i in 5..=9 {
+        say(&t, i, "999", "salam");
+    }
+    say(&t, 10, "777", "123456");
+    let mut off = 0;
+    let n = notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &Bus::new(), &mut off)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[tokio::test]
+async fn issuing_a_code_is_logged_without_the_code() {
+    let t = setup().await;
+    let out = LinkCode::new(t.pool.clone())
+        .execute(&t.ctx, Default::default())
+        .await
+        .unwrap();
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT event, before, after FROM event_log WHERE entity_type = 'notify_link_code'",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "link_code.issued");
+    let all: String = sqlx::query_scalar(
+        "SELECT group_concat(coalesce(before,'') || coalesce(after,'') || id || entity_id, '|') FROM event_log",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert!(all.contains(&out.expires_at));
+    assert!(!all.contains(&out.code));
+}
+
+#[tokio::test]
+async fn link_emits_settings_changed() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    say(&t, 1, "777", "123456");
+    let bus = Bus::new();
+    let mut rx = bus.subscribe();
+    let mut off = 0;
+    notify::poll_links(&t.pool, &t.caps, t.clock.clone(), &bus, &mut off)
+        .await
+        .unwrap();
+    assert_eq!(
+        rx.try_recv().unwrap(),
+        ground_core::events::Event::SettingsChanged {
+            group: "notify".into()
+        }
+    );
+}

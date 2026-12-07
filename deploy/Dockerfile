@@ -27,6 +27,7 @@ RUN case "$TARGETARCH" in \
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY themes ./themes
+COPY packs ./packs
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 RUN CC=musl-gcc cargo build --release --locked --bin ground --target "$(cat /target)" \
  && cp "target/$(cat /target)/release/ground" /ground

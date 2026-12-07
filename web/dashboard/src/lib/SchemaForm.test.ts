@@ -44,3 +44,31 @@ describe('SchemaForm unknown widget', () => {
 		expect(screen.getByLabelText('الف')).toHaveAttribute('type', 'text');
 	});
 });
+
+describe('SchemaForm widgets', () => {
+	it('markdown widget renders a textarea', () => {
+		const schema = { properties: { b: { type: 'string', 'x-label': 'متن', 'x-widget': 'markdown' } } };
+		render(SchemaForm, { schema, value: { b: '' } });
+		expect(screen.getByLabelText('متن').tagName).toBe('TEXTAREA');
+	});
+
+	it('bale_link widget shows the linked state', () => {
+		const schema = { properties: { c: { type: ['string', 'null'], 'x-label': 'بله', 'x-widget': 'bale_link' } } };
+		render(SchemaForm, { schema, value: { c: '5' } });
+		expect(screen.getByText('وصل است')).toBeInTheDocument();
+	});
+
+	it('an array of $defs objects renders an item list with nested errors', () => {
+		const schema = {
+			$defs: { Item: { properties: { title: { type: 'string', 'x-label': 'عنوان' } } } },
+			properties: { items: { type: 'array', 'x-label': 'کارت‌ها', items: { $ref: '#/$defs/Item' } } }
+		};
+		render(SchemaForm, {
+			schema,
+			value: { items: [{ title: 'الف' }] },
+			errorCodes: { '/items/0/title': 'required' }
+		});
+		expect(screen.getByLabelText('عنوان')).toHaveValue('الف');
+		expect(screen.getByText('این خانه لازم است.')).toBeInTheDocument();
+	});
+});

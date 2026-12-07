@@ -1,0 +1,33 @@
+//! The site model: pages built from blocks, blog posts and theme tokens.
+//! A kernel module (compile-time like any other) the public renderer reads.
+
+pub mod blocks;
+pub mod page;
+pub mod post;
+pub mod theme;
+
+pub use blocks::{BlockDef, builtin_blocks, props_valid};
+pub use page::{Block, Page, PageDoc, Section};
+pub use post::Post;
+
+use crate::module::{Module, ModuleBuilder};
+
+/// Slugs are `^[a-z0-9-]{1,60}$`.
+pub(crate) fn slug_ok(slug: &str) -> bool {
+    (1..=60).contains(&slug.len())
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+pub struct SiteModule;
+
+impl Module for SiteModule {
+    fn manifest(&self) -> &'static str {
+        include_str!("module.toml")
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Page>();
+        m.entity::<Post>();
+    }
+}

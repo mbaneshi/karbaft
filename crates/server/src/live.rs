@@ -32,8 +32,9 @@ pub fn spawn_reloader(live: Arc<Live>, store: Arc<SettingsStore>, bus: &Bus) {
     tokio::spawn(async move {
         loop {
             match rx.recv().await {
-                Ok(Event::SettingsChanged { group }) if group != "site" => continue,
-                Ok(_) => {}
+                Ok(Event::SettingsChanged { group }) if group == "site" => {}
+                // other settings groups, entity changes: nothing to reload
+                Ok(_) => continue,
                 // We may have missed a site change: reload to be safe.
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => break,
