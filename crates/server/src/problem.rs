@@ -164,6 +164,15 @@ impl From<AuthError> for Problem {
                 "invalid username or password",
             ),
             AuthError::Busy => Problem::rate_limited(),
+            // 403, not 401: the caller is signed in, only the check failed.
+            AuthError::WrongPassword => Problem::new(
+                StatusCode::FORBIDDEN,
+                "auth.wrong_password",
+                "the current password is wrong",
+            ),
+            AuthError::WeakPassword(why) => {
+                Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "auth.weak_password", why)
+            }
             AuthError::Other(err) => Problem::internal(&err),
         }
     }

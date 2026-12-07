@@ -79,6 +79,10 @@ export const login = (username: string, password: string) =>
 	request<void>('POST', '/v1/auth/login', { username, password });
 export const logout = () => request<void>('POST', '/v1/auth/logout');
 export const me = () => request<Me>('GET', '/v1/auth/me');
+export const changePassword = (current: string, next: string) =>
+	request<void>('POST', '/v1/auth/password', { current, new: next });
+export const revokeSessions = () =>
+	request<{ revoked: number }>('POST', '/v1/auth/sessions/revoke');
 export const schema = () => request<{ groups: Group[] }>('GET', '/v1/schema');
 export const getSettings = (group: string) =>
 	request<{ value: Record<string, unknown>; version: number }>(

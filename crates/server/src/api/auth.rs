@@ -16,6 +16,8 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
+        .route("/auth/password", post(change_password))
+        .route("/auth/sessions/revoke", post(revoke_sessions))
 }
 
 /// The authenticated user, resolved from the session cookie.
@@ -99,4 +101,40 @@ async fn me(CurrentUser(user): CurrentUser) -> Json<serde_json::Value> {
         "username": user.username,
         "perms": user.perms,
     }))
+}
+
+#[derive(Deserialize)]
+struct PasswordBody {
+    current: String,
+    new: String,
+}
+
+/// H0-10: changes the caller's password; every other session of theirs
+/// ends, this one stays.
+async fn change_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    CurrentUser(user): CurrentUser,
+    body: Result<Json<PasswordBody>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(body) = body?;
+    let token = token_from(&headers).ok_or_else(Problem::unauthorized)?;
+    state
+        .passwords
+        .change_password(&state.pool, &user.sub, &body.current, &body.new, &token)
+        .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// H0-10: signs the caller out everywhere but here.
+async fn revoke_sessions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<serde_json::Value>, Problem> {
+    let token = token_from(&headers).ok_or_else(Problem::unauthorized)?;
+    let revoked = auth::revoke_other_sessions(&state.pool, &user.sub, &token)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    Ok(Json(serde_json::json!({ "revoked": revoked })))
 }

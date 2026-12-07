@@ -106,6 +106,12 @@ pub enum AuthError {
     /// Every password-hashing slot stayed busy past the wait limit.
     #[error("too many concurrent password checks")]
     Busy,
+    /// The current password given for a change is not the user's.
+    #[error("current password is wrong")]
+    WrongPassword,
+    /// A new password that fails [`check_new_password`].
+    #[error("{0}")]
+    WeakPassword(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -150,6 +156,20 @@ fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The shortest new password accepted, in characters (H0-10).
+pub const MIN_PASSWORD_CHARS: usize = 8;
+
+/// The rule for a new password: at least [`MIN_PASSWORD_CHARS`]
+/// characters and not only spaces.
+pub fn check_new_password(password: &str) -> Result<(), AuthError> {
+    if password.trim().is_empty() || password.chars().count() < MIN_PASSWORD_CHARS {
+        return Err(AuthError::WeakPassword(format!(
+            "a password needs at least {MIN_PASSWORD_CHARS} characters"
+        )));
+    }
+    Ok(())
 }
 
 /// Bounds concurrent Argon2 work (each call takes ~19 MiB and a core).
@@ -241,6 +261,95 @@ impl PasswordGate {
         .await?;
         Ok(token)
     }
+}
+
+impl PasswordGate {
+    /// Changes `user_id`'s password after checking `current`, then ends
+    /// every session of the user except `keep_token` (the caller's own).
+    /// Returns how many sessions were ended.
+    pub async fn change_password(
+        &self,
+        pool: &SqlitePool,
+        user_id: &str,
+        current: &str,
+        new: &str,
+        keep_token: &str,
+    ) -> Result<u64, AuthError> {
+        check_new_password(new)?;
+        let phc: Option<String> =
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+                .bind(user_id)
+                .fetch_optional(pool)
+                .await?;
+        let phc = phc.ok_or(AuthError::InvalidCredentials)?;
+        let (cur, old) = (current.to_owned(), phc.clone());
+        if !self.run(move || verify_password(&cur, &old)).await? {
+            return Err(AuthError::WrongPassword);
+        }
+        let (n, old) = (new.to_owned(), phc);
+        if self.run(move || verify_password(&n, &old)).await? {
+            return Err(AuthError::WeakPassword(
+                "the new password must differ from the current one".into(),
+            ));
+        }
+        let n = new.to_owned();
+        let new_phc = self.run(move || hash_password(&n)).await??;
+        let mut tx = pool.begin().await?;
+        sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+            .bind(&new_phc)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+            .bind(user_id)
+            .bind(token_hash(keep_token))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        Ok(ended)
+    }
+}
+
+/// Ends every session of `user_id` except `keep_token`; returns how many.
+pub async fn revoke_other_sessions(
+    pool: &SqlitePool,
+    user_id: &str,
+    keep_token: &str,
+) -> anyhow::Result<u64> {
+    Ok(
+        sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+            .bind(user_id)
+            .bind(token_hash(keep_token))
+            .execute(pool)
+            .await?
+            .rows_affected(),
+    )
+}
+
+/// The CLI reset (H0-10): sets `username`'s password without the old one
+/// and ends **all** of that user's sessions. Returns how many were ended.
+pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyhow::Result<u64> {
+    check_new_password(new).map_err(|e| anyhow!(e))?;
+    let phc = hash_password(new)?;
+    let mut tx = pool.begin().await?;
+    let id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
+        .bind(username)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let id = id.ok_or_else(|| anyhow!("no user named {username}"))?;
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+        .bind(&phc)
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    Ok(ended)
 }
 
 async fn insert_user(

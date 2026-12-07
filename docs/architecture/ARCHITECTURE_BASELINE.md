@@ -144,7 +144,7 @@ The metamodel is static; extensions are runtime documents validated against it. 
   - privacy allowlist + phone type (H0-2);
   - safe event payloads + `cause` (H0-3);
   - retention sweep, `secure_delete`, WAL checkpoint, outbox body nulling, **erasure on request** (H0-4); retention: agent chats 90 days, changesets 365 days, backups 30 days (FD-11);
-  - password change, session revocation, CLI reset (H0-10);
+  - password change, session revocation, CLI reset: **[I] H0-10** (`/v1/auth/password`, `/v1/auth/sessions/revoke`, `ground user set-password`, dashboard Account page; minimum 8 characters);
   - deploy gate (H0-0, PR #14): no lead-accepting build reaches a public host before H0-3;
   - Persian privacy notice (H0-8);
   - `key_file` removed; secrets are plaintext on disk with mode 0600 and OS protection (H0-16, FD-15).

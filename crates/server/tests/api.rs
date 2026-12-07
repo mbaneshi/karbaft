@@ -447,3 +447,94 @@ async fn logout_with_expired_or_missing_session_clears_cookie() {
         );
     }
 }
+
+#[tokio::test]
+async fn password_change_and_sign_out_elsewhere() {
+    let (app, _state, _dir) = setup().await;
+    let here = login(&app).await;
+    let other = login(&app).await;
+    let call = |uri: &'static str, cookie: String, body: Option<Value>| {
+        let app = app.clone();
+        async move {
+            app.oneshot(req("POST", uri, Some(&cookie), body))
+                .await
+                .unwrap()
+        }
+    };
+    let me_status = |cookie: String| {
+        let app = app.clone();
+        async move {
+            app.oneshot(req("GET", "/v1/auth/me", Some(&cookie), None))
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+
+    // Wrong current password: 403, not 401 (the caller is still signed in).
+    let res = call(
+        "/v1/auth/password",
+        here.clone(),
+        Some(json!({"current": "wrong-one", "new": "new-pass-2026"})),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_of(res).await["code"], "auth.wrong_password");
+
+    let res = call(
+        "/v1/auth/password",
+        here.clone(),
+        Some(json!({"current": "pw-123456", "new": "short"})),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json_of(res).await["code"], "auth.weak_password");
+
+    let res = call(
+        "/v1/auth/password",
+        here.clone(),
+        Some(json!({"current": "pw-123456", "new": "new-pass-2026"})),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert_eq!(me_status(here.clone()).await, StatusCode::OK);
+    assert_eq!(me_status(other.clone()).await, StatusCode::UNAUTHORIZED);
+
+    // Signed out: no change without a session.
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/password",
+            None,
+            Some(json!({"current": "new-pass-2026", "new": "another-pass-1"})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    // A second device signs in with the new password, then is signed out
+    // from here.
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"username": "admin", "password": "new-pass-2026"})),
+        ))
+        .await
+        .unwrap();
+    let laptop = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let res = call("/v1/auth/sessions/revoke", here.clone(), None).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(json_of(res).await["revoked"], 1);
+    assert_eq!(me_status(laptop).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(me_status(here).await, StatusCode::OK);
+}
