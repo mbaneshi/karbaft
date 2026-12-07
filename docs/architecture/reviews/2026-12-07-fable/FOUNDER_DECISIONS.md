@@ -52,3 +52,10 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 | FD-14 | Deferred to the first commerce consumer; storage in rials regardless |
 | FD-15 | Remove `key_file`; document secrets as plaintext on disk with mode 0600 and OS protection |
 | FD-16 | Record formally that Phase S items 4 to 7 moved to Phase W under the spec's timebox rule |
+
+## Later founder decisions
+
+| # | Date | Decision |
+|---|---|---|
+| FD-12a | 2026-12-07 | **Amends FD-12.** The marketing site `karbaft.ir` runs as a `ground` instance on arvan-box ("customer zero") instead of a static site, so each H0 operations piece is exercised on a real host before a paying customer. Its build carries no lead surface until H0-3 (deploy gate H0-0). Deployment details: issue #22 and its RFC |
+| FD-17 | 2026-12-07 | **Every one of our own websites moves to `ground` as a proof consumer, one at a time,** with the architecture unchanged (one instance and one database per site). Order is set by how much of a site's needs paying customers share: **karbaft.ir** first (customer zero), then the H0 privacy chain and backups, then an own site whose gaps are shared customer needs (SEO, sitemap, Open Graph, media, a Markdown importer), then **mbaneshi.ir** once multilingual content (en/fa/ar, hreflang) has its own ADR and spec. Each site runs in shadow at a preview host and is compared URL by URL before its cutover (an `rfc-flow` production deploy). Markdown in git stays each site's source of truth until its cutover. Extends ADR 0018 |
