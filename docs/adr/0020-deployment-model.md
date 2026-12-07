@@ -5,3 +5,5 @@
 **Why.** Measured at the reviewed commit: 17.5 MB idle per instance and 367 MB for 20 warm instances, so memory is not the limit; CPU and write-tail latency are, and cgroup limits contain a noisy neighbour. Per-business databases make backup, move, erasure and export per customer trivial. No registry, orchestrator or control plane is needed for the first customers.
 **Rejected.** A shared multi-tenant process. **Deferred** until five paying customers (FD-4): a control plane, a host agent, self-service demos; rolling upgrades, `/metrics` and on-demand TLS with an `ask` endpoint come with fleet tooling.
 **Warning.** Under a shared parent domain (`*.karbaft.ir`), `SameSite=Lax` cookies give no isolation between customers. Until the same-origin check (H0-11) lands, give each customer its own domain.
+
+**Amendment (2026-12-07, RFC for #22).** Caddy is the proxy on hosts we provision. On a host that already runs a reverse proxy (arvan-box runs Traefik v3 with a file provider for other sites), instances are added as that proxy's route files instead; the lifecycle script (H0-13) generates either form from the same inventory.

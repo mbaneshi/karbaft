@@ -21,7 +21,7 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0015](0015-sync.md) | Server is authoritative; HLC/CRDT deferred | two-way | accepted |
 | [0016](0016-agent-operator.md) | The agent is a primary operator: changesets, business brain, skills, MCP | one-way (the path) | direction; built in wave 1 |
 | [0017](0017-export.md) | Every site is fully exportable; backup is a consistent encrypted off-host copy (amended) | one-way | accepted, amended |
-| [0018](0018-own-infra-cost.md) | The owner's infra cost is solved by server migration outside ground; own sites join ground as proof consumers when their modules fit (amended); server roles | two-way | accepted, amended |
+| [0018](0018-own-infra-cost.md) | The owner's infra cost is solved by server migration outside ground; own sites join ground as proof consumers when their modules fit; all own sites move one at a time (FD-17); server roles | two-way | accepted, amended |
 | [0019](0019-platform-services-and-provider-accounts.md) | Platform services (data, SMS, AI, payments, Bale, social) built on ground; provider accounts ours by default, bring-your-own optional; metered and capped | two-way | accepted, not built |
 | [0020](0020-deployment-model.md) | One process and one SQLite per business; systemd template units with limits behind a generated Caddyfile | two-way | accepted, not built (H0-13) |
 | [0021](0021-design-system.md) | One token structure, separate theme manifests; headless primitives after an RTL check | two-way | accepted, after the first customer |

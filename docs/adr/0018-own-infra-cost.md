@@ -18,3 +18,5 @@ Server roles:
 - **arvan-box** hosts everything public: client sites, demos, the product site, and our own sites as they move.
 - **webcad** runs our own operations under the aiautobiz name: our dashboard, the agent, Bale bots, scrapers, the SMS bridge and scheduled jobs. It takes no new public websites; it has about 2.3 GB of free RAM and 7.6 GB of free disk.
 - **ubu** is the lab and staging. Nothing public depends on it in the end.
+
+**Amendment (2026-12-07, FD-17).** Every one of our own websites moves to `ground`, one at a time, ordered by how much of its needs paying customers share. `karbaft.ir` is first, as customer zero (FD-12a); `mbaneshi.ir` follows once multilingual content has an ADR. Each site runs in shadow at a preview host, is compared URL by URL, and cuts over through an `rfc-flow` deploy. The cost lever is still the server move, outside `ground`.
