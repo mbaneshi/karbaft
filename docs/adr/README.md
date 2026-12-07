@@ -24,5 +24,5 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0018](0018-own-infra-cost.md) | The owner's infra cost is solved by server migration outside ground; own sites join ground as proof consumers when their modules fit; all own sites move one at a time (FD-17); server roles | two-way | accepted, amended |
 | [0019](0019-platform-services-and-provider-accounts.md) | Platform services (data, SMS, AI, payments, Bale, social) built on ground; provider accounts ours by default, bring-your-own optional; metered and capped | two-way | accepted, not built |
 | [0020](0020-deployment-model.md) | One process and one SQLite per business; systemd template units with limits behind a generated Caddyfile | two-way | accepted, not built (H0-13) |
-| [0021](0021-design-system.md) | One token structure, separate theme manifests; headless primitives after an RTL check | two-way | accepted, after the first customer |
+| [0021](0021-design-system.md) | One token structure, separate theme manifests; headless primitives after an RTL check | two-way | accepted; built after H0-4 (FD-18) |
 | [0022](0022-module-qualified-identifiers.md) | Module-qualified entity and operation names, short aliases while unambiguous | one-way | accepted, H1 |
