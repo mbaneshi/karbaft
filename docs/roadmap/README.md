@@ -31,7 +31,7 @@ Businesses are grouped by how they operate (revenue model, customer interaction,
 - **`kind`:** `capability` (port + adapter), `channel` (we publish to it), `source` (it sends us leads or messages), `display` (theme block only), `none` (kept for the record, not an integration). A vendor can be two kinds, such as `capability+source`.
 - **`direction`:** `out`, `in`, `both`, or `pull` (the vendor fetches a feed from the site).
 - **`official_api`:** `yes`, `own` (our own service), or `unverified`. Nothing is designed on an `unverified` row.
-- **`status`:** `parked`, `planned`, `built` or `replaced`. A row leaves `parked` only when `consumer` names a real site or customer.
+- **`status`:** `parked`, `planned`, `built`, `replaced` or `rejected` (with the decision that rejected it in `notes`). A row leaves `parked` only when `consumer` names a real site or customer.
 - **`onprem`:** what happens without internet: `queue` (work waits and resumes), `degrade` (the feature is off, the site keeps working) or `local` (no network needed).
 
 ## Priority
