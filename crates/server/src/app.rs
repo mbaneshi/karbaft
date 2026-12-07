@@ -143,6 +143,31 @@ fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>
     });
 }
 
+const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Runs the retention sweep at start-up and then daily (H0-4). Errors are
+/// logged and retried at the next tick.
+fn spawn_retention_sweep(pool: SqlitePool, modules: Arc<ModuleRegistry>, clock: Arc<dyn Clock>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(RETENTION_EVERY);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let defs = modules.retained_entities();
+            match ground_core::retention::sweep(&pool, &defs, clock.clone()).await {
+                Ok(r) => tracing::info!(
+                    purged = r.purged,
+                    agent_messages = r.agent_messages,
+                    changesets = r.changesets,
+                    outbox_bodies = r.outbox_bodies,
+                    "retention sweep"
+                ),
+                Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -152,6 +177,11 @@ pub async fn build_app_with(
     let state = build_state(config, modules, caps.clone()).await?;
     spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
     spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
+    spawn_retention_sweep(
+        state.pool.clone(),
+        state.modules.clone(),
+        state.clock.clone(),
+    );
     spawn_link_poller(
         state.pool.clone(),
         caps,

@@ -523,3 +523,57 @@ async fn lead_events_carry_no_personal_values() {
         }
     }
 }
+
+/// H0-4: the owner can erase a lead on request; the log keeps that it
+/// happened, never who it was. Agents are never offered the command.
+#[tokio::test]
+async fn an_admin_erases_a_lead_and_agents_cannot() {
+    let t = setup(false).await;
+    submit(&t, &[("name", "مریم"), ("phone", "09123456789")]).await;
+    let id: String = sqlx::query_scalar("SELECT id FROM leads_lead")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/commands/lead.erase")
+                .header(header::COOKIE, &t.admin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "id": id }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "erase: {}", res.status());
+    assert!(leads(&t).await.is_empty());
+    let (before, after): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT before, after FROM event_log WHERE event = 'lead.erased' AND entity_id = ?",
+    )
+    .bind(&id)
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!((before, after), (None, None));
+
+    let admin = ground_core::auth::Actor {
+        perms: vec!["*:*".into()],
+        ..ground_core::auth::Actor::system()
+    };
+    let agent = ground_core::auth::Actor {
+        kind: ground_core::auth::ActorKind::Agent,
+        ..admin.clone()
+    };
+    let names = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert!(names(t.state.commands.list_for(&admin)).contains(&"lead.erase".to_owned()));
+    assert!(!names(t.state.commands.list_for(&agent)).contains(&"lead.erase".to_owned()));
+}

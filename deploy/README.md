@@ -117,3 +117,18 @@ Build without leads by setting `FEATURES=` (empty) in `deploy/<site>.env`.
 Such a build has no lead entity: forms targeting `lead` never store anything,
 and `ground pack apply` refuses a pack whose forms target an entity the build
 cannot accept. A server deployed by hand is bound by the same rule.
+
+## Retention and erasure (H0-4)
+
+The server sweeps once at start-up and then every 24 hours. It deletes
+entity rows past their `RETENTION_DAYS` (leads: 730 days), agent chats
+older than 90 days and decided changesets older than 365 days, and
+empties the text of outbox messages already sent or failed. Each run
+logs one `retention sweep` line with the counts. Deleted pages are
+zeroed (`secure_delete`) and the WAL is truncated afterwards.
+
+To erase one person on request, an admin runs `lead.erase` with the
+lead's id (`POST /v1/commands/lead.erase`, body `{"id": "…"}`). The
+event log records that a lead was erased, never who. Backups taken
+before the erasure still hold the row until they rotate out.
+
