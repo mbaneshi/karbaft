@@ -1,0 +1,142 @@
+<script lang="ts">
+	import { NETWORK_ERROR, Problem, wallet, walletLedger } from '$lib/api';
+	import { jalali } from '$lib/jalali';
+	import { USAGE, problemMessage, rial } from '$lib/messages';
+	import type { LedgerEntry, WalletStatus } from '$lib/types';
+
+	let status = $state<WalletStatus | null>(null);
+	let entries = $state<LedgerEntry[]>([]);
+	let next = $state<number | null>(null);
+	let error = $state('');
+	let busy = $state(false);
+
+	function message(e: unknown): string {
+		return e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+	}
+
+	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '');
+	const quantity = (n: number | null) => (n === null ? '' : n.toLocaleString('fa-IR'));
+
+	$effect(() => {
+		(async () => {
+			try {
+				const [s, page] = await Promise.all([wallet(), walletLedger()]);
+				status = s;
+				entries = page.items;
+				next = page.next;
+			} catch (e) {
+				error = message(e);
+			}
+		})();
+	});
+
+	async function more() {
+		busy = true;
+		try {
+			const page = await walletLedger(next);
+			entries = [...entries, ...page.items];
+			next = page.next;
+		} catch (e) {
+			error = message(e);
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<h1>{USAGE.title}</h1>
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if status}
+	{#if status.mode === 'free'}<p class="notice" role="status">{USAGE.freeMode}</p>{/if}
+	<section class="card">
+		<dl class="balances">
+			<div><dt>{USAGE.balance}</dt><dd data-testid="balance">{rial(status.balance_rial)}</dd></div>
+			<div><dt>{USAGE.held}</dt><dd>{rial(status.held_rial)}</dd></div>
+			<div><dt>{USAGE.available}</dt><dd>{rial(status.available_rial)}</dd></div>
+		</dl>
+	</section>
+
+	<section class="card">
+		<h2>{USAGE.totalsTitle}</h2>
+		{#if status.totals.length === 0}
+			<p>{USAGE.empty}</p>
+		{:else}
+			<table>
+				<thead><tr><th>{USAGE.capability}</th><th>{USAGE.spent}</th><th>{USAGE.uses}</th><th>{USAGE.quantity}</th></tr></thead>
+				<tbody>
+					{#each status.totals as t (t.capability)}
+						<tr>
+							<td>{capabilityLabel(t.capability)}</td>
+							<td>{rial(t.spent_rial)}</td>
+							<td>{t.uses.toLocaleString('fa-IR')}</td>
+							<td>{quantity(t.quantity)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
+
+	<section class="card">
+		<h2>{USAGE.holdsTitle}</h2>
+		{#if status.holds.length === 0}
+			<p>{USAGE.empty}</p>
+		{:else}
+			<table>
+				<thead><tr><th>{USAGE.capability}</th><th>{USAGE.amount}</th><th>{USAGE.at}</th><th>{USAGE.expires}</th></tr></thead>
+				<tbody>
+					{#each status.holds as h (h.id)}
+						<tr>
+							<td>{capabilityLabel(h.capability)}</td>
+							<td>{rial(h.amount_rial)}</td>
+							<td>{jalali(h.at)}</td>
+							<td>{jalali(h.expires_at)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
+
+	<section class="card">
+		<h2>{USAGE.ledgerTitle}</h2>
+		{#if entries.length === 0}
+			<p>{USAGE.empty}</p>
+		{:else}
+			<table>
+				<thead>
+					<tr><th>{USAGE.at}</th><th>{USAGE.kind}</th><th>{USAGE.capability}</th><th>{USAGE.amount}</th><th>{USAGE.quantity}</th><th>{USAGE.note}</th></tr>
+				</thead>
+				<tbody>
+					{#each entries as e (e.id)}
+						<tr>
+							<td>{jalali(e.at)}</td>
+							<td>{USAGE.kinds[e.kind] ?? e.kind}</td>
+							<td>{capabilityLabel(e.capability)}</td>
+							<td>{rial(e.amount_rial)}</td>
+							<td>{quantity(e.quantity)}</td>
+							<td>{e.note ?? ''}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			{#if next}<button type="button" onclick={more} disabled={busy}>{USAGE.more}</button>{/if}
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.balances {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2rem;
+		margin: 0;
+	}
+	.balances dd {
+		margin: 0.25rem 0 0;
+		font-size: 1.25rem;
+		font-weight: bold;
+	}
+</style>

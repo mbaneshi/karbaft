@@ -75,6 +75,7 @@ fn call(id: &str, name: &str, args: Value) -> AiResponse {
             name: name.into(),
             arguments: args.to_string(),
         }],
+        usage: None,
     }
 }
 
@@ -166,6 +167,7 @@ async fn north_star_agent() {
         Ok(AiResponse {
             content: "تیتر را عوض کردم و زیر خدمات یک فرم تماس گذاشتم. پیش‌نمایش آماده است.".into(),
             tool_calls: vec![],
+            usage: None,
         }),
     ]);
     let (status, body) = post_json(

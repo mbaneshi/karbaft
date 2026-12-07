@@ -25,6 +25,7 @@ use ground_core::{
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{SiteModule, theme::ThemeTokens},
+    wallet::{self, PriceList},
 };
 use ground_provider_bale::Bale;
 use ground_provider_openai_compat::OpenAiCompat;
@@ -193,6 +194,28 @@ fn spawn_retention_sweep(pool: SqlitePool, modules: Arc<ModuleRegistry>, clock: 
     });
 }
 
+const HOLD_EXPIRY_EVERY: Duration = Duration::from_secs(60);
+
+/// Releases wallet holds older than 15 minutes, every minute (C1). Errors
+/// are logged and retried at the next tick; a panic restarts it (H0-5).
+fn spawn_hold_expiry(pool: SqlitePool, clock: Arc<dyn Clock>) {
+    supervise("wallet-hold-expiry", move || {
+        let (pool, clock) = (pool.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(HOLD_EXPIRY_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                match wallet::release_expired(&pool, clock.clone()).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(released = n, "expired wallet holds released"),
+                    Err(e) => tracing::warn!(error = %e, "wallet hold expiry failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -208,6 +231,7 @@ pub async fn build_app_with(
         state.modules.clone(),
         state.clock.clone(),
     );
+    spawn_hold_expiry(state.pool.clone(), state.clock.clone());
     spawn_link_poller(
         state.pool.clone(),
         caps,
@@ -236,6 +260,7 @@ pub async fn build_state(
     registry.register::<ThemeTokens>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
+    registry.register::<PriceList>();
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());

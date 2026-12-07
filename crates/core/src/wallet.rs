@@ -1,0 +1,919 @@
+//! C1: the site's prepaid wallet and metering ledger (issue #59).
+//!
+//! Every paid capability charges through four calls: [`hold`] an estimate
+//! before the work, then [`capture`] the actual cost or [`release`] the hold.
+//! [`topup`] adds credit (a verified payment or the CLI operator only).
+//!
+//! Each call follows the command spine: a policy check on the actor, then
+//! one `BEGIN IMMEDIATE` transaction that writes the wallet, the
+//! append-only `ledger_entry` and one event-log row (amounts only, never a
+//! reference or personal data). The write lock taken by `BEGIN IMMEDIATE`
+//! is what makes concurrent holds unable to overspend.
+//!
+//! The functions are deliberately not registered in the HTTP command
+//! registry: `POST /v1/commands/wallet.topup` would let a site owner mint
+//! their own credit.
+//!
+//! **Free mode:** while the site has no wallet row (none was ever topped
+//! up), holds reserve nothing, captures charge 0 and nothing is blocked;
+//! usage is still recorded (unit and quantity) in the ledger.
+//!
+//! Money is integer rials (K11).
+
+use crate::auth::ActorKind;
+use crate::capability::AiUsage;
+use crate::clock::{Clock, to_db};
+use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
+use crate::policy::{Decision, Policy, RolePolicy};
+use crate::settings::{SettingsError, SettingsGroup, SettingsStore};
+use anyhow::anyhow;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+use std::sync::Arc;
+
+/// An open hold lives this long; then the expiry task releases it.
+pub const HOLD_MINUTES: i64 = 15;
+
+/// The largest single top-up or hold, so sums stay far from `i64::MAX`.
+pub const MAX_AMOUNT_RIAL: i64 = 1_000_000_000_000_000;
+
+/// The permission a human needs for [`topup`].
+pub const TOPUP_PERMISSION: &str = "wallet:topup";
+
+/// The capability name AI usage is charged under.
+pub const AI_CAPABILITY: &str = "ai";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HoldId(pub i64);
+
+#[derive(Debug, thiserror::Error)]
+pub enum WalletError {
+    /// `balance − held < needed`. Problem code `wallet.insufficient_funds`.
+    #[error("insufficient funds: needed {needed_rial} rial, available {available_rial} rial")]
+    InsufficientFunds {
+        needed_rial: i64,
+        available_rial: i64,
+    },
+    /// Anything else; a policy refusal is an [`Forbidden`] inside (see
+    /// [`WalletError::is_forbidden`]).
+    #[error(transparent)]
+    Other(anyhow::Error),
+}
+
+impl WalletError {
+    /// True when the actor was refused by policy.
+    pub fn is_forbidden(&self) -> bool {
+        matches!(self, WalletError::Other(e) if e.downcast_ref::<Forbidden>().is_some())
+    }
+}
+
+impl From<sqlx::Error> for WalletError {
+    fn from(e: sqlx::Error) -> Self {
+        WalletError::Other(e.into())
+    }
+}
+
+impl From<anyhow::Error> for WalletError {
+    fn from(e: anyhow::Error) -> Self {
+        WalletError::Other(e)
+    }
+}
+
+/// A policy refusal, carried inside [`WalletError::Other`].
+#[derive(Debug, thiserror::Error)]
+#[error("forbidden: {reason}")]
+pub struct Forbidden {
+    pub reason: String,
+}
+
+/// What a wallet call needs: the database and who acts, when and why.
+#[derive(Clone, Copy)]
+pub struct WalletCtx<'a> {
+    pub pool: &'a SqlitePool,
+    pub ctx: &'a Ctx,
+}
+
+impl<'a> WalletCtx<'a> {
+    pub fn new(pool: &'a SqlitePool, ctx: &'a Ctx) -> WalletCtx<'a> {
+        WalletCtx { pool, ctx }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Op {
+    Hold,
+    Capture,
+    Release,
+    Topup,
+}
+
+/// The wallet's policy. Visitors may do nothing. Top-ups are for the
+/// System actor or a Human holding `wallet:topup`; an agent may never top
+/// up or adjust. Hold, capture and release meter work any other actor runs.
+fn authorize(ctx: &Ctx, op: Op) -> Result<(), WalletError> {
+    let deny = |reason: &str| {
+        Err(WalletError::Other(anyhow::Error::new(Forbidden {
+            reason: reason.to_owned(),
+        })))
+    };
+    match (ctx.actor.kind, op) {
+        (ActorKind::Visitor, _) => deny("visitors may not use the wallet"),
+        (ActorKind::Agent, Op::Topup) => deny("agents may not top up the wallet"),
+        (ActorKind::System, Op::Topup) => Ok(()),
+        (ActorKind::Human, Op::Topup) => match RolePolicy.check(&ctx.actor, TOPUP_PERMISSION) {
+            Decision::Allow => Ok(()),
+            Decision::Deny { reason } => deny(&reason),
+        },
+        (_, Op::Hold | Op::Capture | Op::Release) => Ok(()),
+    }
+}
+
+fn amount_ok(name: &str, v: i64) -> Result<(), WalletError> {
+    if (0..=MAX_AMOUNT_RIAL).contains(&v) {
+        Ok(())
+    } else {
+        Err(anyhow!("{name} must be between 0 and {MAX_AMOUNT_RIAL} rial, got {v}").into())
+    }
+}
+
+struct LedgerRow<'a> {
+    kind: &'a str,
+    amount_rial: i64,
+    capability: Option<&'a str>,
+    provider: Option<&'a str>,
+    unit: Option<&'a str>,
+    quantity: Option<f64>,
+    reference: Option<&'a str>,
+    hold_id: Option<i64>,
+    note: Option<String>,
+}
+
+async fn append_ledger(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    now: &str,
+    r: LedgerRow<'_>,
+) -> Result<(), WalletError> {
+    sqlx::query(
+        "INSERT INTO ledger_entry (at, kind, amount_rial, capability, provider, unit, quantity,
+                                   ref, hold_id, actor, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(now)
+    .bind(r.kind)
+    .bind(r.amount_rial)
+    .bind(r.capability)
+    .bind(r.provider)
+    .bind(r.unit)
+    .bind(r.quantity)
+    .bind(r.reference)
+    .bind(r.hold_id)
+    .bind(&ctx.actor.sub)
+    .bind(r.note)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+async fn log(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    command: &str,
+    entity_id: &str,
+    after: serde_json::Value,
+) -> Result<(), WalletError> {
+    eventlog::append(
+        tx,
+        ctx,
+        Some(command),
+        NewEvent {
+            entity_type: "wallet",
+            entity_id,
+            event: command,
+            before: None,
+            after: Some(after),
+            changed: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+async fn balances(tx: &mut SqliteConnection) -> Result<Option<(i64, i64)>, WalletError> {
+    Ok(
+        sqlx::query_as("SELECT balance_rial, held_rial FROM wallet WHERE id = 1")
+            .fetch_optional(&mut *tx)
+            .await?,
+    )
+}
+
+/// Reserves `est_rial` for work on `capability`. The same `reference`
+/// always returns the same hold, whatever its state. Fails with
+/// `InsufficientFunds` when `balance − held < est_rial`. In free mode the
+/// hold reserves nothing and never fails for funds.
+pub async fn hold(
+    w: &WalletCtx<'_>,
+    capability: &str,
+    reference: &str,
+    est_rial: i64,
+) -> Result<HoldId, WalletError> {
+    authorize(w.ctx, Op::Hold)?;
+    amount_ok("est_rial", est_rial)?;
+    if capability.trim().is_empty() || reference.trim().is_empty() {
+        return Err(anyhow!("capability and reference must not be empty").into());
+    }
+    let now_t = w.ctx.clock.now();
+    let now = to_db(now_t);
+    let expires = to_db(now_t + chrono::Duration::minutes(HOLD_MINUTES));
+    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let existing: Option<i64> = sqlx::query_scalar("SELECT id FROM wallet_hold WHERE ref = ?")
+        .bind(reference)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(id) = existing {
+        return Ok(HoldId(id));
+    }
+    let (free, amount) = match balances(&mut tx).await? {
+        None => (true, 0),
+        Some((balance, held)) => {
+            let available = balance - held;
+            if available < est_rial {
+                return Err(WalletError::InsufficientFunds {
+                    needed_rial: est_rial,
+                    available_rial: available,
+                });
+            }
+            sqlx::query(
+                "UPDATE wallet SET held_rial = held_rial + ?, version = version + 1 WHERE id = 1",
+            )
+            .bind(est_rial)
+            .execute(&mut *tx)
+            .await?;
+            (false, est_rial)
+        }
+    };
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO wallet_hold (at, amount_rial, capability, ref, state, expires_at, free)
+         VALUES (?, ?, ?, ?, 'open', ?, ?) RETURNING id",
+    )
+    .bind(&now)
+    .bind(amount)
+    .bind(capability)
+    .bind(reference)
+    .bind(&expires)
+    .bind(free)
+    .fetch_one(&mut *tx)
+    .await?;
+    append_ledger(
+        &mut tx,
+        w.ctx,
+        &now,
+        LedgerRow {
+            kind: "hold",
+            amount_rial: amount,
+            capability: Some(capability),
+            provider: None,
+            unit: None,
+            quantity: None,
+            reference: Some(reference),
+            hold_id: Some(id),
+            note: free.then(|| "free mode".to_owned()),
+        },
+    )
+    .await?;
+    log(
+        &mut tx,
+        w.ctx,
+        "wallet.hold",
+        &id.to_string(),
+        json!({"amount_rial": amount, "capability": capability, "free": free}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(HoldId(id))
+}
+
+struct HoldRow {
+    amount: i64,
+    state: String,
+    free: bool,
+    capability: String,
+    reference: String,
+}
+
+async fn load_hold(tx: &mut SqliteConnection, id: HoldId) -> Result<HoldRow, WalletError> {
+    let row: Option<(i64, String, bool, String, String)> = sqlx::query_as(
+        "SELECT amount_rial, state, free, capability, ref FROM wallet_hold WHERE id = ?",
+    )
+    .bind(id.0)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (amount, state, free, capability, reference) =
+        row.ok_or_else(|| anyhow!("no wallet hold {}", id.0))?;
+    Ok(HoldRow {
+        amount,
+        state,
+        free,
+        capability,
+        reference,
+    })
+}
+
+/// Settles an open hold at `actual_rial`. At most the held amount is
+/// captured; any excess is charged as a separate `adjust` entry with a note,
+/// only up to what is available (the balance never goes negative; the rest
+/// is noted as uncollected). Capturing an already captured hold is a no-op,
+/// so a retry never charges twice; a released hold cannot be captured.
+pub async fn capture(
+    w: &WalletCtx<'_>,
+    hold: HoldId,
+    actual_rial: i64,
+    unit: &str,
+    quantity: f64,
+    provider: &str,
+) -> Result<(), WalletError> {
+    authorize(w.ctx, Op::Capture)?;
+    amount_ok("actual_rial", actual_rial)?;
+    let quantity = if quantity.is_finite() { quantity } else { 0.0 };
+    let now = to_db(w.ctx.clock.now());
+    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let h = load_hold(&mut tx, hold).await?;
+    match h.state.as_str() {
+        "captured" => return Ok(()),
+        "released" => return Err(anyhow!("wallet hold {} was already released", hold.0).into()),
+        _ => {}
+    }
+    sqlx::query("UPDATE wallet_hold SET state = 'captured', settled_at = ? WHERE id = ?")
+        .bind(&now)
+        .bind(hold.0)
+        .execute(&mut *tx)
+        .await?;
+    let (charged, adjusted, excess) = if h.free {
+        (0, 0, 0)
+    } else {
+        let charged = actual_rial.min(h.amount);
+        sqlx::query(
+            "UPDATE wallet SET balance_rial = balance_rial - ?, held_rial = held_rial - ?,
+                               version = version + 1 WHERE id = 1",
+        )
+        .bind(charged)
+        .bind(h.amount)
+        .execute(&mut *tx)
+        .await?;
+        let excess = actual_rial - charged;
+        let mut adjusted = 0;
+        if excess > 0 {
+            let (balance, held) = balances(&mut tx)
+                .await?
+                .ok_or_else(|| anyhow!("wallet vanished"))?;
+            adjusted = excess.min(balance - held).max(0);
+            if adjusted > 0 {
+                sqlx::query(
+                    "UPDATE wallet SET balance_rial = balance_rial - ?, version = version + 1
+                     WHERE id = 1",
+                )
+                .bind(adjusted)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        (charged, adjusted, excess)
+    };
+    append_ledger(
+        &mut tx,
+        w.ctx,
+        &now,
+        LedgerRow {
+            kind: "capture",
+            amount_rial: charged,
+            capability: Some(&h.capability),
+            provider: Some(provider),
+            unit: Some(unit),
+            quantity: Some(quantity),
+            reference: Some(&h.reference),
+            hold_id: Some(hold.0),
+            note: h.free.then(|| "free mode".to_owned()),
+        },
+    )
+    .await?;
+    if excess > 0 {
+        append_ledger(
+            &mut tx,
+            w.ctx,
+            &now,
+            LedgerRow {
+                kind: "adjust",
+                amount_rial: adjusted,
+                capability: Some(&h.capability),
+                provider: Some(provider),
+                unit: None,
+                quantity: None,
+                reference: Some(&h.reference),
+                hold_id: Some(hold.0),
+                note: Some(format!(
+                    "actual cost exceeded the hold by {excess} rial; charged {adjusted}, \
+                     uncollected {}",
+                    excess - adjusted
+                )),
+            },
+        )
+        .await?;
+    }
+    log(
+        &mut tx,
+        w.ctx,
+        "wallet.capture",
+        &hold.0.to_string(),
+        json!({"held_rial": h.amount, "actual_rial": actual_rial, "charged_rial": charged,
+               "adjusted_rial": adjusted, "capability": h.capability, "free": h.free}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Returns an open hold's amount to the available balance. Releasing a
+/// hold that is already settled is a no-op.
+pub async fn release(w: &WalletCtx<'_>, hold: HoldId) -> Result<(), WalletError> {
+    authorize(w.ctx, Op::Release)?;
+    let now = to_db(w.ctx.clock.now());
+    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let h = load_hold(&mut tx, hold).await?;
+    if h.state != "open" {
+        return Ok(());
+    }
+    sqlx::query("UPDATE wallet_hold SET state = 'released', settled_at = ? WHERE id = ?")
+        .bind(&now)
+        .bind(hold.0)
+        .execute(&mut *tx)
+        .await?;
+    if !h.free {
+        sqlx::query(
+            "UPDATE wallet SET held_rial = held_rial - ?, version = version + 1 WHERE id = 1",
+        )
+        .bind(h.amount)
+        .execute(&mut *tx)
+        .await?;
+    }
+    append_ledger(
+        &mut tx,
+        w.ctx,
+        &now,
+        LedgerRow {
+            kind: "release",
+            amount_rial: h.amount,
+            capability: Some(&h.capability),
+            provider: None,
+            unit: None,
+            quantity: None,
+            reference: Some(&h.reference),
+            hold_id: Some(hold.0),
+            note: None,
+        },
+    )
+    .await?;
+    log(
+        &mut tx,
+        w.ctx,
+        "wallet.release",
+        &hold.0.to_string(),
+        json!({"amount_rial": h.amount, "capability": h.capability}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Adds `amount_rial` of credit, creating the wallet (leaving free mode) on
+/// the first top-up. Idempotent on `reference`: the same reference with the
+/// same amount is a no-op; with a different amount it is an error.
+pub async fn topup(
+    w: &WalletCtx<'_>,
+    amount_rial: i64,
+    reference: &str,
+) -> Result<(), WalletError> {
+    authorize(w.ctx, Op::Topup)?;
+    amount_ok("amount_rial", amount_rial)?;
+    if amount_rial == 0 {
+        return Err(anyhow!("a top-up must be more than 0 rial").into());
+    }
+    if reference.trim().is_empty() {
+        return Err(anyhow!("a top-up needs a reference").into());
+    }
+    let now = to_db(w.ctx.clock.now());
+    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let seen: Option<i64> =
+        sqlx::query_scalar("SELECT amount_rial FROM ledger_entry WHERE kind = 'topup' AND ref = ?")
+            .bind(reference)
+            .fetch_optional(&mut *tx)
+            .await?;
+    match seen {
+        Some(a) if a == amount_rial => return Ok(()),
+        Some(a) => {
+            return Err(anyhow!(
+                "reference already used for a top-up of {a} rial, not {amount_rial}"
+            )
+            .into());
+        }
+        None => {}
+    }
+    sqlx::query(
+        "INSERT INTO wallet (id, balance_rial, held_rial, version, created_at)
+         VALUES (1, 0, 0, 0, ?) ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(&now)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE wallet SET balance_rial = balance_rial + ?, version = version + 1 WHERE id = 1",
+    )
+    .bind(amount_rial)
+    .execute(&mut *tx)
+    .await?;
+    append_ledger(
+        &mut tx,
+        w.ctx,
+        &now,
+        LedgerRow {
+            kind: "topup",
+            amount_rial,
+            capability: None,
+            provider: None,
+            unit: None,
+            quantity: None,
+            reference: Some(reference),
+            hold_id: None,
+            note: None,
+        },
+    )
+    .await?;
+    log(
+        &mut tx,
+        w.ctx,
+        "wallet.topup",
+        "1",
+        json!({"amount_rial": amount_rial}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Releases every open hold past its expiry, as the System actor; returns
+/// how many. Run by the supervised `wallet-hold-expiry` task.
+pub async fn release_expired(pool: &SqlitePool, clock: Arc<dyn Clock>) -> anyhow::Result<usize> {
+    let now = to_db(clock.now());
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM wallet_hold WHERE state = 'open' AND expires_at <= ? ORDER BY id",
+    )
+    .bind(&now)
+    .fetch_all(pool)
+    .await?;
+    let ctx = Ctx {
+        actor: crate::auth::Actor::system(),
+        clock,
+        ids: Arc::new(crate::ids::UuidV7),
+        cause: Some("wallet.hold_expired".to_owned()),
+    };
+    let w = WalletCtx::new(pool, &ctx);
+    for id in &ids {
+        release(&w, HoldId(*id))
+            .await
+            .map_err(|e| anyhow!("releasing expired hold {id}: {e}"))?;
+    }
+    Ok(ids.len())
+}
+
+// ---- reading -------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HoldView {
+    pub id: i64,
+    pub at: String,
+    pub amount_rial: i64,
+    pub capability: String,
+    pub expires_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CapabilityTotal {
+    pub capability: String,
+    /// Captured plus adjusted rials.
+    pub spent_rial: i64,
+    /// Sum of captured quantities (e.g. tokens).
+    pub quantity: f64,
+    pub uses: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WalletStatus {
+    /// `free` (no wallet row) or `prepaid`.
+    pub mode: &'static str,
+    pub balance_rial: i64,
+    pub held_rial: i64,
+    pub available_rial: i64,
+    pub holds: Vec<HoldView>,
+    pub totals: Vec<CapabilityTotal>,
+}
+
+pub async fn status(pool: &SqlitePool) -> anyhow::Result<WalletStatus> {
+    let row: Option<(i64, i64)> =
+        sqlx::query_as("SELECT balance_rial, held_rial FROM wallet WHERE id = 1")
+            .fetch_optional(pool)
+            .await?;
+    let holds: Vec<(i64, String, i64, String, String)> = sqlx::query_as(
+        "SELECT id, at, amount_rial, capability, expires_at FROM wallet_hold
+         WHERE state = 'open' ORDER BY id DESC LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await?;
+    let totals: Vec<(String, i64, f64, i64)> = sqlx::query_as(
+        "SELECT capability,
+                COALESCE(SUM(amount_rial), 0),
+                COALESCE(SUM(CASE WHEN kind = 'capture' THEN quantity ELSE 0 END), 0.0),
+                COALESCE(SUM(CASE WHEN kind = 'capture' THEN 1 ELSE 0 END), 0)
+         FROM ledger_entry WHERE kind IN ('capture', 'adjust') AND capability IS NOT NULL
+         GROUP BY capability ORDER BY capability",
+    )
+    .fetch_all(pool)
+    .await?;
+    let (balance, held) = row.unwrap_or((0, 0));
+    Ok(WalletStatus {
+        mode: if row.is_some() { "prepaid" } else { "free" },
+        balance_rial: balance,
+        held_rial: held,
+        available_rial: balance - held,
+        holds: holds
+            .into_iter()
+            .map(|(id, at, amount_rial, capability, expires_at)| HoldView {
+                id,
+                at,
+                amount_rial,
+                capability,
+                expires_at,
+            })
+            .collect(),
+        totals: totals
+            .into_iter()
+            .map(|(capability, spent_rial, quantity, uses)| CapabilityTotal {
+                capability,
+                spent_rial,
+                quantity,
+                uses,
+            })
+            .collect(),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
+pub struct LedgerEntry {
+    pub id: i64,
+    pub at: String,
+    pub kind: String,
+    pub amount_rial: i64,
+    pub capability: Option<String>,
+    pub provider: Option<String>,
+    pub unit: Option<String>,
+    pub quantity: Option<f64>,
+    #[sqlx(rename = "ref")]
+    #[serde(rename = "ref")]
+    pub reference: Option<String>,
+    pub hold_id: Option<i64>,
+    pub actor: String,
+    pub note: Option<String>,
+}
+
+/// Newest first; `before` is an entry id to page from; `limit` is 1..=200.
+pub async fn ledger(
+    pool: &SqlitePool,
+    before: Option<i64>,
+    limit: i64,
+) -> anyhow::Result<Vec<LedgerEntry>> {
+    Ok(sqlx::query_as(
+        "SELECT id, at, kind, amount_rial, capability, provider, unit, quantity, ref, hold_id,
+                actor, note
+         FROM ledger_entry WHERE id < ? ORDER BY id DESC LIMIT ?",
+    )
+    .bind(before.unwrap_or(i64::MAX))
+    .bind(limit.clamp(1, 200))
+    .fetch_all(pool)
+    .await?)
+}
+
+// ---- prices --------------------------------------------------------------
+
+/// Rials per 1k tokens for models whose name starts with `model`
+/// (`*` matches every model).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiModelPrice {
+    #[schemars(length(min = 1, max = 80), extend("x-label" = "مدل (پیشوند نام یا *)"))]
+    pub model: String,
+    #[schemars(range(min = 0), extend("x-label" = "ریال برای هر هزار توکن ورودی"))]
+    pub prompt_per_1k_rial: i64,
+    #[schemars(range(min = 0), extend("x-label" = "ریال برای هر هزار توکن خروجی"))]
+    pub completion_per_1k_rial: i64,
+}
+
+/// Rials per unit of a metered capability (per SMS, per GB-month, ...).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UnitPrice {
+    #[schemars(length(min = 1, max = 40), extend("x-label" = "قابلیت"))]
+    pub capability: String,
+    #[schemars(length(min = 1, max = 40), extend("x-label" = "واحد"))]
+    pub unit: String,
+    #[schemars(range(min = 0), extend("x-label" = "ریال برای هر واحد"))]
+    pub rial_per_unit: i64,
+}
+
+/// The settings group `price_list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PriceList {
+    /// Reserved before each AI call and the most one call is charged when
+    /// the provider reports no usage.
+    #[schemars(
+        range(min = 0, max = 100000000),
+        extend("x-label" = "مبلغ رزرو هر درخواست هوش مصنوعی (ریال)")
+    )]
+    pub ai_hold_rial: i64,
+    /// Added to a provider-reported cost, in percent.
+    #[schemars(
+        range(min = 0, max = 1000),
+        extend("x-label" = "درصد افزوده روی هزینهٔ اعلام‌شدهٔ ارائه‌دهنده")
+    )]
+    pub ai_markup_percent: i64,
+    /// Used when the provider reports tokens but no cost.
+    #[schemars(length(max = 30), extend("x-label" = "قیمت توکن بر اساس مدل"))]
+    pub ai_models: Vec<AiModelPrice>,
+    #[schemars(length(max = 30), extend("x-label" = "قیمت قابلیت‌های دیگر"))]
+    pub units: Vec<UnitPrice>,
+}
+
+impl Default for PriceList {
+    fn default() -> Self {
+        PriceList {
+            ai_hold_rial: 50_000,
+            ai_markup_percent: 0,
+            ai_models: Vec::new(),
+            units: Vec::new(),
+        }
+    }
+}
+
+impl SettingsGroup for PriceList {
+    const GROUP: &'static str = "price_list";
+    const LABEL: &'static str = "تعرفه‌ها";
+    /// Prices are not personal data.
+    const AUDIT_VALUES: &'static [&'static str] =
+        &["ai_hold_rial", "ai_markup_percent", "ai_models", "units"];
+}
+
+fn ceil_div(n: i128, d: i128) -> i128 {
+    (n + d - 1) / d
+}
+
+fn clamp_rial(v: i128) -> i64 {
+    v.clamp(0, i128::from(MAX_AMOUNT_RIAL)) as i64
+}
+
+impl PriceList {
+    /// The rials one AI call costs. With a provider-reported cost: that
+    /// cost plus the markup. Otherwise tokens at the best-matching model
+    /// price (longest prefix, then `*`; none matching costs 0). With no
+    /// usage reported at all: the hold amount, so nothing goes unbilled.
+    pub fn ai_charge(&self, usage: Option<&AiUsage>) -> i64 {
+        let Some(u) = usage else {
+            return self.ai_hold_rial;
+        };
+        if let Some(cost) = u.cost_rial {
+            let markup = i128::from(self.ai_markup_percent.clamp(0, 1000));
+            return clamp_rial(ceil_div(i128::from(cost.max(0)) * (100 + markup), 100));
+        }
+        let price = self
+            .ai_models
+            .iter()
+            .filter(|p| p.model != "*" && u.model.starts_with(&p.model))
+            .max_by_key(|p| p.model.len())
+            .or_else(|| self.ai_models.iter().find(|p| p.model == "*"));
+        let Some(p) = price else { return 0 };
+        let t = |tokens: i64, per_1k: i64| i128::from(tokens.max(0)) * i128::from(per_1k.max(0));
+        clamp_rial(ceil_div(
+            t(u.prompt_tokens, p.prompt_per_1k_rial)
+                + t(u.completion_tokens, p.completion_per_1k_rial),
+            1000,
+        ))
+    }
+
+    /// Rials for `quantity` units of `capability`/`unit`; 0 when unpriced.
+    pub fn unit_charge(&self, capability: &str, unit: &str, quantity: f64) -> i64 {
+        let Some(p) = self
+            .units
+            .iter()
+            .find(|p| p.capability == capability && p.unit == unit)
+        else {
+            return 0;
+        };
+        let v = (quantity.max(0.0) * p.rial_per_unit as f64).ceil();
+        if v.is_finite() {
+            v.clamp(0.0, MAX_AMOUNT_RIAL as f64) as i64
+        } else {
+            0
+        }
+    }
+}
+
+/// The stored price list, or the default when the group is not registered
+/// or never saved.
+pub async fn price_list(settings: &SettingsStore) -> anyhow::Result<PriceList> {
+    match settings.get(PriceList::GROUP).await {
+        Ok((value, _)) => Ok(serde_json::from_value(value)?),
+        Err(SettingsError::UnknownGroup) => Ok(PriceList::default()),
+        Err(e) => Err(anyhow!("{e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn usage(p: i64, c: i64, cost: Option<i64>, model: &str) -> AiUsage {
+        AiUsage {
+            prompt_tokens: p,
+            completion_tokens: c,
+            cost_rial: cost,
+            model: model.into(),
+            provider: "avalai".into(),
+        }
+    }
+
+    #[test]
+    fn provider_cost_wins_and_gets_the_markup() {
+        let prices = PriceList {
+            ai_markup_percent: 20,
+            ..PriceList::default()
+        };
+        assert_eq!(prices.ai_charge(Some(&usage(1, 1, Some(1000), "x"))), 1200);
+        assert_eq!(prices.ai_charge(Some(&usage(1, 1, Some(1), "x"))), 2);
+    }
+
+    #[test]
+    fn tokens_priced_by_longest_model_prefix_then_star() {
+        let prices = PriceList {
+            ai_models: vec![
+                AiModelPrice {
+                    model: "*".into(),
+                    prompt_per_1k_rial: 1000,
+                    completion_per_1k_rial: 1000,
+                },
+                AiModelPrice {
+                    model: "gpt-4o".into(),
+                    prompt_per_1k_rial: 5000,
+                    completion_per_1k_rial: 20000,
+                },
+                AiModelPrice {
+                    model: "gpt-4o-mini".into(),
+                    prompt_per_1k_rial: 300,
+                    completion_per_1k_rial: 1200,
+                },
+            ],
+            ..PriceList::default()
+        };
+        assert_eq!(
+            prices.ai_charge(Some(&usage(1000, 500, None, "gpt-4o-mini"))),
+            900
+        );
+        assert_eq!(
+            prices.ai_charge(Some(&usage(1000, 500, None, "gpt-4o-2024"))),
+            15000
+        );
+        assert_eq!(prices.ai_charge(Some(&usage(1, 0, None, "llama"))), 1);
+        assert_eq!(
+            PriceList::default().ai_charge(Some(&usage(9, 9, None, "m"))),
+            0
+        );
+    }
+
+    #[test]
+    fn no_usage_charges_the_hold() {
+        assert_eq!(PriceList::default().ai_charge(None), 50_000);
+    }
+
+    #[test]
+    fn unit_prices() {
+        let prices = PriceList {
+            units: vec![UnitPrice {
+                capability: "sms".into(),
+                unit: "message".into(),
+                rial_per_unit: 1500,
+            }],
+            ..PriceList::default()
+        };
+        assert_eq!(prices.unit_charge("sms", "message", 3.0), 4500);
+        assert_eq!(prices.unit_charge("sms", "page", 3.0), 0);
+    }
+}

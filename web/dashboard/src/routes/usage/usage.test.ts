@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api', async (orig) => {
+	const real = await orig<typeof import('$lib/api')>();
+	return { ...real, wallet: vi.fn(), walletLedger: vi.fn() };
+});
+
+import * as api from '$lib/api';
+import { USAGE, rial } from '$lib/messages';
+import type { LedgerEntry, WalletStatus } from '$lib/types';
+import Page from './+page.svelte';
+
+const prepaid: WalletStatus = {
+	mode: 'prepaid',
+	balance_rial: 197000,
+	held_rial: 50000,
+	available_rial: 147000,
+	holds: [{ id: 3, at: '2026-12-07T10:00:00.000Z', amount_rial: 50000, capability: 'ai', expires_at: '2026-12-07T10:15:00.000Z' }],
+	totals: [{ capability: 'ai', spent_rial: 3000, quantity: 1000, uses: 1 }]
+};
+
+function entry(id: number, kind: LedgerEntry['kind'], amount: number): LedgerEntry {
+	return {
+		id,
+		at: '2026-12-07T10:00:00.000Z',
+		kind,
+		amount_rial: amount,
+		capability: kind === 'topup' ? null : 'ai',
+		provider: null,
+		unit: null,
+		quantity: null,
+		ref: null,
+		hold_id: null,
+		actor: 'system',
+		note: null
+	};
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+describe('usage page', () => {
+	it('shows the balance, totals per capability, holds and the ledger', async () => {
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [entry(2, 'capture', 3000), entry(1, 'topup', 200000)], next: null });
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('balance')).toHaveTextContent(rial(197000)));
+		expect(screen.getAllByText(USAGE.capabilities.ai).length).toBeGreaterThan(0);
+		expect(screen.getByText(USAGE.kinds.topup)).toBeInTheDocument();
+		expect(screen.getByText(USAGE.kinds.capture)).toBeInTheDocument();
+		expect(screen.queryByText(USAGE.freeMode)).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: USAGE.more })).not.toBeInTheDocument();
+	});
+
+	it('explains free mode', async () => {
+		vi.mocked(api.wallet).mockResolvedValue({ ...prepaid, mode: 'free', balance_rial: 0, held_rial: 0, available_rial: 0, holds: [], totals: [] });
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		render(Page);
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(USAGE.freeMode));
+	});
+
+	it('pages the ledger', async () => {
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		vi.mocked(api.walletLedger)
+			.mockResolvedValueOnce({ items: [entry(5, 'hold', 50000)], next: 5 })
+			.mockResolvedValueOnce({ items: [entry(4, 'adjust', 10)], next: null });
+		render(Page);
+		const more = await screen.findByRole('button', { name: USAGE.more });
+		await fireEvent.click(more);
+		await waitFor(() => expect(api.walletLedger).toHaveBeenLastCalledWith(5));
+		await waitFor(() => expect(screen.getByText(USAGE.kinds.adjust)).toBeInTheDocument());
+	});
+
+	it('shows a Persian error when loading fails', async () => {
+		vi.mocked(api.wallet).mockRejectedValue(
+			new api.Problem({ status: 403, title: 'Forbidden', detail: 'x', code: 'auth.forbidden' })
+		);
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		render(Page);
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('اجازه‌ی این کار را ندارید.'));
+	});
+});

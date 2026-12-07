@@ -60,6 +60,31 @@ enum Command {
         #[command(subcommand)]
         command: PackCommand,
     },
+    /// The site's prepaid wallet.
+    Wallet {
+        #[command(subcommand)]
+        command: WalletCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum WalletCommand {
+    /// Print the balance, open holds and spending per capability.
+    Show {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Add credit in rials, as the operator. Idempotent on `--ref`: the same
+    /// reference never credits twice. The first top-up ends free mode.
+    Topup {
+        #[arg(long)]
+        config: PathBuf,
+        /// Amount in rials (not toman).
+        rial: i64,
+        /// A unique reference, e.g. the bank transfer's tracking number.
+        #[arg(long = "ref")]
+        reference: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -214,7 +239,55 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                 },
         } => pack_apply(Config::load(&config)?, &pack, dry_run).await,
+        Command::Wallet { command } => wallet_command(command).await,
     }
+}
+
+async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
+    use ground_core::wallet;
+    let config = match &command {
+        WalletCommand::Show { config } | WalletCommand::Topup { config, .. } => config,
+    };
+    let config = Config::load(config)?;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let pool = db::open(&config.data_dir).await?;
+    if let WalletCommand::Topup {
+        rial, reference, ..
+    } = &command
+    {
+        // The person at the server's console: a Human holding only the
+        // top-up permission (agents can never reach this path).
+        let operator = auth::Actor {
+            sub: "operator:cli".to_owned(),
+            username: "operator".to_owned(),
+            perms: vec![wallet::TOPUP_PERMISSION.to_owned()],
+            kind: auth::ActorKind::Human,
+        };
+        let ctx = ground_core::ctx::Ctx::system(operator);
+        wallet::topup(&wallet::WalletCtx::new(&pool, &ctx), *rial, reference)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        eprintln!("topped up {rial} rial (ref {reference})");
+    }
+    let s = wallet::status(&pool).await?;
+    println!("mode: {}", s.mode);
+    println!("balance_rial: {}", s.balance_rial);
+    println!("held_rial: {}", s.held_rial);
+    println!("available_rial: {}", s.available_rial);
+    for h in &s.holds {
+        println!(
+            "hold {} {} {} rial, expires {}",
+            h.id, h.capability, h.amount_rial, h.expires_at
+        );
+    }
+    for t in &s.totals {
+        println!(
+            "spent {} {} rial over {} use(s), quantity {}",
+            t.capability, t.spent_rial, t.uses, t.quantity
+        );
+    }
+    Ok(())
 }
 
 async fn pack_apply(config: Config, name: &str, dry_run: bool) -> anyhow::Result<()> {

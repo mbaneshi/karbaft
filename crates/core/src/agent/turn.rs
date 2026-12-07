@@ -4,6 +4,9 @@
 //! Everything sent to the model goes through one `Redactor` per turn; the
 //! stored history is the restored text, because it is the owner's own data
 //! (S2-R4). The event log gets counts only, never the text.
+//! Every model call is metered (C1): a wallet hold of the price list's
+//! estimate before it, the actual cost captured after, the hold released if
+//! the call fails.
 
 use super::brain::{Brain, brain_prompt};
 use super::tools::{command_name, command_tools};
@@ -16,6 +19,7 @@ use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
 use crate::settings::SettingsStore;
+use crate::wallet::{self, AI_CAPABILITY, WalletCtx, WalletError};
 use anyhow::{Context, anyhow};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -67,6 +71,13 @@ pub enum AgentError {
     /// (`agent.conversation_not_found`).
     #[error("conversation not found")]
     ConversationNotFound,
+    /// The wallet cannot cover the next model call
+    /// (`wallet.insufficient_funds`).
+    #[error("insufficient funds: needed {needed_rial} rial, available {available_rial} rial")]
+    InsufficientFunds {
+        needed_rial: i64,
+        available_rial: i64,
+    },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -81,6 +92,21 @@ impl From<CapabilityError> for AgentError {
                 AgentError::Other(anyhow!("ai provider: invalid recipient"))
             }
             CapabilityError::Other(e) => AgentError::Other(e),
+        }
+    }
+}
+
+impl From<WalletError> for AgentError {
+    fn from(e: WalletError) -> AgentError {
+        match e {
+            WalletError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            } => AgentError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            },
+            WalletError::Other(e) => AgentError::Other(e.context("wallet")),
         }
     }
 }
@@ -404,6 +430,9 @@ pub async fn run_turn(
     let mut context = vec![Message::system(&system_prompt(&brain))];
     context.extend(prior);
     let tools = toolbox(deps, ctx);
+    let prices = wallet::price_list(&deps.settings).await?;
+    let purse = WalletCtx::new(&deps.pool, ctx);
+    let turn_ref = ctx.ids.new_id();
 
     let mut new = vec![Message::user(text)];
     let mut redactor = Redactor::default();
@@ -413,7 +442,14 @@ pub async fn run_turn(
     let mut reply = None;
     while model_calls < MAX_MODEL_CALLS {
         let messages = context.iter().chain(&new).cloned().collect();
-        let resp = deps
+        let held = wallet::hold(
+            &purse,
+            AI_CAPABILITY,
+            &format!("ai:{turn_ref}:{model_calls}"),
+            prices.ai_hold_rial,
+        )
+        .await?;
+        let resp = match deps
             .ai
             .complete(
                 AiRequest {
@@ -422,7 +458,25 @@ pub async fn run_turn(
                 },
                 &mut redactor,
             )
-            .await?;
+            .await
+        {
+            Ok(resp) => resp,
+            Err(e) => {
+                // A failed release is not fatal: the expiry task frees it.
+                let _ = wallet::release(&purse, held).await;
+                return Err(e.into());
+            }
+        };
+        let usage = resp.usage.as_ref();
+        wallet::capture(
+            &purse,
+            held,
+            prices.ai_charge(usage),
+            "token",
+            usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
+            usage.map_or("", |u| u.provider.as_str()),
+        )
+        .await?;
         model_calls += 1;
         let mut said = Message::assistant(&resp.content);
         said.tool_calls = resp.tool_calls;

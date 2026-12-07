@@ -19,6 +19,7 @@ const PROBLEMS: Record<string, string> = {
 	'changeset.stale': 'صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.',
 	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
+	'wallet.insufficient_funds': 'اعتبار کیف پول برای این کار کافی نیست. ابتدا کیف پول را شارژ کنید.',
 	'block.not_found': 'این بلوک پیدا نشد.',
 	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
 	'block.type': 'نوع این بلوک درست نیست.',
@@ -149,3 +150,44 @@ export const ACCOUNT = {
 	revoked: (n: number) => (n === 0 ? 'دستگاه دیگری وارد نبود.' : `از ${n.toLocaleString('fa-IR')} دستگاه دیگر خارج شدید.`)
 };
 
+
+/** Copy for the Usage (wallet) page. */
+export const USAGE = {
+	nav: 'مصرف',
+	title: 'مصرف و کیف پول',
+	freeMode: 'کیف پول هنوز فعال نشده است؛ مصرف ثبت می‌شود اما هزینه‌ای کم نمی‌شود.',
+	balance: 'موجودی',
+	held: 'رزروشده',
+	available: 'قابل استفاده',
+	holdsTitle: 'رزروهای باز',
+	totalsTitle: 'مصرف به تفکیک قابلیت',
+	ledgerTitle: 'گردش حساب',
+	capability: 'قابلیت',
+	spent: 'هزینه',
+	uses: 'دفعات',
+	quantity: 'مقدار',
+	amount: 'مبلغ',
+	kind: 'نوع',
+	at: 'زمان',
+	expires: 'پایان مهلت',
+	note: 'توضیح',
+	empty: 'موردی نیست.',
+	more: 'بیشتر',
+	kinds: {
+		topup: 'شارژ',
+		hold: 'رزرو',
+		capture: 'برداشت',
+		release: 'آزادسازی',
+		adjust: 'اصلاح'
+	} as Record<string, string>,
+	capabilities: {
+		ai: 'هوش مصنوعی',
+		sms: 'پیامک',
+		storage: 'فضای ذخیره‌سازی'
+	} as Record<string, string>
+};
+
+/** An integer rial amount in Persian digits, e.g. «۱۲٬۰۰۰ ریال». */
+export function rial(n: number): string {
+	return `${n.toLocaleString('fa-IR')} ریال`;
+}

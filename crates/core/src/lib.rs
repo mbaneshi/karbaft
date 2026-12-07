@@ -22,3 +22,4 @@ pub mod site;
 pub mod text;
 pub mod types;
 pub(crate) mod validate;
+pub mod wallet;

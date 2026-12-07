@@ -1,0 +1,194 @@
+//! `GET /v1/wallet` and `/v1/wallet/ledger`, and the agent's 402 (#59).
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use ground_core::{
+    auth::{Actor, create_user},
+    capability::FakeAi,
+    config::Config,
+    ctx::Ctx,
+    module::Capabilities,
+    site::SiteModule,
+    wallet::{self, WalletCtx},
+};
+use ground_server::app::{AppState, build_app_with};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+async fn login(app: &Router, username: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn setup(caps: Capabilities) -> (Router, AppState, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        data_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        base_url: "http://127.0.0.1/".parse().unwrap(),
+        key_file: None,
+        timezone: "Asia/Tehran".into(),
+        bale: None,
+        ai: vec![],
+        trust_proxy: false,
+    };
+    let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
+        .await
+        .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    (app, state, owner, dir)
+}
+
+async fn fund(state: &AppState, rial: i64) {
+    let ctx = Ctx::system(Actor::system());
+    wallet::topup(&WalletCtx::new(&state.pool, &ctx), rial, "seed")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn wallet_needs_a_session_and_starts_in_free_mode() {
+    let (app, _state, owner, _dir) = setup(Capabilities::default()).await;
+    let (status, _) = call(&app, "GET", "/v1/wallet", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, body) = call(&app, "GET", "/v1/wallet", Some(&owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["mode"], "free");
+    assert_eq!(body["balance_rial"], 0);
+}
+
+#[tokio::test]
+async fn wallet_and_ledger_show_topups_and_holds() {
+    let (app, state, owner, _dir) = setup(Capabilities::default()).await;
+    fund(&state, 500_000).await;
+    let ctx = Ctx::system(Actor::system());
+    wallet::hold(&WalletCtx::new(&state.pool, &ctx), "sms", "otp-1", 2_000)
+        .await
+        .unwrap();
+    let (_, body) = call(&app, "GET", "/v1/wallet", Some(&owner), None).await;
+    assert_eq!(body["mode"], "prepaid");
+    assert_eq!(body["balance_rial"], 500_000);
+    assert_eq!(body["held_rial"], 2_000);
+    assert_eq!(body["available_rial"], 498_000);
+    assert_eq!(body["holds"][0]["capability"], "sms");
+
+    let (status, body) = call(&app, "GET", "/v1/wallet/ledger?limit=1", Some(&owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(body["items"][0]["kind"], "hold");
+    let next = body["next"].as_i64().expect("a next cursor");
+    let (_, body) = call(
+        &app,
+        "GET",
+        &format!("/v1/wallet/ledger?before={next}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(body["items"][0]["kind"], "topup");
+    assert_eq!(body["next"], Value::Null);
+}
+
+#[tokio::test]
+async fn wallet_is_forbidden_without_permission() {
+    let (app, state, _owner, _dir) = setup(Capabilities::default()).await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-editor', 'editor', '[\"page:*\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    create_user(&state.pool, "editor", "pw-123456", "editor")
+        .await
+        .unwrap();
+    let editor = login(&app, "editor").await;
+    let (status, _) = call(&app, "GET", "/v1/wallet", Some(&editor), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(&app, "GET", "/v1/wallet/ledger", Some(&editor), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn topup_is_not_a_public_command() {
+    let (app, _state, owner, _dir) = setup(Capabilities::default()).await;
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/commands/wallet.topup",
+        Some(&owner),
+        Some(json!({"amount_rial": 1000, "reference": "x"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn chat_without_funds_is_402_insufficient_funds() {
+    let fake = Arc::new(FakeAi::default());
+    let (app, state, owner, _dir) = setup(Capabilities::default().with_ai(fake.clone())).await;
+    fund(&state, 100).await;
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&owner),
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
+    assert_eq!(body["code"], "wallet.insufficient_funds");
+    assert!(fake.seen.lock().unwrap().is_empty());
+}

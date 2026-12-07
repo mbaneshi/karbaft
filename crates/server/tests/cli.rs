@@ -440,3 +440,43 @@ async fn user_set_password_resets_and_signs_everyone_out() {
     assert!(auth::login(&pool, "admin", "pw-123456").await.is_err());
     assert!(auth::login(&pool, "admin", "fresh-pass-1").await.is_ok());
 }
+
+#[test]
+fn wallet_topup_is_idempotent_and_show_prints_the_balance() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    ground()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    let show = |expect: &str| {
+        let out = ground()
+            .args(["wallet", "show", "--config"])
+            .arg(&cfg)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains(expect), "{out}");
+    };
+    show("mode: free");
+    for _ in 0..2 {
+        ground()
+            .args(["wallet", "topup", "--config"])
+            .arg(&cfg)
+            .args(["250000", "--ref", "bank-1"])
+            .assert()
+            .success();
+    }
+    show("balance_rial: 250000");
+    show("mode: prepaid");
+    ground()
+        .args(["wallet", "topup", "--config"])
+        .arg(&cfg)
+        .args(["0", "--ref", "bank-2"])
+        .assert()
+        .failure();
+}
