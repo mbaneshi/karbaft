@@ -11,7 +11,11 @@ Copy `site.toml.example` to `/etc/ground/<site>.toml` and set `data_dir`,
 any reverse proxy) is in front, as on both targets: every request then arrives
 from the proxy, and without it the public-form rate limit (5 per 10 minutes)
 is shared by all visitors instead of applied per IP. The server warns at
-startup when it binds a loopback address with `trust_proxy` off. Then, once per site:
+startup when it binds a loopback address with `trust_proxy` off.
+
+AI providers are optional `[[ai]]` entries (see the example; first entry wins,
+the rest are failover). An `[[ai]]` `token` is a secret like the Bale token: keep
+the file mode 0600 and out of git. A local model needs no token. Then, once per site:
 
 ```sh
 ground migrate --config /etc/ground/<site>.toml

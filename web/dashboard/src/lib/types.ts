@@ -68,3 +68,56 @@ export interface Revision {
 	version: number;
 	data: Record<string, unknown>;
 }
+
+export interface PageBlock {
+	id: string;
+	type: string;
+	props: Record<string, unknown>;
+}
+
+export interface PageDoc {
+	slug: string;
+	title: string;
+	published: boolean;
+	doc: { sections: { blocks: PageBlock[] }[] };
+}
+
+export interface ChangesetChange {
+	page_id: string;
+	slug: string;
+	base_version: number;
+	before: PageDoc | null;
+	after: PageDoc;
+}
+
+export interface ChangesetOp {
+	command: string;
+	input: Record<string, unknown>;
+}
+
+export interface ChangesetView {
+	id: string;
+	status: string;
+	summary: string;
+	ops?: ChangesetOp[];
+	base?: unknown;
+	proposed_by?: string;
+	conversation_id?: string | null;
+	created_at?: string;
+	decided_at?: string | null;
+	decided_by?: string | null;
+	result?: unknown;
+	changes: ChangesetChange[];
+	stale: boolean;
+}
+
+export interface ChatMessage {
+	role: string;
+	content: string;
+}
+
+export interface ChatReply {
+	conversation_id: string;
+	reply: string;
+	changeset_id: string | null;
+}

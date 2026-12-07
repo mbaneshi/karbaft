@@ -1,27 +1,38 @@
-use crate::{api::auth::CurrentUser, app::AppState};
-use axum::{Json, Router, extract::State, routing::get};
+//! The agent over HTTP: its tools, the chat turn and conversation history.
+
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use ground_core::{
+    agent::{self, tools::command_tools},
+    auth::Actor,
+    ctx::Ctx,
+    policy::Decision,
+};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/agent/tools", get(tools))
+    Router::new()
+        .route("/agent/tools", get(tools))
+        .route("/agent/chat", post(chat))
+        .route("/agent/conversations/{id}", get(conversation))
 }
 
-/// The actor's permitted commands as OpenAI-style function tools. The tool
-/// name is the command name with `.` as `__`; the registry forbids `__` in
-/// command names, so the mapping is reversible.
+/// The actor's permitted commands as OpenAI-style function tools.
 async fn tools(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<Value> {
-    let list = state.commands.list_for(&user);
-    let tools: Vec<Value> = list
-        .as_array()
+    let tools: Vec<Value> = command_tools(&state.commands.list_for(&user))
         .into_iter()
-        .flatten()
-        .map(|c| {
+        .map(|t| {
             json!({
                 "type": "function",
                 "function": {
-                    "name": c["name"].as_str().unwrap_or_default().replace('.', "__"),
-                    "description": c["description"],
-                    "parameters": parameters(&c["input_schema"]),
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.parameters,
                 }
             })
         })
@@ -29,11 +40,77 @@ async fn tools(State(state): State<AppState>, CurrentUser(user): CurrentUser) ->
     Json(json!({ "tools": tools }))
 }
 
-/// Strip `$schema` and `title`; keep `$defs`/`definitions` for `$ref`s.
-fn parameters(schema: &Value) -> Value {
-    let mut obj = schema.as_object().cloned().unwrap_or_default();
-    obj.remove("$schema");
-    obj.remove("title");
-    obj.entry("type").or_insert_with(|| json!("object"));
-    Value::Object(obj)
+fn require_chat(state: &AppState, user: &Actor) -> Result<(), Problem> {
+    match state.policy.check(user, "agent:chat") {
+        Decision::Allow => Ok(()),
+        Decision::Deny { .. } => Err(Problem::forbidden()),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatIn {
+    conversation_id: Option<String>,
+    text: String,
+}
+
+const MAX_TEXT: usize = 2000;
+
+/// One agent turn as the agent of the signed-in person.
+async fn chat(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    body: Result<Json<ChatIn>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, Problem> {
+    require_chat(&state, &user)?;
+    let Json(input) = body?;
+    let len = input.text.chars().count();
+    if input.text.trim().is_empty() || len > MAX_TEXT {
+        return Err(Problem::invalid_field(
+            "/text",
+            if len > MAX_TEXT {
+                "maxLength"
+            } else {
+                "minLength"
+            },
+            "text must be 1 to 2000 characters",
+        ));
+    }
+    let ctx = Ctx {
+        actor: Actor::agent_for(&user),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+    };
+    let out = agent::run_turn(
+        &state.agent,
+        &ctx,
+        input.conversation_id.as_deref(),
+        &input.text,
+    )
+    .await?;
+    Ok(Json(json!({
+        "conversation_id": out.conversation_id,
+        "reply": out.reply,
+        "changeset_id": out.changeset_id,
+    })))
+}
+
+/// `{messages: [{role, content}]}`, oldest first, without tool messages;
+/// 404 `agent.conversation_not_found` unless it is the caller's.
+async fn conversation(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, Problem> {
+    require_chat(&state, &user)?;
+    let messages = agent::conversation(&state.pool, &user.sub, &id)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .ok_or_else(Problem::conversation_not_found)?;
+    let messages: Vec<Value> = messages
+        .into_iter()
+        .filter(|m| m.role != ground_core::capability::Role::Tool)
+        .map(|m| json!({"role": m.role, "content": m.content}))
+        .collect();
+    Ok(Json(json!({ "messages": messages })))
 }
