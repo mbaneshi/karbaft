@@ -60,6 +60,64 @@ describe('ChangesetCard', () => {
 		expect(screen.getByRole('button', { name: 'رد' })).toBeInTheDocument();
 	});
 
+	it('shows page-level slug and published changes as before/after', () => {
+		const before = page('یکسان');
+		const after = { ...page('یکسان'), slug: 'about', published: false };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [{ command: 'page.update', input: { id: 'p1', data: after } }],
+				changes: [{ page_id: 'p1', slug: 'about', base_version: 1, before, after }]
+			})
+		});
+		const slug = screen.getByTestId('field-slug');
+		expect(slug).toHaveTextContent('قبل: home');
+		expect(slug).toHaveTextContent('بعد: about');
+		const published = screen.getByTestId('field-published');
+		expect(published).toHaveTextContent('قبل: بله');
+		expect(published).toHaveTextContent('بعد: خیر');
+		expect(screen.queryByTestId('field-title')).toBeNull();
+		expect(screen.queryByTestId('other-ops')).toBeNull();
+	});
+
+	it('shows a page title change', () => {
+		const after = { ...page('قدیمی'), title: 'درباره‌ی ما' };
+		render(ChangesetCard, {
+			changeset: view({ changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: page('قدیمی'), after }] })
+		});
+		const title = screen.getByTestId('field-title');
+		expect(title).toHaveTextContent('قبل: خانه');
+		expect(title).toHaveTextContent('بعد: درباره‌ی ما');
+	});
+
+	it('lists ops the preview does not show', () => {
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [
+					{ command: 'page.set_block', input: { page_id: 'p1', block_id: 'hero', props: { title: 'جدید' } } },
+					{ command: 'settings.update', input: { group: 'notify' } },
+					{ command: 'page.set_block', input: { page_id: 'gone', block_id: 'hero', props: {} } },
+					{ command: 'page.create', input: { data: page('x') } }
+				]
+			})
+		});
+		const other = screen.getByTestId('other-ops');
+		expect(other).toHaveTextContent('settings.update');
+		expect(other).toHaveTextContent('page.create');
+		expect(other.querySelectorAll('li')).toHaveLength(3);
+	});
+
+	it('does not list a created page that the preview shows', () => {
+		const created = { ...page('تازه'), slug: 'new' };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [{ command: 'page.create', input: { data: created } }],
+				changes: [{ page_id: 'new-0', slug: 'new', base_version: 0, before: null, after: created }]
+			})
+		});
+		expect(screen.queryByTestId('other-ops')).toBeNull();
+		expect(screen.getByTestId('field-slug')).toHaveTextContent('بعد: new');
+	});
+
 	it('shows the stale message up front', () => {
 		render(ChangesetCard, { changeset: view({ stale: true }) });
 		expect(screen.getByRole('alert')).toBeInTheDocument();

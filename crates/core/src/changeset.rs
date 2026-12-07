@@ -15,7 +15,6 @@ use crate::entity::EntityDef;
 use crate::eventlog::{self, NewEvent};
 use crate::site::Page;
 use crate::site::edit::{AddBlockInput, SetBlockInput, add_block, set_block};
-use crate::validate::schema_errors;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -26,6 +25,15 @@ use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, Weak};
 use tokio::sync::Mutex;
+
+/// The commands a changeset may queue: exactly the ops simulation replays,
+/// so the preview shows everything approval will do.
+pub const SIMULATED_COMMANDS: [&str; 4] = [
+    "page.set_block",
+    "page.add_block",
+    "page.update",
+    "page.create",
+];
 
 /// One queued command call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -586,23 +594,17 @@ impl Changesets {
                         ),
                     ));
                 }
-                (name, _) => {
-                    let schema = self
-                        .registry()
-                        .map_err(Fail::Other)?
-                        .input_schema(name)
-                        .ok_or_else(|| {
-                            at(n, one("/command", "command.not_found", "unknown command"))
-                        })?;
-                    let validator = jsonschema::validator_for(&schema)
-                        .map_err(|e| Fail::Other(anyhow!("bad input schema of {name}: {e}")))?;
-                    let mut errors = FieldErrors::default();
-                    for (ptr, code, message) in schema_errors(&validator, &op.input) {
-                        errors.insert(ptr, code, message);
-                    }
-                    if !errors.is_empty() {
-                        return Err(at(n, errors));
-                    }
+                // Anything simulation does not replay would be approved
+                // without the owner seeing its effect.
+                _ => {
+                    return Err(at(
+                        n,
+                        one(
+                            "/command",
+                            "command.forbidden",
+                            "only page edits can be queued in a changeset",
+                        ),
+                    ));
                 }
             }
         }

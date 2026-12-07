@@ -364,27 +364,48 @@ async fn simulate_chains_ops_on_same_page() {
 }
 
 #[tokio::test]
-async fn simulate_checks_other_commands_against_schema_only() {
+async fn simulate_refuses_ops_it_cannot_preview() {
     let t = setup().await;
-    let ok = Op {
-        command: "post.create".into(),
-        input: json!({"data": {"slug": "x", "title": "نوشته", "body": "متن", "published": false}}),
-    };
-    let sim = t.changesets.simulate(&[ok]).await.unwrap();
-    assert!(sim.pages.is_empty());
-    let bad = Op {
-        command: "post.create".into(),
-        input: json!({"nope": 1}),
-    };
-    let err = t.changesets.simulate(&[bad]).await.unwrap_err();
-    assert_eq!(err.op, 0);
-    assert!(!err.errors.is_empty());
-    for command in ["no.such", "changeset.approve"] {
+    // Only the page ops the preview replays can be queued: anything else
+    // would be approved unseen.
+    for (command, input) in [
+        (
+            "post.create",
+            json!({"data": {"slug": "x", "title": "نوشته", "body": "متن", "published": false}}),
+        ),
+        (
+            "settings.update",
+            json!({"group": "site", "version": 0, "value": {}}),
+        ),
+        ("page.delete", json!({"id": "x", "version": 1})),
+        (
+            "modules.set_enabled",
+            json!({"module": "faq", "enabled": false}),
+        ),
+        ("no.such", json!({})),
+        ("changeset.approve", json!({})),
+    ] {
         let op = Op {
             command: command.into(),
-            input: json!({}),
+            input,
         };
-        let err = t.changesets.simulate(&[op]).await.unwrap_err();
-        assert!(err.errors.codes.contains_key("/command"), "{err:?}");
+        let err = t
+            .changesets
+            .simulate(std::slice::from_ref(&op))
+            .await
+            .unwrap_err();
+        assert_eq!(err.op, 0);
+        assert_eq!(
+            err.errors.codes.get("/command").map(String::as_str),
+            Some("command.forbidden"),
+            "{command}: {err:?}"
+        );
+        assert!(
+            t.changesets
+                .propose(&t.agent, "s", vec![op], None)
+                .await
+                .is_err(),
+            "{command}"
+        );
     }
 }

@@ -245,6 +245,27 @@ async fn turn_includes_brain_and_tools() {
         assert!(names.contains(&n), "{n} missing from {names:?}");
     }
     assert!(!names.iter().any(|n| n.starts_with("changeset__")));
+    // Write tools are only the page ops the changeset preview replays.
+    let writes: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| !n.starts_with("read__"))
+        .collect();
+    for n in &writes {
+        assert!(
+            [
+                "page__set_block",
+                "page__add_block",
+                "page__update",
+                "page__create"
+            ]
+            .contains(n),
+            "{n} is offered but the preview cannot show it"
+        );
+    }
+    for n in ["settings__update", "page__delete", "modules__set_enabled"] {
+        assert!(!names.contains(&n), "{n} offered: {names:?}");
+    }
     // The loop owns page versions; the model never sees the field.
     let set_block = seen[0]
         .tools

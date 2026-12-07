@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { approveChangeset, NETWORK_ERROR, previewUrl, Problem, rejectChangeset } from './api';
 	import { AGENT, problemMessage } from './messages';
-	import type { ChangesetChange, ChangesetView, PageBlock } from './types';
+	import type { ChangesetChange, ChangesetOp, ChangesetView, PageBlock } from './types';
 
 	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
 		$props();
@@ -46,6 +46,45 @@
 		return out;
 	}
 
+	type Field = { key: 'title' | 'slug' | 'published'; label: string; before: string | null; after: string };
+	const FIELDS = [
+		['title', AGENT.fieldTitle],
+		['slug', AGENT.fieldSlug],
+		['published', AGENT.fieldPublished]
+	] as const;
+	const fieldText = (v: unknown) => (typeof v === 'boolean' ? (v ? AGENT.yes : AGENT.no) : show(v));
+
+	/** Page-level fields the changeset changes; `before` is null on a new page. */
+	function fields(c: ChangesetChange): Field[] {
+		return FIELDS.filter(([key]) => !c.before || c.before[key] !== c.after[key]).map(([key, label]) => ({
+			key,
+			label,
+			before: c.before ? fieldText(c.before[key]) : null,
+			after: fieldText(c.after[key])
+		}));
+	}
+
+	/** Whether the simulated `changes` show this op's effect. */
+	function shown(op: ChangesetOp, n: number, changes: ChangesetChange[]): boolean {
+		const has = (id: unknown) => changes.some((c) => c.page_id === id);
+		switch (op.command) {
+			case 'page.set_block':
+			case 'page.add_block':
+				return has(op.input.page_id);
+			case 'page.update':
+				return has(op.input.id);
+			case 'page.create':
+				return has(`new-${n}`);
+			default:
+				return false;
+		}
+	}
+
+	/** Backstop: ops approval would run that the card cannot show. */
+	const unshown = $derived(
+		current === 'proposed' ? (changeset.ops ?? []).filter((op, n) => !shown(op, n, changeset.changes)) : []
+	);
+
 	async function decide(kind: 'approve' | 'reject') {
 		busy = true;
 		failure = '';
@@ -74,6 +113,12 @@
 	{#each changeset.changes as c (c.page_id)}
 		<section class="page-change">
 			<h3 dir="auto">{c.after.title} <small dir="ltr">/{c.slug}</small></h3>
+			{#each fields(c) as f (f.key)}
+				<div class="prop" data-testid="field-{f.key}"><strong>{f.label}</strong>
+					{#if f.before !== null}<div class="before">{AGENT.before}: <span dir="auto">{f.before}</span></div>{/if}
+					<div class="after">{AGENT.after}: <span dir="auto">{f.after}</span></div>
+				</div>
+			{/each}
 			<ul>
 				{#each diff(c) as d (d.id)}
 					<li>
@@ -93,6 +138,14 @@
 			{/if}
 		</section>
 	{/each}
+	{#if unshown.length}
+		<section class="other-ops" data-testid="other-ops">
+			<h3>{AGENT.otherOps}</h3>
+			<ul>
+				{#each unshown as op, i (i)}<li><code dir="ltr">{op.command}</code></li>{/each}
+			</ul>
+		</section>
+	{/if}
 	{#if failure && !isStale}<p class="error" role="alert">{failure}</p>{/if}
 	{#if current === 'approved' || current === 'applied'}
 		<p class="ok">{AGENT.published}

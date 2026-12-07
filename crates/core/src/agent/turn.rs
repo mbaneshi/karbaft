@@ -10,7 +10,7 @@ use super::tools::{command_name, command_tools};
 use crate::capability::{
     AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
-use crate::changeset::{Changesets, FieldErrorsAt, Op};
+use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use crate::command::Commands;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
@@ -221,6 +221,10 @@ fn toolbox(deps: &AgentDeps, ctx: &Ctx) -> Toolbox {
     let mut commands = BTreeSet::new();
     for mut spec in command_tools(&list) {
         let command = command_name(&spec.name);
+        // Only what the changeset preview can show (`SIMULATED_COMMANDS`).
+        if !SIMULATED_COMMANDS.contains(&command.as_str()) {
+            continue;
+        }
         if page_key(&command).is_some() {
             without_version(&mut spec.parameters);
         }

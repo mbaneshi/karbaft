@@ -90,11 +90,16 @@ export interface ChangesetChange {
 	after: PageDoc;
 }
 
+export interface ChangesetOp {
+	command: string;
+	input: Record<string, unknown>;
+}
+
 export interface ChangesetView {
 	id: string;
 	status: string;
 	summary: string;
-	ops?: unknown;
+	ops?: ChangesetOp[];
 	base?: unknown;
 	proposed_by?: string;
 	conversation_id?: string | null;

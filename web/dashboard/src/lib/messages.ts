@@ -121,5 +121,11 @@ export const AGENT = {
 	published: 'منتشر شد',
 	rejected: 'رد شد',
 	viewPage: 'دیدن صفحه',
-	pending: 'پیشنهادهای در انتظار'
+	pending: 'پیشنهادهای در انتظار',
+	fieldTitle: 'عنوان',
+	fieldSlug: 'نشانی',
+	fieldPublished: 'منتشرشده',
+	yes: 'بله',
+	no: 'خیر',
+	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند'
 } as const;
