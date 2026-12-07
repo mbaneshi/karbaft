@@ -40,13 +40,14 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 
 ## Layer 2: Iranian adapters (each behind a trait)
 
+Only capabilities, where a site could swap one provider for another, get a trait. Channels (Torob, Divar ads), lead sources (Divar chat) and display blocks (Enamad) don't; see [ADR 0023](adr/0023-integration-taxonomy.md). Every vendor, of every kind, is listed in [`roadmap/integrations.csv`](roadmap/integrations.csv).
+
 | Seam | Providers | Status |
 |---|---|---|
 | SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | capability trait and contract suite only; adapters moved to Phase W (FD-16) |
-| Messengers | Bale, Eitaa, Telegram | Bale adapter with outbox delivery and chat linking (S1); Eitaa and Telegram — |
+| Messengers | Bale, Eitaa | Bale adapter with outbox delivery and chat linking (S1); Eitaa —. Telegram rejected (FD-17a) |
 | Payments | Zibal, Sepal, Zarinpal | planned (row 3) |
 | AI | AvalAI, local model | AvalAI through the OpenAI-compatible adapter (S2); local model untested (H1) |
-| Maps | Neshan, Balad | — |
 | File storage and CDN | Arvan Object Storage (S3-compatible), local disk | planned (row 1a, for media) |
 | Tax | Moadian (national e-invoicing) | later |
 
