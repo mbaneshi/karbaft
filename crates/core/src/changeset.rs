@@ -326,7 +326,13 @@ impl Changesets {
                 entity_id: &id,
                 event: "changeset.proposed",
                 before: None,
-                after: Some(json!({"id": id, "summary": summary, "ops": ops_json})),
+                // The summary is chat text (S2-R4): it stays on the
+                // deletable changeset row, the log gets its length only.
+                after: Some(json!({
+                    "id": id,
+                    "ops": ops_json,
+                    "summary_len": summary.chars().count(),
+                })),
             },
         )
         .await?;

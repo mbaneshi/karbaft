@@ -422,6 +422,13 @@ async fn turn_event_has_no_text() {
     .unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].0, "changeset.proposed");
+    // The summary is the reply (chat text): it stays on the changeset row.
+    let proposed: Value = serde_json::from_str(&rows[0].2).unwrap();
+    assert!(proposed.get("summary").is_none(), "{proposed}");
+    assert!(!rows[0].2.contains("انجام شد"), "{}", rows[0].2);
+    assert_eq!(proposed["summary_len"], json!("انجام شد.".chars().count()));
+    assert_eq!(proposed["id"], json!(out.changeset_id));
+    assert_eq!(proposed["ops"][0]["command"], "page.set_block");
     assert_eq!(rows[1].0, "agent.turn");
     assert_eq!(rows[1].1, out.conversation_id);
     let after: Value = serde_json::from_str(&rows[1].2).unwrap();
