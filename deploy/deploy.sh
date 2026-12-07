@@ -9,7 +9,15 @@ usage() { echo "usage: $0 cloud|onprem <site>" >&2; exit 2; }
 mode=$1 site=$2
 [[ $site =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "site must match [a-z0-9-]" >&2; exit 2; }
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+
+# Release gate (docs/architecture/REVIEW_ROUND_2.md §O5): a build that accepts
+# leads must not reach any server until event payloads are privacy-safe (H0-3).
+# H0-3 adds crates/core/tests/event_privacy.rs; its presence is the gate.
+if [[ -d $root/crates/modules/leads && ! -f $root/crates/core/tests/event_privacy.rs ]]; then
+  echo "refusing to deploy: this build accepts leads but event payloads are not yet privacy-safe (H0-3)" >&2
+  exit 3
+fi
 envfile="$root/deploy/$site.env"
 [[ -f $envfile ]] || { echo "missing $envfile (copy deploy/site.env.example)" >&2; exit 1; }
 # shellcheck disable=SC1090

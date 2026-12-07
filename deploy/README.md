@@ -101,3 +101,12 @@ ps -o rss= -p "$(pgrep -f 'ground serve' | head -1)"   # resident memory, KiB
 ```
 
 Record idle RSS and RSS under light load in `docs/metrics.md`.
+
+## Release gate: personal data
+
+`deploy.sh` refuses (exit 3) to deploy a build that contains the leads module
+until privacy-safe event payloads have landed (H0-3, marked by
+`crates/core/tests/event_privacy.rs`). Without them, every lead's name, phone
+and message would be copied into the immutable event log. A server deployed by
+hand (for example with compose) is bound by the same rule. Keep staging off the
+public internet until the H0 checks pass.
