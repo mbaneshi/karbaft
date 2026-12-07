@@ -1,0 +1,350 @@
+//! H0-4: retention sweep, erasure on request and best-effort physical
+//! cleanup (K6, M7). No forensic-erasure claim (O3): the promise is that a
+//! purged person's values are in no live table and, after the checkpoint,
+//! neither in the database file nor in the WAL.
+
+use chrono::{DateTime, Duration, TimeZone, Utc};
+use ground_core::auth::{Actor, ActorKind, create_user};
+use ground_core::clock::{Clock, FixedClock, to_db};
+use ground_core::command::{CommandError, Commands};
+use ground_core::ctx::Ctx;
+use ground_core::db;
+use ground_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use ground_core::eventlog;
+use ground_core::events::Bus;
+use ground_core::ids::UuidV7;
+use ground_core::policy::RolePolicy;
+use ground_core::retention;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Person {
+    name: String,
+    #[schemars(extend("x-type" = "phone"))]
+    phone: String,
+}
+
+impl Entity for Person {
+    const TYPE: &'static str = "person";
+    const LABEL: &'static str = "شخص";
+    const LABEL_PLURAL: &'static str = "اشخاص";
+    const TITLE_FIELD: &'static str = "name";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+}
+
+/// No retention rule: never swept.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Note {
+    title: String,
+}
+
+impl Entity for Note {
+    const TYPE: &'static str = "note";
+    const LABEL: &'static str = "یادداشت";
+    const LABEL_PLURAL: &'static str = "یادداشت‌ها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+fn t0() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 1, 1, 9, 0, 0).unwrap()
+}
+
+struct T {
+    dir: tempfile::TempDir,
+    pool: SqlitePool,
+    defs: Vec<Arc<EntityDef>>,
+    commands: Commands,
+    admin: Actor,
+}
+
+fn at(actor: &Actor, when: DateTime<Utc>) -> Ctx {
+    Ctx {
+        actor: actor.clone(),
+        clock: Arc::new(FixedClock(when)),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    }
+}
+
+async fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let store = EntityStore::new(pool.clone(), Bus::new());
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut defs = Vec::new();
+    for def in [
+        Arc::new(EntityDef::of::<Person>("test")),
+        Arc::new(EntityDef::of::<Note>("test")),
+    ] {
+        store.ensure_table(&def).await.unwrap();
+        for c in crud_commands(def.clone(), store.clone()) {
+            commands.register_erased(c);
+        }
+        defs.push(def);
+    }
+    T {
+        dir,
+        pool,
+        defs,
+        commands,
+        admin,
+    }
+}
+
+async fn create(t: &T, when: DateTime<Utc>, cmd: &str, data: Value) -> String {
+    let out = t
+        .commands
+        .run(&at(&t.admin, when), cmd, json!({ "data": data }))
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
+async fn count(pool: &SqlitePool, sql: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned()))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn clock(when: DateTime<Utc>) -> Arc<dyn Clock> {
+    Arc::new(FixedClock(when))
+}
+
+#[tokio::test]
+async fn sweep_purges_rows_past_retention_only() {
+    let t = setup().await;
+    let old = create(
+        &t,
+        t0(),
+        "person.create",
+        json!({"name": "قدیمی", "phone": "09120000001"}),
+    )
+    .await;
+    let young = create(
+        &t,
+        t0() + Duration::days(20),
+        "person.create",
+        json!({"name": "تازه", "phone": "09120000002"}),
+    )
+    .await;
+    create(&t, t0(), "note.create", json!({"title": "بی‌قاعده"})).await;
+
+    let report = retention::sweep(&t.pool, &t.defs, clock(t0() + Duration::days(31)))
+        .await
+        .unwrap();
+    assert_eq!(report.purged, 1);
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM test_person")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(ids, [young]);
+    assert_eq!(count(&t.pool, "SELECT COUNT(*) FROM test_note").await, 1);
+
+    let (event, actor_kind, before, after, changed): (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT event, actor_kind, before, after, changed FROM event_log
+         WHERE entity_id = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .bind(&old)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(event, "person.purged");
+    assert_eq!(actor_kind, "system");
+    assert_eq!((before, after, changed), (None, None, None), "no payload");
+    assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
+
+    // A second sweep finds nothing.
+    let again = retention::sweep(&t.pool, &t.defs, clock(t0() + Duration::days(31)))
+        .await
+        .unwrap();
+    assert_eq!(again.purged, 0);
+}
+
+#[tokio::test]
+async fn sweep_applies_fd11_retention_and_empties_delivered_outbox_bodies() {
+    let t = setup().await;
+    let now = t0() + Duration::days(400);
+    let old = to_db(t0());
+    let recent = to_db(now - Duration::days(10));
+    for (conv, when) in [("c-old", &old), ("c-new", &recent)] {
+        sqlx::query(
+            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
+             VALUES (?, 'u', 1, 'user', 'شماره من 09121234567', ?)",
+        )
+        .bind(conv)
+        .bind(when)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    }
+    for (id, status, decided) in [
+        ("cs-old", "applied", Some(old.clone())),
+        ("cs-new", "rejected", Some(recent.clone())),
+        ("cs-open", "proposed", None),
+    ] {
+        sqlx::query(
+            "INSERT INTO changeset (id, status, summary, ops, base, proposed_by, created_at, decided_at)
+             VALUES (?, ?, 's', '[]', '{}', 'agent', ?, ?)",
+        )
+        .bind(id)
+        .bind(status)
+        .bind(&old)
+        .bind(decided)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    }
+    for (id, status) in [
+        ("o-sent", "sent"),
+        ("o-failed", "failed"),
+        ("o-pending", "pending"),
+    ] {
+        sqlx::query(
+            "INSERT INTO outbox (id, channel, recipient, body, status, next_at, created_at)
+             VALUES (?, 'bale', '777', 'سرنخ تازه: مریم 09121234567', ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(status)
+        .bind(&old)
+        .bind(&old)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    }
+
+    let report = retention::sweep(&t.pool, &t.defs, clock(now))
+        .await
+        .unwrap();
+    assert_eq!(report.agent_messages, 1);
+    assert_eq!(report.changesets, 1);
+    assert_eq!(report.outbox_bodies, 2);
+
+    let convs: Vec<String> = sqlx::query_scalar("SELECT conversation_id FROM agent_message")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(convs, ["c-new"]);
+    let mut css: Vec<String> = sqlx::query_scalar("SELECT id FROM changeset")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    css.sort();
+    assert_eq!(css, ["cs-new", "cs-open"], "undecided changesets are kept");
+    let bodies: Vec<(String, String)> = sqlx::query_as("SELECT id, body FROM outbox ORDER BY id")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(bodies[0], ("o-failed".to_owned(), String::new()));
+    assert_eq!(bodies[1].0, "o-pending");
+    assert!(
+        bodies[1].1.contains("مریم"),
+        "a pending message still has to be sent"
+    );
+    assert_eq!(bodies[2], ("o-sent".to_owned(), String::new()));
+}
+
+#[tokio::test]
+async fn erase_removes_a_person_on_request() {
+    let t = setup().await;
+    let id = create(
+        &t,
+        t0(),
+        "person.create",
+        json!({"name": "مریم", "phone": "09121234567"}),
+    )
+    .await;
+    t.commands
+        .run(&at(&t.admin, t0()), "person.erase", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(count(&t.pool, "SELECT COUNT(*) FROM test_person").await, 0);
+    let event: String = sqlx::query_scalar(
+        "SELECT event FROM event_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .bind(&id)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(event, "person.erased");
+
+    // Erasing an unknown id is not found; agents may never erase.
+    let missing = t
+        .commands
+        .run(&at(&t.admin, t0()), "person.erase", json!({ "id": "nope" }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(missing, CommandError::EntityNotFound),
+        "{missing:?}"
+    );
+    let agent = Actor {
+        kind: ActorKind::Agent,
+        ..t.admin.clone()
+    };
+    let denied = t
+        .commands
+        .run(&at(&agent, t0()), "person.erase", json!({ "id": id }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(denied, CommandError::Forbidden { .. }),
+        "agents never erase: {denied:?}"
+    );
+    // Only entities with a retention rule (personal data) get `erase`.
+    assert!(
+        t.commands
+            .run(&at(&t.admin, t0()), "note.erase", json!({ "id": "x" }))
+            .await
+            .is_err()
+    );
+}
+
+/// K6 (M7): after the sweep's checkpoint, a purged person's values are in
+/// neither the database file nor the WAL.
+#[tokio::test]
+async fn purged_values_leave_no_bytes_on_disk() {
+    let t = setup().await;
+    let secret_name = "زهراسرّی";
+    let secret_phone = "09127654321";
+    create(
+        &t,
+        t0(),
+        "person.create",
+        json!({"name": secret_name, "phone": secret_phone}),
+    )
+    .await;
+    // Control: the values really are on disk before the sweep.
+    assert!(
+        on_disk(t.dir.path(), secret_phone),
+        "test would prove nothing"
+    );
+    retention::sweep(&t.pool, &t.defs, clock(t0() + Duration::days(31)))
+        .await
+        .unwrap();
+    for secret in [secret_name, secret_phone] {
+        assert!(!on_disk(t.dir.path(), secret), "{secret} still on disk");
+    }
+}
+
+fn on_disk(dir: &std::path::Path, secret: &str) -> bool {
+    let needle = secret.as_bytes();
+    ["ground.db", "ground.db-wal"].iter().any(|file| {
+        std::fs::read(dir.join(file))
+            .map(|bytes| bytes.windows(needle.len()).any(|w| w == needle))
+            .unwrap_or(false)
+    })
+}

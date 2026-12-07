@@ -15,6 +15,7 @@ pub mod module;
 pub mod notify;
 pub mod outbox;
 pub mod policy;
+pub mod retention;
 pub mod settings;
 pub mod site;
 pub mod text;

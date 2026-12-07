@@ -422,6 +422,18 @@ impl ModuleRegistry {
             .cloned()
     }
 
+    /// Every entity with a retention rule, enabled or not: a disabled
+    /// module's personal data still ages out (H0-4).
+    pub fn retained_entities(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| d.retention_days.is_some())
+            .cloned()
+            .collect()
+    }
+
     /// `<type>:intake` for every intake entity of an enabled module: the
     /// permissions an anonymous visitor gets.
     pub fn intake_perms(&self) -> Vec<String> {

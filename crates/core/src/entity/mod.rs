@@ -458,6 +458,50 @@ impl EntityStore {
         Ok(new_version)
     }
 
+    /// Removes a row with no version check and no values in the log: the
+    /// event is `<type>.<verb>` with neither payload nor field list (H0-4:
+    /// `erased` on request, `purged` by the retention sweep). Returns
+    /// whether a row was there.
+    pub async fn remove(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        verb: &str,
+        command: &str,
+    ) -> anyhow::Result<bool> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let affected = sqlx::query(AssertSqlSafe(format!(
+            "DELETE FROM {} WHERE id = ?",
+            def.table
+        )))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if affected == 0 {
+            return Ok(false);
+        }
+        let event = format!("{}.{verb}", def.type_);
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(command),
+            NewEvent {
+                entity_type: &def.type_,
+                entity_id: id,
+                event: &event,
+                before: None,
+                after: None,
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        self.changed(def, id, verb);
+        Ok(true)
+    }
+
     pub(crate) async fn delete(
         &self,
         ctx: &Ctx,

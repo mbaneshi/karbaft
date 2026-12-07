@@ -18,7 +18,10 @@ pub async fn open(data_dir: &Path) -> anyhow::Result<SqlitePool> {
         .busy_timeout(Duration::from_secs(5))
         .foreign_keys(true)
         // the scratch image has no /tmp
-        .pragma("temp_store", "MEMORY");
+        .pragma("temp_store", "MEMORY")
+        // H0-4: deleted content is overwritten with zeros, so a purged
+        // person's values do not linger in free pages (best effort, O3).
+        .pragma("secure_delete", "ON");
     let pool = SqlitePoolOptions::new()
         .max_connections(8)
         .connect_with(options)

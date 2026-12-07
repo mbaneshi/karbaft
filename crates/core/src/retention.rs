@@ -1,0 +1,100 @@
+//! H0-4: the retention sweep (K6, M7, FD-11).
+//!
+//! Best effort, no forensic-erasure claim (O3): rows past their retention
+//! are deleted, `secure_delete` (set in [`crate::db::open`]) zeroes the
+//! freed pages, and a `wal_checkpoint(TRUNCATE)` empties the WAL. Backups
+//! and copies made before the sweep are out of its reach (D3 rotation).
+
+use crate::auth::Actor;
+use crate::clock::{Clock, to_db};
+use crate::ctx::Ctx;
+use crate::entity::{EntityDef, EntityStore};
+use crate::events::Bus;
+use crate::ids::UuidV7;
+use chrono::Duration;
+use sqlx::{AssertSqlSafe, SqlitePool};
+use std::sync::Arc;
+
+/// FD-11: agent chats are kept 90 days.
+pub const AGENT_MESSAGE_DAYS: i64 = 90;
+/// FD-11: decided changesets are kept 365 days; open ones until decided.
+pub const CHANGESET_DAYS: i64 = 365;
+
+/// What one sweep removed.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// Entity rows past `RETENTION_DAYS` (event `<type>.purged`, no payload).
+    pub purged: u64,
+    pub agent_messages: u64,
+    pub changesets: u64,
+    /// Delivered or failed outbox rows whose message text was emptied.
+    pub outbox_bodies: u64,
+}
+
+/// Runs one sweep over `defs` (entities without a retention rule are
+/// skipped) and the kernel's own tables, then truncates the WAL.
+pub async fn sweep(
+    pool: &SqlitePool,
+    defs: &[Arc<EntityDef>],
+    clock: Arc<dyn Clock>,
+) -> anyhow::Result<Report> {
+    let now = clock.now();
+    let ctx = Ctx {
+        actor: Actor::system(),
+        clock,
+        ids: Arc::new(UuidV7),
+        cause: Some("retention".to_owned()),
+    };
+    // The bus is local: purged rows are private records, nothing public
+    // re-renders when they go.
+    let store = EntityStore::new(pool.clone(), Bus::new());
+    let mut report = Report::default();
+
+    for def in defs {
+        let Some(days) = def.retention_days else {
+            continue;
+        };
+        let cutoff = to_db(now - Duration::days(i64::from(days)));
+        let ids: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT id FROM {} WHERE created_at < ? ORDER BY created_at",
+            def.table
+        )))
+        .bind(&cutoff)
+        .fetch_all(pool)
+        .await?;
+        for id in ids {
+            if store
+                .remove(&ctx, def, &id, "purged", "retention.sweep")
+                .await?
+            {
+                report.purged += 1;
+            }
+        }
+    }
+
+    report.agent_messages = sqlx::query("DELETE FROM agent_message WHERE at < ?")
+        .bind(to_db(now - Duration::days(AGENT_MESSAGE_DAYS)))
+        .execute(pool)
+        .await?
+        .rows_affected();
+    report.changesets =
+        sqlx::query("DELETE FROM changeset WHERE status != 'proposed' AND decided_at < ?")
+            .bind(to_db(now - Duration::days(CHANGESET_DAYS)))
+            .execute(pool)
+            .await?
+            .rows_affected();
+    // A pending message still has to be delivered; after that the text
+    // (it can name the lead) has no further use.
+    report.outbox_bodies = sqlx::query(
+        "UPDATE outbox SET body = '' WHERE status IN ('sent', 'failed') AND body != ''",
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+
+    // Copies the zeroed pages into the main file and empties the WAL.
+    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+        .execute(pool)
+        .await?;
+    Ok(report)
+}

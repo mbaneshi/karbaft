@@ -16,6 +16,9 @@ enum Op {
     Delete,
     /// Public create: only the entity's intake fields are kept.
     Intake,
+    /// Erasure on request (H0-4): only for entities with a retention rule,
+    /// i.e. personal data. No version check, no values logged.
+    Erase,
 }
 
 struct CrudCommand {
@@ -37,6 +40,11 @@ struct UpdateIn {
     data: Value,
     version: i64,
 }
+#[derive(Deserialize)]
+struct EraseIn {
+    id: String,
+}
+
 #[derive(Deserialize)]
 struct DeleteIn {
     id: String,
@@ -114,6 +122,8 @@ impl ErasedCommand for CrudCommand {
             // entity's intake fields (F1 allowlist).
             Op::Intake => Autonomy::Auto,
             Op::Create | Op::Update | Op::Delete => Autonomy::Ask,
+            // Erasing a person is irreversible: a person decides, never an agent.
+            Op::Erase => Autonomy::Never,
         }
     }
     fn input_schema(&self) -> Value {
@@ -121,6 +131,7 @@ impl ErasedCommand for CrudCommand {
             Op::Create | Op::Intake => input_schema(&self.def, false, false, true),
             Op::Update => input_schema(&self.def, true, true, true),
             Op::Delete => input_schema(&self.def, true, true, false),
+            Op::Erase => input_schema(&self.def, true, false, false),
         }
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
@@ -149,6 +160,17 @@ impl ErasedCommand for CrudCommand {
                 self.store.delete(ctx, &self.def, &i.id, i.version).await?;
                 Ok(json!({}))
             }
+            Op::Erase => {
+                let i: EraseIn = parse(input)?;
+                let erased = self
+                    .store
+                    .remove(ctx, &self.def, &i.id, "erased", &self.name)
+                    .await?;
+                if !erased {
+                    return Err(CommandError::EntityNotFound);
+                }
+                Ok(json!({}))
+            }
         }
     }
 }
@@ -164,6 +186,9 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
     if def.is_intake() {
         ops.push((Op::Intake, "intake", "Submit"));
     }
+    if def.retention_days.is_some() {
+        ops.push((Op::Erase, "erase", "Erase"));
+    }
     ops.into_iter()
         .map(|(op, verb, text)| {
             Box::new(CrudCommand {
@@ -173,6 +198,7 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
                 name: format!("{}.{verb}", def.type_),
                 permission: match op {
                     Op::Intake => format!("{}:intake", def.type_),
+                    Op::Erase => format!("{}:erase", def.type_),
                     _ => format!("{}:write", def.type_),
                 },
                 description: format!(
@@ -184,6 +210,7 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
                         Op::Update => "optimistic lock by version",
                         Op::Delete => "optimistic lock by version, needs approval for agents",
                         Op::Intake => "public form submission, only the intake fields are kept",
+                        Op::Erase => "erases personal data on request; people only, never agents",
                     }
                 ),
             }) as Box<dyn ErasedCommand>
