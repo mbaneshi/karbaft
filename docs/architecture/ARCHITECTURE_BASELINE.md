@@ -2,7 +2,7 @@
 
 > **Status: candidate.** It becomes v1.0 after the independent review and founder approval. After that it's frozen: changes need a concrete requirement, implementation evidence or a new ADR.
 > This file is the **single current architecture source**. Detail lives in the files it references (`docs/architecture/*.md`, `docs/adr/*`, `KERNEL.md`, `PRINCIPLES.md`); where they disagree, this file wins.
-> Snapshot `feat/phase-s2-agent` @ `98834a9` (PR #11; CI green, mergeable, not yet reviewed).
+> Research snapshot `feat/phase-s2-agent` @ `98834a9`, since merged into `dev` as `3115ff8` (PR #11, squash; CI and the full local gate green).
 >
 > **Every statement carries one tag:**
 > - **[I] implemented:** in the code and covered by tests;
@@ -248,9 +248,8 @@ Customer requirements set engineering priority. C0 needs H0, not H4.
 2. **ADR 0008/0009 amendments** (§17).
 3. **H0-9** as an H0 addition (minimal failure list + retry, no monitoring platform).
 4. **RPO 1 h / RTO 4 h** as initial targets, and the off-server backup location inside Iran (provider, encryption-key custody).
-5. **Merging PR #11** (CI green, mergeable; awaiting your review).
-6. **First-party-only native modules** until H4.
-7. **The `CLAUDE.md` corrections** below (applied in the docs PR for review; revert if you disagree).
+5. **First-party-only native modules** until H4.
+6. **The `CLAUDE.md` corrections** below (applied in the docs PR for review; revert if you disagree).
 
 ## 19. Corrections applied with this candidate
 `.claude/CLAUDE.md` (docs branch, reviewable in PR #12):
