@@ -431,3 +431,13 @@ The classification is inverted. Instead of "omit fields marked personal" (a forg
 | Session scratch `s1-smoke/` | Local test, created by the S1 smoke run on 2026-12-06 | migrations 1–7 | **1** (created by `visitor` via the form) | 1 lead event **with** payload; outbox empty | Not running | **Uncertain.** It was entered during testing, but the phone does not match an obviously synthetic pattern, so it is treated as potentially real per the owner's rule. Ephemeral scratch; deletion only with the owner's OK |
 
 No other `ground.db` exists on this machine. No other deployment is known from local evidence (deploy scripts, launchd, ssh targets) [I]. **Conclusion:** no production event log contains visitor personal data, so H0-3 needs **no remediation of existing rows**. The reviewer's concern 3 is resolved by evidence, not assumed away. Before staging is upgraded to an S1+ build, H0-3 should already be in, otherwise staging starts accruing lead payloads.
+
+### O5. Approved (2026-12-07): the architecture review is closed
+- The amended Round 2 review is accepted, including the allowlisted event payloads (O2).
+- 730 days is a configurable default, not a confirmed legal requirement.
+- **Erasure on request joins H0:** a `lead.erase` command (permission `lead:erase`, `Ask` for agents) deletes the row, nulls its outbox bodies and logs `lead.erased` with no payload. It is added to H0-4.
+- The separate revision store is deferred until a consumer needs it.
+- The kernel is preserved; no new abstractions in H0.
+- **Deployment gate (a release condition, not a reminder):** no build that accepts leads is deployed until privacy-safe event payloads (H0-3) are implemented and verified. `deploy/deploy.sh` enforces it: it refuses a tree that contains the leads module but not the H0-3 privacy test. Staging is not exposed publicly before the H0 checks pass.
+- **Out of scope for H0:** CRM, ERP, workflow engine, configurable screens, a new plugin architecture.
+- **Housekeeping:** S2 deferred findings are tracked in issue #13; the S2 notes and the uncertain smoke-test database were deleted; the demo server was stopped.
