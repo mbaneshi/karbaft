@@ -136,6 +136,15 @@ impl Problem {
         )
     }
 
+    /// Too many failed sign-ins from this address or for this username (#53).
+    pub fn too_many_attempts() -> Problem {
+        Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "auth.too_many_attempts",
+            "too many failed sign-in attempts; try again later",
+        )
+    }
+
     /// Logs the real error; the response carries only a generic detail.
     pub fn cross_origin() -> Problem {
         Problem::new(
@@ -236,6 +245,11 @@ impl From<CommandError> for Problem {
                 "changeset.stale",
                 "a page changed after this changeset was proposed",
             ),
+            CommandError::PaymentUnavailable => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "payment.unavailable",
+                "the payment gateway is unavailable; try again shortly",
+            ),
             CommandError::Other(err) => Problem::internal(&err),
         }
     }
@@ -254,6 +268,17 @@ impl From<AgentError> for Problem {
             }
             AgentError::Missing => Problem::from(CommandError::CapabilityMissing("ai".into())),
             AgentError::ConversationNotFound => Problem::conversation_not_found(),
+            AgentError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            } => Problem::new(
+                StatusCode::PAYMENT_REQUIRED,
+                "wallet.insufficient_funds",
+                format!(
+                    "the wallet cannot cover this: needed {needed_rial} rial, \
+                     available {available_rial} rial"
+                ),
+            ),
             AgentError::Other(err) => Problem::internal(&err),
         }
     }

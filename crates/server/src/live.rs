@@ -1,7 +1,7 @@
 //! Live config: settings the public site reads on every request, kept fresh by
 //! a task that listens for `SettingsChanged` on the bus (no restart needed).
 
-use crate::supervise::supervise;
+use crate::supervise::{TaskBoard, supervise_on};
 use arc_swap::ArcSwap;
 use ground_core::{
     events::{Bus, Event},
@@ -31,10 +31,15 @@ impl Live {
 /// Subscribes before returning, so no event emitted after this call is
 /// missed. A panic restarts it (H0-5): the restart subscribes again and
 /// reloads once, in case a change slipped by in between.
-pub fn spawn_reloader(live: Arc<Live>, store: Arc<SettingsStore>, bus: &Bus) {
+pub fn spawn_reloader(
+    tasks: &Arc<TaskBoard>,
+    live: Arc<Live>,
+    store: Arc<SettingsStore>,
+    bus: &Bus,
+) {
     let first = Arc::new(Mutex::new(Some(bus.subscribe())));
     let bus = bus.clone();
-    supervise("live-reloader", move || {
+    supervise_on(tasks, "live-reloader", move || {
         let (live, store, bus, first) = (live.clone(), store.clone(), bus.clone(), first.clone());
         async move {
             let taken = first.lock().expect("reloader lock").take();

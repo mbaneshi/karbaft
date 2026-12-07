@@ -35,9 +35,19 @@ enum Command {
     Health {
         #[arg(long)]
         config: PathBuf,
-        /// Probe `/readyz` (the site can do its job) instead of `/healthz`.
+        /// Probe `/readyz` (loopback only: the site can do its job) instead of `/healthz`.
         #[arg(long)]
         ready: bool,
+    },
+    /// Report the site's state from its database (read-only): migrations,
+    /// heartbeat, audit chain, outbox, providers, backup age. Exits 0
+    /// healthy, 1 degraded, 2 critical.
+    Status {
+        #[arg(long)]
+        config: PathBuf,
+        /// The backup directory, to report the newest backup's age.
+        #[arg(long)]
+        backup_dir: Option<PathBuf>,
     },
     /// Manage users.
     User {
@@ -59,6 +69,53 @@ enum Command {
     Pack {
         #[command(subcommand)]
         command: PackCommand,
+    },
+    /// The site's prepaid wallet.
+    Wallet {
+        #[command(subcommand)]
+        command: WalletCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum WalletCommand {
+    /// Print the balance, open holds and spending per capability.
+    Show {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Add credit in rials, as the operator. Idempotent on `--ref`: the same
+    /// reference never credits twice. The first top-up ends free mode.
+    Topup {
+        #[arg(long)]
+        config: PathBuf,
+        /// Amount in rials (not toman).
+        rial: i64,
+        /// A unique reference, e.g. the bank transfer's tracking number.
+        #[arg(long = "ref")]
+        reference: String,
+    },
+    /// The operator's price list (never editable from the dashboard).
+    Prices {
+        #[command(subcommand)]
+        command: PricesCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum PricesCommand {
+    /// Print the effective price list as TOML and where it comes from.
+    Show {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Store a price list from a TOML file (the shape of `[wallet.prices]`).
+    /// A `[wallet.prices]` table in the config file still takes precedence.
+    Set {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        file: PathBuf,
     },
 }
 
@@ -179,6 +236,14 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        Command::Status { config, backup_dir } => {
+            let config = Config::load(&config)?;
+            let report =
+                ground_server::status::report(&config, backup_dir.as_deref(), chrono::Utc::now())
+                    .await;
+            println!("{report}");
+            std::process::exit(report.level().exit_code());
+        }
         Command::User {
             command:
                 UserCommand::Add {
@@ -214,7 +279,85 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                 },
         } => pack_apply(Config::load(&config)?, &pack, dry_run).await,
+        Command::Wallet { command } => wallet_command(command).await,
     }
+}
+
+async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
+    use ground_core::wallet;
+    let config = match &command {
+        WalletCommand::Show { config }
+        | WalletCommand::Topup { config, .. }
+        | WalletCommand::Prices {
+            command: PricesCommand::Show { config } | PricesCommand::Set { config, .. },
+        } => config,
+    };
+    let config = Config::load(config)?;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let pool = db::open(&config.data_dir).await?;
+    // The person at the server's console: a Human holding only the
+    // operator's wallet permissions (agents can never reach this path).
+    let operator = auth::Actor {
+        sub: "operator:cli".to_owned(),
+        username: "operator".to_owned(),
+        perms: vec![
+            wallet::TOPUP_PERMISSION.to_owned(),
+            wallet::PRICES_PERMISSION.to_owned(),
+        ],
+        kind: auth::ActorKind::Human,
+    };
+    let ctx = ground_core::ctx::Ctx::system(operator);
+    let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
+    if let WalletCommand::Prices { command } = &command {
+        if let PricesCommand::Set { file, .. } = command {
+            let text = std::fs::read_to_string(file)
+                .with_context(|| format!("reading {}", file.display()))?;
+            let prices: wallet::PriceList = toml::from_str(&text)
+                .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
+            wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            eprintln!("price list stored");
+            if from_config.is_some() {
+                eprintln!("note: [wallet.prices] in the config file overrides the stored list");
+            }
+        }
+        let (prices, source) = wallet::prices(&pool, from_config).await?;
+        println!(
+            "# source: {}",
+            serde_json::to_value(source)?.as_str().unwrap_or("")
+        );
+        print!("{}", toml::to_string(&prices)?);
+        return Ok(());
+    }
+    if let WalletCommand::Topup {
+        rial, reference, ..
+    } = &command
+    {
+        wallet::topup(&wallet::WalletCtx::new(&pool, &ctx), *rial, reference)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        eprintln!("topped up {rial} rial (ref {reference})");
+    }
+    let s = wallet::status(&pool).await?;
+    println!("mode: {}", s.mode);
+    println!("balance_rial: {}", s.balance_rial);
+    println!("held_rial: {}", s.held_rial);
+    println!("available_rial: {}", s.available_rial);
+    for h in &s.holds {
+        println!(
+            "hold {} {} {} rial, expires {}",
+            h.id, h.capability, h.amount_rial, h.expires_at
+        );
+    }
+    for t in &s.totals {
+        println!(
+            "spent {} {} rial over {} use(s), quantity {}",
+            t.capability, t.spent_rial, t.uses, t.quantity
+        );
+    }
+    Ok(())
 }
 
 async fn pack_apply(config: Config, name: &str, dry_run: bool) -> anyhow::Result<()> {
@@ -251,7 +394,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     if let Some(w) = ground_server::app::proxy_warning(&config) {
         tracing::warn!("{w}");
     }
-    let (app, _state) = ground_server::app::build_app(config).await?;
+    let (app, state) = ground_server::app::build_app(config).await?;
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .with_context(|| format!("binding {bind}"))?;
@@ -266,6 +409,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     )
     .with_graceful_shutdown(shutdown())
     .await?;
+    // Counts buffered since the last tick would otherwise be lost.
+    match state.analytics.flush(&state.pool).await {
+        Ok(n) => tracing::info!(keys = n, "analytics flushed"),
+        Err(e) => tracing::warn!(error = %e, "analytics flush at shutdown failed"),
+    }
     Ok(())
 }
 
