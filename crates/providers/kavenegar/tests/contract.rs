@@ -1,10 +1,11 @@
 //! Runs the SMS contract suite against `Kavenegar`, pointed at a fake
 //! Kavenegar API served by axum on 127.0.0.1, with recorded-shape replies.
 
-use axum::extract::{Path, Query};
+use axum::Form;
+use axum::extract::{Path, RawQuery};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::post;
 use axum::{Json, Router};
 use ground_core::capability::contract::sms_contract;
 use ground_core::capability::{CapabilityError, SmsProvider};
@@ -56,7 +57,15 @@ fn outcome(receptor: &str) -> Response {
     }
 }
 
-async fn send(Path(key): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+async fn send(
+    Path(key): Path<String>,
+    RawQuery(query): RawQuery,
+    Form(q): Form<HashMap<String, String>>,
+) -> Response {
+    assert!(
+        query.is_none(),
+        "message must not travel in the URL: {query:?}"
+    );
     if key != KEY {
         return reply(StatusCode::FORBIDDEN, 403, "apikey نامعتبر", json!(null));
     }
@@ -64,7 +73,15 @@ async fn send(Path(key): Path<String>, Query(q): Query<HashMap<String, String>>)
     outcome(q.get("receptor").map(String::as_str).unwrap_or(""))
 }
 
-async fn lookup(Path(key): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+async fn lookup(
+    Path(key): Path<String>,
+    RawQuery(query): RawQuery,
+    Form(q): Form<HashMap<String, String>>,
+) -> Response {
+    assert!(
+        query.is_none(),
+        "tokens must not travel in the URL: {query:?}"
+    );
     if key != KEY {
         return reply(StatusCode::FORBIDDEN, 403, "apikey نامعتبر", json!(null));
     }
@@ -89,8 +106,8 @@ async fn lookup(Path(key): Path<String>, Query(q): Query<HashMap<String, String>
 
 async fn fake() -> url::Url {
     let app = Router::new()
-        .route("/v1/{key}/sms/send.json", get(send))
-        .route("/v1/{key}/verify/lookup.json", get(lookup));
+        .route("/v1/{key}/sms/send.json", post(send))
+        .route("/v1/{key}/verify/lookup.json", post(lookup));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -193,7 +210,7 @@ async fn timeout_is_unavailable() {
         tokio::time::sleep(Duration::from_secs(5)).await;
         StatusCode::OK.into_response()
     }
-    let app = Router::new().route("/v1/{key}/sms/send.json", get(slow));
+    let app = Router::new().route("/v1/{key}/sms/send.json", post(slow));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

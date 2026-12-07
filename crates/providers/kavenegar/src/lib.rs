@@ -88,10 +88,17 @@ impl Kavenegar {
     }
 
     async fn call(&self, method: &str, params: &[(&str, &str)]) -> Result<String, CapabilityError> {
+        let form: String = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(params)
+            .finish();
         let resp = self
             .client
-            .get(self.url(method))
-            .query(params)
+            .post(self.url(method))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(form)
             .send()
             .await
             .map_err(|e| self.transport(e))?;
