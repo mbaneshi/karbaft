@@ -105,3 +105,15 @@ ps -o rss= -p "$(pgrep -f 'ground serve' | head -1)"   # resident memory, KiB
 ```
 
 Record idle RSS and RSS under light load in `docs/metrics.md`.
+
+## Release gate: personal data
+
+`deploy.sh` refuses (exit 3) to deploy a build that **contains the leads module**
+until privacy-safe event payloads have landed (H0-3, marked by
+`crates/core/tests/event_privacy.rs`). Without them, every lead's name, phone
+and message would be copied into the immutable event log.
+
+Build without leads by setting `FEATURES=` (empty) in `deploy/<site>.env`.
+Such a build has no lead entity: forms targeting `lead` never store anything,
+and `ground pack apply` refuses a pack whose forms target an entity the build
+cannot accept. A server deployed by hand is bound by the same rule.

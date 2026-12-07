@@ -101,6 +101,41 @@ async fn run(
     Ok(())
 }
 
+/// Every form block must target an enabled intake entity in this build, or
+/// it would render and silently store nothing (for example the professional
+/// pack in a build without the leads module). Checked before any write.
+fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let accepted = state.modules.intake_perms();
+    for page in &pack.pages {
+        let doc = serde_json::to_value(page)?;
+        let mut stack = vec![&doc];
+        while let Some(v) = stack.pop() {
+            match v {
+                serde_json::Value::Object(o) => {
+                    if o.get("type").and_then(|t| t.as_str()) == Some("form") {
+                        let target = o
+                            .get("props")
+                            .and_then(|p| p.get("target"))
+                            .and_then(|t| t.as_str())
+                            .unwrap_or("");
+                        if !accepted.iter().any(|p| *p == format!("{target}:intake")) {
+                            return Err(anyhow!(
+                                "page `{}`: form block targets `{target}`, which this build cannot accept \
+                                 (no enabled intake entity of that type); remove the form or build with that module",
+                                page.slug
+                            ));
+                        }
+                    }
+                    stack.extend(o.values());
+                }
+                serde_json::Value::Array(a) => stack.extend(a.iter()),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 pub async fn apply(
@@ -108,6 +143,7 @@ pub async fn apply(
     pack: &Pack,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    check_form_targets(state, pack)?;
     let ctx = seeder(state);
     let mut out = Vec::new();
 

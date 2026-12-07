@@ -1,3 +1,5 @@
+#![cfg(feature = "leads")]
+
 use axum::{
     Router,
     body::Body,

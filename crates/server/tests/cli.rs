@@ -215,6 +215,7 @@ async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
     assert!(!down.status.success());
 }
 
+#[cfg(feature = "leads")]
 #[test]
 fn pack_apply_seeds_then_keeps() {
     let dir = tempfile::tempdir().unwrap();
@@ -257,4 +258,21 @@ fn pack_apply_rejects_unknown_pack() {
     let err = String::from_utf8(out.stderr).unwrap();
     assert!(err.contains("unknown pack \"nope\""), "{err}");
     assert!(err.contains("professional"), "{err}");
+}
+
+#[cfg(not(feature = "leads"))]
+#[test]
+fn pack_with_lead_forms_is_refused_without_the_leads_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let out = ground()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .args(["--pack", "professional"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains("targets `lead`"), "{err}");
 }

@@ -197,7 +197,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .with_context(|| format!("binding {bind}"))?;
-    tracing::info!("listening on {}", listener.local_addr()?);
+    tracing::info!(
+        accepts_leads = ground_modules::ACCEPTS_LEADS,
+        "listening on {}",
+        listener.local_addr()?
+    );
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
