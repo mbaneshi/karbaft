@@ -1,3 +1,5 @@
+#![cfg(feature = "leads")]
+
 //! The S1 exit test: a site seeded from the professional-services pack
 //! takes a lead through the public form, the owner is notified on the
 //! linked chat, and the event log still verifies.

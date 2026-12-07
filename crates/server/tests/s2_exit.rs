@@ -1,3 +1,5 @@
+#![cfg(feature = "leads")]
+
 //! The S2 exit test: the owner chats, the agent proposes a changeset, the
 //! owner previews and approves it, the public site changes, and the new
 //! form takes a lead. No provider request ever sees the owner's phone.

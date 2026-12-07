@@ -29,7 +29,9 @@ COPY crates ./crates
 COPY themes ./themes
 COPY packs ./packs
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
+ARG FEATURES=leads
 RUN CC=musl-gcc cargo build --release --locked --bin ground --target "$(cat /target)" \
+      --no-default-features --features "$FEATURES" \
  && cp "target/$(cat /target)/release/ground" /ground
 
 FROM scratch

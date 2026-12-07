@@ -42,3 +42,9 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
+      - name: clippy (build without leads)
+        run: cargo clippy -p ground-server --all-targets --locked --no-default-features -- -D warnings
+      - name: test (build without leads)
+        run: cargo test -p ground-server --locked --no-default-features
+      - name: deploy gate
+        run: bash deploy/test-gate.sh
