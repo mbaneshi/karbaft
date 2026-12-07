@@ -56,6 +56,8 @@ pub struct AppState {
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// The last audit-chain verification, for `/readyz` (H0-12).
+    pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -196,6 +198,7 @@ pub async fn build_app_with(
 ) -> anyhow::Result<(Router, AppState)> {
     let state = build_state(config, modules, caps.clone()).await?;
     spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
+    crate::health::spawn_audit_verifier(state.clone());
     spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
     spawn_retention_sweep(
         state.pool.clone(),
@@ -289,6 +292,7 @@ pub async fn build_state(
         changesets,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
+        audit: Arc::default(),
     };
     Ok(state)
 }
