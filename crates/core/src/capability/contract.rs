@@ -2,6 +2,7 @@
 
 use super::ai::{AiProvider, AiRequest, Message, ToolSpec};
 use super::messenger::MessengerProvider;
+use super::payments::{Inquiry, PaymentError, PaymentProvider};
 use super::sms::{CapabilityError, SmsProvider};
 use std::sync::Arc;
 
@@ -99,4 +100,32 @@ pub async fn ai_suite(p: &dyn AiProvider) {
     let args: serde_json::Value =
         serde_json::from_str(&c.arguments).expect("arguments must be JSON");
     assert!(args.is_object(), "arguments must be a JSON object");
+}
+
+/// `paid_track` must be a payment the gateway reports as paid in full and
+/// `unpaid_track` one it reports as not paid. `verify` must settle the paid
+/// one and settle it again with the same result (idempotent), and refuse the
+/// unpaid one with `NotPaid`; `inquire` must report the paid one as verified
+/// afterwards.
+pub async fn payments_suite(p: &dyn PaymentProvider, paid_track: &str, unpaid_track: &str) {
+    let id = p.id();
+    assert!(!id.is_empty(), "provider id must be non-empty");
+    assert_eq!(id, p.id(), "provider id must be stable");
+
+    match p.verify(unpaid_track).await {
+        Err(PaymentError::NotPaid) => {}
+        other => panic!("an unpaid payment must give NotPaid, got {other:?}"),
+    }
+    let first = p.verify(paid_track).await.expect("a paid payment verifies");
+    assert!(first.amount_rial > 0, "verified amount must be positive");
+    assert!(!first.ref_number.is_empty(), "ref number must be non-empty");
+    let again = p
+        .verify(paid_track)
+        .await
+        .expect("verifying twice must succeed (idempotent)");
+    assert_eq!(first, again, "verifying twice must give the same result");
+    match p.inquire(paid_track).await {
+        Ok(Inquiry::Verified(v)) => assert_eq!(v.amount_rial, first.amount_rial),
+        other => panic!("a verified payment must inquire as Verified, got {other:?}"),
+    }
 }

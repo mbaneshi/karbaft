@@ -15,7 +15,9 @@ startup when it binds a loopback address with `trust_proxy` off.
 
 AI providers are optional `[[ai]]` entries (see the example; first entry wins,
 the rest are failover). An `[[ai]]` `token` is a secret like the Bale token: keep
-the file mode 0600 and out of git. A local model needs no token. Then, once per site:
+the file mode 0600 and out of git. A local model needs no token. The optional
+`[zibal]` section (wallet top-ups) holds a merchant id, which is a secret too;
+Zibal accepts requests only from Iranian addresses. Then, once per site:
 
 ```sh
 ground migrate --config /etc/ground/<site>.toml

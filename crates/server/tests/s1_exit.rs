@@ -52,6 +52,7 @@ async fn setup() -> T {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        zibal: None,
     };
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(ground_modules::all());

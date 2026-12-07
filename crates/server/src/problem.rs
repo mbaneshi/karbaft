@@ -245,6 +245,11 @@ impl From<CommandError> for Problem {
                 "changeset.stale",
                 "a page changed after this changeset was proposed",
             ),
+            CommandError::PaymentUnavailable => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "payment.unavailable",
+                "the payment gateway is unavailable; try again shortly",
+            ),
             CommandError::Other(err) => Problem::internal(&err),
         }
     }

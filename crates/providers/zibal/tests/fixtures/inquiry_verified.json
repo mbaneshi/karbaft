@@ -1,0 +1,1 @@
+{"message": "success", "result": 100, "refNumber": 12312, "paidAt": "2018-03-25T23:43:01.053000", "verifiedAt": "2018-03-25T23:43:30.000000", "status": 1, "amount": 1600, "orderId": "2211", "description": "Hello World!", "cardNumber": "62741****44", "multiplexingInfos": [], "wage": 0, "createdAt": "2018-03-25T23:40:00.000000"}

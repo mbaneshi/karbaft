@@ -22,12 +22,14 @@ use ground_core::{
     module::{Capabilities, Module, ModuleRegistry},
     notify::{self, LinkCode, NotifySettings},
     outbox,
+    payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{SiteModule, theme::ThemeTokens},
 };
 use ground_provider_bale::Bale;
 use ground_provider_openai_compat::OpenAiCompat;
+use ground_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -61,6 +63,8 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
+    /// Wallet top-up through the payment gateway (C4).
+    pub payments: Payments,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -71,7 +75,7 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
 }
 
 /// Providers from the site config: Bale when `[bale]` is present, then each
-/// `[[ai]]` in file order (failover order).
+/// `[[ai]]` in file order (failover order), then Zibal when `[zibal]` is.
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
     let mut caps = Capabilities::default();
     if let Some(b) = &config.bale {
@@ -84,6 +88,15 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
             a.token.clone(),
             a.model.clone(),
             Duration::from_secs(a.timeout_secs),
+        )?));
+    }
+    if let Some(z) = &config.zibal {
+        caps = caps.with_payments(Arc::new(Zibal::new(
+            z.merchant.clone(),
+            z.api_base
+                .clone()
+                .unwrap_or_else(ground_provider_zibal::default_api_base),
+            Duration::from_secs(z.timeout_secs),
         )?));
     }
     Ok(caps)
@@ -200,6 +213,7 @@ pub async fn build_app_with(
     caps: Capabilities,
 ) -> anyhow::Result<(Router, AppState)> {
     let state = build_state(config, modules, caps.clone()).await?;
+    crate::pay::spawn_reconciler(state.clone());
     spawn_reloader(state.live.clone(), state.settings.clone(), &state.bus);
     crate::health::spawn_audit_verifier(state.clone());
     spawn_outbox_worker(state.pool.clone(), caps.clone(), state.clock.clone());
@@ -218,6 +232,7 @@ pub async fn build_app_with(
         .merge(api::api_router())
         .merge(admin::admin_router())
         .merge(health::health_router())
+        .merge(crate::pay::callback_routes())
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))
@@ -260,6 +275,14 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
+    // The wallet is attached when the wallet primitive (C1) lands; until
+    // then top-up answers `capability.missing`.
+    let payments = Payments::new(
+        pool.clone(),
+        caps.payments(),
+        config.base_url.join("pay/callback")?,
+    );
+    commands.register(TopupRequest::new(payments.clone()));
     let changesets = Changesets::new(pool.clone(), modules.entity("page"));
     changesets.register_commands(&mut commands);
     let commands = Arc::new(commands);
@@ -298,6 +321,7 @@ pub async fn build_state(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         audit: Arc::default(),
+        payments,
     };
     Ok(state)
 }
@@ -317,6 +341,7 @@ mod tests {
             bale,
             ai: vec![],
             trust_proxy: false,
+            zibal: None,
         }
     }
 
@@ -342,6 +367,21 @@ mod tests {
         })))
         .unwrap();
         assert!(caps.has("messenger"));
+        assert!(!format!("{caps:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn zibal_config_gives_the_payments_capability() {
+        assert!(!capabilities(&config(None)).unwrap().has("payments"));
+        let mut c = config(None);
+        c.zibal = Some(ground_core::config::ZibalConfig {
+            merchant: "m-SECRET".into(),
+            api_base: None,
+            timeout_secs: 5,
+        });
+        let caps = capabilities(&c).unwrap();
+        assert!(caps.has("payments"));
+        assert_eq!(caps.payments().unwrap().id(), "zibal");
         assert!(!format!("{caps:?}").contains("SECRET"));
     }
 }

@@ -23,6 +23,7 @@ async fn site_with(modules: Vec<Box<dyn Module>>) -> (AppState, tempfile::TempDi
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        zibal: None,
     };
     let (_app, state) = build_app_with(config, modules, Capabilities::default())
         .await

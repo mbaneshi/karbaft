@@ -58,6 +58,7 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        zibal: None,
     };
     let (app, state) = build_app_with(config, vec![Box::new(Notes)], Capabilities::default())
         .await

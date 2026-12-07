@@ -26,6 +26,7 @@ fn config_in(dir: &tempfile::TempDir) -> Config {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        zibal: None,
     }
 }
 

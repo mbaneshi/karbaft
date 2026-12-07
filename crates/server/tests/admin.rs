@@ -19,6 +19,7 @@ async fn setup() -> (Router, tempfile::TempDir) {
         bale: None,
         ai: vec![],
         trust_proxy: false,
+        zibal: None,
     };
     let (app, _state) = build_app(config).await.unwrap();
     (app, dir)

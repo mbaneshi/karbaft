@@ -861,6 +861,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-provider-zibal"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "ground-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "ground-server"
 version = "0.0.1"
 dependencies = [
@@ -875,6 +889,7 @@ dependencies = [
  "ground-modules",
  "ground-provider-bale",
  "ground-provider-openai-compat",
+ "ground-provider-zibal",
  "http-body-util",
  "mime_guess",
  "minijinja",

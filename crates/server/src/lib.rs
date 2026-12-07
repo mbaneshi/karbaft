@@ -7,6 +7,7 @@ pub mod live;
 pub mod markdown;
 pub mod origin;
 pub mod pack;
+pub mod pay;
 pub mod problem;
 pub mod public;
 pub mod render;

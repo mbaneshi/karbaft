@@ -22,3 +22,10 @@ trust_proxy = true
 # id = "local"
 # api_base = "http://127.0.0.1:8080/v1"
 # model = "qwen2.5"
+
+# Zibal payment gateway, for wallet top-ups. Absent: top-up is refused.
+# Zibal only accepts requests from Iranian IP addresses. "zibal" is Zibal's
+# shared sandbox merchant (no money moves).
+# [zibal]
+# merchant = "REPLACE-ME"             # SECRET: keep this file out of git and mode 0600
+# timeout_secs = 20                   # optional, default 20
