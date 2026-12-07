@@ -24,6 +24,16 @@ Businesses are grouped by how they operate (revenue model, customer interaction,
 - **Every cell is a hypothesis.** The `evidence` column records what backs it (for example "4 of 5 interviewed confirmed", or "manual experiment, 2 weeks").
 - **Channel and API capabilities are verified before anything is designed on them.**
 
+## Integrations registry
+
+[`integrations.csv`](integrations.csv) lists every external vendor, one row each ([ADR 0023](../adr/0023-integration-taxonomy.md)). It records where a vendor lives, not its priority; priority stays in `matrix.csv`, linked through `matrix_id`.
+
+- **`kind`:** `capability` (port + adapter), `channel` (we publish to it), `source` (it sends us leads or messages), `display` (theme block only), `none` (kept for the record, not an integration). A vendor can be two kinds, such as `capability+source`.
+- **`direction`:** `out`, `in`, `both`, or `pull` (the vendor fetches a feed from the site).
+- **`official_api`:** `yes`, `own` (our own service), or `unverified`. Nothing is designed on an `unverified` row.
+- **`status`:** `parked`, `planned`, `built` or `replaced`. A row leaves `parked` only when `consumer` names a real site or customer.
+- **`onprem`:** what happens without internet: `queue` (work waits and resumes), `degrade` (the feature is off, the site keeps working) or `local` (no network needed).
+
 ## Priority
 
 ```

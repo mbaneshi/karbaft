@@ -1,0 +1,34 @@
+id,vendor,kind,port,direction,matrix_id,official_api,consumer,status,onprem,notes
+kavenegar,Kavenegar,capability,sms,out,drv_sms,yes,"OTP login (booking, houshkar, filetransfer, sport, demo)",planned,queue,Second SMS provider after smsgate; verify/lookup templates for OTP
+smsgate,smsgate (owner's phone gateway),capability,sms,out,drv_sms,own,"OTP login (webcad, siteproof, resolve)",planned,queue,First in the failover order; daily cap of 20; reached over Tailscale through smsgate-bridge
+avalai,AvalAI,capability,ai,out,drv_ai,yes,"agent (S2); houshkar captions; life-bale",built,degrade,Through the OpenAI-compatible adapter; record cost in toman per call
+ollama,Ollama (local model),capability,ai,out,drv_ai,own,webcad agent; cutoffs,parked,local,Local model for onprem and internet cutoffs; untested (H1)
+bale,Bale,capability+source,messenger,both,drv_bale,yes,"lead alerts (S1); aiautobiz bot; rah-andaz bot; life-bale",built,queue,Move from getUpdates polling to webhooks so one platform bot can serve many sites
+telegram,Telegram,capability,messenger,out,,yes,booking owner alerts,parked,queue,Owner alerts only; filtered in Iran so never the only channel
+eitaa,Eitaa,capability+source,messenger,both,,unverified,,parked,queue,
+zibal,Zibal,capability,payment,both,drv_zibal,yes,"houshkar, booking, sport, demo; filetransfer and webcad need it",planned,degrade,request → redirect → callback → server-side verify; verify is idempotent per intent
+zarinpal,Zarinpal,capability,payment,both,drv_zibal,yes,,parked,degrade,Second payment provider for failover
+sepal,Sepal,capability,payment,both,drv_zibal,unverified,,parked,degrade,
+arvan_s3,Arvan Object Storage,capability,blob,out,,yes,"filetransfer; webcad projects; post images",planned,local,S3-compatible; presigned multipart; local disk is the onprem adapter
+local_disk,Local disk,capability,blob,out,,own,every onprem site,planned,local,Uploads go through the app; no presigning
+neshan_map,Neshan (map embed),display,,,drv_neshan,unverified,surveying office contact page,parked,degrade,Theme block only
+neshan_profile,Neshan business profile,channel,,out,drv_neshan,unverified,,parked,queue,Verify whether a public API exists or it's partner-only
+balad,Balad,display,,,,unverified,,parked,degrade,Alternative map embed
+shipping_post,Iran Post,capability,shipping,out,,unverified,,parked,queue,Horizon 2 shops
+tipax,Tipax,capability,shipping,out,,unverified,,parked,queue,Horizon 2 shops
+alopeyk,Alopeyk,capability,shipping,out,,unverified,,parked,queue,Same-city courier; Horizon 2
+shahkar,Shahkar (phone ↔ national id),capability,identity_check,out,,unverified,,parked,degrade,Only when KYC is needed; usually through an aggregator
+iban_inquiry,IBAN inquiry (Jibit / Finnotech),capability,identity_check,out,,unverified,,parked,degrade,Settlements and refunds (sport-b2b style revenue splits)
+moadian,Moadian (national e-invoicing),capability,tax,out,drv_moadian,yes,,parked,queue,Legal requirement for most archetypes; immutable documents (ADR 0011) first
+divar_ads,Divar (ads),channel,,out,drv_divar,unverified,surveying office,parked,queue,Official API only (Kenar-e Divar); never scrape
+divar_chat,Divar (chat),source,,in,drv_divar,unverified,surveying office,parked,queue,Leads go through intake with source=divar
+torob,Torob,channel,,pull,drv_torob,unverified,,parked,local,Pull: Torob fetches a product feed the site exposes; needs the catalog first
+emalls,Emalls,channel,,pull,,unverified,,parked,local,Product feed; needs the catalog
+basalam,Basalam,channel,,out,,unverified,,parked,queue,Marketplace listing sync; Horizon 2
+digikala,Digikala (seller),channel,,out,,unverified,,parked,queue,Marketplace listing sync; Horizon 2
+instagram,Instagram (DMs),source,,in,,unverified,maedemidwife books through Instagram today,parked,queue,Filtered in Iran; verify what an official API allows
+site_forms,Public site forms,source,,in,,own,"lead intake (S1); rah-andaz help and signup",built,local,The /f/{slug}/{block} intake route
+enamad,Enamad trust seal,display,,,,yes,"houshkar, aiautobiz",parked,degrade,Theme block; seal id per site
+samandehi,Samandehi,display,,,,yes,,parked,degrade,Theme block
+umami,Umami,none,,,analytics,own,"mbaneshi, houshkar, aiautobiz",replaced,local,Replaced by the Metrics primitive (13); no port
+indexnow,IndexNow,channel,,out,site_seo,yes,farzanica,parked,queue,Ping search engines on publish; one adapter is enough

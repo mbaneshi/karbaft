@@ -26,3 +26,4 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0020](0020-deployment-model.md) | One process and one SQLite per business; systemd template units with limits behind a generated Caddyfile | two-way | accepted, not built (H0-13) |
 | [0021](0021-design-system.md) | One token structure, separate theme manifests; headless primitives after an RTL check | two-way | accepted, after the first customer |
 | [0022](0022-module-qualified-identifiers.md) | Module-qualified entity and operation names, short aliases while unambiguous | one-way | accepted, H1 |
+| [0023](0023-integration-taxonomy.md) | Five kinds of external integration (capability, channel, source, display, userland), each with one home; vendor registry in `docs/roadmap/integrations.csv` | two-way | proposed |

@@ -40,6 +40,8 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 
 ## Layer 2: Iranian adapters (each behind a trait)
 
+Only capabilities, where a site could swap one provider for another, get a trait. Channels (Torob, Divar ads), lead sources (Divar chat) and display blocks (Enamad) don't; see [ADR 0023](adr/0023-integration-taxonomy.md). Every vendor, of every kind, is listed in [`roadmap/integrations.csv`](roadmap/integrations.csv).
+
 | Seam | Providers | Status |
 |---|---|---|
 | SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | capability trait and contract suite only; adapters moved to Phase W (FD-16) |
