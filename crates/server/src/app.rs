@@ -1,3 +1,4 @@
+use crate::supervise::supervise;
 use crate::{
     admin, api,
     forms::RateLimiter,
@@ -29,6 +30,7 @@ use ground_provider_bale::Bale;
 use ground_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 use tokio::time::MissedTickBehavior;
 
@@ -96,18 +98,21 @@ const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const OUTBOX_BATCH: u32 = 20;
 
 /// Delivers due outbox rows every 5 s. Not started when no messenger is
-/// configured (rows wait); errors are logged, never fatal.
+/// configured (rows wait); errors are logged, panics restart it (H0-5).
 fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>) {
     if !caps.has("messenger") {
         return;
     }
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(OUTBOX_EVERY);
-        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        loop {
-            tick.tick().await;
-            if let Err(e) = outbox::run_due(&pool, &caps, clock.as_ref(), OUTBOX_BATCH).await {
-                tracing::warn!(error = %e, "outbox run failed; will retry");
+    supervise("outbox", move || {
+        let (pool, caps, clock) = (pool.clone(), caps.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(OUTBOX_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                if let Err(e) = outbox::run_due(&pool, &caps, clock.as_ref(), OUTBOX_BATCH).await {
+                    tracing::warn!(error = %e, "outbox run failed; will retry");
+                }
             }
         }
     });
@@ -116,28 +121,40 @@ fn spawn_outbox_worker(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Cloc
 const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 
 /// While a link code is live, polls the bot every 3 s for the code; idle
-/// sites make no Bale calls. The offset lives in memory. Errors are logged.
+/// sites make no Bale calls. The offset lives in memory, outside the task,
+/// so a restart after a panic (H0-5) does not replay old updates.
 fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>, bus: Bus) {
     if !caps.has("messenger") {
         return;
     }
-    tokio::spawn(async move {
-        let mut offset = 0i64;
-        let mut tick = tokio::time::interval(LINK_POLL_EVERY);
-        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        loop {
-            tick.tick().await;
-            match notify::has_live_code(&pool, clock.as_ref()).await {
-                Ok(false) => continue,
-                Ok(true) => {}
-                Err(e) => {
-                    tracing::warn!(error = %e, "link code check failed");
-                    continue;
+    let offset = Arc::new(AtomicI64::new(0));
+    supervise("bale-link-poller", move || {
+        let (pool, caps, clock, bus, offset) = (
+            pool.clone(),
+            caps.clone(),
+            clock.clone(),
+            bus.clone(),
+            offset.clone(),
+        );
+        async move {
+            let mut tick = tokio::time::interval(LINK_POLL_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                match notify::has_live_code(&pool, clock.as_ref()).await {
+                    Ok(false) => continue,
+                    Ok(true) => {}
+                    Err(e) => {
+                        tracing::warn!(error = %e, "link code check failed");
+                        continue;
+                    }
                 }
-            }
-            if let Err(e) = notify::poll_links(&pool, &caps, clock.clone(), &bus, &mut offset).await
-            {
-                tracing::warn!(error = %e, "bale link poll failed; will retry");
+                let mut at = offset.load(Ordering::SeqCst);
+                let polled = notify::poll_links(&pool, &caps, clock.clone(), &bus, &mut at).await;
+                offset.store(at, Ordering::SeqCst);
+                if let Err(e) = polled {
+                    tracing::warn!(error = %e, "bale link poll failed; will retry");
+                }
             }
         }
     });
@@ -146,23 +163,26 @@ fn spawn_link_poller(pool: SqlitePool, caps: Capabilities, clock: Arc<dyn Clock>
 const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Runs the retention sweep at start-up and then daily (H0-4). Errors are
-/// logged and retried at the next tick.
+/// logged and retried at the next tick; a panic restarts it (H0-5).
 fn spawn_retention_sweep(pool: SqlitePool, modules: Arc<ModuleRegistry>, clock: Arc<dyn Clock>) {
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(RETENTION_EVERY);
-        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        loop {
-            tick.tick().await;
-            let defs = modules.retained_entities();
-            match ground_core::retention::sweep(&pool, &defs, clock.clone()).await {
-                Ok(r) => tracing::info!(
-                    purged = r.purged,
-                    agent_messages = r.agent_messages,
-                    changesets = r.changesets,
-                    outbox_bodies = r.outbox_bodies,
-                    "retention sweep"
-                ),
-                Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
+    supervise("retention-sweep", move || {
+        let (pool, modules, clock) = (pool.clone(), modules.clone(), clock.clone());
+        async move {
+            let mut tick = tokio::time::interval(RETENTION_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let defs = modules.retained_entities();
+                match ground_core::retention::sweep(&pool, &defs, clock.clone()).await {
+                    Ok(r) => tracing::info!(
+                        purged = r.purged,
+                        agent_messages = r.agent_messages,
+                        changesets = r.changesets,
+                        outbox_bodies = r.outbox_bodies,
+                        "retention sweep"
+                    ),
+                    Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
+                }
             }
         }
     });

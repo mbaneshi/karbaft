@@ -10,3 +10,4 @@ pub mod pack;
 pub mod problem;
 pub mod public;
 pub mod render;
+pub mod supervise;
