@@ -1,25 +1,15 @@
 <script lang="ts">
+	import NumberField from '$lib/components/NumberField.svelte';
 	import type { FieldSchema } from '$lib/types';
 
+	/** A schema number on the kit's number field (any digit script, 44 px steppers). */
 	let {
 		id,
 		label,
 		field,
 		value = $bindable(0),
 		error
-	}: { id: string; label: string; field: FieldSchema; value: number; error?: string } = $props();
+	}: { id: string; label: string; field: FieldSchema; value: number | null; error?: string } = $props();
 </script>
 
-<div class="field">
-	<label for={id}>{label}</label>
-	<input
-		{id}
-		type="number"
-		bind:value
-		min={field.minimum}
-		max={field.maximum}
-		step={field.type === 'integer' ? 1 : 'any'}
-		aria-invalid={error ? 'true' : undefined}
-	/>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-</div>
+<NumberField {id} {label} bind:value {error} min={field.minimum} max={field.maximum} />

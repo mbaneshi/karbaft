@@ -17,9 +17,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// A built-in palette, or the owner's own pair.
+// The form's Persian labels (`x-labels`) come from `theme::PRESETS`, so
+// they are written once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
-#[schemars(inline)]
+#[schemars(inline, transform = preset_labels)]
 pub enum BrandPreset {
     #[default]
     Orosi,
@@ -44,21 +46,56 @@ impl BrandPreset {
     }
 }
 
+/// The label of the `custom` preset.
+pub const CUSTOM_PRESET_LABEL: &str = "رنگ‌های خودم";
+
+fn preset_labels(schema: &mut schemars::Schema) {
+    let labels: Vec<Value> = schema
+        .get("enum")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .map(|v| {
+                    let id = v.as_str().unwrap_or_default();
+                    json!(theme::preset(id).map_or(CUSTOM_PRESET_LABEL, |p| p.label))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    schema.insert("x-labels".to_owned(), Value::Array(labels));
+}
+
+// Form annotations (#107): `x-order` lists the fields in the order the
+// form shows them, `x-labels` names each choice in Persian, `x-show-when`
+// shows a field only while another field has a value, and `x-hidden`
+// keeps an internal field off the form (its value is kept and saved).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = [
+    "preset", "primary", "accent", "type_pair", "roundness", "density", "motion"
+]))]
 pub struct ThemeSettings {
     #[schemars(extend("x-label" = "رنگ‌های برند"))]
     pub preset: BrandPreset,
     /// Used when `preset` is `custom`.
     #[schemars(
         regex(pattern = "^#[0-9A-Fa-f]{6}$"),
-        extend("x-label" = "رنگ اصلی (برند سفارشی)", "x-widget" = "color")
+        extend(
+            "x-label" = "رنگ اصلی",
+            "x-widget" = "color",
+            "x-show-when" = { "preset": "custom" }
+        )
     )]
     pub primary: String,
     /// Used when `preset` is `custom`.
     #[schemars(
         regex(pattern = "^#[0-9A-Fa-f]{6}$"),
-        extend("x-label" = "رنگ تأکید (برند سفارشی)", "x-widget" = "color")
+        extend(
+            "x-label" = "رنگ تأکید",
+            "x-widget" = "color",
+            "x-show-when" = { "preset": "custom" }
+        )
     )]
     pub accent: String,
     #[schemars(extend("x-label" = "جفت قلم"))]
@@ -71,16 +108,17 @@ pub struct ThemeSettings {
     pub motion: MotionChoice,
     /// The derivation this site is pinned to (a platform update that
     /// changes derivation never changes a published look by itself).
-    #[schemars(range(min = 1), extend("x-label" = "نسخهٔ طراحی"))]
+    #[schemars(range(min = 1), extend("x-label" = "نسخهٔ طراحی", "x-hidden" = true))]
     pub derivation_version: u32,
 }
 
 /// The settings-facing copies of the derivation's choice enums: inlined in
-/// the JSON Schema so the generic settings form shows a select.
+/// the JSON Schema so the generic settings form shows a select, with one
+/// Persian label per value (`x-labels`, in `enum` order).
 macro_rules! choice {
-    ($name:ident, $inner:ty, $($variant:ident = $id:literal),+) => {
+    ($name:ident, $inner:ty, $($variant:ident = $id:literal => $label:literal),+) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-        #[schemars(inline)]
+        #[schemars(inline, extend("x-labels" = [$($label),+]))]
         pub enum $name {
             $(#[serde(rename = $id)] $variant,)+
         }
@@ -100,29 +138,29 @@ macro_rules! choice {
 choice!(
     TypePairChoice,
     TypePair,
-    Vazirmatn = "vazirmatn",
-    VazirmatnDisplay = "vazirmatn-display",
-    VazirmatnSystem = "vazirmatn-system"
+    Vazirmatn = "vazirmatn" => "وزیرمتن",
+    VazirmatnDisplay = "vazirmatn-display" => "وزیرمتن با تیتر پررنگ",
+    VazirmatnSystem = "vazirmatn-system" => "وزیرمتن با قلم دستگاه"
 );
 choice!(
     RoundnessChoice,
     Roundness,
-    Sharp = "sharp",
-    Soft = "soft",
-    Round = "round"
+    Sharp = "sharp" => "تیز",
+    Soft = "soft" => "نرم",
+    Round = "round" => "گرد"
 );
 choice!(
     DensityChoice,
     Density,
-    Compact = "compact",
-    Comfortable = "comfortable"
+    Compact = "compact" => "جمع‌وجور",
+    Comfortable = "comfortable" => "راحت"
 );
 choice!(
     MotionChoice,
     Motion,
-    None = "none",
-    Subtle = "subtle",
-    Expressive = "expressive"
+    None = "none" => "بدون حرکت",
+    Subtle = "subtle" => "ملایم",
+    Expressive = "expressive" => "پرجنب‌وجوش"
 );
 
 // Defaults follow the derivation's (`#[default]` cannot sit in a macro arm).
@@ -339,6 +377,53 @@ mod tests {
             e.codes.get("/derivation_version").map(String::as_str),
             Some("maximum")
         );
+    }
+
+    #[test]
+    fn schema_labels_orders_and_hides() {
+        let s = serde_json::to_value(schemars::schema_for!(ThemeSettings)).unwrap();
+        let props = s["properties"].as_object().unwrap();
+        for (name, field) in props {
+            if let Some(values) = field["enum"].as_array() {
+                let labels = field["x-labels"]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("{name}"));
+                assert_eq!(labels.len(), values.len(), "{name}");
+                assert!(
+                    labels
+                        .iter()
+                        .all(|l| l.as_str().is_some_and(|l| !l.is_empty()))
+                );
+            }
+        }
+        assert_eq!(
+            s["properties"]["preset"]["x-labels"][0],
+            "ارسی (سرمه‌ای و آجری)"
+        );
+        assert_eq!(
+            s["properties"]["preset"]["x-labels"][5],
+            CUSTOM_PRESET_LABEL
+        );
+        assert_eq!(s["properties"]["derivation_version"]["x-hidden"], true);
+        assert_eq!(
+            s["properties"]["primary"]["x-show-when"],
+            json!({"preset": "custom"})
+        );
+        // Every visible field is ordered, exactly once.
+        let mut order: Vec<&str> = s["x-order"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        order.sort_unstable();
+        let mut visible: Vec<&str> = props
+            .iter()
+            .filter(|(_, f)| f["x-hidden"] != true)
+            .map(|(k, _)| k.as_str())
+            .collect();
+        visible.sort_unstable();
+        assert_eq!(order, visible);
     }
 
     #[test]

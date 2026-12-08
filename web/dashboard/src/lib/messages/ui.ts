@@ -27,14 +27,7 @@ export const UI = {
 	markdownPreview: 'پیش‌نمایش',
 	revisions: 'تاریخچه',
 	restore: 'بازگردانی',
-	restoredNotice: 'این نسخه بازگردانده شد، اما هنوز ذخیره نشده است.',
-	baleLinked: 'وصل است',
-	baleUnlink: 'قطع اتصال',
-	baleGetCode: 'دریافت کد اتصال',
-	baleSendCode: 'این کد را برای ربات بله بفرستید',
-	baleExpiresIn: 'مهلت باقی‌مانده',
-	baleExpired: 'مهلت کد تمام شد؛ کد تازه بگیرید.',
-	baleFailed: 'کد اتصال گرفته نشد. دوباره امتحان کنید.'
+	restoredNotice: 'این نسخه بازگردانده شد، اما هنوز ذخیره نشده است.'
 } as const;
 
 /** Revision event verbs (`created` / `updated` / `deleted`) as Persian labels. */

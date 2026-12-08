@@ -23,7 +23,7 @@ export interface MenuEntry {
 	 * account 80. Leave gaps; pick a free number.
 	 */
 	order: number;
-	/** A name from the coming icon set (DK frame); not rendered yet. */
+	/** An icon name from `design/icons/icons.json`; distinct per entry. */
 	icon?: string;
 	/** Hidden unless the user holds it (`*:*` and `group:*` grants count). */
 	permission?: string;

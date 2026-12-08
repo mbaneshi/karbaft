@@ -29,7 +29,18 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'search': { weights: ["regular"], flip: false },
 	'empty': { weights: ["regular","duotone"], flip: false },
 	'arrow-forward': { weights: ["regular"], flip: true },
-	'check-circle': { weights: ["fill"], flip: false }
+	'check-circle': { weights: ["fill"], flip: false },
+	'globe': { weights: ["regular"], flip: false },
+	'palette': { weights: ["regular"], flip: false },
+	'brain': { weights: ["regular"], flip: false },
+	'bell': { weights: ["regular"], flip: false },
+	'file': { weights: ["regular"], flip: false },
+	'article': { weights: ["regular"], flip: false },
+	'question': { weights: ["regular"], flip: false },
+	'address-book': { weights: ["regular"], flip: false },
+	'database': { weights: ["regular"], flip: false },
+	'folder': { weights: ["regular"], flip: false },
+	'copy': { weights: ["regular"], flip: false }
 };
 
 /** The sprite's URL (served by the binary for both the site and the dashboard). */

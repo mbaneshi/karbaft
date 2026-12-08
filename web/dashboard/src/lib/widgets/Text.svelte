@@ -1,6 +1,8 @@
 <script lang="ts">
+	import TextField from '$lib/components/TextField.svelte';
 	import type { FieldSchema } from '$lib/types';
 
+	/** A schema string field on the kit's text field; the server validates the pattern. */
 	let {
 		id,
 		label,
@@ -10,15 +12,4 @@
 	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
 </script>
 
-<div class="field">
-	<label for={id}>{label}</label>
-	<input
-		{id}
-		type="text"
-		bind:value
-		maxlength={field.maxLength}
-		pattern={field.pattern}
-		aria-invalid={error ? 'true' : undefined}
-	/>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-</div>
+<TextField {id} {label} bind:value {error} maxlength={field.maxLength} />
