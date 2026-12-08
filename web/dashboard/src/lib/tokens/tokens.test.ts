@@ -18,13 +18,23 @@ describe('token generator', () => {
 		expect(() => build(prim, sem, bad)).toThrow(/unknown semantic token color.nope/);
 	});
 
-	it('emits the dashboard CSS, its TS module and the customer default CSS', () => {
+	it('emits the dashboard CSS, its TS module, its JSON for the Rust gate and the site static CSS', () => {
 		const out = outputs();
 		expect(Object.keys(out).sort()).toEqual([
-			'crates/server/assets/tokens/customer-default.css',
+			'crates/server/assets/tokens/dashboard.json',
+			'crates/server/assets/tokens/site.css',
 			'web/dashboard/src/lib/tokens/tokens.css',
 			'web/dashboard/src/lib/tokens/tokens.ts'
 		]);
+		// Dark mode on the attribute the frame sets (PR #100 ruling 3).
+		expect(out['web/dashboard/src/lib/tokens/tokens.css']).toContain(":root[data-mode='dark'] {");
+		// The site CSS holds only roles the Rust derivation does not own.
+		expect(out['crates/server/assets/tokens/site.css']).not.toMatch(/--color-|--radius-|--space-/);
+	});
+
+	it('has a complete dark mode', () => {
+		expect(Object.keys(modes.dark).sort()).toEqual(Object.keys(modes.light).sort());
+		expect(modes.dark['color.surface.page']).not.toBe(modes.light['color.surface.page']);
 	});
 
 	it('the dashboard manifest keeps today\'s colours', () => {

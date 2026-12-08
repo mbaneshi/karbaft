@@ -2,10 +2,14 @@
   "id": "karbaft",
   "version": 1,
   "theme": {
+    "preset": "custom",
     "primary": "#17323A",
     "accent": "#006B70",
-    "radius": 8,
-    "scale": 1.0
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
   },
   "site": {
     "name": "کاربافت",

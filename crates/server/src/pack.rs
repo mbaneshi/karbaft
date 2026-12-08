@@ -15,7 +15,7 @@ use ground_core::{
     clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, site::SiteSettings},
-    site::{Page, Post, theme::ThemeTokens},
+    site::{Page, Post, theme::ThemeSettings},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -26,7 +26,9 @@ use std::path::Path;
 pub struct Pack {
     pub id: String,
     pub version: u32,
-    pub theme: ThemeTokens,
+    /// v1 themes (`primary`, `accent`, `radius`, `scale`) are upgraded.
+    #[serde(deserialize_with = "theme_any_version")]
+    pub theme: ThemeSettings,
     #[serde(default)]
     pub brain: Option<Brain>,
     /// Site name and tagline; seeded only on a site that never set them.
@@ -34,6 +36,11 @@ pub struct Pack {
     pub site: Option<SiteSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
+}
+
+fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    serde_json::from_value(ThemeSettings::upgrade_value(v)).map_err(serde::de::Error::custom)
 }
 
 /// One line of the plan: `kind` is `theme`, `brain`, `page` or `post`.
@@ -154,7 +161,7 @@ pub async fn apply(
     let ctx = seeder(state);
     let mut out = Vec::new();
 
-    let group = ThemeTokens::GROUP;
+    let group = ThemeSettings::GROUP;
     let (_, version) = state
         .settings
         .get(group)

@@ -1,6 +1,7 @@
 {
-  "$description": "Karbaft dashboard manifest (box 3's dashboard, fixed brand). Reproduces today's dashboard look exactly; the R1 lane redesigns it. density: comfortable for owners, compact for the later control room.",
+  "$description": "Karbaft dashboard manifest (the dashboard every site ships; fixed brand, no per-customer accent). Light and dark modes are emitted on `html[data-mode]` (set by `$lib/components/mode.svelte.ts`). density: comfortable for owners, compact for the later control room. Contrast-gated by `crates/server/src/tokens.rs` with the same pairs as the site derivation.",
   "name": "dashboard",
+  "selector": "data-mode",
   "modes": {
     "light": {
       "color": {
@@ -18,6 +19,103 @@
           "default": {
             "$value": "{color.neutral.200}"
           }
+        }
+      },
+      "radius": {
+        "control": {
+          "$value": "{radius.sm}"
+        },
+        "card": {
+          "$value": "{radius.lg}"
+        }
+      }
+    },
+    "dark": {
+      "color": {
+        "surface": {
+          "page": {
+            "$value": "{color.neutral.950}"
+          },
+          "raised": {
+            "$value": "{color.neutral.930}"
+          },
+          "sunken": {
+            "$value": "{color.neutral.990}"
+          },
+          "hover": {
+            "$value": "{color.neutral.860}"
+          },
+          "selected": {
+            "$value": "{color.neutral.840}"
+          },
+          "inverse": {
+            "$value": "{color.navy.200}"
+          }
+        },
+        "text": {
+          "default": {
+            "$value": "{color.neutral.100}"
+          },
+          "muted": {
+            "$value": "{color.neutral.200}"
+          },
+          "on-inverse": {
+            "$value": "{color.neutral.960}"
+          },
+          "brand": {
+            "$value": "{color.navy.300}"
+          },
+          "on-state": {
+            "$value": "{color.neutral.950}"
+          }
+        },
+        "accent": {
+          "default": {
+            "$value": "{color.terracotta.300}"
+          },
+          "on-accent": {
+            "$value": "{color.neutral.950}"
+          },
+          "edge": {
+            "$value": "{color.terracotta.300}"
+          }
+        },
+        "border": {
+          "default": {
+            "$value": "{color.neutral.880}"
+          },
+          "strong": {
+            "$value": "{color.neutral.650}"
+          }
+        },
+        "state": {
+          "danger": {
+            "$value": "{color.red.300}"
+          },
+          "success": {
+            "$value": "{color.green.300}"
+          },
+          "warning": {
+            "$value": "{color.amber.300}"
+          },
+          "info": {
+            "$value": "{color.blue.300}"
+          }
+        },
+        "focus": {
+          "ring": {
+            "$value": "{color.navy.300}"
+          }
+        },
+        "overlay": {
+          "scrim": {
+            "$value": "#00000099"
+          }
+        }
+      },
+      "shadow": {
+        "overlay": {
+          "$value": "0 0.5rem 1.5rem #00000080"
         }
       },
       "radius": {

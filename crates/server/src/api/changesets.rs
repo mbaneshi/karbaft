@@ -5,7 +5,7 @@ use crate::{
     api::auth::CurrentUser,
     app::AppState,
     problem::Problem,
-    public::{FormState, render_page},
+    public::{FormState, load_page_by_id, render_page},
 };
 use axum::{
     Json, Router,
@@ -13,7 +13,9 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
-use ground_core::{auth::Actor, ctx::Ctx, policy::Decision};
+use ground_core::{
+    auth::Actor, ctx::Ctx, policy::Decision, settings::SettingsGroup, site::theme::ThemeSettings,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -104,9 +106,12 @@ async fn reject(
     decide(state, user, "changeset.reject", id).await
 }
 
-/// The page as approval would leave it, rendered with the preview banner;
-/// 404 `changeset.not_found` when the changeset does not (or no longer)
-/// change this page.
+/// The page as approval would leave it, rendered with the preview banner
+/// and with the changeset's draft theme when it changes the theme (the
+/// same renderer as the live site, so preview equals publish). A changeset
+/// that changes only the theme previews any stored page by id. 404
+/// `changeset.not_found` when the changeset neither changes this page nor
+/// the theme.
 async fn preview(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -119,10 +124,20 @@ async fn preview(
         .await
         .map_err(|e| Problem::internal(&e))?
         .ok_or_else(Problem::changeset_not_found)?;
-    let change = view
-        .changes
-        .into_iter()
-        .find(|c| c.page_id == page_id)
-        .ok_or_else(Problem::changeset_not_found)?;
-    Ok(render_page(&state, &change.after, &FormState::default(), true).await)
+    let theme: Option<ThemeSettings> = view
+        .settings
+        .iter()
+        .find(|s| s.group == ThemeSettings::GROUP)
+        .map(|s| serde_json::from_value(s.after.clone()))
+        .transpose()
+        .map_err(|e| Problem::internal(&e.into()))?;
+    let page = match view.changes.into_iter().find(|c| c.page_id == page_id) {
+        Some(change) => change.after,
+        None if theme.is_some() => load_page_by_id(&state, &page_id)
+            .await
+            .map_err(|e| Problem::internal(&e))?
+            .ok_or_else(Problem::changeset_not_found)?,
+        None => return Err(Problem::changeset_not_found()),
+    };
+    Ok(render_page(&state, &page, &FormState::default(), true, theme.as_ref()).await)
 }
