@@ -293,6 +293,7 @@ put_database() {
 run_as_site() {
 	local site=$1
 	shift
+	# shellcheck disable=SC2016 # expanded by the sh inside the service, not here
 	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
 		-p DynamicUser=yes -p "User=ground-$site" -p "StateDirectory=ground/$site" \
 		-p "LoadCredential=config:$GROUND_ETC/$site.toml" \
