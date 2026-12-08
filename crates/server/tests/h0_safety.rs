@@ -26,7 +26,7 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
     (app, state, dir)
 }
 
-const HOST: &str = "biz-a.karbaft.ir";
+const HOST: &str = "biz-a.example.ir";
 
 fn req(
     method: &str,
@@ -105,7 +105,7 @@ async fn sibling_subdomain_cannot_log_out_or_approve() {
                 Some(&cookie),
                 &[
                     ("sec-fetch-site", "same-site"),
-                    ("origin", "https://biz-b.karbaft.ir"),
+                    ("origin", "https://biz-b.example.ir"),
                 ],
                 None,
             ),
@@ -126,7 +126,7 @@ async fn cross_site_and_mismatched_origin_are_refused() {
     for headers in [
         vec![("sec-fetch-site", "cross-site")],
         vec![("origin", "https://evil.example")],
-        vec![("origin", "https://biz-b.karbaft.ir")],
+        vec![("origin", "https://biz-b.example.ir")],
         vec![("origin", "null")],
     ] {
         let (s, code) = status_and_code(
@@ -170,7 +170,7 @@ async fn same_origin_and_headerless_clients_still_work() {
             Some(&cookie),
             &[
                 ("sec-fetch-site", "same-origin"),
-                ("origin", "https://biz-a.karbaft.ir"),
+                ("origin", "https://biz-a.example.ir"),
             ],
             Some(json!({"group": "site", "version": 0, "value": {}})),
         ),
@@ -184,7 +184,7 @@ async fn same_origin_and_headerless_clients_still_work() {
             "POST",
             "/v1/auth/logout",
             Some(&cookie),
-            &[("origin", "http://biz-a.karbaft.ir")],
+            &[("origin", "http://biz-a.example.ir")],
             None,
         ),
     )

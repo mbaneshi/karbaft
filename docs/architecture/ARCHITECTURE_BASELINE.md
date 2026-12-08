@@ -29,6 +29,18 @@
 
 They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian providers only, no foreign runtime assets, Persian-first, one binary with two targets, licences). Those constraints remain in force unchanged.
 
+### Three boxes and the data rule (FD-24)
+
+Every feature, issue and PR names the box it lives in.
+
+| Box | What | Who uses it | Brand | Data |
+|---|---|---|---|---|
+| **1. Engine (`ground`)** | The open-source program | Anyone who runs it | Neutral: never names Karbaft | None of its own |
+| **2. Control room (Karbaft operator)** | All customer sites, versions and updates, prices, manual credit, provider accounts, health across sites | Karbaft staff only | Karbaft, internal | Central; **Postgres** when built, with **row-level security** once staff or resellers need partial views |
+| **3. Customer space** | Each business's public site and its dashboard. karbaft.ir is one of these | The business and its visitors | Site: the customer's brand. Dashboard: Karbaft | **Its own SQLite file**, as today (FD-6) |
+
+**The rule:** box 2 never opens a customer's database. It talks to each site through that site's API (version, health, usage, credit). In the engine, the operator is configuration (`[operator]`), and a customer's own pack is applied by path (`ground pack apply --pack <dir>`), never built in. Spec: `docs/superpowers/specs/2026-12-08-three-boxes-dashboard-kit-design.md`, Part 0.
+
 ---
 
 ## 2. Invariants
