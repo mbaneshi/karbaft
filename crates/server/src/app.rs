@@ -376,6 +376,7 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
+    commands.register(ground_core::outbox::Retry::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),

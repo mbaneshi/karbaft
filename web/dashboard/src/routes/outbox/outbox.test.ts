@@ -1,0 +1,74 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api', async (orig) => {
+	const real = await orig<typeof import('$lib/api')>();
+	return { ...real, outboxFailures: vi.fn(), retryOutbox: vi.fn() };
+});
+
+import * as api from '$lib/api';
+import { OUTBOX } from '$lib/messages';
+import Page from './+page.svelte';
+
+function failure(id: string, retryable = true): api.OutboxFailure {
+	return {
+		id,
+		channel: 'bale',
+		recipient: '…777',
+		created_at: '2026-12-07T10:00:00.000Z',
+		failed_at: '2026-12-07T16:00:00.000Z',
+		attempts: 6,
+		error: 'invalid recipient',
+		retryable
+	};
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+describe('failed messages page', () => {
+	it('lists failures with Jalali dates and a masked recipient, never a body', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1 });
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('total')).toHaveTextContent(OUTBOX.total(1)));
+		expect(screen.getByText('…777')).toBeInTheDocument();
+		expect(screen.getByText(OUTBOX.channels.bale)).toBeInTheDocument();
+		// Jalali year 1405 in Persian digits.
+		expect(document.body.textContent).toContain('۱۴۰۵');
+		expect(screen.getByRole('button', { name: OUTBOX.retry })).toBeInTheDocument();
+	});
+
+	it('retries one message and reloads', async () => {
+		vi.mocked(api.outboxFailures)
+			.mockResolvedValueOnce({ items: [failure('a')], total: 1 })
+			.mockResolvedValueOnce({ items: [], total: 0 });
+		vi.mocked(api.retryOutbox).mockResolvedValue({ id: 'a', status: 'pending' });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: OUTBOX.retry }));
+		expect(api.retryOutbox).toHaveBeenCalledWith('a');
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(OUTBOX.retried));
+		expect(screen.getByTestId('empty')).toHaveTextContent(OUTBOX.empty);
+	});
+
+	it('offers no retry once retention removed the text', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a', false)], total: 1 });
+		render(Page);
+		await waitFor(() => expect(screen.getByText(OUTBOX.expired)).toBeInTheDocument());
+		expect(screen.queryByRole('button', { name: OUTBOX.retry })).not.toBeInTheDocument();
+	});
+
+	it('explains a refused retry in Persian', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1 });
+		vi.mocked(api.retryOutbox).mockRejectedValue(
+			new api.Problem({
+				status: 422,
+				title: 'Invalid',
+				detail: 'x',
+				code: 'validation.failed',
+				error_codes: { '': 'outbox.not_failed' }
+			})
+		);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: OUTBOX.retry }));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('این پیام دیگر ناموفق نیست.'));
+	});
+});

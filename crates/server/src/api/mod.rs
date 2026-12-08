@@ -5,6 +5,7 @@ pub mod changesets;
 pub mod commands;
 pub mod entities;
 pub mod modules;
+pub mod outbox;
 pub mod settings;
 pub mod wallet;
 
@@ -25,6 +26,7 @@ pub fn api_router() -> Router<AppState> {
             .merge(entities::routes())
             .merge(crate::pay::api_routes())
             .merge(wallet::routes())
+            .merge(outbox::routes())
             .layer(middleware::from_fn(crate::origin::same_origin)),
     )
 }
