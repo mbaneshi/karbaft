@@ -1,6 +1,6 @@
 # Karbaft capability layer: design
 
-Date: 2026-12-07 · Issue #56 · Status: approved in conversation by the founder ("plan and start"); the dated founder-decision rows below still need the founder's date in `FOUNDER_DECISIONS.md`.
+Date: 2026-12-07 · Issue #56 · Status: approved; FD-20…FD-23 dated by the founder 2026-12-08
 
 ## 1. Intent
 
