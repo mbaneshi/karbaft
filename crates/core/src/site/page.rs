@@ -1,7 +1,6 @@
-use super::blocks::{builtin_blocks, validators};
+use super::blocks::{block_errors, builtin_blocks};
 use super::slug_ok;
 use crate::entity::Entity;
-use crate::validate::schema_errors;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,12 +18,76 @@ pub struct Block {
     #[serde(rename = "type")]
     #[schemars(rename = "type")]
     pub type_: String,
+    /// The layout variant (block contract v2); absent means the type's
+    /// default, so v1 blocks keep rendering as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     pub props: Value,
 }
 
+/// A section's colour scheme: one of the band schemes the theme derives
+/// (`[data-band]`), so every band stays readable in both modes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(extend("x-labels" = ["روشن", "ملایم", "رنگ برند", "معکوس"]))]
+pub enum Band {
+    Light,
+    Muted,
+    Brand,
+    Inverse,
+}
+
+impl Band {
+    pub fn name(self) -> &'static str {
+        match self {
+            Band::Light => "light",
+            Band::Muted => "muted",
+            Band::Brand => "brand",
+            Band::Inverse => "inverse",
+        }
+    }
+}
+
+/// Vertical room around a section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(extend("x-labels" = ["کم", "معمولی", "زیاد"]))]
+pub enum Spacing {
+    Tight,
+    Normal,
+    Loose,
+}
+
+impl Spacing {
+    pub fn name(self) -> &'static str {
+        match self {
+            Spacing::Tight => "tight",
+            Spacing::Normal => "normal",
+            Spacing::Loose => "loose",
+        }
+    }
+}
+
+/// A layout band of blocks. `band` and `spacing` are optional: a section
+/// without them renders exactly as a v1 section.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Section {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<Band>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<Spacing>,
     pub blocks: Vec<Block>,
+}
+
+impl Section {
+    /// A plain section (no band, default spacing).
+    pub fn of(blocks: Vec<Block>) -> Section {
+        Section {
+            band: None,
+            spacing: None,
+            blocks,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -38,13 +101,15 @@ pub struct PageDoc {
 /// types and props happens in `Page::check`, which reports precise codes.
 fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<PageDoc>();
-    let blocks: Vec<Value> = builtin_blocks()
+    let blocks: Vec<Value> = builtin_blocks().iter().map(|b| b.describe()).collect();
+    let groups: Vec<Value> = super::blocks::GROUPS
         .iter()
-        .map(|b| json!({"type": b.type_, "label": b.label, "schema": b.schema}))
+        .map(|(id, label)| json!({"id": id, "label": label}))
         .collect();
     s.insert("x-label".into(), json!("محتوا"));
     s.insert("x-widget".into(), json!("blocks"));
     s.insert("x-blocks".into(), Value::Array(blocks));
+    s.insert("x-block-groups".into(), Value::Array(groups));
     s
 }
 
@@ -103,7 +168,13 @@ impl Entity for Page {
                 match builtin_blocks().iter().position(|b| b.type_ == type_) {
                     None => out.push((format!("{at}/type"), "block.unknown".to_owned())),
                     Some(k) => {
-                        for (ptr, code, _) in schema_errors(&validators()[k], &block["props"]) {
+                        let def = &builtin_blocks()[k];
+                        let variant = block.get("variant").and_then(Value::as_str);
+                        if def.variant(variant).is_none() {
+                            out.push((format!("{at}/variant"), "block.variant".to_owned()));
+                        }
+                        for (ptr, code) in block_errors(type_, &block["props"]).unwrap_or_default()
+                        {
                             out.push((format!("{at}/props{ptr}"), code));
                         }
                     }

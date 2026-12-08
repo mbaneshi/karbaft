@@ -1,0 +1,7 @@
+{#- Native <details>: opens without script, keyboard and screen readers know it. -#}
+<div class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{%- if block.variant == "open" %}
+<dl class="faq-open">{% for q in block.props["items"] %}<dt>{{ q.question }}</dt><dd class="prose">{{ q.answer|markdown }}</dd>{% endfor %}</dl>
+{%- else %}
+<div class="faq">{% for q in block.props["items"] %}<details><summary>{{ q.question }}{{ icon("chevron-down") }}</summary><div class="prose">{{ q.answer|markdown }}</div></details>{% endfor %}</div>
+{%- endif %}</div>

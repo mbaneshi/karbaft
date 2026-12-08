@@ -1,0 +1,16 @@
+{#- No map tiles (foreign hosts, filtering): the address plus a link out to the visitor's map app. Phone numbers are shown left-to-right and are tap-to-call. -#}
+{%- set p = block.props -%}
+{%- set reach -%}
+<ul class="reach plain-list">
+{% if p.phone %}<li><a href="tel:{{ p.phone|replace(" ", "")|replace("-", "") }}">{{ icon("phone") }}<span>تلفن: <bdi dir="ltr">{{ p.phone }}</bdi></span></a></li>{% endif %}
+{% if p.mobile %}<li><a href="tel:{{ p.mobile|replace(" ", "")|replace("-", "") }}">{{ icon("device-mobile") }}<span>همراه: <bdi dir="ltr">{{ p.mobile }}</bdi></span></a></li>{% endif %}
+{% if p.email %}<li><a href="mailto:{{ p.email }}">{{ icon("envelope") }}<span>ایمیل: <bdi dir="ltr">{{ p.email }}</bdi></span></a></li>{% endif %}
+{% if p.bale %}<li><a href="{{ p.bale|safe_url }}">{{ icon("chat") }}<span>پیام در بله</span></a></li>{% endif %}
+</ul>
+{%- endset -%}
+<div class="block">{% if p.title %}<h2>{{ p.title }}</h2>{% endif %}
+<div class="card contact{% if block.variant == "split" %} contact-split{% endif %}">
+<div>{% if p.address %}<address>{{ icon("map-pin") }}<span>{{ p.address }}</span></address>{% endif %}
+{% if p.map_href %}<a class="btn btn-quiet" href="{{ p.map_href|safe_url }}">{{ icon("map-pin") }}مسیریابی روی نقشه</a>{% endif %}
+{% if p.note %}<p class="muted">{{ p.note }}</p>{% endif %}</div>
+{{ reach }}</div></div>

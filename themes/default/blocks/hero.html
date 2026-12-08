@@ -1,3 +1,15 @@
+{%- set p = block.props -%}
+{%- if block.variant == "split" -%}
+<div class="block hero hero-split"><div class="hero-text"><h1>{{ p.title }}</h1>
+{% if p.subtitle %}<p>{{ p.subtitle }}</p>{% endif %}
+{% if p.cta_label and p.cta_href %}<a class="btn" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}{{ icon("arrow-forward") }}</a>{% endif %}</div>
+{% if p.image_src %}<img class="media" src="{{ p.image_src|safe_url }}" alt="{{ p.image_alt }}" loading="lazy" decoding="async">{% endif %}</div>
+{%- elif block.variant == "plain" -%}
+<div class="block hero-plain"><h1>{{ p.title }}</h1>
+{% if p.subtitle %}<p class="tagline">{{ p.subtitle }}</p>{% endif %}
+{% if p.cta_label and p.cta_href %}<a class="btn" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}{{ icon("arrow-forward") }}</a>{% endif %}</div>
+{%- else -%}
 <div class="block hero"><h1>{{ block.props.title }}</h1>
 {% if block.props.subtitle %}<p>{{ block.props.subtitle }}</p>{% endif %}
 {% if block.props.cta_label and block.props.cta_href %}<a class="btn" href="{{ block.props.cta_href|safe_url }}">{{ block.props.cta_label }}{{ icon("arrow-forward") }}</a>{% endif %}</div>
+{%- endif %}

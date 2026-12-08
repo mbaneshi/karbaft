@@ -12,7 +12,10 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use ground_core::site::{Block, Page, PageDoc, Post, Section, props_valid, theme::ThemeSettings};
+use ground_core::site::{
+    Band, Block, ChromeSettings, Page, PageDoc, Post, Section, Spacing, block_def,
+    chrome::SlotBlock, props_valid, theme::ThemeSettings,
+};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -83,9 +86,15 @@ pub(crate) async fn base_ctx_with(
     state: &AppState,
     draft: Option<&ThemeSettings>,
 ) -> (Value, Value) {
+    let nav_pages = nav_pages(state).await;
+    let chrome = chrome(state).await;
+    let site_info = Value::from(Serde(&*state.live.site()));
+    let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages);
     let site = context! {
-        nav_pages => nav_pages(state).await,
-        ..Value::from(Serde(&*state.live.site()))
+        nav_pages => nav_pages,
+        header => header,
+        footer => footer,
+        ..site_info
     };
     let theme = match draft {
         Some(t) => t.clone(),
@@ -102,6 +111,93 @@ pub(crate) async fn base_ctx_with(
         motion => Value::from(Serde(&theme.motion)),
     };
     (site, theme)
+}
+
+async fn chrome(state: &AppState) -> ChromeSettings {
+    state
+        .settings
+        .get_typed::<ChromeSettings>()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "chrome settings unreadable; using defaults");
+            ChromeSettings::default()
+        })
+}
+
+/// The menu the header shows: the owner's items, or the automatic one
+/// (published pages, then the blog).
+fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value]) -> Vec<Value> {
+    if !chrome.menu.is_empty() {
+        return chrome
+            .menu
+            .iter()
+            .map(|m| context! { label => &m.label, href => &m.href })
+            .collect();
+    }
+    nav_pages
+        .iter()
+        .map(|p| {
+            let slug = p
+                .get_attr("slug")
+                .ok()
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
+        })
+        .chain(std::iter::once(
+            context! { label => "وبلاگ", href => "/blog" },
+        ))
+        .collect()
+}
+
+/// Renders one chrome slot; `None` (the theme's built-in fallback) when the
+/// block cannot render.
+fn render_slot(state: &AppState, slot: &SlotBlock, extra: Value) -> Option<Value> {
+    let def = block_def(slot.type_)?;
+    if props_valid(slot.type_, &slot.props) != Some(true) {
+        tracing::warn!(slot = slot.type_, "chrome props invalid; built-in fallback");
+        return None;
+    }
+    let variant = def
+        .variant(Some(&slot.variant))
+        .or_else(|| def.variant(None))?;
+    let ctx = context! {
+        block => context! { type => slot.type_, variant => variant.id, props => Value::from(Serde(&slot.props)) },
+        ..extra
+    };
+    match state.renderer.render(variant.template, ctx) {
+        Ok(html) => Some(Value::from_safe_string(html)),
+        Err(e) => {
+            tracing::warn!(slot = slot.type_, error = %e, "chrome render failed; built-in fallback");
+            None
+        }
+    }
+}
+
+/// The header and footer slots as HTML (`site.header`, `site.footer`).
+fn render_chrome(
+    state: &AppState,
+    chrome: &ChromeSettings,
+    site: &Value,
+    nav_pages: &[Value],
+) -> (Option<Value>, Option<Value>) {
+    let menu = menu_items(chrome, nav_pages);
+    let links: Vec<Value> = chrome
+        .footer_links
+        .iter()
+        .map(|m| context! { label => &m.label, href => &m.href })
+        .collect();
+    let header = render_slot(
+        state,
+        &chrome.header_block(),
+        context! { site => site.clone(), menu => menu },
+    );
+    let footer = render_slot(
+        state,
+        &chrome.footer_block(),
+        context! { site => site.clone(), links => links },
+    );
+    (header, footer)
 }
 
 async fn not_found(state: &AppState) -> Response {
@@ -171,6 +267,8 @@ fn lenient_page(v: &serde_json::Value) -> Option<Page> {
         .into_iter()
         .flatten()
         .map(|s| Section {
+            band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
+            spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
             blocks: s["blocks"]
                 .as_array()
                 .into_iter()
@@ -194,7 +292,13 @@ fn lenient_page(v: &serde_json::Value) -> Option<Page> {
 }
 
 /// Renders one block; any problem skips the block (never a 500).
-fn render_block(state: &AppState, page: &Page, block: &Block, form: &FormState) -> Option<String> {
+fn render_block(
+    state: &AppState,
+    page: &Page,
+    block: &Block,
+    form: &FormState,
+    posts: &Value,
+) -> Option<String> {
     let def = ground_core::site::builtin_blocks()
         .iter()
         .find(|b| b.type_ == block.type_);
@@ -206,16 +310,26 @@ fn render_block(state: &AppState, page: &Page, block: &Block, form: &FormState) 
         tracing::warn!(page = %page.slug, block = %block.id, "block props invalid; skipped");
         return None;
     }
+    // A variant this build does not know (a page from a newer build) falls
+    // back to the default layout rather than dropping the content.
+    let variant = match def.variant(block.variant.as_deref()) {
+        Some(v) => v,
+        None => {
+            tracing::warn!(page = %page.slug, block = %block.id, "unknown variant; default used");
+            def.variant(None)?
+        }
+    };
     let mine = form.block_id.as_deref() == Some(block.id.as_str());
     let empty = BTreeMap::new();
     let ctx = context! {
-        block => context! { id => &block.id, type => &block.type_, props => Value::from(Serde(&block.props)) },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)) },
         page => context! { slug => &page.slug, title => &page.title },
+        posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         sent => form.sent,
         errors => if mine { &form.errors } else { &empty },
         values => if mine { &form.values } else { &empty },
     };
-    match state.renderer.render(def.template, ctx) {
+    match state.renderer.render(variant.template, ctx) {
         Ok(html) => Some(html),
         Err(e) => {
             tracing::warn!(page = %page.slug, block = %block.id, error = %e, "block render failed; skipped");
@@ -258,16 +372,39 @@ pub async fn render_page(
     preview: bool,
     theme: Option<&ThemeSettings>,
 ) -> Response {
-    let sections: Vec<Vec<Value>> = page
+    let wants_posts = page
+        .doc
+        .sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .any(|b| b.type_ == "posts");
+    let posts = if wants_posts {
+        match published_posts(state).await {
+            Ok(p) => Value::from(Serde(&p)),
+            Err(e) => {
+                tracing::warn!(error = %e, "posts for a posts block failed to load");
+                Value::from(Vec::<Value>::new())
+            }
+        }
+    } else {
+        Value::UNDEFINED
+    };
+    let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
         .map(|s| {
-            s.blocks
+            let blocks: Vec<Value> = s
+                .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form))
+                .filter_map(|b| render_block(state, page, b, form, &posts))
                 .map(Value::from_safe_string)
-                .collect()
+                .collect();
+            context! {
+                band => s.band.map(Band::name),
+                spacing => s.spacing.map(Spacing::name),
+                blocks => blocks,
+            }
         })
         .collect();
     let (site, theme) = base_ctx_with(state, theme).await;

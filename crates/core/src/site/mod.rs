@@ -2,13 +2,18 @@
 //! A kernel module (compile-time like any other) the public renderer reads.
 
 pub mod blocks;
+pub mod chrome;
 pub mod edit;
 pub mod page;
 pub mod post;
 pub mod theme;
 
-pub use blocks::{BlockDef, builtin_blocks, props_valid};
-pub use page::{Block, Page, PageDoc, Section};
+pub use blocks::{
+    BlockDef, GROUPS, Slot, Variant, all_blocks, block_def, block_errors, builtin_blocks,
+    props_valid,
+};
+pub use chrome::ChromeSettings;
+pub use page::{Band, Block, Page, PageDoc, Section, Spacing};
 pub use post::Post;
 
 use crate::module::{Module, ModuleBuilder};

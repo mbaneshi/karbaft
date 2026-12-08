@@ -1,0 +1,4 @@
+{%- set icons = {"call": "phone", "sms": "chat-text", "bale": "chat", "email": "envelope", "link": "arrow-forward"} -%}
+<div class="block actions{% if block.variant == "inline" %} actions-inline{% endif %}">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if block.props.text %}<p>{{ block.props.text }}</p>{% endif %}
+<div class="buttons">{% for b in block.props.buttons %}<a class="btn{% if not loop.first %} btn-quiet{% endif %}" href="{{ b.href|safe_url }}">{{ icon(icons[b.kind]) }}{{ b.label }}</a>{% endfor %}</div></div>

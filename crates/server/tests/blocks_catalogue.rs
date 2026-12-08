@@ -1,0 +1,318 @@
+//! Rangnameh R2: the block catalogue renders on the public site. Every
+//! block type × every variant renders its fixture; v1 pages render as
+//! before; sections take bands; header and footer are configurable slots.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use ground_core::{auth::create_user, config::Config, site::all_blocks};
+use ground_server::app::build_app;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+async fn setup() -> (Router, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": "admin", "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    (app, cookie, dir)
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, String) {
+    let mut b = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    let req = match body {
+        Some(v) => b
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(v.to_string()))
+            .unwrap(),
+        None => b.body(Body::empty()).unwrap(),
+    };
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+async fn create_page(app: &Router, cookie: &str, data: Value) -> (StatusCode, String) {
+    call(
+        app,
+        "POST",
+        "/v1/entities/page",
+        Some(cookie),
+        Some(json!({"data": data})),
+    )
+    .await
+}
+
+async fn set_chrome(app: &Router, cookie: &str, value: Value) -> (StatusCode, String) {
+    let (_, got) = call(app, "GET", "/v1/settings/chrome", Some(cookie), None).await;
+    let got: Value = serde_json::from_str(&got).unwrap();
+    call(
+        app,
+        "PUT",
+        "/v1/settings/chrome",
+        Some(cookie),
+        Some(json!({"value": value, "version": got["version"]})),
+    )
+    .await
+}
+
+/// One section per block type, one block per variant, with the fixture.
+fn catalogue_page() -> Value {
+    let sections: Vec<Value> = all_blocks()
+        .iter()
+        .filter(|b| b.slot == ground_core::site::Slot::Page)
+        .map(|b| {
+            let blocks: Vec<Value> = b
+                .variants
+                .iter()
+                .map(|v| {
+                    json!({"id": format!("{}-{}", b.type_.replace('_', "-"), v.id),
+                           "type": b.type_, "variant": v.id, "props": b.fixture()})
+                })
+                .collect();
+            json!({"blocks": blocks})
+        })
+        .collect();
+    json!({"slug": "catalogue", "title": "بلوک‌ها", "published": true, "doc": {"sections": sections}})
+}
+
+#[tokio::test]
+async fn every_block_and_variant_renders_its_fixture() {
+    let (app, c, _d) = setup().await;
+    let (s, body) = create_page(&app, &c, catalogue_page()).await;
+    assert!(s.is_success(), "{s} {body}");
+    let (s, html) = call(&app, "GET", "/catalogue", None, None).await;
+    assert_eq!(s, StatusCode::OK);
+    // A marker from each fixture shows once per variant.
+    for (needle, n) in [
+        ("کلینیک دندان‌پزشکی نمونه", 3), // hero × 3
+        ("هزینهٔ روشن", 2),              // cards
+        ("محیطی آرام برای کودکان", 2),  // image_text
+        ("اتاق درمان شمارهٔ یک", 2),     // image
+        ("فضای کلینیک", 2),             // gallery
+        ("از ۳ میلیون تومان", 2),       // services
+        ("دکتر سارا نمونه", 4),         // team
+        ("برای اولین بار از دندان‌پزشکی نترسیدم.", 2),
+        ("آیا بیمه می‌پذیرید؟", 2),           // faq
+        ("۹ تا ۱۳ و ۱۶ تا ۲۰", 2),           // hours
+        ("مسیریابی روی نقشه", 2),            // contact
+        ("پیام در بله", 4),                  // actions × 2 + contact × 2
+        ("سفید کردن دندان در دو جلسه", 2),   // before/after
+        ("هنوز نوشته‌ای منتشر نشده است.", 2), // posts, none yet
+        ("درخواست نوبت", 1),                 // form
+    ] {
+        assert_eq!(html.matches(needle).count(), n, "{needle}");
+    }
+    // Variant markup.
+    for class in [
+        "hero hero-split",
+        "hero-plain",
+        "prose lead",
+        "cards cards-list",
+        "split split-end",
+        "figure figure-wide",
+        "gallery gallery-scroll",
+        "price-list",
+        "team team-list",
+        "quotes-big",
+        "faq-open",
+        "<details>",
+        "hours-compact",
+        "contact contact-split",
+        "actions actions-inline",
+        "ba ba-stacked",
+    ] {
+        assert!(html.contains(class), "{class}");
+    }
+    // Accessibility guarantees: one h1, every image has alt text, tap-to-call.
+    assert_eq!(html.matches("<h1").count(), 3, "one h1 per hero variant");
+    for img in html.split("<img ").skip(1) {
+        let tag = &img[..img.find('>').unwrap()];
+        assert!(!tag.contains("alt=\"\""), "empty alt: {tag}");
+        assert!(tag.contains("alt=\""), "no alt: {tag}");
+    }
+    assert!(html.contains("href=\"tel:02100000000\""));
+    // Contact phone numbers are dialable (separators removed).
+    assert!(html.contains("href=\"tel:02100000000\""));
+    assert!(html.contains("<bdi dir=\"ltr\">021-00000000</bdi>"));
+    // No block adds script (the effects budget is for decoration only).
+    let main = &html[html.find("<main").unwrap()..html.find("</main>").unwrap()];
+    assert!(!main.contains("<script"));
+}
+
+#[tokio::test]
+async fn a_v1_page_renders_unchanged() {
+    let (app, c, _d) = setup().await;
+    let page = json!({"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "h", "type": "hero", "props": {"title": "سلام", "cta_label": "بیا", "cta_href": "#c"}}]},
+        {"blocks": [{"id": "c", "type": "cards", "props": {"items": [{"title": "یک"}]}}]}
+    ]}});
+    let (s, _) = create_page(&app, &c, page).await;
+    assert!(s.is_success());
+    let (_, html) = call(&app, "GET", "/", None, None).await;
+    assert!(html.contains("<section><div class=\"block hero\"><h1>سلام</h1>"));
+    assert!(html.contains("<div class=\"cards\"><div class=\"card\"><h3>یک</h3></div></div>"));
+    // The v1 menu bar and footer.
+    assert!(
+        html.contains("<nav class=\"site-nav\" aria-label=\"اصلی\"><a class=\"brand\" href=\"/\">")
+    );
+    assert!(html.contains("<a href=\"/blog\">وبلاگ</a></nav>"));
+    assert!(html.contains(
+        "<footer class=\"site-footer\"><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a></footer>"
+    ));
+    // The stored page keeps its v1 shape (no variant or band written).
+    let (_, list) = call(&app, "GET", "/v1/entities/page", Some(&c), None).await;
+    assert!(!list.contains("\"variant\""));
+    assert!(!list.contains("\"band\""));
+}
+
+#[tokio::test]
+async fn sections_take_bands_and_spacing() {
+    let (app, c, _d) = setup().await;
+    let page = json!({"slug": "x", "title": "x", "published": true, "doc": {"sections": [
+        {"band": "brand", "spacing": "loose", "blocks": [{"id": "t", "type": "text", "props": {"markdown": "متن"}}]}
+    ]}});
+    let (s, body) = create_page(&app, &c, page).await;
+    assert!(s.is_success(), "{body}");
+    let (_, html) = call(&app, "GET", "/x", None, None).await;
+    assert!(html.contains("<section class=\"band\" data-band=\"brand\" data-space=\"loose\">"));
+
+    let bad = json!({"slug": "y", "title": "y", "published": true, "doc": {"sections": [
+        {"band": "neon", "blocks": []}
+    ]}});
+    let (s, _) = create_page(&app, &c, bad).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn unknown_variant_and_missing_alt_are_refused() {
+    let (app, c, _d) = setup().await;
+    let page = json!({"slug": "x", "title": "x", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "h", "type": "hero", "variant": "fancy", "props": {"title": "x"}}]}
+    ]}});
+    let (s, body) = create_page(&app, &c, page).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body.contains("block.variant"), "{body}");
+
+    let page = json!({"slug": "y", "title": "y", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "g", "type": "gallery", "props": {"items": [{"image_src": "/a.png", "image_alt": ""}]}}]}
+    ]}});
+    let (s, body) = create_page(&app, &c, page).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body.contains("/items/0/image_alt"), "{body}");
+}
+
+#[tokio::test]
+async fn header_and_footer_slots_are_configurable() {
+    let (app, c, _d) = setup().await;
+    let (s, body) = set_chrome(
+        &app,
+        &c,
+        json!({
+            "header_variant": "centered",
+            "menu": [{"label": "خدمات", "href": "/services"}, {"label": "تماس", "href": "/contact"}],
+            "header_cta_label": "نوبت",
+            "header_cta_href": "tel:02100000000",
+            "footer_variant": "columns",
+            "footer_note": "از ۱۳۹۰ در خدمت شما",
+            "footer_links": [{"label": "قوانین", "href": "/terms"}]
+        }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    let (_, html) = call(&app, "GET", "/", None, None).await;
+    assert!(html.contains("site-nav site-nav-centered"));
+    assert!(html.contains("<a href=\"/services\">خدمات</a><a href=\"/contact\">تماس</a>"));
+    assert!(
+        !html.contains(">وبلاگ</a>"),
+        "an explicit menu replaces the automatic one"
+    );
+    assert!(html.contains("<a class=\"btn\" href=\"tel:02100000000\">نوبت</a>"));
+    assert!(html.contains("site-footer site-footer-columns"));
+    assert!(html.contains("از ۱۳۹۰ در خدمت شما"));
+    assert!(html.contains("<a href=\"/terms\">قوانین</a><a href=\"/privacy\">حریم خصوصی</a>"));
+    // The 404 page wears the same chrome.
+    let (s, html) = call(&app, "GET", "/nope", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert!(html.contains("site-nav-centered"));
+
+    // Half a button, an unsafe link and an unknown variant are refused.
+    let (s, _) = set_chrome(&app, &c, json!({"header_cta_label": "x"})).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = set_chrome(
+        &app,
+        &c,
+        json!({"menu": [{"label": "x", "href": "javascript:alert(1)"}]}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = set_chrome(&app, &c, json!({"header_variant": "mega"})).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn posts_block_lists_newest_posts_with_jalali_dates() {
+    let (app, c, _d) = setup().await;
+    for (slug, at) in [
+        ("a", "2026-12-01T08:00:00Z"),
+        ("b", "2026-12-08T08:00:00Z"),
+        ("c", "2026-11-01T08:00:00Z"),
+    ] {
+        let (s, _) = call(
+            &app,
+            "POST",
+            "/v1/entities/post",
+            Some(&c),
+            Some(
+                json!({"data": {"slug": slug, "title": format!("نوشته {slug}"), "body": "متن",
+                                 "published": true, "published_at": at}}),
+            ),
+        )
+        .await;
+        assert!(s.is_success());
+    }
+    let page = json!({"slug": "news", "title": "خبر", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "p", "type": "posts", "props": {"title": "تازه‌ها", "count": 2}}]}
+    ]}});
+    let (s, _) = create_page(&app, &c, page).await;
+    assert!(s.is_success());
+    let (_, html) = call(&app, "GET", "/news", None, None).await;
+    let b = html.find("نوشته b").unwrap();
+    let a = html.find("نوشته a").unwrap();
+    assert!(b < a, "newest first");
+    assert!(!html.contains("نوشته c"), "count limits the list");
+    assert!(html.contains("<time datetime=\"2026-12-08\">۱۷ آذر ۱۴۰۵</time>"));
+}

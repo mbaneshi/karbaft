@@ -40,7 +40,22 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'address-book': { weights: ["regular"], flip: false },
 	'database': { weights: ["regular"], flip: false },
 	'folder': { weights: ["regular"], flip: false },
-	'copy': { weights: ["regular"], flip: false }
+	'copy': { weights: ["regular"], flip: false },
+	'megaphone': { weights: ["regular"], flip: false },
+	'squares': { weights: ["regular"], flip: false },
+	'image': { weights: ["regular"], flip: false },
+	'images': { weights: ["regular"], flip: false },
+	'list-checks': { weights: ["regular"], flip: false },
+	'users': { weights: ["regular"], flip: false },
+	'quotes': { weights: ["regular","fill"], flip: false },
+	'clock': { weights: ["regular"], flip: false },
+	'map-pin': { weights: ["regular"], flip: false },
+	'phone': { weights: ["regular"], flip: false },
+	'device-mobile': { weights: ["regular"], flip: false },
+	'envelope': { weights: ["regular"], flip: false },
+	'chat': { weights: ["regular"], flip: false },
+	'chat-text': { weights: ["regular"], flip: false },
+	'columns': { weights: ["regular"], flip: false }
 };
 
 /** The sprite's URL (served by the binary for both the site and the dashboard). */

@@ -98,12 +98,9 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
         ));
     }
     let mut out = page.clone();
-    out.doc.sections.insert(
-        at,
-        super::page::Section {
-            blocks: vec![block.clone()],
-        },
-    );
+    out.doc
+        .sections
+        .insert(at, super::page::Section::of(vec![block.clone()]));
     let id_ok = (1..=40).contains(&block.id.len());
     if !id_ok {
         return Err(one(

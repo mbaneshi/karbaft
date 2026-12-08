@@ -69,10 +69,19 @@ fn codes(r: Result<Value, CommandError>) -> std::collections::BTreeMap<String, S
 }
 
 #[test]
-fn builtin_blocks_are_four() {
-    let types: Vec<_> = builtin_blocks().iter().map(|b| b.type_).collect();
-    assert_eq!(types, ["hero", "text", "cards", "form"]);
-    assert_eq!(builtin_blocks()[0].template, "blocks/hero.html");
+fn builtin_blocks_keep_the_v1_four_with_their_v1_templates() {
+    // The v1 blocks stay in the catalogue, and their default variant is
+    // the v1 template, so v1 pages (no `variant`) render as before.
+    for (type_, tpl) in [
+        ("hero", "blocks/hero.html"),
+        ("text", "blocks/text.html"),
+        ("cards", "blocks/cards.html"),
+        ("form", "blocks/form.html"),
+    ] {
+        let def = builtin_blocks().iter().find(|b| b.type_ == type_).unwrap();
+        assert_eq!(def.variant(None).unwrap().template, tpl);
+    }
+    assert!(builtin_blocks().len() >= 15);
 }
 
 #[tokio::test]
@@ -370,6 +379,17 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
         .iter()
         .map(|b| b["type"].as_str().unwrap())
         .collect();
-    assert_eq!(types, ["hero", "text", "cards", "form"]);
+    let want: Vec<_> = builtin_blocks().iter().map(|b| b.type_).collect();
+    assert_eq!(types, want);
+    assert!(
+        !types.contains(&"header"),
+        "chrome blocks are not page blocks"
+    );
     assert_eq!(doc["x-blocks"][0]["schema"]["required"][0], "title");
+    // Contract v2: variants (first = default), icon, group, description.
+    let hero = &doc["x-blocks"][0];
+    assert_eq!(hero["variants"][0]["id"], "centered");
+    assert!(hero["description"].as_str().unwrap().len() > 20);
+    assert_eq!(hero["group"], "intro");
+    assert!(doc["x-block-groups"].as_array().unwrap().len() >= 5);
 }

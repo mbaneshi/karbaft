@@ -28,14 +28,15 @@ impl Renderer {
         env.set_fuel(Some(FUEL));
         load_templates(&mut env, theme_override.as_deref());
         env.add_filter("markdown", markdown_filter);
-        env.add_filter("safe_url", crate::markdown::safe_href);
+        env.add_filter("safe_url", safe_url_filter);
         env.add_function("icon", icon_function);
+        env.add_filter("jalali", jalali_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
         error_env.add_filter("markdown", markdown_filter);
-        error_env.add_filter("safe_url", crate::markdown::safe_href);
-        env.add_filter("safe_url", crate::markdown::safe_href);
+        error_env.add_filter("safe_url", safe_url_filter);
+        env.add_filter("safe_url", safe_url_filter);
         Renderer {
             env,
             error_env,
@@ -127,6 +128,87 @@ fn icon_function(name: &str, kwargs: minijinja::value::Kwargs) -> Result<Value, 
     )))
 }
 
+const JALALI_MONTHS: [&str; 12] = [
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+];
+
+/// Gregorian → Jalali (the arithmetic algorithm valid for 1–3000 AD).
+pub(crate) fn to_jalali(gy: i64, gm: i64, gd: i64) -> (i64, i64, i64) {
+    const G_D_M: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let gy2 = if gm > 2 { gy + 1 } else { gy };
+    let mut days = 355_666 + 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100
+        + (gy2 + 399) / 400
+        + gd
+        + G_D_M[(gm - 1) as usize];
+    let mut jy = -1595 + 33 * (days / 12_053);
+    days %= 12_053;
+    jy += 4 * (days / 1461);
+    days %= 1461;
+    if days > 365 {
+        jy += (days - 1) / 365;
+        days = (days - 1) % 365;
+    }
+    let (jm, jd) = if days < 186 {
+        (1 + days / 31, 1 + days % 31)
+    } else {
+        (7 + (days - 186) / 30, 1 + (days - 186) % 30)
+    };
+    (jy, jm, jd)
+}
+
+fn persian_digits(s: &str) -> String {
+    s.chars()
+        .map(|c| match c.to_digit(10) {
+            Some(d) => char::from_u32(0x06F0 + d).unwrap_or(c),
+            None => c,
+        })
+        .collect()
+}
+
+/// `{{ "2026-12-08T…"|jalali }}` → `۱۷ آذر ۱۴۰۵`. Anything that does not
+/// start `YYYY-MM-DD` is returned unchanged.
+fn jalali_filter(s: &str) -> String {
+    let part = |r: std::ops::Range<usize>| s.get(r).and_then(|p| p.parse::<i64>().ok());
+    let ok = s.len() >= 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-';
+    match (ok, part(0..4), part(5..7), part(8..10)) {
+        (true, Some(y), Some(m @ 1..=12), Some(d @ 1..=31)) => {
+            let (jy, jm, jd) = to_jalali(y, m, d);
+            persian_digits(&format!("{jd} {} {jy}", JALALI_MONTHS[(jm - 1) as usize]))
+        }
+        _ => s.to_owned(),
+    }
+}
+
+/// `{{ href|safe_url }}`: the allow-listed link (empty when refused),
+/// escaped for a quoted attribute. Unlike autoescape it leaves `/` alone,
+/// so `/about` stays `/about` in the markup.
+fn safe_url_filter(url: &str) -> Value {
+    let href = crate::markdown::safe_href(url);
+    let mut out = String::with_capacity(href.len());
+    for c in href.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c => out.push(c),
+        }
+    }
+    Value::from_safe_string(out)
+}
+
 /// `{{ text|markdown }}`: sanitised HTML, marked safe for autoescape.
 fn markdown_filter(src: &str) -> Value {
     Value::from_safe_string(crate::markdown::markdown_to_html(src))
@@ -151,6 +233,20 @@ fn load_templates(env: &mut Environment<'static>, theme_override: Option<&Path>)
 
 fn override_source(dir: Option<&Path>, name: &str) -> Option<String> {
     std::fs::read_to_string(dir?.join(name)).ok()
+}
+
+#[cfg(test)]
+mod jalali_tests {
+    use super::*;
+
+    #[test]
+    fn converts_known_dates() {
+        assert_eq!(to_jalali(2026, 12, 8), (1405, 9, 17));
+        assert_eq!(to_jalali(2024, 3, 20), (1403, 1, 1));
+        assert_eq!(to_jalali(2025, 3, 20), (1403, 12, 30));
+        assert_eq!(jalali_filter("2026-12-08T10:00:00Z"), "۱۷ آذر ۱۴۰۵");
+        assert_eq!(jalali_filter("نامعلوم"), "نامعلوم");
+    }
 }
 
 #[cfg(test)]

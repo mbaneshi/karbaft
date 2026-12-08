@@ -1,0 +1,6 @@
+{%- set p = block.props -%}
+<div class="block split{% if block.variant == "image-end" %} split-end{% endif %}">
+<img class="media" src="{{ p.image_src|safe_url }}" alt="{{ p.image_alt }}" loading="lazy" decoding="async">
+<div class="split-text">{% if p.title %}<h2>{{ p.title }}</h2>{% endif %}<div class="prose">{{ p.markdown|markdown }}</div>
+{% if p.cta_label and p.cta_href %}<a class="btn" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}{{ icon("arrow-forward") }}</a>{% endif %}</div>
+</div>

@@ -1,0 +1,5 @@
+<div class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ul class="plain-list ba-list">{% for it in block.props["items"] %}<li><figure class="ba{% if block.variant == "stacked" %} ba-stacked{% endif %}">
+<div class="ba-pair"><div class="ba-side"><img class="media" src="{{ it.before_src|safe_url }}" alt="{{ it.before_alt }}" loading="lazy" decoding="async"><span class="ba-tag">قبل</span></div>
+<div class="ba-side"><img class="media" src="{{ it.after_src|safe_url }}" alt="{{ it.after_alt }}" loading="lazy" decoding="async"><span class="ba-tag">بعد</span></div></div>
+{% if it.caption %}<figcaption>{{ it.caption }}</figcaption>{% endif %}</figure></li>{% endfor %}</ul></div>

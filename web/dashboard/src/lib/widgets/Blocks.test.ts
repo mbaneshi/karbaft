@@ -13,7 +13,11 @@ const xBlocks: BlockDef[] = [
 			type: 'object',
 			required: ['title'],
 			properties: { title: { type: 'string', 'x-label': 'عنوان' } }
-		}
+		},
+		variants: [
+			{ id: 'centered', label: 'وسط‌چین', description: '' },
+			{ id: 'split', label: 'با تصویر', description: '' }
+		]
 	},
 	{
 		type: 'text',
@@ -95,5 +99,32 @@ describe('Blocks', () => {
 		await fireEvent.input(input, { target: { value: 'می‌خواهم' } });
 		expect(input.value).toBe('می‌خواهم');
 		expect(value.sections[0].blocks[0].props).toEqual({ title: 'می‌خواهم' });
+	});
+
+	it('picks a layout; the default layout is stored as no variant', async () => {
+		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'hero', { title: 'x' })] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		const pick = screen.getByLabelText(UI.blockVariant) as HTMLSelectElement;
+		expect(pick.value).toBe('centered');
+		await fireEvent.change(pick, { target: { value: 'split' } });
+		expect((value.sections[0].blocks[0] as { variant?: string }).variant).toBe('split');
+		await fireEvent.change(pick, { target: { value: 'centered' } });
+		expect('variant' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('sets and clears a section band', async () => {
+		const value = reactive({ sections: [{ blocks: [] }] as { band?: 'muted'; blocks: never[] }[] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		const band = screen.getByLabelText(UI.sectionBand) as HTMLSelectElement;
+		await fireEvent.change(band, { target: { value: 'muted' } });
+		expect(value.sections[0].band).toBe('muted');
+		await fireEvent.change(band, { target: { value: '' } });
+		expect('band' in value.sections[0]).toBe(false);
+	});
+
+	it('has no layout picker for a one-layout block', () => {
+		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		expect(screen.queryByLabelText(UI.blockVariant)).toBeNull();
 	});
 });

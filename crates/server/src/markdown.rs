@@ -17,7 +17,7 @@ pub(crate) fn safe_url(url: &str) -> bool {
 pub(crate) fn safe_href(url: &str) -> String {
     let u = url.trim_start();
     let l = u.to_ascii_lowercase();
-    let ok = ["#", "/", "http://", "https://", "mailto:", "tel:"]
+    let ok = ["#", "/", "http://", "https://", "mailto:", "tel:", "sms:"]
         .iter()
         .any(|p| l.starts_with(p));
     if ok && safe_url(u) {

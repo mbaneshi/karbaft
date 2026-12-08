@@ -1,2 +1,7 @@
+{%- if block.variant == "list" -%}
+<div class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ol class="cards cards-list">{% for item in block.props["items"] %}<li class="card"><h3>{{ item.title }}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}</li>{% endfor %}</ol></div>
+{%- else -%}
 <div class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 <div class="cards">{% for item in block.props["items"] %}<div class="card"><h3>{{ item.title }}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}</div>{% endfor %}</div></div>
+{%- endif %}

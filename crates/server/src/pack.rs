@@ -15,7 +15,7 @@ use ground_core::{
     clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, site::SiteSettings},
-    site::{Page, Post, theme::ThemeSettings},
+    site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -34,6 +34,9 @@ pub struct Pack {
     /// Site name and tagline; seeded only on a site that never set them.
     #[serde(default)]
     pub site: Option<SiteSettings>,
+    /// Header, menu and footer; seeded only on a site that never set them.
+    #[serde(default)]
+    pub chrome: Option<ChromeSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
 }
@@ -194,6 +197,11 @@ pub async fn apply(
             "brain",
             Brain::GROUP,
             pack.brain.as_ref().map(serde_json::to_value),
+        ),
+        (
+            "chrome",
+            ChromeSettings::GROUP,
+            pack.chrome.as_ref().map(serde_json::to_value),
         ),
     ];
     for (kind, group, value) in groups {

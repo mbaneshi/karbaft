@@ -1,0 +1,7 @@
+<div class="block">{% if block.props.title %}<h2 id="{{ block.id }}-t">{{ block.props.title }}</h2>{% endif %}
+{%- if block.variant == "compact" %}
+<dl class="hours-compact">{% for r in block.props.rows %}<div><dt>{{ r.days }}</dt><dd>{{ r.hours }}</dd></div>{% endfor %}</dl>
+{%- else %}
+<table class="hours card"{% if block.props.title %} aria-labelledby="{{ block.id }}-t"{% endif %}><tbody>{% for r in block.props.rows %}<tr><th scope="row">{{ r.days }}</th><td>{{ r.hours }}</td></tr>{% endfor %}</tbody></table>
+{%- endif %}
+{% if block.props.note %}<p class="muted note">{{ block.props.note }}</p>{% endif %}</div>

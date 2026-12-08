@@ -3,15 +3,30 @@
 	import { UI } from '$lib/messages/ui';
 	import { under } from '$lib/pointers';
 	import SchemaForm from '$lib/SchemaForm.svelte';
-	import type { Errors, FieldSchema } from '$lib/types';
+	import type { BlockDef, Errors, FieldSchema } from '$lib/types';
 
 	interface Block {
 		id: string;
 		type: string;
+		/** Absent: the type's default layout. */
+		variant?: string;
 		props: Record<string, unknown>;
 	}
+	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
+	type Band = keyof typeof BAND_LABELS;
 	interface Doc {
-		sections: { blocks: Block[] }[];
+		sections: { band?: Band; spacing?: string; blocks: Block[] }[];
+	}
+	const BANDS = Object.keys(BAND_LABELS) as Band[];
+
+	function setBand(i: number, band: string) {
+		if (band) value.sections[i].band = band as Band;
+		else delete value.sections[i].band;
+	}
+	function setVariant(block: Block, def: BlockDef, v: string) {
+		// The default layout is stored as no variant (v1 shape).
+		if (v === def.variants?.[0]?.id) delete block.variant;
+		else block.variant = v;
 	}
 
 	let {
@@ -52,7 +67,7 @@
 		if (k < 0 || k >= blocks.length) return;
 		[blocks[j], blocks[k]] = [blocks[k], blocks[j]];
 	}
-	const blockError = (i: number, j: number, key: 'type' | 'id') => {
+	const blockError = (i: number, j: number, key: 'type' | 'id' | 'variant') => {
 		const c = errorCodes[`/sections/${i}/blocks/${j}/${key}`];
 		return c ? fieldMessage(c) : undefined;
 	};
@@ -63,13 +78,28 @@
 	{#each value.sections as section, i (i)}
 		<div class="section" role="group" aria-label="{UI.section} {i + 1}">
 			<h3>{UI.section} {i + 1}</h3>
+			<label for="{id}-band{i}">{UI.sectionBand}</label>
+			<select id="{id}-band{i}" value={section.band ?? ''} onchange={(e) => setBand(i, e.currentTarget.value)}>
+				<option value="">{UI.bandNone}</option>
+				{#each BANDS as b (b)}<option value={b}>{BAND_LABELS[b]}</option>{/each}
+			</select>
 			{#each section.blocks as block, j (block.id)}
 				{@const def = defs.find((d) => d.type === block.type)}
 				<div class="block" role="group" aria-label={def?.label ?? block.type}>
 					<h4>{def?.label ?? block.type}</h4>
-					{#each [blockError(i, j, 'type'), blockError(i, j, 'id')] as msg}
+					{#each [blockError(i, j, 'type'), blockError(i, j, 'id'), blockError(i, j, 'variant')] as msg}
 						{#if msg}<p class="error" role="alert">{msg}</p>{/if}
 					{/each}
+					{#if def && (def.variants?.length ?? 0) > 1}
+						<label for="{id}-{i}-{j}-variant">{UI.blockVariant}</label>
+						<select
+							id="{id}-{i}-{j}-variant"
+							value={block.variant ?? def.variants?.[0]?.id}
+							onchange={(e) => setVariant(block, def, e.currentTarget.value)}
+						>
+							{#each def.variants ?? [] as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
+						</select>
+					{/if}
 					{#if def}
 						<SchemaForm
 							bare

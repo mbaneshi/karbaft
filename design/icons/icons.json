@@ -220,6 +220,97 @@
       "weights": [
         "regular"
       ]
+    },
+    "megaphone": {
+      "ph": "megaphone",
+      "weights": [
+        "regular"
+      ]
+    },
+    "squares": {
+      "ph": "squares-four",
+      "weights": [
+        "regular"
+      ]
+    },
+    "image": {
+      "ph": "image",
+      "weights": [
+        "regular"
+      ]
+    },
+    "images": {
+      "ph": "images",
+      "weights": [
+        "regular"
+      ]
+    },
+    "list-checks": {
+      "ph": "list-checks",
+      "weights": [
+        "regular"
+      ]
+    },
+    "users": {
+      "ph": "users",
+      "weights": [
+        "regular"
+      ]
+    },
+    "quotes": {
+      "ph": "quotes",
+      "weights": [
+        "regular",
+        "fill"
+      ]
+    },
+    "clock": {
+      "ph": "clock",
+      "weights": [
+        "regular"
+      ]
+    },
+    "map-pin": {
+      "ph": "map-pin",
+      "weights": [
+        "regular"
+      ]
+    },
+    "phone": {
+      "ph": "phone",
+      "weights": [
+        "regular"
+      ]
+    },
+    "device-mobile": {
+      "ph": "device-mobile",
+      "weights": [
+        "regular"
+      ]
+    },
+    "envelope": {
+      "ph": "envelope",
+      "weights": [
+        "regular"
+      ]
+    },
+    "chat": {
+      "ph": "chat-circle-dots",
+      "weights": [
+        "regular"
+      ]
+    },
+    "chat-text": {
+      "ph": "chat-text",
+      "weights": [
+        "regular"
+      ]
+    },
+    "columns": {
+      "ph": "columns",
+      "weights": [
+        "regular"
+      ]
     }
   }
 }

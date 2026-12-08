@@ -1,1 +1,1 @@
-<div class="block prose">{{ block.props.markdown|markdown }}</div>
+<div class="block prose{% if block.variant == "lead" %} lead{% endif %}">{{ block.props.markdown|markdown }}</div>

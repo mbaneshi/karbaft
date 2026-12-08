@@ -1,0 +1,2 @@
+<div class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ul class="{% if block.variant == "quote" %}quotes-big{% else %}cards{% endif %} plain-list">{% for t in block.props["items"] %}<li class="{% if block.variant == "quote" %}big-quote{% else %}card{% endif %}"><figure class="testimonial">{{ icon("quotes", weight="fill") }}<blockquote><p>{{ t.quote }}</p></blockquote><figcaption><strong>{{ t.name }}</strong>{% if t.detail %}<span class="muted">، {{ t.detail }}</span>{% endif %}</figcaption></figure></li>{% endfor %}</ul></div>

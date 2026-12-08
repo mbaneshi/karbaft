@@ -1,22 +1,124 @@
-//! The built-in block types: a JSON Schema for the props, and the theme
-//! template that renders them.
+//! The block catalogue (Rangnameh R2, block contract v2; FD-27 catalog
+//! entries): each built-in block type declares its Persian label, icon,
+//! purpose group, an agent-readable description, the JSON Schema of its
+//! props (with `x-` annotations for the editor), its variants and sample
+//! props (fixtures). Page blocks go in page sections; chrome blocks (header,
+//! footer) fill the site's slots and are configured by the `chrome` settings
+//! group ([`super::chrome`]).
+//!
+//! **Shipped variants are immutable in look** (spec Part 2): a redesign is a
+//! new variant; a released one changes only for bug, accessibility,
+//! performance or security fixes. Variants are never removed while a page
+//! may use one; `deprecated` hides one from the catalogue instead.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::OnceLock;
+
+/// One layout of a block type. The first variant of a type is its default
+/// (a block with no `variant`, as every v1 block, renders with it).
+#[derive(Debug, Clone, Copy)]
+pub struct Variant {
+    pub id: &'static str,
+    pub label: &'static str,
+    /// What it looks like and when to choose it (read by the agent).
+    pub description: &'static str,
+    /// Theme file that renders it. Variants of one type may share a file;
+    /// the template branches on `block.variant`.
+    pub template: &'static str,
+    /// Hidden from the catalogue; still renders where used.
+    pub deprecated: bool,
+}
+
+/// Where a block type may be placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+    /// A page section.
+    Page,
+    /// The site header slot (one per site).
+    Header,
+    /// The site footer slot (one per site).
+    Footer,
+}
 
 pub struct BlockDef {
     pub type_: &'static str,
     pub label: &'static str,
+    /// An icon name of the shared sprite (`design/icons/icons.json`).
+    pub icon: &'static str,
+    /// Purpose group for the catalogue sheet (see [`GROUPS`]).
+    pub group: &'static str,
+    /// What the block is for and when to use it (read by the agent).
+    pub description: &'static str,
     /// JSON Schema of the block's `props`.
     pub schema: Value,
-    /// Theme file name that renders the block.
-    pub template: &'static str,
+    /// At least one; the first is the default.
+    pub variants: &'static [Variant],
+    pub slot: Slot,
 }
+
+impl BlockDef {
+    /// The variant `id` names, or the default one for `None`; `None` when
+    /// the id is unknown.
+    pub fn variant(&self, id: Option<&str>) -> Option<&Variant> {
+        match id {
+            None => self.variants.first(),
+            Some(id) => self.variants.iter().find(|v| v.id == id),
+        }
+    }
+
+    /// The block's sample props (valid against its schema).
+    pub fn fixture(&self) -> &'static Value {
+        &fixtures()[self.type_]
+    }
+
+    /// The catalogue entry as the dashboard and the agent read it.
+    pub fn describe(&self) -> Value {
+        let variants: Vec<Value> = self
+            .variants
+            .iter()
+            .filter(|v| !v.deprecated)
+            .map(|v| json!({"id": v.id, "label": v.label, "description": v.description}))
+            .collect();
+        json!({
+            "type": self.type_,
+            "label": self.label,
+            "icon": self.icon,
+            "group": self.group,
+            "description": self.description,
+            "variants": variants,
+            "schema": self.schema,
+            "fixture": self.fixture(),
+        })
+    }
+}
+
+/// Purpose groups of the catalogue, in catalogue order: `(id, label)`.
+pub const GROUPS: &[(&str, &str)] = &[
+    ("intro", "معرفی"),
+    ("content", "محتوا"),
+    ("media", "تصویر"),
+    ("trust", "اعتماد"),
+    ("contact", "تماس و اقدام"),
+    ("chrome", "سربرگ و پانویس"),
+];
+
+/// Links a visitor can follow: in-page, site-relative, web, e-mail, phone, SMS.
+const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
+/// Images: from this site (`/…`) or an HTTPS address (the media library
+/// serves uploads from this site).
+const IMG: &str = "^(/|https://)";
+
+// --- props ---------------------------------------------------------------
+// Flat fields only (no nested objects): the generic editor shows one widget
+// per field and one list editor per array. An image is a `*_src` field with
+// a matching `*_alt` (alt text is required whenever the image is set, see
+// [`block_errors`]).
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "subtitle", "cta_label", "cta_href", "image_src", "image_alt"]))]
 struct HeroProps {
     #[schemars(length(min = 1, max = 120), extend("x-label" = "عنوان"))]
     title: String,
@@ -24,11 +126,12 @@ struct HeroProps {
     subtitle: Option<String>,
     #[schemars(extend("x-label" = "متن دکمه"))]
     cta_label: Option<String>,
-    #[schemars(
-        regex(pattern = "^(#|/|https?://|mailto:|tel:)"),
-        extend("x-label" = "پیوند دکمه")
-    )]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه"))]
     cta_href: Option<String>,
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    image_src: Option<String>,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    image_alt: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -73,57 +176,686 @@ fn default_submit() -> String {
     "ارسال".to_owned()
 }
 
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "markdown", "image_src", "image_alt", "cta_label", "cta_href"]))]
+struct ImageTextProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
+    markdown: String,
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    image_src: String,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    image_alt: String,
+    #[schemars(extend("x-label" = "متن دکمه"))]
+    cta_label: Option<String>,
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه"))]
+    cta_href: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["image_src", "image_alt", "caption"]))]
+struct ImageProps {
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    image_src: String,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    image_alt: String,
+    #[schemars(length(max = 200), extend("x-label" = "زیرنویس"))]
+    caption: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["image_src", "image_alt", "caption"]))]
+struct GalleryItem {
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    image_src: String,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    image_alt: String,
+    #[schemars(length(max = 120), extend("x-label" = "زیرنویس"))]
+    caption: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct GalleryProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 24), extend("x-label" = "تصویرها"))]
+    items: Vec<GalleryItem>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "description", "price"]))]
+struct ServiceItem {
+    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام خدمت"))]
+    name: String,
+    #[schemars(length(max = 300), extend("x-label" = "توضیح"))]
+    description: Option<String>,
+    /// Free text, so "از ۲ میلیون تومان" or "تماس بگیرید" fit.
+    #[schemars(length(max = 60), extend("x-label" = "قیمت"))]
+    price: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "intro", "items", "note"]))]
+struct ServicesProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(max = 300), extend("x-label" = "مقدمه"))]
+    intro: Option<String>,
+    #[schemars(length(min = 1, max = 30), extend("x-label" = "خدمات"))]
+    items: Vec<ServiceItem>,
+    #[schemars(length(max = 300), extend("x-label" = "یادداشت پایانی"))]
+    note: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "role", "photo_src", "photo_alt", "bio"]))]
+struct TeamMember {
+    #[schemars(length(min = 1, max = 80), extend("x-label" = "نام"))]
+    name: String,
+    #[schemars(length(max = 120), extend("x-label" = "سمت یا تخصص"))]
+    role: Option<String>,
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی عکس"))]
+    photo_src: Option<String>,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح عکس برای نابینایان"))]
+    photo_alt: Option<String>,
+    #[schemars(length(max = 400), extend("x-label" = "معرفی کوتاه"))]
+    bio: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TeamProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 24), extend("x-label" = "افراد"))]
+    items: Vec<TeamMember>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["quote", "name", "detail"]))]
+struct Testimonial {
+    #[schemars(length(min = 1, max = 600), extend("x-label" = "متن نظر"))]
+    quote: String,
+    #[schemars(length(min = 1, max = 80), extend("x-label" = "نام"))]
+    name: String,
+    #[schemars(length(max = 120), extend("x-label" = "توضیح (مثلاً نوع خدمت)"))]
+    detail: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TestimonialsProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 12), extend("x-label" = "نظرها"))]
+    items: Vec<Testimonial>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct FaqEntry {
+    #[schemars(length(min = 1, max = 300), extend("x-label" = "پرسش"))]
+    question: String,
+    #[schemars(length(min = 1, max = 4000), extend("x-label" = "پاسخ", "x-widget" = "markdown"))]
+    answer: String,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct FaqProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 30), extend("x-label" = "پرسش‌ها"))]
+    items: Vec<FaqEntry>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct HoursRow {
+    #[schemars(length(min = 1, max = 60), extend("x-label" = "روزها"))]
+    days: String,
+    /// Free text: "۹ تا ۱۳ و ۱۶ تا ۲۰", "تعطیل".
+    #[schemars(length(min = 1, max = 80), extend("x-label" = "ساعت‌ها"))]
+    hours: String,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "rows", "note"]))]
+struct HoursProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 14), extend("x-label" = "ردیف‌ها"))]
+    rows: Vec<HoursRow>,
+    #[schemars(length(max = 300), extend("x-label" = "یادداشت (مثلاً تعطیلات رسمی)"))]
+    note: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = [
+    "title", "address", "phone", "mobile", "email", "bale", "map_href", "note"
+]))]
+struct ContactProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(max = 300), extend("x-label" = "نشانی"))]
+    address: Option<String>,
+    #[schemars(regex(pattern = "^[0-9+\\- ]{4,20}$"), extend("x-label" = "تلفن ثابت"))]
+    phone: Option<String>,
+    #[schemars(regex(pattern = "^[0-9+\\- ]{4,20}$"), extend("x-label" = "تلفن همراه"))]
+    mobile: Option<String>,
+    #[schemars(regex(pattern = "^[^@\\s]+@[^@\\s]+$"), extend("x-label" = "ایمیل"))]
+    email: Option<String>,
+    /// A Bale address (`https://ble.ir/…`).
+    #[schemars(regex(pattern = "^https://ble\\.ir/"), extend("x-label" = "پیوند بله"))]
+    bale: Option<String>,
+    /// Link out to a map service; no map tiles are embedded.
+    #[schemars(regex(pattern = "^https://"), extend("x-label" = "پیوند نقشه (نشان، بلد و …)"))]
+    map_href: Option<String>,
+    #[schemars(length(max = 300), extend("x-label" = "یادداشت"))]
+    note: Option<String>,
+}
+
+/// What a button does; picks its icon and how assistive tech names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["تماس تلفنی", "پیامک", "بله", "ایمیل", "پیوند"]))]
+enum ActionKind {
+    Call,
+    Sms,
+    Bale,
+    Email,
+    Link,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "kind", "href"]))]
+struct ActionButton {
+    #[schemars(length(min = 1, max = 40), extend("x-label" = "متن دکمه"))]
+    label: String,
+    #[schemars(extend("x-label" = "نوع"))]
+    kind: ActionKind,
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند (tel:، sms:، ble.ir و …)"))]
+    href: String,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "text", "buttons"]))]
+struct ActionsProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(max = 300), extend("x-label" = "متن"))]
+    text: Option<String>,
+    #[schemars(length(min = 1, max = 4), extend("x-label" = "دکمه‌ها"))]
+    buttons: Vec<ActionButton>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["before_src", "before_alt", "after_src", "after_alt", "caption"]))]
+struct BeforeAfterPair {
+    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر قبل"))]
+    before_src: String,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر قبل"))]
+    before_alt: String,
+    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر بعد"))]
+    after_src: String,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر بعد"))]
+    after_alt: String,
+    #[schemars(length(max = 160), extend("x-label" = "زیرنویس"))]
+    caption: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct BeforeAfterProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 12), extend("x-label" = "نمونه‌ها"))]
+    items: Vec<BeforeAfterPair>,
+}
+
+fn default_count() -> u32 {
+    3
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PostsProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    #[serde(default = "default_count")]
+    #[schemars(default = "default_count", range(min = 1, max = 12), extend("x-label" = "تعداد"))]
+    count: u32,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct HeaderProps {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 40), extend("x-label" = "متن دکمهٔ سربرگ"))]
+    pub(crate) cta_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمهٔ سربرگ"))]
+    pub(crate) cta_href: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FooterProps {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 300), extend("x-label" = "متن پانویس"))]
+    pub(crate) note: Option<String>,
+}
+
 fn schema_of<T: JsonSchema>() -> Value {
     serde_json::to_value(schemars::schema_for!(T)).expect("schema serializes")
 }
 
-pub fn builtin_blocks() -> &'static [BlockDef] {
+macro_rules! variants {
+    ($($id:literal, $label:literal, $tpl:literal, $desc:literal);+ $(;)?) => {
+        &[$(Variant { id: $id, label: $label, template: $tpl, description: $desc, deprecated: false }),+]
+    };
+}
+
+/// Every built-in block type: page blocks first (catalogue order), then
+/// the chrome blocks.
+pub fn all_blocks() -> &'static [BlockDef] {
     static BLOCKS: OnceLock<Vec<BlockDef>> = OnceLock::new();
     BLOCKS.get_or_init(|| {
         vec![
             BlockDef {
                 type_: "hero",
                 label: "سربرگ",
+                icon: "megaphone",
+                group: "intro",
+                description: "The opening of a page: one big heading (the page's h1), a short subtitle and an optional call-to-action button. Use once, first on the page.",
                 schema: schema_of::<HeroProps>(),
-                template: "blocks/hero.html",
+                variants: variants![
+                    "centered", "وسط‌چین", "blocks/hero.html", "Heading and button centred on a raised panel; the classic opening.";
+                    "split", "با تصویر", "blocks/hero.html", "Text on the start side, an image on the end side (stacked on phones). Needs an image.";
+                    "plain", "ساده", "blocks/hero.html", "Start-aligned text with no panel, for quiet, text-led sites.";
+                ],
+                slot: Slot::Page,
             },
             BlockDef {
                 type_: "text",
                 label: "متن",
+                icon: "article",
+                group: "content",
+                description: "Free text in Markdown: paragraphs, subheadings, lists, links and tables.",
                 schema: schema_of::<TextProps>(),
-                template: "blocks/text.html",
+                variants: variants![
+                    "default", "معمولی", "blocks/text.html", "Body text at the normal size.";
+                    "lead", "درشت", "blocks/text.html", "Larger, narrower text for an introduction or a key statement.";
+                ],
+                slot: Slot::Page,
             },
             BlockDef {
                 type_: "cards",
                 label: "کارت‌ها",
+                icon: "squares",
+                group: "content",
+                description: "A set of short items, each a title and a sentence: features, reasons to choose you, steps.",
                 schema: schema_of::<CardsProps>(),
-                template: "blocks/cards.html",
+                variants: variants![
+                    "grid", "شبکه", "blocks/cards.html", "Cards in a responsive grid.";
+                    "list", "فهرست", "blocks/cards.html", "One card per row, numbered; suits steps in order.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "image_text",
+                label: "تصویر و متن",
+                icon: "image",
+                group: "content",
+                description: "An image beside a block of text with an optional button: introduce the practice, a service or the space.",
+                schema: schema_of::<ImageTextProps>(),
+                variants: variants![
+                    "image-start", "تصویر در آغاز", "blocks/image_text.html", "Image on the start (right) side, text on the end side.";
+                    "image-end", "تصویر در پایان", "blocks/image_text.html", "Text on the start side, image on the end (left) side.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "image",
+                label: "تصویر",
+                icon: "image",
+                group: "media",
+                description: "One image with an optional caption.",
+                schema: schema_of::<ImageProps>(),
+                variants: variants![
+                    "contained", "در کادر", "blocks/image.html", "Within the text column, rounded.";
+                    "wide", "پهن", "blocks/image.html", "Full width of the content area, for a striking photo.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "gallery",
+                label: "گالری",
+                icon: "images",
+                group: "media",
+                description: "Several images: the clinic, the work, the team at work.",
+                schema: schema_of::<GalleryProps>(),
+                variants: variants![
+                    "grid", "شبکه", "blocks/gallery.html", "All images in a grid.";
+                    "scroll", "نوار لغزان", "blocks/gallery.html", "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "services",
+                label: "خدمات و تعرفه‌ها",
+                icon: "list-checks",
+                group: "content",
+                description: "The services offered, each with an optional short description and price (free text). Use for a price list or a menu of treatments.",
+                schema: schema_of::<ServicesProps>(),
+                variants: variants![
+                    "list", "فهرست قیمت", "blocks/services.html", "A price list: name and description on the start side, price on the end side.";
+                    "cards", "کارت‌ها", "blocks/services.html", "One card per service with the price at the bottom.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "team",
+                label: "کارکنان",
+                icon: "users",
+                group: "trust",
+                description: "The people: name, role or speciality, an optional photo and a short bio.",
+                schema: schema_of::<TeamProps>(),
+                variants: variants![
+                    "grid", "شبکه", "blocks/team.html", "Portrait cards in a grid.";
+                    "list", "فهرست", "blocks/team.html", "One person per row with the bio beside the photo.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "testimonials",
+                label: "نظر مراجعان",
+                icon: "quotes",
+                group: "trust",
+                description: "Quotes from clients or patients with their name. Only publish real quotes with permission.",
+                schema: schema_of::<TestimonialsProps>(),
+                variants: variants![
+                    "cards", "کارت‌ها", "blocks/testimonials.html", "Quotes in a grid of cards.";
+                    "quote", "نقل‌قول بزرگ", "blocks/testimonials.html", "Large quotes stacked, for one to three strong ones.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "faq",
+                label: "پرسش‌های متداول",
+                icon: "question",
+                group: "content",
+                description: "Questions and answers (answers in Markdown). Works without script.",
+                schema: schema_of::<FaqProps>(),
+                variants: variants![
+                    "accordion", "بازشونده", "blocks/faq.html", "Each answer opens under its question.";
+                    "open", "همه باز", "blocks/faq.html", "Every answer shown; for a short list.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "hours",
+                label: "ساعت کاری",
+                icon: "clock",
+                group: "contact",
+                description: "Opening hours as rows of days and hours (free text), with an optional note on holidays.",
+                schema: schema_of::<HoursProps>(),
+                variants: variants![
+                    "table", "جدول", "blocks/hours.html", "A two-column table on a card.";
+                    "compact", "فشرده", "blocks/hours.html", "Plain rows, for a sidebar-like spot or a short schedule.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "contact",
+                label: "نشانی و تماس",
+                icon: "map-pin",
+                group: "contact",
+                description: "Address, phone numbers, e-mail, Bale and a link out to a map service (no embedded map). Phone numbers are tap-to-call.",
+                schema: schema_of::<ContactProps>(),
+                variants: variants![
+                    "card", "کارت", "blocks/contact.html", "Everything on one card.";
+                    "split", "دو ستون", "blocks/contact.html", "Address and map link on the start side, ways to reach you on the end side.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "actions",
+                label: "دکمه‌های اقدام",
+                icon: "phone",
+                group: "contact",
+                description: "A short prompt and one to four buttons: call, SMS, Bale, e-mail or a link. Use to end a page with a clear next step.",
+                schema: schema_of::<ActionsProps>(),
+                variants: variants![
+                    "band", "نوار برجسته", "blocks/actions.html", "Centred on a raised panel; a call-to-action band.";
+                    "inline", "در متن", "blocks/actions.html", "Start-aligned buttons without a panel.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "before_after",
+                label: "قبل و بعد",
+                icon: "columns",
+                group: "media",
+                description: "Pairs of images showing a result, each labelled before and after. Only with the client's consent.",
+                schema: schema_of::<BeforeAfterProps>(),
+                variants: variants![
+                    "side-by-side", "کنار هم", "blocks/before_after.html", "Before and after side by side (stacked on narrow phones).";
+                    "stacked", "زیر هم", "blocks/before_after.html", "Before above after, full width.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "posts",
+                label: "آخرین نوشته‌ها",
+                icon: "article",
+                group: "content",
+                description: "The newest published blog posts with links, newest first.",
+                schema: schema_of::<PostsProps>(),
+                variants: variants![
+                    "list", "فهرست", "blocks/posts.html", "Titles with their dates.";
+                    "cards", "کارت‌ها", "blocks/posts.html", "One card per post.";
+                ],
+                slot: Slot::Page,
             },
             BlockDef {
                 type_: "form",
                 label: "فرم",
+                icon: "file",
+                group: "contact",
+                description: "The contact form: name, phone and message, saved as a lead. Needs the leads module.",
                 schema: schema_of::<FormProps>(),
-                template: "blocks/form.html",
+                variants: variants![
+                    "default", "معمولی", "blocks/form.html", "Fields stacked on a raised panel.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "header",
+                label: "سربرگ سایت",
+                icon: "menu",
+                group: "chrome",
+                description: "The site header on every page: the site name, the menu and an optional button.",
+                schema: schema_of::<HeaderProps>(),
+                variants: variants![
+                    "bar", "نوار", "blocks/header.html", "Name and menu in one bar that wraps on phones.";
+                    "centered", "وسط‌چین", "blocks/header.html", "Name centred above a centred menu.";
+                ],
+                slot: Slot::Header,
+            },
+            BlockDef {
+                type_: "footer",
+                label: "پانویس سایت",
+                icon: "menu",
+                group: "chrome",
+                description: "The site footer on every page: optional note and links, then the privacy notice and the sign-in link.",
+                schema: schema_of::<FooterProps>(),
+                variants: variants![
+                    "simple", "ساده", "blocks/footer.html", "One row of links.";
+                    "columns", "ستونی", "blocks/footer.html", "The site name and note on one side, the links on the other.";
+                ],
+                slot: Slot::Footer,
             },
         ]
     })
 }
 
-/// Compiled props validators, parallel to [`builtin_blocks`].
-pub(crate) fn validators() -> &'static [jsonschema::Validator] {
+/// The page catalogue: the block types a page section may hold.
+pub fn builtin_blocks() -> &'static [BlockDef] {
+    let all = all_blocks();
+    let n = all.iter().take_while(|b| b.slot == Slot::Page).count();
+    &all[..n]
+}
+
+/// A block type by name, page or chrome.
+pub fn block_def(type_: &str) -> Option<&'static BlockDef> {
+    all_blocks().iter().find(|b| b.type_ == type_)
+}
+
+/// Sample props per block type, one source for tests, the catalogue
+/// gallery and the conformance pages.
+fn fixtures() -> &'static Value {
+    static F: OnceLock<Value> = OnceLock::new();
+    F.get_or_init(|| serde_json::from_str(include_str!("fixtures.json")).expect("fixtures parse"))
+}
+
+/// Compiled props validators, parallel to [`all_blocks`].
+fn validators() -> &'static [jsonschema::Validator] {
     static V: OnceLock<Vec<jsonschema::Validator>> = OnceLock::new();
     V.get_or_init(|| {
-        builtin_blocks()
+        all_blocks()
             .iter()
             .map(|b| jsonschema::validator_for(&b.schema).expect("block schema is valid"))
             .collect()
     })
 }
 
-/// Whether `props` satisfy the schema of block type `type_`; `None` for an
-/// unknown type. The public renderer re-checks this at render time, since a
-/// stored page can predate a schema change.
+/// Every problem with `props` of block type `type_`, as `(pointer under
+/// props, code)`: schema violations, plus the guarantees a schema cannot
+/// state (an image needs its alt text). `None` for an unknown type.
+pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>> {
+    let k = all_blocks().iter().position(|b| b.type_ == type_)?;
+    let mut out: Vec<(String, String)> = crate::validate::schema_errors(&validators()[k], props)
+        .into_iter()
+        .map(|(ptr, code, _)| (ptr, code))
+        .collect();
+    missing_alt(props, "", &mut out);
+    Some(out)
+}
+
+/// `*_src` set and non-empty → `*_alt` must be non-blank (WCAG 1.1.1).
+fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
+    match v {
+        Value::Object(o) => {
+            for (k, val) in o {
+                if let Some(stem) = k.strip_suffix("_src")
+                    && val.as_str().is_some_and(|s| !s.is_empty())
+                {
+                    let alt = format!("{stem}_alt");
+                    let blank = o
+                        .get(&alt)
+                        .and_then(Value::as_str)
+                        .is_none_or(|s| s.trim().is_empty());
+                    let ptr = format!("{at}/{alt}");
+                    if blank && !out.iter().any(|(p, _)| *p == ptr) {
+                        out.push((ptr, "required".to_owned()));
+                    }
+                }
+                missing_alt(val, &format!("{at}/{k}"), out);
+            }
+        }
+        Value::Array(a) => {
+            for (i, val) in a.iter().enumerate() {
+                missing_alt(val, &format!("{at}/{i}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether `props` satisfy block type `type_` ([`block_errors`] is empty);
+/// `None` for an unknown type. The public renderer re-checks this at render
+/// time, since a stored page can predate a schema change.
 pub fn props_valid(type_: &str, props: &Value) -> Option<bool> {
-    let k = builtin_blocks().iter().position(|b| b.type_ == type_)?;
-    Some(validators()[k].is_valid(props))
+    block_errors(type_, props).map(|e| e.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_block_has_variants_fixture_and_a_known_group() {
+        for b in all_blocks() {
+            assert!(!b.variants.is_empty(), "{}", b.type_);
+            assert!(GROUPS.iter().any(|(g, _)| *g == b.group), "{}", b.type_);
+            assert_eq!(
+                block_errors(b.type_, b.fixture()),
+                Some(vec![]),
+                "fixture of {}",
+                b.type_
+            );
+            let mut ids: Vec<_> = b.variants.iter().map(|v| v.id).collect();
+            ids.dedup();
+            assert_eq!(
+                ids.len(),
+                b.variants.len(),
+                "{}: duplicate variant",
+                b.type_
+            );
+        }
+        assert_eq!(
+            fixtures().as_object().unwrap().len(),
+            all_blocks().len(),
+            "one fixture per block type"
+        );
+    }
+
+    #[test]
+    fn page_catalogue_excludes_chrome() {
+        assert!(builtin_blocks().iter().all(|b| b.slot == Slot::Page));
+        assert_eq!(block_def("header").unwrap().slot, Slot::Header);
+        assert_eq!(block_def("footer").unwrap().slot, Slot::Footer);
+    }
+
+    #[test]
+    fn image_needs_alt_text() {
+        let e = block_errors(
+            "gallery",
+            &json!({"items": [{"image_src": "/a.png", "image_alt": " "}]}),
+        )
+        .unwrap();
+        assert_eq!(
+            e,
+            [("/items/0/image_alt".to_owned(), "required".to_owned())]
+        );
+        let e = block_errors("hero", &json!({"title": "x", "image_src": "/a.png"})).unwrap();
+        assert_eq!(e, [("/image_alt".to_owned(), "required".to_owned())]);
+        assert_eq!(
+            block_errors("hero", &json!({"title": "x"})).unwrap(),
+            Vec::<(String, String)>::new()
+        );
+    }
+
+    #[test]
+    fn variant_lookup() {
+        let hero = block_def("hero").unwrap();
+        assert_eq!(hero.variant(None).unwrap().id, "centered");
+        assert_eq!(hero.variant(Some("split")).unwrap().id, "split");
+        assert!(hero.variant(Some("nope")).is_none());
+    }
 }

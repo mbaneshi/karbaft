@@ -73,7 +73,8 @@ const FIELDS: Record<string, string> = {
 	phone: 'شمارهٔ موبایل درست نیست.',
 	'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
 	'block.unknown': 'این نوع بلوک شناخته نیست.',
-	'block.duplicate_id': 'شناسه‌ی این بلوک تکراری است.'
+	'block.duplicate_id': 'شناسه‌ی این بلوک تکراری است.',
+	'block.variant': 'این چیدمان برای این بلوک وجود ندارد.'
 };
 
 const FIELD_FALLBACK = 'مقدار درست نیست.';

@@ -1,0 +1,209 @@
+//! The site's chrome: the header and footer slots and the menu, as one
+//! kernel settings group (`chrome`). Each slot holds a chrome block
+//! (`header`, `footer` in [`super::blocks`]): the group stores its variant
+//! and props as flat fields so the generic settings form edits them, and
+//! [`ChromeSettings::header_block`] / [`ChromeSettings::footer_block`] turn
+//! them back into blocks for the renderer.
+//!
+//! The menu is ordered `{label, href}` items; an empty menu means the
+//! automatic one (published pages, then the blog), which is what every
+//! site had before this group existed.
+
+use super::blocks::{FooterProps, HeaderProps, block_def};
+use crate::command::FieldErrors;
+use crate::settings::SettingsGroup;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["نوار", "وسط‌چین"]))]
+pub enum HeaderVariant {
+    #[default]
+    Bar,
+    Centered,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["ساده", "ستونی"]))]
+pub enum FooterVariant {
+    #[default]
+    Simple,
+    Columns,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "href"]))]
+pub struct MenuItem {
+    #[schemars(length(min = 1, max = 40), extend("x-label" = "عنوان"))]
+    pub label: String,
+    #[schemars(
+        regex(pattern = "^(#|/|https?://|mailto:|tel:|sms:)"),
+        extend("x-label" = "پیوند (مثلاً ‎/about‎)")
+    )]
+    pub href: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = [
+    "header_variant", "menu", "header_cta_label", "header_cta_href",
+    "footer_variant", "footer_note", "footer_links"
+]))]
+pub struct ChromeSettings {
+    #[serde(default)]
+    #[schemars(extend("x-label" = "چیدمان سربرگ"))]
+    pub header_variant: HeaderVariant,
+    /// Empty: the automatic menu (published pages, then the blog).
+    #[serde(default)]
+    #[schemars(length(max = 12), extend("x-label" = "منو (خالی یعنی خودکار)"))]
+    pub menu: Vec<MenuItem>,
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "متن دکمهٔ سربرگ"))]
+    pub header_cta_label: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = "^(#|/|https?://|mailto:|tel:|sms:)"),
+        extend("x-label" = "پیوند دکمهٔ سربرگ")
+    )]
+    pub header_cta_href: Option<String>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "چیدمان پانویس"))]
+    pub footer_variant: FooterVariant,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "متن پانویس"))]
+    pub footer_note: Option<String>,
+    /// Shown before the privacy notice and the sign-in link, which are
+    /// always there.
+    #[serde(default)]
+    #[schemars(length(max = 8), extend("x-label" = "پیوندهای پانویس"))]
+    pub footer_links: Vec<MenuItem>,
+}
+
+impl Default for ChromeSettings {
+    fn default() -> Self {
+        ChromeSettings {
+            header_variant: HeaderVariant::Bar,
+            menu: Vec::new(),
+            header_cta_label: None,
+            header_cta_href: None,
+            footer_variant: FooterVariant::Simple,
+            footer_note: None,
+            footer_links: Vec::new(),
+        }
+    }
+}
+
+fn variant_id<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// A filled slot: the chrome block's type, variant id and props.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlotBlock {
+    pub type_: &'static str,
+    pub variant: String,
+    pub props: Value,
+}
+
+impl ChromeSettings {
+    pub fn header_block(&self) -> SlotBlock {
+        let props = HeaderProps {
+            cta_label: self.header_cta_label.clone(),
+            cta_href: self.header_cta_href.clone(),
+        };
+        SlotBlock {
+            type_: "header",
+            variant: variant_id(&self.header_variant),
+            props: serde_json::to_value(props).unwrap_or_else(|_| json!({})),
+        }
+    }
+
+    pub fn footer_block(&self) -> SlotBlock {
+        let props = FooterProps {
+            note: self.footer_note.clone(),
+        };
+        SlotBlock {
+            type_: "footer",
+            variant: variant_id(&self.footer_variant),
+            props: serde_json::to_value(props).unwrap_or_else(|_| json!({})),
+        }
+    }
+}
+
+impl SettingsGroup for ChromeSettings {
+    const GROUP: &'static str = "chrome";
+    const LABEL: &'static str = "سربرگ، منو و پانویس";
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "header_variant",
+        "menu",
+        "header_cta_label",
+        "header_cta_href",
+        "footer_variant",
+        "footer_note",
+        "footer_links",
+    ];
+
+    /// The slots must hold valid chrome blocks; a button needs both its
+    /// text and its link.
+    fn check(&self) -> Result<(), FieldErrors> {
+        let mut e = FieldErrors::default();
+        match (&self.header_cta_label, &self.header_cta_href) {
+            (Some(_), None) => e.insert(
+                "/header_cta_href".into(),
+                "required".into(),
+                "a header button needs a link".into(),
+            ),
+            (None, Some(_)) => e.insert(
+                "/header_cta_label".into(),
+                "required".into(),
+                "a header button needs a text".into(),
+            ),
+            _ => {}
+        }
+        for slot in [self.header_block(), self.footer_block()] {
+            let def = block_def(slot.type_).expect("chrome block declared");
+            if def.variant(Some(&slot.variant)).is_none() {
+                e.insert(
+                    format!("/{}_variant", slot.type_),
+                    "block.variant".into(),
+                    "unknown variant".into(),
+                );
+            }
+        }
+        if e.is_empty() { Ok(()) } else { Err(e) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_the_v1_chrome() {
+        let c = ChromeSettings::default();
+        assert_eq!(c.header_block().variant, "bar");
+        assert_eq!(c.footer_block().variant, "simple");
+        assert_eq!(c.header_block().props, json!({}));
+        assert!(c.check().is_ok());
+        // An empty stored object reads as the default.
+        let c: ChromeSettings = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(c, ChromeSettings::default());
+    }
+
+    #[test]
+    fn half_a_button_is_refused() {
+        let c = ChromeSettings {
+            header_cta_label: Some("تماس".into()),
+            ..Default::default()
+        };
+        let e = c.check().unwrap_err();
+        assert!(e.codes.contains_key("/header_cta_href"));
+    }
+}
