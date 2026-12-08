@@ -63,6 +63,16 @@ impl RateLimiter {
         RateLimiter::new(5, Duration::minutes(10), 10_000)
     }
 
+    /// Failed sign-ins: 10 per 15 minutes per client address (#53).
+    pub fn login_by_ip() -> RateLimiter {
+        RateLimiter::new(10, Duration::minutes(15), 10_000)
+    }
+
+    /// Failed sign-ins: 20 per 15 minutes per username, from any address.
+    pub fn login_by_user() -> RateLimiter {
+        RateLimiter::new(20, Duration::minutes(15), 10_000)
+    }
+
     /// Records a hit for `key` at `now`; false when over the limit (the
     /// refused hit is not recorded).
     pub fn allow(&self, key: &str, now: DateTime<Utc>) -> bool {
@@ -90,6 +100,41 @@ impl RateLimiter {
         }
         q.push_back(now);
         true
+    }
+
+    /// How long until `key` may try again, when it is at its limit now.
+    /// Records nothing: pair with [`RateLimiter::record`] to count only
+    /// some outcomes (e.g. failed logins).
+    pub fn retry_after(&self, key: &str, now: DateTime<Utc>) -> Option<Duration> {
+        let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let cutoff = now - self.window;
+        let q = h.by_key.get_mut(key)?;
+        while q.front().is_some_and(|t| *t <= cutoff) {
+            q.pop_front();
+        }
+        if q.len() < self.limit {
+            return None;
+        }
+        q.front().map(|oldest| *oldest + self.window - now)
+    }
+
+    /// Counts one event for `key`. When the map is full of live keys the
+    /// event is dropped rather than evicting another key.
+    pub fn record(&self, key: &str, now: DateTime<Utc>) {
+        let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let cutoff = now - self.window;
+        if h.by_key.len() >= self.max_keys && !h.by_key.contains_key(key) {
+            h.by_key.retain(|_, q| {
+                while q.front().is_some_and(|t| *t <= cutoff) {
+                    q.pop_front();
+                }
+                !q.is_empty()
+            });
+            if h.by_key.len() >= self.max_keys {
+                return;
+            }
+        }
+        h.by_key.entry(key.to_owned()).or_default().push_back(now);
     }
 
     /// Number of keys held (for tests and metrics).
@@ -395,5 +440,24 @@ mod tests {
         assert_eq!(m["name"], "این خانه نباید خالی باشد.");
         assert_eq!(m["phone"], PHONE_ERROR);
         assert_eq!(m["message"], "بلندتر از حد مجاز است.");
+    }
+
+    #[test]
+    fn record_counts_only_what_it_is_told_and_stays_bounded() {
+        let now = Utc::now();
+        let l = RateLimiter::new(2, Duration::minutes(15), 2);
+        assert!(l.retry_after("a", now).is_none());
+        l.record("a", now);
+        assert!(l.retry_after("a", now).is_none());
+        l.record("a", now);
+        let wait = l.retry_after("a", now).expect("at the limit");
+        assert_eq!(wait, Duration::minutes(15));
+        // Full of live keys: a new key is not tracked, nothing is evicted.
+        l.record("b", now);
+        l.record("c", now);
+        assert_eq!(l.len(), 2);
+        assert!(l.retry_after("a", now).is_some());
+        // After the window everything clears.
+        assert!(l.retry_after("a", now + Duration::minutes(16)).is_none());
     }
 }

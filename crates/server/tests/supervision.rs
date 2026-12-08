@@ -51,7 +51,10 @@ async fn the_outbox_worker_survives_a_panic() {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
+        zibal: None,
+        wallet: None,
     };
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let messenger = Arc::new(PanicsOnce::default());

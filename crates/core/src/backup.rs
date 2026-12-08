@@ -64,6 +64,22 @@ pub fn rotate(dir: &Path, older_than: DateTime<Utc>) -> anyhow::Result<Vec<PathB
     Ok(removed)
 }
 
+/// When the newest of this tool's backups in `dir` was taken, if any.
+pub fn latest(dir: &Path) -> anyhow::Result<Option<DateTime<Utc>>> {
+    let mut newest = None;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(taken) = name.to_str().and_then(taken_at) else {
+            continue;
+        };
+        if entry.file_type()?.is_file() && newest.is_none_or(|n| taken > n) {
+            newest = Some(taken);
+        }
+    }
+    Ok(newest)
+}
+
 fn taken_at(name: &str) -> Option<DateTime<Utc>> {
     let stamp = name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?;
     NaiveDateTime::parse_from_str(stamp, STAMP)

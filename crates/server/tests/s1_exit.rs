@@ -51,7 +51,10 @@ async fn setup() -> T {
         timezone: "Asia/Tehran".into(),
         bale: None,
         ai: vec![],
+        sms: vec![],
         trust_proxy: false,
+        zibal: None,
+        wallet: None,
     };
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(ground_modules::all());

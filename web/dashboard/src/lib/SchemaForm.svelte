@@ -2,6 +2,7 @@
 	import { fieldMessage } from './messages';
 	import type { Errors, FieldSchema, ObjectSchema } from './types';
 	import Text from './widgets/Text.svelte';
+	import Color from './widgets/Color.svelte';
 	import Number from './widgets/Number.svelte';
 	import Boolean from './widgets/Boolean.svelte';
 	import Select from './widgets/Select.svelte';
@@ -42,8 +43,8 @@
 	const fields = $derived(Object.entries(schema.properties ?? {}));
 
 	/** Widget from `x-widget`; otherwise inferred from the JSON type. Unknown falls back to text. */
-	type Widget = 'text' | 'number' | 'boolean' | 'select' | 'markdown' | 'bale_link' | 'blocks' | 'items';
-	const WIDGETS: Widget[] = ['text', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks'];
+	type Widget = 'text' | 'color' | 'number' | 'boolean' | 'select' | 'markdown' | 'bale_link' | 'blocks' | 'items';
+	const WIDGETS: Widget[] = ['text', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks'];
 	function widgetFor(field: FieldSchema): Widget {
 		const w = field['x-widget'];
 		if (WIDGETS.includes(w as Widget)) return w as Widget;
@@ -99,6 +100,8 @@
 			<Markdown {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else if widget === 'bale_link'}
 			<BaleLink {id} {label} {error} bind:value={value[name] as string | null} />
+		{:else if widget === 'color'}
+			<Color {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else if widget === 'number'}
 			<Number {id} {label} {field} {error} bind:value={value[name] as number} />
 		{:else if widget === 'boolean'}

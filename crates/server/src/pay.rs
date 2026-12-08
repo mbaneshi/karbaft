@@ -1,0 +1,149 @@
+//! Wallet top-up over HTTP (C4): `POST /v1/wallet/topup` opens a payment
+//! for a signed-in owner; `GET /pay/callback` is where the gateway sends
+//! the payer back. The callback trusts nothing it is given: the intent is
+//! found by track id and the gateway is asked to verify.
+
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use axum::{
+    Json, Router,
+    extract::{Query, State, rejection::JsonRejection},
+    response::Redirect,
+    routing::{get, post},
+};
+use ground_core::command::Command;
+use ground_core::{
+    auth::Actor,
+    ctx::Ctx,
+    payment::{Payments, TopupRequest},
+};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::time::Duration;
+use tokio::time::MissedTickBehavior;
+
+/// Where the payer lands after the callback; `?topup=<status>` is added.
+pub const RETURN_PATH: &str = "/admin/wallet";
+
+/// Under `/v1` (same-origin checked).
+pub fn api_routes() -> Router<AppState> {
+    Router::new().route("/wallet/topup", post(topup))
+}
+
+/// Public: the gateway redirects the payer's browser here.
+pub fn callback_routes() -> Router<AppState> {
+    Router::new().route("/pay/callback", get(callback))
+}
+
+/// Runs `wallet.topup_request` through the command registry, so policy and
+/// the agent ban apply exactly as for any command.
+async fn topup(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Problem> {
+    let Json(input) = body?;
+    let ctx = Ctx {
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    Ok(Json(
+        state.commands.run(&ctx, TopupRequest::NAME, input).await?,
+    ))
+}
+
+fn system_ctx(state: &AppState, cause: &str) -> Ctx {
+    Ctx {
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: Some(cause.to_owned()),
+    }
+}
+
+/// Always redirects to the dashboard with a status; never shows the payer
+/// an error page from the gateway's side.
+async fn callback(
+    State(state): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Redirect {
+    let status = match q.get("trackId").map(|t| t.trim()).filter(|t| !t.is_empty()) {
+        None => "unknown",
+        Some(track) => {
+            let ctx = system_ctx(&state, "payment:callback");
+            match state.payments.settle(&ctx, track).await {
+                Ok(s) => s.status(),
+                Err(e) => {
+                    tracing::warn!(error = %e, "payment callback could not settle");
+                    "pending"
+                }
+            }
+        }
+    };
+    Redirect::to(&format!("{RETURN_PATH}?topup={status}"))
+}
+
+/// How often stale intents are reconciled, and how old "stale" is.
+const RECONCILE_EVERY: Duration = Duration::from_secs(60);
+pub const STALE_AFTER_MINUTES: i64 = 15;
+
+/// Settles or expires intents open for more than 15 minutes. Not started
+/// without a payment provider; idle while no wallet is attached. Errors are
+/// logged and retried; a panic restarts it (H0-5).
+pub fn spawn_reconciler(state: AppState) {
+    if !state.payments.has_provider() {
+        return;
+    }
+    let tasks = state.tasks.clone();
+    crate::supervise::supervise_on(&tasks, "payment-reconcile", move || {
+        let state = state.clone();
+        async move {
+            let mut tick = tokio::time::interval(RECONCILE_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                reconcile_once(&state.payments, &system_ctx(&state, "payment:reconcile")).await;
+            }
+        }
+    });
+}
+
+async fn reconcile_once(payments: &Payments, ctx: &Ctx) {
+    if !payments.enabled() {
+        return;
+    }
+    match payments
+        .reconcile(ctx, chrono::Duration::minutes(STALE_AFTER_MINUTES))
+        .await
+    {
+        Ok(r) if r == Default::default() => {}
+        Ok(r) => tracing::info!(
+            credited = r.credited,
+            failed = r.failed,
+            expired = r.expired,
+            retry = r.retry,
+            "payment reconcile"
+        ),
+        Err(e) => tracing::warn!(error = %e, "payment reconcile failed; will retry"),
+    }
+}
+
+/// The wallet primitive (C1) behind the payments seam: a verified payment
+/// credits the wallet inside the callback's transaction (#61, #59).
+pub struct CoreWallet;
+
+#[async_trait::async_trait]
+impl ground_core::payment::WalletSink for CoreWallet {
+    async fn topup_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        ctx: &ground_core::ctx::Ctx,
+        amount_rial: i64,
+        reference: &str,
+    ) -> anyhow::Result<()> {
+        ground_core::wallet::topup_tx(tx, ctx, amount_rial, reference)
+            .await
+            .map_err(anyhow::Error::from)
+    }
+}

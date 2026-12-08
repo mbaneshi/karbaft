@@ -53,7 +53,7 @@
 
 <h1>{ACCOUNT.title}</h1>
 
-<section class="card">
+<section class="panel">
 	<h2>{ACCOUNT.changeTitle}</h2>
 	<form onsubmit={submit}>
 		<div class="field">
@@ -74,7 +74,7 @@
 	</form>
 </section>
 
-<section class="card">
+<section class="panel">
 	<h2>{ACCOUNT.devicesTitle}</h2>
 	<p>{ACCOUNT.devicesHint}</p>
 	{#if devicesError}<p class="error" role="alert">{devicesError}</p>{/if}

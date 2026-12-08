@@ -8,7 +8,7 @@
 
 use async_trait::async_trait;
 use ground_core::capability::{
-    AiProvider, AiRequest, AiResponse, CapabilityError, Message, Role, ToolCall,
+    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, Role, ToolCall,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -141,6 +141,39 @@ fn map_status(id: &str, code: u16) -> CapabilityError {
     }
 }
 
+/// `usage.prompt_tokens` / `usage.completion_tokens` from a chat-completions
+/// body, plus AvalAI's cost estimate when present. `None` when the body
+/// carries no `usage` object (some local servers).
+pub fn usage(body: &Value, requested_model: &str) -> Option<AiUsage> {
+    let u = body.get("usage")?.as_object()?;
+    let tokens = |k: &str| u.get(k).and_then(Value::as_i64).unwrap_or(0).max(0);
+    Some(AiUsage {
+        prompt_tokens: tokens("prompt_tokens"),
+        completion_tokens: tokens("completion_tokens"),
+        cost_rial: avalai_cost_rial(body),
+        model: body["model"]
+            .as_str()
+            .filter(|m| !m.is_empty())
+            .unwrap_or(requested_model)
+            .to_owned(),
+        provider: String::new(),
+    })
+}
+
+/// AvalAI's documented estimate: a top-level
+/// `"estimated_cost": {"unit": "0.0000066000", "irt": 0.76, "exchange_rate": 115250}`
+/// next to `usage`, where `irt` is toman. Converted to rials (x10), rounded
+/// up. Absent, non-numeric, negative or non-finite: `None`. AvalAI notes the
+/// field is not guaranteed and is an estimate (the exact cost is in its
+/// transactions lookup API).
+fn avalai_cost_rial(body: &Value) -> Option<i64> {
+    let irt = &body.get("estimated_cost")?["irt"];
+    let toman = irt
+        .as_f64()
+        .or_else(|| irt.as_str().and_then(|s| s.trim().parse::<f64>().ok()))?;
+    (toman.is_finite() && (0.0..1e15).contains(&toman)).then(|| (toman * 10.0).ceil() as i64)
+}
+
 #[async_trait]
 impl AiProvider for OpenAiCompat {
     fn id(&self) -> &str {
@@ -187,6 +220,7 @@ impl AiProvider for OpenAiCompat {
         Ok(AiResponse {
             content: msg["content"].as_str().unwrap_or_default().to_owned(),
             tool_calls,
+            usage: usage(&body, &self.model),
         })
     }
 }
@@ -216,6 +250,36 @@ mod tests {
             p("http://127.0.0.1:8080/v1/").url().as_str(),
             "http://127.0.0.1:8080/v1/chat/completions"
         );
+    }
+
+    #[test]
+    fn usage_parses_tokens_and_model() {
+        let u = usage(
+            &json!({"model": "gpt-4o-mini", "usage": {"prompt_tokens": 120, "completion_tokens": 30}}),
+            "m",
+        )
+        .unwrap();
+        assert_eq!((u.prompt_tokens, u.completion_tokens), (120, 30));
+        assert_eq!(u.model, "gpt-4o-mini");
+        assert_eq!(u.cost_rial, None);
+        assert!(usage(&json!({"choices": []}), "m").is_none());
+    }
+
+    #[test]
+    fn avalai_cost_in_toman_becomes_rial() {
+        let body = json!({"usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                          "estimated_cost": {"unit": "0.0000066000", "irt": 0.76,
+                                             "exchange_rate": 115250}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(8));
+        let body = json!({"usage": {}, "estimated_cost": {"irt": "12.5"}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, Some(125));
+        // only the documented place counts
+        let body = json!({"usage": {"estimated_cost": {"irt": 50}}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
+        let body = json!({"usage": {}, "estimated_cost": {"irt": -3}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
+        let body = json!({"usage": {}, "estimated_cost": {"unit": "0.1"}});
+        assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
     }
 
     #[test]

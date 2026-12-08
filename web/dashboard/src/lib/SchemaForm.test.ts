@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import SchemaForm from './SchemaForm.svelte';
 import siteSchema from './fixtures/site-schema.json';
@@ -72,3 +72,17 @@ describe('SchemaForm widgets', () => {
 		expect(screen.getByText('این خانه لازم است.')).toBeInTheDocument();
 	});
 });
+
+describe('SchemaForm color widget', () => {
+	it('shows a colour picker next to the editable hex code', () => {
+		const v = { ...value, primary_color: '#17323A' };
+		render(SchemaForm, { schema: siteSchema, value: v, errors: {} });
+		const hex = screen.getByLabelText('رنگ اصلی');
+		const pick = screen.getByLabelText('انتخاب رنگ اصلی');
+		expect(hex).toHaveValue('#17323A');
+		expect(pick).toHaveAttribute('type', 'color');
+		expect(pick).toHaveValue('#17323a');
+	});
+
+});
+
