@@ -154,6 +154,72 @@
       "weights": [
         "fill"
       ]
+    },
+    "globe": {
+      "ph": "globe",
+      "weights": [
+        "regular"
+      ]
+    },
+    "palette": {
+      "ph": "palette",
+      "weights": [
+        "regular"
+      ]
+    },
+    "brain": {
+      "ph": "brain",
+      "weights": [
+        "regular"
+      ]
+    },
+    "bell": {
+      "ph": "bell",
+      "weights": [
+        "regular"
+      ]
+    },
+    "file": {
+      "ph": "file-text",
+      "weights": [
+        "regular"
+      ]
+    },
+    "article": {
+      "ph": "article",
+      "weights": [
+        "regular"
+      ]
+    },
+    "question": {
+      "ph": "question",
+      "weights": [
+        "regular"
+      ]
+    },
+    "address-book": {
+      "ph": "address-book",
+      "weights": [
+        "regular"
+      ]
+    },
+    "database": {
+      "ph": "database",
+      "weights": [
+        "regular"
+      ]
+    },
+    "folder": {
+      "ph": "folder-simple",
+      "weights": [
+        "regular"
+      ]
+    },
+    "copy": {
+      "ph": "copy",
+      "weights": [
+        "regular"
+      ]
     }
   }
 }

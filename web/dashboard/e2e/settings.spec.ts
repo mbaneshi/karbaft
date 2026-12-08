@@ -1,0 +1,196 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { expect, MODES, NOW, open, SIZES, test } from './fixtures';
+import FIXTURE from './fixtures/settings.json' with { type: 'json' };
+
+/**
+ * Settings on the kit (#107): every kernel settings group screenshotted at
+ * 360/1280 × light/dark and axe clean; the theme form walked by keyboard
+ * with its live preview following; no English enum value on screen. The
+ * schema and the derivation answers are the server's own
+ * (`e2e/fixtures/settings.json`, written by `cargo test -p ground-core
+ * --test settings_form`).
+ */
+const GROUPS = ['site', 'theme', 'brain', 'notify'] as const;
+
+const VALUES: Record<string, Record<string, unknown>> = {
+	...FIXTURE.defaults,
+	site: { ...FIXTURE.defaults.site, name: 'دفتر حسابداری نمونه', tagline: 'حساب‌وکتاب روشن، خیال آسوده' },
+	brain: {
+		...FIXTURE.defaults.brain,
+		name: 'دفتر حسابداری نمونه',
+		industry: 'حسابداری و مالیات',
+		area: 'تهران',
+		hours: 'شنبه تا چهارشنبه، ۹ تا ۱۷',
+		services: [{ name: 'تنظیم اظهارنامه', price: 'از ۵ میلیون تومان', note: null }],
+		faqs: [{ q: 'آیا حضوری مراجعه کنم؟', a: 'نه، همه‌چیز آنلاین انجام می‌شود.' }]
+	}
+};
+
+type Derive = (typeof FIXTURE.derive)['orosi'];
+
+async function mock(page: Page, derived: Record<string, unknown>[] = []) {
+	await page.route('**/v1/schema', (route) => route.fulfill({ json: FIXTURE.schema }));
+	await page.route('**/v1/settings/*', (route) => {
+		const g = new URL(route.request().url()).pathname.split('/').pop()!;
+		if (route.request().method() === 'PUT') return route.fulfill({ json: { version: 2 } });
+		return g in VALUES ? route.fulfill({ json: { value: VALUES[g], version: 1 } }) : route.fulfill({ status: 404, json: { title: 'x', detail: g } });
+	});
+	await page.route('**/v1/theme/derive', (route) => {
+		const body = route.request().postDataJSON() as Record<string, unknown>;
+		derived.push(body);
+		const d = (FIXTURE.derive as Record<string, Derive>)[String(body.preset)];
+		return route.fulfill({ json: d });
+	});
+	await page.route('**/v1/commands/notify.link_code', (route) =>
+		route.fulfill({ json: { code: '482913', expires_at: new Date(NOW.getTime() + 600_000).toISOString() } })
+	);
+}
+
+/** Pick an option of a kit select by keyboard: open, arrow to it, Enter. */
+async function choose(page: Page, id: string, label: string) {
+	await page.locator(`#${id}`).focus();
+	await page.keyboard.press('Enter');
+	const highlighted = page.locator('[role="option"][data-highlighted]');
+	await expect(highlighted).toHaveCount(1);
+	await page.keyboard.press('Home');
+	for (let i = 0; i < 10 && !((await highlighted.textContent().catch(() => '')) ?? '').includes(label); i++)
+		await page.keyboard.press('ArrowDown');
+	await expect(highlighted).toContainText(label);
+	await page.keyboard.press('Enter');
+	await expect(page.locator(`#${id}`)).toContainText(label);
+}
+
+/** Wait until the screen (and on the theme screen, its preview) has settled. */
+async function settle(page: Page, group: string) {
+	await page.waitForSelector('form.schema-form');
+	if (group === 'theme') await page.waitForSelector('[data-preview-mode="dark"]');
+	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+}
+
+for (const group of GROUPS) {
+	for (const size of SIZES) {
+		for (const mode of MODES) {
+			test(`settings ${group} ${size.width} ${mode}`, async ({ page, external }) => {
+				void external;
+				await mock(page);
+				await page.setViewportSize(size);
+				await open(page, `/settings/${group}`, mode);
+				await settle(page, group);
+				await expect(page).toHaveScreenshot(`settings-${group}-${size.width}-${mode}.png`, { fullPage: true });
+			});
+		}
+	}
+	for (const mode of MODES) {
+		test(`axe: settings/${group} ${mode}`, async ({ page, external }) => {
+			void external;
+			await mock(page);
+			await open(page, `/settings/${group}`, mode);
+			await settle(page, group);
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+		});
+	}
+}
+
+test('theme custom brand with colours, 360 light', async ({ page, external }) => {
+	void external;
+	VALUES.theme = { ...FIXTURE.defaults.theme, preset: 'custom' };
+	try {
+		await mock(page);
+		await page.setViewportSize(SIZES[0]);
+		await open(page, '/settings/theme', 'light');
+		await settle(page, 'theme');
+		await expect(page.getByLabel('رنگ اصلی', { exact: true })).toHaveValue('#16235A');
+		await expect(page).toHaveScreenshot('settings-theme-custom-360-light.png', { fullPage: true });
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	} finally {
+		VALUES.theme = FIXTURE.defaults.theme;
+	}
+});
+
+test('no English enum value is shown on any settings screen', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	const english = new Set<string>();
+	for (const g of FIXTURE.schema.groups)
+		for (const f of Object.values(g.schema.properties as Record<string, { enum?: string[] }>)) for (const v of f.enum ?? []) english.add(v);
+	for (const group of GROUPS) {
+		await open(page, `/settings/${group}`, 'light');
+		await settle(page, group);
+		// open every select so its options are on screen too
+		for (const trigger of await page.locator('form.schema-form [data-select-trigger]').all()) {
+			await trigger.click();
+			const text = await page.locator('body').innerText();
+			for (const v of english) expect(text, `${group}: ${v}`).not.toMatch(new RegExp(`(^|[^a-z-])${v}([^a-z-]|$)`));
+			await page.keyboard.press('Escape');
+		}
+		const text = await page.locator('main').innerText();
+		for (const v of english) expect(text, `${group}: ${v}`).not.toMatch(new RegExp(`(^|[^a-z-])${v}([^a-z-]|$)`));
+		await expect(page.getByText('نسخهٔ طراحی')).toHaveCount(0);
+	}
+});
+
+test('theme form by keyboard: the preview follows each change; custom shows the colours', async ({ page, external }) => {
+	void external;
+	const derived: Record<string, unknown>[] = [];
+	await mock(page, derived);
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/settings/theme', 'light');
+	await settle(page, 'theme');
+	const light = page.locator('[data-preview-mode="light"]');
+	const brand = () => light.evaluate((el) => getComputedStyle(el).getPropertyValue('--color-text-brand').trim());
+	await expect.poll(brand).toBe(FIXTURE.derive.orosi.modes.light['color.text.brand']);
+	await expect(page.getByLabel('رنگ اصلی', { exact: true })).toHaveCount(0);
+
+	// preset → فیروزه, from the keyboard
+	const preset = page.locator('#f-preset');
+	await choose(page, 'f-preset', 'فیروزه (سبزآبی)');
+	await expect.poll(brand).toBe(FIXTURE.derive.firouzeh.modes.light['color.text.brand']);
+	expect(derived.at(-1)).toMatchObject({ preset: 'firouzeh', derivation_version: 1 });
+
+	// Tab moves on to the type pair (the colour fields are not there)
+	await preset.focus();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#f-type_pair')).toBeFocused();
+
+	// density → جمع‌وجور: the draft sent to the derivation follows
+	await choose(page, 'f-density', 'جمع‌وجور');
+	await expect.poll(() => derived.at(-1)?.density).toBe('compact');
+
+	// custom → the main colour, then the accent, follow the preset
+	await choose(page, 'f-preset', 'رنگ‌های خودم');
+	await preset.focus();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#f-primary-pick')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#f-primary')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#f-accent')).toBeFocused();
+	await expect.poll(() => derived.at(-1)?.preset).toBe('custom');
+
+	// save goes through settings, with the hidden version kept
+	let saved: Record<string, unknown> | undefined;
+	await page.route('**/v1/settings/theme', (route) => {
+		if (route.request().method() !== 'PUT') return route.fallback();
+		saved = route.request().postDataJSON();
+		return route.fulfill({ json: { version: 2 } });
+	});
+	await page.getByRole('button', { name: 'ذخیره' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('ذخیره شد')).toBeVisible();
+	expect(saved).toMatchObject({ version: 1, value: { preset: 'custom', density: 'compact', derivation_version: 1 } });
+});
+
+test('notifications: get a connection code, see it with copy and the time left', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/settings/notify', 'light');
+	await settle(page, 'notify');
+	await page.getByRole('button', { name: 'دریافت کد اتصال' }).click();
+	await expect(page.getByLabel('کد اتصال')).toHaveText('482913');
+	await expect(page.getByRole('button', { name: 'کپی کد' })).toBeVisible();
+	await expect(page.getByText('۱۰:۰۰')).toBeVisible();
+	await expect(page).toHaveScreenshot('settings-notify-code-1280-light.png', { fullPage: true });
+});

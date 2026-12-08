@@ -32,9 +32,10 @@ export class Problem extends Error {
 }
 
 /** One API call: JSON in, JSON out, a `Problem` on any non-2xx. */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
 	const res = await fetch(path, {
 		method,
+		signal,
 		credentials: 'same-origin',
 		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
 		body: body === undefined ? undefined : JSON.stringify(body)

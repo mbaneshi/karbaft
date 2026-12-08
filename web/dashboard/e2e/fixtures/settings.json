@@ -1,0 +1,831 @@
+{
+  "defaults": {
+    "brain": {
+      "area": "",
+      "audience": "",
+      "faqs": [],
+      "hours": "",
+      "industry": "",
+      "name": "",
+      "services": [],
+      "tone": ""
+    },
+    "notify": {
+      "bale_chat_id": null
+    },
+    "site": {
+      "name": "سایت من",
+      "primary_color": "#16235A",
+      "show_tagline": true,
+      "tagline": ""
+    },
+    "theme": {
+      "accent": "#C8553D",
+      "density": "comfortable",
+      "derivation_version": 1,
+      "motion": "subtle",
+      "preset": "orosi",
+      "primary": "#16235A",
+      "roundness": "soft",
+      "type_pair": "vazirmatn"
+    }
+  },
+  "derive": {
+    "anar": {
+      "derivation_version": 1,
+      "modes": {
+        "dark": {
+          "color.accent.default": "#b08d57",
+          "color.accent.edge": "#b08d57",
+          "color.accent.on-accent": "#221013",
+          "color.border.default": "#393031",
+          "color.border.strong": "#786f70",
+          "color.focus.ring": "#f4a4b0",
+          "color.overlay.scrim": "#00000099",
+          "color.state.danger": "#ffa096",
+          "color.state.info": "#89c3ff",
+          "color.state.success": "#7cd591",
+          "color.state.warning": "#efb062",
+          "color.surface.hover": "#301e21",
+          "color.surface.inverse": "#ffbcc6",
+          "color.surface.page": "#160c0e",
+          "color.surface.raised": "#201516",
+          "color.surface.selected": "#402429",
+          "color.surface.sunken": "#0e0708",
+          "color.text.brand": "#f4a4b0",
+          "color.text.default": "#f7e2e4",
+          "color.text.muted": "#b9a5a7",
+          "color.text.on-inverse": "#221013",
+          "color.text.on-state": "#221013",
+          "shadow.overlay": "0 0.5rem 1.5rem #00000080"
+        },
+        "light": {
+          "color.accent.default": "#b08d57",
+          "color.accent.edge": "#ae8b56",
+          "color.accent.on-accent": "#221013",
+          "color.border.default": "#e6dbdc",
+          "color.border.strong": "#8d8384",
+          "color.focus.ring": "#5b1a2a",
+          "color.overlay.scrim": "#10090a73",
+          "color.state.danger": "#b02b27",
+          "color.state.info": "#1666aa",
+          "color.state.success": "#137738",
+          "color.state.warning": "#8a5600",
+          "color.surface.hover": "#fee8eb",
+          "color.surface.inverse": "#5b1a2a",
+          "color.surface.page": "#fef8f9",
+          "color.surface.raised": "#ffffff",
+          "color.surface.selected": "#fbd9dd",
+          "color.surface.sunken": "#f8edee",
+          "color.text.brand": "#5b1a2a",
+          "color.text.default": "#2c1d1f",
+          "color.text.muted": "#6a585b",
+          "color.text.on-inverse": "#fff8f9",
+          "color.text.on-state": "#fff8f9",
+          "shadow.overlay": "0 0.5rem 1.5rem #10090a2e, 0 0.1rem 0.3rem #10090a1f"
+        }
+      },
+      "ok": true,
+      "statics": {
+        "font.body": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading-weight": "800",
+        "motion.base": "200ms",
+        "motion.distance": "2px",
+        "motion.fast": "120ms",
+        "radius.card": "0.75rem",
+        "radius.control": "0.5rem",
+        "radius.pill": "999px",
+        "space.gap.inline": "0.5rem",
+        "space.gap.section": "2.5rem",
+        "space.gap.stack": "1rem",
+        "space.inset.card": "1.25rem",
+        "space.inset.page": "2rem"
+      },
+      "verdict": {
+        "adjusted": 8,
+        "pass": true
+      }
+    },
+    "custom": {
+      "derivation_version": 1,
+      "modes": {
+        "dark": {
+          "color.accent.default": "#c8553d",
+          "color.accent.edge": "#c8553d",
+          "color.accent.on-accent": "#000000",
+          "color.border.default": "#303339",
+          "color.border.strong": "#6f7179",
+          "color.focus.ring": "#a3bbff",
+          "color.overlay.scrim": "#00000099",
+          "color.state.danger": "#ffa096",
+          "color.state.info": "#89c3ff",
+          "color.state.success": "#7cd591",
+          "color.state.warning": "#efb062",
+          "color.surface.hover": "#1e2333",
+          "color.surface.inverse": "#bed0ff",
+          "color.surface.page": "#0c0f17",
+          "color.surface.raised": "#151821",
+          "color.surface.selected": "#242d45",
+          "color.surface.sunken": "#07090e",
+          "color.text.brand": "#a3bbff",
+          "color.text.default": "#e1e8f9",
+          "color.text.muted": "#a4abbb",
+          "color.text.on-inverse": "#101524",
+          "color.text.on-state": "#101524",
+          "shadow.overlay": "0 0.5rem 1.5rem #00000080"
+        },
+        "light": {
+          "color.accent.default": "#c8553d",
+          "color.accent.edge": "#c8553d",
+          "color.accent.on-accent": "#000000",
+          "color.border.default": "#dbdee6",
+          "color.border.strong": "#83868e",
+          "color.focus.ring": "#16235a",
+          "color.overlay.scrim": "#090b1073",
+          "color.state.danger": "#b02b27",
+          "color.state.info": "#1666aa",
+          "color.state.success": "#137738",
+          "color.state.warning": "#8a5600",
+          "color.surface.hover": "#e8eeff",
+          "color.surface.inverse": "#16235a",
+          "color.surface.page": "#f8fafe",
+          "color.surface.raised": "#ffffff",
+          "color.surface.selected": "#d8e3ff",
+          "color.surface.sunken": "#edf0f9",
+          "color.text.brand": "#16235a",
+          "color.text.default": "#1d212d",
+          "color.text.muted": "#585d6c",
+          "color.text.on-inverse": "#f8faff",
+          "color.text.on-state": "#f8faff",
+          "shadow.overlay": "0 0.5rem 1.5rem #090b102e, 0 0.1rem 0.3rem #090b101f"
+        }
+      },
+      "ok": true,
+      "statics": {
+        "font.body": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading-weight": "800",
+        "motion.base": "200ms",
+        "motion.distance": "2px",
+        "motion.fast": "120ms",
+        "radius.card": "0.75rem",
+        "radius.control": "0.5rem",
+        "radius.pill": "999px",
+        "space.gap.inline": "0.5rem",
+        "space.gap.section": "2.5rem",
+        "space.gap.stack": "1rem",
+        "space.inset.card": "1.25rem",
+        "space.inset.page": "2rem"
+      },
+      "verdict": {
+        "adjusted": 0,
+        "pass": true
+      }
+    },
+    "firouzeh": {
+      "derivation_version": 1,
+      "modes": {
+        "dark": {
+          "color.accent.default": "#006b70",
+          "color.accent.edge": "#0f7176",
+          "color.accent.on-accent": "#f3fcff",
+          "color.border.default": "#303335",
+          "color.border.strong": "#6e7274",
+          "color.focus.ring": "#a5c4ce",
+          "color.overlay.scrim": "#00000099",
+          "color.state.danger": "#ffa096",
+          "color.state.info": "#89c3ff",
+          "color.state.success": "#7cd591",
+          "color.state.warning": "#efb062",
+          "color.surface.hover": "#1e2528",
+          "color.surface.inverse": "#b8d7e1",
+          "color.surface.page": "#0c1012",
+          "color.surface.raised": "#14191b",
+          "color.surface.selected": "#253033",
+          "color.surface.sunken": "#070a0b",
+          "color.text.brand": "#a5c4ce",
+          "color.text.default": "#e0eaed",
+          "color.text.muted": "#a4adaf",
+          "color.text.on-inverse": "#04191f",
+          "color.text.on-state": "#04191f",
+          "shadow.overlay": "0 0.5rem 1.5rem #00000080"
+        },
+        "light": {
+          "color.accent.default": "#006b70",
+          "color.accent.edge": "#006b70",
+          "color.accent.on-accent": "#f3fcff",
+          "color.border.default": "#dadfe0",
+          "color.border.strong": "#838788",
+          "color.focus.ring": "#17323a",
+          "color.overlay.scrim": "#090c0d73",
+          "color.state.danger": "#b02b27",
+          "color.state.info": "#1666aa",
+          "color.state.success": "#137738",
+          "color.state.warning": "#8a5600",
+          "color.surface.hover": "#e8f0f3",
+          "color.surface.inverse": "#17323a",
+          "color.surface.page": "#f8fafb",
+          "color.surface.raised": "#ffffff",
+          "color.surface.selected": "#d9e5e9",
+          "color.surface.sunken": "#ecf1f3",
+          "color.text.brand": "#17323a",
+          "color.text.default": "#1c2325",
+          "color.text.muted": "#575f62",
+          "color.text.on-inverse": "#f3fcff",
+          "color.text.on-state": "#f3fcff",
+          "shadow.overlay": "0 0.5rem 1.5rem #090c0d2e, 0 0.1rem 0.3rem #090c0d1f"
+        }
+      },
+      "ok": true,
+      "statics": {
+        "font.body": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading-weight": "800",
+        "motion.base": "200ms",
+        "motion.distance": "2px",
+        "motion.fast": "120ms",
+        "radius.card": "0.75rem",
+        "radius.control": "0.5rem",
+        "radius.pill": "999px",
+        "space.gap.inline": "0.5rem",
+        "space.gap.section": "2.5rem",
+        "space.gap.stack": "1rem",
+        "space.inset.card": "1.25rem",
+        "space.inset.page": "2rem"
+      },
+      "verdict": {
+        "adjusted": 12,
+        "pass": true
+      }
+    },
+    "orosi": {
+      "derivation_version": 1,
+      "modes": {
+        "dark": {
+          "color.accent.default": "#c8553d",
+          "color.accent.edge": "#c8553d",
+          "color.accent.on-accent": "#000000",
+          "color.border.default": "#303339",
+          "color.border.strong": "#6f7179",
+          "color.focus.ring": "#a3bbff",
+          "color.overlay.scrim": "#00000099",
+          "color.state.danger": "#ffa096",
+          "color.state.info": "#89c3ff",
+          "color.state.success": "#7cd591",
+          "color.state.warning": "#efb062",
+          "color.surface.hover": "#1e2333",
+          "color.surface.inverse": "#bed0ff",
+          "color.surface.page": "#0c0f17",
+          "color.surface.raised": "#151821",
+          "color.surface.selected": "#242d45",
+          "color.surface.sunken": "#07090e",
+          "color.text.brand": "#a3bbff",
+          "color.text.default": "#e1e8f9",
+          "color.text.muted": "#a4abbb",
+          "color.text.on-inverse": "#101524",
+          "color.text.on-state": "#101524",
+          "shadow.overlay": "0 0.5rem 1.5rem #00000080"
+        },
+        "light": {
+          "color.accent.default": "#c8553d",
+          "color.accent.edge": "#c8553d",
+          "color.accent.on-accent": "#000000",
+          "color.border.default": "#dbdee6",
+          "color.border.strong": "#83868e",
+          "color.focus.ring": "#16235a",
+          "color.overlay.scrim": "#090b1073",
+          "color.state.danger": "#b02b27",
+          "color.state.info": "#1666aa",
+          "color.state.success": "#137738",
+          "color.state.warning": "#8a5600",
+          "color.surface.hover": "#e8eeff",
+          "color.surface.inverse": "#16235a",
+          "color.surface.page": "#f8fafe",
+          "color.surface.raised": "#ffffff",
+          "color.surface.selected": "#d8e3ff",
+          "color.surface.sunken": "#edf0f9",
+          "color.text.brand": "#16235a",
+          "color.text.default": "#1d212d",
+          "color.text.muted": "#585d6c",
+          "color.text.on-inverse": "#f8faff",
+          "color.text.on-state": "#f8faff",
+          "shadow.overlay": "0 0.5rem 1.5rem #090b102e, 0 0.1rem 0.3rem #090b101f"
+        }
+      },
+      "ok": true,
+      "statics": {
+        "font.body": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading-weight": "800",
+        "motion.base": "200ms",
+        "motion.distance": "2px",
+        "motion.fast": "120ms",
+        "radius.card": "0.75rem",
+        "radius.control": "0.5rem",
+        "radius.pill": "999px",
+        "space.gap.inline": "0.5rem",
+        "space.gap.section": "2.5rem",
+        "space.gap.stack": "1rem",
+        "space.inset.card": "1.25rem",
+        "space.inset.page": "2rem"
+      },
+      "verdict": {
+        "adjusted": 0,
+        "pass": true
+      }
+    },
+    "sang": {
+      "derivation_version": 1,
+      "modes": {
+        "dark": {
+          "color.accent.default": "#2e7d32",
+          "color.accent.edge": "#2e7d32",
+          "color.accent.on-accent": "#f6fbff",
+          "color.border.default": "#323333",
+          "color.border.strong": "#717272",
+          "color.focus.ring": "#b9bec2",
+          "color.overlay.scrim": "#00000099",
+          "color.state.danger": "#ffa096",
+          "color.state.info": "#89c3ff",
+          "color.state.success": "#7cd591",
+          "color.state.warning": "#efb062",
+          "color.surface.hover": "#232425",
+          "color.surface.inverse": "#cdd2d6",
+          "color.surface.page": "#0f0f10",
+          "color.surface.raised": "#181819",
+          "color.surface.selected": "#2c2e2f",
+          "color.surface.sunken": "#090909",
+          "color.text.brand": "#b9bec2",
+          "color.text.default": "#e6e8e9",
+          "color.text.muted": "#a9abac",
+          "color.text.on-inverse": "#081822",
+          "color.text.on-state": "#081822",
+          "shadow.overlay": "0 0.5rem 1.5rem #00000080"
+        },
+        "light": {
+          "color.accent.default": "#2e7d32",
+          "color.accent.edge": "#2e7d32",
+          "color.accent.on-accent": "#f6fbff",
+          "color.border.default": "#dddedf",
+          "color.border.strong": "#858687",
+          "color.focus.ring": "#2f3336",
+          "color.overlay.scrim": "#0b0b0c73",
+          "color.state.danger": "#b02b27",
+          "color.state.info": "#1666aa",
+          "color.state.success": "#137738",
+          "color.state.warning": "#8a5600",
+          "color.surface.hover": "#edeff0",
+          "color.surface.inverse": "#2f3336",
+          "color.surface.page": "#fafafa",
+          "color.surface.raised": "#ffffff",
+          "color.surface.selected": "#e1e3e5",
+          "color.surface.sunken": "#eff0f1",
+          "color.text.brand": "#2f3336",
+          "color.text.default": "#212223",
+          "color.text.muted": "#5c5e5f",
+          "color.text.on-inverse": "#f6fbff",
+          "color.text.on-state": "#f6fbff",
+          "shadow.overlay": "0 0.5rem 1.5rem #0b0b0c2e, 0 0.1rem 0.3rem #0b0b0c1f"
+        }
+      },
+      "ok": true,
+      "statics": {
+        "font.body": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading-weight": "800",
+        "motion.base": "200ms",
+        "motion.distance": "2px",
+        "motion.fast": "120ms",
+        "radius.card": "0.75rem",
+        "radius.control": "0.5rem",
+        "radius.pill": "999px",
+        "space.gap.inline": "0.5rem",
+        "space.gap.section": "2.5rem",
+        "space.gap.stack": "1rem",
+        "space.inset.card": "1.25rem",
+        "space.inset.page": "2rem"
+      },
+      "verdict": {
+        "adjusted": 6,
+        "pass": true
+      }
+    },
+    "zafaran": {
+      "derivation_version": 1,
+      "modes": {
+        "dark": {
+          "color.accent.default": "#f5d547",
+          "color.accent.edge": "#f5d547",
+          "color.accent.on-accent": "#0d1624",
+          "color.border.default": "#2f3339",
+          "color.border.strong": "#6d7278",
+          "color.focus.ring": "#a0c0ed",
+          "color.overlay.scrim": "#00000099",
+          "color.state.danger": "#ffa096",
+          "color.state.info": "#89c3ff",
+          "color.state.success": "#7cd591",
+          "color.state.warning": "#efb062",
+          "color.surface.hover": "#1d252f",
+          "color.surface.inverse": "#b4d3ff",
+          "color.surface.page": "#0b1017",
+          "color.surface.raised": "#131920",
+          "color.surface.selected": "#232e3e",
+          "color.surface.sunken": "#07090e",
+          "color.text.brand": "#a0c0ed",
+          "color.text.default": "#dfe9f7",
+          "color.text.muted": "#a2acb9",
+          "color.text.on-inverse": "#0d1624",
+          "color.text.on-state": "#0d1624",
+          "shadow.overlay": "0 0.5rem 1.5rem #00000080"
+        },
+        "light": {
+          "color.accent.default": "#f5d547",
+          "color.accent.edge": "#aa8f00",
+          "color.accent.on-accent": "#0d1624",
+          "color.border.default": "#d9dee5",
+          "color.border.strong": "#82878d",
+          "color.focus.ring": "#1f3a5f",
+          "color.overlay.scrim": "#080b1073",
+          "color.state.danger": "#b02b27",
+          "color.state.info": "#1666aa",
+          "color.state.success": "#137738",
+          "color.state.warning": "#8a5600",
+          "color.surface.hover": "#e7effb",
+          "color.surface.inverse": "#1f3a5f",
+          "color.surface.page": "#f8fafe",
+          "color.surface.raised": "#ffffff",
+          "color.surface.selected": "#d7e4f7",
+          "color.surface.sunken": "#ebf1f8",
+          "color.text.brand": "#1f3a5f",
+          "color.text.default": "#1b222c",
+          "color.text.muted": "#565e6a",
+          "color.text.on-inverse": "#f7faff",
+          "color.text.on-state": "#f7faff",
+          "shadow.overlay": "0 0.5rem 1.5rem #080b102e, 0 0.1rem 0.3rem #080b101f"
+        }
+      },
+      "ok": true,
+      "statics": {
+        "font.body": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading": "'Vazirmatn', system-ui, sans-serif",
+        "font.heading-weight": "800",
+        "motion.base": "200ms",
+        "motion.distance": "2px",
+        "motion.fast": "120ms",
+        "radius.card": "0.75rem",
+        "radius.control": "0.5rem",
+        "radius.pill": "999px",
+        "space.gap.inline": "0.5rem",
+        "space.gap.section": "2.5rem",
+        "space.gap.stack": "1rem",
+        "space.inset.card": "1.25rem",
+        "space.inset.page": "2rem"
+      },
+      "verdict": {
+        "adjusted": 8,
+        "pass": true
+      }
+    }
+  },
+  "schema": {
+    "groups": [
+      {
+        "group": "site",
+        "label": "تنظیمات سایت",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string",
+              "x-label": "نام سایت",
+              "x-widget": "text"
+            },
+            "primary_color": {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string",
+              "x-label": "رنگ اصلی",
+              "x-widget": "color"
+            },
+            "show_tagline": {
+              "type": "boolean",
+              "x-label": "نمایش شعار",
+              "x-widget": "boolean"
+            },
+            "tagline": {
+              "maxLength": 200,
+              "type": "string",
+              "x-label": "شعار",
+              "x-widget": "text"
+            }
+          },
+          "required": [
+            "name",
+            "tagline",
+            "primary_color",
+            "show_tagline"
+          ],
+          "title": "SiteSettings",
+          "type": "object",
+          "x-order": [
+            "name",
+            "tagline",
+            "show_tagline",
+            "primary_color"
+          ]
+        }
+      },
+      {
+        "group": "theme",
+        "label": "پوسته",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "accent": {
+              "description": "Used when `preset` is `custom`.",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "type": "string",
+              "x-label": "رنگ تأکید",
+              "x-show-when": {
+                "preset": "custom"
+              },
+              "x-widget": "color"
+            },
+            "density": {
+              "enum": [
+                "compact",
+                "comfortable"
+              ],
+              "type": "string",
+              "x-label": "تراکم",
+              "x-labels": [
+                "جمع‌وجور",
+                "راحت"
+              ]
+            },
+            "derivation_version": {
+              "description": "The derivation this site is pinned to (a platform update that\nchanges derivation never changes a published look by itself).",
+              "format": "uint32",
+              "minimum": 1,
+              "type": "integer",
+              "x-hidden": true,
+              "x-label": "نسخهٔ طراحی"
+            },
+            "motion": {
+              "enum": [
+                "none",
+                "subtle",
+                "expressive"
+              ],
+              "type": "string",
+              "x-label": "حرکت",
+              "x-labels": [
+                "بدون حرکت",
+                "ملایم",
+                "پرجنب‌وجوش"
+              ]
+            },
+            "preset": {
+              "description": "A built-in palette, or the owner's own pair.",
+              "enum": [
+                "orosi",
+                "firouzeh",
+                "anar",
+                "zafaran",
+                "sang",
+                "custom"
+              ],
+              "type": "string",
+              "x-label": "رنگ‌های برند",
+              "x-labels": [
+                "ارسی (سرمه‌ای و آجری)",
+                "فیروزه (سبزآبی)",
+                "انار (زرشکی و طلایی)",
+                "زعفران (سرمه‌ای و زرد روشن)",
+                "سنگ (خاکستری و سبز)",
+                "رنگ‌های خودم"
+              ]
+            },
+            "primary": {
+              "description": "Used when `preset` is `custom`.",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "type": "string",
+              "x-label": "رنگ اصلی",
+              "x-show-when": {
+                "preset": "custom"
+              },
+              "x-widget": "color"
+            },
+            "roundness": {
+              "enum": [
+                "sharp",
+                "soft",
+                "round"
+              ],
+              "type": "string",
+              "x-label": "گردی گوشه‌ها",
+              "x-labels": [
+                "تیز",
+                "نرم",
+                "گرد"
+              ]
+            },
+            "type_pair": {
+              "enum": [
+                "vazirmatn",
+                "vazirmatn-display",
+                "vazirmatn-system"
+              ],
+              "type": "string",
+              "x-label": "جفت قلم",
+              "x-labels": [
+                "وزیرمتن",
+                "وزیرمتن با تیتر پررنگ",
+                "وزیرمتن با قلم دستگاه"
+              ]
+            }
+          },
+          "required": [
+            "preset",
+            "primary",
+            "accent",
+            "type_pair",
+            "roundness",
+            "density",
+            "motion",
+            "derivation_version"
+          ],
+          "title": "ThemeSettings",
+          "type": "object",
+          "x-order": [
+            "preset",
+            "primary",
+            "accent",
+            "type_pair",
+            "roundness",
+            "density",
+            "motion"
+          ]
+        }
+      },
+      {
+        "group": "brain",
+        "label": "شناخت کسب‌وکار",
+        "schema": {
+          "$defs": {
+            "Faq": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "type": "string",
+                  "x-label": "پاسخ"
+                },
+                "q": {
+                  "type": "string",
+                  "x-label": "پرسش"
+                }
+              },
+              "required": [
+                "q",
+                "a"
+              ],
+              "type": "object",
+              "x-order": [
+                "q",
+                "a"
+              ]
+            },
+            "Service": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-label": "نام خدمت"
+                },
+                "note": {
+                  "default": null,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح"
+                },
+                "price": {
+                  "default": null,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "قیمت"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "name",
+                "price",
+                "note"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "area": {
+              "type": "string",
+              "x-label": "منطقهٔ خدمت‌رسانی"
+            },
+            "audience": {
+              "type": "string",
+              "x-label": "مخاطبان"
+            },
+            "faqs": {
+              "items": {
+                "$ref": "#/$defs/Faq"
+              },
+              "maxItems": 30,
+              "type": "array",
+              "x-label": "پرسش‌های پرتکرار"
+            },
+            "hours": {
+              "type": "string",
+              "x-label": "ساعت کاری"
+            },
+            "industry": {
+              "maxLength": 60,
+              "type": "string",
+              "x-label": "حوزهٔ فعالیت"
+            },
+            "name": {
+              "maxLength": 120,
+              "type": "string",
+              "x-label": "نام کسب‌وکار"
+            },
+            "services": {
+              "items": {
+                "$ref": "#/$defs/Service"
+              },
+              "maxItems": 30,
+              "type": "array",
+              "x-label": "خدمات"
+            },
+            "tone": {
+              "maxLength": 200,
+              "type": "string",
+              "x-label": "لحن برند"
+            }
+          },
+          "required": [
+            "name",
+            "industry",
+            "services",
+            "area",
+            "hours",
+            "tone",
+            "audience",
+            "faqs"
+          ],
+          "title": "Brain",
+          "type": "object",
+          "x-order": [
+            "name",
+            "industry",
+            "area",
+            "hours",
+            "audience",
+            "tone",
+            "services",
+            "faqs"
+          ]
+        }
+      },
+      {
+        "group": "notify",
+        "label": "اعلان‌ها",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "Kernel settings group `notify`.",
+          "properties": {
+            "bale_chat_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "گفتگوی بله",
+              "x-widget": "bale_link"
+            }
+          },
+          "title": "NotifySettings",
+          "type": "object"
+        }
+      }
+    ]
+  }
+}

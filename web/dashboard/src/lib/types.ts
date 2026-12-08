@@ -10,6 +10,12 @@ export interface FieldSchema {
 	maximum?: number;
 	'x-label'?: string;
 	'x-widget'?: string;
+	/** Persian label per `enum` value, in the same order. */
+	'x-labels'?: string[];
+	/** Internal: kept and saved, never shown. */
+	'x-hidden'?: boolean;
+	/** Shown only while every named field holds the given value. */
+	'x-show-when'?: Record<string, unknown>;
 	/** On a `blocks` field: the block types the editor may add. */
 	'x-blocks'?: BlockDef[];
 }
@@ -25,6 +31,8 @@ export interface ObjectSchema {
 	$defs?: Record<string, ObjectSchema>;
 	required?: string[];
 	properties?: Record<string, FieldSchema>;
+	/** The visible fields in form order. */
+	'x-order'?: string[];
 }
 
 export interface Group {

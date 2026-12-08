@@ -1,6 +1,9 @@
 <script lang="ts">
+	import Field from '$lib/components/Field.svelte';
+	import { SETTINGS } from '$lib/messages/settings';
 	import type { FieldSchema } from '$lib/types';
 
+	/** A colour: a swatch that opens the system picker beside the editable hex code. */
 	let {
 		id,
 		label,
@@ -14,26 +17,65 @@
 	let swatch = $derived(HEX.test(value) ? value.toLowerCase() : '#000000');
 </script>
 
-<div class="field">
-	<label for={id}>{label}</label>
-	<div class="color">
-		<input
-			id="{id}-pick"
-			type="color"
-			value={swatch}
-			oninput={(e) => (value = e.currentTarget.value.toUpperCase())}
-			aria-label={`انتخاب ${label}`}
-		/>
-		<input
-			{id}
-			type="text"
-			dir="ltr"
-			bind:value
-			maxlength={field.maxLength ?? 7}
-			pattern={field.pattern}
-			spellcheck="false"
-			aria-invalid={error ? 'true' : undefined}
-		/>
-	</div>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-</div>
+<Field {id} {label} {error}>
+	{#snippet control(c)}
+		<div class="color">
+			<span class="swatch" style:background-color={swatch}>
+				<input
+					id="{id}-pick"
+					type="color"
+					value={swatch}
+					oninput={(e) => (value = e.currentTarget.value.toUpperCase())}
+					aria-label={SETTINGS.pickColor(label)}
+				/>
+			</span>
+			<input
+				id={c.id}
+				class="kit-input"
+				type="text"
+				dir="ltr"
+				bind:value
+				maxlength={field.maxLength ?? 7}
+				spellcheck="false"
+				autocomplete="off"
+				aria-describedby={c.describedby}
+				aria-invalid={c.invalid || undefined}
+			/>
+		</div>
+	{/snippet}
+</Field>
+
+<style>
+	.color {
+		display: flex;
+		gap: var(--space-gap-inline);
+		align-items: center;
+	}
+	.color .kit-input {
+		font-family: ui-monospace, monospace;
+	}
+	/* The swatch shows the colour; the system picker sits over it, transparent. */
+	.swatch {
+		position: relative;
+		flex: none;
+		inline-size: var(--size-touch);
+		block-size: var(--size-touch);
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius-control);
+	}
+	.swatch input {
+		position: absolute;
+		inset: 0;
+		inline-size: 100%;
+		block-size: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.swatch:focus-within {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+</style>
