@@ -37,17 +37,17 @@
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		padding-inline: 0.75rem;
 		border-radius: var(--radius-control);
 		color: var(--color-text-default);
 		text-decoration: none;
 	}
 	a:hover {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	a[aria-current='page'] {
-		background: var(--kit-color-surface-selected);
+		background: var(--color-surface-selected);
 		color: var(--color-text-brand);
 		font-weight: 700;
 	}
@@ -58,7 +58,7 @@
 		box-shadow: inset 3px 0 0 var(--color-text-brand);
 	}
 	a:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: -3px;
 	}
 </style>

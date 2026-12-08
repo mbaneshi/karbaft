@@ -166,7 +166,7 @@
 </article>
 
 <style>
-	.changeset { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.75rem; background: #fff; margin-block: 0.5rem; }
+	.changeset { border: 1px solid var(--line); border-radius: var(--radius-card); padding: 0.75rem; background: var(--color-surface-raised); margin-block: 0.5rem; }
 	.before { color: var(--bad); }
 	.after, .ok { color: var(--good); }
 	.error { color: var(--bad); }

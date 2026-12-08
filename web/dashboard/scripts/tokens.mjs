@@ -11,6 +11,7 @@
 //     Rust contrast gate in crates/server/src/tokens.rs)
 //   - crates/server/assets/tokens/site.css      (the customer site's static roles; every
 //     brand-dependent role is derived per site in Rust, crates/core/src/theme/)
+//   - the icon sprite and its TS index (scripts/icons.mjs, from design/icons/)
 //
 // Offline and dependency-free (Node built-ins only). Run `pnpm tokens` after
 // editing `design/tokens/`; `pnpm tokens:check` (CI) fails if the committed
@@ -19,6 +20,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iconOutputs } from './icons.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SRC = join(ROOT, 'design/tokens');
@@ -203,7 +205,8 @@ export function outputs() {
 		'web/dashboard/src/lib/tokens/tokens.css': renderCss(dashboard),
 		'web/dashboard/src/lib/tokens/tokens.ts': renderTs(dashboard),
 		'crates/server/assets/tokens/dashboard.json': renderJson(dashboard),
-		'crates/server/assets/tokens/site.css': renderSiteCss(site)
+		'crates/server/assets/tokens/site.css': renderSiteCss(site),
+		...iconOutputs(ROOT, HEADER)
 	};
 }
 

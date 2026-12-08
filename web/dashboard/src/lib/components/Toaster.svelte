@@ -17,7 +17,7 @@
 <style>
 	.toaster {
 		position: fixed;
-		z-index: var(--kit-z-toast);
+		z-index: var(--z-toast);
 		inset-block-end: 1rem;
 		inset-inline-start: 1rem;
 		display: flex;
@@ -27,7 +27,7 @@
 		pointer-events: none;
 	}
 	.toast {
-		--tone: var(--kit-color-state-info);
+		--tone: var(--color-state-info);
 		pointer-events: auto;
 		display: flex;
 		align-items: center;
@@ -39,7 +39,7 @@
 		border: 1px solid var(--color-border-default);
 		border-inline-start: 4px solid var(--tone);
 		border-radius: var(--radius-control);
-		box-shadow: var(--kit-shadow-overlay);
+		box-shadow: var(--shadow-overlay);
 	}
 	.success {
 		--tone: var(--color-state-success);

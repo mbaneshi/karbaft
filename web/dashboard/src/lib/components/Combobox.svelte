@@ -87,13 +87,13 @@
 		display: flex;
 	}
 	.combo :global(.kit-input) {
-		padding-inline-end: var(--kit-size-touch);
+		padding-inline-end: var(--size-touch);
 	}
 	.combo :global(.kit-combo-trigger) {
 		position: absolute;
 		inset-inline-end: 0;
 		inset-block: 0;
-		inline-size: var(--kit-size-touch);
+		inline-size: var(--size-touch);
 		display: grid;
 		place-items: center;
 		border: 0;
@@ -103,6 +103,6 @@
 		border-radius: var(--radius-control);
 	}
 	.combo :global(.kit-combo-trigger:focus-visible) {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 	}
 </style>

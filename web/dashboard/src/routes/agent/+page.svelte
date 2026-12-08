@@ -89,8 +89,8 @@
 	.messages { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 	.user { align-self: flex-start; }
 	.assistant { align-self: flex-end; }
-	.bubble { padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: #fff; border: 1px solid var(--line); white-space: pre-wrap; }
-	.user .bubble { background: var(--ink); color: #fff; }
+	.bubble { padding: 0.5rem 0.75rem; border-radius: var(--radius-card); background: var(--color-surface-raised); border: 1px solid var(--line); white-space: pre-wrap; }
+	.user .bubble { background: var(--color-surface-inverse); color: var(--color-text-on-inverse); border-color: var(--color-surface-inverse); }
 	.error { color: var(--bad); }
 	form { display: flex; flex-direction: column; gap: 0.5rem; }
 	textarea { font: inherit; }

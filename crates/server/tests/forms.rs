@@ -235,12 +235,12 @@ async fn bad_phone_rerenders_with_error() {
     assert!(body.contains("سلام</textarea>"));
     assert_form_markup(&body);
     assert!(body.contains(r#"name="name" value="مریم" maxlength="80""#));
-    // The re-render keeps the fragment, so the browser lands on the errors.
+    // The re-render focuses the first invalid field (autofocus; a URL
+    // fragment would cancel it) and ties the error to it.
     assert!(body.contains(r##"id="contact""##), "{body}");
-    assert!(
-        body.contains(r##"action="/f/home/contact#contact""##),
-        "{body}"
-    );
+    assert!(body.contains(r##"action="/f/home/contact""##), "{body}");
+    assert!(body.contains(r#"aria-invalid="true""#), "{body}");
+    assert!(body.contains(" autofocus"), "{body}");
     assert!(leads(&t).await.is_empty());
 }
 

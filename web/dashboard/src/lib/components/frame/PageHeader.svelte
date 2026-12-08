@@ -24,12 +24,12 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: var(--kit-font-size-xl);
+		font-size: var(--font-size-xl);
 		color: var(--color-text-brand);
 	}
 	p {
 		margin: 0.25rem 0 0;
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	.actions {
 		display: flex;

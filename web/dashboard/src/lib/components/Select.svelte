@@ -60,6 +60,6 @@
 
 <style>
 	.placeholder {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 </style>

@@ -105,21 +105,21 @@
 		flex: none;
 		display: grid;
 		place-items: center;
-		inline-size: var(--kit-size-touch);
-		block-size: var(--kit-size-touch);
+		inline-size: var(--size-touch);
+		block-size: var(--size-touch);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-control);
 		background: var(--color-surface-raised);
 		color: var(--color-text-brand);
 		font: inherit;
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 		cursor: pointer;
 	}
 	.step:hover:not(:disabled) {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	.step:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 </style>

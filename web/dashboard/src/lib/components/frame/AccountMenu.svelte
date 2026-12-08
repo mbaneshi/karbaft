@@ -35,20 +35,20 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		padding-inline: 0.25rem 0.5rem;
 		border: 0;
-		border-radius: var(--kit-radius-pill);
+		border-radius: var(--radius-pill);
 		background: none;
 		color: var(--color-text-default);
 		font: inherit;
 		cursor: pointer;
 	}
 	:global(.account-trigger:hover) {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	:global(.account-trigger:focus-visible) {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 	@media (max-width: 47.99rem) {
