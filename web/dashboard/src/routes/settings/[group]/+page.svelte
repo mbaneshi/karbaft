@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getSettings, NETWORK_ERROR, Problem, putSettings, schema } from '$lib/api';
+	import { getSettings, putSettings, schema } from '$lib/api/settings';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { fieldMessage, problemMessage } from '$lib/messages';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { Errors, Group } from '$lib/types';

@@ -1,13 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/outbox', async (orig) => {
+	const real = await orig<typeof import('$lib/api/outbox')>();
 	return { ...real, outboxFailures: vi.fn(), retryOutbox: vi.fn() };
 });
 
-import * as api from '$lib/api';
-import { OUTBOX } from '$lib/messages';
+import * as api from '$lib/api/outbox';
+import { Problem } from '$lib/api';
+import { OUTBOX } from '$lib/messages/outbox';
 import Page from './+page.svelte';
 
 function failure(id: string, retryable = true): api.OutboxFailure {
@@ -59,7 +60,7 @@ describe('failed messages page', () => {
 	it('explains a refused retry in Persian', async () => {
 		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1 });
 		vi.mocked(api.retryOutbox).mockRejectedValue(
-			new api.Problem({
+			new Problem({
 				status: 422,
 				title: 'Invalid',
 				detail: 'x',

@@ -1,14 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/analytics', async (orig) => {
+	const real = await orig<typeof import('$lib/api/analytics')>();
 	return { ...real, analytics: vi.fn() };
 });
 
-import * as api from '$lib/api';
+import * as api from '$lib/api/analytics';
 import { jalaliDay } from '$lib/jalali';
-import { ANALYTICS } from '$lib/messages';
+import { ANALYTICS } from '$lib/messages/analytics';
 import Page from './+page.svelte';
 
 const report: api.AnalyticsReport = {

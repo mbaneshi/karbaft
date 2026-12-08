@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { fieldMessage, UI } from '$lib/messages';
+	import { fieldMessage } from '$lib/messages';
+	import { UI } from '$lib/messages/ui';
 	import { under } from '$lib/pointers';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { Errors, FieldSchema } from '$lib/types';

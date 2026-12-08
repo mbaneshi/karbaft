@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { chat, changesets, conversation, NETWORK_ERROR, Problem, changeset as getChangeset } from '$lib/api';
+	import { chat, changesets, conversation, changeset as getChangeset } from '$lib/api/agent';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
-	import { AGENT, problemMessage } from '$lib/messages';
+	import { AGENT } from '$lib/messages/agent';
+	import { problemMessage } from '$lib/messages';
 	import type { ChangesetView, ChatMessage } from '$lib/types';
 
 	const KEY = 'agent.conversation';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { jalali } from './jalali';
-	import { REVISION_EVENTS, UI } from './messages';
+	import { REVISION_EVENTS, UI } from '$lib/messages/ui';
 	import type { Revision } from './types';
 
 	let {

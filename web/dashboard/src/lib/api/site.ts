@@ -1,0 +1,16 @@
+import { request } from './core';
+
+/** `GET /v1/site/info` (S2): who the site is and who runs it for its owner. */
+export interface SiteInfo {
+	site_name: string;
+	/** `[operator] name` from the site config; a neutral default when unset. */
+	operator_name: string;
+}
+export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
+
+/** `GET /v1/version` (S4): the running release and the commit it was built from. */
+export interface VersionInfo {
+	version: string;
+	build: string;
+}
+export const version = () => request<VersionInfo>('GET', '/v1/version');

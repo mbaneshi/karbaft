@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Markdown from './Markdown.svelte';
-import { UI } from '$lib/messages';
+import { UI } from '$lib/messages/ui';
 
 describe('Markdown', () => {
 	it('edits in an auto-direction textarea', () => {

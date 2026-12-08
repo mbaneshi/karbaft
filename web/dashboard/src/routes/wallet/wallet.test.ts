@@ -9,8 +9,8 @@ vi.mock('$app/state', () => ({
 		}
 	}
 }));
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/wallet', async (orig) => {
+	const real = await orig<typeof import('$lib/api/wallet')>();
 	return { ...real, topup: vi.fn() };
 });
 vi.mock('$lib/wallet', async (orig) => {
@@ -18,7 +18,8 @@ vi.mock('$lib/wallet', async (orig) => {
 	return { ...real, goToGateway: vi.fn() };
 });
 
-import * as api from '$lib/api';
+import * as api from '$lib/api/wallet';
+import { Problem } from '$lib/api';
 import * as wallet from '$lib/wallet';
 import { WALLET } from '$lib/wallet';
 import Page from './+page.svelte';
@@ -57,7 +58,7 @@ describe('wallet page', () => {
 
 	it('shows the server reason when the gateway is down', async () => {
 		vi.mocked(api.topup).mockRejectedValue(
-			new api.Problem({ status: 503, title: 'x', detail: 'x', code: 'payment.unavailable' })
+			new Problem({ status: 503, title: 'x', detail: 'x', code: 'payment.unavailable' })
 		);
 		render(Page);
 		await pay('250000');

@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { listEntities, modules, NETWORK_ERROR, Problem } from '$lib/api';
+	import { listEntities } from '$lib/api/entities';
+	import { modules } from '$lib/api/modules';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { jalali } from '$lib/jalali';
-	import { problemMessage, UI } from '$lib/messages';
+	import { problemMessage } from '$lib/messages';
+	import { UI } from '$lib/messages/ui';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 
 	let info = $state<EntityInfo | null>(null);

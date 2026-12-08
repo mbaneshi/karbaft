@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { NETWORK_ERROR, Problem, topup } from '$lib/api';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { topup } from '$lib/api/wallet';
 	import { problemMessage } from '$lib/messages';
 	import { goToGateway, MAX_TOPUP_RIAL, MIN_TOPUP_RIAL, WALLET } from '$lib/wallet';
 

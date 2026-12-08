@@ -2,17 +2,11 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import {
-		createEntity,
-		deleteEntity,
-		getEntity,
-		modules,
-		NETWORK_ERROR,
-		Problem,
-		revisions as fetchRevisions,
-		updateEntity
-	} from '$lib/api';
-	import { fieldMessage, problemMessage, UI } from '$lib/messages';
+	import { createEntity, deleteEntity, getEntity, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
+	import { modules } from '$lib/api/modules';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { fieldMessage, problemMessage } from '$lib/messages';
+	import { UI } from '$lib/messages/ui';
 	import { entityPayload, fillDefaults } from '$lib/entityPayload';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import Revisions from '$lib/Revisions.svelte';

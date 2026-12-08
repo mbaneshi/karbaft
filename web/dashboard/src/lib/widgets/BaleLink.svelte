@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { runCommand } from '$lib/api';
-	import { UI } from '$lib/messages';
+	import { runCommand } from '$lib/api/commands';
+	import { UI } from '$lib/messages/ui';
 
 	let {
 		id,

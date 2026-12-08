@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { login, NETWORK_ERROR, Problem } from '$lib/api';
+	import { login } from '$lib/api/auth';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { problemMessage } from '$lib/messages';
 
 	let username = $state('');

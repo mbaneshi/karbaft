@@ -1,21 +1,27 @@
 <script lang="ts">
+	import '$lib/tokens/tokens.css';
 	import '../app.css';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { logout, me, modules, NETWORK_ERROR, Problem, schema } from '$lib/api';
-	import { ACCOUNT, AGENT, ANALYTICS, OUTBOX, USAGE, problemMessage } from '$lib/messages';
-	import { WALLET } from '$lib/wallet';
-	import type { EntityInfo, Group } from '$lib/types';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { logout, me } from '$lib/api/auth';
+	import { modules } from '$lib/api/modules';
+	import { schema } from '$lib/api/settings';
+	import { buildMenu, isCurrent, routeMenus, type MenuContext } from '$lib/menu';
+	import { problemMessage } from '$lib/messages';
+	import { SHELL } from '$lib/messages/shell';
 
 	let { children } = $props();
 
-	let groups = $state<Group[]>([]);
-	let entities = $state<EntityInfo[]>([]);
+	let ctx = $state<MenuContext>({ groups: [], entities: [], perms: [] });
 	let ready = $state(false);
 	let loadError = $state('');
 
 	const onLogin = $derived(page.url.pathname.replace(/\/$/, '') === `${base}/login`);
+	// Entries come from each route's own `menu.ts` (see `$lib/menu`).
+	const menu = $derived(buildMenu(routeMenus, ctx));
+	const path = $derived(page.url.pathname.slice(base.length));
 
 	$effect(() => {
 		loadError = '';
@@ -25,9 +31,10 @@
 		}
 		(async () => {
 			try {
-				await me();
-				groups = (await schema()).groups;
-				entities = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities);
+				const user = await me();
+				const groups = (await schema()).groups;
+				const entities = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities);
+				ctx = { groups, entities, perms: user.perms };
 				ready = true;
 			} catch (e) {
 				if (e instanceof Problem && e.status === 401) await goto(`${base}/login`);
@@ -42,8 +49,7 @@
 		} catch {
 			// the session may already be gone; leave regardless
 		}
-		groups = [];
-		entities = [];
+		ctx = { groups: [], entities: [], perms: [] };
 		ready = false;
 		await goto(`${base}/login`);
 	}
@@ -55,26 +61,11 @@
 	<main><p class="error" role="alert">{loadError}</p></main>
 {:else if ready}
 	<div class="shell">
-		<nav>
-			{#each groups as g (g.group)}
-				<a
-					href="{base}/settings/{g.group}"
-					aria-current={page.params.group === g.group ? 'page' : undefined}>{g.label}</a
-				>
+		<nav aria-label={SHELL.menu}>
+			{#each menu as item (item.href)}
+				<a href="{base}{item.href}" aria-current={isCurrent(item, path) ? 'page' : undefined}>{item.label}</a>
 			{/each}
-			{#each entities as e (e.type)}
-				<a
-					href="{base}/e/{e.type}"
-					aria-current={page.params.type === e.type ? 'page' : undefined}>{e.label_plural}</a
-				>
-			{/each}
-			<a href="{base}/agent" aria-current={page.url.pathname.startsWith(`${base}/agent`) ? 'page' : undefined}>{AGENT.nav}</a>
-			<a href="{base}/analytics" aria-current={page.url.pathname.startsWith(`${base}/analytics`) ? 'page' : undefined}>{ANALYTICS.nav}</a>
-			<a href="{base}/outbox" aria-current={page.url.pathname.startsWith(`${base}/outbox`) ? 'page' : undefined}>{OUTBOX.nav}</a>
-			<a href="{base}/usage" aria-current={page.url.pathname.startsWith(`${base}/usage`) ? 'page' : undefined}>{USAGE.nav}</a>
-			<a href="{base}/wallet" aria-current={page.url.pathname.startsWith(`${base}/wallet`) ? 'page' : undefined}>{WALLET.nav}</a>
-			<a href="{base}/account" aria-current={page.url.pathname.startsWith(`${base}/account`) ? 'page' : undefined}>{ACCOUNT.nav}</a>
-			<button type="button" onclick={signOut}>خروج</button>
+			<button type="button" onclick={signOut}>{SHELL.signOut}</button>
 		</nav>
 		<main>{@render children()}</main>
 	</div>

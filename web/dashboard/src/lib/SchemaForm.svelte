@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fieldMessage } from './messages';
+	import { fieldMessage } from '$lib/messages';
 	import type { Errors, FieldSchema, ObjectSchema } from './types';
 	import Text from './widgets/Text.svelte';
 	import Color from './widgets/Color.svelte';

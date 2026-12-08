@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api', async (orig) => ({ ...(await orig<typeof import('$lib/api')>()), runCommand: vi.fn() }));
-import * as api from '$lib/api';
+vi.mock('$lib/api/commands', async (orig) => ({ ...(await orig<typeof import('$lib/api/commands')>()), runCommand: vi.fn() }));
+import * as api from '$lib/api/commands';
 import BaleLink from './BaleLink.svelte';
-import { UI } from '$lib/messages';
+import { UI } from '$lib/messages/ui';
 import { bound } from '$lib/testing/reactive.svelte';
 
 beforeEach(() => vi.resetAllMocks());
