@@ -264,7 +264,9 @@ async fn a_code_by_sms_signs_in_and_names_the_subject() {
     let me = call(&t, "GET", "/u/me", "198.51.100.1", Some(&cookie), &[]).await;
     assert_eq!(me.status, StatusCode::OK);
     let subject = json_of(&me)["subject_id"].as_str().unwrap().to_owned();
-    assert!(!subject.is_empty() && !subject.contains("912"));
+    // The subject is a random id: it never carries the phone (a short
+    // substring like "912" can occur in random hex by chance).
+    assert!(!subject.is_empty() && !subject.contains("9121234567"));
 
     let acct = call(&t, "GET", "/u/account", "198.51.100.1", Some(&cookie), &[]).await;
     assert_eq!(acct.status, StatusCode::OK);

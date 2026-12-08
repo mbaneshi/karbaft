@@ -31,6 +31,15 @@ writeFileSync(
 );
 const pack = JSON.parse(readFileSync(join(ROOT, 'packs/professional/pack.json'), 'utf8'));
 pack.theme = theme;
+// The menu the automatic one would show, set explicitly: the catalogue page
+// (catalogue.spec.ts) is published at test time and must not change the
+// home page's menu.
+pack.chrome = {
+	menu: [
+		...pack.pages.filter((p) => p.published && p.slug !== 'home' && p.slug !== 'privacy').map((p) => ({ label: p.title, href: `/${p.slug}` })),
+		{ label: 'وبلاگ', href: '/blog' }
+	]
+};
 mkdirSync(join(dir, 'pack'));
 writeFileSync(join(dir, 'pack', 'pack.json'), JSON.stringify(pack));
 

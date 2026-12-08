@@ -28,6 +28,7 @@ fn form(id: &str) -> Block {
     Block {
         id: id.into(),
         type_: "form".into(),
+        variant: None,
         props: json!({"target": "lead"}),
     }
 }
@@ -87,6 +88,7 @@ fn add_block_errors() {
     let bad = Block {
         id: "x2".into(),
         type_: "video".into(),
+        variant: None,
         props: json!({}),
     };
     let e = add_block(&home(), None, &bad).unwrap_err();

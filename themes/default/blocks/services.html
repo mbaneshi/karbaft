@@ -1,0 +1,8 @@
+{%- set p = block.props -%}
+<div class="block">{% if p.title %}<h2>{{ p.title }}</h2>{% endif %}{% if p.intro %}<p class="muted">{{ p.intro }}</p>{% endif %}
+{%- if block.variant == "cards" %}
+<ul class="cards plain-list">{% for s in p["items"] %}<li class="card service-card"><h3>{{ s.name }}</h3>{% if s.description %}<p>{{ s.description }}</p>{% endif %}{% if s.price %}<p class="price">{{ s.price }}</p>{% endif %}</li>{% endfor %}</ul>
+{%- else %}
+<ul class="price-list">{% for s in p["items"] %}<li><div><h3>{{ s.name }}</h3>{% if s.description %}<p class="muted">{{ s.description }}</p>{% endif %}</div>{% if s.price %}<p class="price">{{ s.price }}</p>{% endif %}</li>{% endfor %}</ul>
+{%- endif %}
+{% if p.note %}<p class="muted note">{{ p.note }}</p>{% endif %}</div>

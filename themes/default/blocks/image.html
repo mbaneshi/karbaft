@@ -1,0 +1,1 @@
+<figure class="block figure{% if block.variant == "wide" %} figure-wide{% endif %}"><img class="media" src="{{ block.props.image_src|safe_url }}" alt="{{ block.props.image_alt }}" loading="lazy" decoding="async">{% if block.props.caption %}<figcaption>{{ block.props.caption }}</figcaption>{% endif %}</figure>

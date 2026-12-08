@@ -20,10 +20,21 @@ export interface FieldSchema {
 	'x-blocks'?: BlockDef[];
 }
 
+export interface BlockVariant {
+	id: string;
+	label: string;
+	description: string;
+}
+
 export interface BlockDef {
 	type: string;
 	label: string;
 	schema: ObjectSchema;
+	/** Contract v2: layouts, the first is the default. */
+	variants?: BlockVariant[];
+	icon?: string;
+	group?: string;
+	description?: string;
 }
 
 export interface ObjectSchema {

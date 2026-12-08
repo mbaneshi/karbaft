@@ -1,0 +1,7 @@
+{#- Site header slot. The `bar` variant is the v1 menu bar, unchanged. -#}
+{%- set p = block.props -%}
+{%- if block.variant == "centered" -%}
+<nav class="site-nav site-nav-centered" aria-label="اصلی"><a class="brand" href="/">{{ site.name }}</a><div class="site-menu">{% for item in menu %}<a href="{{ item.href|safe_url }}">{{ item.label }}</a>{% endfor %}{% if p.cta_label and p.cta_href %}<a class="btn" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}</a>{% endif %}</div></nav>
+{%- else -%}
+<nav class="site-nav" aria-label="اصلی"><a class="brand" href="/">{{ site.name }}</a>{% for item in menu %}<a href="{{ item.href|safe_url }}">{{ item.label }}</a>{% endfor %}{% if p.cta_label and p.cta_href %}<a class="btn nav-cta" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}</a>{% endif %}</nav>
+{%- endif %}

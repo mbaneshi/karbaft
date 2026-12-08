@@ -5,7 +5,8 @@ export const GROUP_ICONS: Record<string, string> = {
 	site: 'globe',
 	theme: 'palette',
 	brain: 'brain',
-	notify: 'bell'
+	notify: 'bell',
+	chrome: 'menu'
 };
 
 /** One entry per settings group the server lists, in its order. */

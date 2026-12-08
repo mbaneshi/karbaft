@@ -1,0 +1,7 @@
+{#- Site footer slot. The privacy notice and the sign-in link are always there. The `simple` variant is the v1 footer, plus the owner's note and links. -#}
+{%- set p = block.props -%}
+{%- if block.variant == "columns" -%}
+<footer class="site-footer site-footer-columns"><div><strong>{{ site.name }}</strong>{% if p.note %}<p>{{ p.note }}</p>{% endif %}</div><div class="footer-links">{% for l in links %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}<a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></div></footer>
+{%- else -%}
+<footer class="site-footer">{% if p.note %}<p class="footer-note">{{ p.note }}</p>{% endif %}{% for l in links %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}<a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></footer>
+{%- endif %}

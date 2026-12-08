@@ -1,0 +1,3 @@
+{#- The scroll variant is a CSS scroll-snap strip: no script; keyboard users scroll it with arrow keys once it has focus (tabindex + a name). -#}
+<div class="block">{% if block.props.title %}<h2 id="{{ block.id }}-t">{{ block.props.title }}</h2>{% endif %}
+<ul class="gallery{% if block.variant == "scroll" %} gallery-scroll{% endif %}"{% if block.variant == "scroll" %} tabindex="0"{% if block.props.title %} aria-labelledby="{{ block.id }}-t"{% else %} aria-label="گالری"{% endif %}{% endif %}>{% for item in block.props["items"] %}<li><figure><img class="media" src="{{ item.image_src|safe_url }}" alt="{{ item.image_alt }}" loading="lazy" decoding="async">{% if item.caption %}<figcaption>{{ item.caption }}</figcaption>{% endif %}</figure></li>{% endfor %}</ul></div>

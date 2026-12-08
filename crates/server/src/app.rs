@@ -25,7 +25,7 @@ use ground_core::{
     payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
-    site::{SiteModule, theme::ThemeSettings},
+    site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
 };
 use ground_provider_bale::Bale;
@@ -368,6 +368,7 @@ pub async fn build_state(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeSettings>();
+    registry.register::<ChromeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
     let bus = Bus::new();
