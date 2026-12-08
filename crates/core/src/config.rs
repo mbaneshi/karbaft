@@ -44,6 +44,34 @@ pub struct Config {
     /// engine never names an operator itself; dashboard copy reads this.
     #[serde(default)]
     pub operator: OperatorConfig,
+    /// `[storage]`: file storage (#90). Absent: files on the local disk.
+    #[serde(default)]
+    pub storage: crate::storage::StorageConfig,
+    /// `[end_users]`: SMS-code sign-in for the site's own members (#91).
+    /// Absent: the `/u/` pages answer 404.
+    #[serde(default)]
+    pub end_users: Option<EndUsersConfig>,
+}
+
+/// `[end_users]`. Sign-in also needs an `[[sms]]` provider.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndUsersConfig {
+    /// Site-wide cap on sign-in codes sent per hour (an SMS costs money).
+    #[serde(default = "default_codes_per_hour")]
+    pub codes_per_hour: u32,
+}
+
+fn default_codes_per_hour() -> u32 {
+    100
+}
+
+impl Default for EndUsersConfig {
+    fn default() -> Self {
+        EndUsersConfig {
+            codes_per_hour: default_codes_per_hour(),
+        }
+    }
 }
 
 /// `[operator]`: the company that hosts and bills this site. Absent: a

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{#- End-user sign-in and account (#91): no JavaScript, theme tokens only. `step` is phone, code, account or erased. -#}
+{% block title %}{% if step == "account" or step == "erased" %}حساب کاربری{% else %}ورود{% endif %} | {{ site.name }}{% endblock %}
+{% block content %}
+<style>
+.member { max-inline-size: 28rem; margin: 0 auto; display: grid; gap: var(--space-gap-stack); }
+.member h1 { font-size: var(--font-size-xl); }
+.member p { margin: 0; }
+.member .muted { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.member .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.member .code-input { letter-spacing: 0.4em; text-align: center; direction: ltr; }
+.member .notice { padding: var(--space-gap-inline) var(--space-inset-card); border-radius: var(--radius-control); background: var(--color-surface-raised); border: 1px solid var(--color-border-default); }
+.member .error { padding: var(--space-gap-inline) var(--space-inset-card); border-radius: var(--radius-control); border: 1px solid var(--color-state-danger); color: var(--color-state-danger); }
+.member dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-gap-inline) var(--space-gap-stack); margin: 0; }
+.member dd { margin: 0; }
+.member .actions { display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); align-items: center; }
+.member .secondary { background: var(--color-surface-raised); color: var(--color-text-default); border-color: var(--color-border-strong); }
+.member .danger { background: var(--color-surface-raised); color: var(--color-state-danger); border-color: var(--color-state-danger); }
+.member details { border-top: 1px solid var(--color-border-default); padding-block-start: var(--space-gap-stack); }
+.member summary { cursor: pointer; min-block-size: var(--size-touch); display: flex; align-items: center; }
+.member .check { display: flex; gap: var(--space-gap-inline); align-items: center; min-block-size: var(--size-touch); }
+</style>
+<div class="member">
+{% if step == "phone" %}
+<h1>ورود</h1>
+<p class="muted">شمارهٔ موبایلتان را بنویسید؛ یک کد {{ code_digits }}رقمی با پیامک برایتان می‌فرستیم. اگر حساب نداشته باشید، با همین کار ساخته می‌شود.</p>
+{% if error %}<p class="error" role="alert" id="member-error">{{ error }}</p>{% endif %}
+<form class="lead" method="post" action="/u/sign-in">
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<input type="hidden" name="next" value="{{ next }}">
+<label>شمارهٔ موبایل<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="09xxxxxxxxx" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
+<button type="submit">فرستادن کد</button>
+</form>
+<p class="muted">با ورود، <a href="/privacy">شیوهٔ نگه‌داری اطلاعات</a> را می‌پذیرید.</p>
+{% elif step == "code" %}
+<h1>کد را وارد کنید</h1>
+<p>کد به شماره‌ای که به <span class="ltr">{{ hint }}</span> ختم می‌شود فرستاده شد و {{ ttl_minutes }} دقیقه اعتبار دارد.</p>
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="error" role="alert" id="member-error">{{ error }}</p>{% endif %}
+<form class="lead" method="post" action="/u/verify">
+<input type="hidden" name="phone" value="{{ phone }}">
+<input type="hidden" name="next" value="{{ next }}">
+<label>کد ورود<input class="code-input" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="{{ code_digits }}" required autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
+<button type="submit">ورود</button>
+</form>
+<p class="muted"><a href="/u/sign-in?next={{ next_q }}">شماره را عوض کنید یا کد تازه بگیرید</a></p>
+{% elif step == "account" %}
+<h1>حساب کاربری</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<dl>
+<dt>شمارهٔ موبایل</dt><dd><span class="ltr">{{ hint }}</span></dd>
+<dt>عضو از</dt><dd>{{ since }}</dd>
+<dt>ورودهای فعال</dt><dd>{{ sessions }}</dd>
+</dl>
+<div class="actions">
+<a class="btn secondary" href="/u/account/export" download>دریافت اطلاعات من</a>
+<form method="post" action="/u/sign-out"><button type="submit" class="secondary">خروج</button></form>
+</div>
+<details>
+<summary>پاک کردن حساب</summary>
+<form class="lead" method="post" action="/u/account/erase">
+<p>حساب و همهٔ ورودهای شما پاک می‌شود و برنمی‌گردد. ممکن است تا ۳۰ روز در نسخه‌های پشتیبان بماند.</p>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required>می‌خواهم حسابم پاک شود.</label>
+<button type="submit" class="danger">پاک کردن حساب</button>
+</form>
+</details>
+{% elif step == "erased" %}
+<h1>حساب پاک شد</h1>
+<p>حساب شما و ورودهایش پاک شد. هر وقت بخواهید می‌توانید دوباره وارد شوید.</p>
+<p><a href="/">بازگشت به صفحهٔ اصلی</a></p>
+{% endif %}
+</div>
+{% endblock %}

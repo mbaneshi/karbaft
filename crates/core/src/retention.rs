@@ -33,6 +33,8 @@ pub struct Report {
     pub outbox_bodies: u64,
     /// Bazdid `visit_session` rows past [`VISIT_SESSION_DAYS`].
     pub visit_sessions: u64,
+    /// End-user codes, sessions and inactive accounts (#91).
+    pub end_users: crate::end_user::Swept,
 }
 
 /// Runs one sweep over `defs` (entities without a retention rule are
@@ -104,6 +106,8 @@ pub async fn sweep(
         .execute(pool)
         .await?
         .rows_affected();
+
+    report.end_users = crate::end_user::sweep(pool, now).await?;
 
     // Copies the zeroed pages into the main file and empties the WAL.
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")

@@ -1,0 +1,749 @@
+//! End-user sign-in on the public site (#91): `/u/...`, server-rendered on
+//! the site theme, no JavaScript. Present only when the site config has an
+//! `[end_users]` section (otherwise every `/u/` path is 404).
+//!
+//! | Route | What |
+//! |---|---|
+//! | `GET  /u/sign-in` | phone form (`?next=/path` returns there afterwards) |
+//! | `POST /u/sign-in` | sends a code by SMS, shows the code form |
+//! | `POST /u/verify` | checks the code, sets the `ground_member` cookie |
+//! | `GET  /u/account` | the account: masked phone, export, sign-out, erase |
+//! | `GET  /u/account/export` | the account's data as a JSON download (audited) |
+//! | `POST /u/account/erase` | erases the account (needs `confirm=yes`) |
+//! | `POST /u/sign-out` | ends this session |
+//! | `GET  /u/me` | `{subject_id}` or 401, for scripts on the site |
+//!
+//! **Other capabilities get the current end user with [`Subject`]** (401
+//! when nobody is signed in) or [`MaybeSubject`]: the value is the opaque
+//! `subject_id` to key rows by. It never comes from the admin cookie, and the
+//! member cookie never opens the dashboard or `/v1`.
+//!
+//! Throttles (in memory, like admin sign-in): codes per phone and per
+//! client address per hour, a site-wide hourly cap from the config, one code
+//! per phone per minute, and wrong codes per client address. A code allows
+//! [`end_user::MAX_ATTEMPTS`] tries. Phone numbers never reach the logs.
+
+use crate::app::AppState;
+use crate::forms::{ClientKey, RateLimiter};
+use crate::problem::Problem;
+use crate::public::{base_ctx, server_error};
+use axum::{
+    Form, Json, Router,
+    extract::{DefaultBodyLimit, FromRequestParts, Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
+    middleware,
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
+};
+use chrono::{DateTime, Datelike, Duration};
+use ground_core::{
+    capability::{CapabilityError, SmsSender},
+    config::EndUsersConfig,
+    end_user::{self, CodeError},
+};
+use minijinja::context;
+use serde::Deserialize;
+
+/// The member cookie: never the admin `ground_session`.
+pub const COOKIE_NAME: &str = "ground_member";
+
+/// What the sign-in pages need besides the shared state.
+pub struct EndUsers {
+    /// None: `[end_users]` is absent and the pages are 404.
+    pub config: Option<EndUsersConfig>,
+    pub sms: SmsSender,
+    /// Codes sent per phone (5 an hour).
+    pub codes_by_phone: RateLimiter,
+    /// Codes asked for per client address (10 an hour).
+    pub codes_by_ip: RateLimiter,
+    /// Codes sent by the whole site (`codes_per_hour`).
+    pub codes_site: RateLimiter,
+    /// Wrong codes per client address (20 per 15 minutes).
+    pub wrong_by_ip: RateLimiter,
+}
+
+impl EndUsers {
+    pub fn new(config: Option<EndUsersConfig>, sms: SmsSender) -> EndUsers {
+        let per_hour = config.as_ref().map_or(0, |c| c.codes_per_hour as usize);
+        EndUsers {
+            config,
+            sms,
+            codes_by_phone: RateLimiter::new(5, Duration::hours(1), 10_000),
+            codes_by_ip: RateLimiter::new(10, Duration::hours(1), 10_000),
+            codes_site: RateLimiter::new(per_hour, Duration::hours(1), 1),
+            wrong_by_ip: RateLimiter::new(20, Duration::minutes(15), 10_000),
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.config.is_some()
+    }
+}
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/u/sign-in", get(sign_in_page).post(send_code))
+        .route("/u/verify", post(verify))
+        .route("/u/account", get(account))
+        .route("/u/account/export", get(export))
+        .route("/u/account/erase", post(erase))
+        .route("/u/sign-out", post(sign_out))
+        .route("/u/me", get(me))
+        .layer(DefaultBodyLimit::max(4 * 1024))
+        .layer(middleware::from_fn(crate::origin::same_origin))
+}
+
+// ------------------------------------------------------------- the subject
+
+fn token_from(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .find(|(k, _)| *k == COOKIE_NAME)
+        .map(|(_, v)| v.to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+async fn subject_of(parts: &Parts, state: &AppState) -> Result<Option<String>, Problem> {
+    if !state.end_users.enabled() {
+        return Ok(None);
+    }
+    let Some(token) = token_from(&parts.headers) else {
+        return Ok(None);
+    };
+    end_user::session_subject(&state.pool, &token, state.clock.now())
+        .await
+        .map_err(|e| Problem::internal(&e))
+}
+
+/// The signed-in end user's opaque `subject_id`; 401 when there is none.
+/// The one way other capabilities learn who the end user is.
+pub struct Subject(pub String);
+
+impl FromRequestParts<AppState> for Subject {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        subject_of(parts, state)
+            .await?
+            .map(Subject)
+            .ok_or_else(Problem::unauthorized)
+    }
+}
+
+/// Like [`Subject`], but `None` instead of a 401.
+pub struct MaybeSubject(pub Option<String>);
+
+impl FromRequestParts<AppState> for MaybeSubject {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        Ok(MaybeSubject(subject_of(parts, state).await?))
+    }
+}
+
+// ------------------------------------------------------------- rendering
+
+const T_PHONE: &str = "شمارهٔ موبایل درست نیست. یک شمارهٔ موبایل ایرانی بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.";
+const T_TOO_MANY: &str = "درخواست‌ها بیش از حد بود. کمی بعد دوباره امتحان کنید.";
+const T_SMS_DOWN: &str = "فرستادن پیامک الان ممکن نشد. چند دقیقهٔ دیگر دوباره امتحان کنید.";
+const T_WRONG: &str = "کد درست نیست.";
+const T_NO_CODE: &str = "این کد دیگر معتبر نیست. یک کد تازه بگیرید.";
+const T_BURNT: &str = "کد چند بار اشتباه وارد شد و باطل شد. یک کد تازه بگیرید.";
+const T_CONFIRM: &str = "برای پاک کردن حساب، گزینهٔ تأیید را بزنید.";
+
+#[derive(Default)]
+struct View<'a> {
+    step: &'a str,
+    phone: &'a str,
+    hint: String,
+    next: &'a str,
+    error: Option<String>,
+    notice: Option<String>,
+    since: String,
+    sessions: i64,
+}
+
+async fn render(state: &AppState, status: StatusCode, v: View<'_>) -> Response {
+    let (site, theme) = base_ctx(state).await;
+    let ctx = context! {
+        site, theme,
+        step => v.step,
+        phone => v.phone,
+        hint => v.hint,
+        next => v.next,
+        next_q => query_encode(v.next),
+        error => v.error,
+        notice => v.notice,
+        since => v.since,
+        sessions => fa_digits(&v.sessions.to_string()),
+        code_digits => end_user::CODE_DIGITS,
+        ttl_minutes => fa_digits(&(end_user::CODE_TTL_SECS / 60).to_string()),
+    };
+    match state.renderer.render("member.html", ctx) {
+        Ok(html) => (
+            status,
+            [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Html(html),
+        )
+            .into_response(),
+        Err(e) => server_error(state, "member.html", &e),
+    }
+}
+
+async fn not_found(state: &AppState) -> Response {
+    let (site, theme) = base_ctx(state).await;
+    match state
+        .renderer
+        .render("not_found.html", context! { site, theme })
+    {
+        Ok(html) => (StatusCode::NOT_FOUND, Html(html)).into_response(),
+        Err(e) => server_error(state, "not_found.html", &e),
+    }
+}
+
+fn see_other(to: &str) -> Response {
+    let to = HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/u/account"));
+    (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response()
+}
+
+/// A same-site path to return to, or `/u/account`. Refuses anything that
+/// could leave the site (`//host`, `/\host`, schemes, control characters).
+pub fn safe_next(next: Option<&str>) -> &str {
+    match next {
+        Some(n)
+            if n.starts_with('/')
+                && !n.starts_with("//")
+                && !n.starts_with("/\\")
+                && n.len() <= 512
+                && n.chars().all(|c| !c.is_control() && c != '\\') =>
+        {
+            n
+        }
+        _ => "/u/account",
+    }
+}
+
+fn cookie(state: &AppState, value: &str, clear: bool) -> HeaderValue {
+    let max_age = if clear {
+        0
+    } else {
+        end_user::SESSION_DAYS * 24 * 60 * 60
+    };
+    let mut c = format!("{COOKIE_NAME}={value}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}");
+    if state.config.base_url.scheme() == "https" {
+        c.push_str("; Secure");
+    }
+    HeaderValue::from_str(&c).expect("cookie is ASCII")
+}
+
+/// Percent-encodes everything but unreserved characters (a query value).
+fn query_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn fa_digits(s: &str) -> String {
+    s.chars()
+        .map(|c| match c.to_digit(10) {
+            Some(d) => char::from_u32('۰' as u32 + d).unwrap_or(c),
+            None => c,
+        })
+        .collect()
+}
+
+/// Gregorian to Jalali (the arithmetic of the common `jdf` routine).
+pub fn to_jalali(gy: i32, gm: u32, gd: u32) -> (i32, u32, u32) {
+    const G_D_M: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let (gy, gm, gd) = (i64::from(gy), i64::from(gm), i64::from(gd));
+    let gy2 = if gm > 2 { gy + 1 } else { gy };
+    let mut days = 355_666 + 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100
+        + (gy2 + 399) / 400
+        + gd
+        + G_D_M[(gm - 1) as usize];
+    let mut jy = -1595 + 33 * (days / 12_053);
+    days %= 12_053;
+    jy += 4 * (days / 1461);
+    days %= 1461;
+    if days > 365 {
+        jy += (days - 1) / 365;
+        days = (days - 1) % 365;
+    }
+    let (jm, jd) = if days < 186 {
+        (1 + days / 31, 1 + days % 31)
+    } else {
+        (7 + (days - 186) / 30, 1 + (days - 186) % 30)
+    };
+    (jy as i32, jm as u32, jd as u32)
+}
+
+const JALALI_MONTHS: [&str; 12] = [
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+];
+
+/// A stored UTC timestamp as a Persian Jalali day in the site's zone,
+/// e.g. `۱۷ آذر ۱۴۰۵`.
+fn jalali_day(state: &AppState, stored: &str) -> String {
+    let Ok(t) = DateTime::parse_from_rfc3339(stored) else {
+        return String::new();
+    };
+    let local = t.with_timezone(&state.config.tz());
+    let (y, m, d) = to_jalali(local.year(), local.month(), local.day());
+    fa_digits(&format!("{d} {} {y}", JALALI_MONTHS[(m - 1) as usize]))
+}
+
+// ------------------------------------------------------------- handlers
+
+#[derive(Deserialize, Default)]
+struct NextQuery {
+    next: Option<String>,
+}
+
+async fn sign_in_page(
+    State(state): State<AppState>,
+    MaybeSubject(who): MaybeSubject,
+    Query(q): Query<NextQuery>,
+) -> Response {
+    if !state.end_users.enabled() {
+        return not_found(&state).await;
+    }
+    let next = safe_next(q.next.as_deref());
+    if who.is_some() {
+        return see_other(next);
+    }
+    render(
+        &state,
+        StatusCode::OK,
+        View {
+            step: "phone",
+            next,
+            ..View::default()
+        },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+struct SendForm {
+    #[serde(default)]
+    phone: String,
+    next: Option<String>,
+    /// Honeypot: people never fill it.
+    #[serde(default)]
+    website: String,
+}
+
+fn too_many(wait: Duration) -> [(header::HeaderName, HeaderValue); 1] {
+    let secs = wait.num_seconds().max(1).to_string();
+    [(
+        header::RETRY_AFTER,
+        HeaderValue::from_str(&secs).expect("digits"),
+    )]
+}
+
+async fn send_code(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    Form(f): Form<SendForm>,
+) -> Response {
+    let eu = &state.end_users;
+    if !eu.enabled() {
+        return not_found(&state).await;
+    }
+    let next = safe_next(f.next.as_deref());
+    let phone_form = |error: &str| View {
+        step: "phone",
+        next,
+        error: Some(error.to_owned()),
+        ..View::default()
+    };
+    let Ok(phone) = end_user::normalize(&f.phone) else {
+        return render(
+            &state,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            phone_form(T_PHONE),
+        )
+        .await;
+    };
+    let code_form = |error: Option<String>, notice: Option<String>| View {
+        step: "code",
+        phone: &phone,
+        hint: end_user::phone_hint(&phone),
+        next,
+        error,
+        notice,
+        ..View::default()
+    };
+    if !f.website.is_empty() {
+        // A bot: look the same as success, send nothing.
+        return render(&state, StatusCode::OK, code_form(None, None)).await;
+    }
+    let now = state.clock.now();
+    let wait = [
+        eu.codes_by_ip.retry_after(&client, now),
+        eu.codes_by_phone.retry_after(&phone, now),
+        eu.codes_site.retry_after("site", now),
+    ]
+    .into_iter()
+    .flatten()
+    .max();
+    if let Some(wait) = wait {
+        tracing::warn!(client = %client, "sign-in code throttled");
+        return (
+            too_many(wait),
+            render(
+                &state,
+                StatusCode::TOO_MANY_REQUESTS,
+                phone_form(T_TOO_MANY),
+            )
+            .await,
+        )
+            .into_response();
+    }
+    let issued = match end_user::issue_code(&state.pool, &phone, now).await {
+        Ok(i) => i,
+        Err(CodeError::TooSoon { wait_secs }) => {
+            // The last code is still live: show its form again.
+            let msg = format!(
+                "کد قبلی هنوز معتبر است. برای کد تازه {} ثانیهٔ دیگر صبر کنید.",
+                fa_digits(&wait_secs.to_string())
+            );
+            return render(&state, StatusCode::OK, code_form(None, Some(msg))).await;
+        }
+        Err(CodeError::InvalidPhone) => {
+            return render(
+                &state,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                phone_form(T_PHONE),
+            )
+            .await;
+        }
+        Err(e) => return server_error(&state, "issuing a sign-in code", &e),
+    };
+    eu.codes_by_ip.record(&client, now);
+    eu.codes_by_phone.record(&phone, now);
+    eu.codes_site.record("site", now);
+    let site = state.live.site().name.clone();
+    let text = format!(
+        "کد ورود شما به {site}: {}\nاین کد را به کسی ندهید.",
+        issued.code
+    );
+    if let Err(e) = eu.sms.send(&issued.phone, &text).await {
+        // Never the number or the text in the log.
+        let kind = match e {
+            CapabilityError::InvalidRecipient => "invalid recipient",
+            CapabilityError::Unavailable(_) => "unavailable",
+            CapabilityError::Quota => "quota",
+            CapabilityError::Auth => "auth",
+            CapabilityError::Other(_) => "other",
+        };
+        tracing::warn!(error = kind, "sign-in code sms failed");
+        if let Err(e) = end_user::cancel_code(&state.pool, &issued.phone).await {
+            tracing::warn!(error = %e, "cancelling an unsent code failed");
+        }
+        let (status, msg) = if matches!(e, CapabilityError::InvalidRecipient) {
+            (StatusCode::UNPROCESSABLE_ENTITY, T_PHONE)
+        } else {
+            (StatusCode::SERVICE_UNAVAILABLE, T_SMS_DOWN)
+        };
+        return render(&state, status, phone_form(msg)).await;
+    }
+    render(&state, StatusCode::OK, code_form(None, None)).await
+}
+
+#[derive(Deserialize)]
+struct VerifyForm {
+    #[serde(default)]
+    phone: String,
+    #[serde(default)]
+    code: String,
+    next: Option<String>,
+}
+
+async fn verify(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    Form(f): Form<VerifyForm>,
+) -> Response {
+    let eu = &state.end_users;
+    if !eu.enabled() {
+        return not_found(&state).await;
+    }
+    let next = safe_next(f.next.as_deref());
+    let Ok(phone) = end_user::normalize(&f.phone) else {
+        return render(
+            &state,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            View {
+                step: "phone",
+                next,
+                error: Some(T_PHONE.to_owned()),
+                ..View::default()
+            },
+        )
+        .await;
+    };
+    let code_form = |error: &str| View {
+        step: "code",
+        phone: &phone,
+        hint: end_user::phone_hint(&phone),
+        next,
+        error: Some(error.to_owned()),
+        ..View::default()
+    };
+    let phone_form = |error: &str| View {
+        step: "phone",
+        next,
+        error: Some(error.to_owned()),
+        ..View::default()
+    };
+    let now = state.clock.now();
+    if let Some(wait) = eu.wrong_by_ip.retry_after(&client, now) {
+        tracing::warn!(client = %client, "sign-in code check throttled");
+        return (
+            too_many(wait),
+            render(&state, StatusCode::TOO_MANY_REQUESTS, code_form(T_TOO_MANY)).await,
+        )
+            .into_response();
+    }
+    match end_user::verify_code(&state.pool, &phone, &f.code, now, state.ids.as_ref()).await {
+        Ok(signed) => (
+            StatusCode::SEE_OTHER,
+            [
+                (header::SET_COOKIE, cookie(&state, &signed.token, false)),
+                (
+                    header::LOCATION,
+                    HeaderValue::from_str(next).unwrap_or(HeaderValue::from_static("/u/account")),
+                ),
+            ],
+        )
+            .into_response(),
+        Err(CodeError::WrongCode { left }) => {
+            eu.wrong_by_ip.record(&client, now);
+            let msg = format!(
+                "{T_WRONG} {} بار دیگر می‌توانید امتحان کنید.",
+                fa_digits(&left.to_string())
+            );
+            render(&state, StatusCode::UNPROCESSABLE_ENTITY, code_form(&msg)).await
+        }
+        Err(CodeError::Burnt) => {
+            eu.wrong_by_ip.record(&client, now);
+            render(
+                &state,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                phone_form(T_BURNT),
+            )
+            .await
+        }
+        Err(CodeError::NoCode) => {
+            eu.wrong_by_ip.record(&client, now);
+            render(
+                &state,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                phone_form(T_NO_CODE),
+            )
+            .await
+        }
+        Err(CodeError::InvalidPhone) => {
+            render(
+                &state,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                phone_form(T_PHONE),
+            )
+            .await
+        }
+        Err(e) => server_error(&state, "checking a sign-in code", &e),
+    }
+}
+
+async fn account(
+    State(state): State<AppState>,
+    MaybeSubject(who): MaybeSubject,
+    Query(q): Query<AccountQuery>,
+) -> Response {
+    if !state.end_users.enabled() {
+        return not_found(&state).await;
+    }
+    let Some(subject) = who else {
+        return see_other("/u/sign-in");
+    };
+    let user = match end_user::get(&state.pool, &subject, state.clock.now()).await {
+        Ok(Some(u)) => u,
+        Ok(None) => return see_other("/u/sign-in"),
+        Err(e) => return server_error(&state, "loading an account", &e),
+    };
+    let error = q.erase_error.is_some().then(|| T_CONFIRM.to_owned());
+    render(
+        &state,
+        StatusCode::OK,
+        View {
+            step: "account",
+            hint: end_user::phone_hint(&user.phone),
+            since: jalali_day(&state, &user.created_at),
+            sessions: user.sessions,
+            error,
+            ..View::default()
+        },
+    )
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct AccountQuery {
+    erase_error: Option<String>,
+}
+
+async fn export(State(state): State<AppState>, MaybeSubject(who): MaybeSubject) -> Response {
+    if !state.end_users.enabled() {
+        return not_found(&state).await;
+    }
+    let Some(subject) = who else {
+        return see_other("/u/sign-in");
+    };
+    match end_user::export(&state.pool, &subject, state.clock.now()).await {
+        Ok(Some(data)) => (
+            [
+                (
+                    header::CONTENT_DISPOSITION,
+                    HeaderValue::from_static("attachment; filename=\"my-account.json\""),
+                ),
+                (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+            ],
+            Json(data),
+        )
+            .into_response(),
+        Ok(None) => see_other("/u/sign-in"),
+        Err(e) => server_error(&state, "exporting an account", &e),
+    }
+}
+
+#[derive(Deserialize)]
+struct EraseForm {
+    #[serde(default)]
+    confirm: String,
+}
+
+async fn erase(
+    State(state): State<AppState>,
+    MaybeSubject(who): MaybeSubject,
+    Form(f): Form<EraseForm>,
+) -> Response {
+    if !state.end_users.enabled() {
+        return not_found(&state).await;
+    }
+    let Some(subject) = who else {
+        return see_other("/u/sign-in");
+    };
+    if f.confirm != "yes" {
+        return see_other("/u/account?erase_error=1");
+    }
+    let now = state.clock.now();
+    match end_user::erase(
+        &state.pool,
+        &subject,
+        &end_user::actor(&subject),
+        now,
+        None,
+        "end_user.erased",
+    )
+    .await
+    {
+        Ok(_) => {
+            let mut res = render(
+                &state,
+                StatusCode::OK,
+                View {
+                    step: "erased",
+                    ..View::default()
+                },
+            )
+            .await;
+            res.headers_mut()
+                .insert(header::SET_COOKIE, cookie(&state, "", true));
+            res
+        }
+        Err(e) => server_error(&state, "erasing an account", &e),
+    }
+}
+
+/// Always clears the cookie, even with no (or an expired) session.
+async fn sign_out(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if !state.end_users.enabled() {
+        return not_found(&state).await;
+    }
+    if let Some(token) = token_from(&headers)
+        && let Err(e) = end_user::sign_out(&state.pool, &token).await
+    {
+        return server_error(&state, "signing out", &e);
+    }
+    (
+        StatusCode::SEE_OTHER,
+        [
+            (header::SET_COOKIE, cookie(&state, "", true)),
+            (header::LOCATION, HeaderValue::from_static("/")),
+        ],
+    )
+        .into_response()
+}
+
+async fn me(State(state): State<AppState>, who: Result<Subject, Problem>) -> Response {
+    if !state.end_users.enabled() {
+        return not_found(&state).await;
+    }
+    match who {
+        Ok(Subject(subject_id)) => {
+            Json(serde_json::json!({ "subject_id": subject_id })).into_response()
+        }
+        Err(p) => p.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jalali_dates() {
+        assert_eq!(to_jalali(2026, 12, 8), (1405, 9, 17));
+        assert_eq!(to_jalali(2025, 3, 21), (1404, 1, 1));
+        assert_eq!(to_jalali(2024, 3, 19), (1402, 12, 29));
+        assert_eq!(to_jalali(2024, 3, 20), (1403, 1, 1));
+        assert_eq!(fa_digits("12 x"), "۱۲ x");
+    }
+
+    #[test]
+    fn next_stays_on_the_site() {
+        assert_eq!(safe_next(Some("/files/abc?x=1")), "/files/abc?x=1");
+        for bad in [
+            "//evil.example",
+            "/\\evil.example",
+            "https://evil.example",
+            "",
+            "a/b",
+            "/a\nb",
+        ] {
+            assert_eq!(safe_next(Some(bad)), "/u/account", "{bad:?}");
+        }
+        assert_eq!(safe_next(None), "/u/account");
+    }
+}

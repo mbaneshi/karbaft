@@ -1,6 +1,6 @@
-//! Wallet top-up over HTTP (C4): `POST /v1/wallet/topup` opens a payment
-//! for a signed-in owner; `GET /pay/callback` is where the gateway sends
-//! the payer back. The callback trusts nothing it is given: the intent is
+//! Payments over HTTP: `POST /v1/wallet/topup` opens a wallet top-up for a
+//! signed-in owner (C4); `GET /pay/callback` is where the gateway sends the
+//! payer back, for a top-up or a plan purchase (#92), each to its own page. The callback trusts nothing it is given: the intent is
 //! found by track id and the gateway is asked to verify.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
@@ -14,7 +14,7 @@ use ground_core::command::Command;
 use ground_core::{
     auth::Actor,
     ctx::Ctx,
-    payment::{Payments, TopupRequest},
+    payment::{Payments, Purpose, TopupRequest},
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -62,25 +62,30 @@ fn system_ctx(state: &AppState, cause: &str) -> Ctx {
     }
 }
 
-/// Always redirects to the dashboard with a status; never shows the payer
-/// an error page from the gateway's side.
+/// Always redirects with a status, never an error page from the gateway's
+/// side: a top-up to the dashboard, a purchase to the payer's receipt.
 async fn callback(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Redirect {
-    let status = match q.get("trackId").map(|t| t.trim()).filter(|t| !t.is_empty()) {
-        None => "unknown",
-        Some(track) => {
-            let ctx = system_ctx(&state, "payment:callback");
-            match state.payments.settle(&ctx, track).await {
-                Ok(s) => s.status(),
-                Err(e) => {
-                    tracing::warn!(error = %e, "payment callback could not settle");
-                    "pending"
-                }
-            }
+    let Some(track) = q.get("trackId").map(|t| t.trim()).filter(|t| !t.is_empty()) else {
+        return Redirect::to(&format!("{RETURN_PATH}?topup=unknown"));
+    };
+    let intent = state.payments.lookup(track).await.ok().flatten();
+    let ctx = system_ctx(&state, "payment:callback");
+    let status = match state.payments.settle(&ctx, track).await {
+        Ok(s) => s.status(),
+        Err(e) => {
+            tracing::warn!(error = %e, "payment callback could not settle");
+            "pending"
         }
     };
+    if let Some(i) = intent.filter(|i| i.purpose == Purpose::Purchase)
+        && let Ok(Some(purchase)) =
+            ground_core::plans::purchase_for_intent(&state.pool, &i.id).await
+    {
+        return Redirect::to(&crate::plans::receipt_path(&purchase, status));
+    }
     Redirect::to(&format!("{RETURN_PATH}?topup={status}"))
 }
 
@@ -110,7 +115,8 @@ pub fn spawn_reconciler(state: AppState) {
 }
 
 async fn reconcile_once(payments: &Payments, ctx: &Ctx) {
-    if !payments.enabled() {
+    // Purchases need only the gateway; top-ups without a wallet stay open.
+    if !payments.has_provider() {
         return;
     }
     match payments
