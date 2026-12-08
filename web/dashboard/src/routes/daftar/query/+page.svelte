@@ -145,7 +145,7 @@
 		text-align: left;
 	}
 	.result h2 {
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 		margin: var(--space-gap-stack) 0 0.25rem;
 	}
 	.facts {
@@ -153,11 +153,11 @@
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
 		margin: 0 0 0.5rem;
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.truncated {
 		margin: 0 0 0.5rem;
-		color: var(--kit-color-state-warning);
+		color: var(--color-state-warning);
 	}
 </style>

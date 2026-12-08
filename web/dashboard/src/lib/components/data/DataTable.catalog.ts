@@ -23,7 +23,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['plain', 'selectable', 'with reveal slot'],
 	slots: ['reveal({ row, column }): shown in a masked cell'],
-	reads: ['--color-surface-raised', '--color-border-default', '--color-text-default', '--color-focus-ring', '--kit-color-surface-sunken/hover/selected', '--kit-size-touch', '--radius-card', '--radius-control'],
+	reads: ['--color-surface-raised', '--color-border-default', '--color-text-default', '--color-focus-ring', '--color-surface-sunken/hover/selected', '--size-touch', '--radius-card', '--radius-control'],
 	data: {
 		shape: 'records',
 		fields: 'Row { key, version, cells: Record<column, Cell> } where Cell is value | masked | hidden; page { rows, next }',

@@ -34,10 +34,10 @@
 		flex: none;
 		overflow: hidden;
 		border-radius: 50%;
-		background: var(--kit-color-surface-selected);
+		background: var(--color-surface-selected);
 		color: var(--color-text-brand);
 		font-weight: 700;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	img {
 		inline-size: 100%;

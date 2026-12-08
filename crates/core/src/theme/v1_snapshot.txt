@@ -1,0 +1,1 @@
+color.surface.page=#f8fafe color.text.default=#1d212d color.text.brand=#16235a color.text.on-inverse=#f8faff color.accent.on-accent=#000000

@@ -8,7 +8,7 @@
 	/**
 	 * Values over time (or ordered categories), one to six series. Time runs
 	 * with the reading direction: the first day is at the inline start (right
-	 * in RTL). Hand-written SVG; colours from `--kit-data-series-*` only.
+	 * in RTL). Hand-written SVG; colours from `--color-data-series-*` only.
 	 */
 	let {
 		title,
@@ -121,7 +121,7 @@
 
 <style>
 	.grid {
-		stroke: var(--kit-data-grid);
+		stroke: var(--color-data-grid);
 		stroke-width: 1;
 	}
 	.line {
@@ -134,7 +134,7 @@
 		opacity: 0.14;
 	}
 	.cross {
-		stroke: var(--kit-data-axis);
+		stroke: var(--color-data-axis);
 		stroke-width: 1;
 	}
 	.dot {

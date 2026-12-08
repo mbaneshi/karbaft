@@ -36,7 +36,7 @@ body {
    ring). New screens use `$lib/components` instead. */
 :where(main) h1 {
 	color: var(--color-text-brand);
-	font-size: var(--kit-font-size-xl);
+	font-size: var(--font-size-xl);
 	margin-block: 0.5rem var(--space-gap-stack);
 }
 
@@ -45,7 +45,7 @@ body {
 }
 
 :where(main) :is(a, button, input, select, textarea, summary):focus-visible {
-	outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+	outline: var(--size-focus-ring) solid var(--color-focus-ring);
 	outline-offset: 2px;
 }
 
@@ -112,7 +112,7 @@ input[type='number'],
 select {
 	font: inherit;
 	color: var(--color-text-default);
-	min-block-size: var(--kit-size-touch);
+	min-block-size: var(--size-touch);
 	padding: 0.5rem 0.6rem;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-control);
@@ -130,7 +130,7 @@ button[type='submit'] {
 	color: var(--color-text-on-inverse);
 	border: 0;
 	border-radius: var(--radius-control);
-	min-block-size: var(--kit-size-touch);
+	min-block-size: var(--size-touch);
 	padding: 0.55rem 1.4rem;
 	cursor: pointer;
 }
@@ -143,7 +143,7 @@ button[disabled] {
 .error {
 	color: var(--bad);
 	margin: 0;
-	font-size: 0.9rem;
+	font-size: var(--font-size-sm);
 }
 
 .ok {

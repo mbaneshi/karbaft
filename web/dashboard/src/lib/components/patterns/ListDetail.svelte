@@ -373,7 +373,7 @@
 	}
 	h3 {
 		margin: var(--space-gap-stack) 0 0.5rem;
-		font-size: var(--kit-font-size-md);
+		font-size: var(--font-size-md);
 	}
 	.fields {
 		display: grid;
@@ -385,20 +385,20 @@
 		display: contents;
 	}
 	dt {
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 		align-self: center;
 	}
 	dd {
 		margin: 0;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		display: flex;
 		align-items: center;
 		overflow-wrap: anywhere;
 		min-inline-size: 0;
 	}
 	.muted {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	.detail-actions {
 		display: flex;

@@ -2,10 +2,14 @@
   "id": "professional",
   "version": 1,
   "theme": {
+    "preset": "custom",
     "primary": "#1F3A5F",
     "accent": "#C8553D",
-    "radius": 6,
-    "scale": 1.0
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
   },
   "brain": {
     "name": "دفتر خدمات مهندسی",

@@ -20,9 +20,9 @@
 		border-radius: var(--radius-control);
 		background: linear-gradient(
 			90deg,
-			var(--kit-color-surface-sunken) 0%,
-			var(--kit-color-surface-hover) 50%,
-			var(--kit-color-surface-sunken) 100%
+			var(--color-surface-sunken) 0%,
+			var(--color-surface-hover) 50%,
+			var(--color-surface-sunken) 100%
 		);
 		background-size: 200% 100%;
 		animation: shimmer 1.4s ease-in-out infinite;

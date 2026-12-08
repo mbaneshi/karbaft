@@ -101,7 +101,11 @@ async fn home_page_renders_blocks() {
     let (status, body) = get(&app, "/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("دفتر مهندسی نقشه‌برداری"));
-    assert!(body.contains("--primary:#16235A"));
+    // The derived tokens of the default theme (Orosi): its exact primary is
+    // the inverse fill.
+    assert!(body.contains("--color-surface-inverse:#16235a;"));
+    assert!(body.contains("prefers-color-scheme: dark"));
+    assert!(!body.contains("--primary:"));
 }
 
 #[tokio::test]
@@ -188,7 +192,7 @@ async fn form_block_has_default_label_honeypot_and_sent_state() {
     let f = json!({"id": "f1", "type": "form", "props": {"target": "lead"}});
     create(&app, &c, "page", page("contact", true, json!([f]))).await;
     let (_, body) = get(&app, "/contact").await;
-    assert!(body.contains(r##"action="/f/contact/f1#f1""##));
+    assert!(body.contains(r#"action="/f/contact/f1""#));
     assert!(body.contains(r#"id="f1""#));
     assert!(body.contains(">ارسال<"));
     assert!(body.contains(r#"name="website""#) && body.contains(r#"tabindex="-1""#));

@@ -153,17 +153,17 @@
 	}
 	th {
 		block-size: 2rem;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 		font-weight: 600;
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	td {
 		padding: 0;
 		text-align: center;
 	}
 	.day {
-		inline-size: var(--kit-size-touch);
-		block-size: var(--kit-size-touch);
+		inline-size: var(--size-touch);
+		block-size: var(--size-touch);
 		border: 0;
 		border-radius: var(--radius-control);
 		background: none;
@@ -172,10 +172,10 @@
 		cursor: pointer;
 	}
 	.day:hover:not(:disabled) {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	.day:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: -3px;
 	}
 	.day:disabled {
@@ -187,7 +187,7 @@
 		box-shadow: inset 0 0 0 1px var(--color-border-default);
 	}
 	.between {
-		background: var(--kit-color-surface-selected);
+		background: var(--color-surface-selected);
 		border-radius: 0;
 	}
 	.selected,

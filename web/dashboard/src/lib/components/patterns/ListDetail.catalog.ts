@@ -29,7 +29,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['read-only', 'editable', 'with reveal'],
 	slots: ['actions: extra toolbar buttons (export)'],
-	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--kit-color-text-muted', '--kit-size-touch', '--kit-font-size-sm', '--kit-font-size-md', '--space-gap-stack', '--space-gap-inline'],
+	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--color-text-muted', '--size-touch', '--font-size-sm', '--font-size-md', '--space-gap-stack', '--space-gap-inline'],
 	data: {
 		shape: 'records',
 		fields: 'Row { key, version, cells } per page { rows, next }; detail Row; HistoryEntry[]; reveal → value',

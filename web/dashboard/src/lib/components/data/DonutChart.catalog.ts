@@ -19,7 +19,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['donut'],
 	slots: [],
-	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--kit-data-series-1…6 (stand-in, data.css)', '--kit-data-grid', '--kit-color-text-muted', '--kit-data-other'],
+	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--color-data-series-1…6', '--color-data-grid', '--color-text-muted', '--color-data-other'],
 	data: { shape: 'ranking', fields: 'Rank { key, label?, value }', source: 'bazdid.Devices.classes / browsers' },
 	phone: 'The legend wraps under the donut.',
 	motion: { none: 'Static; the tooltip appears without transition.', full: 'Same as none: charts do not animate (no draw-in), so nothing changes with the motion level.' },

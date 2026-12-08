@@ -93,12 +93,12 @@
 	.bars {
 		inline-size: 100%;
 		block-size: 8rem;
-		fill: var(--primary, #16235a);
+		fill: var(--color-text-brand);
 	}
 	.range {
 		display: flex;
 		justify-content: space-between;
-		font-size: 0.85em;
+		font-size: var(--font-size-sm);
 		opacity: 0.75;
 	}
 	.top {
@@ -115,7 +115,7 @@
 	}
 	.bar {
 		block-size: 0.6rem;
-		background: var(--primary, #16235a);
-		border-radius: 0.3rem;
+		background: var(--color-text-brand);
+		border-radius: var(--radius-control);
 	}
 </style>

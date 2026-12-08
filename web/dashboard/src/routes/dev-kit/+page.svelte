@@ -170,7 +170,7 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 	}
 	.row {
 		display: flex;

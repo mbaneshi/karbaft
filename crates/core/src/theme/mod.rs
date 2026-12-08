@@ -1,0 +1,140 @@
+//! Rangnameh derivation (FD-27, ADR 0021): the one function that turns a
+//! site's theme choices into every semantic token, in light and dark, plus
+//! the four band colour schemes. Three consumers read it: the public
+//! renderer, the CI contrast gate (a cargo test over every preset) and the
+//! dashboard's live verdict (`POST /v1/theme/derive`).
+//!
+//! The owner's exact colours are kept where they are brand fills (the
+//! inverse surface in light mode, the brand band, the accent fill); every
+//! shade the platform derives (text, tints, dark-mode variants, text on a
+//! colour, edges, focus) is adjusted in OKLCH lightness until it passes
+//! WCAG AA against every surface it sits on. A choice is refused only when
+//! an exact colour cannot serve its role at all; the refusal names the
+//! pair, the ratio and the nearest passing colour.
+//!
+//! Versioned: a site stores the `derivation_version` it was published with,
+//! and [`derive`] keeps every released version reproducible.
+
+pub mod color;
+mod derive;
+mod presets;
+
+pub use color::{Oklch, Rgb, contrast, shown as shown_ratio};
+pub use derive::{
+    Band, Check, DeriveError, Derived, Mode, ModeTokens, PAIRS, Refusal, css_name, derive,
+};
+pub use presets::{PRESETS, Preset, preset};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// The derivation every new or re-saved theme gets.
+pub const CURRENT_DERIVATION: u32 = 1;
+
+/// The type pair: heading and body faces from the vendored set. Only
+/// Vazirmatn is vendored today, so the pairs differ in weight and in
+/// whether the body uses the visitor's system face.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum TypePair {
+    /// Vazirmatn for headings (800) and body.
+    #[default]
+    Vazirmatn,
+    /// Vazirmatn black (900) headings, Vazirmatn body.
+    VazirmatnDisplay,
+    /// Vazirmatn bold (700) headings, the system face for body text.
+    VazirmatnSystem,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Roundness {
+    Sharp,
+    #[default]
+    Soft,
+    Round,
+}
+
+impl Roundness {
+    /// The control radius in px, also the v1 → v2 migration's scale.
+    pub const fn control_px(self) -> u32 {
+        match self {
+            Roundness::Sharp => 2,
+            Roundness::Soft => 8,
+            Roundness::Round => 24,
+        }
+    }
+
+    /// The step nearest to a v1 `radius` in px (a tie goes to the less round step).
+    pub fn nearest(px: f64) -> Roundness {
+        [Roundness::Sharp, Roundness::Soft, Roundness::Round]
+            .into_iter()
+            .min_by(|a, b| {
+                let da = (f64::from(a.control_px()) - px).abs();
+                let db = (f64::from(b.control_px()) - px).abs();
+                da.total_cmp(&db).then(a.control_px().cmp(&b.control_px()))
+            })
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Density {
+    Compact,
+    #[default]
+    Comfortable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Motion {
+    None,
+    #[default]
+    Subtle,
+    Expressive,
+}
+
+/// Everything the derivation reads, colours already resolved from a preset
+/// or the owner's custom pair.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Input {
+    pub primary: Rgb,
+    pub accent: Rgb,
+    pub type_pair: TypePair,
+    pub roundness: Roundness,
+    pub density: Density,
+    pub motion: Motion,
+    pub version: u32,
+}
+
+impl Input {
+    /// The default choices with these colours, at the current version.
+    pub fn with_colors(primary: Rgb, accent: Rgb) -> Input {
+        Input {
+            primary,
+            accent,
+            type_pair: TypePair::default(),
+            roundness: Roundness::default(),
+            density: Density::default(),
+            motion: Motion::default(),
+            version: CURRENT_DERIVATION,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nearest_roundness() {
+        assert_eq!(Roundness::nearest(0.0), Roundness::Sharp);
+        assert_eq!(Roundness::nearest(5.0), Roundness::Sharp);
+        assert_eq!(Roundness::nearest(6.0), Roundness::Soft);
+        assert_eq!(Roundness::nearest(8.0), Roundness::Soft);
+        assert_eq!(Roundness::nearest(16.0), Roundness::Soft);
+        assert_eq!(Roundness::nearest(17.0), Roundness::Round);
+        assert_eq!(Roundness::nearest(32.0), Roundness::Round);
+    }
+}

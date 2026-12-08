@@ -24,6 +24,19 @@ pub trait SettingsGroup:
     /// Fields whose values may enter the event log; safe by default (see
     /// [`crate::entity::Entity::AUDIT_VALUES`]).
     const AUDIT_VALUES: &'static [&'static str] = &[];
+
+    /// Brings a value stored or sent in an older shape of this group to the
+    /// current one (identity by default). Applied on read and before
+    /// validation, so old rows, packs and clients keep working.
+    fn upgrade(value: Value) -> Value {
+        value
+    }
+
+    /// Rules the JSON Schema cannot state, run after it passes (none by
+    /// default). Errors are keyed by JSON pointer like schema errors.
+    fn check(&self) -> Result<(), FieldErrors> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -51,7 +64,8 @@ struct Entry {
     validator: jsonschema::Validator,
     default: Value,
     audit_values: &'static [&'static str],
-    typed_check: fn(&Value) -> Result<(), serde_json::Error>,
+    typed_check: fn(&Value) -> Result<(), FieldErrors>,
+    upgrade: fn(Value) -> Value,
 }
 
 #[derive(Default)]
@@ -75,7 +89,11 @@ impl Registry {
             validator,
             default,
             audit_values: G::AUDIT_VALUES,
-            typed_check: |v| serde_json::from_value::<G>(v.clone()).map(|_| ()),
+            typed_check: |v| match serde_json::from_value::<G>(v.clone()) {
+                Ok(g) => g.check(),
+                Err(e) => Err(FieldErrors::root("invalid", e.to_string())),
+            },
+            upgrade: G::upgrade,
         });
     }
 
@@ -116,6 +134,16 @@ impl SettingsStore {
 
     /// The stored value and version, or the default at version 0 if never saved.
     pub async fn get(&self, group: &str) -> Result<(Value, i64), SettingsError> {
+        let mut conn = self.pool.acquire().await?;
+        self.get_in_tx(&mut conn, group).await
+    }
+
+    /// [`SettingsStore::get`] on the caller's connection or transaction.
+    pub async fn get_in_tx(
+        &self,
+        conn: &mut SqliteConnection,
+        group: &str,
+    ) -> Result<(Value, i64), SettingsError> {
         let entry = self
             .registry
             .entry(group)
@@ -123,12 +151,14 @@ impl SettingsStore {
         let row: Option<(String, i64)> =
             sqlx::query_as(r#"SELECT value, version FROM settings WHERE "group" = ?"#)
                 .bind(group)
-                .fetch_optional(&self.pool)
+                .fetch_optional(&mut *conn)
                 .await?;
         match row {
             Some((value, version)) => Ok((
-                serde_json::from_str(&value)
-                    .map_err(|e| anyhow!("stored settings corrupt: {e}"))?,
+                (entry.upgrade)(
+                    serde_json::from_str(&value)
+                        .map_err(|e| anyhow!("stored settings corrupt: {e}"))?,
+                ),
                 version,
             )),
             None => Ok((entry.default.clone(), 0)),
@@ -288,6 +318,12 @@ impl SettingsStore {
         });
     }
 
+    /// Validates `value` for `group` exactly as a save would and returns the
+    /// value a save would store. Writes nothing (changeset simulation).
+    pub fn check(&self, group: &str, value: Value) -> Result<Value, SettingsError> {
+        self.validated(group, value).map(|(v, _)| v)
+    }
+
     /// Normalises and validates `value` for `group`: the JSON Schema, then
     /// the typed struct. Returns the normalised value and the group's audit
     /// allowlist.
@@ -300,7 +336,7 @@ impl SettingsStore {
             .registry
             .entry(group)
             .ok_or(SettingsError::UnknownGroup)?;
-        let value = normalize_strings(value);
+        let value = normalize_strings((entry.upgrade)(value));
         let mut errors = FieldErrors::default();
         for err in entry.validator.iter_errors(&value) {
             errors.insert(
@@ -312,7 +348,7 @@ impl SettingsStore {
         if errors.is_empty()
             && let Err(e) = (entry.typed_check)(&value)
         {
-            errors.insert(String::new(), "invalid".to_owned(), e.to_string());
+            errors = e;
         }
         if !errors.is_empty() {
             return Err(SettingsError::Invalid(errors));

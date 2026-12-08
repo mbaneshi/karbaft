@@ -92,13 +92,13 @@
 					class:on={activeCode === p.code}
 					data-code={p.code}
 					data-step={s}
-					style:fill={s < 0 ? 'var(--kit-data-none)' : seqColor(s)}
+					style:fill={s < 0 ? 'var(--color-data-none)' : seqColor(s)}
 				/>
 			{/each}
 		</svg>
 		{#if max > 0}
 		<ul class="scale" aria-label={KIT_DATA.legend}>
-			<li><span class="swatch" style:background="var(--kit-data-none)"></span>{KIT_DATA.noValue}</li>
+			<li><span class="swatch" style:background="var(--color-data-none)"></span>{KIT_DATA.noValue}</li>
 			{#each steps as s, i (i)}
 				<li><span class="swatch" style:background={s.color}></span>{s.label}</li>
 			{/each}
@@ -129,7 +129,7 @@
 		list-style: none;
 		margin: 0.5rem 0 0;
 		padding: 0;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	.scale li {
 		display: inline-flex;
@@ -139,7 +139,7 @@
 	.swatch {
 		inline-size: 0.9rem;
 		block-size: 0.9rem;
-		border-radius: 3px;
+		border-radius: calc(var(--radius-control) / 2);
 		border: 1px solid var(--color-border-default);
 	}
 </style>

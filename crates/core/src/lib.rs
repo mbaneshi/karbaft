@@ -23,6 +23,7 @@ pub mod retention;
 pub mod settings;
 pub mod site;
 pub mod text;
+pub mod theme;
 pub mod types;
 pub(crate) mod validate;
 pub mod wallet;

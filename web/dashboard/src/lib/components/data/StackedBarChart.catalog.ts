@@ -20,7 +20,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['vertical'],
 	slots: [],
-	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--kit-data-series-1…6 (stand-in, data.css)', '--kit-data-grid', '--kit-color-text-muted'],
+	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--color-data-series-1…6', '--color-data-grid', '--color-text-muted'],
 	data: { shape: 'series', fields: 'categories: string[]; StackSeries { id, label, values: number[] }', source: 'bazdid.Devices per day' },
 	phone: 'Bars narrow with the container; labels thin out; legend wraps.',
 	motion: { none: 'Static; the tooltip appears without transition.', full: 'Same as none: charts do not animate (no draw-in), so nothing changes with the motion level.' },

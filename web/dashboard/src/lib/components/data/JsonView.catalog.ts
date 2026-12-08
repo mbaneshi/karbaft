@@ -17,7 +17,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['tree'],
 	slots: [],
-	reads: ['--kit-color-surface-sunken', '--color-border-default', '--color-text-brand', '--kit-color-text-muted'],
+	reads: ['--color-surface-sunken', '--color-border-default', '--color-text-brand', '--color-text-muted'],
 	data: { shape: 'records', fields: 'any JSON value (a json column, an event payload)', source: 'daftar.Cell value of kind json' },
 	phone: 'Scrolls sideways inside its box when a line is too long.',
 	motion: { none: 'Static.', full: 'Static.' },

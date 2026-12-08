@@ -134,7 +134,7 @@
 		align-items: center;
 		gap: var(--space-gap-inline);
 		margin: 0 0 var(--space-gap-stack);
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 </style>

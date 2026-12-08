@@ -1,0 +1,159 @@
+{
+  "$description": "The icon set both renderers use (FD-27): a vendored subset of Phosphor (MIT), one SVG sprite served by the binary at /static/icons.svg. Keys are our names (menus, blocks and templates use them); `ph` is the Phosphor icon; `weights` lists the weights in use (regular, fill, duotone); `flip` mirrors the icon in RTL. Add an icon here and run `pnpm -C web/dashboard tokens`.",
+  "icons": {
+    "menu": {
+      "ph": "list",
+      "weights": [
+        "regular"
+      ]
+    },
+    "close": {
+      "ph": "x",
+      "weights": [
+        "regular"
+      ]
+    },
+    "chevron-start": {
+      "ph": "caret-right",
+      "weights": [
+        "regular"
+      ]
+    },
+    "chevron-end": {
+      "ph": "caret-left",
+      "weights": [
+        "regular"
+      ]
+    },
+    "chevron-down": {
+      "ph": "caret-down",
+      "weights": [
+        "regular"
+      ]
+    },
+    "check": {
+      "ph": "check",
+      "weights": [
+        "regular"
+      ]
+    },
+    "sun": {
+      "ph": "sun",
+      "weights": [
+        "regular"
+      ]
+    },
+    "moon": {
+      "ph": "moon",
+      "weights": [
+        "regular"
+      ]
+    },
+    "user": {
+      "ph": "user",
+      "weights": [
+        "regular"
+      ]
+    },
+    "calendar": {
+      "ph": "calendar-blank",
+      "weights": [
+        "regular"
+      ]
+    },
+    "alert": {
+      "ph": "warning",
+      "weights": [
+        "regular",
+        "fill"
+      ]
+    },
+    "info": {
+      "ph": "info",
+      "weights": [
+        "regular"
+      ]
+    },
+    "settings": {
+      "ph": "gear-six",
+      "weights": [
+        "regular"
+      ]
+    },
+    "table": {
+      "ph": "table",
+      "weights": [
+        "regular"
+      ]
+    },
+    "assistant": {
+      "ph": "chat-circle-dots",
+      "weights": [
+        "regular"
+      ]
+    },
+    "chart": {
+      "ph": "chart-bar",
+      "weights": [
+        "regular"
+      ]
+    },
+    "outbox": {
+      "ph": "tray-arrow-up",
+      "weights": [
+        "regular"
+      ]
+    },
+    "meter": {
+      "ph": "gauge",
+      "weights": [
+        "regular"
+      ]
+    },
+    "wallet": {
+      "ph": "wallet",
+      "weights": [
+        "regular"
+      ]
+    },
+    "logout": {
+      "ph": "sign-out",
+      "weights": [
+        "regular"
+      ],
+      "flip": true
+    },
+    "plus": {
+      "ph": "plus",
+      "weights": [
+        "regular"
+      ]
+    },
+    "search": {
+      "ph": "magnifying-glass",
+      "weights": [
+        "regular"
+      ]
+    },
+    "empty": {
+      "ph": "package",
+      "weights": [
+        "regular",
+        "duotone"
+      ]
+    },
+    "arrow-forward": {
+      "ph": "arrow-right",
+      "weights": [
+        "regular"
+      ],
+      "flip": true
+    },
+    "check-circle": {
+      "ph": "check-circle",
+      "weights": [
+        "fill"
+      ]
+    }
+  }
+}

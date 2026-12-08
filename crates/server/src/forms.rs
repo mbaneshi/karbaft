@@ -361,7 +361,7 @@ pub async fn submit(
                 tracing::warn!(target_type = %target, codes = ?e.codes, "form intake rejected at the root");
                 return server_error(&state, "form intake", &"invalid input");
             }
-            render_page(&state, &page, &rerender(errors), false).await
+            render_page(&state, &page, &rerender(errors), false, None).await
         }
         Err(
             CommandError::Forbidden { .. }

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { KIT_DATA } from '$lib/messages/kit-data';
-	import './data.css';
 
 	/**
 	 * The shared frame of every chart: title and description, legend, the
@@ -148,26 +147,26 @@
 	}
 	.desc {
 		margin: 0.15rem 0 0;
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.toggle {
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		padding-inline: 0.75rem;
 		border: 1px solid transparent;
 		border-radius: var(--radius-control);
 		background: transparent;
 		color: var(--color-text-brand);
 		font: inherit;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 		cursor: pointer;
 	}
 	.toggle:hover {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	.toggle:focus-visible,
 	.plot:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 	.legend {
@@ -177,7 +176,7 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	.legend li {
 		display: inline-flex;
@@ -187,7 +186,7 @@
 	.swatch {
 		inline-size: 0.75rem;
 		block-size: 0.75rem;
-		border-radius: 3px;
+		border-radius: calc(var(--radius-control) / 2);
 	}
 	.plot {
 		position: relative;
@@ -200,8 +199,8 @@
 		overflow: visible;
 	}
 	.plot :global(text) {
-		fill: var(--kit-color-text-muted);
-		font-size: 12px;
+		fill: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 		font-family: inherit;
 	}
 	.tip {
@@ -211,11 +210,11 @@
 		border-radius: var(--radius-control);
 		background: var(--color-surface-inverse);
 		color: var(--color-text-on-inverse);
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 		white-space: pre-line;
 		pointer-events: none;
-		box-shadow: var(--kit-shadow-overlay);
-		z-index: var(--kit-z-sticky);
+		box-shadow: var(--shadow-overlay);
+		z-index: var(--z-sticky);
 		max-inline-size: 16rem;
 		inline-size: max-content;
 	}
@@ -225,7 +224,7 @@
 	table {
 		border-collapse: collapse;
 		inline-size: 100%;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	th,
 	td {

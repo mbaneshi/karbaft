@@ -14,11 +14,16 @@
 		"tokens:check": "node scripts/tokens.mjs --check",
 		"e2e": "playwright test",
 		"e2e:docker": "bash scripts/e2e-docker.sh",
-		"e2e:update": "bash scripts/e2e-docker.sh --update-snapshots"
+		"e2e:update": "bash scripts/e2e-docker.sh --update-snapshots",
+		"lint:styles": "node scripts/style-lint.mjs",
+		"e2e:site": "playwright test -c playwright.site.config.ts",
+		"e2e:site:update": "bash scripts/e2e-site-docker.sh --update-snapshots",
+		"e2e:site:docker": "bash scripts/e2e-site-docker.sh"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",
 		"@internationalized/date": "^3.12.4",
+		"@phosphor-icons/core": "2.1.1",
 		"@playwright/test": "^1.65.2",
 		"@sveltejs/adapter-static": "^3.0.11",
 		"@sveltejs/kit": "^2.70.4",

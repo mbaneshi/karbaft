@@ -16,7 +16,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['plain', 'with action'],
 	slots: ['action'],
-	reads: ['--color-border-default', '--kit-color-text-muted', '--radius-card'],
+	reads: ['--color-border-default', '--color-text-muted', '--radius-card'],
 	phone: 'Centred; text wraps.',
 	motion: { none: 'Static.', full: 'Static.' },
 	permissions: [],

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { formatValue, type ValueFormat } from './format';
 	import { linear, seriesColor } from './scale';
-	import './data.css';
 
 	/**
 	 * A word-sized trend line, no axes. The first value is at the inline start
