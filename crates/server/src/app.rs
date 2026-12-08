@@ -67,6 +67,8 @@ pub struct AppState {
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
     pub analytics: Arc<crate::analytics::Analytics>,
+    /// Bazdid: daily salt, open visit paths, live map, aggregate buffer.
+    pub bazdid: Arc<crate::bazdid::Bazdid>,
     /// Wallet top-up through the payment gateway (C4).
     pub payments: Payments,
     /// The background write probe's last success, for `/readyz` (#58).
@@ -240,6 +242,7 @@ fn spawn_retention_sweep(
                         agent_messages = r.agent_messages,
                         changesets = r.changesets,
                         outbox_bodies = r.outbox_bodies,
+                        visit_sessions = r.visit_sessions,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -308,6 +311,7 @@ pub async fn build_app_with(
     );
     crate::health::spawn_audit_verifier(state.clone());
     spawn_analytics_flush(state.clone());
+    crate::bazdid::spawn(state.clone());
     crate::health::spawn_write_probe(state.clone());
     spawn_outbox_worker(
         &state.tasks,
@@ -409,6 +413,10 @@ pub async fn build_state(
         settings,
         registry,
         bus,
+        bazdid: Arc::new(crate::bazdid::Bazdid::new(
+            config.base_url.host_str().unwrap_or_default(),
+            config.tz(),
+        )),
         config: Arc::new(config),
         live,
         renderer,

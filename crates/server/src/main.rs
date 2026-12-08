@@ -420,6 +420,9 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         Ok(n) => tracing::info!(keys = n, "analytics flushed"),
         Err(e) => tracing::warn!(error = %e, "analytics flush at shutdown failed"),
     }
+    if let Err(e) = state.bazdid.flush(&state.pool, state.clock.now()).await {
+        tracing::warn!(error = %e, "bazdid flush at shutdown failed");
+    }
     Ok(())
 }
 

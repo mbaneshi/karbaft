@@ -5,6 +5,9 @@
 //! agent. A view becomes one count under (day, path, referrer host); counts
 //! sit in a bounded in-memory buffer and are flushed to `pageview_daily`
 //! every 60 s and on graceful shutdown.
+//!
+//! [`count`] also hands each counted view to Bazdid (`crate::bazdid`), which
+//! keeps the richer daily aggregates and the one-day visitor paths.
 
 use crate::app::AppState;
 use axum::{
@@ -27,20 +30,28 @@ pub const MAX_KEYS: usize = 5_000;
 
 type Key = (String, String, String);
 
-/// What one public request tells analytics (and nothing more).
-#[derive(Debug, Clone)]
+/// What one public request tells analytics (and nothing more). Read at
+/// request time and dropped: none of these fields is ever stored as is.
+#[derive(Debug, Clone, Default)]
 pub struct Visit {
     pub is_get: bool,
     pub path: String,
     pub referer: Option<String>,
     pub user_agent: Option<String>,
     pub host: Option<String>,
+    /// The client address key under the trusted-proxy rule
+    /// ([`crate::forms::ClientKey`]): an IPv4 address or an IPv6 /64.
+    pub client: String,
+    /// `Sec-GPC: 1` or `DNT: 1`: counts only, no visitor key.
+    pub private: bool,
 }
 
-impl<S: Send + Sync> FromRequestParts<S> for Visit {
+impl FromRequestParts<AppState> for Visit {
     type Rejection = Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
+        let crate::forms::ClientKey(client) =
+            crate::forms::ClientKey::from_request_parts(parts, state).await?;
         let h = |name| {
             parts
                 .headers
@@ -54,6 +65,8 @@ impl<S: Send + Sync> FromRequestParts<S> for Visit {
             referer: h(header::REFERER),
             user_agent: h(header::USER_AGENT),
             host: h(header::HOST),
+            client,
+            private: crate::bazdid::beacon::private(&parts.headers),
         })
     }
 }
@@ -170,8 +183,32 @@ pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
         return;
     }
     let own = state.config.base_url.host_str().unwrap_or_default();
-    let day = day_of(state, state.clock.now());
+    let now = state.clock.now();
+    let day = day_of(state, now);
     state.analytics.record(visit, own, &day);
+    if !visit.is_get || is_bot(visit.user_agent.as_deref()) {
+        return;
+    }
+    let request_host = visit.host.as_deref().and_then(host_of_authority);
+    let own_hosts: Vec<&str> = [Some(own), request_host.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let path = normalize_path(&visit.path);
+    state.bazdid.view(
+        &crate::bazdid::View {
+            path: &path,
+            source: crate::bazdid::source_of(
+                visit.referer.as_deref().and_then(host_of),
+                &own_hosts,
+            ),
+            user_agent: visit.user_agent.as_deref(),
+            client: &visit.client,
+            ip: visit.client.parse().ok(),
+            private: visit.private,
+        },
+        now,
+    );
 }
 
 /// Strips query and fragment, drops a trailing slash (except the root), and
@@ -245,6 +282,7 @@ mod tests {
             referer: referer.map(Into::into),
             user_agent: Some("Mozilla/5.0 (X11; Linux) Firefox/130".into()),
             host: Some("example.ir".into()),
+            ..Visit::default()
         }
     }
 

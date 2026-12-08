@@ -45,6 +45,14 @@ const INFRASTRUCTURE: &[&str] = &[
     "agent_message",
     "heartbeat",
     "pageview_daily",
+    "visit_session",
+    "visit_daily",
+    "visit_daily_page",
+    "visit_daily_source",
+    "visit_daily_dim",
+    "visit_daily_place",
+    "visit_daily_click",
+    "visit_daily_flow",
 ];
 
 /// The audit trail itself (append-only).
@@ -710,6 +718,7 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
             referer: None,
             user_agent: Some("Mozilla/5.0".into()),
             host: Some("example.ir".into()),
+            ..Visit::default()
         },
         "example.ir",
         "2026-12-08",
@@ -719,4 +728,22 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
     })
     .await;
     assert_infrastructure_only("analytics flush", &changed, "pageview_daily");
+
+    let now = w.state.clock.now();
+    w.state.bazdid.view(
+        &ground_server::bazdid::View {
+            path: "/",
+            source: None,
+            user_agent: Some("Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"),
+            client: "5.6.7.8",
+            ip: None,
+            private: false,
+        },
+        now,
+    );
+    let changed = infra_changes(&w, || async {
+        w.state.bazdid.flush(&w.state.pool, now).await.unwrap();
+    })
+    .await;
+    assert_infrastructure_only("bazdid flush", &changed, "visit_session");
 }

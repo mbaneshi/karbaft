@@ -52,5 +52,6 @@ form.lead input, form.lead textarea { font: inherit; padding: .5rem .7rem; borde
 <body>
 <nav class="site-nav"><a class="brand" href="/">{{ site.name }}</a><a href="/blog">وبلاگ</a></nav>
 {% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}
+{% include "bazdid.html" ignore missing %}
 </body>
 </html>
