@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "ground-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "ground-module-faq"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "ground-core",
  "schemars",
@@ -811,7 +811,7 @@ dependencies = [
 
 [[package]]
 name = "ground-module-leads"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "ground-core",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "ground-modules"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "ground-core",
  "ground-module-faq",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "ground-provider-bale"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "ground-provider-kavenegar"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "ground-provider-openai-compat"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "ground-provider-zibal"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "ground-server"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "arc-swap",

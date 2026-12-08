@@ -2,7 +2,8 @@
 
 One binary, one site per process. Every site has its own config file, its own
 data directory (SQLite lives there) and its own port. Several sites can share a
-machine; Caddy in front routes each domain to its port and handles TLS.
+machine; a reverse proxy in front (Caddy, or Traefik on hosts that already
+run it) routes each domain to its port and handles TLS.
 
 ## Config
 
@@ -60,21 +61,19 @@ the chain detects edits, but only an anchored head detects truncation of the
 tail (ADR 0005).
 
 On-prem the unit runs with `DynamicUser`, so a shell user can't open the data
-directory. Run one-off commands inside the same sandbox **and as the same
-user** (`User=ground-<site>`):
+directory. Run one-off commands with `ground-ctl exec`, which runs the site's
+own pinned binary inside the same sandbox **and as the same user**
+(`User=ground-<site>`):
 
 ```sh
-sudo systemd-run --wait --pipe -p DynamicUser=yes -p User=ground-<site> \
-  -p StateDirectory=ground/<site> \
-  /usr/local/bin/ground audit verify --config /etc/ground/<site>.toml
+sudo ground-ctl exec <site> -- audit verify --config /etc/ground/<site>.toml
+printf '%s\n' "$PASSWORD" | sudo ground-ctl exec <site> -- user add --config /etc/ground/<site>.toml --username admin --role admin
 ```
 
-(For `user add`, pipe the password into `systemd-run --pipe`.)
-
-**Never leave out `-p User=ground-<site>`.** Without it the command gets its
-own random user, systemd re-owns the state directory to that user, and the
-running site can no longer write: logins fail with a server error and the
-journal says `attempt to write a readonly database`. If that already
+Don't call `systemd-run` by hand: without `-p User=ground-<site>` the command
+gets its own random user, systemd re-owns the state directory to that user,
+and the running site can no longer write (logins fail with a server error and
+the journal says `attempt to write a readonly database`). If that already
 happened, `sudo systemctl restart ground@<site>` hands the directory back.
 
 ## Two targets
@@ -114,9 +113,97 @@ The image is `FROM scratch`: the binary alone, with no shell and no OS.
 
 `deploy.sh onprem` builds the static binary for `ARCH` (`x86_64` or
 `aarch64`; install the matching `rustup target add <arch>-unknown-linux-musl`
-and a musl linker), copies it and `ground.service` to the machine, and
-restarts `ground@<site>`. The unit runs under a throwaway system user with a
-hardened sandbox; systemd creates `/var/lib/ground/<site>` for it.
+and a musl linker), copies it, `ground-ctl` and the unit files to the machine,
+installs `ground-ctl` as `/usr/local/sbin/ground-ctl` and stages the units in
+`/usr/local/lib/ground/units/`, then runs `ground-ctl upgrade <site>` there
+(below) then runs `ground-ctl deploy <site>` there: upgrade, smoke, and a
+rollback to the previous version on failure. The version label is the release
+tag (see "Release: deploy by tag"); a build without the default features gets
+a `-f.<features>` suffix (`-f.min` for none). The site must have been
+provisioned once with `ground-ctl provision`.
+
+## ground-ctl: sites on one host (H0-13)
+
+`deploy/ground-ctl` (installed as `/usr/local/sbin/ground-ctl`, run as root)
+owns the lifecycle of every site on an on-prem or VPS host. It reads:
+
+- `/etc/ground/instances`: one line per site, `site host port` (`#` starts a
+  comment). It lives on the server only, never in the repo. Site names are
+  `[a-z0-9-]`; ports are unique.
+- `/etc/ground/ctl.env` (optional): `TRAEFIK_DYNAMIC=<dir>`, the directory
+  Traefik's file provider watches, on hosts that already run Traefik (FD-5a).
+  Without it no route is written.
+
+Layout:
+
+- `/usr/local/lib/ground/versions/ground-<label>`: immutable binaries. A
+  label that exists with different content is refused.
+- `/usr/local/lib/ground/sites/<site>`: the site's own symlink to one version.
+  `ground@.service` and `ground-backup@.service` run through it, so upgrading
+  one site never moves another.
+- `/usr/local/lib/ground/units/`: the unit files `provision` and `upgrade`
+  install into `/etc/systemd/system/` when they changed. They refuse while
+  another `ground@` instance on the host has no symlink yet (it would lose
+  its binary at its next restart): adopt that site with `provision` first.
+
+| Command | What it does |
+|---|---|
+| `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
+| `provision <site> <binary> [label]` | installs the version, writes `/etc/ground/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before ground-ctl) is backed up first and adopted |
+| `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
+| `backup <site>` | runs `ground-backup@<site>` once (`ground backup --dir`, as the site's user) and prints the new file |
+| `restore <site> <file>` | takes a safety backup, stops the site, moves the live database aside as `ground.db.before-<time>`, copies the file in owned by the site's user, starts and waits for `/readyz` |
+| `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
+| `exec <site> -- <args>` | runs `ground <args>` once as the site's own user in its sandbox |
+| `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `ground health --ready`, the home page answers, `audit verify` passes |
+| `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
+| `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
+
+`/readyz` answers on loopback only, so `ground-ctl` probes
+`http://127.0.0.1:<port>/readyz` with `curl` on the host; it waits up to 60 s
+(`READY_TIMEOUT`).
+
+Bring up a new site:
+
+```sh
+echo 'example example.ir 8083' | sudo tee -a /etc/ground/instances
+sudo ground-ctl provision example ./ground v0.1.0
+read -rs PASSWORD
+printf '%s\n' "$PASSWORD" | sudo ground-ctl exec example -- user add --config /etc/ground/example.toml --username admin --role admin
+unset PASSWORD
+sudo ground-ctl status
+```
+
+A route file in `TRAEFIK_DYNAMIC` that ground-ctl did not write (its first
+line isn't `# Generated by ground-ctl`) is never overwritten or removed;
+`provision` refuses until it is moved away.
+
+`deploy/test-ctl.sh` (run in CI) exercises every command in a temporary root
+with stub `systemctl`, `systemd-run` and `curl`, including an upgrade to a
+broken build that rolls back both binary and database.
+
+## Release: deploy by tag (H0-14)
+
+A production deploy ships a tagged release and nothing else:
+
+- `deploy.sh` refuses (exit 4, before building) a tree with uncommitted
+  changes or a `HEAD` without a `v*` tag. Tag with `scripts/promote vX.Y.Z`,
+  check it out, then deploy. A lab or staging site opts out with
+  `PRODUCTION=0` in its `deploy/<site>.env`; its version is then the commit
+  (or the content hash on a dirty tree).
+- The binary reports the tag: `ground --version` prints `ground X.Y.Z`. The
+  version comes from `GROUND_VERSION` at build time (`deploy.sh` sets it; the
+  Dockerfile takes it as a build argument), else `git describe` over `v*`
+  tags (`0.1.0-5-gabc1234` past a tag), else the Cargo version.
+- After the switch, a smoke test runs on the host: the version, `ground
+  health --ready`, the home page and `ground audit verify`.
+- On-prem, a failed smoke redeploys the previous version with
+  `ground-ctl rollback` (binary and pre-upgrade database; writes made in the
+  seconds since the upgrade stay in the database moved aside). A failed
+  readiness check during `upgrade` rolls back on its own.
+- Cloud, a failed smoke exits 5 and prints the previous image; roll back by
+  hand (`docker run` the previous image with the same flags). The database is
+  not restored on this target.
 
 ## Measuring
 
@@ -175,16 +262,16 @@ that a lead erased today stays in older backups until they rotate out.
 
 ### Restore
 
-1. `sudo systemctl stop ground@<site>`
-2. Keep the current database aside, don't delete it:
-   `sudo mv /var/lib/private/ground/<site>/ground.db{,.before-restore}` and
-   remove its `ground.db-wal` and `ground.db-shm` (move them aside the same
-   way).
-3. `sudo cp /var/lib/private/ground-backups/<site>/ground-<time>.db /var/lib/private/ground/<site>/ground.db`
-4. `sudo systemctl start ground@<site>` (systemd gives the file to the
-   site's user).
-5. Check: `audit verify` (one-off command above) prints `ok`, the site and
-   the dashboard load, and the head hash matches the one you recorded.
+```sh
+sudo ground-ctl restore <site> /var/lib/private/ground-backups/<site>/ground-<time>.db
+```
+
+It takes a safety backup of the current database, stops the site, moves the
+live `ground.db` (and any `-wal`/`-shm`) aside as `*.before-<time>` (never
+deleted), copies the backup in owned by the site's user, starts the site and
+waits for `/readyz`. Then check: `sudo ground-ctl exec <site> -- audit verify
+--config /etc/ground/<site>.toml` prints `ok`, the site and the dashboard
+load, and the head hash matches the one you recorded.
 
 ## Health, readiness and status (H0-12, #58)
 

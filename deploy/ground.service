@@ -1,13 +1,15 @@
 # systemd template unit: one instance per site.
 #   /etc/ground/<site>.toml   config, with data_dir = "/var/lib/ground/<site>"
 #   systemctl enable --now ground@<site>
+# The binary is the site's own pinned version, a symlink managed by
+# ground-ctl (H0-13): /usr/local/lib/ground/sites/<site>.
 [Unit]
 Description=ground site %i
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/ground serve --config /etc/ground/%i.toml
+ExecStart=/usr/local/lib/ground/sites/%i serve --config /etc/ground/%i.toml
 Restart=on-failure
 RestartSec=2
 DynamicUser=yes
