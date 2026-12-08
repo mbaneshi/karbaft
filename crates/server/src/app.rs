@@ -438,17 +438,8 @@ mod tests {
 
     fn config(bale: Option<BaleConfig>) -> Config {
         Config {
-            data_dir: "/tmp/unused".into(),
-            bind: "127.0.0.1:0".parse().unwrap(),
-            base_url: "http://127.0.0.1/".parse().unwrap(),
-            key_file: None,
-            timezone: "Asia/Tehran".into(),
             bale,
-            ai: vec![],
-            sms: vec![],
-            trust_proxy: false,
-            zibal: None,
-            wallet: None,
+            ..Config::minimal("/tmp/unused")
         }
     }
 

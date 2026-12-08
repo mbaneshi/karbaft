@@ -22,19 +22,7 @@ use std::time::{Duration, Instant};
 use tower::ServiceExt;
 
 fn config(dir: &std::path::Path) -> Config {
-    Config {
-        data_dir: dir.to_path_buf(),
-        bind: "127.0.0.1:0".parse().unwrap(),
-        base_url: "http://127.0.0.1/".parse().unwrap(),
-        key_file: None,
-        timezone: "Asia/Tehran".into(),
-        bale: None,
-        ai: vec![],
-        sms: vec![],
-        trust_proxy: false,
-        zibal: None,
-        wallet: None,
-    }
+    Config::minimal(dir)
 }
 
 /// The health routes over a state with no background tasks, so each test
