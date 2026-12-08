@@ -40,7 +40,6 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'address-book': { weights: ["regular"], flip: false },
 	'database': { weights: ["regular"], flip: false },
 	'folder': { weights: ["regular"], flip: false },
-<<<<<<< HEAD
 	'copy': { weights: ["regular"], flip: false },
 	'megaphone': { weights: ["regular"], flip: false },
 	'squares': { weights: ["regular"], flip: false },
@@ -57,12 +56,6 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'chat': { weights: ["regular"], flip: false },
 	'chat-text': { weights: ["regular"], flip: false },
 	'columns': { weights: ["regular"], flip: false }
-||||||| d31a895
-	'copy': { weights: ["regular"], flip: false }
-=======
-	'copy': { weights: ["regular"], flip: false },
-	'users': { weights: ["regular"], flip: false }
->>>>>>> origin/dev
 };
 
 /** The sprite's URL (served by the binary for both the site and the dashboard). */
