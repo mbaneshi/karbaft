@@ -1,0 +1,144 @@
+<script lang="ts">
+	import ChartFrame from './ChartFrame.svelte';
+	import { axisLabel, formatValue, type ValueFormat } from './format';
+	import { linear, niceTicks, seriesColor, thin } from './scale';
+	import type { Series } from './types';
+	import { KIT_DATA } from '$lib/messages/kit-data';
+
+	/**
+	 * Values over time (or ordered categories), one to six series. Time runs
+	 * with the reading direction: the first day is at the inline start (right
+	 * in RTL). Hand-written SVG; colours from `--kit-data-series-*` only.
+	 */
+	let {
+		title,
+		description,
+		series,
+		format = 'number',
+		height = 220,
+		area = false
+	}: {
+		title: string;
+		description?: string;
+		series: Series[];
+		format?: ValueFormat;
+		height?: number;
+		/** Fill under a single series. */
+		area?: boolean;
+	} = $props();
+
+	const uid = $props.id();
+	let active = $state(-1);
+	let width = $state(0);
+
+	const shown = $derived(series.slice(0, 6));
+	const xs = $derived(shown[0]?.points.map((p) => p.x) ?? []);
+	const n = $derived(xs.length);
+	const w = $derived(width || 640);
+	const PAD = { top: 12, bottom: 28, axis: 52, end: 12 };
+	const ticks = $derived(niceTicks(0, Math.max(0, ...shown.flatMap((s) => s.points.map((p) => p.y))), 4));
+	const y = $derived(linear([ticks[0], ticks[ticks.length - 1]], [height - PAD.bottom, PAD.top]));
+	// RTL: the value axis is on the right, x runs from right (first) to left (last).
+	const x0 = $derived(w - PAD.axis);
+	const x1 = $derived(PAD.end);
+	const x = $derived((i: number) => (n <= 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1)));
+	const labels = $derived(thin(n, Math.floor((x0 - x1) / 72)));
+
+	function path(s: Series): string {
+		return s.points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.y).toFixed(1)}`).join('');
+	}
+	const fmt = (v: number) => formatValue(v, format);
+
+	function nearest(e: PointerEvent) {
+		if (n === 0) return;
+		const box = (e.currentTarget as SVGElement).getBoundingClientRect();
+		const px = e.clientX - box.left;
+		const t = n <= 1 ? 0 : Math.round(((px - x0) / (x1 - x0)) * (n - 1));
+		active = Math.max(0, Math.min(n - 1, t));
+	}
+
+	const head = $derived([KIT_DATA.day, ...shown.map((s) => s.label)]);
+	const rows = $derived(xs.map((d, i) => [axisLabel(d), ...shown.map((s) => fmt(s.points[i]?.y ?? 0))]));
+	const announce = (i: number) =>
+		`${axisLabel(xs[i])}: ${shown.map((s) => `${s.label} ${fmt(s.points[i]?.y ?? 0)}`).join('، ')}`;
+	const tip = (i: number) => ({
+		x: x(i),
+		y: Math.min(...shown.map((s) => y(s.points[i]?.y ?? 0))),
+		text: [axisLabel(xs[i]), ...shown.map((s) => `${s.label}: ${fmt(s.points[i]?.y ?? 0)}`)].join('\n')
+	});
+</script>
+
+<ChartFrame
+	{uid}
+	{title}
+	{description}
+	legend={shown.map((s, i) => ({ label: s.label, color: seriesColor(i) }))}
+	{head}
+	{rows}
+	count={n}
+	{announce}
+	{tip}
+	bind:active
+	bind:width
+>
+	{#snippet plot()}
+		<svg
+			width={w}
+			{height}
+			viewBox="0 0 {w} {height}"
+			role="img"
+			aria-labelledby="{uid}-t {uid}-d"
+			onpointermove={nearest}
+		>
+			<title id="{uid}-t">{title}</title>
+			<desc id="{uid}-d">{n ? `${axisLabel(xs[0])} تا ${axisLabel(xs[n - 1])}` : ''}</desc>
+			{#each ticks as t (t)}
+				<line class="grid" x1={x1} x2={x0} y1={y(t)} y2={y(t)} />
+				<text x={x0 + 8} y={y(t)} dy="0.32em" text-anchor="end">{formatValue(t, 'compact')}</text>
+			{/each}
+			{#each xs as d, i (d)}
+				{#if labels.has(i)}<text x={x(i)} y={height - 8} text-anchor="middle">{axisLabel(d)}</text>{/if}
+			{/each}
+			{#if area && shown.length === 1 && n > 1}
+				<path
+					class="area"
+					d="{path(shown[0])}L{x(n - 1)} {y(ticks[0])}L{x(0)} {y(ticks[0])}Z"
+					style:fill={seriesColor(0)}
+				/>
+			{/if}
+			{#each shown as s, si (s.id)}
+				<path class="line" d={path(s)} style:stroke={seriesColor(si)} />
+			{/each}
+			{#if active >= 0 && active < n}
+				<line class="cross" x1={x(active)} x2={x(active)} y1={PAD.top} y2={height - PAD.bottom} />
+				{#each shown as s, si (s.id)}
+					<circle class="dot" cx={x(active)} cy={y(s.points[active]?.y ?? 0)} r="4.5" style:fill={seriesColor(si)} />
+				{/each}
+			{/if}
+		</svg>
+	{/snippet}
+</ChartFrame>
+
+<style>
+	.grid {
+		stroke: var(--kit-data-grid);
+		stroke-width: 1;
+	}
+	.line {
+		fill: none;
+		stroke-width: 2;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.area {
+		opacity: 0.14;
+	}
+	.cross {
+		stroke: var(--kit-data-axis);
+		stroke-width: 1;
+	}
+	.dot {
+		stroke: var(--color-surface-raised);
+		stroke-width: 2;
+	}
+</style>

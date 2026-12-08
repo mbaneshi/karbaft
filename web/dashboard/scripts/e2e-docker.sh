@@ -13,7 +13,12 @@ exec docker run --rm --ipc=host -e CI=1 -v "$PWD":/src -v "$PWD/../../themes/def
 	mkdir -p /work/web/dashboard /work/themes/default && cp -r /theme-static /work/themes/default/static
 	cd /src
 	tar --exclude=./node_modules --exclude=./.svelte-kit --exclude=./build --exclude=./test-results -cf - . | tar -xf - -C /work/web/dashboard
-	cd /work/web/dashboard && corepack enable >/dev/null && pnpm install --frozen-lockfile >/dev/null
+	# Node 26 images ship without corepack: fall back to the standalone pnpm binary
+	if ! corepack enable >/dev/null 2>&1; then
+		arch=$(uname -m); [ "$arch" = aarch64 ] && arch=arm64; [ "$arch" = x86_64 ] && arch=x64
+		curl -fsSL -o /usr/local/bin/pnpm "https://github.com/pnpm/pnpm/releases/download/v9.15.4/pnpm-linuxstatic-$arch" && chmod +x /usr/local/bin/pnpm || exit 1
+	fi
+	cd /work/web/dashboard && pnpm install --frozen-lockfile >/dev/null || exit 1
 	pnpm exec playwright test "$@"; status=$?
 	rm -rf /src/e2e/__screenshots__ /src/test-results
 	cp -r e2e/__screenshots__ /src/e2e/ 2>/dev/null || true
