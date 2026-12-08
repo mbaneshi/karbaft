@@ -13,8 +13,6 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub bind: SocketAddr,
     pub base_url: url::Url,
-    #[serde(default)]
-    pub key_file: Option<PathBuf>,
     /// IANA zone name for rendering local time; storage stays UTC.
     #[serde(default = "default_tz")]
     pub timezone: String,
@@ -406,6 +404,18 @@ impl Config {
     pub fn load(path: &Path) -> anyhow::Result<Config> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading config {}", path.display()))?;
+        // FD-15: the top-level `key_file` was parsed but never used. Say so
+        // plainly instead of the generic "unknown field".
+        if let Ok(t) = text.parse::<toml::Table>()
+            && t.contains_key("key_file")
+        {
+            anyhow::bail!(
+                "config {}: `key_file` was removed (FD-15): secrets are stored as plaintext in this \
+                 file, which must be mode 0600 and is handed to the service as a systemd \
+                 credential (see deploy/README.md); delete the `key_file` line",
+                path.display()
+            );
+        }
         // toml's `Display` quotes the offending source lines, which may hold
         // the Bale token: report the message and the line number only.
         let config: Config = toml::from_str(&text).map_err(|e| {
@@ -573,8 +583,20 @@ mod operator_tests {
         assert_eq!(m.timezone, f.timezone);
         assert_eq!(m.trust_proxy, f.trust_proxy);
         assert!(m.ai.is_empty() && m.sms.is_empty() && m.bale.is_none());
-        assert!(m.zibal.is_none() && m.wallet.is_none() && m.key_file.is_none());
+        assert!(m.zibal.is_none() && m.wallet.is_none());
         assert_eq!(m.bind.port(), 0);
+    }
+
+    #[test]
+    fn the_removed_key_file_option_is_refused_with_guidance() {
+        let e = load("key_file = \"/k\"\n").unwrap_err();
+        let shown = format!("{e:#}");
+        assert!(
+            shown.contains("removed") && shown.contains("0600") && shown.contains("credential"),
+            "{shown}"
+        );
+        // The per-provider `[[sms]] key_file` is a different, live option.
+        assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\n").is_ok());
     }
 }
 
