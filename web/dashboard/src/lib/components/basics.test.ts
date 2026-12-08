@@ -1,0 +1,166 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
+import { describe, expect, it, vi } from 'vitest';
+import { bound } from '$lib/testing/reactive.svelte';
+import Avatar from './Avatar.svelte';
+import Badge from './Badge.svelte';
+import Button from './Button.svelte';
+import Checkbox from './Checkbox.svelte';
+import EmptyState from './EmptyState.svelte';
+import ErrorPanel from './ErrorPanel.svelte';
+import Link from './Link.svelte';
+import NumberField from './NumberField.svelte';
+import Skeleton from './Skeleton.svelte';
+import TextField from './TextField.svelte';
+import Toggle from './Toggle.svelte';
+
+const text = (t: string) => createRawSnippet(() => ({ render: () => `<span>${t}</span>` }));
+
+describe('Button', () => {
+	it('renders its variant and fires clicks', async () => {
+		const onclick = vi.fn();
+		render(Button, { variant: 'danger', onclick, children: text('حذف') });
+		const b = screen.getByRole('button', { name: 'حذف' });
+		expect(b).toHaveClass('danger');
+		expect(b).toHaveAttribute('type', 'button');
+		await fireEvent.click(b);
+		expect(onclick).toHaveBeenCalledOnce();
+	});
+
+	it('is busy and disabled while loading', () => {
+		render(Button, { variant: 'primary', loading: true, children: text('ذخیره') });
+		const b = screen.getByRole('button');
+		expect(b).toBeDisabled();
+		expect(b).toHaveAttribute('aria-busy', 'true');
+		expect(b).toHaveTextContent('در حال بارگذاری');
+	});
+});
+
+describe('Link', () => {
+	it('opens external links safely', () => {
+		render(Link, { href: 'https://example.ir', external: true, children: text('بیرون') });
+		const a = screen.getByRole('link', { name: 'بیرون' });
+		expect(a).toHaveAttribute('rel', 'noopener noreferrer');
+		expect(a).toHaveAttribute('target', '_blank');
+	});
+});
+
+describe('TextField', () => {
+	it('labels the input, binds its value and wires hint and error', async () => {
+		const props = bound('', { id: 'n', label: 'نام', hint: 'راهنما', error: 'خطا' });
+		render(TextField, props);
+		const input = screen.getByLabelText('نام');
+		expect(input).toHaveAttribute('aria-invalid', 'true');
+		expect(input).toHaveAttribute('aria-describedby', 'n-hint n-error');
+		expect(screen.getByRole('alert')).toHaveTextContent('خطا');
+		await fireEvent.input(input, { target: { value: 'سارا' } });
+		expect(props.value).toBe('سارا');
+	});
+});
+
+describe('NumberField', () => {
+	it('reads Persian digits and shows the value in Persian digits', async () => {
+		const props = bound(5 as number | null, { id: 'q', label: 'تعداد' });
+		render(NumberField, props);
+		const input = screen.getByLabelText('تعداد');
+		expect(input).toHaveValue('۵');
+		await fireEvent.input(input, { target: { value: '۱۲' } });
+		expect(props.value).toBe(12);
+	});
+
+	it('reports out-of-range and non-numbers on blur', async () => {
+		const props = bound(null as number | null, { id: 'q', label: 'تعداد', min: 1, max: 10 });
+		render(NumberField, props);
+		const input = screen.getByLabelText('تعداد');
+		await fireEvent.input(input, { target: { value: '20' } });
+		await fireEvent.blur(input);
+		expect(screen.getByRole('alert')).toHaveTextContent('بیشترین مقدار ۱۰ است.');
+		await fireEvent.input(input, { target: { value: 'abc' } });
+		await fireEvent.blur(input);
+		expect(screen.getByRole('alert')).toHaveTextContent('یک عدد وارد کنید.');
+		expect(props.value).toBeNull();
+	});
+
+	it('steps within the bounds', async () => {
+		const props = bound(9 as number | null, { id: 'q', label: 'تعداد', min: 1, max: 10 });
+		render(NumberField, props);
+		const up = screen.getByRole('button', { name: 'افزایش' });
+		await fireEvent.click(up);
+		await fireEvent.click(up);
+		expect(props.value).toBe(10);
+		await fireEvent.click(screen.getByRole('button', { name: 'کاهش' }));
+		expect(props.value).toBe(9);
+	});
+});
+
+describe('Checkbox and Toggle', () => {
+	it('checkbox toggles through its label', async () => {
+		const props = { id: 'c', label: 'خبرنامه', checked: false };
+		const { component } = render(Checkbox, props);
+		void component;
+		const box = screen.getByRole('checkbox', { name: 'خبرنامه' });
+		await fireEvent.click(screen.getByText('خبرنامه'));
+		expect(box).toBeChecked();
+	});
+
+	it('toggle is a switch that reports changes', async () => {
+		const onchange = vi.fn();
+		render(Toggle, { id: 't', label: 'زنده', onchange });
+		const sw = screen.getByRole('switch', { name: 'زنده' });
+		expect(sw).toHaveAttribute('aria-checked', 'false');
+		await fireEvent.click(sw);
+		expect(sw).toHaveAttribute('aria-checked', 'true');
+		expect(onchange).toHaveBeenCalledWith(true);
+		await fireEvent.click(screen.getByText('زنده'));
+		expect(sw).toHaveAttribute('aria-checked', 'false');
+	});
+});
+
+describe('status components', () => {
+	it('empty state shows its title, text and action', () => {
+		render(EmptyState, { title: 'خالی', text: 'هنوز چیزی نیست', action: text('بساز') });
+		expect(screen.getByText('خالی')).toBeInTheDocument();
+		expect(screen.getByText('هنوز چیزی نیست')).toBeInTheDocument();
+		expect(screen.getByText('بساز')).toBeInTheDocument();
+	});
+
+	it('error panel is an alert with a retry that waits for the work', async () => {
+		let finish = () => {};
+		const onretry = vi.fn(() => new Promise<void>((r) => (finish = r)));
+		render(ErrorPanel, { message: 'قطع شد', onretry });
+		expect(screen.getByRole('alert')).toHaveTextContent('قطع شد');
+		const retry = screen.getByRole('button', { name: 'تلاش دوباره' });
+		await fireEvent.click(retry);
+		expect(onretry).toHaveBeenCalledOnce();
+		expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'true');
+		finish();
+		await vi.waitFor(() => expect(screen.getByRole('button')).not.toHaveAttribute('aria-busy'));
+	});
+
+	it('error panel has no retry without a handler', () => {
+		render(ErrorPanel, { message: 'x' });
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('badge carries its tone', () => {
+		render(Badge, { tone: 'warning', children: text('در انتظار') });
+		expect(screen.getByText('در انتظار').parentElement).toHaveClass('badge', 'warning');
+	});
+
+	it('avatar shows initials and names the person', () => {
+		render(Avatar, { name: 'سارا احمدی' });
+		expect(screen.getByRole('img', { name: 'سارا احمدی' })).toHaveTextContent('سا');
+	});
+
+	it('a decorative avatar is hidden from screen readers', () => {
+		const { container } = render(Avatar, { name: 'admin', decorative: true });
+		expect(screen.queryByRole('img')).toBeNull();
+		expect(container.querySelector('.avatar')).toHaveAttribute('aria-hidden', 'true');
+	});
+
+	it('skeleton draws the requested lines, hidden from screen readers', () => {
+		const { container } = render(Skeleton, { lines: 4 });
+		expect(container.querySelectorAll('.bar')).toHaveLength(4);
+		expect(container.querySelector('.skeleton')).toHaveAttribute('aria-hidden', 'true');
+	});
+});

@@ -54,3 +54,40 @@ jobs:
         run: shellcheck deploy/*.sh deploy/ground-ctl
       - name: ground-ctl
         run: bash deploy/test-ctl.sh
+
+  # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
+  # axe and keyboard checks, in Chromium. Offline: the suite serves the built
+  # dashboard locally, answers the API from fixtures and fails on any other
+  # request. Runs in the Playwright image so fonts render like the baselines
+  # (`pnpm -C web/dashboard e2e:update` regenerates them the same way).
+  dashboard-e2e:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/dashboard/pnpm-lock.yaml
+      - name: dashboard install
+        run: pnpm -C web/dashboard install --frozen-lockfile
+      - name: playwright (chromium, offline)
+        run: pnpm -C web/dashboard e2e
+        env:
+          CI: '1'
+      - name: upload screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-e2e
+          path: |
+            web/dashboard/e2e/__screenshots__/
+            web/dashboard/test-results/
+            web/dashboard/playwright-report/
+          retention-days: 14

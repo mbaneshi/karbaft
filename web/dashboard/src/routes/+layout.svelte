@@ -1,5 +1,7 @@
 <script lang="ts">
 	import '$lib/tokens/tokens.css';
+	import '$lib/components/kit.css';
+	import '$lib/components/overlays.css';
 	import '../app.css';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -8,22 +10,42 @@
 	import { logout, me } from '$lib/api/auth';
 	import { modules } from '$lib/api/modules';
 	import { schema } from '$lib/api/settings';
+	import { siteInfo } from '$lib/api/site';
+	import { BitsConfig } from 'bits-ui';
+	import AppShell from '$lib/components/frame/AppShell.svelte';
+	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
+	import { colorMode } from '$lib/components/mode.svelte';
+	import type { Crumb } from '$lib/components/types';
 	import { buildMenu, isCurrent, routeMenus, type MenuContext } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
-	import { SHELL } from '$lib/messages/shell';
+	import { KIT } from '$lib/messages/kit';
 
 	let { children } = $props();
 
+	colorMode.init();
+
 	let ctx = $state<MenuContext>({ groups: [], entities: [], perms: [] });
+	let username = $state('');
+	let siteName = $state<string>(KIT.home);
 	let ready = $state(false);
 	let loadError = $state('');
+	let attempt = $state(0);
 
 	const onLogin = $derived(page.url.pathname.replace(/\/$/, '') === `${base}/login`);
 	// Entries come from each route's own `menu.ts` (see `$lib/menu`).
 	const menu = $derived(buildMenu(routeMenus, ctx));
 	const path = $derived(page.url.pathname.slice(base.length));
+	const crumbs = $derived.by((): Crumb[] => {
+		const entry = menu.find((e) => isCurrent(e, path));
+		const home: Crumb = { label: siteName, href: `${base}/` };
+		if (!entry) return [home];
+		return [home, path === entry.href ? { label: entry.label } : { label: entry.label, href: `${base}${entry.href}` }];
+	});
+
+	const title = $derived(crumbs.length > 1 ? `${crumbs[crumbs.length - 1].label} · ${siteName}` : siteName);
 
 	$effect(() => {
+		void attempt;
 		loadError = '';
 		if (onLogin) {
 			ready = true;
@@ -35,7 +57,12 @@
 				const groups = (await schema()).groups;
 				const entities = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities);
 				ctx = { groups, entities, perms: user.perms };
+				username = user.username;
 				ready = true;
+				siteInfo().then(
+					(s) => (siteName = s.site_name || KIT.home),
+					() => {} // the frame works without it
+				);
 			} catch (e) {
 				if (e instanceof Problem && e.status === 401) await goto(`${base}/login`);
 				else loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -55,18 +82,17 @@
 	}
 </script>
 
-{#if onLogin}
-	{@render children()}
-{:else if loadError}
-	<main><p class="error" role="alert">{loadError}</p></main>
-{:else if ready}
-	<div class="shell">
-		<nav aria-label={SHELL.menu}>
-			{#each menu as item (item.href)}
-				<a href="{base}{item.href}" aria-current={isCurrent(item, path) ? 'page' : undefined}>{item.label}</a>
-			{/each}
-			<button type="button" onclick={signOut}>{SHELL.signOut}</button>
-		</nav>
-		<main>{@render children()}</main>
-	</div>
-{/if}
+<svelte:head><title>{title}</title></svelte:head>
+
+<!-- Bits UI defaults floating content to dir="ltr"; the dashboard is RTL. -->
+<BitsConfig dir="rtl">
+	{#if onLogin}
+		{@render children()}
+	{:else if loadError}
+		<main class="standalone"><ErrorPanel message={loadError} onretry={() => void attempt++} /></main>
+	{:else if ready}
+		<AppShell {menu} {path} {base} {siteName} {username} {crumbs} onsignout={signOut}>
+			{@render children()}
+		</AppShell>
+	{/if}
+</BitsConfig>

@@ -5,8 +5,7 @@
 	font-display: swap;
 }
 
-/* Legacy names, now read from the generated tokens (`$lib/tokens/tokens.css`,
-   source `design/tokens/`). Same values as before; the DK lane replaces them. */
+/* Legacy names some screens still use; they point at semantic tokens. */
 :root {
 	--ink: var(--color-surface-inverse);
 	--line: var(--color-border-default);
@@ -26,75 +25,28 @@ body {
 	color: var(--color-text-default);
 }
 
-.shell {
-	display: grid;
-	grid-template-columns: 14rem 1fr;
-	min-height: 100vh;
-}
-
-nav {
-	background: var(--ink);
-	color: #fff;
+.standalone {
+	max-inline-size: 40rem;
+	margin: 12vh auto;
 	padding: 1rem;
-	display: flex;
-	flex-direction: column;
-	gap: 0.25rem;
 }
 
-nav a,
-nav button {
-	color: #fff;
-	text-decoration: none;
-	padding: 0.5rem 0.75rem;
-	border-radius: 0.4rem;
-	background: none;
-	border: 0;
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
+/* Screens moved into the kit frame keep their markup; these globals give
+   their plain controls the kit's look (tokens only, 44 px targets, focus
+   ring). New screens use `$lib/components` instead. */
+:where(main) h1 {
+	color: var(--color-text-brand);
+	font-size: var(--kit-font-size-xl);
+	margin-block: 0.5rem var(--space-gap-stack);
 }
 
-nav a[aria-current='page'],
-nav a:hover,
-nav button:hover {
-	background: rgb(255 255 255 / 0.16);
+:where(main) a {
+	color: var(--color-text-brand);
 }
 
-main {
-	padding: 2rem;
-	max-width: 40rem;
-	min-width: 0;
-}
-
-/* Mobile first in effect (FD-18 replaces this later): below tablet width
-   the menu becomes one scrollable row on top and the form gets the full
-   width. */
-@media (max-width: 48rem) {
-	.shell {
-		grid-template-columns: 1fr;
-		grid-template-rows: auto 1fr;
-	}
-
-	nav {
-		position: sticky;
-		top: 0;
-		z-index: 10;
-		flex-direction: row;
-		overflow-x: auto;
-		padding: 0.5rem;
-		scrollbar-width: none;
-	}
-
-	nav a,
-	nav button {
-		white-space: nowrap;
-		flex: none;
-	}
-
-	main {
-		padding: 1rem;
-		max-width: none;
-	}
+:where(main) :is(a, button, input, select, textarea, summary):focus-visible {
+	outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+	outline-offset: 2px;
 }
 
 input[type='text'],
@@ -117,8 +69,8 @@ textarea {
 	min-block-size: 2.5rem;
 	padding: 0.15rem;
 	border: 1px solid var(--line);
-	border-radius: 0.4rem;
-	background: #fff;
+	border-radius: var(--radius-control);
+	background: var(--color-surface-raised);
 	cursor: pointer;
 }
 
@@ -130,9 +82,9 @@ textarea {
 }
 
 .panel {
-	background: #fff;
+	background: var(--color-surface-raised);
 	padding: 1.25rem;
-	border-radius: 0.8rem;
+	border-radius: var(--radius-card);
 	border: 1px solid var(--line);
 	margin-block-end: 1rem;
 }
@@ -159,10 +111,12 @@ input[type='password'],
 input[type='number'],
 select {
 	font: inherit;
+	color: var(--color-text-default);
+	min-block-size: var(--kit-size-touch);
 	padding: 0.5rem 0.6rem;
 	border: 1px solid var(--line);
-	border-radius: 0.4rem;
-	background: #fff;
+	border-radius: var(--radius-control);
+	background: var(--color-surface-raised);
 }
 
 input[aria-invalid='true'],
@@ -172,10 +126,11 @@ select[aria-invalid='true'] {
 
 button[type='submit'] {
 	font: inherit;
-	background: var(--ink);
-	color: #fff;
+	background: var(--color-surface-inverse);
+	color: var(--color-text-on-inverse);
 	border: 0;
-	border-radius: 0.4rem;
+	border-radius: var(--radius-control);
+	min-block-size: var(--kit-size-touch);
 	padding: 0.55rem 1.4rem;
 	cursor: pointer;
 }
@@ -198,8 +153,8 @@ button[disabled] {
 .card {
 	max-width: 24rem;
 	margin: 12vh auto;
-	background: #fff;
+	background: var(--color-surface-raised);
 	padding: 2rem;
-	border-radius: 0.8rem;
+	border-radius: var(--radius-card);
 	border: 1px solid var(--line);
 }

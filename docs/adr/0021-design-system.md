@@ -4,3 +4,23 @@
 **Timing.** ~~Built after the first paying customer~~. **Amended 2026-12-07 (FD-18):** specified now, built after H0-4, in the four steps of `docs/superpowers/specs/2026-12-07-rangnameh-composer-design.md`; the public site and Composer first, then the dashboard restyle.
 **Why.** Five surfaces (marketing site, dashboard, public themes, docs, demos) would otherwise drift; sharing the structure while keeping manifests separate lets each brand differ without forking components.
 **Supersedes** `docs/architecture/REVIEW_ROUND_2.md` §G ("do not unify admin and public tokens"). Details: `docs/architecture/ARCHITECTURE_BASELINE.md` §20.
+
+## Headless library check (2026-12-08)
+
+Run by the dashboard-kit lane (W1-B, issue #83) against **Bits UI 2.24.0** (Svelte 5, headless, MIT) with `@internationalized/date` 3.12 (Apache-2.0) as its date library. Method: a throwaway route inside `dir="rtl" lang="fa"`, driven by Playwright in headless Chromium at 1280 px and at 360 px with touch emulation; the API was mocked and every request leaving the local origin was recorded.
+
+| Check | Result |
+|---|---|
+| **Menu** (dropdown, `dir="rtl"`) | Pass. Enter opens on the first item; Arrow Up/Down, Home/End move; in RTL **Arrow Left opens a submenu and Arrow Right closes it**; Escape closes and focus returns to the trigger. Needs the direction set explicitly (below). |
+| **Select** | Pass. Arrow keys, Home/End and typeahead move the highlight (`aria-activedescendant` style, focus stays on the trigger); Enter selects; Tab closes; focus returns to the trigger. |
+| **Combobox** | Same keyboard engine as Select; pass. |
+| **Tabs** | Pass. Direction is read from computed `direction`, so in RTL Arrow Left moves to the next tab; Home/End work. |
+| **Dialog** | Pass. Tab cycles inside the dialog (focus trap), Escape closes, focus returns to the trigger. |
+| **Calendar / date and range picker** | **Fail.** Jalali month names, Persian weekday initials, a Saturday week start and month navigation are correct with a `PersianCalendar` value and `locale="fa-IR"`. But day numbers render in Latin digits by default, and **the grid ignores direction: Arrow Left always moves one day back**, which in an RTL grid moves the focus visually to the right. |
+| **Touch at 360 px** (popover, menu, used for sheets) | Pass. Tap opens, an outside tap closes, content is placed inside the viewport. |
+| **Network** | Pass. No request left the local origin; everything is bundled. |
+| **Size** | The probe page (calendar, tabs, menu, select, dialog, popover, Floating UI, the date library) built to 232 kB, 61 kB gzipped, as one lazily loaded route chunk. |
+
+**Caveat found while building:** Bits UI's floating wrapper (popover, select, menu content) sets `dir="ltr"` unless told otherwise, whatever the page's `dir`. The dashboard sets it once with `<BitsConfig dir="rtl">` in `routes/+layout.svelte`; a Playwright test pins RTL arrows inside a popover.
+
+**Ruling.** Bits UI passes for menu, select, combobox, tabs, dialog (and sheet, built on its dialog), popover and tooltip. These are built on Bits UI with our own markup and styles, "own the code" style: the wrappers live in `web/dashboard/src/lib/components/`, and screens import only the wrappers, never `bits-ui` directly, so the library can be swapped per component. **The Jalali date and date-range picker are built in-house** (`DatePicker`, `DateRangePicker`, `JalaliCalendar`), using `@internationalized/date`'s `PersianCalendar` only for date arithmetic, with direction-aware arrow keys and Persian digits. Bits UI's calendar can be reconsidered if it starts reading direction in its grid.
