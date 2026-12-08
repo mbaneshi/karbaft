@@ -19,6 +19,7 @@ describe('menu registry', () => {
 			'/daftar',
 			'/usage',
 			'/wallet',
+			'/plans',
 			'/account'
 		]);
 	});

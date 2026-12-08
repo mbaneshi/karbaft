@@ -17,6 +17,7 @@ pub mod daftar;
 pub mod entities;
 pub mod modules;
 pub mod outbox;
+pub mod plans;
 pub mod settings;
 pub mod site;
 pub mod theme;
@@ -42,6 +43,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     bazdid::routes,
     daftar::routes,
     theme::routes,
+    plans::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.
