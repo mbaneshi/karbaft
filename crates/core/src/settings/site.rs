@@ -14,7 +14,7 @@ pub struct SiteSettings {
     pub tagline: String,
     #[schemars(
         regex(pattern = "^#[0-9a-fA-F]{6}$"),
-        extend("x-label" = "رنگ اصلی", "x-widget" = "text")
+        extend("x-label" = "رنگ اصلی", "x-widget" = "color")
     )]
     pub primary_color: String,
     #[schemars(extend("x-label" = "نمایش شعار", "x-widget" = "boolean"))]

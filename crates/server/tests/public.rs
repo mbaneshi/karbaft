@@ -17,16 +17,7 @@ const RUNAWAY: &str =
     "{% for i in range(100000) %}{% for j in range(100000) %}{{ j }}{% endfor %}{% endfor %}";
 
 fn config_in(dir: &tempfile::TempDir) -> Config {
-    Config {
-        data_dir: dir.path().to_path_buf(),
-        bind: "127.0.0.1:0".parse().unwrap(),
-        base_url: "http://127.0.0.1/".parse().unwrap(),
-        key_file: None,
-        timezone: "Asia/Tehran".into(),
-        bale: None,
-        ai: vec![],
-        trust_proxy: false,
-    }
+    Config::minimal(dir.path())
 }
 
 async fn setup() -> (Router, AppState, tempfile::TempDir) {

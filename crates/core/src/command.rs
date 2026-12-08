@@ -83,6 +83,9 @@ pub enum CommandError {
     ChangesetDecided,
     #[error("a page changed after the changeset was proposed")]
     ChangesetStale,
+    /// The payment gateway could not open a payment (C4).
+    #[error("payment gateway unavailable")]
+    PaymentUnavailable,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -105,6 +108,7 @@ impl CommandError {
             CommandError::ChangesetNotFound => "changeset.not_found",
             CommandError::ChangesetDecided => "changeset.decided",
             CommandError::ChangesetStale => "changeset.stale",
+            CommandError::PaymentUnavailable => "payment.unavailable",
             CommandError::Other(_) => "internal",
         }
     }

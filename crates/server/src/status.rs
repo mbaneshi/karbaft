@@ -1,0 +1,248 @@
+//! `ground status` (#58, D2): the operator's full picture of one site,
+//! read from its database without writing to it.
+//!
+//! `/readyz` answers one question for a load balancer or a deploy: can this
+//! process serve? This report answers the operator's: what needs attention?
+//! It holds what `/readyz` deliberately leaves out: outbox backlog and
+//! failures, configured providers, backup age. Its level is `healthy`,
+//! `degraded` or `critical` (exit 0 / 1 / 2). A provider or outbox problem
+//! is `degraded`, never `critical` by itself: the site still serves.
+
+use chrono::{DateTime, Utc};
+use ground_core::{backup, clock, config::Config, db, eventlog};
+use sqlx::SqlitePool;
+use std::fmt;
+use std::path::Path;
+
+/// A due message waiting this long means deliveries are stuck.
+pub const OUTBOX_MAX_WAIT_MINUTES: i64 = 15;
+/// The heartbeat (written every 30 s by a running server) older than this
+/// means the server is down or cannot write.
+pub const HEARTBEAT_MAX_AGE_SECS: i64 = 90;
+/// Backups run daily; older than this is overdue.
+pub const BACKUP_MAX_AGE_HOURS: i64 = 26;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Healthy,
+    Degraded,
+    Critical,
+}
+
+impl Level {
+    pub fn exit_code(self) -> i32 {
+        match self {
+            Level::Healthy => 0,
+            Level::Degraded => 1,
+            Level::Critical => 2,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Level::Healthy => "healthy",
+            Level::Degraded => "degraded",
+            Level::Critical => "critical",
+        }
+    }
+}
+
+/// One line of the report and how much it matters.
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub name: &'static str,
+    pub level: Level,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Report {
+    pub items: Vec<Item>,
+}
+
+impl Report {
+    pub fn level(&self) -> Level {
+        self.items
+            .iter()
+            .map(|i| i.level)
+            .max()
+            .unwrap_or(Level::Healthy)
+    }
+
+    fn push(&mut self, name: &'static str, level: Level, detail: impl Into<String>) {
+        self.items.push(Item {
+            name,
+            level,
+            detail: detail.into(),
+        });
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for i in &self.items {
+            writeln!(f, "{:<10} {:<9} {}", i.name, i.level.as_str(), i.detail)?;
+        }
+        write!(f, "overall    {}", self.level().as_str())
+    }
+}
+
+/// Opens the site's database read-only and reports on it. A database that
+/// cannot be opened is itself a critical finding.
+pub async fn report(config: &Config, backup_dir: Option<&Path>, now: DateTime<Utc>) -> Report {
+    match db::open_read_only(&config.data_dir).await {
+        Ok(pool) => collect(&pool, config, backup_dir, now).await,
+        Err(e) => {
+            let mut r = Report::default();
+            r.push("database", Level::Critical, format!("{e:#}"));
+            r
+        }
+    }
+}
+
+pub async fn collect(
+    pool: &SqlitePool,
+    config: &Config,
+    backup_dir: Option<&Path>,
+    now: DateTime<Utc>,
+) -> Report {
+    let mut r = Report::default();
+
+    match db::migration_status(pool).await {
+        Ok((a, c)) if a == c => r.push("migrations", Level::Healthy, format!("{a} of {c} applied")),
+        Ok((a, c)) => r.push(
+            "migrations",
+            Level::Critical,
+            format!("{a} of {c} applied: run `ground migrate`"),
+        ),
+        Err(e) => r.push("migrations", Level::Critical, format!("unreadable: {e:#}")),
+    }
+
+    let heartbeat: Result<Option<String>, _> =
+        sqlx::query_scalar("SELECT at FROM heartbeat WHERE id = 1")
+            .fetch_optional(pool)
+            .await;
+    match heartbeat.map(|t| t.as_deref().and_then(parse)) {
+        Ok(Some(at)) => {
+            let age = (now - at).num_seconds().max(0);
+            if age <= HEARTBEAT_MAX_AGE_SECS {
+                r.push("heartbeat", Level::Healthy, format!("written {age} s ago"));
+            } else {
+                r.push(
+                    "heartbeat",
+                    Level::Critical,
+                    format!("written {age} s ago: the server is down or cannot write"),
+                );
+            }
+        }
+        Ok(None) => r.push(
+            "heartbeat",
+            Level::Critical,
+            "never written: the server has not run",
+        ),
+        Err(e) => r.push("heartbeat", Level::Critical, format!("unreadable: {e}")),
+    }
+
+    match eventlog::verify(pool).await {
+        Ok(v) => match v.first_bad_seq {
+            None => r.push(
+                "audit",
+                Level::Healthy,
+                format!("chain ok, {} events", v.rows),
+            ),
+            Some(seq) => r.push(
+                "audit",
+                Level::Critical,
+                format!("chain broken at seq {seq}"),
+            ),
+        },
+        Err(e) => r.push("audit", Level::Critical, format!("verify failed: {e:#}")),
+    }
+
+    let has_messenger = config.bale.is_some();
+    outbox(&mut r, pool, now, has_messenger).await;
+
+    let ai: Vec<&str> = config.ai.iter().map(|a| a.id.as_str()).collect();
+    r.push(
+        "providers",
+        Level::Healthy,
+        format!(
+            "messenger: {}; ai: {}",
+            if has_messenger { "bale" } else { "none" },
+            if ai.is_empty() {
+                "none".to_owned()
+            } else {
+                ai.join(", ")
+            }
+        ),
+    );
+
+    r.push(
+        "tasks",
+        Level::Healthy,
+        "restarts are not observable from here; see the service log",
+    );
+
+    match backup_dir {
+        None => r.push("backup", Level::Healthy, "not checked (pass --backup-dir)"),
+        Some(dir) => match backup::latest(dir) {
+            Ok(Some(at)) => {
+                let hours = (now - at).num_hours();
+                let level = if hours > BACKUP_MAX_AGE_HOURS {
+                    Level::Degraded
+                } else {
+                    Level::Healthy
+                };
+                r.push("backup", level, format!("latest taken {hours} h ago"));
+            }
+            Ok(None) => r.push("backup", Level::Degraded, "no backup found"),
+            Err(e) => r.push("backup", Level::Degraded, format!("unreadable: {e}")),
+        },
+    }
+
+    r
+}
+
+async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messenger: bool) {
+    let row: Result<(i64, Option<String>, i64), _> = sqlx::query_as(
+        "SELECT
+            (SELECT COUNT(*) FROM outbox WHERE status = 'pending'),
+            (SELECT MIN(next_at) FROM outbox WHERE status = 'pending' AND next_at <= ?1),
+            (SELECT COUNT(*) FROM outbox WHERE status = 'failed' AND next_at > ?2)",
+    )
+    .bind(clock::to_db(now))
+    .bind(clock::to_db(now - chrono::Duration::hours(24)))
+    .fetch_one(pool)
+    .await;
+    let (pending, oldest_due, failed_24h) = match row {
+        Ok(row) => row,
+        Err(e) => {
+            r.push("outbox", Level::Degraded, format!("unreadable: {e}"));
+            return;
+        }
+    };
+    let oldest_due_minutes = oldest_due
+        .as_deref()
+        .and_then(parse)
+        .map(|t| (now - t).num_minutes().max(0));
+    let mut detail = format!("{pending} pending, {failed_24h} failed in 24 h");
+    if let Some(m) = oldest_due_minutes {
+        detail.push_str(&format!(", oldest due {m} min ago"));
+    }
+    let stuck = oldest_due_minutes.is_some_and(|m| m >= OUTBOX_MAX_WAIT_MINUTES);
+    if pending > 0 && !has_messenger {
+        detail.push_str("; no messenger configured, messages wait");
+    }
+    let level = if failed_24h > 0 || stuck || (pending > 0 && !has_messenger) {
+        Level::Degraded
+    } else {
+        Level::Healthy
+    };
+    r.push("outbox", level, detail);
+}
+
+fn parse(t: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(t)
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
+}

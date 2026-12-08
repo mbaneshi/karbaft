@@ -13,6 +13,19 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// A chat-completions body in AvalAI's documented shape: `usage` plus a
+/// top-level `estimated_cost` whose `irt` is toman.
+const AVALAI_RECORDED: &str = r#"{
+  "id": "chatcmpl-rec1",
+  "object": "chat.completion",
+  "created": 1796600000,
+  "model": "gpt-4o-mini",
+  "choices": [{"index": 0, "finish_reason": "stop",
+               "message": {"role": "assistant", "content": "ok"}}],
+  "usage": {"prompt_tokens": 900, "completion_tokens": 100, "total_tokens": 1000},
+  "estimated_cost": {"unit": "0.0002200000", "irt": 25.5, "exchange_rate": 115250}
+}"#;
+
 type Seen = Arc<Mutex<Vec<(HeaderMap, Value)>>>;
 
 #[derive(Clone)]
@@ -35,6 +48,13 @@ async fn chat(State(m): State<Mock>, headers: HeaderMap, Json(body): Json<Value>
             return (
                 StatusCode::from_u16(code).unwrap(),
                 "body with SECRET prompt",
+            )
+                .into_response();
+        }
+        "usage" => {
+            return (
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                AVALAI_RECORDED,
             )
                 .into_response();
         }
@@ -177,4 +197,18 @@ fn debug_hides_token() {
         Duration::from_secs(1),
     );
     assert!(!format!("{p:?}").contains("SECRET"));
+}
+
+#[tokio::test]
+async fn reports_usage_and_avalai_cost_in_rial() {
+    let (base, _) = mock().await;
+    let p = provider(base.clone(), Some("t"), Duration::from_secs(5));
+    let r = p.complete(&ask("usage")).await.unwrap();
+    let u = r.usage.expect("usage parsed");
+    assert_eq!((u.prompt_tokens, u.completion_tokens), (900, 100));
+    assert_eq!(u.cost_rial, Some(255));
+    assert_eq!(u.model, "gpt-4o-mini");
+    // a body without `usage` reports none
+    let r = p.complete(&ask("hi")).await.unwrap();
+    assert!(r.usage.is_none());
 }

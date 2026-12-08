@@ -1,6 +1,10 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
-use crate::{app::AppState, forms};
+use crate::{
+    analytics::{self, Visit},
+    app::AppState,
+    forms,
+};
 use axum::{
     Router,
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -219,7 +223,18 @@ pub async fn render_page(
     }
 }
 
-async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>) -> Response {
+async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>, visit: Visit) -> Response {
+    counted(&state, &visit, home_inner(&state, q).await)
+}
+
+/// Counts the view when the response is a 200, then returns it.
+fn counted(state: &AppState, visit: &Visit, res: Response) -> Response {
+    analytics::count(state, visit, res.status());
+    res
+}
+
+async fn home_inner(state: &AppState, q: PageQuery) -> Response {
+    let state = state.clone();
     match load_page(&state, "home").await {
         Ok(Some(page)) => {
             let form = FormState {
@@ -242,8 +257,9 @@ async fn page_by_slug(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     Query(q): Query<PageQuery>,
+    visit: Visit,
 ) -> Response {
-    match load_page(&state, &slug).await {
+    let res = match load_page(&state, &slug).await {
         Ok(Some(page)) => {
             let form = FormState {
                 sent: q.sent.as_deref() == Some("1"),
@@ -253,7 +269,8 @@ async fn page_by_slug(
         }
         Ok(None) => not_found(&state).await,
         Err(e) => server_error(&state, "page lookup", &e),
-    }
+    };
+    counted(&state, &visit, res)
 }
 
 /// Valid when it starts `YYYY-MM-DD`; ISO-8601 strings then sort chronologically.
@@ -294,7 +311,12 @@ async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     Ok(posts)
 }
 
-async fn blog(State(state): State<AppState>) -> Response {
+async fn blog(State(state): State<AppState>, visit: Visit) -> Response {
+    counted(&state, &visit, blog_inner(&state).await)
+}
+
+async fn blog_inner(state: &AppState) -> Response {
+    let state = state.clone();
     let posts = match published_posts(&state).await {
         Ok(p) => p,
         Err(e) => return server_error(&state, "blog lookup", &e),
@@ -309,7 +331,16 @@ async fn blog(State(state): State<AppState>) -> Response {
     }
 }
 
-async fn blog_post(State(state): State<AppState>, Path(slug): Path<String>) -> Response {
+async fn blog_post(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    visit: Visit,
+) -> Response {
+    counted(&state, &visit, blog_post_inner(&state, slug).await)
+}
+
+async fn blog_post_inner(state: &AppState, slug: String) -> Response {
+    let state = state.clone();
     let posts = match published_posts(&state).await {
         Ok(p) => p,
         Err(e) => return server_error(&state, "post lookup", &e),

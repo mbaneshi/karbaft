@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod analytics;
 pub mod api;
 pub mod app;
 pub mod forms;
@@ -7,8 +8,10 @@ pub mod live;
 pub mod markdown;
 pub mod origin;
 pub mod pack;
+pub mod pay;
 pub mod problem;
 pub mod public;
 pub mod render;
 pub mod seo;
+pub mod status;
 pub mod supervise;

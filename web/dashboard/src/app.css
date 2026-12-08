@@ -61,6 +61,78 @@ nav button:hover {
 main {
 	padding: 2rem;
 	max-width: 40rem;
+	min-width: 0;
+}
+
+/* Mobile first in effect (FD-18 replaces this later): below tablet width
+   the menu becomes one scrollable row on top and the form gets the full
+   width. */
+@media (max-width: 48rem) {
+	.shell {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto 1fr;
+	}
+
+	nav {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		flex-direction: row;
+		overflow-x: auto;
+		padding: 0.5rem;
+		scrollbar-width: none;
+	}
+
+	nav a,
+	nav button {
+		white-space: nowrap;
+		flex: none;
+	}
+
+	main {
+		padding: 1rem;
+		max-width: none;
+	}
+}
+
+input[type='text'],
+input[type='password'],
+input[type='number'],
+select,
+textarea {
+	max-width: 100%;
+}
+
+.color {
+	display: flex;
+	gap: 0.5rem;
+	align-items: stretch;
+}
+
+.color input[type='color'] {
+	inline-size: 3rem;
+	block-size: auto;
+	min-block-size: 2.5rem;
+	padding: 0.15rem;
+	border: 1px solid var(--line);
+	border-radius: 0.4rem;
+	background: #fff;
+	cursor: pointer;
+}
+
+.color input[type='text'] {
+	flex: 1;
+	min-inline-size: 0;
+	font-family: ui-monospace, monospace;
+	text-align: left;
+}
+
+.panel {
+	background: #fff;
+	padding: 1.25rem;
+	border-radius: 0.8rem;
+	border: 1px solid var(--line);
+	margin-block-end: 1rem;
 }
 
 .field {
