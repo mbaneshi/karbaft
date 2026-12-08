@@ -1,0 +1,91 @@
+/*
+ * Dashboard kit: local fallback tokens (W1-B, issue #83).
+ *
+ * The kit reads the generated semantic tokens (`$lib/tokens/tokens.css`,
+ * source `design/tokens/`). Everything below is a value the token source
+ * does not have yet. It lives in this one file, every name starts with
+ * `--kit-`, and the tokens lane (R1) absorbs it: when a token appears in
+ * `design/tokens/`, the matching line here is deleted and the component
+ * keeps working through the `var(--token, var(--kit-…))` it already uses,
+ * or is pointed at the new name.
+ *
+ * This is the only file in the kit with literal colours.
+ */
+
+:root {
+	color-scheme: light;
+
+	/* colour roles missing from semantic.json */
+	--kit-color-text-muted: color-mix(in srgb, var(--color-text-default) 72%, var(--color-surface-raised));
+	--kit-color-surface-sunken: color-mix(in srgb, var(--color-text-default) 6%, var(--color-surface-raised));
+	--kit-color-surface-hover: color-mix(in srgb, var(--color-text-brand) 9%, var(--color-surface-raised));
+	--kit-color-surface-selected: color-mix(in srgb, var(--color-text-brand) 14%, var(--color-surface-raised));
+	--kit-color-overlay-scrim: rgb(10 12 24 / 0.45);
+	--kit-color-state-warning: #8a5a00;
+	--kit-color-state-info: #1f5fa8;
+	--kit-color-text-on-state: #ffffff;
+	--kit-shadow-overlay: 0 0.5rem 1.5rem rgb(10 12 24 / 0.18), 0 0.1rem 0.3rem rgb(10 12 24 / 0.12);
+
+	/* sizes */
+	--kit-size-touch: 2.75rem; /* 44 px: the minimum touch target */
+	--kit-size-topbar: 3.5rem;
+	--kit-size-sidebar: 15rem;
+	--kit-focus-ring-width: 3px;
+	--kit-font-size-sm: 0.875rem;
+	--kit-font-size-md: 1rem;
+	--kit-font-size-lg: 1.25rem;
+	--kit-font-size-xl: 1.5rem;
+	--kit-radius-pill: 999px;
+
+	/* motion and layers */
+	--kit-motion-fast: 120ms;
+	--kit-z-sticky: 10;
+	--kit-z-overlay: 50;
+	--kit-z-toast: 60;
+}
+
+/* Dark mode. The token source has one mode today; these are the dark values
+   of the semantic roles the kit uses, for the tokens lane to absorb as the
+   dashboard manifest's `dark` mode. Set by `$lib/components/mode.svelte.ts`. */
+:root[data-mode='dark'] {
+	color-scheme: dark;
+	--color-surface-page: #10121a;
+	--color-surface-raised: #1a1d28;
+	--color-surface-inverse: #c3cdf6;
+	--color-text-default: #e7e8ef;
+	--color-text-on-inverse: #10142a;
+	--color-text-brand: #b4c2f7;
+	--color-accent-default: #e8846c;
+	--color-accent-on-accent: #10121a;
+	--color-border-default: #343a4d;
+	--color-state-danger: #ff8f86;
+	--color-state-success: #6fd39b;
+	--color-focus-ring: #b4c2f7;
+	--kit-color-overlay-scrim: rgb(0 0 0 / 0.6);
+	--kit-color-state-warning: #f0bd5a;
+	--kit-color-state-info: #8cbcf5;
+	--kit-color-text-on-state: #10121a;
+	--kit-shadow-overlay: 0 0.5rem 1.5rem rgb(0 0 0 / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--kit-motion-fast: 0ms;
+	}
+}
+
+/* One focus ring for everything the kit draws. */
+.kit-focus:focus-visible,
+:where(.kit) :focus-visible {
+	outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+	outline-offset: 2px;
+}
+
+.kit-visually-hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

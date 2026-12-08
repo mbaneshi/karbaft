@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -11,18 +11,45 @@ vi.mock('$lib/api/auth', () => ({
 }));
 vi.mock('$lib/api/settings', () => ({ schema: vi.fn().mockResolvedValue({ groups: [{ group: 'site', label: 'تنظیمات سایت' }] }) }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn().mockResolvedValue([]) }));
+vi.mock('$lib/api/site', () => ({
+	siteInfo: vi.fn().mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x' }),
+	version: vi.fn().mockResolvedValue({ version: '0.9.0', build: 'abc' })
+}));
 
 import Layout from './+layout.svelte';
+import { schema } from '$lib/api/settings';
 import { AGENT } from '$lib/messages/agent';
+import { SHELL } from '$lib/messages/shell';
+
+const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
 
 describe('dashboard shell', () => {
 	it('renders the menu from the route registry and marks the current page', async () => {
-		const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
 		render(Layout, { children });
-		const agent = await screen.findByRole('link', { name: AGENT.nav });
+		const nav = within(await screen.findByRole('navigation', { name: SHELL.menu }));
+		const agent = nav.getByRole('link', { name: AGENT.nav });
 		expect(agent).toHaveAttribute('href', '/admin/agent');
 		expect(agent).toHaveAttribute('aria-current', 'page');
-		await waitFor(() => expect(screen.getByRole('link', { name: 'تنظیمات سایت' })).toHaveAttribute('href', '/admin/settings/site'));
-		expect(screen.getAllByRole('link')).toHaveLength(7); // one settings group, no entity types, six screens
+		expect(nav.getByRole('link', { name: 'تنظیمات سایت' })).toHaveAttribute('href', '/admin/settings/site');
+		expect(nav.getAllByRole('link')).toHaveLength(7); // one settings group, no entity types, six screens
+	});
+
+	it('shows breadcrumbs, the site name, the version and the account menu', async () => {
+		render(Layout, { children });
+		const crumbs = within(await screen.findByRole('navigation', { name: 'مسیر صفحه' }));
+		await waitFor(() => expect(crumbs.getByRole('link', { name: 'کافه نمونه' })).toHaveAttribute('href', '/admin/'));
+		expect(crumbs.getByText(AGENT.nav)).toHaveAttribute('aria-current', 'page');
+		expect(await screen.findByText('۰.۹.۰')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /حساب کاربری/ })).toHaveTextContent('admin');
+		expect(screen.getByText('child')).toBeInTheDocument();
+	});
+
+	it('shows a retryable error panel when the dashboard cannot load', async () => {
+		vi.mocked(schema).mockRejectedValueOnce(new TypeError('offline'));
+		render(Layout, { children });
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('تلاش دوباره');
+		await fireEvent.click(within(alert).getByRole('button', { name: 'تلاش دوباره' }));
+		expect(await screen.findByRole('navigation', { name: SHELL.menu })).toBeInTheDocument();
 	});
 });

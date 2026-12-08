@@ -1,0 +1,225 @@
+/*
+ * Global styles for what the kit renders in portals (menus, listboxes,
+ * popovers, dialogs, sheets, tooltips): portalled content sits outside the
+ * component, so scoped styles cannot reach it. Semantic tokens and the
+ * `--kit-*` fallbacks from kit.css only.
+ */
+
+.kit-trigger {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-gap-inline);
+	text-align: start;
+	cursor: pointer;
+}
+
+.kit-popup {
+	z-index: var(--kit-z-overlay);
+	min-inline-size: var(--bits-select-anchor-width, var(--bits-combobox-anchor-width, 12rem));
+	max-block-size: min(20rem, var(--bits-select-content-available-height, 20rem));
+	overflow-y: auto;
+	padding: 0.25rem;
+	background: var(--color-surface-raised);
+	color: var(--color-text-default);
+	border: 1px solid var(--color-border-default);
+	border-radius: var(--radius-control);
+	box-shadow: var(--kit-shadow-overlay);
+	font-family: var(--font-body);
+}
+
+.kit-option,
+.kit-menu-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-gap-inline);
+	min-block-size: var(--kit-size-touch);
+	padding-inline: 0.75rem;
+	border-radius: calc(var(--radius-control) - 2px);
+	color: var(--color-text-default);
+	text-decoration: none;
+	cursor: pointer;
+	outline: none;
+	user-select: none;
+}
+
+.kit-option[data-highlighted],
+.kit-menu-item[data-highlighted] {
+	background: var(--kit-color-surface-selected);
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: -2px;
+}
+
+.kit-option[data-disabled],
+.kit-menu-item[data-disabled] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.kit-menu-item.danger {
+	color: var(--color-state-danger);
+}
+
+.kit-menu-label {
+	padding: 0.5rem 0.75rem;
+	font-size: var(--kit-font-size-sm);
+	color: var(--kit-color-text-muted);
+}
+
+.kit-menu-sep {
+	block-size: 1px;
+	margin-block: 0.25rem;
+	background: var(--color-border-default);
+}
+
+.kit-none {
+	margin: 0;
+	padding: 0.75rem;
+	color: var(--kit-color-text-muted);
+}
+
+.kit-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: var(--kit-z-overlay);
+	background: var(--kit-color-overlay-scrim);
+}
+
+.kit-dialog,
+.kit-sheet {
+	position: fixed;
+	z-index: var(--kit-z-overlay);
+	display: flex;
+	flex-direction: column;
+	background: var(--color-surface-raised);
+	color: var(--color-text-default);
+	box-shadow: var(--kit-shadow-overlay);
+	font-family: var(--font-body);
+}
+
+.kit-dialog {
+	/* centred, so physical left/translate is direction-neutral */
+	top: 50%;
+	left: 50%;
+	translate: -50% -50%;
+	inline-size: min(32rem, calc(100vw - 2rem));
+	max-block-size: calc(100dvh - 2rem);
+	border-radius: var(--radius-card);
+	border: 1px solid var(--color-border-default);
+}
+
+.kit-sheet {
+	inset-block: 0;
+	inline-size: min(22rem, 88vw);
+	border-color: var(--color-border-default);
+}
+
+.kit-sheet-start {
+	inset-inline-start: 0;
+	border-inline-end: 1px solid var(--color-border-default);
+}
+
+.kit-sheet-end {
+	inset-inline-end: 0;
+	border-inline-start: 1px solid var(--color-border-default);
+}
+
+/* Bottom sheet: always for side="bottom", and for side="end" on phones. */
+.kit-sheet-bottom {
+	inset-block-start: auto;
+	inset-inline: 0;
+	inline-size: auto;
+	max-block-size: 85dvh;
+	border-start-start-radius: var(--radius-card);
+	border-start-end-radius: var(--radius-card);
+	border-block-start: 1px solid var(--color-border-default);
+}
+
+@media (max-width: 47.99rem) {
+	.kit-sheet-end {
+		inset-block-start: auto;
+		inset-inline: 0;
+		inline-size: auto;
+		max-block-size: 85dvh;
+		border-inline-start: 0;
+		border-block-start: 1px solid var(--color-border-default);
+		border-start-start-radius: var(--radius-card);
+		border-start-end-radius: var(--radius-card);
+	}
+}
+
+.kit-overlay-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-gap-inline);
+	padding-block: 0.5rem;
+	padding-inline-start: var(--space-inset-card);
+	padding-inline-end: 0.5rem;
+	border-block-end: 1px solid var(--color-border-default);
+}
+
+.kit-overlay-title {
+	margin: 0;
+	font-size: var(--kit-font-size-lg);
+	font-weight: 700;
+}
+
+.kit-overlay-desc {
+	margin: 0;
+	padding: var(--space-inset-card) var(--space-inset-card) 0;
+	color: var(--kit-color-text-muted);
+}
+
+.kit-overlay-body {
+	padding: var(--space-inset-card);
+	overflow-y: auto;
+	flex: 1;
+}
+
+.kit-overlay-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-gap-inline);
+	padding: 0.75rem var(--space-inset-card);
+	border-block-start: 1px solid var(--color-border-default);
+}
+
+.kit-icon-btn {
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--kit-size-touch);
+	block-size: var(--kit-size-touch);
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.kit-icon-btn:hover {
+	background: var(--kit-color-surface-hover);
+}
+
+.kit-icon-btn:focus-visible,
+.kit-popup:focus-visible,
+.kit-dialog:focus-visible,
+.kit-sheet:focus-visible {
+	outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+	outline-offset: -3px;
+}
+
+.kit-tooltip {
+	z-index: var(--kit-z-toast);
+	max-inline-size: 18rem;
+	padding: 0.4rem 0.6rem;
+	border-radius: var(--radius-control);
+	background: var(--color-surface-inverse);
+	color: var(--color-text-on-inverse);
+	font-family: var(--font-body);
+	font-size: var(--kit-font-size-sm);
+	box-shadow: var(--kit-shadow-overlay);
+}

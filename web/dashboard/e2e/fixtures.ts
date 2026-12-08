@@ -1,0 +1,66 @@
+import { test as base, expect, type Page } from '@playwright/test';
+
+/** What the mocked API answers; enough for the frame and the gallery. */
+const API: Record<string, unknown> = {
+	'GET /v1/auth/me': { sub: 'u1', username: 'admin', perms: ['*:*'] },
+	'GET /v1/schema': {
+		groups: [
+			{ group: 'site', label: 'تنظیمات سایت', schema: { type: 'object', properties: {} } },
+			{ group: 'contact', label: 'تماس', schema: { type: 'object', properties: {} } }
+		]
+	},
+	'GET /v1/modules': [
+		{
+			name: 'blog',
+			enabled: true,
+			entities: [{ type: 'post', label: 'نوشته', label_plural: 'نوشته‌ها' }]
+		}
+	],
+	'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس' },
+	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' }
+};
+
+/** Fixed clock so "today" in the date pickers is stable: 17 Azar 1405. */
+export const NOW = new Date('2026-12-08T09:00:00+03:30');
+
+export type Mode = 'light' | 'dark';
+
+export const test = base.extend<{ external: string[] }>({
+	external: async ({ page }, use) => {
+		const external: string[] = [];
+		await page.clock.setFixedTime(NOW);
+		// Offline: anything not on the preview server is recorded and refused.
+		await page.route(
+			(url) => url.hostname !== 'localhost',
+			(route) => {
+				external.push(route.request().url());
+				return route.abort();
+			}
+		);
+		await page.route('**/v1/**', (route) => {
+			const req = route.request();
+			const key = `${req.method()} ${new URL(req.url()).pathname}`;
+			if (key in API) return route.fulfill({ json: API[key] });
+			if (req.method() === 'POST') return route.fulfill({ status: 204 });
+			return route.fulfill({ status: 404, json: { title: 'not found', detail: key } });
+		});
+		await use(external);
+		expect(external, 'requests left the local origin').toEqual([]);
+	}
+});
+
+export { expect };
+
+/** Open a dashboard page in a colour mode, with fonts loaded. */
+export async function open(page: Page, path: string, mode: Mode) {
+	await page.addInitScript((m) => localStorage.setItem('ground.dashboard.mode', m), mode);
+	await page.goto(`/admin${path}`);
+	await page.waitForSelector('#main');
+	await page.evaluate(() => document.fonts.ready);
+}
+
+export const SIZES = [
+	{ name: 'phone', width: 360, height: 780 },
+	{ name: 'desktop', width: 1280, height: 860 }
+] as const;
+export const MODES: Mode[] = ['light', 'dark'];

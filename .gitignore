@@ -16,3 +16,7 @@ web/dashboard/.svelte-kit/
 
 # per-site deploy targets (hosts)
 deploy/*.env
+
+# dashboard e2e output
+web/dashboard/test-results/
+web/dashboard/playwright-report/
