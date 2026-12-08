@@ -13,6 +13,7 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::EntityDef;
 use crate::eventlog::{self, NewEvent};
+use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::edit::{AddBlockInput, SetBlockInput, add_block, set_block};
 use anyhow::anyhow;
@@ -35,6 +36,17 @@ pub const SIMULATED_COMMANDS: [&str; 4] = [
     "page.create",
 ];
 
+/// Settings commands a changeset may queue besides page ops. Only the
+/// `theme` group: it is the only settings group the preview renders, so
+/// anything else would be approved unseen. Not offered to the agent yet
+/// (its tools stay [`SIMULATED_COMMANDS`]).
+pub const SETTINGS_GROUPS: [&str; 1] = ["theme"];
+
+/// The staleness key of a settings group in a changeset's `base`.
+fn settings_key(group: &str) -> String {
+    format!("settings:{group}")
+}
+
 /// One queued command call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Op {
@@ -54,10 +66,31 @@ pub struct PageChange {
     pub after: Page,
 }
 
+/// A settings group as the changeset would leave it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SettingsChange {
+    pub group: String,
+    pub base_version: i64,
+    pub before: Value,
+    pub after: Value,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Simulation {
     /// In the order the ops first touch each page.
     pub pages: Vec<PageChange>,
+    /// In the order the ops first touch each group.
+    pub settings: Vec<SettingsChange>,
+}
+
+impl Simulation {
+    /// The draft value of `group`, when the changeset changes it.
+    pub fn setting(&self, group: &str) -> Option<&Value> {
+        self.settings
+            .iter()
+            .find(|s| s.group == group)
+            .map(|s| &s.after)
+    }
 }
 
 /// The first failing op (0-based) and its errors, keyed by pointer into
@@ -100,6 +133,8 @@ pub struct ChangesetView {
     pub decided_by: Option<String>,
     pub result: Option<Value>,
     pub changes: Vec<PageChange>,
+    /// Settings groups it would change (same rule as `changes`).
+    pub settings: Vec<SettingsChange>,
     /// True while proposed and a base page has changed since (approval
     /// would give `changeset.stale`).
     pub stale: bool,
@@ -150,6 +185,27 @@ fn parse<T: DeserializeOwned>(op: usize, input: &Value) -> Result<T, Fail> {
 #[derive(Deserialize)]
 struct CreateIn {
     data: Value,
+}
+
+#[derive(Deserialize)]
+struct SettingsIn {
+    group: String,
+    value: Value,
+    version: i64,
+}
+
+/// Rewrites schema error pointers to sit under `base` (`/primary` →
+/// `/value/primary`).
+fn prefix(errors: FieldErrors, base: &str) -> FieldErrors {
+    let mut out = FieldErrors::default();
+    for (ptr, code) in &errors.codes {
+        out.insert(
+            format!("{base}{ptr}"),
+            code.clone(),
+            errors.messages[ptr].clone(),
+        );
+    }
+    out
 }
 
 #[derive(Deserialize)]
@@ -205,6 +261,7 @@ fn stored(r: Row) -> anyhow::Result<ChangesetView> {
             .transpose()
             .map_err(corrupt)?,
         changes: vec![],
+        settings: vec![],
         stale: false,
     })
 }
@@ -215,6 +272,8 @@ pub struct Changesets {
     /// The `page` entity; `None` when the site module is not installed
     /// (page ops are then unknown commands).
     page: Option<Arc<EntityDef>>,
+    /// Validates queued settings ops; `None` refuses them.
+    settings: Option<SettingsStore>,
     commands: Arc<OnceLock<Weak<Commands>>>,
     /// Serializes approve/reject in this process, so one changeset is never
     /// applied twice by concurrent approvals.
@@ -226,9 +285,16 @@ impl Changesets {
         Changesets {
             pool,
             page,
+            settings: None,
             commands: Arc::new(OnceLock::new()),
             decide: Arc::new(Mutex::new(())),
         }
+    }
+
+    /// Lets changesets queue `settings.update` for [`SETTINGS_GROUPS`].
+    pub fn with_settings(mut self, settings: SettingsStore) -> Changesets {
+        self.settings = Some(settings);
+        self
     }
 
     /// Registers `changeset.approve` and `changeset.reject`.
@@ -293,12 +359,15 @@ impl Changesets {
             .replay(&mut tx, &ops)
             .await
             .map_err(Fail::into_command_error)?;
-        let base: BTreeMap<&str, i64> = sim
+        let mut base: BTreeMap<String, i64> = sim
             .pages
             .iter()
             .filter(|p| p.before.is_some())
-            .map(|p| (p.page_id.as_str(), p.base_version))
+            .map(|p| (p.page_id.clone(), p.base_version))
             .collect();
+        for s in &sim.settings {
+            base.insert(settings_key(&s.group), s.base_version);
+        }
         let id = ctx.ids.new_id();
         let now = crate::clock::to_db(ctx.clock.now());
         let ops_json = serde_json::to_value(&ops).map_err(|e| anyhow!(e))?;
@@ -380,7 +449,10 @@ impl Changesets {
         if view.status == "proposed" {
             view.stale = self.is_stale(conn, &view.base).await?;
             match self.replay(conn, &view.ops).await {
-                Ok(sim) => view.changes = sim.pages,
+                Ok(sim) => {
+                    view.changes = sim.pages;
+                    view.settings = sim.settings;
+                }
                 Err(Fail::At(_)) => {}
                 Err(Fail::Other(e)) => return Err(e),
             }
@@ -415,16 +487,34 @@ impl Changesets {
         .await?)
     }
 
-    /// Any base page whose stored version moved on (or that is gone).
+    /// Any base page whose stored version moved on (or that is gone), or
+    /// a base settings group saved since.
     async fn is_stale(
         &self,
         conn: &mut SqliteConnection,
         base: &BTreeMap<String, i64>,
     ) -> anyhow::Result<bool> {
+        for (key, version) in base {
+            let Some(group) = key.strip_prefix("settings:") else {
+                continue;
+            };
+            let Some(store) = &self.settings else {
+                return Ok(true);
+            };
+            if store
+                .version_in_tx(conn, group)
+                .await
+                .map_err(anyhow::Error::from)?
+                != *version
+            {
+                return Ok(true);
+            }
+        }
+        let pages = base.iter().filter(|(k, _)| !k.starts_with("settings:"));
         let Some(def) = self.page.as_deref() else {
-            return Ok(!base.is_empty());
+            return Ok(pages.count() > 0);
         };
-        for (id, version) in base {
+        for (id, version) in pages {
             match self.page_row(conn, def, id).await? {
                 Some((v, _)) if v == *version => {}
                 _ => return Ok(true),
@@ -531,11 +621,78 @@ impl Changesets {
         at(op, one("/data/slug", "slug.taken", "slug is already taken"))
     }
 
+    /// A `settings.update` op on the draft settings: the group's version
+    /// is the staleness base, and each op bumps it as a save would.
+    async fn replay_settings(
+        &self,
+        conn: &mut SqliteConnection,
+        drafts: &mut Vec<(SettingsChange, i64)>,
+        n: usize,
+        input: &Value,
+    ) -> Result<(), Fail> {
+        let i: SettingsIn = parse(n, input)?;
+        let store = match &self.settings {
+            Some(s) if SETTINGS_GROUPS.contains(&i.group.as_str()) => s,
+            _ => {
+                return Err(at(
+                    n,
+                    one(
+                        "/command",
+                        "command.forbidden",
+                        "only the theme settings can be queued in a changeset",
+                    ),
+                ));
+            }
+        };
+        let d = match drafts.iter().position(|(d, _)| d.group == i.group) {
+            Some(d) => d,
+            None => {
+                let (before, version) = store
+                    .get_in_tx(conn, &i.group)
+                    .await
+                    .map_err(|e| Fail::Other(anyhow!(e)))?;
+                drafts.push((
+                    SettingsChange {
+                        group: i.group.clone(),
+                        base_version: version,
+                        before: before.clone(),
+                        after: before,
+                    },
+                    version,
+                ));
+                drafts.len() - 1
+            }
+        };
+        let expected = drafts[d].1;
+        if i.version != expected {
+            return Err(at(
+                n,
+                one(
+                    "/version",
+                    "entity.conflict",
+                    format!("the settings will be at version {expected} when this op runs"),
+                ),
+            ));
+        }
+        let after = store.check(&i.group, i.value).map_err(|e| match e {
+            SettingsError::Invalid(errors) => at(n, prefix(errors, "/value")),
+            other => Fail::Other(anyhow!(other)),
+        })?;
+        drafts[d].0.after = after;
+        drafts[d].1 += 1;
+        Ok(())
+    }
+
     async fn replay(&self, conn: &mut SqliteConnection, ops: &[Op]) -> Result<Simulation, Fail> {
         let mut drafts: Vec<Draft> = Vec::new();
+        let mut settings: Vec<(SettingsChange, i64)> = Vec::new();
         for (n, op) in ops.iter().enumerate() {
             let page_def = self.page.as_deref();
             match (op.command.as_str(), page_def) {
+                ("settings.update", _) => {
+                    self.replay_settings(conn, &mut settings, n, &op.input)
+                        .await?;
+                }
                 ("page.set_block", Some(def)) => {
                     let i: SetBlockInput = parse(n, &op.input)?;
                     let d = self
@@ -609,7 +766,7 @@ impl Changesets {
                         one(
                             "/command",
                             "command.forbidden",
-                            "only page edits can be queued in a changeset",
+                            "only page and theme edits can be queued in a changeset",
                         ),
                     ));
                 }
@@ -626,6 +783,7 @@ impl Changesets {
                     after: d.page,
                 })
                 .collect(),
+            settings: settings.into_iter().map(|(s, _)| s).collect(),
         })
     }
 

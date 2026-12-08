@@ -12,7 +12,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use ground_core::site::{Block, Page, PageDoc, Post, Section, props_valid, theme::ThemeTokens};
+use ground_core::site::{Block, Page, PageDoc, Post, Section, props_valid, theme::ThemeSettings};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -60,20 +60,44 @@ pub(crate) fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Displ
         .into_response()
 }
 
-async fn theme(state: &AppState) -> ThemeTokens {
+async fn theme(state: &AppState) -> ThemeSettings {
     state
         .settings
-        .get_typed::<ThemeTokens>()
+        .get_typed::<ThemeSettings>()
         .await
         .unwrap_or_else(|e| {
             tracing::warn!(error = %e, "theme settings unreadable; using defaults");
-            ThemeTokens::default()
+            ThemeSettings::default()
         })
 }
 
+/// The template context every page gets: the site, and the theme as its
+/// derived CSS (`{{ theme.css }}`) plus the choices templates may branch on.
 pub(crate) async fn base_ctx(state: &AppState) -> (Value, Value) {
+    base_ctx_with(state, None).await
+}
+
+/// [`base_ctx`] with a draft theme in place of the live one (the changeset
+/// preview), so the preview renders what publishing would.
+pub(crate) async fn base_ctx_with(
+    state: &AppState,
+    draft: Option<&ThemeSettings>,
+) -> (Value, Value) {
     let site = Value::from(Serde(&*state.live.site()));
-    let theme = Value::from(Serde(&theme(state).await));
+    let theme = match draft {
+        Some(t) => t.clone(),
+        None => theme(state).await,
+    };
+    let css = crate::tokens::site_css(&theme);
+    let theme = context! {
+        css => Value::from_safe_string(css.to_string()),
+        preset => theme.preset.id(),
+        derivation_version => theme.derivation_version,
+        type_pair => Value::from(Serde(&theme.type_pair)),
+        roundness => Value::from(Serde(&theme.roundness)),
+        density => Value::from(Serde(&theme.density)),
+        motion => Value::from(Serde(&theme.motion)),
+    };
     (site, theme)
 }
 
@@ -97,6 +121,18 @@ pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Op
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
     Ok(lenient_page(&v).filter(|p| p.published))
+}
+
+/// A stored page by id, published or not (the changeset preview of a
+/// theme-only draft).
+pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Result<Option<Page>> {
+    let row: Option<(String,)> = sqlx::query_as("SELECT data FROM site_page WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?;
+    let Some((data,)) = row else { return Ok(None) };
+    let v: serde_json::Value = serde_json::from_str(&data)?;
+    Ok(lenient_page(&v))
 }
 
 /// Builds a `Page` block by block: a malformed block is skipped with a
@@ -169,9 +205,11 @@ pub const PREVIEW_BANNER: &str = "پیش‌نمایش — هنوز منتشر ن
 /// Puts the preview banner right after `<body …>` (or first, if a theme has
 /// no body tag), so no theme can render a preview that looks published.
 fn with_banner(html: String) -> String {
+    // Tokens with fallbacks: a theme override may not load the token CSS.
     let banner = format!(
         "<div class=\"preview-banner\" role=\"status\" style=\"position:sticky;top:0;z-index:1000;\
-         padding:.6rem 1rem;background:#b3261e;color:#fff;text-align:center;font-weight:700\">\
+         padding:.6rem 1rem;background:var(--color-state-danger,#b3261e);\
+         color:var(--color-text-on-state,#fff);text-align:center;font-weight:700\">\
          {PREVIEW_BANNER}</div>"
     );
     let at = html
@@ -186,12 +224,14 @@ fn with_banner(html: String) -> String {
 /// Renders a whole page. `form` carries the sent/error state of form blocks
 /// (`FormState::default()` for a plain view). `preview` marks a private,
 /// unpublished render: a banner, `X-Robots-Tag: noindex` and
-/// `Cache-Control: no-store`.
+/// `Cache-Control: no-store`. `theme` is a draft theme for the preview
+/// (`None` renders with the live one).
 pub async fn render_page(
     state: &AppState,
     page: &Page,
     form: &FormState,
     preview: bool,
+    theme: Option<&ThemeSettings>,
 ) -> Response {
     let sections: Vec<Vec<Value>> = page
         .doc
@@ -205,7 +245,7 @@ pub async fn render_page(
                 .collect()
         })
         .collect();
-    let (site, theme) = base_ctx(state).await;
+    let (site, theme) = base_ctx_with(state, theme).await;
     match state.renderer.render(
         "page.html",
         context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },
@@ -241,7 +281,7 @@ async fn home_inner(state: &AppState, q: PageQuery) -> Response {
                 sent: q.sent.as_deref() == Some("1"),
                 ..Default::default()
             };
-            return render_page(&state, &page, &form, false).await;
+            return render_page(&state, &page, &form, false, None).await;
         }
         Ok(None) => {}
         Err(e) => return server_error(&state, "home page lookup", &e),
@@ -265,7 +305,7 @@ async fn page_by_slug(
                 sent: q.sent.as_deref() == Some("1"),
                 ..Default::default()
             };
-            render_page(&state, &page, &form, false).await
+            render_page(&state, &page, &form, false, None).await
         }
         Ok(None) => not_found(&state).await,
         Err(e) => server_error(&state, "page lookup", &e),

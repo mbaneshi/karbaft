@@ -8,7 +8,7 @@ use ground_core::module::{Capabilities, ModuleRegistry};
 use ground_core::policy::RolePolicy;
 use ground_core::settings::commands::UpdateSettings;
 use ground_core::settings::{Registry, SettingsStore};
-use ground_core::site::theme::ThemeTokens;
+use ground_core::site::theme::ThemeSettings;
 use ground_core::site::{SiteModule, builtin_blocks};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -29,7 +29,7 @@ async fn setup() -> T {
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut settings = Registry::new();
-    settings.register::<ThemeTokens>();
+    settings.register::<ThemeSettings>();
     settings.register::<Brain>();
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],
@@ -281,30 +281,47 @@ async fn post_round_trips_zwnj() {
 #[tokio::test]
 async fn theme_rejects_bad_color() {
     let t = setup().await;
-    let d = ThemeTokens::default();
+    let d = ThemeSettings::default();
     assert_eq!(
-        (d.primary.as_str(), d.accent.as_str(), d.radius),
-        ("#16235A", "#C8553D", 8)
+        (d.primary.as_str(), d.accent.as_str(), d.derivation_version),
+        ("#16235A", "#C8553D", 1)
     );
-    assert_eq!(d.scale, 1.0);
     let store = SettingsStore::new(t.pool.clone(), t.settings.clone(), Bus::new());
     let mut commands = Commands::new(Arc::new(RolePolicy));
-    commands.register(UpdateSettings::new(store));
-    let run = |primary: &str| {
-        let v = json!({"primary": primary, "accent": "#C8553D", "radius": 8, "scale": 1.0});
+    commands.register(UpdateSettings::new(store.clone()));
+    let run = |primary: &str, version: i64| {
+        let v = json!({"preset": "custom", "primary": primary, "accent": "#C8553D",
+            "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+            "motion": "subtle", "derivation_version": 1});
         commands.run(
             &t.admin,
             "settings.update",
-            json!({"group": "theme", "value": v, "version": 0}),
+            json!({"group": "theme", "value": v, "version": version}),
         )
     };
-    match run("red").await {
+    match run("red", 0).await {
         Err(CommandError::Invalid(e)) => {
             assert_eq!(e.codes.get("/primary").map(String::as_str), Some("pattern"))
         }
         other => panic!("expected Invalid, got {other:?}"),
     }
-    run("#112233").await.unwrap();
+    run("#112233", 0).await.unwrap();
+    // A v1 value (an old client or pack) is upgraded before validation.
+    let v1 = json!({"primary": "#445566", "accent": "#C8553D", "radius": 2, "scale": 1.0});
+    commands
+        .run(
+            &t.admin,
+            "settings.update",
+            json!({"group": "theme", "value": v1, "version": 1}),
+        )
+        .await
+        .unwrap();
+    let got: ThemeSettings = store.get_typed().await.unwrap();
+    assert_eq!(got.primary, "#445566");
+    assert_eq!(
+        got.roundness,
+        ground_core::site::theme::RoundnessChoice::Sharp
+    );
 }
 
 #[tokio::test]

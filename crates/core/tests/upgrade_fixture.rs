@@ -137,6 +137,23 @@ async fn the_fixture_database_survives_every_later_migration() {
     assert_eq!(count(&pool, "outbox").await, 3);
     assert_eq!(count(&pool, "ledger_entry").await, 3);
     assert_eq!(count(&pool, "pageview_daily").await, 4);
+    // Migration 0015: the v1 theme is now v2 (custom brand, radius 20 px →
+    // round, scale dropped), same version, and it derives.
+    let (theme, theme_version): (String, i64) =
+        sqlx::query_as(r#"SELECT value, version FROM settings WHERE "group" = 'theme'"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let theme: serde_json::Value = serde_json::from_str(&theme).unwrap();
+    assert_eq!(
+        theme,
+        json!({"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D",
+               "type_pair": "vazirmatn", "roundness": "round", "density": "comfortable",
+               "motion": "subtle", "derivation_version": 1})
+    );
+    assert_eq!(theme_version, 3);
+    let typed: ground_core::site::theme::ThemeSettings = serde_json::from_value(theme).unwrap();
+    assert!(typed.derive().unwrap().all_pass());
     let balance: i64 = sqlx::query_scalar("SELECT balance_rial FROM wallet")
         .fetch_one(&pool)
         .await
@@ -163,7 +180,7 @@ impl IdGen for Seq {
     }
 }
 
-const ROWS: &str = r#"
+const ROWS: &str = r##"
 INSERT INTO users (id, username, password_hash, created_at) VALUES
  ('01900000-0000-7000-8000-00000000a001', 'admin-demo', '$argon2id$v=19$m=19456,t=2,p=1$ZmFrZXNhbHQxMjM0NTY$ZmFrZWhhc2hmaXh0dXJlZmFrZWhhc2hmaXh0dXJlMTIzNDU', '2026-11-01T08:00:00.000Z'),
  ('01900000-0000-7000-8000-00000000a002', 'editor-demo', '$argon2id$v=19$m=19456,t=2,p=1$ZmFrZXNhbHQxMjM0NTY$ZmFrZWhhc2hmaXh0dXJlZmFrZWhhc2hmaXh0dXJlNTQzMjE', '2026-11-02T09:30:00.000Z');
@@ -174,7 +191,8 @@ INSERT INTO user_roles (user_id, role_id) VALUES
 INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES
  ('0000000000000000000000000000000000000000000000000000000000000001', '01900000-0000-7000-8000-00000000a001', '2026-11-03T10:00:00.000Z', '2026-11-10T10:00:00.000Z');
 INSERT INTO settings ("group", value, version, updated_by, updated_at) VALUES
- ('site', '{"name":"سایت نمونه","tagline":"داده ساختگی برای آزمون ارتقا"}', 2, '01900000-0000-7000-8000-00000000a001', '2026-11-03T10:05:00.000Z');
+ ('site', '{"name":"سایت نمونه","tagline":"داده ساختگی برای آزمون ارتقا"}', 2, '01900000-0000-7000-8000-00000000a001', '2026-11-03T10:05:00.000Z'),
+ ('theme', '{"primary":"#1F3A5F","accent":"#C8553D","radius":20,"scale":1.1}', 3, '01900000-0000-7000-8000-00000000a001', '2026-11-03T10:06:00.000Z');
 INSERT INTO revisions (id, entity, entity_id, version, value, author, at) VALUES
  ('01900000-0000-7000-8000-00000000c001', 'settings', 'site', 1, '{"name":"سایت نمونه"}', '01900000-0000-7000-8000-00000000a001', '2026-11-01T08:10:00.000Z');
 INSERT INTO audit (id, actor, action, entity, entity_id, at, detail) VALUES
@@ -211,7 +229,7 @@ INSERT INTO payment_intent (id, at, amount_rial, ref, provider, track_id, state,
 INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES
  ('2026-11-08', '/', '', 12), ('2026-11-08', '/about', 'example.invalid', 3),
  ('2026-11-09', '/', '', 15), ('2026-11-09', '/blog/first', '', 7);
-"#;
+"##;
 
 /// `cargo test -p ground-core --test upgrade_fixture -- --ignored regenerate`
 /// rewrites the seed from the CURRENT schema (see docs/upgrade-fixture.md).
