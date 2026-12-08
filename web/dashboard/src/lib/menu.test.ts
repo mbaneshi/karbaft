@@ -20,6 +20,7 @@ describe('menu registry', () => {
 			'/end-users',
 			'/usage',
 			'/wallet',
+			'/plans',
 			'/account'
 		]);
 	});

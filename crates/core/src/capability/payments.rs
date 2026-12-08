@@ -25,6 +25,10 @@ pub struct Verified {
     pub ref_number: String,
     /// The payer's card number, masked by the gateway (e.g. `62741****44`).
     pub card_mask: Option<String>,
+    /// The order id the gateway holds for this payment (our `reference`),
+    /// when it reports one: a payment whose order differs from the intent's
+    /// is never credited.
+    pub order_id: Option<String>,
 }
 
 /// The gateway's view of a payment, without settling it.
@@ -88,6 +92,8 @@ struct FakePayment {
     paid_rial: Option<i64>,
     verified: bool,
     failed: bool,
+    /// The order id the gateway reports back (the request's `reference`).
+    order_id: String,
 }
 
 /// Test double: an in-memory gateway. `pay` marks a payment as paid;
@@ -119,6 +125,15 @@ impl FakePayments {
         }
     }
 
+    /// The gateway reports a different order id for the payment (to test
+    /// an order mismatch).
+    pub fn set_order(&self, track_id: &str, order_id: &str) {
+        let mut m = self.payments.lock().expect("fake payments lock");
+        if let Some(p) = m.get_mut(track_id) {
+            p.order_id = order_id.to_owned();
+        }
+    }
+
     /// The payer cancels on the gateway page.
     pub fn cancel(&self, track_id: &str) {
         let mut m = self.payments.lock().expect("fake payments lock");
@@ -134,11 +149,12 @@ impl FakePayments {
         Ok(())
     }
 
-    fn verified_of(track_id: &str, paid: i64) -> Verified {
+    fn verified_of(track_id: &str, p: &FakePayment, paid: i64) -> Verified {
         Verified {
             amount_rial: paid,
             ref_number: format!("ref-{track_id}"),
             card_mask: Some("6037****1234".into()),
+            order_id: Some(p.order_id.clone()),
         }
     }
 }
@@ -170,6 +186,7 @@ impl PaymentProvider for FakePayments {
                 paid_rial: None,
                 verified: false,
                 failed: false,
+                order_id: reference.to_owned(),
             },
         );
         let mut redirect_url = url::Url::parse("https://pay.invalid/start/").expect("static");
@@ -191,7 +208,7 @@ impl PaymentProvider for FakePayments {
         match p.paid_rial {
             Some(paid) if !p.failed => {
                 p.verified = true;
-                Ok(FakePayments::verified_of(track_id, paid))
+                Ok(FakePayments::verified_of(track_id, p, paid))
             }
             _ => Err(PaymentError::NotPaid),
         }
@@ -204,9 +221,11 @@ impl PaymentProvider for FakePayments {
         Ok(match (p.failed, p.paid_rial, p.verified) {
             (true, _, _) => Inquiry::Failed(3),
             (false, None, _) => Inquiry::Pending,
-            (false, Some(paid), false) => Inquiry::Paid(FakePayments::verified_of(track_id, paid)),
+            (false, Some(paid), false) => {
+                Inquiry::Paid(FakePayments::verified_of(track_id, p, paid))
+            }
             (false, Some(paid), true) => {
-                Inquiry::Verified(FakePayments::verified_of(track_id, paid))
+                Inquiry::Verified(FakePayments::verified_of(track_id, p, paid))
             }
         })
     }

@@ -69,8 +69,10 @@ pub struct AppState {
     pub analytics: Arc<crate::analytics::Analytics>,
     /// Bazdid: daily salt, open visit paths, live map, aggregate buffer.
     pub bazdid: Arc<crate::bazdid::Bazdid>,
-    /// Wallet top-up through the payment gateway (C4).
+    /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
+    /// Plans on the public site: who the end user is, checkout limits (#92).
+    pub plans: Arc<crate::plans::PlansState>,
     /// The background write probe's last success, for `/readyz` (#58).
     pub readiness: Arc<crate::health::Readiness>,
     /// Recent panics of supervised tasks, for `/readyz` (#58).
@@ -344,6 +346,7 @@ pub async fn build_app_with(
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
         .merge(api::bazdid::public_routes())
+        .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
         .merge(public::public_router())
         .with_state(state.clone());
@@ -396,6 +399,8 @@ pub async fn build_state(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
+    commands.register(ground_core::plans::SavePlan::new(pool.clone()));
+    commands.register(ground_core::plans::RefundPurchase::new(pool.clone()));
     let changesets =
         Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
@@ -446,6 +451,7 @@ pub async fn build_state(
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,
+        plans: Arc::default(),
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,

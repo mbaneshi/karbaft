@@ -18,6 +18,7 @@ pub mod end_users;
 pub mod entities;
 pub mod modules;
 pub mod outbox;
+pub mod plans;
 pub mod settings;
 pub mod site;
 pub mod theme;
@@ -43,6 +44,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     bazdid::routes,
     daftar::routes,
     theme::routes,
+    plans::routes,
     end_users::routes,
 ];
 

@@ -18,6 +18,7 @@ pub mod module;
 pub mod notify;
 pub mod outbox;
 pub mod payment;
+pub mod plans;
 pub mod policy;
 pub mod reserved;
 pub mod retention;

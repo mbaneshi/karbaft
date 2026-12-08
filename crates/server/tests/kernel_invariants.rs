@@ -186,6 +186,7 @@ struct World {
     caps: Capabilities,
     calls: Arc<Calls>,
     messenger: Arc<RecMessenger>,
+    payments: Arc<RecPayments>,
     owner: Ctx,
     _dir: tempfile::TempDir,
 }
@@ -244,6 +245,7 @@ async fn world() -> World {
         caps,
         calls,
         messenger,
+        payments,
         owner,
         _dir: dir,
     }
@@ -407,6 +409,42 @@ async fn prepare(w: &World, name: &str) -> Value {
         "notify.link_code" => json!({}),
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
+        "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
+                               "duration_days": 30, "quotas": {"storage_bytes": 1000}}),
+        // #92: a paid purchase, granted by the gateway callback (not a command).
+        "plans.refund" => {
+            let plan = w
+                .state
+                .commands
+                .run(&w.owner, "plans.save", prepare_plan())
+                .await
+                .unwrap();
+            let ctx = Ctx::system(Actor::visitor(vec![]));
+            let start = ground_core::plans::checkout(
+                &w.state.payments,
+                &w.state.pool,
+                &ctx,
+                "subject-1",
+                plan["slug"].as_str().unwrap(),
+            )
+            .await
+            .unwrap();
+            let track: String = sqlx::query_scalar(
+                "SELECT i.track_id FROM plan_purchase p
+                 JOIN payment_intent i ON i.id = p.intent_id WHERE p.id = ?",
+            )
+            .bind(&start.purchase_id)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            w.payments.inner.pay(&track);
+            w.state
+                .payments
+                .settle(&Ctx::system(Actor::system()), &track)
+                .await
+                .unwrap();
+            json!({"purchase_id": start.purchase_id, "amount_rial": 100_000})
+        }
         "page.set_block" => {
             let id = create(w, "page").await;
             json!({"page_id": id, "version": 1, "block_id": "hero", "props": {"title": "نو"}})
@@ -448,6 +486,10 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
         }
     }
+}
+
+fn prepare_plan() -> Value {
+    json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
 }
 
 async fn command_names() -> Vec<String> {
