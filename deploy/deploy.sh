@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # deploy.sh cloud <site>   build + push the image, restart the container on the VM
-# deploy.sh onprem <site>  build the static binary, copy it + the unit, restart ground@<site>
+# deploy.sh onprem <site>  build the static binary, ship it with ground-ctl and the units,
+#                          then `ground-ctl upgrade <site>` on the host (H0-13)
 # Reads DEPLOY_HOST, PORT, IMAGE, ARCH from deploy/<site>.env (see site.env.example).
 set -euo pipefail
 
@@ -15,7 +16,7 @@ envfile="$root/deploy/$site.env"
 # shellcheck disable=SC1090
 source "$envfile"
 : "${DEPLOY_HOST:?set DEPLOY_HOST in $envfile}" "${PORT:?set PORT in $envfile}"
-[[ $PORT =~ ^[0-9]+$ ]] && ((PORT >= 1 && PORT <= 65535)) || { echo "PORT must be a number 1-65535 (got: $PORT)" >&2; exit 2; }
+if [[ ! $PORT =~ ^[0-9]+$ ]] || ((PORT < 1 || PORT > 65535)); then echo "PORT must be a number 1-65535 (got: $PORT)" >&2; exit 2; fi
 
 # Cargo features of the build. Default: everything, including the leads module.
 # `FEATURES=` (empty) builds without leads: no visitor intake of personal data.
@@ -55,19 +56,28 @@ onprem)
   target="$arch-unknown-linux-musl"
   (cd "$root/web/dashboard" && pnpm install --frozen-lockfile && pnpm build)
   (cd "$root" && cargo build --release --locked --bin ground --target "$target" --no-default-features --features "$features")
-  scp "$root/target/$target/release/ground" "$DEPLOY_HOST:/tmp/ground"
-  scp "$root/deploy/ground.service" "$DEPLOY_HOST:/tmp/ground@.service"
-  scp "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$DEPLOY_HOST:/tmp/"
-  ssh "$DEPLOY_HOST" bash -s -- "$site" <<'REMOTE'
+  # The version label: the tag on a clean tagged tree, the commit on a clean
+  # tree, else empty (ground-ctl then names the version by its content hash).
+  label=
+  if [[ -z $(git -C "$root" status --porcelain) ]]; then
+    label=$(git -C "$root" describe --tags --exact-match 2>/dev/null || git -C "$root" rev-parse --short=12 HEAD)
+    label=$(tr '[:upper:]' '[:lower:]' <<<"$label")
+    # A build without the default features is a different binary.
+    [[ $features == leads ]] || label="$label-f.${features//,/.}"
+  fi
+  stage=$(ssh "$DEPLOY_HOST" mktemp -d /tmp/ground-deploy.XXXXXX)
+  scp "$root/target/$target/release/ground" "$root/deploy/ground-ctl" \
+    "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$DEPLOY_HOST:$stage/"
+  scp "$root/deploy/ground.service" "$DEPLOY_HOST:$stage/ground@.service"
+  # ground-ctl keeps the previous binary and database if the new one is not ready.
+  ssh "$DEPLOY_HOST" bash -s -- "$site" "$stage" "$label" <<'REMOTE'
 set -euo pipefail
-site=$1
-sudo install -m 0755 /tmp/ground /usr/local/bin/ground
-sudo install -m 0644 /tmp/ground@.service /etc/systemd/system/ground@.service
-sudo install -m 0644 /tmp/ground-backup@.service /tmp/ground-backup@.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable "ground@$site"
-sudo systemctl restart "ground@$site"
-sudo systemctl enable --now "ground-backup@$site.timer"
+site=$1 stage=$2 label=$3
+trap 'rm -rf "$stage"' EXIT
+sudo install -m 0755 "$stage/ground-ctl" /usr/local/sbin/ground-ctl
+sudo install -d -m 0755 /usr/local/lib/ground/units
+sudo install -m 0644 "$stage/ground@.service" "$stage/ground-backup@.service" "$stage/ground-backup@.timer" /usr/local/lib/ground/units/
+sudo /usr/local/sbin/ground-ctl upgrade "$site" "$stage/ground" ${label:+"$label"}
 REMOTE
   ;;
 *) usage ;;
