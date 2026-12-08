@@ -506,7 +506,7 @@
 	{/if}
 
 	{#if status !== 'error' && (page > 0 || next)}
-		<nav class="pager" aria-label={KIT_DATA.pagination}>
+		<nav class="pager" aria-label="{KIT_DATA.pagination} {label}">
 			<Button onclick={goPrev} disabled={page === 0 || busy}>{KIT_DATA.prevPage}</Button>
 			<span aria-live="polite">{KIT_DATA.page(faDigits(page + 1))}</span>
 			<Button onclick={goNext} disabled={!next || busy}>{KIT_DATA.nextPage}</Button>

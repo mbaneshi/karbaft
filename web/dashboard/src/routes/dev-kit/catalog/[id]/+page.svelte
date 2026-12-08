@@ -30,6 +30,20 @@
 					<dt>data</dt>
 					<dd>{entry.data.shape}: {entry.data.fields}{entry.data.source ? ` (${entry.data.source})` : ''}</dd>
 				{/if}
+				{#if entry.operations}
+					<dt>commands</dt>
+					<dd>
+						<ul>
+							{#each entry.operations.commands as c (c.name)}<li><code>{c.name}({c.input}) → {c.output}</code></li>{/each}
+						</ul>
+					</dd>
+					<dt>errors</dt>
+					<dd>
+						<ul>
+							{#each entry.operations.errors as e (e.code)}<li><code>{e.code}</code> — <span dir="rtl">{e.message}</span></li>{/each}
+						</ul>
+					</dd>
+				{/if}
 				<dt>props</dt>
 				<dd>
 					<ul>

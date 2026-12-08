@@ -1,0 +1,140 @@
+<script lang="ts">
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { me } from '$lib/api/auth';
+	import { catalogue, exportCsv, PERM_EXPORT, PERM_REVEAL, type Filter, type Table } from '$lib/api/daftar';
+	import { modules } from '$lib/api/modules';
+	import { Badge, Button, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { ListDetail } from '$lib/components/patterns';
+	import { allowed } from '$lib/menu';
+	import { problemMessage } from '$lib/messages';
+	import { DAFTAR } from '$lib/messages/daftar';
+	import type { EntityInfo } from '$lib/types';
+	import { commandRunner, describeTable, download, historyLoader, linkTo, revealer, rowLoader, tableLoader, valueLoader } from '../../describe';
+
+	/** One table through the list → detail pattern; edits through the entity's commands where `editable`. */
+	const name = $derived(page.params.table ?? '');
+
+	let table = $state<Table | null>(null);
+	let info = $state<EntityInfo | undefined>(undefined);
+	let perms = $state<string[]>([]);
+	let failure = $state('');
+	let attempt = $state(0);
+
+	// what the list currently shows, for export
+	let q = $state('');
+	let filters = $state<Filter[]>([]);
+	let visible = $state<string[]>([]);
+	let openKey = $state<string | undefined>(undefined);
+	let exporting = $state(false);
+
+	$effect(() => {
+		void attempt;
+		const n = name;
+		const by = page.url.searchParams.get('by');
+		const v = page.url.searchParams.get('v');
+		failure = '';
+		table = null;
+		Promise.all([catalogue(), me()])
+			.then(async ([c, u]) => {
+				const t = c.tables.find((x) => x.name === n);
+				if (!t) {
+					failure = DAFTAR.tableNotFound;
+					return;
+				}
+				perms = u.perms;
+				info = undefined;
+				if (t.entity_type) {
+					const mods = await modules();
+					info = mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t.entity_type);
+				}
+				// a foreign-key link: open the row by key, or filter on the referenced column
+				openKey = undefined;
+				filters = [];
+				if (by && v !== null) {
+					const col = t.columns.find((x) => x.name === by);
+					const keyed = col?.primary_key && t.columns.filter((x) => x.primary_key).length === 1 && col.mask === 'visible';
+					if (keyed) openKey = v;
+					else if (col) filters = [{ column: by, op: 'eq', value: col.kind === 'integer' || col.kind === 'real' ? Number(v) : v }];
+				}
+				q = '';
+				visible = t.columns.filter((x) => x.mask !== 'hidden').map((x) => x.name);
+				table = t;
+			})
+			.catch((e) => (failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR));
+	});
+
+	const entity = $derived(table ? describeTable(table, info) : null);
+	const canEdit = $derived(!!table?.editable && !!table.entity_type && !!info);
+
+	async function exportNow() {
+		if (!table) return;
+		exporting = true;
+		try {
+			const blob = await exportCsv({ table: table.name, columns: visible, filters, q: q || undefined });
+			download(blob, `${table.name}.csv`);
+			toasts.show(DAFTAR.exported, 'success');
+		} catch (e) {
+			toasts.show(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR, 'danger', 0);
+		} finally {
+			exporting = false;
+		}
+	}
+</script>
+
+{#if failure}
+	<PageHeader title={DAFTAR.title} />
+	<ErrorPanel message={failure} onretry={() => void attempt++} />
+	<p><Link href="{base}/daftar">{DAFTAR.back}</Link></p>
+{:else if !table || !entity}
+	<Skeleton lines={6} />
+{:else}
+	<PageHeader title={entity.labelPlural} description={DAFTAR.classHints[table.class]}>
+		{#snippet actions()}
+			<Link href="{base}/daftar">{DAFTAR.back}</Link>
+			{#if table?.owner_screen}<Link href="{base}{table.owner_screen}">{DAFTAR.ownerScreen}</Link>{/if}
+		{/snippet}
+	</PageHeader>
+	<p class="meta">
+		<code dir="ltr">{table.name}</code>
+		<Badge tone={table.class === 'entity' ? 'info' : table.class === 'personal' ? 'warning' : 'neutral'}>{DAFTAR.classes[table.class]}</Badge>
+		{#if canEdit}<Badge tone="success">{DAFTAR.editable}</Badge>{:else}<Badge>{DAFTAR.readOnly}</Badge>{/if}
+		<span>{DAFTAR.rows(table.rows)}</span>
+	</p>
+	{#key table.name}
+		<ListDetail
+			{entity}
+			load={tableLoader(table.name)}
+			loadRow={rowLoader(table.name)}
+			loadHistory={historyLoader(table.name)}
+			reveal={allowed(perms, PERM_REVEAL) ? revealer(table.name) : undefined}
+			link={linkTo}
+			loadValue={canEdit ? valueLoader(table.entity_type!) : undefined}
+			run={canEdit ? commandRunner : undefined}
+			bind:q
+			bind:filters
+			bind:visible
+			{openKey}
+			idPrefix="daftar-"
+		>
+			{#snippet actions()}
+				{#if allowed(perms, PERM_EXPORT)}
+					<Button loading={exporting} title={DAFTAR.exportHint} onclick={exportNow}>{DAFTAR.export}</Button>
+				{/if}
+			{/snippet}
+		</ListDetail>
+	{/key}
+{/if}
+
+<style>
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		margin: 0 0 var(--space-gap-stack);
+		color: var(--kit-color-text-muted);
+		font-size: var(--kit-font-size-sm);
+	}
+</style>

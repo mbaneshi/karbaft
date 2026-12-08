@@ -40,6 +40,16 @@ export interface Fixture {
 	props: Record<string, any>;
 }
 
+/**
+ * What a data-driven entry may do (spec: "data and operation contract"):
+ * the commands it calls by name through the command layer, and every error
+ * code it can show, with the Persian message the person sees.
+ */
+export interface OperationContract {
+	commands: { name: string; input: string; output: string }[];
+	errors: { code: string; message: string }[];
+}
+
 export interface CatalogEntry {
 	/** Kebab-case, unique across the catalog; the gallery path segment. */
 	id: string;
@@ -60,6 +70,8 @@ export interface CatalogEntry {
 	reads: string[];
 	/** Present for data-driven entries. */
 	data?: DataContract;
+	/** Present for entries that call commands or can show error codes. */
+	operations?: OperationContract;
 	/** Behaviour on phones (container queries). */
 	phone: string;
 	/** Behaviour at each motion level. */
