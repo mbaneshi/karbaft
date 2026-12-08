@@ -20,7 +20,7 @@ pub const RESERVED_PREFIXES: &[&str] = &[
 ];
 
 /// Tables the kernel itself creates under a reserved prefix.
-pub const CORE_OWNED: &[&str] = &["pageview_daily", "visit_session"];
+pub const CORE_OWNED: &[&str] = &["pageview_daily", "visit_daily", "visit_session"];
 
 /// Prefix families the kernel itself creates under a reserved prefix.
 pub const CORE_OWNED_PREFIXES: &[&str] = &["visit_daily_"];
