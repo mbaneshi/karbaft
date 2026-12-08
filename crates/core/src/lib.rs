@@ -18,6 +18,7 @@ pub mod notify;
 pub mod outbox;
 pub mod payment;
 pub mod policy;
+pub mod reserved;
 pub mod retention;
 pub mod settings;
 pub mod site;
