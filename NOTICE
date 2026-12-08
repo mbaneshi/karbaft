@@ -1,0 +1,13 @@
+Third-party data and assets bundled with ground
+================================================
+
+crates/server/assets/geo/ipv4-geo.bin
+  IP to City Lite database by DB-IP (https://db-ip.com), December 2026
+  release, licensed under the Creative Commons Attribution 4.0
+  International License (https://creativecommons.org/licenses/by/4.0/).
+  IP Geolocation by DB-IP. Modified: reduced to IPv4; Iranian ranges kept
+  at province and city level, other ranges reduced to their country per
+  /16 block; province names mapped to ISO 3166-2 codes and larger city
+  names translated to Persian. Rebuild with
+  `node crates/server/assets/geo/build.mjs <dbip-city-lite.csv.gz>`.
+
