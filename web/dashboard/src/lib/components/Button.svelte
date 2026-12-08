@@ -37,19 +37,19 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--space-gap-inline);
-		min-block-size: var(--kit-size-touch);
-		min-inline-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
+		min-inline-size: var(--size-touch);
 		padding-inline: 1rem;
 		border-radius: var(--radius-control);
 		border: 1px solid transparent;
 		font: inherit;
-		font-size: var(--kit-font-size-md);
+		font-size: var(--font-size-md);
 		line-height: 1.2;
 		cursor: pointer;
-		transition: background var(--kit-motion-fast), border-color var(--kit-motion-fast);
+		transition: background var(--motion-fast), border-color var(--motion-fast);
 	}
 	.btn:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 	.btn:disabled {
@@ -74,7 +74,7 @@
 	}
 	.secondary:hover:not(:disabled),
 	.quiet:hover:not(:disabled) {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	.quiet {
 		background: transparent;
@@ -83,7 +83,7 @@
 	}
 	.danger {
 		background: var(--color-state-danger);
-		color: var(--kit-color-text-on-state);
+		color: var(--color-text-on-state);
 	}
 	.danger:hover:not(:disabled) {
 		background: color-mix(in srgb, var(--color-state-danger) 88%, var(--color-text-default));

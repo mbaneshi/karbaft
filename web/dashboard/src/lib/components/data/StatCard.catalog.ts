@@ -21,7 +21,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['plain', 'with sparkline'],
 	slots: [],
-	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--kit-color-text-muted', '--radius-card'],
+	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--color-text-muted', '--radius-card'],
 	data: { shape: 'scalar', fields: 'value: number; previous: number | null', source: 'bazdid.Overview.totals / previous' },
 	phone: 'Container query under 14rem: the sparkline moves under the number.',
 	motion: { none: 'Static.', full: 'Static.' },

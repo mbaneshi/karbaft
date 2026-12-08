@@ -16,7 +16,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['lines'],
 	slots: [],
-	reads: ['--kit-color-surface-sunken', '--kit-color-surface-hover', '--radius-control'],
+	reads: ['--color-surface-sunken', '--color-surface-hover', '--radius-control'],
 	phone: 'Full width of its container.',
 	motion: { none: 'Static bars.', full: 'A slow shimmer.' },
 	permissions: [],

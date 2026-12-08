@@ -65,7 +65,12 @@ form.lead [aria-invalid="true"] { border-color: var(--color-state-danger); }
 form.lead button { justify-self: start; }
 .field-error { color: var(--color-state-danger); font-size: var(--font-size-sm); }
 .thanks { background: var(--color-surface-raised); padding: var(--space-inset-card); border-radius: var(--radius-card); border: 1px solid var(--color-accent-edge); }
-.hp { position: absolute; left: -10000px; }
+.thanks { display: flex; gap: var(--space-gap-inline); align-items: center; }
+.thanks .icon { color: var(--color-state-success); }
+.icon { flex: none; }
+[dir="rtl"] .icon-flip { transform: scaleX(-1); }
+/* Clipped in place, not pushed off-screen: a far offset widens an RTL page (horizontal scroll on phones). */
+.hp { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .post-list { list-style: none; padding: 0; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
 .prose table { border-collapse: collapse; }

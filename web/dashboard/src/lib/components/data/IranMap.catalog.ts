@@ -18,7 +18,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['choropleth'],
 	slots: [],
-	reads: ['--kit-data-series-1 (sequential steps via color-mix)', '--kit-data-none', '--color-surface-raised', '--color-text-default'],
+	reads: ['--color-data-series-1 (sequential steps via color-mix)', '--color-data-none', '--color-surface-raised', '--color-text-default'],
 	data: { shape: 'ranking', fields: 'Rank { key: ISO 3166-2 province, value }', source: 'bazdid.Report<PlaceRow> (province, visitors)' },
 	phone: 'Scales to the container width (max 560 px); the step legend wraps.',
 	motion: { none: 'Static.', full: 'Static.' },

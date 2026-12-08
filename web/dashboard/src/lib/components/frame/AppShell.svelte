@@ -75,8 +75,8 @@
 <style>
 	.app {
 		display: grid;
-		grid-template-columns: var(--kit-size-sidebar) minmax(0, 1fr);
-		grid-template-rows: var(--kit-size-topbar) 1fr;
+		grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
+		grid-template-rows: var(--size-topbar) 1fr;
 		grid-template-areas: 'topbar topbar' 'sidebar content';
 		min-block-size: 100dvh;
 	}
@@ -84,7 +84,7 @@
 		position: absolute;
 		inset-inline-start: 0.5rem;
 		inset-block-start: -10rem;
-		z-index: var(--kit-z-toast);
+		z-index: var(--z-toast);
 		padding: 0.75rem 1rem;
 		background: var(--color-surface-raised);
 		color: var(--color-text-brand);
@@ -92,13 +92,13 @@
 	}
 	.skip:focus {
 		inset-block-start: 0.5rem;
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 	}
 	.topbar {
 		grid-area: topbar;
 		position: sticky;
 		inset-block-start: 0;
-		z-index: var(--kit-z-sticky);
+		z-index: var(--z-sticky);
 		display: flex;
 		align-items: center;
 		gap: var(--space-gap-inline);
@@ -109,10 +109,10 @@
 	.brand {
 		display: inline-flex;
 		align-items: center;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		padding-inline: 0.5rem;
 		font-weight: 700;
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 		color: var(--color-text-brand);
 		text-decoration: none;
 		border-radius: var(--radius-control);
@@ -121,7 +121,7 @@
 		white-space: nowrap;
 	}
 	.brand:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 	}
 	.spacer {
 		flex: 1;
@@ -132,13 +132,13 @@
 	.sidebar {
 		grid-area: sidebar;
 		position: sticky;
-		inset-block-start: var(--kit-size-topbar);
+		inset-block-start: var(--size-topbar);
 		align-self: start;
-		max-block-size: calc(100dvh - var(--kit-size-topbar));
+		max-block-size: calc(100dvh - var(--size-topbar));
 		overflow-y: auto;
 		background: var(--color-surface-raised);
 		border-inline-end: 1px solid var(--color-border-default);
-		min-block-size: calc(100dvh - var(--kit-size-topbar));
+		min-block-size: calc(100dvh - var(--size-topbar));
 	}
 	.content {
 		grid-area: content;
@@ -162,8 +162,8 @@
 		gap: var(--space-gap-inline);
 		padding-block: 1rem;
 		border-block-start: 1px solid var(--color-border-default);
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 
 	@media (max-width: 47.99rem) {

@@ -19,7 +19,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['line'],
 	slots: [],
-	reads: ['--kit-data-series-1…6 (stand-in, data.css)'],
+	reads: ['--color-data-series-1…6'],
 	data: { shape: 'series', fields: 'number[]', source: 'bazdid.Overview.trend[].visitors' },
 	phone: 'Fixed size; sits inline.',
 	motion: { none: 'Static.', full: 'Static.' },

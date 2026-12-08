@@ -67,18 +67,18 @@
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
 		background: var(--color-surface-raised);
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	summary {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		cursor: pointer;
 		font-weight: 700;
 	}
 	summary:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 	dl {
@@ -110,6 +110,6 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 	}
 </style>

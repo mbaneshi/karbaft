@@ -65,7 +65,7 @@
 
 <style>
 	.code {
-		font-size: 1.5rem;
+		font-size: var(--font-size-xl);
 		letter-spacing: 0.2em;
 		font-weight: 600;
 	}

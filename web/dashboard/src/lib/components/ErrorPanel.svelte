@@ -22,7 +22,7 @@
 </script>
 
 <div class="error-panel" role="alert">
-	<span class="icon"><Icon name="alert" size={24} /></span>
+	<span class="icon"><Icon name="alert" weight="fill" size={24} /></span>
 	<div class="body">
 		<p class="title">{title}</p>
 		<p class="message">{message}</p>

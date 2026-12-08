@@ -116,6 +116,38 @@ mod tests {
         assert_eq!(checked, PAIRS.len() * 2);
     }
 
+    /// The dashboard's categorical data palette: every series mark and the
+    /// "other" bucket at 3:1 (WCAG 1.4.11, graphical objects) against the
+    /// page, raised and sunken surfaces, in both modes.
+    #[test]
+    fn dashboard_data_palette_is_3_to_1_on_every_surface() {
+        let v: Value = serde_json::from_str(DASHBOARD_JSON).unwrap();
+        for (mode, tokens) in v["modes"].as_object().unwrap() {
+            let color = |name: &str| {
+                tokens[name]
+                    .as_str()
+                    .and_then(Rgb::parse)
+                    .unwrap_or_else(|| panic!("{mode}: {name}"))
+            };
+            let marks = (1..=6)
+                .map(|i| format!("color.data.series.{i}"))
+                .chain(["color.data.other".to_owned()]);
+            for mark in marks {
+                for surface in [
+                    "color.surface.page",
+                    "color.surface.raised",
+                    "color.surface.sunken",
+                ] {
+                    let ratio = contrast(color(&mark), color(surface));
+                    assert!(
+                        ratio >= 3.0,
+                        "dashboard {mode}: {mark} on {surface} = {ratio:.2}"
+                    );
+                }
+            }
+        }
+    }
+
     /// The token structure is one: every colour role the site derivation
     /// emits exists in `design/tokens/semantic.json`, and the reverse.
     #[test]
@@ -144,6 +176,8 @@ mod tests {
         let mut semantic_colours: Vec<String> = names
             .iter()
             .filter(|n| n.starts_with("color.") || n.starts_with("shadow."))
+            // The data palette is dashboard-only; a site derives none.
+            .filter(|n| !n.starts_with("color.data."))
             .cloned()
             .collect();
         semantic_colours.sort();

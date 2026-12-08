@@ -1,7 +1,7 @@
 /**
  * Colour mode (light or dark), stored in localStorage under `MODE_KEY`.
  * With nothing stored the system preference decides. The mode is written
- * to `<html data-mode>`, which `kit.css` reads.
+ * to `<html data-mode>`, which the generated tokens (`$lib/tokens/tokens.css`) read.
  */
 export type Mode = 'light' | 'dark';
 export const MODE_KEY = 'ground.dashboard.mode';

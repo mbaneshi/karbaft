@@ -1,7 +1,8 @@
 {%- set first = "name" if errors.name else ("phone" if errors.phone else ("message" if errors.message else "")) -%}
+{#- No fragment on the action: a target element would cancel autofocus, which moves focus (and the screen reader) to the first invalid field after a refused submit. -#}
 <div class="block" id="{{ block.id }}">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
-{% if sent %}<p class="thanks" role="status">پیام شما رسید؛ به‌زودی تماس می‌گیریم.</p>
-{% else %}<form class="lead" method="post" action="/f/{{ page.slug }}/{{ block.id }}#{{ block.id }}">
+{% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}پیام شما رسید؛ به‌زودی تماس می‌گیریم.</p>
+{% else %}<form class="lead" method="post" action="/f/{{ page.slug }}/{{ block.id }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <label>نام<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="{{ block.id }}-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="{{ block.id }}-name-error">{{ errors.name }}</span>{% endif %}</label>
 <label>تلفن<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required autocomplete="tel"{% if errors.phone %} aria-invalid="true" aria-describedby="{{ block.id }}-phone-error"{% endif %}{% if first == "phone" %} autofocus{% endif %}>{% if errors.phone %}<span class="field-error" id="{{ block.id }}-phone-error">{{ errors.phone }}</span>{% endif %}</label>

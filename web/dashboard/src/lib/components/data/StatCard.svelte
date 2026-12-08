@@ -82,8 +82,8 @@
 	}
 	.label {
 		margin: 0;
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 	.main {
 		display: flex;
@@ -93,7 +93,7 @@
 	}
 	.value {
 		margin: 0;
-		font-size: var(--kit-font-size-xl);
+		font-size: var(--font-size-xl);
 		font-weight: 700;
 		line-height: 1.2;
 		font-variant-numeric: tabular-nums;
@@ -104,10 +104,10 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.4rem;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	.words {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	.trend :global(.badge) {
 		gap: 0.25rem;
@@ -120,8 +120,8 @@
 	}
 	.hint {
 		margin: 0;
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 	@container (max-width: 14rem) {
 		.main {

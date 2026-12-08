@@ -116,7 +116,7 @@
 
 <style>
 	.grid {
-		stroke: var(--kit-data-grid);
+		stroke: var(--color-data-grid);
 	}
 	.on path {
 		stroke: var(--color-text-default);
