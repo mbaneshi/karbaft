@@ -375,3 +375,73 @@ async fn robots_txt_points_to_the_sitemap_and_hides_private_paths() {
         assert!(body.lines().any(|l| l == line), "missing {line:?}: {body}");
     }
 }
+
+#[tokio::test]
+async fn menu_lists_published_pages_and_footer_links_privacy_and_sign_in() {
+    let (app, _s, c, _d) = setup().await;
+    for (slug, published) in [
+        ("home", true),
+        ("about", true),
+        ("privacy", true),
+        ("draft", false),
+    ] {
+        create(
+            &app,
+            &c,
+            "page",
+            page(slug, published, json!([hero("a", "x")])),
+        )
+        .await;
+    }
+    let (_, body) = get(&app, "/").await;
+    let nav = &body[body.find("<nav").unwrap()..body.find("</nav>").unwrap()];
+    assert!(nav.contains(r#"href="/about""#), "{nav}");
+    assert!(nav.contains(r#"href="/blog""#), "{nav}");
+    assert!(!nav.contains(r#"href="/draft""#), "{nav}");
+    assert!(!nav.contains(r#"href="/home""#), "{nav}");
+    assert!(!nav.contains(r#"href="/privacy""#), "{nav}");
+    let footer = &body[body.find("<footer").unwrap()..body.find("</footer>").unwrap()];
+    assert!(footer.contains(r#"href="/privacy""#), "{footer}");
+    assert!(footer.contains(r#"href="/admin/""#), "{footer}");
+    assert!(body.contains(r#"rel="preload" href="/static/vazirmatn.woff2""#));
+}
+
+#[tokio::test]
+async fn static_files_are_cached_and_revalidated() {
+    let (app, _s, _c, _d) = setup().await;
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/static/vazirmatn.woff2")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(
+        res.headers()[header::CACHE_CONTROL],
+        "public, max-age=86400"
+    );
+    let etag = res.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.starts_with('"') && etag.ends_with('"'), "{etag}");
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/static/vazirmatn.woff2")
+                .header(header::IF_NONE_MATCH, &etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_MODIFIED);
+    assert!(
+        res.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .is_empty()
+    );
+}

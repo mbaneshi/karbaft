@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 {#- Every colour, radius, space, type and motion value is a semantic token derived from the site's theme (Rangnameh, FD-27); nothing below names a raw colour. -#}
+<link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <style>{{ theme.css }}</style>
 <style>
 @font-face {
@@ -75,14 +76,17 @@ form.lead button { justify-self: start; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
 .prose table { border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--color-border-strong); padding: 0.3rem 0.6rem; }
+.site-footer { display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--space-inset-card); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); }
+.site-footer a { display: inline-flex; align-items: center; min-block-size: var(--size-touch); color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .btn:hover, button:hover, .card:hover { transform: none; }
 }
 </style>
 </head>
 <body>
-<nav class="site-nav" aria-label="اصلی"><a class="brand" href="/">{{ site.name }}</a><a href="/blog">وبلاگ</a></nav>
+<nav class="site-nav" aria-label="اصلی"><a class="brand" href="/">{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/blog">وبلاگ</a></nav>
 {% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}
+<footer class="site-footer"><a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></footer>
 {% include "bazdid.html" ignore missing %}
 </body>
 </html>
