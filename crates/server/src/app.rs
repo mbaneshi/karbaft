@@ -77,6 +77,8 @@ pub struct AppState {
     pub readiness: Arc<crate::health::Readiness>,
     /// Recent panics of supervised tasks, for `/readyz` (#58).
     pub tasks: Arc<TaskBoard>,
+    /// File storage: blob store, quotas, share links, media (#90).
+    pub files: Arc<crate::storage::Files>,
     /// End-user SMS sign-in: config, sender and throttles (#91).
     pub end_users: Arc<crate::end_users::EndUsers>,
 }
@@ -333,6 +335,7 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
+    crate::storage::spawn_sweep(&state);
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),
@@ -346,6 +349,7 @@ pub async fn build_app_with(
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
         .merge(api::bazdid::public_routes())
+        .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
         .merge(public::public_router())
@@ -420,11 +424,13 @@ pub async fn build_state(
         modules.entity("page"),
     )
     .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
+    let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let end_users = Arc::new(crate::end_users::EndUsers::new(
         config.end_users.clone(),
         caps.sms(),
     ));
     let state = AppState {
+        files,
         pool,
         settings,
         registry,

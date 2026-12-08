@@ -1,0 +1,437 @@
+//! File storage over HTTP (#90), under `/v1/storage`.
+//!
+//! | Route | |
+//! |---|---|
+//! | `GET /storage/files?subject=&kind=&before=&limit=` | `{items, next}`, newest first |
+//! | `POST /storage/uploads` | start: quota checked, presigned part URLs back |
+//! | `POST /storage/uploads/{id}/complete` | `{parts: [{part_number, etag}]}` |
+//! | `DELETE /storage/uploads/{id}` | abort |
+//! | `POST /storage/small?filename=&kind=&subject=` | raw body: the server-side path |
+//! | `GET /storage/files/{id}/download` | `{url}`, short-lived |
+//! | `DELETE /storage/files/{id}` | |
+//! | `GET /storage/files/{id}/shares` · `POST` `{expires_in_hours, max_downloads?}` | `POST` answers the link once |
+//! | `DELETE /storage/shares/{id}` | revoke |
+//! | `GET /storage/quota?subject=` · `PUT {subject_id, max_bytes}` | |
+//!
+//! **Who:** a signed-in site user needs `storage:read` / `storage:write`
+//! (`storage:quota` to set quotas) and may act for any subject (default
+//! `site`). An end user, resolved by [`crate::storage::SubjectResolver`],
+//! acts only for their own subject and may not set quotas.
+
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, storage::problem};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::{FromRequestParts, Path, Query, State},
+    http::{HeaderMap, StatusCode, header, request::Parts},
+    routing::{delete, get, post},
+};
+use ground_core::{
+    auth::{Actor, ActorKind},
+    ctx::Ctx,
+    policy::Decision,
+    storage::{CompletedPart, Kind, SITE_SUBJECT, Scope, StartUpload, valid_subject},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/storage/files", get(list))
+        .route("/storage/uploads", post(start))
+        .route("/storage/uploads/{id}/complete", post(complete))
+        .route("/storage/uploads/{id}", delete(abort))
+        .route(
+            "/storage/small",
+            post(small).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route("/storage/files/{id}/download", get(download))
+        .route("/storage/files/{id}", delete(remove))
+        .route("/storage/files/{id}/shares", get(shares).post(share))
+        .route("/storage/shares/{id}", delete(unshare))
+        .route("/storage/quota", get(quota).put(set_quota))
+}
+
+/// Who is calling: a site user (any subject) or an end user (their own).
+pub struct Caller {
+    ctx: Ctx,
+    /// `Some` for an end user: every call is scoped to this subject.
+    own: Option<String>,
+}
+
+impl Caller {
+    fn scope(&self) -> Scope<'_> {
+        match &self.own {
+            Some(s) => Scope::Subject(s),
+            None => Scope::All,
+        }
+    }
+
+    /// The subject a new file belongs to: an end user's own, else the
+    /// requested one (default `site`).
+    fn subject_for(&self, requested: Option<&str>) -> Result<String, Problem> {
+        match (&self.own, requested) {
+            (Some(own), _) => Ok(own.clone()),
+            (None, Some(s)) if valid_subject(s) => Ok(s.to_owned()),
+            (None, Some(_)) => Err(Problem::invalid_field(
+                "/subject_id",
+                "storage.invalid",
+                "invalid subject",
+            )),
+            (None, None) => Ok(SITE_SUBJECT.to_owned()),
+        }
+    }
+
+    fn require(&self, state: &AppState, perm: &str) -> Result<(), Problem> {
+        if self.own.is_some() {
+            return Ok(());
+        }
+        match state.policy.check(&self.ctx.actor, perm) {
+            Decision::Allow => Ok(()),
+            Decision::Deny { .. } => Err(Problem::forbidden()),
+        }
+    }
+}
+
+impl FromRequestParts<AppState> for Caller {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        let ctx = |actor: Actor| Ctx {
+            actor,
+            clock: state.clock.clone(),
+            ids: state.ids.clone(),
+            cause: None,
+        };
+        match CurrentUser::from_request_parts(parts, state).await {
+            Ok(CurrentUser(user)) => Ok(Caller {
+                ctx: ctx(user),
+                own: None,
+            }),
+            Err(e) => match state.files.subjects().subject(parts) {
+                Some(subject) if valid_subject(&subject) => Ok(Caller {
+                    ctx: ctx(Actor {
+                        sub: format!("subject:{subject}"),
+                        username: "end-user".into(),
+                        perms: Vec::new(),
+                        kind: ActorKind::Visitor,
+                    }),
+                    own: Some(subject),
+                }),
+                _ => Err(e),
+            },
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    subject: Option<String>,
+    kind: Option<Kind>,
+    before: Option<String>,
+    limit: Option<u32>,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    caller: Caller,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, Problem> {
+    caller.require(&state, "storage:read")?;
+    let scope = match (&caller.own, &q.subject) {
+        (Some(_), _) => caller.scope(),
+        (None, Some(s)) => Scope::Subject(s),
+        (None, None) => Scope::All,
+    };
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    let mut items = state
+        .files
+        .storage
+        .list(scope, q.kind, q.before.as_deref(), limit + 1)
+        .await
+        .map_err(problem)?;
+    let next = (items.len() as u32 > limit).then(|| {
+        items.truncate(limit as usize);
+        items.last().map(|f| f.id.clone())
+    });
+    Ok(Json(json!({ "items": items, "next": next.flatten() })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartBody {
+    subject_id: Option<String>,
+    #[serde(default = "file_kind")]
+    kind: Kind,
+    filename: String,
+    content_type: String,
+    size_bytes: u64,
+    expires_in_hours: Option<u32>,
+}
+
+fn file_kind() -> Kind {
+    Kind::File
+}
+
+async fn start(
+    State(state): State<AppState>,
+    caller: Caller,
+    Json(b): Json<StartBody>,
+) -> Result<(StatusCode, Json<Value>), Problem> {
+    caller.require(&state, "storage:write")?;
+    let subject_id = caller.subject_for(b.subject_id.as_deref())?;
+    let plan = state
+        .files
+        .storage
+        .start_upload(
+            &caller.ctx,
+            StartUpload {
+                subject_id,
+                kind: b.kind,
+                filename: b.filename,
+                content_type: b.content_type,
+                size_bytes: b.size_bytes,
+                expires_in_hours: b.expires_in_hours,
+            },
+        )
+        .await
+        .map_err(problem)?;
+    Ok((StatusCode::CREATED, Json(json!(plan))))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompleteBody {
+    parts: Vec<CompletedPart>,
+}
+
+async fn complete(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(b): Json<CompleteBody>,
+) -> Result<Json<Value>, Problem> {
+    caller.require(&state, "storage:write")?;
+    let f = state
+        .files
+        .storage
+        .complete_upload(&caller.ctx, &id, caller.scope(), &b.parts)
+        .await
+        .map_err(problem)?;
+    Ok(Json(json!(f)))
+}
+
+async fn abort(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    caller.require(&state, "storage:write")?;
+    state
+        .files
+        .storage
+        .abort_upload(&caller.ctx, &id, caller.scope())
+        .await
+        .map_err(problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct SmallQuery {
+    filename: String,
+    #[serde(default = "file_kind")]
+    kind: Kind,
+    subject: Option<String>,
+}
+
+/// The server-side path: the body is the file, its type the request's
+/// `Content-Type`. Capped at `max_small_bytes`.
+async fn small(
+    State(state): State<AppState>,
+    caller: Caller,
+    Query(q): Query<SmallQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<(StatusCode, Json<Value>), Problem> {
+    caller.require(&state, "storage:write")?;
+    let subject = caller.subject_for(q.subject.as_deref())?;
+    let max = state.files.storage.limits().max_small_bytes;
+    let bytes = axum::body::to_bytes(body, max as usize)
+        .await
+        .map_err(|_| problem(ground_core::storage::StorageError::TooLarge { max }))?;
+    let ct = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let f = state
+        .files
+        .storage
+        .put_small(
+            &caller.ctx,
+            &subject,
+            q.kind,
+            &q.filename,
+            ct,
+            bytes.to_vec(),
+        )
+        .await
+        .map_err(problem)?;
+    Ok((StatusCode::CREATED, Json(json!(f))))
+}
+
+async fn download(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, Problem> {
+    caller.require(&state, "storage:read")?;
+    let r = state
+        .files
+        .storage
+        .download(
+            &id,
+            caller.scope(),
+            ground_core::clock::Clock::now(state.clock.as_ref()),
+        )
+        .await
+        .map_err(problem)?;
+    Ok(Json(json!({ "url": r.url, "expires_at": r.expires_at })))
+}
+
+async fn remove(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    caller.require(&state, "storage:write")?;
+    state
+        .files
+        .storage
+        .delete(&caller.ctx, &id, caller.scope())
+        .await
+        .map_err(problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn shares(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, Problem> {
+    caller.require(&state, "storage:read")?;
+    let items = state
+        .files
+        .storage
+        .shares(&id, caller.scope())
+        .await
+        .map_err(problem)?;
+    Ok(Json(json!({ "items": items })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShareBody {
+    expires_in_hours: u32,
+    max_downloads: Option<u32>,
+}
+
+async fn share(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(b): Json<ShareBody>,
+) -> Result<(StatusCode, Json<Value>), Problem> {
+    caller.require(&state, "storage:share")?;
+    let (share, token) = state
+        .files
+        .storage
+        .create_share(
+            &caller.ctx,
+            &id,
+            caller.scope(),
+            b.expires_in_hours,
+            b.max_downloads,
+        )
+        .await
+        .map_err(problem)?;
+    let url = state
+        .config
+        .base_url
+        .join(&format!("s/{token}"))
+        .map_err(|e| Problem::internal(&e.into()))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "share": share, "url": url.as_str() })),
+    ))
+}
+
+async fn unshare(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    caller.require(&state, "storage:share")?;
+    state
+        .files
+        .storage
+        .revoke_share(&caller.ctx, &id, caller.scope())
+        .await
+        .map_err(problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct QuotaQuery {
+    subject: Option<String>,
+}
+
+async fn quota(
+    State(state): State<AppState>,
+    caller: Caller,
+    Query(q): Query<QuotaQuery>,
+) -> Result<Json<Value>, Problem> {
+    caller.require(&state, "storage:read")?;
+    let subject = caller.subject_for(q.subject.as_deref())?;
+    let now = ground_core::clock::Clock::now(state.clock.as_ref());
+    let quota = state
+        .files
+        .storage
+        .quota(&subject, now)
+        .await
+        .map_err(problem)?;
+    let limits = state.files.storage.limits();
+    Ok(Json(json!({
+        "subject_id": subject,
+        "max_bytes": quota.max_bytes,
+        "used_bytes": quota.used_bytes,
+        "reserved_bytes": quota.reserved_bytes,
+        "available_bytes": quota.available(),
+        "max_file_bytes": limits.max_file_bytes,
+        "max_small_bytes": limits.max_small_bytes,
+        "backend": state.files.storage.blob().id(),
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuotaBody {
+    subject_id: String,
+    max_bytes: u64,
+}
+
+async fn set_quota(
+    State(state): State<AppState>,
+    caller: Caller,
+    Json(b): Json<QuotaBody>,
+) -> Result<StatusCode, Problem> {
+    if caller.own.is_some() {
+        return Err(Problem::forbidden());
+    }
+    state
+        .files
+        .storage
+        .set_quota(&caller.ctx, &b.subject_id, b.max_bytes)
+        .await
+        .map_err(problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}

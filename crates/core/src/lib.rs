@@ -24,6 +24,7 @@ pub mod reserved;
 pub mod retention;
 pub mod settings;
 pub mod site;
+pub mod storage;
 pub mod text;
 pub mod theme;
 pub mod types;

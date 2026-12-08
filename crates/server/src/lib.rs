@@ -17,5 +17,6 @@ pub mod public;
 pub mod render;
 pub mod seo;
 pub mod status;
+pub mod storage;
 pub mod supervise;
 pub mod tokens;

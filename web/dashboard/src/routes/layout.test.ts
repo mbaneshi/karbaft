@@ -31,7 +31,7 @@ describe('dashboard shell', () => {
 		expect(agent).toHaveAttribute('href', '/admin/agent');
 		expect(agent).toHaveAttribute('aria-current', 'page');
 		expect(nav.getByRole('link', { name: 'تنظیمات سایت' })).toHaveAttribute('href', '/admin/settings/site');
-		expect(nav.getAllByRole('link')).toHaveLength(10); // one settings group, no entity types, nine screens
+		expect(nav.getAllByRole('link')).toHaveLength(11); // one settings group, no entity types, ten screens
 	});
 
 	it('shows breadcrumbs, the site name, the version and the account menu', async () => {
