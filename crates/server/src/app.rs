@@ -25,7 +25,7 @@ use ground_core::{
     payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
-    site::{SiteModule, theme::ThemeTokens},
+    site::{SiteModule, theme::ThemeSettings},
     wallet,
 };
 use ground_provider_bale::Bale;
@@ -354,7 +354,7 @@ pub async fn build_state(
     let pool = db::open(&config.data_dir).await?;
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
-    registry.register::<ThemeTokens>();
+    registry.register::<ThemeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
     let bus = Bus::new();
@@ -390,7 +390,8 @@ pub async fn build_state(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
-    let changesets = Changesets::new(pool.clone(), modules.entity("page"));
+    let changesets =
+        Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
     let commands = Arc::new(commands);
     // `changeset.approve` runs ops through the registry it lives in.

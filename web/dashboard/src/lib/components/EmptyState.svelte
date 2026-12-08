@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { ICONS } from './icons';
 	import { KIT } from '$lib/messages/kit';
 
 	let {
@@ -12,7 +13,7 @@
 </script>
 
 <div class="empty">
-	<span class="art"><Icon name={icon} size={40} /></span>
+	<span class="art"><Icon name={icon} size={40} weight={ICONS[icon]?.weights.includes('duotone') ? 'duotone' : 'regular'} /></span>
 	<p class="title">{title}</p>
 	{#if text}<p class="text">{text}</p>{/if}
 	{#if action}<div class="action">{@render action()}</div>{/if}
@@ -31,16 +32,16 @@
 		color: var(--color-text-default);
 	}
 	.art {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	.title {
 		margin: 0;
 		font-weight: 700;
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 	}
 	.text {
 		margin: 0;
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 		max-inline-size: 30rem;
 	}
 	.action {

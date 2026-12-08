@@ -63,11 +63,11 @@
 <style>
 	.json {
 		font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 		line-height: 1.7;
 		text-align: left;
 		padding: 0.75rem;
-		background: var(--kit-color-surface-sunken);
+		background: var(--color-surface-sunken);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-control);
 		overflow-x: auto;
@@ -85,11 +85,11 @@
 		gap: 0.4rem;
 		min-block-size: 1.75rem;
 		cursor: pointer;
-		border-radius: 4px;
+		border-radius: calc(var(--radius-control) / 2);
 		list-style-position: outside;
 	}
 	summary:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 	details[open] > summary .closed,
@@ -98,8 +98,8 @@
 	}
 	.count {
 		font-family: inherit;
-		color: var(--kit-color-text-muted);
-		font-size: 0.85em;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	ul {
 		list-style: none;
@@ -113,7 +113,7 @@
 	.punct,
 	.null,
 	.bool {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	.str,
 	.num {

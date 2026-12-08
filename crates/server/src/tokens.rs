@@ -1,29 +1,200 @@
-//! Design tokens for the public renderer (ADR 0021; W0 skeleton for
-//! Rangnameh R1).
+//! Design tokens for the public renderer (ADR 0021, Rangnameh R1, FD-27).
 //!
-//! The source is DTCG JSON in `design/tokens/`; `web/dashboard/scripts/tokens.mjs`
-//! compiles it offline and commits the output, so building the binary needs
-//! no Node. CI fails if the committed output is stale. Not yet used by
-//! `base.html`: the R1 lane moves the public theme onto these variables and
-//! adds derivation from the owner's brand.
+//! Two sources: the static roles (touch size, type scale, layers) are DTCG
+//! JSON in `design/tokens/`, compiled offline by
+//! `web/dashboard/scripts/tokens.mjs` (no Node at build or run time; CI fails
+//! when the committed output is stale). Every brand-dependent role is
+//! derived per site from the `theme` settings by
+//! [`ground_core::theme::derive`], in both colour modes plus the four band
+//! schemes, and emitted here as one `<style>` body.
 
-/// The customer site's default manifest as CSS custom properties (`:root`).
-pub const CUSTOMER_DEFAULT_CSS: &str = include_str!("../assets/tokens/customer-default.css");
+use ground_core::site::theme::ThemeSettings;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+/// The customer site's static roles (`:root`).
+pub const SITE_STATIC_CSS: &str = include_str!("../assets/tokens/site.css");
+
+/// The dashboard manifest's resolved modes (the contrast gate reads it).
+#[cfg(test)]
+const DASHBOARD_JSON: &str = include_str!("../assets/tokens/dashboard.json");
+
+/// A few recent derivations: the live theme and an open preview or two.
+const CACHE: usize = 8;
+
+static RECENT: Mutex<VecDeque<(ThemeSettings, Arc<str>)>> = Mutex::new(VecDeque::new());
+
+/// Every token the public site reads for `theme`: the static roles, then
+/// the derived ones. Never fails: a theme that does not derive (a stored
+/// value from a newer build, say) falls back to the platform default.
+pub fn site_css(theme: &ThemeSettings) -> Arc<str> {
+    if let Some((_, css)) = RECENT
+        .lock()
+        .expect("token cache lock")
+        .iter()
+        .find(|(t, _)| t == theme)
+    {
+        return css.clone();
+    }
+    let derived = theme.derive().unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "theme does not derive; using the default theme");
+        ThemeSettings::default()
+            .derive()
+            .expect("the default theme derives")
+    });
+    let css: Arc<str> = format!("{SITE_STATIC_CSS}{}", derived.css()).into();
+    let mut recent = RECENT.lock().expect("token cache lock");
+    if recent.len() == CACHE {
+        recent.pop_front();
+    }
+    recent.push_back((theme.clone(), css.clone()));
+    css
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ground_core::theme::{PAIRS, Rgb, contrast};
+    use serde_json::Value;
 
     #[test]
-    fn customer_default_declares_the_semantic_roles() {
-        assert!(CUSTOMER_DEFAULT_CSS.starts_with("/* Generated"));
+    fn site_css_has_static_and_derived_roles() {
+        let css = site_css(&ThemeSettings::default());
+        assert!(css.starts_with("/* Generated"));
         for role in [
+            "--size-touch:",
+            "--font-size-md:",
             "--color-surface-page:",
             "--color-text-default:",
-            "--color-accent-default:",
+            "--color-accent-on-accent:",
             "--font-body:",
+            "--radius-control:",
+            "--motion-fast:",
         ] {
-            assert!(CUSTOMER_DEFAULT_CSS.contains(role), "{role}");
+            assert!(css.contains(role), "{role}");
+        }
+        // Cached: the same theme gives the same allocation.
+        assert!(Arc::ptr_eq(&css, &site_css(&ThemeSettings::default())));
+    }
+
+    #[test]
+    fn site_static_css_has_no_derived_role() {
+        for derived in [
+            "--color-",
+            "--radius-",
+            "--space-",
+            "--motion-",
+            "--shadow-",
+            "--font-body",
+        ] {
+            assert!(!SITE_STATIC_CSS.contains(derived), "{derived}");
+        }
+    }
+
+    /// The CI contrast gate for the fixed dashboard manifest: the same
+    /// pairs and minimums the site derivation is held to, in both modes.
+    #[test]
+    fn dashboard_manifest_passes_every_pair_in_both_modes() {
+        let v: Value = serde_json::from_str(DASHBOARD_JSON).unwrap();
+        let modes = v["modes"].as_object().unwrap();
+        assert!(modes.contains_key("light") && modes.contains_key("dark"));
+        let mut checked = 0;
+        for (mode, tokens) in modes {
+            let color = |name: &str| tokens[name].as_str().and_then(Rgb::parse);
+            for (text, surface, min) in PAIRS {
+                let (Some(t), Some(s)) = (color(text), color(surface)) else {
+                    panic!("{mode}: {text} or {surface} missing or not #rrggbb");
+                };
+                let ratio = contrast(t, s);
+                assert!(
+                    ratio >= *min,
+                    "dashboard {mode}: {text} {t} on {surface} {s} = {ratio:.2} < {min}"
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, PAIRS.len() * 2);
+    }
+
+    /// The dashboard's categorical data palette: every series mark and the
+    /// "other" bucket at 3:1 (WCAG 1.4.11, graphical objects) against the
+    /// page, raised and sunken surfaces, in both modes.
+    #[test]
+    fn dashboard_data_palette_is_3_to_1_on_every_surface() {
+        let v: Value = serde_json::from_str(DASHBOARD_JSON).unwrap();
+        for (mode, tokens) in v["modes"].as_object().unwrap() {
+            let color = |name: &str| {
+                tokens[name]
+                    .as_str()
+                    .and_then(Rgb::parse)
+                    .unwrap_or_else(|| panic!("{mode}: {name}"))
+            };
+            let marks = (1..=6)
+                .map(|i| format!("color.data.series.{i}"))
+                .chain(["color.data.other".to_owned()]);
+            for mark in marks {
+                for surface in [
+                    "color.surface.page",
+                    "color.surface.raised",
+                    "color.surface.sunken",
+                ] {
+                    let ratio = contrast(color(&mark), color(surface));
+                    assert!(
+                        ratio >= 3.0,
+                        "dashboard {mode}: {mark} on {surface} = {ratio:.2}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The token structure is one: every colour role the site derivation
+    /// emits exists in `design/tokens/semantic.json`, and the reverse.
+    #[test]
+    fn derivation_and_semantic_tier_name_the_same_colour_roles() {
+        let semantic: Value =
+            serde_json::from_str(include_str!("../../../design/tokens/semantic.json")).unwrap();
+        fn walk(v: &Value, path: &str, out: &mut Vec<String>) {
+            let Some(o) = v.as_object() else { return };
+            if o.contains_key("$value") {
+                out.push(path.to_owned());
+                return;
+            }
+            for (k, child) in o {
+                if !k.starts_with('$') {
+                    let p = if path.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{path}.{k}")
+                    };
+                    walk(child, &p, out);
+                }
+            }
+        }
+        let mut names = vec![];
+        walk(&semantic, "", &mut names);
+        let mut semantic_colours: Vec<String> = names
+            .iter()
+            .filter(|n| n.starts_with("color.") || n.starts_with("shadow."))
+            // The data palette is dashboard-only; a site derives none.
+            .filter(|n| !n.starts_with("color.data."))
+            .cloned()
+            .collect();
+        semantic_colours.sort();
+        let d = ThemeSettings::default().derive().unwrap();
+        let light = &d.modes[&ground_core::theme::Mode::Light];
+        let mut derived: Vec<String> = light
+            .colors
+            .keys()
+            .chain(light.extra.keys())
+            .map(|k| k.to_string())
+            .collect();
+        derived.sort();
+        assert_eq!(derived, semantic_colours);
+        let mut statics: Vec<&str> = d.statics.keys().copied().collect();
+        statics.sort();
+        for s in statics {
+            assert!(names.iter().any(|n| n == s), "{s} is not in semantic.json");
         }
     }
 }

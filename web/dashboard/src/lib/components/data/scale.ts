@@ -35,13 +35,13 @@ export function thin(n: number, fit: number): Set<number> {
 
 /** The CSS colour of categorical slot `i` (0-based); past the sixth, the neutral "other". */
 export function seriesColor(i: number): string {
-	return i < 6 ? `var(--kit-data-series-${i + 1})` : 'var(--kit-data-other)';
+	return i < 6 ? `var(--color-data-series-${i + 1})` : 'var(--color-data-other)';
 }
 
 /** Five sequential bins for a choropleth, light to dark, mixed from series 1 onto the surface. */
 export const SEQ_STEPS = [18, 36, 56, 78, 100] as const;
 export function seqColor(step: number): string {
-	return `color-mix(in oklab, var(--kit-data-series-1) ${SEQ_STEPS[step]}%, var(--color-surface-raised))`;
+	return `color-mix(in oklab, var(--color-data-series-1) ${SEQ_STEPS[step]}%, var(--color-surface-raised))`;
 }
 
 /**

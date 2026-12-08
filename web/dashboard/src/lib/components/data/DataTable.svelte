@@ -506,7 +506,7 @@
 	{/if}
 
 	{#if status !== 'error' && (page > 0 || next)}
-		<nav class="pager" aria-label={KIT_DATA.pagination}>
+		<nav class="pager" aria-label="{KIT_DATA.pagination} {label}">
 			<Button onclick={goPrev} disabled={page === 0 || busy}>{KIT_DATA.prevPage}</Button>
 			<span aria-live="polite">{KIT_DATA.page(faDigits(page + 1))}</span>
 			<Button onclick={goNext} disabled={!next || busy}>{KIT_DATA.nextPage}</Button>
@@ -543,17 +543,17 @@
 		align-items: center;
 		gap: 0.15rem;
 		padding-inline-start: 0.75rem;
-		border-radius: var(--kit-radius-pill);
-		background: var(--kit-color-surface-selected);
-		font-size: var(--kit-font-size-sm);
+		border-radius: var(--radius-pill);
+		background: var(--color-surface-selected);
+		font-size: var(--font-size-sm);
 	}
 	.chip-x {
 		display: inline-grid;
 		place-items: center;
-		inline-size: var(--kit-size-touch);
-		block-size: var(--kit-size-touch);
+		inline-size: var(--size-touch);
+		block-size: var(--size-touch);
 		border: 0;
-		border-radius: var(--kit-radius-pill);
+		border-radius: var(--radius-pill);
 		background: transparent;
 		color: inherit;
 		cursor: pointer;
@@ -564,7 +564,7 @@
 		stroke-linecap: round;
 	}
 	.chip-x:hover {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	.actions {
 		display: flex;
@@ -592,7 +592,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		cursor: pointer;
 	}
 	.pick input {
@@ -602,7 +602,7 @@
 		accent-color: var(--color-surface-inverse);
 	}
 	.pick input:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 3px;
 	}
 	.cols legend {
@@ -611,8 +611,8 @@
 	}
 	.selection {
 		margin: 0;
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 	.scroller {
 		overflow-x: auto;
@@ -624,7 +624,7 @@
 		inline-size: 100%;
 		border-collapse: separate;
 		border-spacing: 0;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	table.busy tbody {
 		opacity: 0.55;
@@ -633,7 +633,7 @@
 	td {
 		text-align: start;
 		padding: 0 0.75rem;
-		block-size: var(--kit-size-touch);
+		block-size: var(--size-touch);
 		border-block-end: 1px solid var(--color-border-default);
 		white-space: nowrap;
 		max-inline-size: 22rem;
@@ -648,7 +648,7 @@
 		position: sticky;
 		inset-block-start: 0;
 		font-weight: 700;
-		background: var(--kit-color-surface-sunken);
+		background: var(--color-surface-sunken);
 	}
 	.sticky {
 		position: sticky;
@@ -680,10 +680,10 @@
 		vertical-align: middle;
 	}
 	tr.selected td {
-		background: var(--kit-color-surface-selected);
+		background: var(--color-surface-selected);
 	}
 	tbody tr:hover td {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	td.num {
 		font-variant-numeric: tabular-nums;
@@ -692,14 +692,14 @@
 	td:focus-visible,
 	th :focus-visible,
 	td :focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: -3px;
 	}
 	.sort {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		inline-size: 100%;
 		padding: 0;
 		border: 0;
@@ -720,19 +720,19 @@
 	}
 	.mask {
 		letter-spacing: 0.1em;
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 		margin-inline-end: 0.5rem;
 	}
 	.hidden-cell,
 	.null {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	.pager {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 1rem;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 
 	/* phones (narrow containers): each row is a card */
@@ -769,13 +769,13 @@
 		}
 		thead .sel {
 			inline-size: auto;
-			min-inline-size: var(--kit-size-touch);
+			min-inline-size: var(--size-touch);
 		}
 		.sort {
 			inline-size: auto;
 			padding-inline: 0.6rem;
 			border: 1px solid var(--color-border-default);
-			border-radius: var(--kit-radius-pill);
+			border-radius: var(--radius-pill);
 			background: var(--color-surface-raised);
 		}
 		tbody tr {
@@ -809,14 +809,14 @@
 		}
 		tbody td[data-label]::before {
 			content: attr(data-label);
-			color: var(--kit-color-text-muted);
+			color: var(--color-text-muted);
 			font-weight: 400;
 		}
 		tbody td.first {
 			display: block;
-			font-size: var(--kit-font-size-md);
+			font-size: var(--font-size-md);
 			border-inline-end: 0;
-			padding-inline-end: var(--kit-size-touch);
+			padding-inline-end: var(--size-touch);
 		}
 		tbody td.first::before {
 			content: none;
@@ -828,13 +828,13 @@
 			inset-inline-end: 0.25rem;
 			display: grid;
 			place-items: center;
-			inline-size: var(--kit-size-touch);
-			block-size: var(--kit-size-touch);
+			inline-size: var(--size-touch);
+			block-size: var(--size-touch);
 			border: 0;
 		}
 		tr.selected,
 		tbody tr:hover {
-			background: var(--kit-color-surface-selected);
+			background: var(--color-surface-selected);
 		}
 		tr.selected td,
 		tbody tr:hover td {

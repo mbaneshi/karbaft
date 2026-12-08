@@ -59,7 +59,7 @@
 
 <style>
 	.muted {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	:global(.kit-datepop) {
 		max-block-size: none;

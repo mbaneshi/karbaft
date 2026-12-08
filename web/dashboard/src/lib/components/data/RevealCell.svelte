@@ -36,8 +36,8 @@
 
 <style>
 	.reveal {
-		min-block-size: var(--kit-size-touch);
-		min-inline-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
+		min-inline-size: var(--size-touch);
 		padding-inline: 0.6rem;
 		border: 0;
 		border-radius: var(--radius-control);
@@ -48,10 +48,10 @@
 		cursor: pointer;
 	}
 	.reveal:hover {
-		background: var(--kit-color-surface-hover);
+		background: var(--color-surface-hover);
 	}
 	.reveal:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: -3px;
 	}
 	.failed {

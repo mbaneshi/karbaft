@@ -25,7 +25,7 @@
 
 <style>
 	.version {
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 </style>

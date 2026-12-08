@@ -1,0 +1,17 @@
+{
+  "$description": "Customer site manifest. Every brand-dependent role is derived per site from the `theme` settings by the Rust derivation (`crates/core/src/theme/`, both modes and four band schemes) and emitted by the server; this manifest only compiles the static roles the derivation does not own (`crates/server/assets/tokens/site.css`).",
+  "name": "site",
+  "derived": [
+    "color",
+    "shadow",
+    "radius",
+    "space",
+    "motion",
+    "font.body",
+    "font.heading",
+    "font.heading-weight"
+  ],
+  "modes": {
+    "light": {}
+  }
+}

@@ -27,13 +27,13 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 	}
 	button {
 		display: grid;
 		place-items: center;
-		inline-size: var(--kit-size-touch);
-		block-size: var(--kit-size-touch);
+		inline-size: var(--size-touch);
+		block-size: var(--size-touch);
 		padding: 0;
 		border: 0;
 		background: none;
@@ -45,16 +45,16 @@
 		opacity: 0.6;
 	}
 	button:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 0;
 	}
 	.track {
 		position: relative;
 		inline-size: 2.5rem;
 		block-size: 1.4rem;
-		border-radius: var(--kit-radius-pill);
+		border-radius: var(--radius-pill);
 		background: var(--color-border-default);
-		transition: background var(--kit-motion-fast);
+		transition: background var(--motion-fast);
 	}
 	.thumb {
 		position: absolute;
@@ -64,7 +64,7 @@
 		block-size: 1rem;
 		border-radius: 50%;
 		background: var(--color-surface-raised);
-		transition: inset-inline-start var(--kit-motion-fast);
+		transition: inset-inline-start var(--motion-fast);
 	}
 	[aria-checked='true'] .track {
 		background: var(--color-surface-inverse);

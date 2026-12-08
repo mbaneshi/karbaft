@@ -4,9 +4,14 @@
 //
 // Reads the DTCG source in `design/tokens/` (primitive → semantic tiers plus
 // one manifest per surface) and writes:
-//   - web/dashboard/src/lib/tokens/tokens.css   (dashboard manifest: CSS custom properties)
+//   - web/dashboard/src/lib/tokens/tokens.css   (dashboard manifest: CSS custom properties,
+//     light on :root, other modes on `:root[data-mode='…']`)
 //   - web/dashboard/src/lib/tokens/tokens.ts    (dashboard manifest: names and values for TS)
-//   - crates/server/assets/tokens/customer-default.css (customer site default, for the renderer)
+//   - crates/server/assets/tokens/dashboard.json (dashboard manifest's resolved modes, for the
+//     Rust contrast gate in crates/server/src/tokens.rs)
+//   - crates/server/assets/tokens/site.css      (the customer site's static roles; every
+//     brand-dependent role is derived per site in Rust, crates/core/src/theme/)
+//   - the icon sprite and its TS index (scripts/icons.mjs, from design/icons/)
 //
 // Offline and dependency-free (Node built-ins only). Run `pnpm tokens` after
 // editing `design/tokens/`; `pnpm tokens:check` (CI) fails if the committed
@@ -15,6 +20,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iconOutputs } from './icons.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SRC = join(ROOT, 'design/tokens');
@@ -62,7 +68,13 @@ export function toCss(type, value) {
 				return `rgb(${value.components.map((c) => Math.round(c * 255)).join(' ')})`;
 			return `color(${value.colorSpace} ${value.components.join(' ')})`;
 		case 'dimension':
+		case 'duration':
 			return typeof value === 'string' ? value : `${value.value}${value.unit}`;
+		case 'fontWeight':
+		case 'number':
+		case 'shadow':
+			if (typeof value === 'number' || typeof value === 'string') return String(value);
+			throw new Error(`unsupported ${type} value ${JSON.stringify(value)}`);
 		case 'fontFamily':
 			return (Array.isArray(value) ? value : [value])
 				.map((f) => (GENERIC_FONTS.has(f) ? f : `'${f}'`))
@@ -107,7 +119,15 @@ export function build(primitive, semantic, manifest) {
 			densities[name] = new Map([...merged].filter(([k, v]) => base.get(k) !== v || name === d.default));
 		}
 	}
-	return { name: manifest.name, modes, modeNames, densities, defaultDensity: d?.default };
+	return {
+		name: manifest.name,
+		modes,
+		modeNames,
+		densities,
+		defaultDensity: d?.default,
+		selector: manifest.selector ?? 'data-color-mode',
+		derived: manifest.derived ?? []
+	};
 }
 
 function deepMerge(a = {}, b = {}) {
@@ -123,7 +143,14 @@ const block = (selector, map) =>
 export function renderCss(built) {
 	const parts = [`/* ${HEADER} */\n/* Manifest: ${built.name}. */\n`];
 	parts.push(block(':root', built.modes[built.modeNames[0]]));
-	for (const m of built.modeNames.slice(1)) parts.push(block(`[data-color-mode='${m}']`, built.modes[m]));
+	const base = built.modes[built.modeNames[0]];
+	for (const m of built.modeNames.slice(1))
+		parts.push(
+			block(
+				`:root[${built.selector}='${m}']`,
+				new Map([...built.modes[m]].filter(([k, v]) => base.get(k) !== v))
+			)
+		);
 	for (const [name, map] of Object.entries(built.densities))
 		if (name !== built.defaultDensity && map.size > 0) parts.push(block(`[data-density='${name}']`, map));
 	return parts.join('\n');
@@ -156,15 +183,30 @@ export const defaultDensity = ${JSON.stringify(built.defaultDensity ?? null)};
 `;
 }
 
+/** The site's static roles: everything the Rust derivation does not own. */
+export function renderSiteCss(built) {
+	const derived = (name) => built.derived.some((p) => name === p || name.startsWith(`${p}.`));
+	const map = new Map([...built.modes[built.modeNames[0]]].filter(([k]) => !derived(k)));
+	return `/* ${HEADER} */\n/* Manifest: ${built.name} (static roles; the rest is derived per site in Rust). */\n${block(':root', map)}`;
+}
+
+/** Resolved modes as JSON, for the Rust contrast gate. */
+export function renderJson(built) {
+	const modes = Object.fromEntries(built.modeNames.map((m) => [m, Object.fromEntries(built.modes[m])]));
+	return `${JSON.stringify({ $comment: HEADER, name: built.name, modes }, null, '\t')}\n`;
+}
+
 export function outputs() {
 	const primitive = read('primitive.json');
 	const semantic = read('semantic.json');
 	const dashboard = build(primitive, semantic, read('manifests/dashboard.json'));
-	const customer = build(primitive, semantic, read('manifests/customer-default.json'));
+	const site = build(primitive, semantic, read('manifests/site.json'));
 	return {
 		'web/dashboard/src/lib/tokens/tokens.css': renderCss(dashboard),
 		'web/dashboard/src/lib/tokens/tokens.ts': renderTs(dashboard),
-		'crates/server/assets/tokens/customer-default.css': renderCss(customer)
+		'crates/server/assets/tokens/dashboard.json': renderJson(dashboard),
+		'crates/server/assets/tokens/site.css': renderSiteCss(site),
+		...iconOutputs(ROOT, HEADER)
 	};
 }
 

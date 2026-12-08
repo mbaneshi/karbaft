@@ -22,7 +22,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		cursor: pointer;
 	}
 	.disabled {
@@ -37,7 +37,7 @@
 		flex: none;
 	}
 	input:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 3px;
 	}
 	.text {
@@ -45,7 +45,7 @@
 		flex-direction: column;
 	}
 	small {
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 </style>

@@ -19,13 +19,13 @@
 		color: var(--color-text-brand);
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
-		border-radius: 2px;
+		border-radius: var(--radius-control);
 	}
 	.link:hover {
 		text-decoration-thickness: 2px;
 	}
 	.link:focus-visible {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
 </style>

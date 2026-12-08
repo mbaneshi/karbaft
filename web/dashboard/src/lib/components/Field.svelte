@@ -36,24 +36,24 @@
 		margin-block-end: var(--space-gap-stack);
 	}
 	label {
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 		font-weight: 600;
 	}
 	.req {
 		color: var(--color-state-danger);
 	}
 	.hint {
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.err {
 		margin: 0;
 		color: var(--color-state-danger);
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	.kit-field :global(.kit-input) {
 		font: inherit;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		padding-inline: 0.75rem;
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-control);
@@ -62,7 +62,7 @@
 		inline-size: 100%;
 	}
 	.kit-field :global(.kit-input:focus-visible) {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 1px;
 	}
 	.kit-field :global(.kit-input[aria-invalid='true']) {

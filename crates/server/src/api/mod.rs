@@ -19,6 +19,7 @@ pub mod modules;
 pub mod outbox;
 pub mod settings;
 pub mod site;
+pub mod theme;
 pub mod wallet;
 
 use crate::app::AppState;
@@ -40,6 +41,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     site::routes,
     bazdid::routes,
     daftar::routes,
+    theme::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

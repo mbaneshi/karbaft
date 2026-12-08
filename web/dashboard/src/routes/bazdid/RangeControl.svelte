@@ -63,6 +63,6 @@
 	.compare {
 		display: flex;
 		align-items: center;
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 	}
 </style>

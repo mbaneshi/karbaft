@@ -25,7 +25,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['scalar', 'series', "ranking: chart 'bar' | 'donut' | 'none'"],
 	slots: [],
-	reads: ['--space-gap-stack', '--kit-font-size-lg', '--kit-font-size-sm', '--kit-color-text-muted', 'and what StatCard, LineChart, BarChart, DonutChart, DataTable read'],
+	reads: ['--space-gap-stack', '--font-size-lg', '--font-size-sm', '--color-text-muted', 'and what StatCard, LineChart, BarChart, DonutChart, DataTable read'],
 	data: {
 		shape: 'ranking',
 		fields:

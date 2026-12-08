@@ -1,7 +1,0 @@
-{
-  "$description": "Customer site default manifest: the platform defaults, matching today's public theme. R1 derives this from the owner's brand.",
-  "name": "customer-default",
-  "modes": {
-    "light": {}
-  }
-}

@@ -88,11 +88,11 @@
 
 <style>
 	.muted {
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 	}
 	:global(.kit-range-step) {
 		margin: 0.25rem 0.5rem 0;
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 </style>

@@ -36,12 +36,12 @@
 		scrollbar-width: thin;
 	}
 	:global(.kit-tab) {
-		min-block-size: var(--kit-size-touch);
+		min-block-size: var(--size-touch);
 		padding-inline: 1rem;
 		border: 0;
 		border-block-end: 3px solid transparent;
 		background: none;
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 		font: inherit;
 		cursor: pointer;
 		white-space: nowrap;
@@ -55,13 +55,13 @@
 		font-weight: 600;
 	}
 	:global(.kit-tab:focus-visible) {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: -3px;
 	}
 	:global(.kit-tabpanel) {
 		padding-block: var(--space-gap-stack);
 	}
 	:global(.kit-tabpanel:focus-visible) {
-		outline: var(--kit-focus-ring-width) solid var(--color-focus-ring);
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 	}
 </style>

@@ -1,25 +1,32 @@
 <script lang="ts">
-	import { ICONS } from './icons';
+	import { ICONS, SPRITE, symbolId, type IconWeight } from './icons';
 
-	let { name, size = 20, label }: { name: string; size?: number; label?: string } = $props();
-	const d = $derived(ICONS[name]);
+	/**
+	 * One icon from the shared sprite (a vendored Phosphor subset, the same
+	 * file the public site's `icon()` uses). `size` is in px; an unknown name
+	 * or a weight the sprite lacks renders nothing.
+	 */
+	let {
+		name,
+		size = 20,
+		label,
+		weight = 'regular'
+	}: { name: string; size?: number; label?: string; weight?: IconWeight } = $props();
+	const icon = $derived(ICONS[name]);
+	const id = $derived(icon?.weights.includes(weight) ? symbolId(name, weight) : undefined);
 </script>
 
-{#if d}
+{#if icon && id}
 	<svg
 		class="icon"
+		class:flip={icon.flip}
 		width={size}
 		height={size}
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="1.8"
-		stroke-linecap="round"
-		stroke-linejoin="round"
 		role={label ? 'img' : undefined}
 		aria-label={label}
 		aria-hidden={label ? undefined : 'true'}
-		focusable="false"><path {d} /></svg
+		focusable="false"
+		data-icon={id}><use href="{SPRITE}#{id}" /></svg
 	>
 {/if}
 
@@ -27,5 +34,8 @@
 	.icon {
 		flex: none;
 		display: block;
+	}
+	:global([dir='rtl']) .flip {
+		transform: scaleX(-1);
 	}
 </style>

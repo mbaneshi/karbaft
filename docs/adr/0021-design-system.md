@@ -24,3 +24,21 @@ Run by the dashboard-kit lane (W1-B, issue #83) against **Bits UI 2.24.0** (Svel
 **Caveat found while building:** Bits UI's floating wrapper (popover, select, menu content) sets `dir="ltr"` unless told otherwise, whatever the page's `dir`. The dashboard sets it once with `<BitsConfig dir="rtl">` in `routes/+layout.svelte`; a Playwright test pins RTL arrows inside a popover.
 
 **Ruling.** Bits UI passes for menu, select, combobox, tabs, dialog (and sheet, built on its dialog), popover and tooltip. These are built on Bits UI with our own markup and styles, "own the code" style: the wrappers live in `web/dashboard/src/lib/components/`, and screens import only the wrappers, never `bits-ui` directly, so the library can be swapped per component. **The Jalali date and date-range picker are built in-house** (`DatePicker`, `DateRangePicker`, `JalaliCalendar`), using `@internationalized/date`'s `PersianCalendar` only for date arithmetic, with direction-aware arrow keys and Persian digits. Bits UI's calendar can be reconsidered if it starts reading direction in its grid.
+
+## Theme dimensions (2026-12-08, #82, FD-27)
+
+The site theme (`theme` settings v2, `crates/core/src/site/theme.rs`) stores the owner's choices only; one Rust function (`crates/core/src/theme/`, `derivation_version` 1) derives every semantic token from them, in light and dark and for the four band schemes (`light`, `muted`, `brand`, `inverse`). The renderer, the CI contrast gate (`every_preset_passes_every_pair`, plus the dashboard manifest in `crates/server/src/tokens.rs`) and the dashboard's live verdict (`POST /v1/theme/derive`) all call it. The nine dimensions:
+
+| Dimension | Allowed values | Where it applies | Output | v1 |
+|---|---|---|---|---|
+| Brand colours | preset `orosi` (default), `firouzeh`, `anar`, `zafaran`, `sang`, or `custom` with `primary` and `accent` (`#rrggbb`) | every `color.*` role and band | OKLCH-derived surfaces, text, edges, states and focus in both modes; the exact primary is the light inverse fill and the brand band, the exact accent the call-to-action fill; text on a colour is derived, never fixed white; a colour that cannot serve its role is refused with the pair, ratio and nearest passing colour | built |
+| Type pair | `vazirmatn` (800 headings), `vazirmatn-display` (900 headings), `vazirmatn-system` (700 headings, system body) | body and headings | `font.body`, `font.heading`, `font.heading-weight` | built (Vazirmatn is the only vendored Persian face; no foreign font is added) |
+| Roundness | `sharp` (2 px), `soft` (8 px, default), `round` (24 px) | controls and cards | `radius.control`, `radius.card` | built |
+| Density | `compact`, `comfortable` (default) | page, card and block spacing | `space.inset.*`, `space.gap.*` | built |
+| Motion | `none`, `subtle` (default), `expressive` | hover lift and transitions | `motion.fast`, `motion.base`, `motion.distance`; all zero under `prefers-reduced-motion` | built |
+| Border | e.g. hairline / none / strong | card and control edges | `border.width.*` | added when the first block needs it |
+| Depth | e.g. flat / raised | card and overlay shadows | `shadow.*` levels | added when the first block needs it |
+| Icon style | Phosphor `regular`, `fill`, `duotone` | icons in blocks | the sprite symbol set | added when the first block needs it |
+| Layout | per block variant | one block | the block's variant | belongs to blocks (R2), not the theme |
+
+Migration v1 → v2 (migration 0015, and `ThemeSettings::upgrade_value` on read, on write and in packs): `primary`/`accent` → `custom`, `radius` → nearest roundness step (a tie goes to the less round step), `scale` dropped (text size becomes a visitor preference). Contrast thresholds are WCAG 2.x AA: 4.5:1 for text, 3:1 for UI edges and the focus ring, measured on the emitted 8-bit colour.

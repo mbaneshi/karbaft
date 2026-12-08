@@ -34,7 +34,7 @@
 		if (sorted.length <= 6) return sorted.map((d, i) => ({ ...d, color: seriesColor(i) }));
 		const head = sorted.slice(0, 5).map((d, i) => ({ ...d, color: seriesColor(i) }));
 		const rest = sorted.slice(5).reduce((a, d) => a + d.value, 0);
-		return [...head, { key: '__other', label: KIT_DATA.other, value: rest, color: 'var(--kit-data-other)' }];
+		return [...head, { key: '__other', label: KIT_DATA.other, value: rest, color: 'var(--color-data-other)' }];
 	});
 	const total = $derived(parts.reduce((a, d) => a + d.value, 0));
 	const name = (d: Rank) => d.label ?? d.key;
@@ -136,11 +136,11 @@
 	}
 	.empty {
 		fill: none;
-		stroke: var(--kit-data-none);
+		stroke: var(--color-data-none);
 	}
 	.total {
 		fill: var(--color-text-default);
-		font-size: 18px;
+		font-size: var(--font-size-lg);
 		font-weight: 700;
 	}
 	.parts {
@@ -151,7 +151,7 @@
 		flex-direction: column;
 		gap: 0.35rem;
 		flex: 1 1 10rem;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 	}
 	.parts li {
 		display: flex;
@@ -164,7 +164,7 @@
 	.swatch {
 		inline-size: 0.75rem;
 		block-size: 0.75rem;
-		border-radius: 3px;
+		border-radius: calc(var(--radius-control) / 2);
 		flex: none;
 	}
 	.name {

@@ -78,11 +78,11 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: var(--kit-font-size-lg);
+		font-size: var(--font-size-lg);
 	}
 	.attribution {
 		margin: 0;
-		font-size: var(--kit-font-size-sm);
-		color: var(--kit-color-text-muted);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 </style>

@@ -140,8 +140,8 @@
 	.meta,
 	.foot,
 	.none {
-		color: var(--kit-color-text-muted);
-		font-size: var(--kit-font-size-sm);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.foot {
 		margin: 0;
@@ -155,7 +155,7 @@
 	table {
 		inline-size: 100%;
 		border-collapse: collapse;
-		font-size: var(--kit-font-size-sm);
+		font-size: var(--font-size-sm);
 		table-layout: fixed;
 	}
 	th,
@@ -174,7 +174,7 @@
 		text-decoration: none;
 		display: inline-block;
 		padding: 0 0.25rem;
-		border-radius: 4px;
+		border-radius: calc(var(--radius-control) / 2);
 		max-inline-size: 100%;
 	}
 	del {
@@ -185,7 +185,7 @@
 	}
 	.cap {
 		display: none;
-		color: var(--kit-color-text-muted);
+		color: var(--color-text-muted);
 		margin-inline-end: 0.25rem;
 	}
 	/* phones: before and after stack under the field name */

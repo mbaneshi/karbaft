@@ -1,5 +1,5 @@
 {
-  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults; a manifest overrides them per mode. Decorative tokens are never used for text, controls or state.",
+  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults (the dashboard's light mode); a manifest overrides them per mode. On a customer site the `color`, `shadow`, `radius`, `space`, `motion` and `font.body/heading/heading-weight` roles are derived per site by the Rust derivation (`crates/core/src/theme/`), so the site manifest lists them under `derived` (`color.data.*` is dashboard-only). Decorative tokens are never used for text, controls or state.",
   "color": {
     "$type": "color",
     "surface": {
@@ -11,14 +11,30 @@
         "$value": "{color.neutral.0}",
         "$description": "Cards, panels, inputs"
       },
+      "sunken": {
+        "$value": "{color.neutral.70}",
+        "$description": "Wells, table stripes, skeletons"
+      },
+      "hover": {
+        "$value": "{color.navy.50}",
+        "$description": "Hovered rows and items"
+      },
+      "selected": {
+        "$value": "{color.navy.100}",
+        "$description": "Selected rows and items"
+      },
       "inverse": {
         "$value": "{color.navy.700}",
-        "$description": "Strong bands: the dashboard menu, primary buttons"
+        "$description": "Strong bands, primary buttons"
       }
     },
     "text": {
       "default": {
         "$value": "{color.neutral.920}"
+      },
+      "muted": {
+        "$value": "{color.neutral.600}",
+        "$description": "Secondary text; still AA on every surface"
       },
       "on-inverse": {
         "$value": "{color.neutral.0}"
@@ -26,20 +42,33 @@
       "brand": {
         "$value": "{color.navy.700}",
         "$description": "Headings and links on page or raised surfaces"
+      },
+      "on-state": {
+        "$value": "{color.neutral.0}",
+        "$description": "Text on a state fill (toasts, badges)"
       }
     },
     "accent": {
       "default": {
-        "$value": "{color.terracotta.600}",
+        "$value": "{color.terracotta.700}",
         "$description": "Calls to action"
       },
       "on-accent": {
         "$value": "{color.neutral.0}"
+      },
+      "edge": {
+        "$value": "{color.terracotta.700}",
+        "$description": "The call-to-action's border, 3:1 against the surface"
       }
     },
     "border": {
       "default": {
-        "$value": "{color.neutral.250}"
+        "$value": "{color.neutral.250}",
+        "$description": "Decorative dividers (no contrast requirement)"
+      },
+      "strong": {
+        "$value": "{color.neutral.500}",
+        "$description": "Control borders, 3:1 against the surface"
       }
     },
     "state": {
@@ -48,12 +77,69 @@
       },
       "success": {
         "$value": "{color.green.700}"
+      },
+      "warning": {
+        "$value": "{color.amber.700}"
+      },
+      "info": {
+        "$value": "{color.blue.700}"
       }
     },
     "focus": {
       "ring": {
         "$value": "{color.navy.700}"
       }
+    },
+    "overlay": {
+      "scrim": {
+        "$value": "#0a0c1873",
+        "$description": "Behind dialogs and sheets"
+      }
+    },
+    "data": {
+      "$description": "Data visualisation (dashboard only; a public site derives no data palette). Series 1–6 in order, then `other`; never a generated hue. Marks are 3:1 against surfaces in both modes.",
+      "series": {
+        "1": {
+          "$value": "{color.data.1-light}"
+        },
+        "2": {
+          "$value": "{color.data.2-light}"
+        },
+        "3": {
+          "$value": "{color.data.3-light}"
+        },
+        "4": {
+          "$value": "{color.data.4-light}"
+        },
+        "5": {
+          "$value": "{color.data.5-light}"
+        },
+        "6": {
+          "$value": "{color.data.6-light}"
+        }
+      },
+      "other": {
+        "$value": "{color.data.other-light}",
+        "$description": "Series past the sixth, folded together"
+      },
+      "none": {
+        "$value": "{color.data.none-light}",
+        "$description": "No data (a fill, decorative)"
+      },
+      "grid": {
+        "$value": "{color.data.grid-light}",
+        "$description": "Grid lines (decorative)"
+      },
+      "axis": {
+        "$value": "{color.neutral.200}",
+        "$description": "Axis lines (same as border.default)"
+      }
+    }
+  },
+  "shadow": {
+    "$type": "shadow",
+    "overlay": {
+      "$value": "0 0.5rem 1.5rem #0a0c182e, 0 0.1rem 0.3rem #0a0c181f"
     }
   },
   "space": {
@@ -72,6 +158,10 @@
       },
       "inline": {
         "$value": "{space.2}"
+      },
+      "section": {
+        "$value": "{space.10}",
+        "$description": "Between blocks on a public page"
       }
     }
   },
@@ -82,12 +172,79 @@
     },
     "card": {
       "$value": "{radius.md}"
+    },
+    "pill": {
+      "$value": "{radius.pill}"
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "touch": {
+      "$value": "{size.touch}"
+    },
+    "topbar": {
+      "$value": "{size.topbar}"
+    },
+    "sidebar": {
+      "$value": "{size.sidebar}"
+    },
+    "focus-ring": {
+      "$value": "{size.ring}"
     }
   },
   "font": {
     "body": {
       "$type": "fontFamily",
       "$value": "{font.family.sans}"
+    },
+    "heading": {
+      "$type": "fontFamily",
+      "$value": "{font.family.sans}"
+    },
+    "heading-weight": {
+      "$type": "fontWeight",
+      "$value": "{font.weight.heavy}"
+    },
+    "size": {
+      "$type": "dimension",
+      "sm": {
+        "$value": "{font.size.sm}"
+      },
+      "md": {
+        "$value": "{font.size.md}"
+      },
+      "lg": {
+        "$value": "{font.size.lg}"
+      },
+      "xl": {
+        "$value": "{font.size.xl}"
+      }
+    }
+  },
+  "motion": {
+    "fast": {
+      "$type": "duration",
+      "$value": "{duration.fast}"
+    },
+    "base": {
+      "$type": "duration",
+      "$value": "{duration.base}"
+    },
+    "distance": {
+      "$type": "dimension",
+      "$value": "{distance.subtle}"
+    }
+  },
+  "z": {
+    "$type": "number",
+    "sticky": {
+      "$value": "{z.sticky}"
+    },
+    "overlay": {
+      "$value": "{z.overlay}"
+    },
+    "toast": {
+      "$value": "{z.toast}"
     }
   }
 }

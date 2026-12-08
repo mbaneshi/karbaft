@@ -16,6 +16,7 @@ describe('menu registry', () => {
 			'/agent',
 			'/bazdid',
 			'/outbox',
+			'/daftar',
 			'/usage',
 			'/wallet',
 			'/account'
