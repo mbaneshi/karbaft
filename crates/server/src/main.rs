@@ -79,6 +79,34 @@ enum Command {
         #[command(subcommand)]
         command: WalletCommand,
     },
+    /// The operator's raw data tools (never exposed over HTTP).
+    Data {
+        #[command(subcommand)]
+        command: DataCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum DataCommand {
+    /// Emergency edit of one row: takes a backup into `--backup-dir`
+    /// first, then sets the columns and records a `data.put` event (column
+    /// names only, never values). Prints the backup's path.
+    Put {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        table: String,
+        /// The row's key as Daftar shows it (`id`, `rowid`, or a JSON array).
+        #[arg(long)]
+        key: String,
+        /// `column=value`, repeatable. Values are text; SQLite's column
+        /// affinity converts numbers.
+        #[arg(long = "set", value_name = "COLUMN=VALUE", required = true)]
+        sets: Vec<String>,
+        /// Where the backup taken before the write goes.
+        #[arg(long)]
+        backup_dir: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -286,7 +314,67 @@ async fn main() -> anyhow::Result<()> {
                 },
         } => pack_apply(Config::load(&config)?, &pack, dry_run).await,
         Command::Wallet { command } => wallet_command(command).await,
+        Command::Data { command } => data_command(command).await,
     }
+}
+
+async fn data_command(command: DataCommand) -> anyhow::Result<()> {
+    let DataCommand::Put {
+        config,
+        table,
+        key,
+        sets,
+        backup_dir,
+    } = command;
+    let sets = sets
+        .iter()
+        .map(|s| {
+            s.split_once('=')
+                .map(|(c, v)| (c.trim().to_owned(), v.to_owned()))
+                .filter(|(c, _)| !c.is_empty())
+                .with_context(|| format!("--set {s:?} is not column=value"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let config = Config::load(&config)?;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = ground_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn ground_core::module::Module>> =
+        vec![Box::new(ground_core::site::SiteModule)];
+    modules.extend(ground_modules::all());
+    let state = ground_server::app::build_state(config, modules, caps).await?;
+    // The backup comes first: no write happens without one.
+    let file =
+        ground_core::backup::backup_into(&state.pool, &backup_dir, chrono::Utc::now()).await?;
+    println!("{}", file.display());
+    let entities: Vec<_> = state
+        .modules
+        .list()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|m| m["entities"].as_array().cloned().unwrap_or_default())
+        .filter_map(|e| e["type"].as_str().and_then(|t| state.modules.entity(t)))
+        .collect();
+    let spec = ground_core::daftar::catalogue::table(&state.pool, &entities, &table)
+        .await?
+        .with_context(|| format!("no table {table}"))?;
+    // The person at the server's console, never an agent.
+    let operator = auth::Actor {
+        sub: "operator:cli".to_owned(),
+        username: "operator".to_owned(),
+        perms: Vec::new(),
+        kind: auth::ActorKind::Human,
+    };
+    let ctx = ground_core::ctx::Ctx::system(operator);
+    let seq = ground_core::daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    eprintln!(
+        "{table} {key}: set {} column(s); event seq {seq}",
+        sets.len()
+    );
+    Ok(())
 }
 
 async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
