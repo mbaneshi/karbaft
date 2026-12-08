@@ -1,13 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/auth', async (orig) => {
+	const real = await orig<typeof import('$lib/api/auth')>();
 	return { ...real, changePassword: vi.fn(), revokeSessions: vi.fn() };
 });
 
-import * as api from '$lib/api';
-import { ACCOUNT } from '$lib/messages';
+import * as api from '$lib/api/auth';
+import { Problem } from '$lib/api';
+import { ACCOUNT } from '$lib/messages/account';
 import Page from './+page.svelte';
 
 beforeEach(() => vi.resetAllMocks());
@@ -37,7 +38,7 @@ describe('account page', () => {
 
 	it('shows the server reason for a wrong current password', async () => {
 		vi.mocked(api.changePassword).mockRejectedValue(
-			new api.Problem({ status: 403, title: 'Forbidden', detail: 'x', code: 'auth.wrong_password' })
+			new Problem({ status: 403, title: 'Forbidden', detail: 'x', code: 'auth.wrong_password' })
 		);
 		render(Page);
 		await fill('bad-pass-1', 'new-pass-1', 'new-pass-1');

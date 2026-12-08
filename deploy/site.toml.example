@@ -9,6 +9,11 @@ timezone = "Asia/Tehran"             # IANA name; times are stored in UTC, shown
 # reached directly, with no proxy in front: then the header is client-controlled.
 trust_proxy = true
 
+# Who hosts and bills this site for its owner; the dashboard names it, e.g.
+# in "prices are set by <name>". Absent: a neutral "service provider".
+# [operator]
+# name = "REPLACE-ME"
+
 # AI providers (OpenAI-compatible). Order is failover order: the first that is
 # reachable and accepts the request answers. Repeat [[ai]] for each provider.
 # [[ai]]

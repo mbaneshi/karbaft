@@ -130,7 +130,9 @@ enum PackCommand {
     Apply {
         #[arg(long)]
         config: PathBuf,
-        #[arg(long)]
+        /// A built-in pack name (`professional`), or a directory holding a
+        /// `pack.json` (a customer's own pack, e.g. `sites/<domain>`).
+        #[arg(long, value_name = "NAME|DIR")]
         pack: String,
         /// Report what would change without writing anything.
         #[arg(long)]

@@ -26,6 +26,8 @@ jobs:
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
+      - name: design tokens up to date
+        run: pnpm -C web/dashboard tokens:check
       - name: dashboard check
         run: pnpm -C web/dashboard check
       - name: dashboard test

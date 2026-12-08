@@ -6,11 +6,14 @@ vi.mock('$app/state', () => ({ page: { params } }));
 vi.mock('$app/paths', () => ({ base: '' }));
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', () => ({ goto }));
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/modules', async (orig) => ({
+	...(await orig<typeof import('$lib/api/modules')>()),
+	modules: vi.fn()
+}));
+vi.mock('$lib/api/entities', async (orig) => {
+	const real = await orig<typeof import('$lib/api/entities')>();
 	return {
 		...real,
-		modules: vi.fn(),
 		listEntities: vi.fn(),
 		getEntity: vi.fn(),
 		createEntity: vi.fn(),
@@ -20,7 +23,9 @@ vi.mock('$lib/api', async (orig) => {
 	};
 });
 
-import * as api from '$lib/api';
+import * as api from '$lib/api/entities';
+import * as modulesApi from '$lib/api/modules';
+import { Problem } from '$lib/api';
 import ListPage from './[type]/+page.svelte';
 import EditPage from './[type]/[id]/+page.svelte';
 
@@ -50,7 +55,7 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	params.type = 'note';
 	params.id = 'new';
-	vi.mocked(api.modules).mockResolvedValue(mods as never);
+	vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
 });
 
 describe('entity list', () => {
@@ -99,7 +104,7 @@ describe('entity edit', () => {
 		params.id = '7';
 		vi.mocked(api.getEntity).mockResolvedValue({ id: '7', version: 2, data: { title: 'x' } });
 		vi.mocked(api.updateEntity).mockRejectedValue(
-			new api.Problem({ status: 409, title: 'c', detail: 'c', code: 'entity.conflict', current_version: 3 })
+			new Problem({ status: 409, title: 'c', detail: 'c', code: 'entity.conflict', current_version: 3 })
 		);
 		render(EditPage);
 		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
@@ -109,7 +114,7 @@ describe('entity edit', () => {
 
 	it('maps /data/<field> validation pointers to the field', async () => {
 		vi.mocked(api.createEntity).mockRejectedValue(
-			new api.Problem({
+			new Problem({
 				status: 422,
 				title: 'v',
 				detail: 'v',
@@ -137,7 +142,7 @@ describe('entity edit', () => {
 		params.id = '7';
 		vi.mocked(api.getEntity).mockResolvedValue({ id: '7', version: 4, data: { title: 'الان' } });
 		// Through the real client against the server's `{items}` shape, so the seam is pinned.
-		const real = await vi.importActual<typeof import('$lib/api')>('$lib/api');
+		const real = await vi.importActual<typeof import('$lib/api/entities')>('$lib/api/entities');
 		vi.mocked(api.revisions).mockImplementation(real.revisions);
 		vi.stubGlobal(
 			'fetch',

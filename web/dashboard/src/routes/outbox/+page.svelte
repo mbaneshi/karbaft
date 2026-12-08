@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { NETWORK_ERROR, Problem, outboxFailures, retryOutbox, type OutboxFailure } from '$lib/api';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { outboxFailures, retryOutbox, type OutboxFailure } from '$lib/api/outbox';
 	import { jalali } from '$lib/jalali';
-	import { OUTBOX, OUTBOX_RETRY_ERRORS, problemMessage } from '$lib/messages';
+	import { OUTBOX, OUTBOX_RETRY_ERRORS } from '$lib/messages/outbox';
+	import { problemMessage } from '$lib/messages';
 
 	let items = $state<OutboxFailure[]>([]);
 	let total = $state(0);

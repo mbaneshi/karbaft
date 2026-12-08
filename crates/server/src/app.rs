@@ -334,6 +334,7 @@ pub async fn build_app_with(
         .merge(admin::admin_router())
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
+        .merge(api::bazdid::public_routes())
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))

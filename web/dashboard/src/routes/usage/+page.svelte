@@ -1,7 +1,10 @@
 <script lang="ts">
-	import { NETWORK_ERROR, Problem, wallet, walletLedger } from '$lib/api';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { siteInfo } from '$lib/api/site';
+	import { wallet, walletLedger } from '$lib/api/wallet';
 	import { jalali } from '$lib/jalali';
-	import { USAGE, problemMessage, rial } from '$lib/messages';
+	import { USAGE } from '$lib/messages/usage';
+	import { problemMessage, rial } from '$lib/messages';
 	import type { LedgerEntry, WalletStatus } from '$lib/types';
 
 	let status = $state<WalletStatus | null>(null);
@@ -9,6 +12,8 @@
 	let next = $state<number | null>(null);
 	let error = $state('');
 	let busy = $state(false);
+	/** Who sets the prices (S2); neutral until `/v1/site/info` answers. */
+	let operator = $state(USAGE.operatorFallback);
 
 	function message(e: unknown): string {
 		return e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -18,6 +23,11 @@
 	const quantity = (n: number | null) => (n === null ? '' : n.toLocaleString('fa-IR'));
 
 	$effect(() => {
+		siteInfo()
+			.then((info) => (operator = info.operator_name))
+			.catch(() => {
+				// the hint keeps its neutral wording
+			});
 		(async () => {
 			try {
 				const [s, page] = await Promise.all([wallet(), walletLedger()]);
@@ -102,7 +112,7 @@
 
 	<section class="card" aria-labelledby="prices-title">
 		<h2 id="prices-title">{USAGE.pricesTitle}</h2>
-		<p>{USAGE.pricesHint}</p>
+		<p data-testid="prices-hint">{USAGE.pricesHint(operator)}</p>
 		<dl class="balances">
 			<div><dt>{USAGE.holdPerCall}</dt><dd>{rial(status.prices.ai_hold_rial)}</dd></div>
 			<div><dt>{USAGE.minCharge}</dt><dd>{rial(status.prices.min_charge_rial)}</dd></div>

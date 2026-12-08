@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import Revisions from './Revisions.svelte';
-import { UI } from './messages';
+import { UI } from '$lib/messages/ui';
 
 const revs = [
 	{ at: '2026-12-06T10:00:00Z', actor: 'mehdi', event: 'updated', version: 3, data: { title: 'سه' } },

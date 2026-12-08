@@ -1,13 +1,21 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/wallet', async (orig) => {
+	const real = await orig<typeof import('$lib/api/wallet')>();
 	return { ...real, wallet: vi.fn(), walletLedger: vi.fn() };
 });
 
-import * as api from '$lib/api';
-import { USAGE, rial } from '$lib/messages';
+vi.mock('$lib/api/site', async (orig) => {
+	const real = await orig<typeof import('$lib/api/site')>();
+	return { ...real, siteInfo: vi.fn() };
+});
+
+import * as api from '$lib/api/wallet';
+import * as site from '$lib/api/site';
+import { Problem } from '$lib/api';
+import { USAGE } from '$lib/messages/usage';
+import { rial } from '$lib/messages';
 import type { LedgerEntry, WalletStatus } from '$lib/types';
 import Page from './+page.svelte';
 
@@ -45,7 +53,10 @@ function entry(id: number, kind: LedgerEntry['kind'], amount: number): LedgerEnt
 	};
 }
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+	vi.resetAllMocks();
+	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'نمونه', operator_name: 'ارائه‌دهندهٔ نمونه' });
+});
 
 describe('usage page', () => {
 	it('shows the balance, totals per capability, holds and the ledger', async () => {
@@ -70,6 +81,26 @@ describe('usage page', () => {
 		expect(prices.querySelector('input, form, button')).toBeNull();
 	});
 
+	it('names the operator from site info, never a fixed brand (S2)', async () => {
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		render(Page);
+		await waitFor(() =>
+			expect(screen.getByTestId('prices-hint')).toHaveTextContent(USAGE.pricesHint('ارائه‌دهندهٔ نمونه'))
+		);
+		expect(screen.getByTestId('prices-hint')).not.toHaveTextContent('کاربافت');
+	});
+
+	it('keeps a neutral operator name when site info fails', async () => {
+		vi.mocked(site.siteInfo).mockRejectedValue(new Error('offline'));
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		render(Page);
+		await waitFor(() =>
+			expect(screen.getByTestId('prices-hint')).toHaveTextContent(USAGE.pricesHint(USAGE.operatorFallback))
+		);
+	});
+
 	it('explains free mode', async () => {
 		vi.mocked(api.wallet).mockResolvedValue({ ...prepaid, mode: 'free', balance_rial: 0, held_rial: 0, available_rial: 0, holds: [], totals: [] });
 		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
@@ -91,7 +122,7 @@ describe('usage page', () => {
 
 	it('shows a Persian error when loading fails', async () => {
 		vi.mocked(api.wallet).mockRejectedValue(
-			new api.Problem({ status: 403, title: 'Forbidden', detail: 'x', code: 'auth.forbidden' })
+			new Problem({ status: 403, title: 'Forbidden', detail: 'x', code: 'auth.forbidden' })
 		);
 		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
 		render(Page);

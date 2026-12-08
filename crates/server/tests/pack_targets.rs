@@ -50,9 +50,12 @@ async fn pack_with_forms_applies_when_the_target_exists() {
 }
 
 #[tokio::test]
-async fn karbaft_pack_applies_without_the_leads_module() {
+async fn karbaft_pack_applies_by_path_without_the_leads_module() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
-    let kb = pack::by_name("karbaft").unwrap();
+    // Our own site is a customer (FD-24): its pack is not in the binary.
+    assert!(pack::by_name("karbaft").is_none());
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
+    let kb = pack::load(dir).unwrap();
     let changes = pack::apply(&state, &kb, false).await.unwrap();
     let added: Vec<String> = changes.iter().map(|c| c.to_string()).collect();
     for want in [

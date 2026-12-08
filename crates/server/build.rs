@@ -11,6 +11,21 @@ fn main() {
         );
     }
     version();
+    build_id();
+}
+
+/// `GROUND_BUILD` for `/v1/version` (S4): the commit the binary was built
+/// from. From the environment (a build without `.git`, e.g. a Docker stage,
+/// may pass it), else `git rev-parse --short=12 HEAD`, else `unknown`.
+/// `version()` already reruns this script when HEAD moves.
+fn build_id() {
+    println!("cargo:rerun-if-env-changed=GROUND_BUILD");
+    let build = std::env::var("GROUND_BUILD")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| git(&["rev-parse", "--short=12", "HEAD"]))
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=GROUND_BUILD={}", build.trim());
 }
 
 /// `GROUND_VERSION` for `ground --version` (H0-14, #15): the release tag the

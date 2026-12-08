@@ -2,12 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '' }));
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/agent', async (orig) => {
+	const real = await orig<typeof import('$lib/api/agent')>();
 	return { ...real, chat: vi.fn(), conversation: vi.fn(), changesets: vi.fn(), changeset: vi.fn() };
 });
 
-import * as api from '$lib/api';
+import * as api from '$lib/api/agent';
+import { Problem } from '$lib/api';
 import Page from './+page.svelte';
 
 beforeEach(() => {
@@ -49,7 +50,7 @@ describe('agent page', () => {
 	it('drops an unknown stored conversation id', async () => {
 		sessionStorage.setItem('agent.conversation', 'gone');
 		vi.mocked(api.conversation).mockRejectedValue(
-			new api.Problem({ status: 404, title: 'x', detail: 'x', code: 'agent.conversation_not_found' })
+			new Problem({ status: 404, title: 'x', detail: 'x', code: 'agent.conversation_not_found' })
 		);
 		render(Page);
 		await waitFor(() => expect(sessionStorage.getItem('agent.conversation')).toBeNull());

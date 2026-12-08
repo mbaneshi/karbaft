@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { UI } from '$lib/messages';
+	import { UI } from '$lib/messages/ui';
 	import type { FieldSchema } from '$lib/types';
 
 	let {

@@ -42,6 +42,35 @@ pub struct Config {
     /// `[wallet]`: operator settings for the prepaid wallet (#59).
     #[serde(default)]
     pub wallet: Option<WalletConfig>,
+    /// `[operator]`: who runs this site for its owner (box 2, FD-24). The
+    /// engine never names an operator itself; dashboard copy reads this.
+    #[serde(default)]
+    pub operator: OperatorConfig,
+}
+
+/// `[operator]`: the company that hosts and bills this site. Absent: a
+/// neutral name, so the engine itself never names one (FD-24, S2).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorConfig {
+    /// Shown to the site owner, e.g. in "prices are set by <name>".
+    #[serde(default = "default_operator_name")]
+    pub name: String,
+}
+
+/// The neutral default: "the service provider".
+pub const DEFAULT_OPERATOR_NAME: &str = "ارائه‌دهندهٔ سرویس";
+
+fn default_operator_name() -> String {
+    DEFAULT_OPERATOR_NAME.to_owned()
+}
+
+impl Default for OperatorConfig {
+    fn default() -> Self {
+        OperatorConfig {
+            name: default_operator_name(),
+        }
+    }
 }
 
 /// `[zibal]`. Hand-deserialized like `BaleConfig`: no error quotes a value,
@@ -112,7 +141,7 @@ impl std::fmt::Debug for ZibalConfig {
     }
 }
 
-/// `[wallet]` in the site config file. Owned by the operator (Karbaft),
+/// `[wallet]` in the site config file. Owned by the operator (`[operator]`),
 /// never editable from the dashboard.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -350,21 +379,28 @@ impl Config {
     /// Every optional section empty: no providers, no proxy, Tehran time,
     /// bound to a free loopback port. For tests and tools, which set only
     /// what they need: `Config { trust_proxy: true, ..Config::minimal(dir) }`.
-    /// A new optional field gets its default here, not in every caller.
+    ///
+    /// Built by deserializing the three required keys, so every optional
+    /// field takes its `#[serde(default)]`: a new optional section needs no
+    /// edit here (the seam that keeps parallel lanes off this function).
     pub fn minimal(data_dir: impl Into<PathBuf>) -> Config {
-        Config {
-            data_dir: data_dir.into(),
-            bind: SocketAddr::from(([127, 0, 0, 1], 0)),
-            base_url: url::Url::parse("http://127.0.0.1/").expect("static url"),
-            key_file: None,
-            timezone: "Asia/Tehran".into(),
-            bale: None,
-            ai: vec![],
-            sms: vec![],
-            trust_proxy: false,
-            zibal: None,
-            wallet: None,
-        }
+        let data_dir: PathBuf = data_dir.into();
+        let mut table = toml::Table::new();
+        table.insert(
+            "data_dir".into(),
+            toml::Value::String(data_dir.to_string_lossy().into_owned()),
+        );
+        table.insert("bind".into(), toml::Value::String("127.0.0.1:0".into()));
+        table.insert(
+            "base_url".into(),
+            toml::Value::String("http://127.0.0.1/".into()),
+        );
+        let mut config: Config = toml::Value::Table(table)
+            .try_into()
+            .expect("the minimal config deserializes");
+        // A non-UTF-8 path survives the round trip unchanged.
+        config.data_dir = data_dir;
+        config
     }
 
     pub fn load(path: &Path) -> anyhow::Result<Config> {
@@ -501,6 +537,44 @@ mod zibal_tests {
         let e = load("[zibal]\nmerchant = \"m-SECRET\"\napi_base = 5\n").unwrap_err();
         assert!(!format!("{e:#}").contains("SECRET"));
         assert!(load("[zibal]\nmerchant = \" \"\n").is_err());
+    }
+}
+
+#[cfg(test)]
+mod operator_tests {
+    use super::*;
+
+    const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+
+    fn load(extra: &str) -> anyhow::Result<Config> {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("site.toml");
+        std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+        Config::load(&p)
+    }
+
+    #[test]
+    fn operator_defaults_to_a_neutral_name() {
+        assert_eq!(load("").unwrap().operator.name, DEFAULT_OPERATOR_NAME);
+        assert_eq!(
+            Config::minimal("/tmp/x").operator,
+            OperatorConfig::default()
+        );
+        let c = load("[operator]\nname = \"Example Hosting\"\n").unwrap();
+        assert_eq!(c.operator.name, "Example Hosting");
+        assert!(load("[operator]\nbogus = 1\n").is_err());
+    }
+
+    #[test]
+    fn minimal_matches_a_file_with_only_the_required_keys() {
+        let m = Config::minimal("/d");
+        let f = load("").unwrap();
+        assert_eq!(m.data_dir, f.data_dir);
+        assert_eq!(m.timezone, f.timezone);
+        assert_eq!(m.trust_proxy, f.trust_proxy);
+        assert!(m.ai.is_empty() && m.sms.is_empty() && m.bale.is_none());
+        assert!(m.zibal.is_none() && m.wallet.is_none() && m.key_file.is_none());
+        assert_eq!(m.bind.port(), 0);
     }
 }
 

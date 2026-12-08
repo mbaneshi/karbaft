@@ -1,0 +1,84 @@
+/**
+ * Shared message helpers. Copy lives per feature in `$lib/messages/<feature>.ts`
+ * (registry seam, W0): a new screen adds its own file and imports it directly.
+ * A feature file may also `export const PROBLEMS: Record<string, string>` for
+ * its own problem codes; they are merged here without editing this file.
+ */
+import type { Problem } from '$lib/api';
+
+export { rial } from './format';
+
+/** Persian copy for API problem codes. The server's English `detail` is for developers only. */
+const BASE_PROBLEMS: Record<string, string> = {
+	'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
+	'auth.invalid_credentials': 'نام کاربری یا گذرواژه درست نیست.',
+	'auth.wrong_password': 'گذرواژه‌ی فعلی درست نیست.',
+	'auth.too_many_attempts': 'تلاش‌های ناموفق زیاد بود؛ چند دقیقهٔ دیگر دوباره امتحان کنید.',
+	'auth.weak_password': 'گذرواژه‌ی تازه باید دست‌کم ۸ نویسه باشد و با گذرواژه‌ی فعلی فرق کند.',
+	'auth.forbidden': 'اجازه‌ی این کار را ندارید.',
+	'command.not_found': 'این دستور وجود ندارد.',
+	'command.needs_approval': 'این کار به تأیید نیاز دارد.',
+	'settings.unknown_group': 'گروه تنظیمات یافت نشد.',
+	'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',
+	'entity.not_found': 'این مورد پیدا نشد.',
+	'entity.conflict': 'این مورد در جای دیگری تغییر کرده. دوباره بارگذاری کنید.',
+	'changeset.not_found': 'این پیشنهاد پیدا نشد.',
+	'changeset.decided': 'درباره‌ی این پیشنهاد پیش‌تر تصمیم گرفته شده است.',
+	'changeset.stale': 'صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.',
+	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
+	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
+	'block.not_found': 'این بلوک پیدا نشد.',
+	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
+	'block.type': 'نوع این بلوک درست نیست.',
+	'module.disabled': 'این بخش فعال نیست.',
+	'capability.missing': 'این امکان برای این سایت راه‌اندازی نشده است.',
+	'validation.failed': 'چند مورد را باید اصلاح کنید.',
+	'request.malformed': 'درخواست نامعتبر است.',
+	rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
+	internal: 'خطای سرور. دوباره امتحان کنید.'
+};
+
+/** Every `PROBLEMS` export of a sibling feature file, merged over the base table. */
+const featureModules = import.meta.glob<{ PROBLEMS?: Record<string, string> }>(
+	['./*.ts', '!./index.ts', '!./*.test.ts'],
+	{ eager: true }
+);
+const PROBLEMS: Record<string, string> = Object.assign(
+	{},
+	BASE_PROBLEMS,
+	...Object.values(featureModules).map((m) => m.PROBLEMS ?? {})
+);
+
+const PROBLEM_FALLBACK = 'خطایی رخ داد. دوباره امتحان کنید.';
+
+export function problemMessage(p: Problem): string {
+	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
+}
+
+/** Persian copy for the JSON-Schema keyword that failed (`error_codes` values). */
+const FIELDS: Record<string, string> = {
+	maxLength: 'بلندتر از حد مجاز است.',
+	pattern: 'قالب درست نیست.',
+	type: 'نوع مقدار درست نیست.',
+	required: 'این خانه لازم است.',
+	additionalProperties: 'فیلد ناشناخته.',
+	enum: 'یکی از گزینه‌ها را انتخاب کنید.',
+	minimum: 'کمتر از حد مجاز است.',
+	maximum: 'بیشتر از حد مجاز است.',
+	minItems: 'تعداد موارد کمتر از حد مجاز است.',
+	maxItems: 'تعداد موارد بیشتر از حد مجاز است.',
+	slug: 'نشانی فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد و نباید از نشانی‌های رزروشده باشد.',
+	'slug.taken': 'این نشانی پیش‌تر استفاده شده است.',
+	phone: 'شمارهٔ موبایل درست نیست.',
+	'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
+	'block.unknown': 'این نوع بلوک شناخته نیست.',
+	'block.duplicate_id': 'شناسه‌ی این بلوک تکراری است.'
+};
+
+const FIELD_FALLBACK = 'مقدار درست نیست.';
+
+/** `limit` is the schema's minLength, when the caller knows it. */
+export function fieldMessage(keyword: string, limit?: number): string {
+	if (keyword === 'minLength') return limit === 1 ? 'این خانه نباید خالی باشد.' : 'کوتاه‌تر از حد مجاز است.';
+	return FIELDS[keyword] ?? FIELD_FALLBACK;
+}

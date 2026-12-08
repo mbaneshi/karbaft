@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Problem } from './api';
-import { AGENT, fieldMessage, problemMessage, UI } from './messages';
+import { Problem } from '$lib/api';
+import { AGENT } from './agent';
+import { fieldMessage, problemMessage } from './index';
+import { UI } from './ui';
+import { PROBLEMS as USAGE_PROBLEMS } from './usage';
 
 const problem = (code?: string) =>
 	new Problem({ status: 400, title: 'Bad', detail: 'English detail', code });
@@ -102,5 +105,12 @@ describe('S2 copy', () => {
 		const vals = Object.values(AGENT);
 		expect(new Set(vals).size).toBe(vals.length);
 		for (const v of vals) expect(v).not.toMatch(/[a-z]/i);
+	});
+});
+
+describe('feature problem codes (registry)', () => {
+	it('merges a feature file\'s PROBLEMS without editing the index', () => {
+		expect(problemMessage(problem('wallet.insufficient_funds'))).toBe(USAGE_PROBLEMS['wallet.insufficient_funds']);
+		expect(problemMessage(problem('payment.unavailable'))).toBe(USAGE_PROBLEMS['payment.unavailable']);
 	});
 });

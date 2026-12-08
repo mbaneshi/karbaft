@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { changePassword, NETWORK_ERROR, Problem, revokeSessions } from '$lib/api';
-	import { ACCOUNT, problemMessage } from '$lib/messages';
+	import { changePassword, revokeSessions } from '$lib/api/auth';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { ACCOUNT } from '$lib/messages/account';
+	import { problemMessage } from '$lib/messages';
 
 	let current = $state('');
 	let next = $state('');

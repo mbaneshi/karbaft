@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Blocks from './Blocks.svelte';
-import { UI } from '$lib/messages';
+import { UI } from '$lib/messages/ui';
 import type { BlockDef } from '$lib/types';
 import { reactive } from '$lib/testing/reactive.svelte';
 

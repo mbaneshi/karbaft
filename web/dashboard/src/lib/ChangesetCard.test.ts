@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api', async (orig) => {
-	const real = await orig<typeof import('$lib/api')>();
+vi.mock('$lib/api/agent', async (orig) => {
+	const real = await orig<typeof import('$lib/api/agent')>();
 	return { ...real, approveChangeset: vi.fn(), rejectChangeset: vi.fn() };
 });
 
-import * as api from '$lib/api';
+import * as api from '$lib/api/agent';
+import { Problem } from '$lib/api';
 import ChangesetCard from './ChangesetCard.svelte';
 import type { ChangesetView } from './types';
 
@@ -49,7 +50,7 @@ describe('ChangesetCard', () => {
 
 	it('stale shows Persian message and keeps buttons', async () => {
 		vi.mocked(api.approveChangeset).mockRejectedValue(
-			new api.Problem({ status: 409, title: 'x', detail: 'x', code: 'changeset.stale' })
+			new Problem({ status: 409, title: 'x', detail: 'x', code: 'changeset.stale' })
 		);
 		render(ChangesetCard, { changeset: view() });
 		await fireEvent.click(screen.getByRole('button', { name: 'تأیید و انتشار' }));

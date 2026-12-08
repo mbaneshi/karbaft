@@ -2,7 +2,7 @@
 //! same origin.
 //!
 //! `SameSite=Lax` cookies do not separate sibling subdomains
-//! (`biz-a.karbaft.ir` and `biz-b.karbaft.ir` are one "site"), and several
+//! (`biz-a.example.ir` and `biz-b.example.ir` are one "site"), and several
 //! routes (changeset approve/reject, logout) take no body, so a plain HTML
 //! form could trigger them. Rules, in order:
 //! 1. reads (GET, HEAD, OPTIONS) pass;
@@ -76,20 +76,20 @@ mod tests {
         assert!(allowed(&post, &h(&[("sec-fetch-site", "none")])));
         assert!(!allowed(&post, &h(&[("sec-fetch-site", "same-site")])));
         assert!(!allowed(&post, &h(&[("sec-fetch-site", "cross-site")])));
-        let host = ("host", "a.karbaft.ir:8080");
+        let host = ("host", "a.example.ir:8080");
         assert!(allowed(
             &post,
-            &h(&[host, ("origin", "https://A.karbaft.ir:8080")])
+            &h(&[host, ("origin", "https://A.example.ir:8080")])
         ));
         assert!(!allowed(
             &post,
-            &h(&[host, ("origin", "https://a.karbaft.ir")])
+            &h(&[host, ("origin", "https://a.example.ir")])
         ));
         assert!(!allowed(
             &post,
-            &h(&[host, ("origin", "https://b.karbaft.ir:8080")])
+            &h(&[host, ("origin", "https://b.example.ir:8080")])
         ));
         assert!(!allowed(&post, &h(&[host, ("origin", "null")])));
-        assert!(!allowed(&post, &h(&[("origin", "https://a.karbaft.ir")])));
+        assert!(!allowed(&post, &h(&[("origin", "https://a.example.ir")])));
     }
 }

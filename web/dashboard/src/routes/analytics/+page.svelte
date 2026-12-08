@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { analytics, type AnalyticsReport, NETWORK_ERROR, Problem } from '$lib/api';
+	import { analytics, type AnalyticsReport } from '$lib/api/analytics';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { jalaliDay } from '$lib/jalali';
-	import { ANALYTICS, problemMessage } from '$lib/messages';
+	import { ANALYTICS } from '$lib/messages/analytics';
+	import { problemMessage } from '$lib/messages';
 
 	const WINDOWS = [7, 30, 90] as const;
 	let days = $state<(typeof WINDOWS)[number]>(30);

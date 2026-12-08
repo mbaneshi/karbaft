@@ -748,7 +748,7 @@ pub struct UnitPrice {
     pub rial_per_unit: i64,
 }
 
-/// The operator's price list. Prices are Karbaft's, not the business
+/// The operator's price list. Prices are the operator's, not the business
 /// owner's: they come from `[wallet.prices]` in the site config file or from
 /// `ground wallet prices set`, never from /v1 or the dashboard (read-only
 /// there). Missing keys take the defaults.

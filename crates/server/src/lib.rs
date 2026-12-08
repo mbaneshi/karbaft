@@ -15,3 +15,4 @@ pub mod render;
 pub mod seo;
 pub mod status;
 pub mod supervise;
+pub mod tokens;

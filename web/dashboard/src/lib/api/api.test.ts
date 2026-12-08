@@ -1,22 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-	createEntity,
-	deleteEntity,
-	getEntity,
-	getSettings,
-	listEntities,
-	login,
-	logout,
-	me,
-	changePassword,
-	revokeSessions,
-	modules,
-	Problem,
-	putSettings,
-	revisions,
-	schema,
-	updateEntity
-} from './api';
+import { changePassword, login, logout, me, revokeSessions } from './auth';
+import { Problem } from './core';
+import { createEntity, deleteEntity, getEntity, listEntities, revisions, updateEntity } from './entities';
+import { modules } from './modules';
+import { getSettings, putSettings, schema } from './settings';
+import { siteInfo, version } from './site';
 
 function stub(res: Response) {
 	const f = vi.fn().mockResolvedValue(res);
@@ -33,6 +21,8 @@ describe('api routes', () => {
 		['login', () => login('a', 'b'), 'POST', '/v1/auth/login', { username: 'a', password: 'b' }],
 		['logout', () => logout(), 'POST', '/v1/auth/logout'],
 		['me', () => me(), 'GET', '/v1/auth/me'],
+		['siteInfo', () => siteInfo(), 'GET', '/v1/site/info'],
+		['version', () => version(), 'GET', '/v1/version'],
 		[
 			'changePassword',
 			() => changePassword('old-pass', 'new-pass-1'),

@@ -245,6 +245,37 @@ fn pack_apply_seeds_then_keeps() {
     assert!(!second.contains('+'), "{second}");
 }
 
+/// S1 (FD-24): a customer's pack is applied from its directory, not by name.
+#[test]
+fn pack_apply_accepts_a_directory_and_dry_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let site = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
+    let out = ground()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .args(["--pack", site, "--dry-run"])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("+ page home"), "{stdout}");
+    assert!(stdout.contains("+ theme theme"), "{stdout}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("dry run"), "{stderr}");
+    // Nothing was written: a second dry run still plans the same additions.
+    let again = ground()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .args(["--pack", site, "--dry-run"])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    assert_eq!(String::from_utf8(again.stdout).unwrap(), stdout);
+}
+
 #[test]
 fn pack_apply_rejects_unknown_pack() {
     let dir = tempfile::tempdir().unwrap();

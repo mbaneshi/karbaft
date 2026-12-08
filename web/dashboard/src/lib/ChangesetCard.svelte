@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { approveChangeset, NETWORK_ERROR, previewUrl, Problem, rejectChangeset } from './api';
-	import { AGENT, problemMessage } from './messages';
+	import { approveChangeset, previewUrl, rejectChangeset } from '$lib/api/agent';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { AGENT } from '$lib/messages/agent';
+	import { problemMessage } from '$lib/messages';
 	import type { ChangesetChange, ChangesetOp, ChangesetView, PageBlock } from './types';
 
 	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
