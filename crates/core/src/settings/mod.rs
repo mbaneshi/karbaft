@@ -13,7 +13,7 @@ use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
 pub trait SettingsGroup:
@@ -110,6 +110,10 @@ impl SettingsStore {
         }
     }
 
+    pub(crate) fn pool(&self) -> &SqlitePool {
+        &self.pool
+    }
+
     /// The stored value and version, or the default at version 0 if never saved.
     pub async fn get(&self, group: &str) -> Result<(Value, i64), SettingsError> {
         let entry = self
@@ -144,37 +148,48 @@ impl SettingsStore {
         value: Value,
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
-        let entry = self
-            .registry
-            .entry(group)
-            .ok_or(SettingsError::UnknownGroup)?;
-
-        let value = normalize_strings(value);
-        let mut errors = FieldErrors::default();
-        for err in entry.validator.iter_errors(&value) {
-            errors.insert(
-                err.instance_path().to_string(),
-                keyword_code(err.kind().keyword()).to_owned(),
-                err.to_string(),
-            );
-        }
-        if errors.is_empty()
-            && let Err(e) = (entry.typed_check)(&value)
-        {
-            errors.insert(String::new(), "invalid".to_owned(), e.to_string());
-        }
-        if !errors.is_empty() {
-            return Err(SettingsError::Invalid(errors));
-        }
-
-        let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
-        let now = crate::clock::to_db(ctx.clock.now());
-        let new_version = expected_version + 1;
-
+        // Validate before taking the write lock.
+        self.validated(group, value.clone())?;
         // IMMEDIATE takes the write lock up front: reading `before` first in a
         // deferred transaction could fail with SQLITE_BUSY_SNAPSHOT, which
         // busy_timeout does not retry.
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let new_version = self
+            .put_in_tx(
+                &mut tx,
+                ctx,
+                Some("settings.update"),
+                group,
+                value,
+                expected_version,
+            )
+            .await?;
+        tx.commit().await?;
+        self.changed(group);
+        Ok(new_version)
+    }
+
+    /// The write half of [`SettingsStore::put`] on the caller's transaction,
+    /// so a kernel path (e.g. `notify::link`) can change a group and enqueue
+    /// an outbox message atomically (AUDIT S3). Same validation, optimistic
+    /// lock, revision and `settings.updated` event; `command` is recorded on
+    /// the event. The caller must hold the write lock (a write earlier in
+    /// `tx`, or `BEGIN IMMEDIATE`), commit, and then call
+    /// [`SettingsStore::changed`].
+    pub async fn put_in_tx(
+        &self,
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        command: Option<&str>,
+        group: &str,
+        value: Value,
+        expected_version: i64,
+    ) -> Result<i64, SettingsError> {
+        let (value, audit_values) = self.validated(group, value)?;
+        let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
+        let now = crate::clock::to_db(ctx.clock.now());
+        let new_version = expected_version + 1;
+
         let before: Option<String> =
             sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = ?"#)
                 .bind(group)
@@ -236,9 +251,9 @@ impl SettingsStore {
             .map(|t| serde_json::from_str::<Value>(&t))
             .transpose()
             .map_err(|e| anyhow!("stored settings corrupt: {e}"))?;
-        eventlog::append(&mut tx, ctx, Some("settings.update"), {
+        eventlog::append(tx, ctx, command, {
             let (before, after, changed) =
-                eventlog::safe_payload(entry.audit_values, before, Some(value));
+                eventlog::safe_payload(audit_values, before, Some(value));
             NewEvent {
                 entity_type: "settings",
                 entity_id: group,
@@ -249,11 +264,59 @@ impl SettingsStore {
             }
         })
         .await?;
-        tx.commit().await?;
+        Ok(new_version)
+    }
 
+    /// The stored version of `group` as seen by `tx` (0 if never saved).
+    pub async fn version_in_tx(
+        &self,
+        tx: &mut SqliteConnection,
+        group: &str,
+    ) -> Result<i64, SettingsError> {
+        let v: Option<i64> =
+            sqlx::query_scalar(r#"SELECT version FROM settings WHERE "group" = ?"#)
+                .bind(group)
+                .fetch_optional(&mut *tx)
+                .await?;
+        Ok(v.unwrap_or(0))
+    }
+
+    /// Announces a committed change of `group` (after `put_in_tx`'s commit).
+    pub fn changed(&self, group: &str) {
         self.bus.emit(Event::SettingsChanged {
             group: group.to_string(),
         });
-        Ok(new_version)
+    }
+
+    /// Normalises and validates `value` for `group`: the JSON Schema, then
+    /// the typed struct. Returns the normalised value and the group's audit
+    /// allowlist.
+    fn validated(
+        &self,
+        group: &str,
+        value: Value,
+    ) -> Result<(Value, &'static [&'static str]), SettingsError> {
+        let entry = self
+            .registry
+            .entry(group)
+            .ok_or(SettingsError::UnknownGroup)?;
+        let value = normalize_strings(value);
+        let mut errors = FieldErrors::default();
+        for err in entry.validator.iter_errors(&value) {
+            errors.insert(
+                err.instance_path().to_string(),
+                keyword_code(err.kind().keyword()).to_owned(),
+                err.to_string(),
+            );
+        }
+        if errors.is_empty()
+            && let Err(e) = (entry.typed_check)(&value)
+        {
+            errors.insert(String::new(), "invalid".to_owned(), e.to_string());
+        }
+        if !errors.is_empty() {
+            return Err(SettingsError::Invalid(errors));
+        }
+        Ok((value, entry.audit_values))
     }
 }

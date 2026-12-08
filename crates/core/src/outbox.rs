@@ -5,13 +5,22 @@
 //! Delivery bookkeeping (attempt, sent, failed) touches only the outbox row
 //! and is not event-logged (ruling S1-R2); the enqueue is, by the caller.
 //!
+//! A message that fails for good stays `failed`, listed by [`failures`]
+//! and put back in the queue by the audited `outbox.retry` (K7, H0-9).
+//!
 //! Delivery is at-least-once: a send that the provider accepted but whose
 //! answer was lost (timeout), or whose `sent` update didn't land, is retried.
 
 use crate::capability::{Capabilities, CapabilityError};
 use crate::clock::{Clock, to_db};
+use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
+use async_trait::async_trait;
 use chrono::Duration;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// Channels the outbox can deliver, and the capability each one needs.
@@ -186,4 +195,205 @@ enum Outcome {
 
 fn truncate(s: &str) -> String {
     s.chars().take(LAST_ERROR_CHARS).collect()
+}
+
+// ------------------------------------------------------------------ K7
+
+/// A failed message keeps its text this long after it was queued, so the
+/// owner can retry it (H0-9); the retention sweep empties it afterwards.
+pub const RETRY_DAYS: i64 = 7;
+
+/// One message that reached a terminal failure, as shown to the owner.
+/// Never the message text (it can name a lead, K6): only metadata, the
+/// recipient masked and the error with phone numbers, emails and cards
+/// replaced.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Failure {
+    pub id: String,
+    pub channel: String,
+    /// The last three characters only, e.g. `…777`.
+    pub recipient: String,
+    pub created_at: String,
+    /// When the last attempt ended (the row's lease time).
+    pub failed_at: String,
+    pub attempts: i64,
+    pub error: Option<String>,
+    /// False once retention removed the text: nothing is left to send.
+    pub retryable: bool,
+}
+
+fn mask(recipient: &str) -> String {
+    let tail: String = {
+        let chars: Vec<char> = recipient.chars().collect();
+        chars[chars.len().saturating_sub(3)..].iter().collect()
+    };
+    if recipient.chars().count() <= 3 {
+        "…".to_owned()
+    } else {
+        format!("…{tail}")
+    }
+}
+
+/// `error` with the recipient and any phone number, email or card number
+/// replaced by a placeholder.
+fn redact_error(error: &str, recipient: &str) -> String {
+    let e = if recipient.is_empty() {
+        error.to_owned()
+    } else {
+        error.replace(recipient, "[RECIPIENT]")
+    };
+    crate::capability::Redactor::default().redact(&e)
+}
+
+/// id, channel, recipient, created_at, failed_at, attempts, error, has body.
+type FailureRow = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    Option<String>,
+    bool,
+);
+
+/// Failed messages, newest failure first, at most `limit`.
+pub async fn failures(pool: &SqlitePool, limit: i64) -> anyhow::Result<Vec<Failure>> {
+    let rows: Vec<FailureRow> = sqlx::query_as(
+        "SELECT id, channel, recipient, created_at, next_at, attempts, last_error,
+                    body != ''
+             FROM outbox WHERE status = 'failed' ORDER BY next_at DESC, id DESC LIMIT ?",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, channel, recipient, created_at, failed_at, attempts, error, retryable)| Failure {
+                id,
+                channel,
+                error: error.map(|e| redact_error(&e, &recipient)),
+                recipient: mask(&recipient),
+                created_at,
+                failed_at,
+                attempts,
+                retryable,
+            },
+        )
+        .collect())
+}
+
+/// How many messages are failed (waiting for a retry or for nothing).
+pub async fn failed_count(pool: &SqlitePool) -> anyhow::Result<i64> {
+    Ok(
+        sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE status = 'failed'")
+            .fetch_one(pool)
+            .await?,
+    )
+}
+
+/// `outbox.retry`: puts one failed message back in the queue (K7). Audited;
+/// owner only (`outbox:retry`), never an agent.
+pub struct Retry {
+    pool: SqlitePool,
+}
+
+impl Retry {
+    pub fn new(pool: SqlitePool) -> Retry {
+        Retry { pool }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetryInput {
+    pub id: String,
+}
+
+#[async_trait]
+impl Command for Retry {
+    const NAME: &'static str = "outbox.retry";
+    const DESCRIPTION: &'static str =
+        "Queue a failed outgoing message again; it is delivered by the next outbox run.";
+    const PERMISSION: &'static str = "outbox:retry";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = RetryInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: RetryInput) -> Result<Value, CommandError> {
+        let db = |e: sqlx::Error| CommandError::Other(e.into());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let row: Option<(String, String, i64, bool)> =
+            sqlx::query_as("SELECT status, channel, attempts, body != '' FROM outbox WHERE id = ?")
+                .bind(&input.id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(db)?;
+        let Some((status, channel, attempts, has_body)) = row else {
+            return Err(CommandError::NotFound(format!(
+                "outbox message {}",
+                input.id
+            )));
+        };
+        if status != "failed" {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "outbox.not_failed",
+                format!("the message is {status}, not failed"),
+            )));
+        }
+        if !has_body {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "outbox.body_removed",
+                "the message text was removed by retention; nothing is left to send".into(),
+            )));
+        }
+        let now = to_db(ctx.clock.now());
+        sqlx::query(
+            "UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL, next_at = ?
+             WHERE id = ? AND status = 'failed'",
+        )
+        .bind(&now)
+        .bind(&input.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        // The update above holds the write lock, so the chain cannot fork.
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "outbox",
+                entity_id: &input.id,
+                event: "outbox.retried",
+                before: Some(json!({ "status": "failed", "attempts": attempts })),
+                after: Some(json!({ "status": "pending", "channel": channel })),
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(db)?;
+        Ok(json!({ "id": input.id, "status": "pending" }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{mask, redact_error};
+
+    #[test]
+    fn masks_all_but_the_last_three() {
+        assert_eq!(mask("5551234777"), "…777");
+        assert_eq!(mask("۱۲۳۴۵"), "…۳۴۵");
+        assert_eq!(mask("777"), "…");
+        assert_eq!(mask(""), "…");
+    }
+
+    #[test]
+    fn errors_lose_the_recipient_and_phone_numbers() {
+        let e = redact_error("chat 5551234777 blocked; call 0912 123 4567", "5551234777");
+        assert!(!e.contains("5551234777") && !e.contains("4567"), "{e}");
+        assert!(e.contains("[RECIPIENT]") && e.contains("[PHONE_1]"), "{e}");
+    }
 }

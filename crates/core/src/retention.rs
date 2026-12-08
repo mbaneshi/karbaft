@@ -84,10 +84,13 @@ pub async fn sweep(
             .await?
             .rows_affected();
     // A pending message still has to be delivered; after that the text
-    // (it can name the lead) has no further use.
+    // (it can name the lead) has no further use, except that a failed one
+    // stays retryable for `outbox::RETRY_DAYS` (H0-9).
     report.outbox_bodies = sqlx::query(
-        "UPDATE outbox SET body = '' WHERE status IN ('sent', 'failed') AND body != ''",
+        "UPDATE outbox SET body = '' WHERE body != ''
+           AND (status = 'sent' OR (status = 'failed' AND created_at < ?))",
     )
+    .bind(to_db(now - Duration::days(crate::outbox::RETRY_DAYS)))
     .execute(pool)
     .await?
     .rows_affected();

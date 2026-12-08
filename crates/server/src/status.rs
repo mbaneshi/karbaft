@@ -204,17 +204,18 @@ pub async fn collect(
 }
 
 async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messenger: bool) {
-    let row: Result<(i64, Option<String>, i64), _> = sqlx::query_as(
+    let row: Result<(i64, Option<String>, i64, i64), _> = sqlx::query_as(
         "SELECT
             (SELECT COUNT(*) FROM outbox WHERE status = 'pending'),
             (SELECT MIN(next_at) FROM outbox WHERE status = 'pending' AND next_at <= ?1),
-            (SELECT COUNT(*) FROM outbox WHERE status = 'failed' AND next_at > ?2)",
+            (SELECT COUNT(*) FROM outbox WHERE status = 'failed' AND next_at > ?2),
+            (SELECT COUNT(*) FROM outbox WHERE status = 'failed')",
     )
     .bind(clock::to_db(now))
     .bind(clock::to_db(now - chrono::Duration::hours(24)))
     .fetch_one(pool)
     .await;
-    let (pending, oldest_due, failed_24h) = match row {
+    let (pending, oldest_due, failed_24h, failed) = match row {
         Ok(row) => row,
         Err(e) => {
             r.push("outbox", Level::Degraded, format!("unreadable: {e}"));
@@ -225,7 +226,13 @@ async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messe
         .as_deref()
         .and_then(parse)
         .map(|t| (now - t).num_minutes().max(0));
-    let mut detail = format!("{pending} pending, {failed_24h} failed in 24 h");
+    // Every terminal failure stays listed until retried (K7, H0-9); only a
+    // recent one makes the site degraded.
+    let mut detail =
+        format!("{pending} pending, {failed_24h} failed in 24 h, {failed} failed in all");
+    if failed > 0 {
+        detail.push_str(" (listed at /v1/outbox/failures, retry with outbox.retry)");
+    }
     if let Some(m) = oldest_due_minutes {
         detail.push_str(&format!(", oldest due {m} min ago"));
     }

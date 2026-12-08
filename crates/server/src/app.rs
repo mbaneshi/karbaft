@@ -176,20 +176,20 @@ const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 fn spawn_link_poller(
     tasks: &Arc<TaskBoard>,
     pool: SqlitePool,
+    settings: Arc<SettingsStore>,
     caps: Capabilities,
     clock: Arc<dyn Clock>,
-    bus: Bus,
 ) {
     if !caps.has("messenger") {
         return;
     }
     let offset = Arc::new(AtomicI64::new(0));
     supervise_on(tasks, "bale-link-poller", move || {
-        let (pool, caps, clock, bus, offset) = (
+        let (pool, settings, caps, clock, offset) = (
             pool.clone(),
+            settings.clone(),
             caps.clone(),
             clock.clone(),
-            bus.clone(),
             offset.clone(),
         );
         async move {
@@ -206,7 +206,7 @@ fn spawn_link_poller(
                     }
                 }
                 let mut at = offset.load(Ordering::SeqCst);
-                let polled = notify::poll_links(&pool, &caps, clock.clone(), &bus, &mut at).await;
+                let polled = notify::poll_links(&settings, &caps, clock.clone(), &mut at).await;
                 offset.store(at, Ordering::SeqCst);
                 if let Err(e) = polled {
                     tracing::warn!(error = %e, "bale link poll failed; will retry");
@@ -325,9 +325,9 @@ pub async fn build_app_with(
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),
+        state.settings.clone(),
         caps,
         state.clock.clone(),
-        state.bus.clone(),
     );
     let app = Router::new()
         .merge(api::api_router())
@@ -376,6 +376,7 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
+    commands.register(ground_core::outbox::Retry::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),
