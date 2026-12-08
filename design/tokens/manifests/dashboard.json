@@ -1,0 +1,54 @@
+{
+  "$description": "Karbaft dashboard manifest (box 3's dashboard, fixed brand). Reproduces today's dashboard look exactly; the R1 lane redesigns it. density: comfortable for owners, compact for the later control room.",
+  "name": "dashboard",
+  "modes": {
+    "light": {
+      "color": {
+        "surface": {
+          "page": {
+            "$value": "{color.neutral.50}"
+          }
+        },
+        "text": {
+          "default": {
+            "$value": "{color.neutral.900}"
+          }
+        },
+        "border": {
+          "default": {
+            "$value": "{color.neutral.200}"
+          }
+        }
+      },
+      "radius": {
+        "control": {
+          "$value": "{radius.sm}"
+        },
+        "card": {
+          "$value": "{radius.lg}"
+        }
+      }
+    }
+  },
+  "density": {
+    "default": "comfortable",
+    "comfortable": {},
+    "compact": {
+      "space": {
+        "inset": {
+          "page": {
+            "$value": "{space.4}"
+          },
+          "card": {
+            "$value": "{space.3}"
+          }
+        },
+        "gap": {
+          "stack": {
+            "$value": "{space.2}"
+          }
+        }
+      }
+    }
+  }
+}

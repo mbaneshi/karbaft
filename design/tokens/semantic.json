@@ -1,0 +1,93 @@
+{
+  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults; a manifest overrides them per mode. Decorative tokens are never used for text, controls or state.",
+  "color": {
+    "$type": "color",
+    "surface": {
+      "page": {
+        "$value": "{color.neutral.60}",
+        "$description": "Page background"
+      },
+      "raised": {
+        "$value": "{color.neutral.0}",
+        "$description": "Cards, panels, inputs"
+      },
+      "inverse": {
+        "$value": "{color.navy.700}",
+        "$description": "Strong bands: the dashboard menu, primary buttons"
+      }
+    },
+    "text": {
+      "default": {
+        "$value": "{color.neutral.920}"
+      },
+      "on-inverse": {
+        "$value": "{color.neutral.0}"
+      },
+      "brand": {
+        "$value": "{color.navy.700}",
+        "$description": "Headings and links on page or raised surfaces"
+      }
+    },
+    "accent": {
+      "default": {
+        "$value": "{color.terracotta.600}",
+        "$description": "Calls to action"
+      },
+      "on-accent": {
+        "$value": "{color.neutral.0}"
+      }
+    },
+    "border": {
+      "default": {
+        "$value": "{color.neutral.250}"
+      }
+    },
+    "state": {
+      "danger": {
+        "$value": "{color.red.700}"
+      },
+      "success": {
+        "$value": "{color.green.700}"
+      }
+    },
+    "focus": {
+      "ring": {
+        "$value": "{color.navy.700}"
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "inset": {
+      "page": {
+        "$value": "{space.8}"
+      },
+      "card": {
+        "$value": "{space.5}"
+      }
+    },
+    "gap": {
+      "stack": {
+        "$value": "{space.4}"
+      },
+      "inline": {
+        "$value": "{space.2}"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "control": {
+      "$value": "{radius.md}"
+    },
+    "card": {
+      "$value": "{radius.md}"
+    }
+  },
+  "font": {
+    "body": {
+      "$type": "fontFamily",
+      "$value": "{font.family.sans}"
+    }
+  }
+}

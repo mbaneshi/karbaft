@@ -5,12 +5,14 @@
 	font-display: swap;
 }
 
+/* Legacy names, now read from the generated tokens (`$lib/tokens/tokens.css`,
+   source `design/tokens/`). Same values as before; the DK lane replaces them. */
 :root {
-	--ink: #16235a;
-	--line: #d8dbe6;
-	--bg: #f6f7fb;
-	--bad: #b3261e;
-	--good: #1b7f4b;
+	--ink: var(--color-surface-inverse);
+	--line: var(--color-border-default);
+	--bg: var(--color-surface-page);
+	--bad: var(--color-state-danger);
+	--good: var(--color-state-success);
 }
 
 * {
@@ -19,9 +21,9 @@
 
 body {
 	margin: 0;
-	font-family: 'Vazirmatn', system-ui, sans-serif;
+	font-family: var(--font-body);
 	background: var(--bg);
-	color: #1c1d26;
+	color: var(--color-text-default);
 }
 
 .shell {
