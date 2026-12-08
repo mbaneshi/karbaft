@@ -18,8 +18,10 @@ describe('menu registry', () => {
 			'/outbox',
 			'/files',
 			'/daftar',
+			'/end-users',
 			'/usage',
 			'/wallet',
+			'/plans',
 			'/account'
 		]);
 	});

@@ -124,7 +124,8 @@ fn common(code: i64) -> PaymentError {
     }
 }
 
-/// `amount`, `refNumber`, `cardNumber` of a verify or inquiry answer.
+/// `amount`, `refNumber`, `cardNumber`, `orderId` of a verify or inquiry
+/// answer.
 fn verified_of(body: &Value) -> Result<Verified, PaymentError> {
     let amount_rial = body["amount"]
         .as_i64()
@@ -138,10 +139,16 @@ fn verified_of(body: &Value) -> Result<Verified, PaymentError> {
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
+    let order_id = match &body["orderId"] {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    };
     Ok(Verified {
         amount_rial,
         ref_number,
         card_mask,
+        order_id,
     })
 }
 

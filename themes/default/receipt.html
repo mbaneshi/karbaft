@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}رسید خرید | {{ site.name }}{% endblock %}
+{% block content %}
+<h1>رسید خرید</h1>
+{% if message %}<p class="{% if ok %}thanks{% else %}note{% endif %}" role="status">{% if ok %}{{ icon("check-circle", weight="fill") }}{% else %}{{ icon("info") }}{% endif %}<span>{{ message }}</span></p>{% endif %}
+<section class="card receipt" data-status="{{ receipt.status }}" aria-labelledby="receipt-title">
+<h2 id="receipt-title">{{ receipt.plan_name }}</h2>
+<dl>
+{% if receipt.receipt_no %}<div><dt>شمارهٔ رسید</dt><dd>{{ receipt.receipt_no }}</dd></div>{% endif %}
+<div><dt>وضعیت</dt><dd>{{ receipt.status_label }}</dd></div>
+<div><dt>مبلغ</dt><dd>{{ receipt.amount }}</dd></div>
+<div><dt>تاریخ سفارش</dt><dd>{{ receipt.at }}</dd></div>
+{% if receipt.paid_at %}<div><dt>تاریخ پرداخت</dt><dd>{{ receipt.paid_at }}</dd></div>{% endif %}
+{% if receipt.ref_number %}<div><dt>شمارهٔ پیگیری بانک</dt><dd>{{ receipt.ref_number }}</dd></div>{% endif %}
+{% if receipt.starts_at %}<div><dt>آغاز اعتبار</dt><dd>{{ receipt.starts_at }}</dd></div>{% endif %}
+{% if receipt.expires_at %}<div><dt>پایان اعتبار</dt><dd>{{ receipt.expires_at }}</dd></div>{% endif %}
+{% if receipt.refund %}<div><dt>بازپرداخت</dt><dd>{{ receipt.refund }} ({{ receipt.refunded_at }})</dd></div>{% endif %}
+</dl>
+{% if receipt.quotas %}<ul class="plan-quotas">{% for q in receipt.quotas %}<li>{{ icon("check") }}<span>{{ q }}</span></li>{% endfor %}</ul>{% endif %}
+</section>
+<p><a href="/plans">بازگشت به طرح‌ها</a></p>
+{% endblock %}

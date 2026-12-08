@@ -1,4 +1,6 @@
-//! Wallet top-up through a payment gateway (C4).
+//! Payments through a gateway: a business's wallet top-up (C4) and an end
+//! user's plan purchase (#92). Each intent has a `purpose`; the flow is the
+//! same for both, only what a verified payment grants differs.
 //!
 //! An owner asks to top up: a `payment_intent` row is written, the gateway
 //! opens a payment and the owner is redirected to it. The gateway sends the
@@ -12,7 +14,12 @@
 //! transaction. Double credit is impossible by two guards: the intent leaves
 //! an open state (`created`, `redirected`) at most once, by a conditional
 //! update under SQLite's write lock, and the wallet credit is idempotent on
-//! the intent's `ref`.
+//! the intent's `ref`. A purchase is granted the same way:
+//! [`crate::plans::grant_tx`] runs inside the verifying transaction and is
+//! idempotent on the intent.
+//!
+//! The gateway's answer must match the intent: the paid amount, and the
+//! order id it reports (our `ref`), else nothing is credited or granted.
 
 use crate::capability::{PaymentError, PaymentProvider};
 use crate::clock::to_db;
@@ -146,6 +153,9 @@ pub enum Settlement {
     NotPaid,
     /// Paid, but not the intent's amount; the intent failed, nothing credited.
     AmountMismatch,
+    /// The gateway's record names another order than the intent's `ref`
+    /// (a payment of another site or order); the intent failed.
+    OrderMismatch,
     /// The gateway or the wallet could not be reached; the intent stays
     /// open for the reconcile pass.
     Pending,
@@ -159,7 +169,7 @@ impl Settlement {
         match self {
             Settlement::Credited | Settlement::AlreadySettled => "ok",
             Settlement::NotPaid => "failed",
-            Settlement::AmountMismatch => "mismatch",
+            Settlement::AmountMismatch | Settlement::OrderMismatch => "mismatch",
             Settlement::Pending => "pending",
             Settlement::Unknown => "unknown",
         }
@@ -184,10 +194,53 @@ struct Intent {
     reference: String,
     track_id: Option<String>,
     state: String,
+    purpose: String,
 }
 
-/// The gateway and the wallet, both present.
-type Parts<'a> = (&'a Arc<dyn PaymentProvider>, &'a Arc<dyn WalletSink>);
+const INTENT_COLUMNS: &str = "id, amount_rial, ref, track_id, state, purpose";
+
+/// What a payment intent is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// A business's wallet top-up (C4): credits the wallet.
+    Topup,
+    /// An end user's plan purchase (#92): grants an entitlement.
+    Purchase,
+}
+
+impl Purpose {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Purpose::Topup => "topup",
+            Purpose::Purchase => "purchase",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Purpose> {
+        match s {
+            "topup" => Some(Purpose::Topup),
+            "purchase" => Some(Purpose::Purchase),
+            _ => None,
+        }
+    }
+}
+
+/// An intent to open with [`Payments::open_tx`].
+#[derive(Debug, Clone, Copy)]
+pub struct NewIntent<'a> {
+    pub id: &'a str,
+    pub purpose: Purpose,
+    pub amount_rial: i64,
+    /// Our idempotent order id, handed to the gateway.
+    pub reference: &'a str,
+}
+
+/// An intent found by its track id, for routing the payer after a callback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IntentRef {
+    pub id: String,
+    pub purpose: Purpose,
+}
 
 fn db(e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
@@ -216,7 +269,7 @@ impl Payments {
         self.provider.is_some()
     }
 
-    /// True when both a gateway and a wallet are present.
+    /// True when both a gateway and a wallet are present (wallet top-up).
     pub fn enabled(&self) -> bool {
         self.provider.is_some() && self.wallet.get().is_some()
     }
@@ -225,16 +278,126 @@ impl Payments {
         &self.callback_url
     }
 
-    fn parts(&self) -> Result<Parts<'_>, CommandError> {
-        let p = self
-            .provider
+    fn provider(&self) -> Result<&Arc<dyn PaymentProvider>, CommandError> {
+        self.provider
             .as_ref()
-            .ok_or_else(|| CommandError::CapabilityMissing("payments".into()))?;
-        let w = self
-            .wallet
+            .ok_or_else(|| CommandError::CapabilityMissing("payments".into()))
+    }
+
+    fn wallet(&self) -> Result<&Arc<dyn WalletSink>, CommandError> {
+        self.wallet
             .get()
-            .ok_or_else(|| CommandError::CapabilityMissing("wallet".into()))?;
-        Ok((p, w))
+            .ok_or_else(|| CommandError::CapabilityMissing("wallet".into()))
+    }
+
+    /// The provider new intents are bound to; `CapabilityMissing` without one.
+    pub fn provider_id(&self) -> Result<&'static str, CommandError> {
+        Ok(self.provider()?.id())
+    }
+
+    /// Writes the open intent `id` inside the caller's transaction (begun
+    /// with `BEGIN IMMEDIATE`) and logs `payment_intent.created`. The gateway is
+    /// asked only after the caller commits, through [`Payments::start`].
+    pub async fn open_tx(
+        &self,
+        tx: &mut Transaction<'_, Sqlite>,
+        ctx: &Ctx,
+        command: Option<&str>,
+        intent: NewIntent<'_>,
+    ) -> Result<(), CommandError> {
+        let NewIntent {
+            id,
+            purpose,
+            amount_rial,
+            reference,
+        } = intent;
+        let provider = self.provider()?;
+        let at = to_db(ctx.clock.now());
+        sqlx::query(
+            "INSERT INTO payment_intent (id, at, amount_rial, ref, provider, state, purpose)
+             VALUES (?, ?, ?, ?, ?, 'created', ?)",
+        )
+        .bind(id)
+        .bind(&at)
+        .bind(amount_rial)
+        .bind(reference)
+        .bind(provider.id())
+        .bind(purpose.as_str())
+        .execute(&mut **tx)
+        .await
+        .map_err(db)?;
+        eventlog::append(
+            tx,
+            ctx,
+            command,
+            NewEvent {
+                entity_type: "payment_intent",
+                entity_id: id,
+                event: "payment_intent.created",
+                before: None,
+                after: Some(json!({
+                    "amount_rial": amount_rial,
+                    "provider": provider.id(),
+                    "purpose": purpose.as_str(),
+                    "state": "created",
+                })),
+                changed: None,
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Asks the gateway to open the committed intent `id` and returns where
+    /// to send the payer; a refusal fails the intent (audited).
+    pub async fn start(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        amount_rial: i64,
+        reference: &str,
+    ) -> Result<TopupStart, CommandError> {
+        let provider = self.provider()?;
+        match provider
+            .request(amount_rial, &self.callback_url, reference)
+            .await
+        {
+            Ok(start) => {
+                sqlx::query(
+                    "UPDATE payment_intent SET track_id = ?, state = 'redirected'
+                     WHERE id = ? AND state = 'created'",
+                )
+                .bind(&start.track_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .map_err(db)?;
+                Ok(TopupStart {
+                    intent_id: id.to_owned(),
+                    track_id: start.track_id,
+                    redirect_url: start.redirect_url.to_string(),
+                })
+            }
+            Err(_) => {
+                self.close(ctx, id, "failed", "payment_intent.request_failed", None)
+                    .await?;
+                Err(CommandError::PaymentUnavailable)
+            }
+        }
+    }
+
+    /// The intent behind a gateway track id, if any.
+    pub async fn lookup(&self, track_id: &str) -> Result<Option<IntentRef>, CommandError> {
+        let provider = self.provider()?;
+        let row: Option<(String, String)> = sqlx::query_as(
+            "SELECT id, purpose FROM payment_intent WHERE provider = ? AND track_id = ?",
+        )
+        .bind(provider.id())
+        .bind(track_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(row.and_then(|(id, p)| Purpose::parse(&p).map(|purpose| IntentRef { id, purpose })))
     }
 
     /// Opens a top-up of `amount_rial`: writes the intent, asks the gateway
@@ -252,79 +415,34 @@ impl Payments {
                 format!("must be at most {MAX_TOPUP_RIAL} rial"),
             ));
         }
-        let (provider, _) = self.parts()?;
+        self.provider()?;
+        self.wallet()?;
         let id = ctx.ids.new_id();
         let reference = format!("topup:{id}");
-        let at = to_db(ctx.clock.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        sqlx::query(
-            "INSERT INTO payment_intent (id, at, amount_rial, ref, provider, state)
-             VALUES (?, ?, ?, ?, ?, 'created')",
-        )
-        .bind(&id)
-        .bind(&at)
-        .bind(amount_rial)
-        .bind(&reference)
-        .bind(provider.id())
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
-        eventlog::append(
+        self.open_tx(
             &mut tx,
             ctx,
             Some(TopupRequest::NAME),
-            NewEvent {
-                entity_type: "payment_intent",
-                entity_id: &id,
-                event: "payment_intent.created",
-                before: None,
-                after: Some(json!({
-                    "amount_rial": amount_rial,
-                    "provider": provider.id(),
-                    "state": "created",
-                })),
-                changed: None,
+            NewIntent {
+                id: &id,
+                purpose: Purpose::Topup,
+                amount_rial,
+                reference: &reference,
             },
         )
         .await?;
         tx.commit().await.map_err(db)?;
-
-        match provider
-            .request(amount_rial, &self.callback_url, &reference)
-            .await
-        {
-            Ok(start) => {
-                sqlx::query(
-                    "UPDATE payment_intent SET track_id = ?, state = 'redirected'
-                     WHERE id = ? AND state = 'created'",
-                )
-                .bind(&start.track_id)
-                .bind(&id)
-                .execute(&self.pool)
-                .await
-                .map_err(db)?;
-                Ok(TopupStart {
-                    intent_id: id,
-                    track_id: start.track_id,
-                    redirect_url: start.redirect_url.to_string(),
-                })
-            }
-            Err(_) => {
-                self.close(ctx, &id, "failed", "payment_intent.request_failed", None)
-                    .await?;
-                Err(CommandError::PaymentUnavailable)
-            }
-        }
+        self.start(ctx, &id, amount_rial, &reference).await
     }
 
     /// Settles the intent behind a gateway callback. The callback's own
     /// fields are never trusted: the gateway is asked (`verify`).
     pub async fn settle(&self, ctx: &Ctx, track_id: &str) -> Result<Settlement, CommandError> {
-        let (provider, _) = self.parts()?;
-        let intent: Option<Intent> = sqlx::query_as(
-            "SELECT id, amount_rial, ref, track_id, state FROM payment_intent
-             WHERE provider = ? AND track_id = ?",
-        )
+        let provider = self.provider()?;
+        let intent: Option<Intent> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {INTENT_COLUMNS} FROM payment_intent WHERE provider = ? AND track_id = ?"
+        )))
         .bind(provider.id())
         .bind(track_id)
         .fetch_optional(&self.pool)
@@ -337,7 +455,7 @@ impl Payments {
     }
 
     async fn settle_intent(&self, ctx: &Ctx, intent: &Intent) -> Result<Settlement, CommandError> {
-        let (provider, wallet) = self.parts()?;
+        let provider = self.provider()?;
         if !matches!(intent.state.as_str(), "created" | "redirected") {
             return Ok(Settlement::AlreadySettled);
         }
@@ -377,7 +495,38 @@ impl Payments {
                 Settlement::AlreadySettled
             });
         }
-        // One transaction: the guarded state change, the wallet credit and
+        if let Some(order) = verified.order_id.as_deref()
+            && order != intent.reference
+        {
+            // The gateway's record is for another order: never grant on it.
+            let closed = self
+                .close(
+                    ctx,
+                    &intent.id,
+                    "failed",
+                    "payment_intent.order_mismatch",
+                    None,
+                )
+                .await?;
+            return Ok(if closed {
+                Settlement::OrderMismatch
+            } else {
+                Settlement::AlreadySettled
+            });
+        }
+        let purpose = Purpose::parse(&intent.purpose).ok_or_else(|| {
+            CommandError::Other(anyhow::anyhow!("unknown intent purpose {}", intent.purpose))
+        })?;
+        // A top-up needs the wallet attached; until it is, stay open.
+        let wallet = match purpose {
+            Purpose::Topup => match self.wallet.get() {
+                Some(w) => Some(w),
+                None => return Ok(Settlement::Pending),
+            },
+            Purpose::Purchase => None,
+        };
+        // One transaction: the guarded state change, the wallet credit (or
+        // the purchase's grant) and
         // the event commit together or not at all. The guard is taken first,
         // under SQLite's write lock, so a racing callback finds the intent
         // settled and credits nothing.
@@ -399,11 +548,14 @@ impl Payments {
         if done == 0 {
             return Ok(Settlement::AlreadySettled);
         }
-        if wallet
-            .topup_tx(&mut tx, ctx, intent.amount_rial, &intent.reference)
-            .await
-            .is_err()
-        {
+        let granted = match wallet {
+            Some(w) => {
+                w.topup_tx(&mut tx, ctx, intent.amount_rial, &intent.reference)
+                    .await
+            }
+            None => crate::plans::grant_tx(&mut tx, ctx, &intent.id, &verified).await,
+        };
+        if granted.is_err() {
             // Dropping `tx` rolls the state change back: the intent stays
             // open for the reconcile pass (verify again is idempotent).
             return Ok(Settlement::Pending);
@@ -422,6 +574,7 @@ impl Payments {
                     "state": "verified",
                     "amount_rial": intent.amount_rial,
                     "provider": provider.id(),
+                    "purpose": purpose.as_str(),
                 })),
                 changed: Some(vec!["state".into()]),
             },
@@ -484,13 +637,13 @@ impl Payments {
         ctx: &Ctx,
         stale_after: chrono::Duration,
     ) -> Result<Reconciled, CommandError> {
-        let (provider, _) = self.parts()?;
+        let provider = self.provider()?;
         let cutoff = to_db(ctx.clock.now() - stale_after);
-        let stale: Vec<Intent> = sqlx::query_as(
-            "SELECT id, amount_rial, ref, track_id, state FROM payment_intent
+        let stale: Vec<Intent> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {INTENT_COLUMNS} FROM payment_intent
              WHERE state IN ('created', 'redirected') AND at < ? AND provider = ?
-             ORDER BY at LIMIT 100",
-        )
+             ORDER BY at LIMIT 100"
+        )))
         .bind(&cutoff)
         .bind(provider.id())
         .fetch_all(&self.pool)
@@ -514,7 +667,9 @@ impl Payments {
             if paid {
                 match self.settle_intent(ctx, &intent).await? {
                     Settlement::Credited => r.credited += 1,
-                    Settlement::NotPaid | Settlement::AmountMismatch => r.failed += 1,
+                    Settlement::NotPaid
+                    | Settlement::AmountMismatch
+                    | Settlement::OrderMismatch => r.failed += 1,
                     Settlement::Pending => r.retry += 1,
                     Settlement::AlreadySettled | Settlement::Unknown => {}
                 }

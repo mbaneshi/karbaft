@@ -69,14 +69,18 @@ pub struct AppState {
     pub analytics: Arc<crate::analytics::Analytics>,
     /// Bazdid: daily salt, open visit paths, live map, aggregate buffer.
     pub bazdid: Arc<crate::bazdid::Bazdid>,
-    /// Wallet top-up through the payment gateway (C4).
+    /// Payments through the gateway: wallet top-up (C4), plan purchases (#92).
     pub payments: Payments,
+    /// Plans on the public site: who the end user is, checkout limits (#92).
+    pub plans: Arc<crate::plans::PlansState>,
     /// The background write probe's last success, for `/readyz` (#58).
     pub readiness: Arc<crate::health::Readiness>,
     /// Recent panics of supervised tasks, for `/readyz` (#58).
     pub tasks: Arc<TaskBoard>,
     /// File storage: blob store, quotas, share links, media (#90).
     pub files: Arc<crate::storage::Files>,
+    /// End-user SMS sign-in: config, sender and throttles (#91).
+    pub end_users: Arc<crate::end_users::EndUsers>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -245,6 +249,9 @@ fn spawn_retention_sweep(
                         changesets = r.changesets,
                         outbox_bodies = r.outbox_bodies,
                         visit_sessions = r.visit_sessions,
+                        end_user_accounts = r.end_users.accounts,
+                        end_user_sessions = r.end_users.sessions,
+                        end_user_codes = r.end_users.codes,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -343,6 +350,8 @@ pub async fn build_app_with(
         .merge(crate::pay::callback_routes())
         .merge(api::bazdid::public_routes())
         .merge(crate::storage::public_routes())
+        .merge(crate::plans::public_routes())
+        .merge(crate::end_users::routes())
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))
@@ -394,6 +403,8 @@ pub async fn build_state(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
+    commands.register(ground_core::plans::SavePlan::new(pool.clone()));
+    commands.register(ground_core::plans::RefundPurchase::new(pool.clone()));
     let changesets =
         Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
@@ -414,6 +425,10 @@ pub async fn build_state(
     )
     .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
+    let end_users = Arc::new(crate::end_users::EndUsers::new(
+        config.end_users.clone(),
+        caps.sms(),
+    ));
     let state = AppState {
         files,
         pool,
@@ -442,8 +457,10 @@ pub async fn build_state(
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,
+        plans: Arc::default(),
         readiness: Arc::default(),
         tasks: Arc::default(),
+        end_users,
     };
     Ok(state)
 }

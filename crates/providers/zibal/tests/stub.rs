@@ -155,6 +155,8 @@ async fn verify_reads_the_settled_payment_and_201_is_idempotent() {
     assert_eq!(v.amount_rial, 1600);
     assert_eq!(v.ref_number, "12312");
     assert_eq!(v.card_mask.as_deref(), Some("62741****44"));
+    // The order id Zibal holds is read back, so the intent can check it.
+    assert_eq!(v.order_id.as_deref(), Some("2211"));
     // 201 without an amount: completed from an inquiry, same answer.
     assert_eq!(z.verify("1").await.unwrap(), v);
     let paths: Vec<String> = s

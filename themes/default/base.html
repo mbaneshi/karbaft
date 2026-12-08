@@ -76,6 +76,20 @@ form.lead button { justify-self: start; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
 .prose table { border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--color-border-strong); padding: 0.3rem 0.6rem; }
+.note { display: flex; gap: var(--space-gap-inline); align-items: center; padding: var(--space-inset-card); border-radius: var(--radius-card); background: var(--color-surface-raised); border: 1px solid var(--color-border-default); }
+.muted { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.plan { display: flex; flex-direction: column; gap: var(--space-gap-inline); }
+.plan h2 { margin: 0; }
+.plan form { margin-block-start: auto; }
+.plan-price { margin: 0; color: var(--color-text-muted); }
+.plan-price strong { font-size: var(--font-size-xl); color: var(--color-text-default); }
+.plan-quotas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-gap-inline); }
+.plan-quotas li { display: flex; gap: var(--space-gap-inline); align-items: center; }
+.plan-quotas .icon { color: var(--color-state-success); }
+.receipt dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-gap-inline) var(--space-gap-stack); margin: 0 0 var(--space-gap-stack); }
+.receipt dl div { display: contents; }
+.receipt dt { color: var(--color-text-muted); }
+.receipt dd { margin: 0; }
 .site-footer { display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--space-inset-card); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); }
 .site-footer a { display: inline-flex; align-items: center; min-block-size: var(--size-touch); color: inherit; }
 @media (prefers-reduced-motion: reduce) {
