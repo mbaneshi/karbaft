@@ -353,7 +353,9 @@ async fn retention_removes_old_sessions_and_keeps_aggregates() {
     let r = ground_core::retention::sweep(&state.pool, &defs, Arc::new(FixedClock(now)))
         .await
         .unwrap();
-    assert_eq!(r.visit_sessions, 1);
+    // The app's own start-up sweep may have removed the old row first, so
+    // check the end state rather than which sweep did the delete.
+    assert!(r.visit_sessions <= 1, "{}", r.visit_sessions);
     let left: Vec<String> = sqlx::query_scalar("SELECT day FROM visit_session")
         .fetch_all(&state.pool)
         .await
