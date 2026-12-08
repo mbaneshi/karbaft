@@ -1,0 +1,708 @@
+//! H0-7: kernel invariant tests over the full application registry
+//! (`REVIEW_ROUND_2.md` §A.3, amended; baseline §2).
+//!
+//! - **K1 / F3** complete atomic audit: every registered mutating command,
+//!   with a failure injected after its write (at each event it appends, and
+//!   at each outbox row it enqueues), leaves no row, no event and no outbox
+//!   change behind; on success, business state never changes without an event.
+//! - **K2** infrastructure writes (sessions, link codes, outbox delivery,
+//!   heartbeat, analytics) never change business state.
+//! - **K3 / F4** commands never call providers: every command runs against
+//!   recording fake providers; effects go through the outbox.
+//!
+//! Commands are enumerated from `Commands::list()`, so a new command is
+//! covered automatically, or fails here until it has a fixture.
+
+use async_trait::async_trait;
+use ground_core::{
+    auth::{self, Actor, ActorKind},
+    capability::{
+        AiProvider, AiRequest, AiResponse, Capabilities, CapabilityError, FakeAi, FakeMessenger,
+        FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError, PaymentProvider,
+        PaymentStart, SmsProvider, Update, Verified,
+    },
+    changeset::Op,
+    config::Config,
+    ctx::Ctx,
+    module::Module,
+    notify, outbox,
+    site::SiteModule,
+};
+use ground_server::analytics::Visit;
+use ground_server::app::{AppState, build_state};
+use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, SqlitePool};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// Tables an infrastructure path may write without an event (K2): their
+/// rows are operational state, never business state.
+const INFRASTRUCTURE: &[&str] = &[
+    "sessions",
+    "notify_link_codes",
+    "outbox",
+    "agent_message",
+    "heartbeat",
+    "pageview_daily",
+];
+
+/// The audit trail itself (append-only).
+const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
+
+/// Commands made of other commands, each committing on its own. Only the
+/// first injected failure is checked: atomic changesets are H1 (FD-9), and
+/// until then a later failure leaves the changeset `partial`, by design.
+const COMPOSITE: &[&str] = &["changeset.approve"];
+
+/// Commands allowed to call a provider, and the one call each may make.
+/// `wallet.topup_request`: the gateway handshake is interactive (the payer
+/// is redirected now, so it cannot wait for the outbox). The call happens
+/// only after the intent and its event commit, which the recorder checks,
+/// and a failure is recorded by a later audited transaction (K7).
+const PROVIDER_CALL_ALLOWED: &[(&str, &str)] =
+    &[("wallet.topup_request", "payments.request committed=1")];
+
+// ---------------------------------------------------------------- fakes
+
+/// Every provider call, in order.
+#[derive(Default)]
+struct Calls(Mutex<Vec<String>>);
+
+impl Calls {
+    fn push(&self, c: String) {
+        self.0.lock().unwrap().push(c);
+    }
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+struct RecSms(Arc<Calls>, FakeSms);
+
+#[async_trait]
+impl SmsProvider for RecSms {
+    fn id(&self) -> &'static str {
+        "recording-sms"
+    }
+    async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
+        self.0.push("sms.send".into());
+        self.1.send(to, text).await
+    }
+}
+
+struct RecMessenger {
+    calls: Arc<Calls>,
+    inner: FakeMessenger,
+    /// When set, `send` fails terminally (an invalid recipient).
+    reject: AtomicBool,
+}
+
+#[async_trait]
+impl MessengerProvider for RecMessenger {
+    fn id(&self) -> &str {
+        "recording-messenger"
+    }
+    async fn send(&self, chat_id: &str, text: &str) -> Result<String, CapabilityError> {
+        self.calls.push("messenger.send".into());
+        if self.reject.load(Ordering::SeqCst) {
+            return Err(CapabilityError::InvalidRecipient);
+        }
+        self.inner.send(chat_id, text).await
+    }
+    async fn updates(&self, offset: i64) -> Result<Vec<Update>, CapabilityError> {
+        self.calls.push("messenger.updates".into());
+        self.inner.updates(offset).await
+    }
+}
+
+struct RecAi(Arc<Calls>, FakeAi);
+
+#[async_trait]
+impl AiProvider for RecAi {
+    fn id(&self) -> &str {
+        "recording-ai"
+    }
+    async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {
+        self.0.push("ai.complete".into());
+        self.1.complete(req).await
+    }
+}
+
+struct RecPayments {
+    calls: Arc<Calls>,
+    inner: FakePayments,
+    /// Read from a separate connection: sees only committed rows.
+    pool: OnceLock<SqlitePool>,
+}
+
+#[async_trait]
+impl PaymentProvider for RecPayments {
+    fn id(&self) -> &'static str {
+        "recording-payments"
+    }
+    async fn request(
+        &self,
+        amount_rial: i64,
+        callback_url: &url::Url,
+        reference: &str,
+    ) -> Result<PaymentStart, PaymentError> {
+        let committed: i64 = match self.pool.get() {
+            Some(pool) => sqlx::query_scalar("SELECT COUNT(*) FROM payment_intent WHERE ref = ?")
+                .bind(reference)
+                .fetch_one(pool)
+                .await
+                .unwrap(),
+            None => -1,
+        };
+        self.calls
+            .push(format!("payments.request committed={committed}"));
+        self.inner
+            .request(amount_rial, callback_url, reference)
+            .await
+    }
+    async fn verify(&self, track_id: &str) -> Result<Verified, PaymentError> {
+        self.calls.push("payments.verify".into());
+        self.inner.verify(track_id).await
+    }
+    async fn inquire(&self, track_id: &str) -> Result<Inquiry, PaymentError> {
+        self.calls.push("payments.inquire".into());
+        self.inner.inquire(track_id).await
+    }
+}
+
+// ---------------------------------------------------------------- world
+
+struct World {
+    state: AppState,
+    caps: Capabilities,
+    calls: Arc<Calls>,
+    messenger: Arc<RecMessenger>,
+    owner: Ctx,
+    _dir: tempfile::TempDir,
+}
+
+fn owner() -> Actor {
+    // Hand-built (no Argon2 per world); commands check permissions only.
+    Actor {
+        sub: "owner-1".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    }
+}
+
+/// A fresh site with every module, recording providers, the owner's Bale
+/// chat linked (so lead writes enqueue a message) and the fault switches
+/// installed but off.
+async fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::new(Calls::default());
+    let messenger = Arc::new(RecMessenger {
+        calls: calls.clone(),
+        inner: FakeMessenger::default(),
+        reject: AtomicBool::new(false),
+    });
+    let payments = Arc::new(RecPayments {
+        calls: calls.clone(),
+        inner: FakePayments::default(),
+        pool: OnceLock::new(),
+    });
+    let caps = Capabilities::default()
+        .with_sms(Arc::new(RecSms(calls.clone(), FakeSms::default())))
+        .with_messenger(messenger.clone())
+        .with_ai(Arc::new(RecAi(calls.clone(), FakeAi::default())))
+        .with_payments(payments.clone());
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(ground_modules::all());
+    let state = build_state(Config::minimal(dir.path()), modules, caps.clone())
+        .await
+        .unwrap();
+    payments.pool.set(state.pool.clone()).unwrap();
+    let owner = Ctx::system(owner());
+    state
+        .commands
+        .run(
+            &owner,
+            "settings.update",
+            json!({"group": "notify", "version": 0, "value": {"bale_chat_id": "777"}}),
+        )
+        .await
+        .unwrap();
+    install_faults(&state.pool).await;
+    calls.take();
+    World {
+        state,
+        caps,
+        calls,
+        messenger,
+        owner,
+        _dir: dir,
+    }
+}
+
+/// `k1_fault` arms a failure at the n-th row inserted into `event_log` or
+/// `outbox` (counted from arming): an AFTER trigger raises, so the write it
+/// follows has already happened when the command sees the error.
+async fn install_faults(pool: &SqlitePool) {
+    sqlx::query(
+        "CREATE TABLE k1_fault (target TEXT PRIMARY KEY, fail_at INTEGER NOT NULL,
+                                seen INTEGER NOT NULL)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO k1_fault VALUES ('event_log', 0, 0), ('outbox', 0, 0)")
+        .execute(pool)
+        .await
+        .unwrap();
+    for t in ["event_log", "outbox"] {
+        sqlx::query(AssertSqlSafe(format!(
+            "CREATE TRIGGER k1_fault_{t} AFTER INSERT ON {t}
+             WHEN (SELECT fail_at FROM k1_fault WHERE target = '{t}') > 0
+             BEGIN
+               UPDATE k1_fault SET seen = seen + 1 WHERE target = '{t}';
+               SELECT RAISE(ABORT, 'k1: injected failure')
+                 WHERE (SELECT seen >= fail_at FROM k1_fault WHERE target = '{t}');
+             END"
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+async fn arm(pool: &SqlitePool, target: &str, at: usize) {
+    sqlx::query("UPDATE k1_fault SET fail_at = ?, seen = 0 WHERE target = ?")
+        .bind(at as i64)
+        .bind(target)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+type Snapshot = BTreeMap<String, Vec<String>>;
+
+/// Every row of every table (sorted), as SQL literals.
+async fn snapshot(pool: &SqlitePool) -> Snapshot {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table'
+         AND name NOT LIKE 'sqlite_%' AND name <> 'k1_fault' ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let mut out = Snapshot::new();
+    for t in tables {
+        let cols: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM pragma_table_info(?) ORDER BY cid")
+                .bind(&t)
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        let expr = cols
+            .iter()
+            .map(|c| format!("quote(\"{c}\")"))
+            .collect::<Vec<_>>()
+            .join(" || '|' || ");
+        let mut rows: Vec<String> =
+            sqlx::query_scalar(AssertSqlSafe(format!("SELECT {expr} FROM \"{t}\"")))
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        rows.sort();
+        out.insert(t, rows);
+    }
+    out
+}
+
+fn changed_tables(a: &Snapshot, b: &Snapshot) -> BTreeSet<String> {
+    a.keys()
+        .chain(b.keys())
+        .filter(|t| a.get(*t) != b.get(*t))
+        .cloned()
+        .collect()
+}
+
+fn rows_added(a: &Snapshot, b: &Snapshot, table: &str) -> usize {
+    let n = |s: &Snapshot| s.get(table).map_or(0, Vec::len);
+    n(b).saturating_sub(n(a))
+}
+
+fn is_business(table: &str) -> bool {
+    !INFRASTRUCTURE.contains(&table) && !AUDIT_TRAIL.contains(&table)
+}
+
+// ---------------------------------------------------------------- fixtures
+
+/// Valid entity data for `type_`; `n` varies the unique fields.
+fn sample(type_: &str, n: u32) -> Value {
+    match type_ {
+        "page" => json!({"slug": format!("k1-page-{n}"), "title": format!("صفحه {n}"),
+            "published": true, "doc": {"sections": [{"blocks": [
+                {"id": "hero", "type": "hero", "props": {"title": format!("تیتر {n}")}}]}]}}),
+        "post" => json!({"slug": format!("k1-post-{n}"), "title": format!("نوشته {n}"),
+            "body": "متن", "published": false, "published_at": null}),
+        "faq_item" => json!({"question": format!("پرسش {n}"), "answer": "پاسخ",
+            "position": n, "published": true}),
+        "lead" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
+            "message": "سلام", "page": "home"}),
+        other => panic!(
+            "no sample data for entity type {other:?}: add one to sample() in \
+             crates/server/tests/kernel_invariants.rs"
+        ),
+    }
+}
+
+/// Creates a `type_` row as the owner (setup, before the snapshot).
+async fn create(w: &World, type_: &str) -> String {
+    let out = w
+        .state
+        .commands
+        .run(
+            &w.owner,
+            &format!("{type_}.create"),
+            json!({"data": sample(type_, 1)}),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("creating a {type_}: {e:?}"));
+    out["id"].as_str().unwrap().to_owned()
+}
+
+/// A changeset an agent proposed: one block edit on a fresh page.
+async fn proposal(w: &World) -> String {
+    let page = create(w, "page").await;
+    let agent = Ctx::system(Actor::agent_for(&owner()));
+    w.state
+        .changesets
+        .propose(
+            &agent,
+            "تیتر تازه",
+            vec![Op {
+                command: "page.set_block".into(),
+                input: json!({"page_id": page, "version": 1, "block_id": "hero",
+                              "props": {"title": "تیتر تازه"}}),
+            }],
+            None,
+        )
+        .await
+        .unwrap()
+}
+
+/// Does any setup `name` needs and returns an input on which it succeeds
+/// and writes. Panics for a command it does not know, so a new command
+/// cannot slip past these invariants.
+async fn prepare(w: &World, name: &str) -> Value {
+    match name {
+        "settings.update" => json!({"group": "theme", "version": 0,
+            "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
+        "notify.link_code" => json!({}),
+        "wallet.topup_request" => json!({"amount_rial": 100_000}),
+        "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
+        "page.set_block" => {
+            let id = create(w, "page").await;
+            json!({"page_id": id, "version": 1, "block_id": "hero", "props": {"title": "نو"}})
+        }
+        "page.add_block" => {
+            let id = create(w, "page").await;
+            json!({"page_id": id, "version": 1, "after": null,
+                   "block": {"id": "more", "type": "hero", "props": {"title": "بیشتر"}}})
+        }
+        "changeset.approve" | "changeset.reject" => json!({"id": proposal(w).await}),
+        _ => {
+            let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
+            match verb {
+                "create" | "intake" => json!({"data": sample(type_, 2)}),
+                "update" => {
+                    let id = create(w, type_).await;
+                    json!({"id": id, "data": sample(type_, 2), "version": 1})
+                }
+                "delete" => json!({"id": create(w, type_).await, "version": 1}),
+                "erase" => json!({"id": create(w, type_).await}),
+                _ => panic!(
+                    "no K1/F4 fixture for command {name:?}: add one to prepare() in \
+                     crates/server/tests/kernel_invariants.rs"
+                ),
+            }
+        }
+    }
+}
+
+async fn command_names() -> Vec<String> {
+    let w = world().await;
+    let names: Vec<String> = w
+        .state
+        .commands
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(names.len() > 10, "registry looks empty: {names:?}");
+    names
+}
+
+/// What one successful run of `name` did.
+struct Run {
+    business: BTreeSet<String>,
+    events: usize,
+    outbox: usize,
+    calls: Vec<String>,
+}
+
+async fn run_ok(name: &str) -> Run {
+    let w = world().await;
+    let input = prepare(&w, name).await;
+    w.calls.take();
+    let before = snapshot(&w.state.pool).await;
+    let out = w.state.commands.run(&w.owner, name, input).await;
+    assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
+    let after = snapshot(&w.state.pool).await;
+    Run {
+        business: changed_tables(&before, &after)
+            .into_iter()
+            .filter(|t| is_business(t))
+            .collect(),
+        events: rows_added(&before, &after, "event_log"),
+        outbox: rows_added(&before, &after, "outbox"),
+        calls: w.calls.take(),
+    }
+}
+
+/// Runs `name` with a failure at the `at`-th insert into `target`; the
+/// command must fail and the database must be exactly as before.
+async fn assert_atomic(name: &str, target: &str, at: usize) {
+    let w = world().await;
+    let input = prepare(&w, name).await;
+    let before = snapshot(&w.state.pool).await;
+    arm(&w.state.pool, target, at).await;
+    let out = w.state.commands.run(&w.owner, name, input).await;
+    arm(&w.state.pool, target, 0).await;
+    assert!(
+        out.is_err(),
+        "{name}: a failure at {target} insert #{at} was swallowed: {out:?}"
+    );
+    let after = snapshot(&w.state.pool).await;
+    let changed = changed_tables(&before, &after);
+    assert!(
+        changed.is_empty(),
+        "K1 broken: {name} with a failure at {target} insert #{at} left changes in {changed:?}"
+    );
+}
+
+// ---------------------------------------------------------------- tests
+
+/// K1 / F3: complete atomic audit for every registered command.
+#[tokio::test]
+async fn k1_f3_every_command_is_completely_and_atomically_audited() {
+    let mut checked = 0;
+    for name in command_names().await {
+        let run = run_ok(&name).await;
+        assert!(
+            !run.business.is_empty() || run.events > 0,
+            "{name}: the fixture wrote nothing, so a fault proves nothing"
+        );
+        assert!(
+            run.business.is_empty() || run.events > 0,
+            "K1 broken: {name} changed {:?} without an event",
+            run.business
+        );
+        let events = if COMPOSITE.contains(&name.as_str()) {
+            1
+        } else {
+            run.events
+        };
+        for at in 1..=events {
+            assert_atomic(&name, "event_log", at).await;
+        }
+        for at in 1..=run.outbox {
+            assert_atomic(&name, "outbox", at).await;
+        }
+        checked += 1;
+    }
+    assert!(checked > 10);
+}
+
+/// The fault switch itself works: armed, it fails a write that otherwise
+/// succeeds (guards against a vacuous K1 test).
+#[tokio::test]
+async fn k1_fault_injection_bites() {
+    let w = world().await;
+    arm(&w.state.pool, "event_log", 1).await;
+    let r = w
+        .state
+        .commands
+        .run(&w.owner, "post.create", json!({"data": sample("post", 9)}))
+        .await;
+    assert!(r.is_err(), "{r:?}");
+    arm(&w.state.pool, "event_log", 0).await;
+    let r = w
+        .state
+        .commands
+        .run(&w.owner, "post.create", json!({"data": sample("post", 9)}))
+        .await;
+    assert!(r.is_ok(), "{r:?}");
+}
+
+/// The lead path is the one with an effect: its owner message is enqueued
+/// in the create transaction, never sent by the command.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn k3_lead_effects_go_through_the_outbox() {
+    let run = run_ok("lead.intake").await;
+    assert_eq!(run.outbox, 1);
+    assert!(run.calls.is_empty(), "{:?}", run.calls);
+}
+
+/// K3 / F4: commands never call providers.
+#[tokio::test]
+async fn k3_f4_commands_never_call_providers() {
+    let mut leaks = vec![];
+    for name in command_names().await {
+        let run = run_ok(&name).await;
+        let allowed: Vec<String> = PROVIDER_CALL_ALLOWED
+            .iter()
+            .filter(|(n, _)| *n == name)
+            .map(|(_, c)| (*c).to_owned())
+            .collect();
+        if run.calls != allowed {
+            leaks.push(format!("{name}: {:?}", run.calls));
+        }
+    }
+    assert!(leaks.is_empty(), "commands called providers: {leaks:#?}");
+}
+
+/// Runs an infrastructure path and returns the tables it changed.
+async fn infra_changes<F, Fut>(w: &World, path: F) -> BTreeSet<String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let before = snapshot(&w.state.pool).await;
+    path().await;
+    let after = snapshot(&w.state.pool).await;
+    changed_tables(&before, &after)
+}
+
+fn assert_infrastructure_only(path: &str, changed: &BTreeSet<String>, expect: &str) {
+    let business: Vec<_> = changed.iter().filter(|t| is_business(t)).collect();
+    assert!(
+        business.is_empty(),
+        "K2 broken: {path} changed business state {business:?}"
+    );
+    assert!(
+        !changed.contains("event_log") && !changed.contains("revisions"),
+        "{path} wrote the audit trail: {changed:?}"
+    );
+    assert!(
+        changed.contains(expect),
+        "{path} did nothing (expected a change in {expect}): {changed:?}"
+    );
+}
+
+/// K2: sessions (login, logout).
+#[tokio::test]
+async fn k2_sessions_never_change_business_state() {
+    let w = world().await;
+    auth::create_user(&w.state.pool, "maryam", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let pool = w.state.pool.clone();
+    let changed = infra_changes(&w, || async {
+        let token = auth::login(&pool, "maryam", "pw-123456").await.unwrap();
+        auth::session_user(&pool, &token).await.unwrap().unwrap();
+        let second = auth::login(&pool, "maryam", "pw-123456").await.unwrap();
+        auth::logout(&pool, &second).await.unwrap();
+    })
+    .await;
+    assert_infrastructure_only("login/logout", &changed, "sessions");
+}
+
+/// K2: a wrong link code counts a miss on the live code and nothing else.
+#[tokio::test]
+async fn k2_link_code_misses_never_change_business_state() {
+    let w = world().await;
+    let out = w
+        .state
+        .commands
+        .run(&w.owner, "notify.link_code", json!({}))
+        .await
+        .unwrap();
+    let issued: u32 = out["code"].as_str().unwrap().parse().unwrap();
+    let wrong = format!("{:06}", (issued + 1) % 1_000_000);
+    w.messenger.inner.inbox.lock().unwrap().push(Update {
+        update_id: 1,
+        chat_id: "888".into(),
+        text: wrong,
+    });
+    let changed = infra_changes(&w, || async {
+        let mut offset = 0;
+        let n = notify::poll_links(
+            &w.state.settings,
+            &w.caps,
+            w.state.clock.clone(),
+            &mut offset,
+        )
+        .await
+        .unwrap();
+        assert_eq!(n, 0);
+    })
+    .await;
+    assert_infrastructure_only("link-code miss", &changed, "notify_link_codes");
+}
+
+/// K2: outbox delivery, sent and terminally failed, touches only the
+/// outbox row (ruling S1-R2).
+#[tokio::test]
+async fn k2_outbox_delivery_never_changes_business_state() {
+    let w = world().await;
+    for reject in [false, true] {
+        let mut tx = w.state.pool.begin().await.unwrap();
+        outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        w.messenger.reject.store(reject, Ordering::SeqCst);
+        let changed = infra_changes(&w, || async {
+            outbox::run_due(&w.state.pool, &w.caps, w.state.clock.as_ref(), 10)
+                .await
+                .unwrap();
+        })
+        .await;
+        assert_infrastructure_only("outbox delivery", &changed, "outbox");
+    }
+    let statuses: Vec<String> = sqlx::query_scalar("SELECT status FROM outbox ORDER BY id")
+        .fetch_all(&w.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(statuses, ["sent", "failed"]);
+}
+
+/// K2: the readiness heartbeat and the analytics flush.
+#[tokio::test]
+async fn k2_heartbeat_and_analytics_never_change_business_state() {
+    let w = world().await;
+    let changed = infra_changes(&w, || async {
+        assert!(ground_server::health::write_probe(&w.state).await);
+    })
+    .await;
+    assert_infrastructure_only("write probe", &changed, "heartbeat");
+
+    w.state.analytics.record(
+        &Visit {
+            is_get: true,
+            path: "/".into(),
+            referer: None,
+            user_agent: Some("Mozilla/5.0".into()),
+            host: Some("example.ir".into()),
+        },
+        "example.ir",
+        "2026-12-08",
+    );
+    let changed = infra_changes(&w, || async {
+        w.state.analytics.flush(&w.state.pool).await.unwrap();
+    })
+    .await;
+    assert_infrastructure_only("analytics flush", &changed, "pageview_daily");
+}

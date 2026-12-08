@@ -7,24 +7,25 @@ use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::events::{Bus, Event};
 use crate::ids::UuidV7;
 use crate::outbox;
-use crate::settings::SettingsGroup;
 use crate::settings::site::SiteSettings;
+use crate::settings::{SettingsGroup, SettingsStore};
 use crate::text::search_key;
 use async_trait::async_trait;
 use chrono::Duration;
 use rand::Rng;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
 const CODE_TTL_MINUTES: i64 = 10;
 /// Wrong 6-digit guesses a live code absorbs before it is burned.
 const MAX_MISSES: i64 = 5;
+/// `event_log.cause` of the settings change a Bale link makes.
+pub const LINK_CAUSE: &str = "notify:link";
 
 /// Kernel settings group `notify`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -136,10 +137,9 @@ pub async fn has_live_code(pool: &SqlitePool, clock: &dyn Clock) -> anyhow::Resu
 /// normalised) is a live code links that chat. The offset moves past every
 /// update seen. Returns how many chats were linked.
 pub async fn poll_links(
-    pool: &SqlitePool,
+    settings: &SettingsStore,
     caps: &Capabilities,
     clock: Arc<dyn Clock>,
-    bus: &Bus,
     offset: &mut i64,
 ) -> anyhow::Result<usize> {
     if !caps.has("messenger") {
@@ -150,11 +150,9 @@ pub async fn poll_links(
     for u in updates {
         let text = search_key(&u.text);
         let is_code = text.len() == 6 && text.bytes().all(|b| b.is_ascii_digit());
-        if is_code && !u.chat_id.is_empty() && link(pool, &clock, &text, &u.chat_id).await? {
+        if is_code && !u.chat_id.is_empty() && link(settings, &clock, &text, &u.chat_id).await? {
             linked += 1;
-            bus.emit(Event::SettingsChanged {
-                group: NotifySettings::GROUP.to_string(),
-            });
+            settings.changed(NotifySettings::GROUP);
         }
         *offset = (*offset).max(u.update_id + 1);
     }
@@ -162,7 +160,7 @@ pub async fn poll_links(
 }
 
 async fn link(
-    pool: &SqlitePool,
+    settings: &SettingsStore,
     clock: &Arc<dyn Clock>,
     code: &str,
     chat_id: &str,
@@ -171,10 +169,10 @@ async fn link(
         actor: crate::auth::Actor::system(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),
-        cause: None,
+        cause: Some(LINK_CAUSE.to_owned()),
     };
     let now = to_db(clock.now());
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = settings.pool().begin_with("BEGIN IMMEDIATE").await?;
     let used = sqlx::query(
         "UPDATE notify_link_codes SET used_at = ?
          WHERE code = ? AND used_at IS NULL AND expires_at > ?",
@@ -202,58 +200,23 @@ async fn link(
         return Ok(false);
     }
 
+    // Through the store (AUDIT S3): the same validation, revision and
+    // `settings.updated` event as `settings.update`, on this transaction so
+    // the confirmation below is enqueued atomically. The code update above
+    // holds the write lock, so the version read here cannot go stale.
     let group = NotifySettings::GROUP;
-    let before: Option<(String, i64)> =
-        sqlx::query_as(r#"SELECT value, version FROM settings WHERE "group" = ?"#)
-            .bind(group)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let value = json!({ "bale_chat_id": chat_id });
-    let text = value.to_string();
-    let version = before.as_ref().map_or(1, |(_, v)| v + 1);
-    sqlx::query(
-        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
-           VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT("group") DO UPDATE SET value = excluded.value,
-             version = excluded.version, updated_by = excluded.updated_by,
-             updated_at = excluded.updated_at"#,
-    )
-    .bind(group)
-    .bind(&text)
-    .bind(version)
-    .bind(&ctx.actor.sub)
-    .bind(&now)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO revisions (id, entity, entity_id, version, value, author, at)
-         VALUES (?, 'settings', ?, ?, ?, ?, ?)",
-    )
-    .bind(ctx.ids.new_id())
-    .bind(group)
-    .bind(version)
-    .bind(&text)
-    .bind(&ctx.actor.sub)
-    .bind(&now)
-    .execute(&mut *tx)
-    .await?;
-    let before = before
-        .map(|(t, _)| serde_json::from_str::<Value>(&t))
-        .transpose()?;
-    // The writes above hold the write lock, so the chain cannot fork.
-    eventlog::append(&mut tx, &ctx, None, {
-        let (before, after, changed) =
-            eventlog::safe_payload(NotifySettings::AUDIT_VALUES, before, Some(value));
-        NewEvent {
-            entity_type: "settings",
-            entity_id: group,
-            event: "linked",
-            before,
-            after,
-            changed,
-        }
-    })
-    .await?;
+    let version = settings.version_in_tx(&mut tx, group).await?;
+    settings
+        .put_in_tx(
+            &mut tx,
+            &ctx,
+            None,
+            group,
+            json!({ "bale_chat_id": chat_id }),
+            version,
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("linking the Bale chat: {e}"))?;
 
     let site = read_group::<SiteSettings>(&mut tx)
         .await?

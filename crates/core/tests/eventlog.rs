@@ -1,4 +1,4 @@
-use ground_core::auth::{Actor, ActorKind, create_user};
+use ground_core::auth::{Actor, ActorKind};
 use ground_core::command::{CommandError, Commands};
 use ground_core::ctx::Ctx;
 use ground_core::db;
@@ -23,9 +23,14 @@ struct T {
 async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let admin = create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
+    // A hand-built admin, not `create_user`: that writes its own
+    // `user.created` event, and these tests count from an empty log.
+    let admin = Actor {
+        sub: "admin-1".into(),
+        username: "admin".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    };
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<NotifySettings>();

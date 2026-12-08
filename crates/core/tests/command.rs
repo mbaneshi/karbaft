@@ -163,10 +163,11 @@ async fn human_runs_settings_update() {
             .unwrap();
     assert_eq!(row, (1, admin.sub.clone()));
     assert_eq!(count(&t.pool, "revisions").await, 1);
-    let audit: Vec<(String, String)> = sqlx::query_as("SELECT actor, action FROM audit_view")
-        .fetch_all(&t.pool)
-        .await
-        .unwrap();
+    let audit: Vec<(String, String)> =
+        sqlx::query_as("SELECT actor, action FROM audit_view WHERE entity = 'settings'")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
     assert_eq!(audit, vec![(admin.sub, "settings.updated".to_string())]);
     assert_eq!(
         t.rx.try_recv().unwrap(),

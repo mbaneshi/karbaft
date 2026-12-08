@@ -1,4 +1,4 @@
-use ground_core::auth::create_user;
+use ground_core::auth::{Actor, ActorKind};
 use ground_core::command::{CommandError, Commands};
 use ground_core::ctx::Ctx as ActCtx;
 use ground_core::db;
@@ -24,9 +24,14 @@ struct Ctx {
 async fn ctx() -> Ctx {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let admin = create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
+    // Hand-built, not `create_user` (whose `user.created` event these
+    // tests would have to skip).
+    let admin = Actor {
+        sub: "admin-1".into(),
+        username: "admin".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    };
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     let bus = Bus::new();

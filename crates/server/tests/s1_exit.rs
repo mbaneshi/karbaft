@@ -16,7 +16,6 @@ use ground_core::{
     clock::SystemClock,
     config::Config,
     eventlog,
-    events::Bus,
     module::Module,
     notify::{self, NotifySettings},
     outbox,
@@ -283,10 +282,9 @@ async fn north_star_slice() {
     // The background poller may get there first; either way the chat is linked.
     let mut offset = 0;
     notify::poll_links(
-        &t.state.pool,
+        &t.state.settings,
         &t.caps,
         Arc::new(SystemClock),
-        &Bus::new(),
         &mut offset,
     )
     .await
