@@ -1,7 +1,7 @@
 /**
  * Bazdid, the visitor dashboard: the read API contract (types only, W0).
  * Mirrors `crates/server/src/api/bazdid.rs`; lane C implements the routes,
- * lane C2 adds the calls here. All `GET`, signed-in, every report but
+ * the calls are at the end (lane C2). All `GET`, signed-in, every report but
  * `live` takes `RangeQuery`:
  *
  * - `/v1/bazdid/overview` → `Overview`
@@ -13,6 +13,8 @@
  * - `/v1/bazdid/paths` → `Paths`
  * - `/v1/bazdid/live` → `Live`
  */
+
+import { request } from './core';
 
 /** A local calendar day, `YYYY-MM-DD` (Gregorian; shown in Jalali). */
 export type Day = string;
@@ -148,3 +150,25 @@ export interface Live {
 	visitors: number;
 	pages: LivePage[];
 }
+
+// ---- calls (lane C2) ----
+
+
+/** `from`, `to`, and `compare`/`limit` when set, as a query string. */
+export function rangeParams(q: RangeQuery): string {
+	const p = new URLSearchParams({ from: q.from, to: q.to });
+	if (q.compare) p.set('compare', 'true');
+	if (q.limit !== undefined) p.set('limit', String(q.limit));
+	return p.toString();
+}
+
+const get = <T>(path: string, q: RangeQuery) => request<T>('GET', `${path}?${rangeParams(q)}`);
+
+export const overview = (q: RangeQuery) => get<Overview>(BAZDID_PATHS.overview, q);
+export const pages = (q: RangeQuery) => get<Report<PageRow>>(BAZDID_PATHS.pages, q);
+export const sources = (q: RangeQuery) => get<Report<SourceRow>>(BAZDID_PATHS.sources, q);
+export const devices = (q: RangeQuery) => get<Devices>(BAZDID_PATHS.devices, q);
+export const places = (q: RangeQuery) => get<Report<PlaceRow>>(BAZDID_PATHS.places, q);
+export const clicks = (q: RangeQuery) => get<Report<ClickRow>>(BAZDID_PATHS.clicks, q);
+export const paths = (q: RangeQuery) => get<Paths>(BAZDID_PATHS.paths, q);
+export const live = () => request<Live>('GET', BAZDID_PATHS.live);

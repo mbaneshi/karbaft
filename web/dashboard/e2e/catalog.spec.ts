@@ -17,6 +17,7 @@ const ENTRIES = [
 	'iran-map',
 	'json-view',
 	'line-chart',
+	'report-panel',
 	'skeleton',
 	'sparkline',
 	'stacked-bar-chart',
