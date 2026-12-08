@@ -19,6 +19,8 @@ use std::sync::Arc;
 pub const AGENT_MESSAGE_DAYS: i64 = 90;
 /// FD-11: decided changesets are kept 365 days; open ones until decided.
 pub const CHANGESET_DAYS: i64 = 365;
+/// FD-25: Bazdid's daily visit paths are kept 30 days; their aggregates stay.
+pub const VISIT_SESSION_DAYS: i64 = 30;
 
 /// What one sweep removed.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -29,6 +31,8 @@ pub struct Report {
     pub changesets: u64,
     /// Delivered or failed outbox rows whose message text was emptied.
     pub outbox_bodies: u64,
+    /// Bazdid `visit_session` rows past [`VISIT_SESSION_DAYS`].
+    pub visit_sessions: u64,
 }
 
 /// Runs one sweep over `defs` (entities without a retention rule are
@@ -94,6 +98,12 @@ pub async fn sweep(
     .execute(pool)
     .await?
     .rows_affected();
+
+    report.visit_sessions = sqlx::query("DELETE FROM visit_session WHERE last_at < ?")
+        .bind(to_db(now - Duration::days(VISIT_SESSION_DAYS)))
+        .execute(pool)
+        .await?
+        .rows_affected();
 
     // Copies the zeroed pages into the main file and empties the WAL.
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")

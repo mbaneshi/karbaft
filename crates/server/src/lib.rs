@@ -2,6 +2,7 @@ pub mod admin;
 pub mod analytics;
 pub mod api;
 pub mod app;
+pub mod bazdid;
 pub mod forms;
 pub mod health;
 pub mod live;

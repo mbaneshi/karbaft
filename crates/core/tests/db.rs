@@ -37,7 +37,6 @@ fn config_loads_toml() {
     assert_eq!(c.data_dir, Path::new("/tmp/x"));
     assert_eq!(c.bind.to_string(), "127.0.0.1:8080");
     assert_eq!(c.base_url.as_str(), "https://example.ir/");
-    assert!(c.key_file.is_none());
 }
 
 #[test]

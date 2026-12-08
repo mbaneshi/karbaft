@@ -60,6 +60,15 @@ line somewhere the DB file's owner can't rewrite (a backup log, a message):
 the chain detects edits, but only an anchored head detects truncation of the
 tail (ADR 0005).
 
+### Secrets at rest (FD-15)
+
+Secrets live as plaintext in the site config, protected by mode 0600 and the
+operating system (the service reads it as a systemd credential, below). The old
+top-level `key_file` option was removed because it was parsed but never used: a
+config that still sets it fails to load with a message saying so. (The
+per-provider `key_file` inside an `[[sms]]` entry is unrelated and stays: it
+names a file holding that provider's API key, also 0600.)
+
 ### Config permissions on-prem
 
 `/etc/ground/<site>.toml` is `0600 root:root`. The units use

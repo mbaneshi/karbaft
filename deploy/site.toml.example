@@ -1,4 +1,7 @@
 # One file per site. Nothing is global: every path, address and URL comes from here.
+# Secrets (tokens, merchant ids) are plaintext in this file, which is mode 0600
+# and reaches the service as a systemd credential (deploy/README.md). There is no
+# key_file option (FD-15): a config that still has one is refused at startup.
 data_dir = "/var/lib/ground/example"   # Docker: "/data"
 bind = "127.0.0.1:8081"                # Docker: "0.0.0.0:8081"
 base_url = "https://example.ir/"

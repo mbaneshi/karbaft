@@ -1,8 +1,9 @@
 //! Bazdid, the visitor dashboard (analytics v2): the read API contract.
 //!
-//! Types only, frozen in W0 so the backend lane (C) and the UI lane (C2)
-//! build against the same shapes. No route is mounted yet; lane C adds the
-//! handlers to [`routes`] in this file. Spec:
+//! Shapes frozen in W0 so the backend lane (C) and the UI lane (C2) build
+//! against the same contract; the handlers below read the `visit_daily*`
+//! aggregates (and `pageview_daily` for view counts, which reach back before
+//! Bazdid) and, for `live`, memory. Spec:
 //! `docs/superpowers/specs/2026-12-08-three-boxes-dashboard-kit-design.md`,
 //! Part 3. TypeScript mirror: `web/dashboard/src/lib/api/bazdid.ts`.
 //!
@@ -24,19 +25,32 @@
 //! agent string, a visitor key or a form value; sessions appear only as
 //! aggregates (paths are counted flows, never one visitor's trail).
 
-use crate::app::AppState;
-use axum::Router;
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 
-/// No routes yet: lane C mounts the table above here.
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/bazdid/overview", get(overview))
+        .route("/bazdid/pages", get(pages))
+        .route("/bazdid/sources", get(sources))
+        .route("/bazdid/devices", get(devices))
+        .route("/bazdid/places", get(places))
+        .route("/bazdid/clicks", get(clicks))
+        .route("/bazdid/paths", get(paths))
+        .route("/bazdid/live", get(live))
 }
 
 /// Routes outside `/v1`, merged at the root by `app.rs`: the beacon
-/// (`POST /a/e`, same origin, no sign-in). Empty until lane C.
+/// (`POST /a/e`, same origin, no sign-in; [`crate::bazdid::beacon`]).
 pub fn public_routes() -> Router<AppState> {
-    Router::new()
+    crate::bazdid::beacon::routes()
 }
 
 /// Days are local calendar days in the site's time zone, `YYYY-MM-DD`
@@ -128,7 +142,7 @@ pub struct PageRow {
 }
 
 /// Where a visit came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     /// No referrer.
@@ -200,7 +214,7 @@ pub struct PlaceRow {
 }
 
 /// What was clicked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClickKind {
     Link,
@@ -261,6 +275,465 @@ pub struct Live {
     pub pages: Vec<LivePage>,
 }
 
+// ------------------------------------------------------------- handlers
+
+/// A validated range: inclusive local days, and the row limit.
+struct Span {
+    from: NaiveDate,
+    to: NaiveDate,
+    limit: i64,
+}
+
+impl Span {
+    fn range(&self) -> Range {
+        Range {
+            from: day_str(self.from),
+            to: day_str(self.to),
+        }
+    }
+    fn bounds(&self) -> (String, String) {
+        (day_str(self.from), day_str(self.to))
+    }
+    /// The period of the same length right before this one.
+    fn previous(&self) -> Span {
+        let len = self.to - self.from + chrono::Duration::days(1);
+        Span {
+            from: self.from - len,
+            to: self.from - chrono::Duration::days(1),
+            limit: self.limit,
+        }
+    }
+}
+
+fn day_str(d: NaiveDate) -> Day {
+    d.format("%Y-%m-%d").to_string()
+}
+
+fn span(q: &RangeQuery) -> Result<Span, Problem> {
+    let parse = |v: &str, field: &str| {
+        NaiveDate::parse_from_str(v, "%Y-%m-%d").map_err(|_| {
+            Problem::invalid_field(&format!("/{field}"), "date", "expected YYYY-MM-DD")
+        })
+    };
+    let from = parse(&q.from, "from")?;
+    let to = parse(&q.to, "to")?;
+    if to < from {
+        return Err(Problem::invalid_field("/to", "range", "to is before from"));
+    }
+    if (to - from).num_days() >= i64::from(MAX_RANGE_DAYS) {
+        return Err(Problem::invalid_field(
+            "/to",
+            "range",
+            "the range is longer than 366 days",
+        ));
+    }
+    let limit = q.limit.unwrap_or(DEFAULT_LIMIT);
+    if !(1..=MAX_LIMIT).contains(&limit) {
+        return Err(Problem::invalid_field(
+            "/limit",
+            "range",
+            "limit must be 1..=200",
+        ));
+    }
+    Ok(Span {
+        from,
+        to,
+        limit: i64::from(limit),
+    })
+}
+
+fn db(e: sqlx::Error) -> Problem {
+    Problem::internal(&e.into())
+}
+
+/// Makes the last minute's counts visible before reading.
+async fn fresh(state: &AppState) {
+    let _ = state.analytics.flush(&state.pool).await;
+    if let Err(e) = state.bazdid.flush(&state.pool, state.clock.now()).await {
+        tracing::warn!(error = %e, "bazdid flush before a report failed");
+    }
+}
+
+fn ratio(n: i64, d: i64) -> f64 {
+    if d > 0 { n as f64 / d as f64 } else { 0.0 }
+}
+
+async fn totals(pool: &SqlitePool, s: &Span) -> Result<Totals, Problem> {
+    let (from, to) = s.bounds();
+    let views: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(views), 0) FROM pageview_daily WHERE day BETWEEN ? AND ?",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_one(pool)
+    .await
+    .map_err(db)?;
+    let (visitors, sessions, bounces): (i64, i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(visitors), 0), COALESCE(SUM(sessions), 0), \
+         COALESCE(SUM(bounces), 0) FROM visit_daily WHERE day BETWEEN ? AND ?",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_one(pool)
+    .await
+    .map_err(db)?;
+    let (seconds, timed): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(seconds), 0), COALESCE(SUM(timed), 0) \
+         FROM visit_daily_page WHERE day BETWEEN ? AND ?",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_one(pool)
+    .await
+    .map_err(db)?;
+    Ok(Totals {
+        visitors,
+        views,
+        avg_seconds: ratio(seconds, timed),
+        bounce_rate: ratio(bounces, sessions),
+    })
+}
+
+async fn overview(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Overview>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let views: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT day, SUM(views) FROM pageview_daily WHERE day BETWEEN ? AND ? GROUP BY day",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let visitors: Vec<(String, i64)> =
+        sqlx::query_as("SELECT day, visitors FROM visit_daily WHERE day BETWEEN ? AND ?")
+            .bind(&from)
+            .bind(&to)
+            .fetch_all(&state.pool)
+            .await
+            .map_err(db)?;
+    let find = |rows: &[(String, i64)], d: &str| rows.iter().find(|r| r.0 == d).map_or(0, |r| r.1);
+    let trend = s
+        .from
+        .iter_days()
+        .take_while(|d| *d <= s.to)
+        .map(|d| {
+            let day = day_str(d);
+            DayPoint {
+                visitors: find(&visitors, &day),
+                views: find(&views, &day),
+                day,
+            }
+        })
+        .collect();
+    let previous = if q.compare {
+        Some(totals(&state.pool, &s.previous()).await?)
+    } else {
+        None
+    };
+    Ok(Json(Overview {
+        range: s.range(),
+        totals: totals(&state.pool, &s).await?,
+        trend,
+        previous,
+    }))
+}
+
+/// Rows beyond the limit, from a `COUNT(*)` over the grouped query.
+async fn count(pool: &SqlitePool, grouped: &str, s: &Span) -> Result<i64, Problem> {
+    let (from, to) = s.bounds();
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM ({grouped})"
+    )))
+    .bind(from)
+    .bind(to)
+    .fetch_one(pool)
+    .await
+    .map_err(db)
+}
+
+const PAGES: &str = "SELECT path, SUM(views) AS v, SUM(visitors), SUM(seconds), SUM(timed), \
+     SUM(entries), SUM(exits) FROM visit_daily_page WHERE day BETWEEN ? AND ? \
+     GROUP BY path HAVING SUM(views) > 0";
+
+type PageTuple = (String, i64, i64, i64, i64, i64, i64);
+
+async fn pages(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Report<PageRow>>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let rows: Vec<PageTuple> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{PAGES} ORDER BY v DESC, path LIMIT ?"
+    )))
+    .bind(&from)
+    .bind(&to)
+    .bind(s.limit)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let total = count(&state.pool, PAGES, &s).await?;
+    Ok(Json(Report {
+        range: s.range(),
+        more: total - rows.len() as i64,
+        rows: rows
+            .into_iter()
+            .map(
+                |(path, views, visitors, seconds, timed, entries, exits)| PageRow {
+                    path,
+                    views,
+                    visitors,
+                    avg_seconds: ratio(seconds, timed),
+                    entries,
+                    exits,
+                },
+            )
+            .collect(),
+    }))
+}
+
+fn parse_kind<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
+    serde_json::from_value(serde_json::Value::String(s.to_owned())).ok()
+}
+
+const SOURCES: &str = "SELECT host, MAX(kind), SUM(views) AS v, SUM(visitors) \
+     FROM visit_daily_source WHERE day BETWEEN ? AND ? GROUP BY host";
+
+async fn sources(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Report<SourceRow>>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SOURCES} ORDER BY v DESC, host LIMIT ?"
+    )))
+    .bind(&from)
+    .bind(&to)
+    .bind(s.limit)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let total = count(&state.pool, SOURCES, &s).await?;
+    Ok(Json(Report {
+        range: s.range(),
+        more: total - rows.len() as i64,
+        rows: rows
+            .into_iter()
+            .map(|(host, kind, views, visitors)| SourceRow {
+                kind: parse_kind(&kind).unwrap_or(SourceKind::Referral),
+                host,
+                views,
+                visitors,
+            })
+            .collect(),
+    }))
+}
+
+async fn devices(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Devices>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "SELECT dim, key, SUM(views) AS v, SUM(visitors) FROM visit_daily_dim \
+         WHERE day BETWEEN ? AND ? AND dim IN ('device', 'os', 'browser', 'screen') \
+         GROUP BY dim, key ORDER BY v DESC, key",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let of = |dim: &str| {
+        rows.iter()
+            .filter(|r| r.0 == dim)
+            .map(|(_, key, views, visitors)| Count {
+                key: key.clone(),
+                views: *views,
+                visitors: *visitors,
+            })
+            .collect()
+    };
+    Ok(Json(Devices {
+        range: s.range(),
+        classes: of("device"),
+        os: of("os"),
+        browsers: of("browser"),
+        screens: of("screen"),
+    }))
+}
+
+async fn places(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Report<PlaceRow>>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let totals: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "SELECT country, province, SUM(views), SUM(visitors) FROM visit_daily_place \
+         WHERE day BETWEEN ? AND ? GROUP BY country, province",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let cities: Vec<(String, String, String, i64, i64)> = sqlx::query_as(
+        "SELECT country, province, city, SUM(views), SUM(visitors) FROM visit_daily_place \
+         WHERE day BETWEEN ? AND ? AND city <> '' GROUP BY country, province, city",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let mut rows: Vec<PlaceRow> = totals
+        .into_iter()
+        .map(|(country, province, views, visitors)| PlaceRow {
+            province,
+            city: None,
+            country,
+            views,
+            visitors,
+        })
+        .chain(
+            cities
+                .into_iter()
+                .map(|(country, province, city, views, visitors)| PlaceRow {
+                    province,
+                    city: Some(city),
+                    country,
+                    views,
+                    visitors,
+                }),
+        )
+        .collect();
+    // Largest first; a province total before its cities on a tie.
+    rows.sort_by(|a, b| {
+        b.views
+            .cmp(&a.views)
+            .then_with(|| a.city.is_some().cmp(&b.city.is_some()))
+            .then_with(|| {
+                (&a.country, &a.province, &a.city).cmp(&(&b.country, &b.province, &b.city))
+            })
+    });
+    let total = rows.len() as i64;
+    rows.truncate(s.limit as usize);
+    Ok(Json(Report {
+        range: s.range(),
+        more: total - rows.len() as i64,
+        rows,
+    }))
+}
+
+const CLICKS: &str = "SELECT path, kind, target, SUM(clicks) AS c FROM visit_daily_click \
+     WHERE day BETWEEN ? AND ? GROUP BY path, kind, target";
+
+async fn clicks(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Report<ClickRow>>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let rows: Vec<(String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{CLICKS} ORDER BY c DESC, path, kind, target LIMIT ?"
+    )))
+    .bind(&from)
+    .bind(&to)
+    .bind(s.limit)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    let total = count(&state.pool, CLICKS, &s).await?;
+    Ok(Json(Report {
+        range: s.range(),
+        more: total - rows.len() as i64,
+        rows: rows
+            .into_iter()
+            .filter_map(|(path, kind, target, clicks)| {
+                Some(ClickRow {
+                    path,
+                    kind: parse_kind(&kind)?,
+                    target,
+                    clicks,
+                })
+            })
+            .collect(),
+    }))
+}
+
+async fn paths(
+    State(state): State<AppState>,
+    CurrentUser(_): CurrentUser,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Paths>, Problem> {
+    let s = span(&q)?;
+    fresh(&state).await;
+    let (from, to) = s.bounds();
+    let (sessions, seconds): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(sessions), 0), COALESCE(SUM(session_seconds), 0) \
+         FROM visit_daily WHERE day BETWEEN ? AND ?",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(db)?;
+    let flows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT steps, SUM(sessions) AS n FROM visit_daily_flow WHERE day BETWEEN ? AND ? \
+         GROUP BY steps ORDER BY n DESC, steps LIMIT ?",
+    )
+    .bind(&from)
+    .bind(&to)
+    .bind(s.limit)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    Ok(Json(Paths {
+        range: s.range(),
+        sessions,
+        avg_session_seconds: ratio(seconds, sessions),
+        flows: flows
+            .into_iter()
+            .map(|(steps, sessions)| Flow {
+                steps: serde_json::from_str(&steps).unwrap_or_default(),
+                sessions,
+            })
+            .collect(),
+    }))
+}
+
+async fn live(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<Live> {
+    let now = state.clock.now();
+    let (visitors, pages) = state.bazdid.live(now);
+    Json(Live {
+        at: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        visitors,
+        pages: pages
+            .into_iter()
+            .map(|(path, visitors)| LivePage { path, visitors })
+            .collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +776,32 @@ mod tests {
             serde_json::to_value(SourceKind::Direct).unwrap(),
             json!("direct")
         );
+    }
+
+    fn q(from: &str, to: &str) -> RangeQuery {
+        RangeQuery {
+            from: from.into(),
+            to: to.into(),
+            compare: false,
+            limit: None,
+        }
+    }
+
+    #[test]
+    fn ranges_are_checked_and_the_previous_period_abuts() {
+        let s = span(&q("2026-12-01", "2026-12-07")).unwrap();
+        assert_eq!(s.limit, i64::from(DEFAULT_LIMIT));
+        let p = s.previous();
+        assert_eq!(
+            (day_str(p.from), day_str(p.to)),
+            ("2026-11-24".to_owned(), "2026-11-30".to_owned())
+        );
+        assert!(span(&q("2026-12-07", "2026-12-01")).is_err());
+        assert!(span(&q("2026-13-01", "2026-12-01")).is_err());
+        assert!(span(&q("2025-01-01", "2026-12-01")).is_err());
+        assert!(span(&q("2026-01-01", "2026-12-31")).is_ok());
+        let mut big = q("2026-12-01", "2026-12-01");
+        big.limit = Some(MAX_LIMIT + 1);
+        assert!(span(&big).is_err());
     }
 }
