@@ -2,7 +2,7 @@
 {% block title %}رسید خرید | {{ site.name }}{% endblock %}
 {% block content %}
 <h1>رسید خرید</h1>
-{% if message %}<p class="{% if ok %}thanks{% else %}note{% endif %}" role="status">{% if ok %}{{ icon("check-circle", weight="fill") }}{% else %}{{ icon("info") }}{% endif %}<span>{{ message }}</span></p>{% endif %}
+{% if message %}<p class="{% if ok %}thanks{% else %}notice{% endif %}" role="status">{% if ok %}{{ icon("check-circle", weight="fill") }}{% else %}{{ icon("info") }}{% endif %}<span>{{ message }}</span></p>{% endif %}
 <section class="card receipt" data-status="{{ receipt.status }}" aria-labelledby="receipt-title">
 <h2 id="receipt-title">{{ receipt.plan_name }}</h2>
 <dl>

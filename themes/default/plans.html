@@ -4,8 +4,8 @@
 <h1>طرح‌ها</h1>
 {% if not plans %}<p>هنوز طرحی برای فروش نیست.</p>
 {% else %}
-{% if not signed_in %}<p class="note" role="note">{{ icon("info") }}<span>برای خرید طرح ابتدا وارد حساب خود شوید.</span></p>{% endif %}
-{% if not can_pay %}<p class="note" role="note">{{ icon("alert") }}<span>پرداخت آنلاین هنوز برای این سایت فعال نیست.</span></p>{% endif %}
+{% if not signed_in %}<p class="notice" role="note">{{ icon("info") }}<span>برای خرید طرح ابتدا وارد حساب خود شوید.</span></p>{% endif %}
+{% if not can_pay %}<p class="notice" role="note">{{ icon("alert") }}<span>پرداخت آنلاین هنوز برای این سایت فعال نیست.</span></p>{% endif %}
 <div class="cards plans">{% for p in plans %}
 <section class="card plan" aria-labelledby="plan-{{ p.slug }}">
 <h2 id="plan-{{ p.slug }}">{{ p.name }}</h2>
