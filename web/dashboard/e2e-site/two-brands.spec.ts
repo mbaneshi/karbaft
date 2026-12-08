@@ -58,6 +58,8 @@ for (const mode of ['light', 'dark'] as const)
 				const trees: Record<string, string> = {};
 				for (const id of BRANDS) {
 					const { page, context, external } = await openHome(browser, id, { mode, width, motion });
+					// Nothing may widen the page (a phone would scroll sideways).
+					expect(await page.evaluate(() => document.documentElement.scrollWidth), `${id}: page width`).toBe(width);
 					await expect(page).toHaveScreenshot(`home-${id}-${mode}-${width}-${motion}.png`, {
 						fullPage: true
 					});

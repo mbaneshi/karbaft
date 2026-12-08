@@ -17,7 +17,7 @@ export const entry: CatalogEntry = {
 	],
 	variants: ['timeline'],
 	slots: [],
-	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--kit-color-text-muted', '--radius-card'],
+	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--color-text-muted', '--radius-card'],
 	data: { shape: 'records', fields: 'HistoryEntry { version, at, actor, event, event_seq, cells }', source: 'daftar.RowHistory' },
 	phone: 'Container query under 30rem: before and after stack under the field name with their own captions.',
 	motion: { none: 'Static.', full: 'Static.' },

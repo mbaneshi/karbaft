@@ -69,7 +69,8 @@ form.lead button { justify-self: start; }
 .thanks .icon { color: var(--color-state-success); }
 .icon { flex: none; }
 [dir="rtl"] .icon-flip { transform: scaleX(-1); }
-.hp { position: absolute; left: -10000px; }
+/* Clipped in place, not pushed off-screen: a far offset widens an RTL page (horizontal scroll on phones). */
+.hp { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .post-list { list-style: none; padding: 0; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
 .prose table { border-collapse: collapse; }

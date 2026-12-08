@@ -120,7 +120,7 @@
 
 <style>
 	.grid {
-		stroke: var(--kit-data-grid);
+		stroke: var(--color-data-grid);
 	}
 	.label,
 	.value {

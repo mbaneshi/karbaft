@@ -23,9 +23,9 @@ describe('scale', () => {
 		expect([...thin(3, 10)]).toEqual([0, 1, 2]);
 	});
 	it('colours: six slots, then the neutral other', () => {
-		expect(seriesColor(0)).toBe('var(--kit-data-series-1)');
-		expect(seriesColor(5)).toBe('var(--kit-data-series-6)');
-		expect(seriesColor(6)).toBe('var(--kit-data-other)');
+		expect(seriesColor(0)).toBe('var(--color-data-series-1)');
+		expect(seriesColor(5)).toBe('var(--color-data-series-6)');
+		expect(seriesColor(6)).toBe('var(--color-data-other)');
 	});
 	it('draws nothing for an empty bar', () => {
 		expect(barPath(0, 0, 10, 0, 4, 'top')).toBe('');
