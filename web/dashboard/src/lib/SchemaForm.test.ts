@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import SchemaForm from './SchemaForm.svelte';
 import siteSchema from './fixtures/site-schema.json';
+import settingsFixture from '../../e2e/fixtures/settings.json';
+import { SETTINGS } from './messages/settings';
+import type { ObjectSchema } from './types';
 
 const value = { name: 'سایت من', tagline: '', primary_color: '#16235A', show_tagline: true };
 
@@ -29,11 +32,10 @@ describe('SchemaForm', () => {
 		expect(screen.getByText('این خانه نباید خالی باشد.')).toBeInTheDocument();
 	});
 
-	it('boolean renders checkbox', () => {
+	it('boolean renders the kit switch', () => {
 		render(SchemaForm, { schema: siteSchema, value, errors: {} });
-		const box = screen.getByLabelText('نمایش شعار');
-		expect(box).toHaveAttribute('type', 'checkbox');
-		expect(box).toBeChecked();
+		const sw = screen.getByRole('switch', { name: 'نمایش شعار' });
+		expect(sw).toHaveAttribute('aria-checked', 'true');
 	});
 });
 
@@ -55,7 +57,7 @@ describe('SchemaForm widgets', () => {
 	it('bale_link widget shows the linked state', () => {
 		const schema = { properties: { c: { type: ['string', 'null'], 'x-label': 'بله', 'x-widget': 'bale_link' } } };
 		render(SchemaForm, { schema, value: { c: '5' } });
-		expect(screen.getByText('وصل است')).toBeInTheDocument();
+		expect(screen.getByText(SETTINGS.bale.linked)).toBeInTheDocument();
 	});
 
 	it('an array of $defs objects renders an item list with nested errors', () => {
@@ -86,3 +88,39 @@ describe('SchemaForm color widget', () => {
 
 });
 
+
+describe('SchemaForm annotations (#107)', () => {
+	const theme = settingsFixture.schema.groups.find((g) => g.group === 'theme')!.schema as unknown as ObjectSchema;
+	const themeValue = () => ({ ...settingsFixture.defaults.theme });
+
+	it('shows fields in x-order and never the hidden design version', () => {
+		const { container } = render(SchemaForm, { schema: theme, value: themeValue() });
+		const ids = [...container.querySelectorAll('[id^="f-"]')].map((e) => e.id).filter((id) => !id.includes('-pick'));
+		expect(ids).toEqual(['f-preset', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion']);
+		expect(screen.queryByText('نسخهٔ طراحی')).toBeNull();
+	});
+
+	it('shows the colours only for the custom brand, main colour before accent', () => {
+		const { container } = render(SchemaForm, { schema: theme, value: { ...themeValue(), preset: 'custom' } });
+		const ids = [...container.querySelectorAll('input[id^="f-"]:not([type=color])')].map((e) => e.id);
+		expect(ids).toEqual(['f-primary', 'f-accent']);
+		expect(screen.getByLabelText('رنگ اصلی')).toBeInTheDocument();
+	});
+
+	it('shows Persian labels for enum values, never the English value', () => {
+		const { container } = render(SchemaForm, { schema: theme, value: themeValue() });
+		const text = container.textContent ?? '';
+		for (const english of ['orosi', 'comfortable', 'subtle', 'soft', 'vazirmatn', 'custom']) expect(text).not.toContain(english);
+		expect(text).toContain('ارسی (سرمه‌ای و آجری)');
+		expect(text).toContain('راحت');
+		expect(text).toContain('ملایم');
+		expect(text).toContain('نرم');
+	});
+
+	it('keeps the hidden value when saving', async () => {
+		let sent: Record<string, unknown> | undefined;
+		render(SchemaForm, { schema: theme, value: themeValue(), onsubmit: (v: Record<string, unknown>) => (sent = v) });
+		await fireEvent.click(screen.getByRole('button', { name: SETTINGS.save }));
+		expect(sent?.derivation_version).toBe(1);
+	});
+});

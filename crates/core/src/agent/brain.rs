@@ -7,23 +7,33 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "price", "note"]))]
 pub struct Service {
+    #[schemars(extend("x-label" = "نام خدمت"))]
     pub name: String,
     #[serde(default)]
+    #[schemars(extend("x-label" = "قیمت"))]
     pub price: Option<String>,
     #[serde(default)]
+    #[schemars(extend("x-label" = "توضیح"))]
     pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["q", "a"]))]
 pub struct Faq {
+    #[schemars(extend("x-label" = "پرسش"))]
     pub q: String,
+    #[schemars(extend("x-label" = "پاسخ"))]
     pub a: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = [
+    "name", "industry", "area", "hours", "audience", "tone", "services", "faqs"
+]))]
 pub struct Brain {
     #[schemars(length(max = 120), extend("x-label" = "نام کسب‌وکار"))]
     pub name: String,

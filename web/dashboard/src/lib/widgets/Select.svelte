@@ -1,6 +1,9 @@
 <script lang="ts">
+	import Select from '$lib/components/Select.svelte';
+	import { enumOptions } from '$lib/schemaFields';
 	import type { FieldSchema } from '$lib/types';
 
+	/** A schema enum on the kit's select, each value shown by its Persian label (`x-labels`). */
 	let {
 		id,
 		label,
@@ -14,14 +17,9 @@
 		value: string | number;
 		error?: string;
 	} = $props();
+
+	const options = $derived(enumOptions(field));
+	const pick = (v: string) => (value = (field.enum ?? []).find((e) => String(e) === v) ?? v);
 </script>
 
-<div class="field">
-	<label for={id}>{label}</label>
-	<select {id} bind:value aria-invalid={error ? 'true' : undefined}>
-		{#each field.enum ?? [] as option (option)}
-			<option value={option}>{option}</option>
-		{/each}
-	</select>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-</div>
+<Select {id} {label} {options} value={value == null ? '' : String(value)} {error} onchange={pick} />

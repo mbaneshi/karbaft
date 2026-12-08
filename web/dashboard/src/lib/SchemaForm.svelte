@@ -1,5 +1,8 @@
 <script lang="ts">
+	import Button from '$lib/components/Button.svelte';
 	import { fieldMessage } from '$lib/messages';
+	import { SETTINGS } from '$lib/messages/settings';
+	import { isShown, orderedFields } from './schemaFields';
 	import type { Errors, FieldSchema, ObjectSchema } from './types';
 	import Text from './widgets/Text.svelte';
 	import Color from './widgets/Color.svelte';
@@ -40,7 +43,8 @@
 	// svelte-ignore state_referenced_locally
 	if (bare) fillDefaults(schema, value);
 
-	const fields = $derived(Object.entries(schema.properties ?? {}));
+	// Ordered by `x-order`, `x-hidden` left out; `x-show-when` is checked per render.
+	const fields = $derived(orderedFields(schema));
 
 	/** Widget from `x-widget`; otherwise inferred from the JSON type. Unknown falls back to text. */
 	type Widget = 'text' | 'color' | 'number' | 'boolean' | 'select' | 'markdown' | 'bale_link' | 'blocks' | 'items';
@@ -73,7 +77,7 @@
 </script>
 
 {#snippet body()}
-	{#each fields as [name, field] (name)}
+	{#each fields.filter(([, f]) => isShown(f, value)) as [name, field] (name)}
 		{@const id = `${idPrefix}f-${name}`}
 		{@const label = field['x-label'] ?? name}
 		{@const code = errorCodes[`/${name}`]}
@@ -117,8 +121,23 @@
 {#if bare}
 	<div class="bare">{@render body()}</div>
 {:else}
-	<form onsubmit={submit}>
+	<form class="schema-form" novalidate onsubmit={submit}>
 		{@render body()}
-		<button type="submit" disabled={busy}>ذخیره</button>
+		<div class="actions">
+			<Button type="submit" variant="primary" loading={busy}>{SETTINGS.save}</Button>
+		</div>
 	</form>
 {/if}
+
+<style>
+	.schema-form,
+	.bare {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+	}
+	.actions {
+		display: flex;
+		gap: var(--space-gap-inline);
+	}
+</style>

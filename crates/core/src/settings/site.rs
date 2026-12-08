@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "tagline", "show_tagline", "primary_color"]))]
 pub struct SiteSettings {
     #[schemars(
         length(min = 1, max = 120),
