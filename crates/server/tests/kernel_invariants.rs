@@ -409,6 +409,20 @@ async fn prepare(w: &World, name: &str) -> Value {
                    "block": {"id": "more", "type": "hero", "props": {"title": "بیشتر"}}})
         }
         "changeset.approve" | "changeset.reject" => json!({"id": proposal(w).await}),
+        // H0-9 (K7): a message that failed for good, text still kept.
+        "outbox.retry" => {
+            sqlx::query(
+                "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at,
+                                     created_at)
+                 VALUES ('k1-failed', 'bale', '777', 'پیام', 'failed', 6, ?, ?)",
+            )
+            .bind(ground_core::clock::to_db(w.state.clock.now()))
+            .bind(ground_core::clock::to_db(w.state.clock.now()))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": "k1-failed"})
+        }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             match verb {
