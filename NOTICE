@@ -11,3 +11,11 @@ crates/server/assets/geo/ipv4-geo.bin
   names translated to Persian. Rebuild with
   `node crates/server/assets/geo/build.mjs <dbip-city-lite.csv.gz>`.
 
+
+web/dashboard/src/lib/components/data/iranProvinces.ts
+  Iran province outlines derived from Natural Earth 1:10m Cultural
+  Vectors, "Admin 1 – States, Provinces" (https://www.naturalearthdata.com),
+  which is in the public domain. Modified: Iran's 31 provinces projected,
+  simplified and keyed by ISO 3166-2 code. Made with Natural Earth.
+  Rebuild with `node web/dashboard/scripts/iran-map.mjs
+  <ne_10m_admin_1_states_provinces.geojson>`.
