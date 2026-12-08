@@ -19,6 +19,7 @@ const ENTRIES = [
 	'json-view',
 	'line-chart',
 	'list-detail',
+	'ltr',
 	'report-panel',
 	'skeleton',
 	'sparkline',

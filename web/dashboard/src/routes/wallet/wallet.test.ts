@@ -24,13 +24,16 @@ import * as wallet from '$lib/wallet';
 import { WALLET } from '$lib/wallet';
 import Page from './+page.svelte';
 
+/** A kit field's label (a required field adds a marker after the text). */
+const field = (t: string) => new RegExp(`^${t.replace(/[()]/g, '\\$&')}`);
+
 beforeEach(() => {
 	vi.resetAllMocks();
 	url.current = new URL('http://x/admin/wallet');
 });
 
 async function pay(amount: string) {
-	await fireEvent.input(screen.getByLabelText(WALLET.amount), { target: { value: amount } });
+	await fireEvent.input(screen.getByLabelText(field(WALLET.amount)), { target: { value: amount } });
 	await fireEvent.submit(screen.getByRole('button', { name: WALLET.submit }).closest('form')!);
 }
 

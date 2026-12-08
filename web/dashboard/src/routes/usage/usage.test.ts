@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/wallet', async (orig) => {
@@ -65,10 +65,11 @@ describe('usage page', () => {
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('balance')).toHaveTextContent(rial(197000)));
 		expect(screen.getAllByText(USAGE.capabilities.ai).length).toBeGreaterThan(0);
-		expect(screen.getByText(USAGE.kinds.topup)).toBeInTheDocument();
+		expect(await screen.findByText(USAGE.kinds.topup)).toBeInTheDocument();
 		expect(screen.getByText(USAGE.kinds.capture)).toBeInTheDocument();
 		expect(screen.queryByText(USAGE.freeMode)).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: USAGE.more })).not.toBeInTheDocument();
+		// One page only: no pager.
+		expect(screen.queryByRole('navigation', { name: new RegExp(USAGE.ledgerTitle) })).not.toBeInTheDocument();
 	});
 
 	it('shows the prices read-only, with no way to edit them', async () => {
@@ -114,8 +115,9 @@ describe('usage page', () => {
 			.mockResolvedValueOnce({ items: [entry(5, 'hold', 50000)], next: 5 })
 			.mockResolvedValueOnce({ items: [entry(4, 'adjust', 10)], next: null });
 		render(Page);
-		const more = await screen.findByRole('button', { name: USAGE.more });
-		await fireEvent.click(more);
+		const pager = await screen.findByRole('navigation', { name: new RegExp(USAGE.ledgerTitle) });
+		await waitFor(() => expect(within(pager).getByRole('button', { name: 'صفحهٔ بعد' })).toBeEnabled());
+		await fireEvent.click(within(pager).getByRole('button', { name: 'صفحهٔ بعد' }));
 		await waitFor(() => expect(api.walletLedger).toHaveBeenLastCalledWith(5));
 		await waitFor(() => expect(screen.getByText(USAGE.kinds.adjust)).toBeInTheDocument());
 	});

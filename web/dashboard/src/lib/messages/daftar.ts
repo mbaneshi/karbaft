@@ -7,6 +7,7 @@ export const DAFTAR = {
 	intro: 'همهٔ جدول‌های پایگاه دادهٔ این سایت. دادهٔ شخصی پوشیده است و نمایش یا خروجی آن ثبت می‌شود.',
 	findTable: 'پیدا کردن جدول',
 	noTables: 'جدولی با این نام پیدا نشد.',
+	openTable: (title: string) => `باز کردن ${title}`,
 	classes: {
 		entity: 'دادهٔ کسب‌وکار',
 		infrastructure: 'زیرساخت',
@@ -45,6 +46,48 @@ export const DAFTAR = {
 	forbidden: 'دسترسی ندارید',
 	forbiddenText: 'این بخش فقط برای کسی است که اجازه‌اش را دارد.'
 };
+
+/**
+ * Persian names and one-line descriptions of the engine's own tables
+ * (entity tables take their name from the entity). The table name stays
+ * visible as a secondary, left-to-right label.
+ */
+export const TABLES: Record<string, { title: string; text: string }> = {
+	_sqlx_migrations: { title: 'نسخه‌های پایگاه داده', text: 'تغییرهای ساختار پایگاه داده که روی این سایت اجرا شده‌اند.' },
+	users: { title: 'کاربران', text: 'حساب‌های ورود به پیشخوان.' },
+	sessions: { title: 'نشست‌های ورود', text: 'دستگاه‌هایی که الان وارد پیشخوان هستند.' },
+	roles: { title: 'نقش‌ها', text: 'نقش‌ها و اجازه‌های هر کدام.' },
+	user_roles: { title: 'نقش کاربران', text: 'این‌که هر کاربر چه نقشی دارد.' },
+	settings: { title: 'تنظیمات', text: 'مقدارهای ذخیره‌شدهٔ هر گروه تنظیمات.' },
+	revisions: { title: 'نسخه‌های محتوا', text: 'تاریخچهٔ ویرایش صفحه‌ها، نوشته‌ها و دیگر موردها.' },
+	audit: { title: 'گزارش کارها', text: 'چه کسی، چه زمانی، چه چیزی را تغییر داد.' },
+	event_log: { title: 'دفتر رویدادها', text: 'زنجیرهٔ رویدادهای سامانه، هر کدام با امضای رویداد قبلی.' },
+	site_modules: { title: 'بخش‌های سایت', text: 'بخش‌هایی که روشن یا خاموش شده‌اند.' },
+	outbox: { title: 'صف پیام‌ها', text: 'پیامک‌ها و پیام‌های بله در صف ارسال.' },
+	notify_link_codes: { title: 'کدهای اتصال بله', text: 'کدهای یک‌بارمصرف برای وصل کردن بله.' },
+	changeset: { title: 'پیشنهادهای دستیار', text: 'تغییرهایی که دستیار پیشنهاد داده و تصمیم دربارهٔ آن‌ها.' },
+	agent_message: { title: 'گفت‌وگوهای دستیار', text: 'پیام‌های رد و بدل‌شده با دستیار.' },
+	heartbeat: { title: 'ضربان سامانه', text: 'نشانهٔ زنده بودن سرویس.' },
+	wallet: { title: 'کیف پول', text: 'موجودی کیف پول این سایت.' },
+	wallet_hold: { title: 'مبلغ‌های رزروشده', text: 'مبلغ‌هایی که برای کارهای در جریان کنار گذاشته شده‌اند.' },
+	ledger_entry: { title: 'دفتر حساب', text: 'هر واریز و هزینهٔ کیف پول.' },
+	wallet_price_list: { title: 'فهرست قیمت‌ها', text: 'قیمت هر امکان پولی.' },
+	payment_intent: { title: 'پرداخت‌ها', text: 'پرداخت‌های آغازشده و نتیجهٔ آن‌ها.' },
+	pageview_daily: { title: 'بازدید روزانه (قدیمی)', text: 'آمار بازدید پیش از «بازدید».' },
+	visit_session: { title: 'نشست‌های بازدید', text: 'نشست‌های بی‌نام بازدیدکنندگان.' },
+	visit_daily: { title: 'بازدید روزانه', text: 'جمع بازدید هر روز.' },
+	visit_daily_page: { title: 'بازدید روزانهٔ صفحه‌ها', text: 'بازدید هر صفحه در هر روز.' },
+	visit_daily_source: { title: 'منبع‌های روزانه', text: 'از کجا آمده‌اند، هر روز.' },
+	visit_daily_dim: { title: 'دستگاه‌های روزانه', text: 'دستگاه، سیستم‌عامل و مرورگر، هر روز.' },
+	visit_daily_place: { title: 'مکان‌های روزانه', text: 'استان و شهر بازدیدکنندگان، هر روز.' },
+	visit_daily_click: { title: 'کلیک‌های روزانه', text: 'کلیک روی پیوندها و دکمه‌ها، هر روز.' },
+	visit_daily_flow: { title: 'مسیرهای روزانه', text: 'مسیر حرکت میان صفحه‌ها، هر روز.' }
+};
+
+/** A table's Persian title: the entity's name, a known engine table, or null (then the name is shown, left-to-right). */
+export function tableTitle(t: { name: string; label: string | null }): string | null {
+	return t.label ?? TABLES[t.name]?.title ?? null;
+}
 
 /** Persian copy for Daftar's problem codes (merged by `problemMessage`). */
 export const PROBLEMS: Record<string, string> = {

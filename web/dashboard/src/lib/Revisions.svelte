@@ -1,30 +1,85 @@
 <script lang="ts">
 	import { jalali } from './jalali';
-	import { REVISION_EVENTS, UI } from '$lib/messages/ui';
+	import { Button, Ltr } from '$lib/components';
+	import { faDigits } from '$lib/components/digits';
+	import { ENTITIES } from '$lib/messages/entities';
 	import type { Revision } from './types';
 
+	/** An entity's saved versions, newest first; restore puts one into the form, unsaved. */
 	let {
 		revisions,
-		onrestore
-	}: { revisions: Revision[]; onrestore: (data: Record<string, unknown>) => void } = $props();
+		onrestore,
+		idPrefix = 'rev-'
+	}: { revisions: Revision[]; onrestore: (data: Record<string, unknown>) => void; idPrefix?: string } = $props();
 </script>
 
-<section class="revisions">
-	<h2>{UI.revisions}</h2>
+<section class="revisions" aria-labelledby="{idPrefix}title">
+	<h2 id="{idPrefix}title">{ENTITIES.history}</h2>
+	<p class="intro">{ENTITIES.historyIntro}</p>
 	{#if revisions.length === 0}
-		<p>{UI.empty}</p>
+		<p class="muted">{ENTITIES.historyEmpty}</p>
 	{:else}
-		<ul>
-			{#each revisions as r (r.version + r.event + r.at)}
+		<ol>
+			{#each revisions as r, i (r.version + r.event + r.at)}
 				<li>
-					<time datetime={r.at}>{jalali(r.at)}</time>
-					<span>{r.actor}</span>
-					<span>{REVISION_EVENTS[r.event] ?? r.event}</span>
+					<div class="what" id="{idPrefix}{i}">
+						<span class="version">{ENTITIES.version(faDigits(String(r.version)))}</span>
+						<span>{ENTITIES.events[r.event] ?? r.event}</span>
+						<span class="muted"><time datetime={r.at}>{jalali(r.at)}</time> · <Ltr text={r.actor} /></span>
+					</div>
 					{#if r.data && r.event !== 'deleted'}
-						<button type="button" onclick={() => onrestore(r.data)}>{UI.restore}</button>
+						<Button variant="quiet" aria-describedby="{idPrefix}{i}" onclick={() => onrestore(r.data)}>{ENTITIES.restore}</Button>
 					{/if}
 				</li>
 			{/each}
-		</ul>
+		</ol>
 	{/if}
 </section>
+
+<style>
+	.revisions {
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	h2 {
+		margin: 0;
+		font-size: var(--font-size-lg);
+	}
+	.intro {
+		margin: 0.25rem 0 var(--space-gap-stack);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		padding-block: 0.5rem;
+		border-block-start: 1px solid var(--color-border-default);
+	}
+	li:first-child {
+		border-block-start: 0;
+	}
+	.what {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem var(--space-gap-inline);
+		align-items: baseline;
+	}
+	.version {
+		font-weight: 700;
+	}
+	.muted {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+</style>

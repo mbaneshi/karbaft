@@ -6,7 +6,7 @@ export const entry: CatalogEntry = {
 	id: 'stat-card',
 	kind: 'component',
 	surface: 'dashboard',
-	version: '1.0.0',
+	version: '1.1.0',
 	title: 'کارت آمار',
 	summary: 'One headline number with its change against the previous period, in words and an arrow; optional sparkline.',
 	component: StatCard,
@@ -17,7 +17,8 @@ export const entry: CatalogEntry = {
 		{ name: 'format', type: 'ValueFormat', doc: 'number | percent | duration | rial | compact.' },
 		{ name: 'better', type: "'up' | 'down'", doc: 'Which direction is good; colours the change.' },
 		{ name: 'series', type: 'number[]', doc: 'Daily values for a sparkline.' },
-		{ name: 'hint', type: 'string', doc: 'A short note under the change.' }
+		{ name: 'hint', type: 'string', doc: 'A short note under the change.' },
+		{ name: 'compare', type: 'boolean', doc: 'Show the change against the previous period (default on); off for a balance.' }
 	],
 	variants: ['plain', 'with sparkline'],
 	slots: [],

@@ -13,6 +13,8 @@ import {
 	type Table
 } from '$lib/api/daftar';
 import { getEntity } from '$lib/api/entities';
+import { tableTitle } from '$lib/messages/daftar';
+import { ltrText } from '$lib/components/bidi';
 import { runCommand } from '$lib/api/commands';
 import { fromDaftar, toBrowseQuery } from '$lib/components/data';
 import type { CommandRunner, EntityDescription, HistoryLoader, ListLoader, Revealer, RowLoader, ValueLoader } from '$lib/components/patterns';
@@ -24,8 +26,8 @@ export function describeTable(t: Table, info?: EntityInfo): EntityDescription {
 	const type = t.class === 'entity' && t.editable ? t.entity_type : null;
 	const title = info ? `data.${info.title_field}` : t.columns.find((c) => c.mask === 'visible' && !c.primary_key)?.name;
 	return {
-		label: info?.label ?? t.label ?? t.name,
-		labelPlural: info?.label_plural ?? t.label ?? t.name,
+		label: info?.label ?? tableTitle(t) ?? ltrText(t.name),
+		labelPlural: info?.label_plural ?? tableTitle(t) ?? ltrText(t.name),
 		columns: cols.map((c, i) => ({ ...c, foreignKey: t.columns[i].foreign_key })),
 		titleColumn: title,
 		schema: type && info ? info.schema : undefined,

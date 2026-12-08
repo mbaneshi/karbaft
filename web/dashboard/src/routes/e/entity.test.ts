@@ -73,7 +73,7 @@ describe('entity list', () => {
 		expect(screen.getByText('کتاب دوم')).toBeInTheDocument();
 	});
 
-	it('loads more with the cursor', async () => {
+	it('pages with the cursor', async () => {
 		vi.mocked(api.listEntities)
 			.mockResolvedValueOnce({
 				items: [{ id: '1', version: 1, data: { title: 'الف' }, updated_at: '2026-12-06T10:00:00Z' }],
@@ -84,9 +84,62 @@ describe('entity list', () => {
 				next: null
 			});
 		render(ListPage);
-		await fireEvent.click(await screen.findByRole('button', { name: 'بیشتر' }));
+		await screen.findByText('الف');
+		await fireEvent.click(screen.getByRole('button', { name: 'صفحهٔ بعد' }));
 		expect(await screen.findByText('ب')).toBeInTheDocument();
-		expect(api.listEntities).toHaveBeenLastCalledWith('note', { q: '', after: 'c1' });
+		expect(api.listEntities).toHaveBeenLastCalledWith('note', { q: undefined, after: 'c1', limit: 25 });
+	});
+
+	it('sorts by last change on the server', async () => {
+		vi.mocked(api.listEntities).mockResolvedValue({
+			items: [{ id: '1', version: 1, data: { title: 'الف' }, updated_at: '2026-12-06T10:00:00Z' }],
+			next: null
+		});
+		render(ListPage);
+		await screen.findByText('الف');
+		await fireEvent.click(screen.getByRole('button', { name: /آخرین تغییر/ }));
+		await waitFor(() =>
+			expect(api.listEntities).toHaveBeenLastCalledWith('note', { q: undefined, after: undefined, limit: 25, sort: 'updated_at', desc: false })
+		);
+	});
+
+	it('searches through the kit field', async () => {
+		vi.mocked(api.listEntities).mockResolvedValue({ items: [], next: null });
+		render(ListPage);
+		const field = await screen.findByRole('searchbox', { name: 'جست‌وجو' });
+		await fireEvent.input(field, { target: { value: 'کتاب' } });
+		await fireEvent.submit(field.closest('form')!);
+		await waitFor(() => expect(api.listEntities).toHaveBeenLastCalledWith('note', { q: 'کتاب', after: undefined, limit: 25 }));
+		expect(await screen.findByText('نتیجه‌ای برای «کتاب» پیدا نشد')).toBeInTheDocument();
+	});
+
+	it('an empty list says so in Persian and offers «new»', async () => {
+		vi.mocked(api.listEntities).mockResolvedValue({ items: [], next: null });
+		render(ListPage);
+		expect(await screen.findByText('هنوز یادداشتی نساخته‌اید')).toBeInTheDocument();
+		const buttons = screen.getAllByRole('button', { name: 'یادداشت تازه' });
+		expect(buttons).toHaveLength(2);
+		await fireEvent.click(buttons[1]);
+		expect(goto).toHaveBeenCalledWith('/e/note/new');
+	});
+
+	it('shows a draft or published status when the schema has «published»', async () => {
+		mods[0].entities[0].schema = {
+			properties: { title: { type: 'string', 'x-label': 'عنوان' }, published: { type: 'boolean' } }
+		} as never;
+		vi.mocked(api.listEntities).mockResolvedValue({
+			items: [
+				{ id: '1', version: 1, data: { title: 'الف', published: true }, updated_at: '2026-12-06T10:00:00Z' },
+				{ id: '2', version: 1, data: { title: 'ب', published: false }, updated_at: '2026-12-06T10:00:00Z' }
+			],
+			next: null
+		});
+		render(ListPage);
+		expect(await screen.findByText('منتشرشده')).toBeInTheDocument();
+		expect(screen.getByText('پیش‌نویس')).toBeInTheDocument();
+		await fireEvent.click(screen.getByText('ب'));
+		expect(goto).toHaveBeenCalledWith('/e/note/2');
+		mods[0].entities[0].schema = { properties: { title: { type: 'string', 'x-label': 'عنوان' } } } as never;
 	});
 });
 

@@ -19,7 +19,6 @@ export const USAGE = {
 	expires: 'پایان مهلت',
 	note: 'توضیح',
 	empty: 'موردی نیست.',
-	more: 'بیشتر',
 	/** Used until `/v1/site/info` names the operator: "the service provider". */
 	operatorFallback: 'ارائه‌دهندهٔ سرویس',
 	pricesTitle: 'تعرفه‌ها',

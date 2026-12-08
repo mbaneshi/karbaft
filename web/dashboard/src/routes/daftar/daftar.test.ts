@@ -26,7 +26,7 @@ import * as daftar from '$lib/api/daftar';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { problemMessage } from '$lib/messages';
-import { DAFTAR, PROBLEMS } from '$lib/messages/daftar';
+import { DAFTAR, PROBLEMS, TABLES } from '$lib/messages/daftar';
 import { PATTERNS } from '$lib/messages/patterns';
 import type { ModuleInfo } from '$lib/types';
 import ListPage from './+page.svelte';
@@ -147,6 +147,27 @@ describe('Daftar table list', () => {
 		await fireEvent.input(screen.getByLabelText(DAFTAR.findTable), { target: { value: 'event' } });
 		expect(screen.queryByRole('region', { name: DAFTAR.classes.entity })).not.toBeInTheDocument();
 		expect(screen.getByRole('region', { name: DAFTAR.classes.infrastructure })).toBeInTheDocument();
+	});
+
+	it('engine tables get a Persian title and description; the name stays as an LTR-isolated label, underscore first', async () => {
+		signedIn(['*:*']);
+		vi.mocked(daftar.catalogue).mockResolvedValue({
+			tables: [
+				{ ...NOTE },
+				{ ...NOTE, name: '_sqlx_migrations', label: null, class: 'infrastructure', entity_type: null, editable: false },
+				{ ...NOTE, name: 'mystery_table', label: null, class: 'infrastructure', entity_type: null, editable: false }
+			]
+		});
+		const { container } = render(ListPage);
+		const card = await screen.findByRole('link', { name: TABLES._sqlx_migrations.title });
+		expect(card).toHaveAttribute('href', '/daftar/t/_sqlx_migrations');
+		expect(container.querySelector('[data-table="_sqlx_migrations"]')).toHaveTextContent(TABLES._sqlx_migrations.text);
+		const label = container.querySelector('[data-table="_sqlx_migrations"] bdi[dir="ltr"]')!;
+		expect(label.textContent).toBe('_sqlx_migrations');
+		expect(label.textContent!.startsWith('_')).toBe(true);
+		// An unknown table: its name is the title, still isolated left-to-right.
+		const unknown = container.querySelector('[data-table="mystery_table"] .title bdi[dir="ltr"]')!;
+		expect(unknown.textContent).toBe('mystery_table');
 	});
 
 	it('shows the query box link to an owner', async () => {

@@ -170,6 +170,13 @@ async fn crud_over_http() {
     assert_eq!(listed["items"].as_array().unwrap().len(), 1);
     let (_, none) = call(&app, "GET", "/v1/entities/note?q=alpha", &c, None).await;
     assert_eq!(none["items"].as_array().unwrap().len(), 0);
+    // Sorting by last change is accepted in both directions (order: core tests).
+    for qs in ["sort=updated_at", "sort=updated_at&desc=true"] {
+        let (status, sorted) =
+            call(&app, "GET", &format!("/v1/entities/note?{qs}"), &c, None).await;
+        assert_eq!(status, StatusCode::OK, "{qs}");
+        assert_eq!(sorted["items"][0]["id"], id.as_str(), "{qs}");
+    }
 
     let (status, out) = call(
         &app,

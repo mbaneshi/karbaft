@@ -3,6 +3,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { AGENT } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
+	import { Badge, Button, Link, Ltr } from '$lib/components';
 	import type { ChangesetChange, ChangesetOp, ChangesetView, PageBlock } from './types';
 
 	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
@@ -107,27 +108,32 @@
 	const publicUrl = (slug: string) => (slug === 'home' ? '/' : `/${slug}`);
 </script>
 
-<article class="changeset">
-	<p class="summary" dir="auto">{changeset.summary}</p>
+<article class="changeset" aria-label={changeset.summary}>
+	<header>
+		<p class="summary" dir="auto">{changeset.summary}</p>
+		{#if current === 'proposed'}
+			{#if isStale}<Badge tone="warning">{AGENT.stale}</Badge>{:else}<Badge tone="info">{AGENT.proposed}</Badge>{/if}
+		{/if}
+	</header>
 	{#if isStale}
 		<p class="error" role="alert">{problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }))}</p>
 	{/if}
 	{#each changeset.changes as c (c.page_id)}
 		<section class="page-change">
-			<h3 dir="auto">{c.after.title} <small dir="ltr">/{c.slug}</small></h3>
+			<h3><span dir="auto">{c.after.title}</span> <Ltr code text="/{c.slug}" /></h3>
 			{#each fields(c) as f (f.key)}
 				<div class="prop" data-testid="field-{f.key}"><strong>{f.label}</strong>
 					{#if f.before !== null}<div class="before">{AGENT.before}: <span dir="auto">{f.before}</span></div>{/if}
 					<div class="after">{AGENT.after}: <span dir="auto">{f.after}</span></div>
 				</div>
 			{/each}
-			<ul>
+			<ul class="blocks">
 				{#each diff(c) as d (d.id)}
 					<li>
-						<strong dir="ltr">{d.id}</strong>
-						{#if d.kind === 'added'}<em>{AGENT.added}</em>{/if}
+						<Ltr code text={d.id} />
+						{#if d.kind === 'added'}<Badge tone="success">{AGENT.added}</Badge>{/if}
 						{#each d.props as p (p.key)}
-							<div class="prop"><code dir="ltr">{p.key}</code>
+							<div class="prop"><Ltr code text={p.key} />
 								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <span dir="auto">{p.before}</span></div>{/if}
 								<div class="after">{AGENT.after}: <span dir="auto">{p.after}</span></div>
 							</div>
@@ -136,7 +142,7 @@
 				{/each}
 			</ul>
 			{#if current === 'proposed'}
-				<a href={previewUrl(changeset.id, c.page_id)} target="_blank" rel="noopener">{AGENT.preview}</a>
+				<Link href={previewUrl(changeset.id, c.page_id)} external>{AGENT.preview}</Link>
 			{/if}
 		</section>
 	{/each}
@@ -144,7 +150,7 @@
 		<section class="other-ops" data-testid="other-ops">
 			<h3>{AGENT.otherOps}</h3>
 			<ul>
-				{#each unshown as op, i (i)}<li><code dir="ltr">{op.command}</code></li>{/each}
+				{#each unshown as op, i (i)}<li><Ltr code text={op.command} /></li>{/each}
 			</ul>
 		</section>
 	{/if}
@@ -152,23 +158,79 @@
 	{#if current === 'approved' || current === 'applied'}
 		<p class="ok">{AGENT.published}
 			{#each changeset.changes as c (c.page_id)}
-				<a href={publicUrl(c.slug)} target="_blank" rel="noopener">{AGENT.viewPage}</a>
+				<Link href={publicUrl(c.slug)} external>{AGENT.viewPage}</Link>
 			{/each}
 		</p>
 	{:else if current === 'rejected'}
-		<p>{AGENT.rejected}</p>
+		<p class="muted">{AGENT.rejected}</p>
 	{:else}
 		<div class="actions">
-			<button type="button" disabled={busy} onclick={() => decide('approve')}>{AGENT.approve}</button>
-			<button type="button" disabled={busy} onclick={() => decide('reject')}>{AGENT.reject}</button>
+			<Button variant="primary" disabled={busy} onclick={() => decide('approve')}>{AGENT.approve}</Button>
+			<Button variant="quiet" disabled={busy} onclick={() => decide('reject')}>{AGENT.reject}</Button>
 		</div>
 	{/if}
 </article>
 
 <style>
-	.changeset { border: 1px solid var(--line); border-radius: var(--radius-card); padding: 0.75rem; background: var(--color-surface-raised); margin-block: 0.5rem; }
-	.before { color: var(--bad); }
-	.after, .ok { color: var(--good); }
-	.error { color: var(--bad); }
-	.actions { display: flex; gap: 0.5rem; }
+	.changeset {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+		padding: var(--space-inset-card);
+		margin-block-end: var(--space-gap-stack);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		overflow-wrap: anywhere;
+	}
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+	}
+	.summary {
+		margin: 0;
+		font-weight: 700;
+	}
+	h3 {
+		margin: 0 0 0.25rem;
+		font-size: var(--font-size-md);
+	}
+	.blocks,
+	.other-ops ul {
+		margin: 0;
+		padding-inline-start: 1.25rem;
+	}
+	.prop {
+		margin-block: 0.25rem;
+		font-size: var(--font-size-sm);
+	}
+	.before {
+		color: var(--color-state-danger);
+	}
+	.after,
+	.ok {
+		color: var(--color-state-success);
+	}
+	.ok {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		margin: 0;
+	}
+	.muted {
+		margin: 0;
+		color: var(--color-text-muted);
+	}
+	.error {
+		margin: 0;
+		color: var(--color-state-danger);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+	}
 </style>

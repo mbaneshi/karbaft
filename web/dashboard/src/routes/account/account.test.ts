@@ -11,12 +11,15 @@ import { Problem } from '$lib/api';
 import { ACCOUNT } from '$lib/messages/account';
 import Page from './+page.svelte';
 
+/** A kit field's label (a required field adds a marker after the text). */
+const field = (t: string) => new RegExp(`^${t.replace(/[()]/g, '\\$&')}`);
+
 beforeEach(() => vi.resetAllMocks());
 
 async function fill(current: string, next: string, confirm: string) {
-	await fireEvent.input(screen.getByLabelText(ACCOUNT.current), { target: { value: current } });
-	await fireEvent.input(screen.getByLabelText(ACCOUNT.next), { target: { value: next } });
-	await fireEvent.input(screen.getByLabelText(ACCOUNT.confirm), { target: { value: confirm } });
+	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.current)), { target: { value: current } });
+	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.next)), { target: { value: next } });
+	await fireEvent.input(screen.getByLabelText(field(ACCOUNT.confirm)), { target: { value: confirm } });
 	await fireEvent.submit(screen.getByRole('button', { name: ACCOUNT.save }).closest('form')!);
 }
 

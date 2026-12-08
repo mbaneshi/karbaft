@@ -1,17 +1,20 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import type { Row } from '$lib/api/daftar';
 	import { siteInfo } from '$lib/api/site';
 	import { wallet, walletLedger } from '$lib/api/wallet';
-	import { jalali } from '$lib/jalali';
+	import { EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { DataTable, StatCard, type TableColumn, type TableQuery } from '$lib/components/data';
+	import { localPage } from '$lib/components/patterns';
+	import { faDigits } from '$lib/components/digits';
 	import { USAGE } from '$lib/messages/usage';
 	import { problemMessage, rial } from '$lib/messages';
 	import type { LedgerEntry, WalletStatus } from '$lib/types';
 
+	/** Wallet balance, spend per capability, open holds, the operator's prices and the ledger, on kit components. */
 	let status = $state<WalletStatus | null>(null);
-	let entries = $state<LedgerEntry[]>([]);
-	let next = $state<number | null>(null);
 	let error = $state('');
-	let busy = $state(false);
+	let attempt = $state(0);
 	/** Who sets the prices (S2); neutral until `/v1/site/info` answers. */
 	let operator = $state(USAGE.operatorFallback);
 
@@ -19,164 +22,209 @@
 		return e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 	}
 
-	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '');
-	const quantity = (n: number | null) => (n === null ? '' : n.toLocaleString('fa-IR'));
+	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '—');
+	const quantity = (n: number | null) => (n === null ? null : n);
 
 	$effect(() => {
+		void attempt;
+		error = '';
 		siteInfo()
 			.then((info) => (operator = info.operator_name))
 			.catch(() => {
 				// the hint keeps its neutral wording
 			});
-		(async () => {
-			try {
-				const [s, page] = await Promise.all([wallet(), walletLedger()]);
-				status = s;
-				entries = page.items;
-				next = page.next;
-			} catch (e) {
-				error = message(e);
-			}
-		})();
+		wallet().then(
+			(s) => (status = s),
+			(e) => (error = message(e))
+		);
 	});
 
-	async function more() {
-		busy = true;
+	type Cells = Record<string, unknown>;
+	const toRows = (items: Cells[], key: string): Row[] =>
+		items.map((it, i) => ({
+			key: String(it[key] ?? i),
+			version: null,
+			cells: Object.fromEntries(Object.entries(it).map(([k, v]) => [k, { state: 'value' as const, value: v }]))
+		}));
+	const local = (rows: Row[]) => async (q: TableQuery) => localPage(rows, q);
+
+	const col = (key: string, label: string, kind: TableColumn['kind'] = 'text'): TableColumn => ({ key, label, kind });
+
+	const totalsCols = [col('capability', USAGE.capability), col('spent', USAGE.spent), col('uses', USAGE.uses, 'integer'), col('quantity', USAGE.quantity, 'integer')];
+	const holdsCols = [col('capability', USAGE.capability), col('amount', USAGE.amount), col('at', USAGE.at, 'datetime'), col('expires', USAGE.expires, 'datetime')];
+	const ledgerCols = [
+		col('at', USAGE.at, 'datetime'),
+		col('kind', USAGE.kind),
+		col('capability', USAGE.capability),
+		col('amount', USAGE.amount),
+		col('quantity', USAGE.quantity, 'integer'),
+		col('note', USAGE.note)
+	];
+
+	const totals = $derived(
+		toRows(
+			(status?.totals ?? []).map((t) => ({ id: t.capability, capability: capabilityLabel(t.capability), spent: rial(t.spent_rial), uses: t.uses, quantity: t.quantity })),
+			'id'
+		)
+	);
+	const holds = $derived(
+		toRows(
+			(status?.holds ?? []).map((h) => ({ id: h.id, capability: capabilityLabel(h.capability), amount: rial(h.amount_rial), at: h.at, expires: h.expires_at })),
+			'id'
+		)
+	);
+	const ledgerRow = (e: LedgerEntry): Cells => ({
+		id: e.id,
+		at: e.at,
+		kind: USAGE.kinds[e.kind] ?? e.kind,
+		capability: capabilityLabel(e.capability),
+		amount: rial(e.amount_rial),
+		quantity: quantity(e.quantity),
+		note: e.note
+	});
+	async function loadLedger(q: TableQuery) {
 		try {
-			const page = await walletLedger(next);
-			entries = [...entries, ...page.items];
-			next = page.next;
+			const page = await walletLedger(q.after ? Number(q.after) : null);
+			return { rows: toRows(page.items.map(ledgerRow), 'id'), next: page.next === null ? null : String(page.next) };
 		} catch (e) {
-			error = message(e);
-		} finally {
-			busy = false;
+			throw new Error(message(e));
 		}
 	}
 </script>
 
-<h1>{USAGE.title}</h1>
+<PageHeader title={USAGE.title} />
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-
-{#if status}
+{#if error}
+	<ErrorPanel message={error} onretry={() => void attempt++} />
+{:else if !status}
+	<Skeleton lines={6} />
+{:else}
 	{#if status.mode === 'free'}<p class="notice" role="status">{USAGE.freeMode}</p>{/if}
-	<section class="card">
-		<dl class="balances">
-			<div><dt>{USAGE.balance}</dt><dd data-testid="balance">{rial(status.balance_rial)}</dd></div>
-			<div><dt>{USAGE.held}</dt><dd>{rial(status.held_rial)}</dd></div>
-			<div><dt>{USAGE.available}</dt><dd>{rial(status.available_rial)}</dd></div>
-		</dl>
-	</section>
+	<div class="stats">
+		<div data-testid="balance"><StatCard label={USAGE.balance} value={status.balance_rial} format="rial" compare={false} /></div>
+		<StatCard label={USAGE.held} value={status.held_rial} format="rial" compare={false} />
+		<StatCard label={USAGE.available} value={status.available_rial} format="rial" compare={false} />
+	</div>
 
-	<section class="card">
-		<h2>{USAGE.totalsTitle}</h2>
-		{#if status.totals.length === 0}
-			<p>{USAGE.empty}</p>
+	<section aria-labelledby="usage-totals">
+		<h2 id="usage-totals">{USAGE.totalsTitle}</h2>
+		{#if totals.length === 0}
+			<EmptyState title={USAGE.empty} icon="meter" />
 		{:else}
-			<table>
-				<thead><tr><th>{USAGE.capability}</th><th>{USAGE.spent}</th><th>{USAGE.uses}</th><th>{USAGE.quantity}</th></tr></thead>
-				<tbody>
-					{#each status.totals as t (t.capability)}
-						<tr>
-							<td>{capabilityLabel(t.capability)}</td>
-							<td>{rial(t.spent_rial)}</td>
-							<td>{t.uses.toLocaleString('fa-IR')}</td>
-							<td>{quantity(t.quantity)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+			<DataTable label={USAGE.totalsTitle} columns={totalsCols} load={local(totals)} tools={false} />
 		{/if}
 	</section>
 
-	<section class="card">
-		<h2>{USAGE.holdsTitle}</h2>
-		{#if status.holds.length === 0}
-			<p>{USAGE.empty}</p>
+	<section aria-labelledby="usage-holds">
+		<h2 id="usage-holds">{USAGE.holdsTitle}</h2>
+		{#if holds.length === 0}
+			<EmptyState title={USAGE.empty} icon="wallet" />
 		{:else}
-			<table>
-				<thead><tr><th>{USAGE.capability}</th><th>{USAGE.amount}</th><th>{USAGE.at}</th><th>{USAGE.expires}</th></tr></thead>
-				<tbody>
-					{#each status.holds as h (h.id)}
-						<tr>
-							<td>{capabilityLabel(h.capability)}</td>
-							<td>{rial(h.amount_rial)}</td>
-							<td>{jalali(h.at)}</td>
-							<td>{jalali(h.expires_at)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+			<DataTable label={USAGE.holdsTitle} columns={holdsCols} load={local(holds)} tools={false} />
 		{/if}
 	</section>
 
 	<section class="card" aria-labelledby="prices-title">
 		<h2 id="prices-title">{USAGE.pricesTitle}</h2>
-		<p data-testid="prices-hint">{USAGE.pricesHint(operator)}</p>
-		<dl class="balances">
+		<p class="hint" data-testid="prices-hint">{USAGE.pricesHint(operator)}</p>
+		<dl class="prices">
 			<div><dt>{USAGE.holdPerCall}</dt><dd>{rial(status.prices.ai_hold_rial)}</dd></div>
 			<div><dt>{USAGE.minCharge}</dt><dd>{rial(status.prices.min_charge_rial)}</dd></div>
-			<div><dt>{USAGE.markup}</dt><dd>٪{status.prices.ai_markup_percent.toLocaleString('fa-IR')}</dd></div>
+			<div><dt>{USAGE.markup}</dt><dd>٪{faDigits(status.prices.ai_markup_percent)}</dd></div>
 		</dl>
 		{#if status.prices.ai_models.length > 0}
-			<table>
-				<thead><tr><th>{USAGE.model}</th><th>{USAGE.per1kIn}</th><th>{USAGE.per1kOut}</th></tr></thead>
-				<tbody>
-					{#each status.prices.ai_models as m (m.model)}
-						<tr><td dir="ltr">{m.model}</td><td>{rial(m.prompt_per_1k_rial)}</td><td>{rial(m.completion_per_1k_rial)}</td></tr>
-					{/each}
-				</tbody>
-			</table>
+			<ul class="models">
+				{#each status.prices.ai_models as m (m.model)}
+					<li>
+						<span class="model">{USAGE.model}: <Ltr code text={m.model} /></span>
+						<span>{USAGE.per1kIn}: {rial(m.prompt_per_1k_rial)}</span>
+						<span>{USAGE.per1kOut}: {rial(m.completion_per_1k_rial)}</span>
+					</li>
+				{/each}
+			</ul>
 		{/if}
 		{#if status.prices.units.length > 0}
-			<table>
-				<thead><tr><th>{USAGE.capability}</th><th>{USAGE.unit}</th><th>{USAGE.perUnit}</th></tr></thead>
-				<tbody>
-					{#each status.prices.units as u (u.capability + u.unit)}
-						<tr><td>{capabilityLabel(u.capability)}</td><td>{u.unit}</td><td>{rial(u.rial_per_unit)}</td></tr>
-					{/each}
-				</tbody>
-			</table>
+			<ul class="models">
+				{#each status.prices.units as u (u.capability + u.unit)}
+					<li>
+						<span class="model">{capabilityLabel(u.capability)}</span>
+						<span>{USAGE.unit}: <Ltr text={u.unit} /></span>
+						<span>{USAGE.perUnit}: {rial(u.rial_per_unit)}</span>
+					</li>
+				{/each}
+			</ul>
 		{/if}
 	</section>
 
-	<section class="card">
-		<h2>{USAGE.ledgerTitle}</h2>
-		{#if entries.length === 0}
-			<p>{USAGE.empty}</p>
-		{:else}
-			<table>
-				<thead>
-					<tr><th>{USAGE.at}</th><th>{USAGE.kind}</th><th>{USAGE.capability}</th><th>{USAGE.amount}</th><th>{USAGE.quantity}</th><th>{USAGE.note}</th></tr>
-				</thead>
-				<tbody>
-					{#each entries as e (e.id)}
-						<tr>
-							<td>{jalali(e.at)}</td>
-							<td>{USAGE.kinds[e.kind] ?? e.kind}</td>
-							<td>{capabilityLabel(e.capability)}</td>
-							<td>{rial(e.amount_rial)}</td>
-							<td>{quantity(e.quantity)}</td>
-							<td>{e.note ?? ''}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-			{#if next}<button type="button" onclick={more} disabled={busy}>{USAGE.more}</button>{/if}
-		{/if}
+	<section aria-labelledby="usage-ledger">
+		<h2 id="usage-ledger">{USAGE.ledgerTitle}</h2>
+		<DataTable label={USAGE.ledgerTitle} columns={ledgerCols} load={loadLedger} pageSize={50} tools={false}>
+			{#snippet empty()}<EmptyState title={USAGE.empty} icon="table" />{/snippet}
+		</DataTable>
 	</section>
 {/if}
 
 <style>
-	.balances {
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+		gap: var(--space-gap-stack);
+		margin-block-end: var(--space-gap-section);
+	}
+	section {
+		margin-block-end: var(--space-gap-section);
+	}
+	h2 {
+		margin: 0 0 var(--space-gap-inline);
+		font-size: var(--font-size-lg);
+	}
+	.card {
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.hint {
+		margin: 0 0 var(--space-gap-stack);
+		color: var(--color-text-muted);
+	}
+	.prices {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 2rem;
-		margin: 0;
+		gap: var(--space-gap-stack) var(--space-gap-section);
+		margin: 0 0 var(--space-gap-stack);
 	}
-	.balances dd {
+	.prices dt {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.prices dd {
 		margin: 0.25rem 0 0;
 		font-size: var(--font-size-lg);
-		font-weight: bold;
+		font-weight: 700;
+	}
+	.models {
+		list-style: none;
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+	}
+	.models li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem var(--space-gap-stack);
+		padding-block: 0.5rem;
+		border-block-start: 1px solid var(--color-border-default);
+	}
+	.model {
+		font-weight: 600;
+	}
+	.notice {
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0.5rem var(--space-inset-card);
+		border: 1px solid var(--color-state-info);
+		border-radius: var(--radius-card);
 	}
 </style>

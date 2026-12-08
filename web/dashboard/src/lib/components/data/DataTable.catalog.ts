@@ -6,7 +6,7 @@ export const entry: CatalogEntry = {
 	id: 'data-table',
 	kind: 'component',
 	surface: 'dashboard',
-	version: '1.0.0',
+	version: '1.1.0',
 	title: 'جدول داده',
 	summary: 'Rows from a keyset-paged source: sort, typed filter chips, column picker, sticky first column, selection, masked cells with a reveal slot, and cards on phones.',
 	component: DataTable,
@@ -19,10 +19,11 @@ export const entry: CatalogEntry = {
 		{ name: 'sort / desc', type: 'string / boolean (bindable)', doc: 'Sort column and direction; header clicks cycle asc → desc → none.' },
 		{ name: 'filters', type: 'Filter[] (bindable)', doc: 'Typed filters (Daftar FilterOp), shown as removable chips.' },
 		{ name: 'selectable / selected', type: 'boolean / string[] (bindable)', doc: 'Row selection by key, kept across pages.' },
+		{ name: 'tools', type: 'boolean', doc: 'The filter and column controls (default on); off when the loader cannot filter.' },
 		{ name: 'onrowopen', type: '(row: Row) => void', doc: 'Enter on a cell opens the row (list → detail).' }
 	],
 	variants: ['plain', 'selectable', 'with reveal slot'],
-	slots: ['reveal({ row, column }): shown in a masked cell'],
+	slots: ['reveal({ row, column }): shown in a masked cell', 'empty: replaces the empty state when nothing matches and no filter is set (the screen\'s own text and "new" action)'],
 	reads: ['--color-surface-raised', '--color-border-default', '--color-text-default', '--color-focus-ring', '--color-surface-sunken/hover/selected', '--size-touch', '--radius-card', '--radius-control'],
 	data: {
 		shape: 'records',

@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { topup } from '$lib/api/wallet';
+	import { Button, NumberField, PageHeader } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { goToGateway, MAX_TOPUP_RIAL, MIN_TOPUP_RIAL, WALLET } from '$lib/wallet';
 
@@ -17,7 +18,7 @@
 		e.preventDefault();
 		error = '';
 		const rial = Math.trunc(Number(amount));
-		if (!Number.isFinite(rial) || rial < MIN_TOPUP_RIAL) {
+		if (amount === null || !Number.isFinite(rial) || rial < MIN_TOPUP_RIAL) {
 			error = WALLET.tooLow;
 			return;
 		}
@@ -36,31 +37,40 @@
 	}
 </script>
 
-<h1>{WALLET.title}</h1>
+<PageHeader title={WALLET.title} />
 
 {#if returnedMessage}
-	<p role="status" class={returned === 'ok' ? '' : 'error'}>{returnedMessage}</p>
+	<p role="status" class="returned" class:bad={returned !== 'ok'}>{returnedMessage}</p>
 {/if}
 
-<section class="card">
-	<h2>{WALLET.topupTitle}</h2>
-	<form onsubmit={submit}>
-		<div class="field">
-			<label for="amount">{WALLET.amount}</label>
-			<input
-				id="amount"
-				type="number"
-				inputmode="numeric"
-				dir="ltr"
-				min={MIN_TOPUP_RIAL}
-				max={MAX_TOPUP_RIAL}
-				step="1"
-				bind:value={amount}
-				required
-			/>
-			<small>{WALLET.hint}</small>
-		</div>
-		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<button type="submit" disabled={busy}>{WALLET.submit}</button>
+<section class="card" aria-labelledby="wallet-topup">
+	<h2 id="wallet-topup">{WALLET.topupTitle}</h2>
+	<form onsubmit={submit} novalidate>
+		<NumberField id="amount" label={WALLET.amount} bind:value={amount} min={MIN_TOPUP_RIAL} max={MAX_TOPUP_RIAL} hint={WALLET.hint} error={error || undefined} required />
+		<Button type="submit" variant="primary" loading={busy}>{WALLET.submit}</Button>
 	</form>
 </section>
+
+<style>
+	.card {
+		max-inline-size: 32rem;
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	h2 {
+		margin: 0 0 var(--space-gap-stack);
+		font-size: var(--font-size-lg);
+	}
+	.returned {
+		max-inline-size: 32rem;
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0.5rem var(--space-inset-card);
+		border: 1px solid var(--color-state-success);
+		border-radius: var(--radius-card);
+	}
+	.returned.bad {
+		border-color: var(--color-state-danger);
+	}
+</style>

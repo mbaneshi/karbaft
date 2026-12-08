@@ -17,7 +17,8 @@
 		format = 'number',
 		better = 'up',
 		series,
-		hint
+		hint,
+		compare = true
 	}: {
 		label: string;
 		value: number;
@@ -27,6 +28,8 @@
 		/** Optional daily values for a sparkline. */
 		series?: number[];
 		hint?: string;
+		/** The change against the previous period; off for figures that have none (a balance). */
+		compare?: boolean;
 	} = $props();
 
 	const t = $derived(trend(value, previous));
@@ -50,6 +53,7 @@
 		<p class="value">{formatValue(value, format)}</p>
 		{#if series && series.length > 1}<Sparkline values={series} {label} {format} />{/if}
 	</div>
+	{#if compare}
 	<p class="trend" data-direction={t.direction}>
 		{#if moved}
 			<Badge tone={tone as 'success' | 'danger'}>
@@ -64,6 +68,7 @@
 			<span class="words">{words}</span>
 		{/if}
 	</p>
+	{/if}
 	{#if hint}<p class="hint">{hint}</p>{/if}
 </article>
 
