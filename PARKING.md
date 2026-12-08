@@ -17,3 +17,6 @@ New ideas land here the moment they appear: recorded, not built. Something moves
 | 2026-12-07 | Agent conversations on the Party timeline | Conversations live in deletable `agent_message` rows plus a metadata-only `agent.turn` event (S2-R4). Backfill once Party exists in Phase W. |
 | 2026-12-07 | Provider gateway with metering and caps | S2 calls AvalAI directly with the site's own key (S2-R1). The gateway belongs to the control plane (S3/S5) and speaks the same protocol. |
 | 2026-12-07 | Transaction-threaded changeset apply | Approval runs commands one by one (S2-R3), so a write landing mid-apply can leave status `partial`. Thread one transaction through `Commands::run` later. |
+
+## Pluggable database for customer data (2026-12-08, FD-24)
+A config-selected second engine (e.g. Postgres) for a customer site. Parked: each customer keeps its own SQLite; the control room (box 2) may use Postgres on its own without the engine supporting it. **Returns when** one real customer outgrows a single SQLite file (the ERP stage). Until then all SQL stays behind the stores.
