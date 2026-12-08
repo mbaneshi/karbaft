@@ -80,7 +80,28 @@ async fn a_terminal_outbox_failure_is_degraded_not_critical() {
     let (code, out) = status(&cfg);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("1 failed in 24 h"), "{out}");
+    assert!(out.contains("1 failed in all"), "{out}");
     assert!(out.contains("overall    degraded"), "{out}");
+}
+
+/// H0-9 (K7): an old terminal failure no longer degrades the site, but it
+/// stays counted until someone retries it.
+#[tokio::test]
+async fn an_old_terminal_failure_stays_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, state) = site(dir.path()).await;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO outbox (id, channel, recipient, body, status, next_at, created_at)
+         VALUES ('f', 'bale', '1', '', 'failed', '{}', '{}')",
+        minutes_ago(3 * 24 * 60),
+        minutes_ago(3 * 24 * 60)
+    )))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, out) = status(&cfg);
+    assert!(out.contains("0 failed in 24 h, 1 failed in all"), "{out}");
+    assert!(out.contains("outbox.retry"), "{out}");
 }
 
 #[tokio::test]

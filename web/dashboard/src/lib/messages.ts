@@ -213,6 +213,34 @@ export const USAGE = {
 	} as Record<string, string>
 };
 
+/** Copy for the failed-messages page (H0-9). */
+export const OUTBOX = {
+	nav: 'پیام‌های ناموفق',
+	title: 'پیام‌های ناموفق',
+	intro:
+		'پیام‌هایی که پس از چند بار تلاش فرستاده نشدند. متن پیام‌ها برای حفظ حریم خصوصی این‌جا نشان داده نمی‌شود.',
+	total: (n: number) => `${n.toLocaleString('fa-IR')} پیام ناموفق`,
+	empty: 'همه‌ی پیام‌ها فرستاده شده‌اند.',
+	channel: 'کانال',
+	recipient: 'گیرنده',
+	created: 'زمان ثبت',
+	failed: 'زمان آخرین تلاش',
+	attempts: 'تلاش‌ها',
+	error: 'جزئیات خطا',
+	retry: 'ارسال دوباره',
+	retried: 'پیام دوباره در صف ارسال قرار گرفت.',
+	expired: 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.',
+	channels: {
+		bale: 'بله'
+	} as Record<string, string>
+};
+
+/** Persian copy for the root error code of a refused retry. */
+export const OUTBOX_RETRY_ERRORS: Record<string, string> = {
+	'outbox.not_failed': 'این پیام دیگر ناموفق نیست.',
+	'outbox.body_removed': 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.'
+};
+
 /** An integer rial amount in Persian digits, e.g. «۱۲٬۰۰۰ ریال». */
 export function rial(n: number): string {
 	return `${n.toLocaleString('fa-IR')} ریال`;
