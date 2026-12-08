@@ -1,3 +1,5 @@
+use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
 use crate::{clock, ids};
 use anyhow::{Context, anyhow};
 use argon2::{
@@ -6,6 +8,7 @@ use argon2::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::Rng;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock};
@@ -306,6 +309,13 @@ impl PasswordGate {
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        let actor = Actor {
+            sub: user_id.to_owned(),
+            username: String::new(),
+            perms: Vec::new(),
+            kind: ActorKind::Human,
+        };
+        password_event(&mut tx, &Ctx::system(actor), user_id).await?;
         tx.commit().await?;
         Ok(ended)
     }
@@ -348,8 +358,33 @@ pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyho
         .execute(&mut *tx)
         .await?
         .rows_affected();
+    password_event(&mut tx, &Ctx::system(Actor::system()), &id).await?;
     tx.commit().await?;
     Ok(ended)
+}
+
+/// `user.password_changed` on the transaction that changed it (K1); the
+/// event carries the field name only, never the hash.
+async fn password_event(
+    tx: &mut sqlx::SqliteConnection,
+    ctx: &Ctx,
+    user_id: &str,
+) -> anyhow::Result<()> {
+    eventlog::append(
+        tx,
+        ctx,
+        None,
+        NewEvent {
+            entity_type: "user",
+            entity_id: user_id,
+            event: "user.password_changed",
+            before: None,
+            after: None,
+            changed: Some(vec!["password".to_owned()]),
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 async fn insert_user(
@@ -379,6 +414,22 @@ async fn insert_user(
         .bind(&role_id)
         .execute(&mut *tx)
         .await?;
+    // K1: the user and its audit event commit together. The username may be
+    // personal (K6), so the event names only the role.
+    eventlog::append(
+        &mut tx,
+        &Ctx::system(Actor::system()),
+        None,
+        NewEvent {
+            entity_type: "user",
+            entity_id: &id,
+            event: "user.created",
+            before: None,
+            after: Some(json!({ "role": role })),
+            changed: None,
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(User {
         sub: id,

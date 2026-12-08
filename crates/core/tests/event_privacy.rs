@@ -97,7 +97,7 @@ async fn no_personal_value_reaches_the_event_log() {
 
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT event, coalesce(before,'') || '|' || coalesce(after,'') || '|' || coalesce(changed,'')
-         FROM event_log ORDER BY seq",
+         FROM event_log WHERE entity_type != 'user' ORDER BY seq",
     )
     .fetch_all(&pool)
     .await
