@@ -19,7 +19,7 @@ export interface MenuEntry {
 	href: string;
 	/**
 	 * Lower comes first; ties keep declaration order. Taken: settings 10,
-	 * entities 20, agent 30, analytics 40, outbox 50, usage 60, wallet 70,
+	 * entities 20, agent 30, bazdid 40, outbox 50, usage 60, wallet 70,
 	 * account 80. Leave gaps; pick a free number.
 	 */
 	order: number;

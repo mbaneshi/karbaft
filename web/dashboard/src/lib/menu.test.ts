@@ -14,7 +14,7 @@ describe('menu registry', () => {
 			'/settings/site',
 			'/e/note',
 			'/agent',
-			'/analytics',
+			'/bazdid',
 			'/outbox',
 			'/daftar',
 			'/usage',
@@ -34,7 +34,7 @@ describe('menu registry', () => {
 	it('a new screen joins the menu by adding its file, with no shared edit', () => {
 		const demo: MenuDecl = { label: 'نمونه', href: '/demo', order: 45 };
 		const hrefs = buildMenu({ ...routeMenus, '../routes/demo/menu.ts': demo }, ctx).map((e) => e.href);
-		expect(hrefs.indexOf('/demo')).toBe(hrefs.indexOf('/analytics') + 1);
+		expect(hrefs.indexOf('/demo')).toBe(hrefs.indexOf('/bazdid') + 1);
 	});
 
 	it('hides entries the user lacks the permission for', () => {

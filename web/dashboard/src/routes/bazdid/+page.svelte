@@ -1,0 +1,71 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { overview, type Overview } from '$lib/api/bazdid';
+	import { EmptyState, ErrorPanel, Skeleton } from '$lib/components';
+	import { StatCard } from '$lib/components/data';
+	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
+	import { KIT } from '$lib/messages/kit';
+	import { BAZDID } from '$lib/messages/bazdid';
+	import { Loaded } from './load.svelte';
+	import { query, rangeText, readRange } from './range';
+
+	/** Overview: visitors, views, average visible time, bounce, the daily trend; previous period on request. */
+	const range = $derived(readRange(page.url.searchParams));
+	const r = new Loaded<Overview>();
+
+	$effect(() => {
+		const q = query(range, { compare: range.compare });
+		void r.run(() => overview(q));
+	});
+
+	const o = $derived(r.data);
+	const prev = (k: keyof Overview['totals']) => (range.compare && o?.previous ? o.previous[k] : null);
+	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
+</script>
+
+<section aria-labelledby="bz-totals" class="totals-wrap" aria-busy={r.status === 'loading'}>
+	<h2 id="bz-totals" class="kit-visually-hidden">{BAZDID.section.overview}</h2>
+	{#if r.status === 'loading'}
+		<p class="kit-visually-hidden">{KIT.loading}</p>
+		<Skeleton lines={3} />
+	{:else if r.status === 'error'}
+		<ErrorPanel message={r.error} onretry={r.retry} />
+	{:else if o && empty}
+		<EmptyState title={BAZDID.emptyTitle} text={BAZDID.emptyWhy} />
+	{:else if o}
+		<div class="totals" data-testid="totals">
+			<StatCard label={BAZDID.visitorsTitle} value={o.totals.visitors} previous={prev('visitors')} series={o.trend.map((d) => d.visitors)} />
+			<StatCard label={BAZDID.views} value={o.totals.views} previous={prev('views')} series={o.trend.map((d) => d.views)} />
+			<StatCard label={BAZDID.avgTime} value={o.totals.avg_seconds} previous={prev('avg_seconds')} format="duration" />
+			<StatCard label={BAZDID.bounce} value={o.totals.bounce_rate} previous={prev('bounce_rate')} format="percent" better="down" />
+		</div>
+	{/if}
+</section>
+
+{#if !empty}
+	<ReportPanel
+		title={BAZDID.trend}
+		caption={rangeText(range)}
+		status={r.status}
+		error={r.error}
+		onretry={r.retry}
+		emptyTitle={BAZDID.emptyTitle}
+		emptyText={BAZDID.emptyWhy}
+		data={o && {
+			shape: 'series',
+			label: BAZDID.trendDesc,
+			series: [
+				{ id: 'visitors', label: BAZDID.visitors, points: o.trend.map((d) => ({ x: d.day, y: d.visitors })) },
+				{ id: 'views', label: BAZDID.views, points: o.trend.map((d) => ({ x: d.day, y: d.views })) }
+			]
+		}}
+	/>
+{/if}
+
+<style>
+	.totals {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+		gap: var(--space-gap-stack);
+	}
+</style>
