@@ -78,7 +78,7 @@ jobs:
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: playwright (chromium, offline)
-        run: pnpm -C web/dashboard e2e --update-snapshots=missing
+        run: pnpm -C web/dashboard e2e
         env:
           CI: '1'
       - name: upload screenshots and report
