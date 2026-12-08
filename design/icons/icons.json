@@ -220,6 +220,12 @@
       "weights": [
         "regular"
       ]
+    },
+    "users": {
+      "ph": "users",
+      "weights": [
+        "regular"
+      ]
     }
   }
 }

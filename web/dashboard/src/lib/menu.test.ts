@@ -17,6 +17,7 @@ describe('menu registry', () => {
 			'/bazdid',
 			'/outbox',
 			'/daftar',
+			'/end-users',
 			'/usage',
 			'/wallet',
 			'/plans',

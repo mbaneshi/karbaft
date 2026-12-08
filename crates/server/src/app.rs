@@ -77,6 +77,8 @@ pub struct AppState {
     pub readiness: Arc<crate::health::Readiness>,
     /// Recent panics of supervised tasks, for `/readyz` (#58).
     pub tasks: Arc<TaskBoard>,
+    /// End-user SMS sign-in: config, sender and throttles (#91).
+    pub end_users: Arc<crate::end_users::EndUsers>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -245,6 +247,9 @@ fn spawn_retention_sweep(
                         changesets = r.changesets,
                         outbox_bodies = r.outbox_bodies,
                         visit_sessions = r.visit_sessions,
+                        end_user_accounts = r.end_users.accounts,
+                        end_user_sessions = r.end_users.sessions,
+                        end_user_codes = r.end_users.codes,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -342,6 +347,7 @@ pub async fn build_app_with(
         .merge(crate::pay::callback_routes())
         .merge(api::bazdid::public_routes())
         .merge(crate::plans::public_routes())
+        .merge(crate::end_users::routes())
         .merge(public::public_router())
         .with_state(state.clone());
     Ok((app, state))
@@ -414,6 +420,10 @@ pub async fn build_state(
         modules.entity("page"),
     )
     .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
+    let end_users = Arc::new(crate::end_users::EndUsers::new(
+        config.end_users.clone(),
+        caps.sms(),
+    ));
     let state = AppState {
         pool,
         settings,
@@ -444,6 +454,7 @@ pub async fn build_state(
         plans: Arc::default(),
         readiness: Arc::default(),
         tasks: Arc::default(),
+        end_users,
     };
     Ok(state)
 }
