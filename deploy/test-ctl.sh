@@ -18,28 +18,34 @@ cp "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$G
 printf '# site host port\nalpha alpha.example 18081\nbeta beta.example 18082\n' >"$GROUND_ETC/instances"
 echo "TRAEFIK_DYNAMIC=$T/traefik" >"$GROUND_ETC/ctl.env"
 
-# A stub `ground` per version. `serve` "migrates" by appending a line to the
-# database, then reports ready unless its version is broken.
+# A stub `ground` per build: mkbin <name> [reported version] [broken|badaudit].
+# `serve` "migrates" by appending a line to the database, then reports ready
+# unless the build is broken; `audit verify` fails for a badaudit build.
 mkbin() {
-	cat >"$T/$1.bin" <<EOF
-#!/usr/bin/env bash
-set -eu
-version=$1
-case \$1 in
+	printf '#!/usr/bin/env bash\nset -eu\nname=%s version=%s mode=%s\n' "$1" "${2:-$1}" "${3:-}" >"$T/$1.bin"
+	cat >>"$T/$1.bin" <<'EOF'
+site_of() { basename "$1" .toml; }
+case $1 in
 serve)
-	db=\$GROUND_STATE/ground/\$2/ground.db
-	mkdir -p "\$(dirname "\$db")"
-	[[ -f \$db ]] || echo "SQLite format 3" >"\$db"
-	echo "migrated by \$version" >>"\$db"
-	[[ \$version == *broken* ]] || touch "\$STUB/ready/\$2" ;;
-*) echo "ground \$version \$*" ;;
+	db=$GROUND_STATE/ground/$2/ground.db
+	mkdir -p "$(dirname "$db")"
+	[[ -f $db ]] || echo "SQLite format 3" >"$db"
+	echo "migrated by $name" >>"$db"
+	[[ $mode == broken ]] || touch "$STUB/ready/$2" ;;
+--version) echo "ground ${version#v}" ;;
+health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
+audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
+*) echo "ground $name $*" ;;
 esac
 EOF
 	chmod +x "$T/$1.bin"
 }
 mkbin v1
 mkbin v2
-mkbin v3-broken
+mkbin v3-broken v3 broken
+mkbin t020 v0.2.0
+mkbin t030 v0.3.0 broken
+mkbin t040 v0.4.0 badaudit
 
 # systemctl: logs every call; start/restart runs the site's pinned binary;
 # the backup unit copies the database like `ground backup --dir` would.
@@ -71,16 +77,31 @@ is-active)
 list-units) cat "$STUB/units-listed" 2>/dev/null || true ;;
 esac
 EOF
+# systemd-run: logs, then runs the command after the options.
 cat >"$T/bin/systemd-run" <<'EOF'
 #!/usr/bin/env bash
 echo "systemd-run $*" >>"$STUB/log"
+while (($#)); do
+	case $1 in
+	-p) shift 2 ;;
+	-*) shift ;;
+	*) break ;;
+	esac
+done
+exec "$@"
 EOF
-# curl: 200 when the site behind the port reports ready, 503 otherwise.
+# curl: the site behind the port answers when it reports ready. /readyz
+# prints the code (-w); any other page fails like `curl -f` when not ready.
 cat >"$T/bin/curl" <<'EOF'
 #!/usr/bin/env bash
-url=${*: -1}; port=${url#http://127.0.0.1:}; port=${port%%/*}
+url=${*: -1}; port=${url#http://127.0.0.1:}; path=/${port#*/}; port=${port%%/*}
 s=$(awk -v p="$port" '$3 == p { print $1 }' "$GROUND_ETC/instances")
-if [[ -f $STUB/ready/$s ]]; then printf 200; else printf 503; fi
+if [[ $path == /readyz ]]; then
+	if [[ -f $STUB/ready/$s ]]; then printf 200; else printf 503; fi
+else
+	echo "curl $*" >>"$STUB/log"
+	[[ -f $STUB/ready/$s ]] || exit 22
+fi
 EOF
 chmod +x "$T/bin/"*
 
@@ -161,6 +182,7 @@ check "restore took a safety backup first" grep -q 'safety backup' "$T/out"
 # --- exec ----------------------------------------------------------------------
 check "exec" run exec alpha -- audit verify --config /etc/ground/alpha.toml
 check "exec runs as the site's user" grep -q 'systemd-run .*User=ground-alpha .*/sites/alpha audit verify' "$T/log"
+check "exec passes the command's output" grep -q '^ok: 1 events' "$T/out"
 
 # --- units guard ---------------------------------------------------------------
 echo "# changed" >>"$GROUND_LIB/units/ground@.service"
@@ -170,6 +192,28 @@ check "beta still on v1 after the refusal" [ "$(link beta)" = "$GROUND_LIB/versi
 rm "$T/units-listed"
 check "new units installed once every site is pinned" run upgrade beta "$T/v2.bin" v2
 check "changed unit installed" grep -q '# changed' "$SYSTEMD_DIR/ground@.service"
+
+# --- H0-14: deploy by tag, smoke, rollback -------------------------------------
+check "upgrade beta to tag v0.2.0" run upgrade beta "$T/t020.bin" v0.2.0
+check "smoke with the right version" run smoke beta v0.2.0
+check "smoke checked the home page" grep -q 'curl .*Host: beta.example.*http://127.0.0.1:18082/' "$T/log"
+check "smoke fails on a wrong version" not run smoke beta v0.1.9
+before=$(db beta)
+check "upgrade to a broken tag fails" not run upgrade beta "$T/t030.bin" v0.3.0
+check "broken tag rolled back to v0.2.0" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v0.2.0" ]
+check "broken tag: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
+check "deploy of a broken tag fails" not run deploy beta "$T/t030.bin" v0.3.0 v0.3.0
+check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v0.2.0" ]
+before=$(db beta)
+check "deploy that fails its smoke" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
+check "smoke failure: back on v0.2.0" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v0.2.0" ]
+check "smoke failure: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
+check "smoke failure: the newer database kept aside" grep -lq 'migrated by t040' "$GROUND_STATE/ground/beta/"ground.db.before-*
+check "beta ready after the rollback" [ -f "$T/ready/beta" ]
+check "rollback is used once" not run rollback beta
+check "deploy of a good tag" run deploy beta "$T/t020.bin" v0.2.0 v0.2.0
+check "alpha untouched by beta's deploys" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v2" ]
 
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
@@ -182,6 +226,46 @@ check "alpha config kept" [ -f "$GROUND_ETC/alpha.toml" ]
 check "beta route kept" [ -f "$T/traefik/ground-beta.yml" ]
 
 check "usage on no command" not run
+
+# --- deploy.sh: production deploys a clean, tagged tree (H0-14) ---------------
+# A scratch repository holding deploy.sh, with stub build and transport tools.
+R=$T/repo
+mkdir -p "$R/deploy" "$R/web/dashboard" "$T/dbin"
+cp "$root/deploy/deploy.sh" "$R/deploy/"
+printf 'deploy/*.env\ntarget/\nweb/\n' >"$R/.gitignore"
+printf 'DEPLOY_HOST=nobody@example-host\nPORT=18090\nFEATURES=\n' >"$R/deploy/dt.env"
+# shellcheck disable=SC2016 # the stub expands $*, not this script
+for tool in pnpm scp; do printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB/dlog"\n' "$tool" >"$T/dbin/$tool"; done
+cat >"$T/dbin/cargo" <<'EOF'
+#!/usr/bin/env bash
+echo "cargo GROUND_VERSION=${GROUND_VERSION-unset} $*" >>"$STUB/dlog"
+EOF
+cat >"$T/dbin/ssh" <<'EOF'
+#!/usr/bin/env bash
+shift
+if [[ $1 == mktemp ]]; then echo /tmp/ground-deploy.stub; exit 0; fi
+echo "ssh $*" >>"$STUB/dlog"
+cat >/dev/null
+EOF
+chmod +x "$T/dbin/"*
+g() { git -C "$R" -c user.name=test -c user.email=test@example.invalid "$@" >/dev/null 2>&1; }
+dep() { : >"$T/dlog"; PATH=$T/dbin:$PATH bash "$R/deploy/deploy.sh" onprem dt >"$T/out" 2>&1; echo $?; }
+g init -q
+g add -A
+g commit -qm one
+check "untagged tree refused (exit 4)" [ "$(dep)" = 4 ]
+check "nothing built for an untagged tree" [ ! -s "$T/dlog" ]
+g tag v0.9.0
+echo change >"$R/README"
+check "dirty tree refused (exit 4)" [ "$(dep)" = 4 ]
+rm "$R/README"
+check "tagged clean tree deploys" [ "$(dep)" = 0 ]
+check "binary built with the tag as its version" grep -q 'cargo GROUND_VERSION=v0.9.0 build' "$T/dlog"
+check "host runs ground-ctl deploy with label and version" grep -q 'ssh bash -s -- dt /tmp/ground-deploy.stub v0.9.0-f.min v0.9.0' "$T/dlog"
+echo 'PRODUCTION=0' >>"$R/deploy/dt.env"
+echo change >"$R/README"
+check "lab site (PRODUCTION=0) deploys a dirty tree" [ "$(dep)" = 0 ]
+check "dirty lab build: no label, no version" grep -q 'ssh bash -s -- dt /tmp/ground-deploy.stub  $' "$T/dlog"
 if ((fails)); then
 	echo "$fails ground-ctl test(s) failed" >&2
 	exit 1

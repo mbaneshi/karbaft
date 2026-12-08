@@ -7,7 +7,11 @@ use std::io::BufRead;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "ground", version, about = "A Persian-first CMS in one binary")]
+#[command(
+    name = "ground",
+    version = env!("GROUND_VERSION"),
+    about = "A Persian-first CMS in one binary"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
