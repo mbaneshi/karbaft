@@ -11,19 +11,7 @@ use tower::ServiceExt;
 
 async fn setup() -> (Router, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let config = Config {
-        data_dir: dir.path().to_path_buf(),
-        bind: "127.0.0.1:0".parse().unwrap(),
-        base_url: "http://127.0.0.1/".parse().unwrap(),
-        key_file: None,
-        timezone: "Asia/Tehran".into(),
-        bale: None,
-        ai: vec![],
-        sms: vec![],
-        trust_proxy: false,
-        zibal: None,
-        wallet: None,
-    };
+    let config = Config::minimal(dir.path());
     let (app, state) = build_app(config).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")
         .await

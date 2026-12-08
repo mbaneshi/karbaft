@@ -13,19 +13,7 @@ const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0";
 
 async fn setup() -> (Router, AppState, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let config = Config {
-        data_dir: dir.path().to_path_buf(),
-        bind: "127.0.0.1:0".parse().unwrap(),
-        base_url: "http://127.0.0.1/".parse().unwrap(),
-        key_file: None,
-        timezone: "Asia/Tehran".into(),
-        bale: None,
-        ai: vec![],
-        trust_proxy: false,
-        sms: vec![],
-        wallet: None,
-        zibal: None,
-    };
+    let config = Config::minimal(dir.path());
     let (app, state) = build_app(config).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")
         .await
