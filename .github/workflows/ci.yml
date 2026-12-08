@@ -56,7 +56,10 @@ jobs:
         run: shellcheck deploy/*.sh deploy/ground-ctl
       - name: ground-ctl
         run: bash deploy/test-ctl.sh
-      # The binary `cargo test` built, for the public-site conformance job.
+      # The default-feature binary (the no-leads test above replaced the one
+      # `cargo test` built; this relinks from cache), for the conformance job.
+      - name: build ground binary
+        run: cargo build -p ground-server --locked
       - name: upload ground binary
         uses: actions/upload-artifact@v4
         with:
