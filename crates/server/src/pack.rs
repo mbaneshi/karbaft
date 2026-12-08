@@ -19,6 +19,7 @@ use ground_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,14 +52,12 @@ impl std::fmt::Display for PackChange {
     }
 }
 
-const PACKS: &[(&str, &str)] = &[
-    (
-        "professional",
-        include_str!("../../../packs/professional/pack.json"),
-    ),
-    // Our own marketing site (customer zero, FD-12a): no forms until H0-3.
-    ("karbaft", include_str!("../../../packs/karbaft/pack.json")),
-];
+/// Generic starter packs only (box 1, FD-24): a customer's own pack, ours
+/// included, lives outside the binary and is applied by path.
+const PACKS: &[(&str, &str)] = &[(
+    "professional",
+    include_str!("../../../packs/professional/pack.json"),
+)];
 
 /// Names of the built-in packs.
 pub fn names() -> Vec<&'static str> {
@@ -259,8 +258,30 @@ pub async fn apply(
     Ok(out)
 }
 
-/// Loads a pack for the CLI, with the list of names on a miss.
-pub fn load(name: &str) -> anyhow::Result<Pack> {
-    by_name(name)
-        .with_context(|| format!("unknown pack {name:?}; available: {}", names().join(", ")))
+/// A pack from a directory holding `pack.json`, or from that file itself.
+pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
+    let file = if path.is_dir() {
+        path.join("pack.json")
+    } else {
+        path.to_path_buf()
+    };
+    let text =
+        std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+    serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))
+}
+
+/// Loads a pack for the CLI: a built-in name, or else a path to a directory
+/// with a `pack.json` (or the file itself). A miss lists the built-in names.
+pub fn load(name_or_path: &str) -> anyhow::Result<Pack> {
+    if let Some(pack) = by_name(name_or_path) {
+        return Ok(pack);
+    }
+    let path = Path::new(name_or_path);
+    if path.exists() {
+        return from_path(path);
+    }
+    anyhow::bail!(
+        "unknown pack {name_or_path:?}: not a built-in pack ({}) and no such directory",
+        names().join(", ")
+    )
 }
