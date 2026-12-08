@@ -44,6 +44,9 @@ pub struct Config {
     /// engine never names an operator itself; dashboard copy reads this.
     #[serde(default)]
     pub operator: OperatorConfig,
+    /// `[storage]`: file storage (#90). Absent: files on the local disk.
+    #[serde(default)]
+    pub storage: crate::storage::StorageConfig,
 }
 
 /// `[operator]`: the company that hosts and bills this site. Absent: a

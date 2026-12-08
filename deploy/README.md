@@ -267,6 +267,42 @@ lead's id (`POST /v1/commands/lead.erase`, body `{"id": "…"}`). The
 event log records that a lead was erased, never who. Backups taken
 before the erasure still hold the row until they rotate out.
 
+## File storage (#90)
+
+Files live in a blob store chosen by `[storage]` in the site config:
+
+```toml
+[storage]
+backend = "local"                  # on-prem default: <data_dir>/storage
+# default_quota_bytes = 1073741824 # per owner (subject), unless set for it
+# max_file_bytes = 5368709120
+# max_small_bytes = 10485760       # the server-side path (photos to clean)
+
+# cloud: an S3-compatible bucket
+# backend = "s3"
+# [storage.s3]
+# endpoint = "https://<provider endpoint>/"
+# bucket = "<bucket>"
+# region = "<region>"
+# access_key = "<access key id>"
+# secret_key_file = "/etc/ground/<site>.s3.key"   # 0600, never in the config
+```
+
+With a bucket, browsers upload parts straight to it through presigned URLs,
+so the bucket needs a CORS rule allowing `PUT` from the site's origin and
+exposing the `ETag` header. With `local`, the site signs its own part and
+download URLs (`/blob/part`, `/blob/get`) with a key it creates in
+`storage/signing.key`.
+
+Each owner has a quota (unfinished uploads count against it until they
+finish or the hourly sweep aborts them after 24 hours). Files with an expiry
+and spent or expired share links are removed by the same sweep. Usage is
+recorded in the wallet under `storage` (`gb_uploaded`, `gb_downloaded`);
+price it with `[[wallet.prices.units]]`.
+
+`ground backup` copies the database only: on-prem, back up
+`<data_dir>/storage` alongside it; in the cloud, the bucket is the copy.
+
 ## Backup and restore (H0-6)
 
 `ground backup --config <file> --dir <dir> [--keep-days 30]` writes
