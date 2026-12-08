@@ -24,7 +24,8 @@ echo "TRAEFIK_DYNAMIC=$T/traefik" >"$GROUND_ETC/ctl.env"
 mkbin() {
 	printf '#!/usr/bin/env bash\nset -eu\nname=%s version=%s mode=%s\n' "$1" "${2:-$1}" "${3:-}" >"$T/$1.bin"
 	cat >>"$T/$1.bin" <<'EOF'
-site_of() { basename "$1" .toml; }
+# A credential path is <dir named for the site>/config.
+site_of() { local b; b=$(basename "$1" .toml); [[ $b != config ]] || b=$(basename "$(dirname "$1")"); echo "$b"; }
 case $1 in
 serve)
 	db=$GROUND_STATE/ground/$2/ground.db
@@ -83,11 +84,18 @@ cat >"$T/bin/systemd-run" <<'EOF'
 echo "systemd-run $*" >>"$STUB/log"
 while (($#)); do
 	case $1 in
-	-p) shift 2 ;;
+	-p) case $2 in LoadCredential=config:*) cred=${2#LoadCredential=config:} ;; esac; shift 2 ;;
 	-*) shift ;;
 	*) break ;;
 	esac
 done
+# Like systemd: a private credentials directory holding the file.
+if [[ -n ${cred:-} ]]; then
+	CREDENTIALS_DIRECTORY=$(mktemp -d)/$(basename "$cred" .toml); export CREDENTIALS_DIRECTORY
+	mkdir -p "$CREDENTIALS_DIRECTORY"
+	cp "$cred" "$CREDENTIALS_DIRECTORY/config"
+	echo "credential $cred" >>"$STUB/log"
+fi
 exec "$@"
 EOF
 # curl: the site behind the port answers when it reports ready. /readyz
@@ -119,6 +127,13 @@ check "provision alpha" run provision alpha "$T/v1.bin" v1
 check "alpha pinned to v1" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v1" ]
 check "alpha ready" [ -f "$T/ready/alpha" ]
 check "config written" grep -q 'bind = "127.0.0.1:18081"' "$GROUND_ETC/alpha.toml"
+check "config is root-only 0600" [ "$(stat -c %a "$GROUND_ETC/alpha.toml" 2>/dev/null || stat -f %Lp "$GROUND_ETC/alpha.toml")" = 600 ]
+check "service unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/ground/%i.toml' "$SYSTEMD_DIR/ground@.service"
+# shellcheck disable=SC2016 # the literal unit text, not an expansion
+check "service reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/ground@.service"
+check "backup unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/ground/%i.toml' "$SYSTEMD_DIR/ground-backup@.service"
+# shellcheck disable=SC2016
+check "backup reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/ground-backup@.service"
 check "units installed" cmp -s "$GROUND_LIB/units/ground@.service" "$SYSTEMD_DIR/ground@.service"
 check "unit runs the site's symlink" grep -q '^ExecStart=/usr/local/lib/ground/sites/%i serve' "$SYSTEMD_DIR/ground@.service"
 check "backup timer enabled" grep -q 'enable --now ground-backup@alpha.timer' "$T/log"
@@ -181,7 +196,9 @@ check "restore took a safety backup first" grep -q 'safety backup' "$T/out"
 
 # --- exec ----------------------------------------------------------------------
 check "exec" run exec alpha -- audit verify --config /etc/ground/alpha.toml
-check "exec runs as the site's user" grep -q 'systemd-run .*User=ground-alpha .*/sites/alpha audit verify' "$T/log"
+check "exec runs as the site's user" grep -q 'systemd-run .*User=ground-alpha ' "$T/log"
+check "exec runs the site's pinned binary" grep -q '/sites/alpha audit verify --config /etc/ground/alpha.toml$' "$T/log"
+check "exec passes the config as a credential" grep -q 'systemd-run .*-p LoadCredential=config:.*/alpha.toml' "$T/log"
 check "exec passes the command's output" grep -q '^ok: 1 events' "$T/out"
 
 # --- units guard ---------------------------------------------------------------
