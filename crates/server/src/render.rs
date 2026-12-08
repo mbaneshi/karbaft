@@ -119,10 +119,7 @@ fn icon_function(name: &str, kwargs: minijinja::value::Kwargs) -> Result<Value, 
     };
     let class = if *flip { "icon icon-flip" } else { "icon" };
     let a11y = match label {
-        Some(l) => format!(
-            "role=\"img\" aria-label=\"{}\"",
-            minijinja::HtmlEscape(&l)
-        ),
+        Some(l) => format!("role=\"img\" aria-label=\"{}\"", minijinja::HtmlEscape(&l)),
         None => "aria-hidden=\"true\"".to_owned(),
     };
     Ok(Value::from_safe_string(format!(
@@ -170,7 +167,12 @@ mod icon_tests {
     #[test]
     fn the_sprite_has_every_icon_and_marks_mirrored_ones() {
         let s = sprite_symbols();
-        for id in ["menu", "arrow-forward", "check-circle-fill", "empty-duotone"] {
+        for id in [
+            "menu",
+            "arrow-forward",
+            "check-circle-fill",
+            "empty-duotone",
+        ] {
             assert!(s.contains_key(id), "{id}");
         }
         assert_eq!(s.get("arrow-forward"), Some(&true));
@@ -180,12 +182,18 @@ mod icon_tests {
     #[test]
     fn icon_renders_a_sprite_reference() {
         let html = render(r#"{{ icon("arrow-forward") }}"#);
-        assert!(html.contains(r##"<use href="/static/icons.svg#arrow-forward">"##), "{html}");
+        assert!(
+            html.contains(r##"<use href="/static/icons.svg#arrow-forward">"##),
+            "{html}"
+        );
         assert!(html.contains("aria-hidden=\"true\""));
         assert!(html.contains("icon-flip"));
         let html = render(r#"{{ icon("check-circle", weight="fill", label="<ok>") }}"#);
         assert!(html.contains("#check-circle-fill"), "{html}");
-        assert!(html.contains("role=\"img\" aria-label=\"&lt;ok&gt;\""), "{html}");
+        assert!(
+            html.contains("role=\"img\" aria-label=\"&lt;ok&gt;\""),
+            "{html}"
+        );
         assert_eq!(render(r#"{{ icon("nope") }}"#), "");
         assert_eq!(render(r#"{{ icon("menu", weight="bold") }}"#), "");
     }

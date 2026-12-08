@@ -111,6 +111,40 @@
           "scrim": {
             "$value": "#00000099"
           }
+        },
+        "data": {
+          "series": {
+            "1": {
+              "$value": "{color.data.1-dark}"
+            },
+            "2": {
+              "$value": "{color.data.2-dark}"
+            },
+            "3": {
+              "$value": "{color.data.3-dark}"
+            },
+            "4": {
+              "$value": "{color.data.4-dark}"
+            },
+            "5": {
+              "$value": "{color.data.5-dark}"
+            },
+            "6": {
+              "$value": "{color.data.6-dark}"
+            }
+          },
+          "other": {
+            "$value": "{color.data.other-dark}"
+          },
+          "none": {
+            "$value": "{color.data.none-dark}"
+          },
+          "grid": {
+            "$value": "{color.data.grid-dark}"
+          },
+          "axis": {
+            "$value": "{color.neutral.880}"
+          }
         }
       },
       "shadow": {

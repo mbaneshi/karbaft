@@ -1,5 +1,5 @@
 {
-  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults (the dashboard's light mode); a manifest overrides them per mode. On a customer site the `color`, `shadow`, `radius`, `space`, `motion` and `font.body/heading/heading-weight` roles are derived per site by the Rust derivation (`crates/core/src/theme/`), so the site manifest lists them under `derived`. Decorative tokens are never used for text, controls or state.",
+  "$description": "Semantic tier (ADR 0021): roles components read. Values here are the platform defaults (the dashboard's light mode); a manifest overrides them per mode. On a customer site the `color`, `shadow`, `radius`, `space`, `motion` and `font.body/heading/heading-weight` roles are derived per site by the Rust derivation (`crates/core/src/theme/`), so the site manifest lists them under `derived` (`color.data.*` is dashboard-only). Decorative tokens are never used for text, controls or state.",
   "color": {
     "$type": "color",
     "surface": {
@@ -94,6 +94,45 @@
       "scrim": {
         "$value": "#0a0c1873",
         "$description": "Behind dialogs and sheets"
+      }
+    },
+    "data": {
+      "$description": "Data visualisation (dashboard only; a public site derives no data palette). Series 1–6 in order, then `other`; never a generated hue. Marks are 3:1 against surfaces in both modes.",
+      "series": {
+        "1": {
+          "$value": "{color.data.1-light}"
+        },
+        "2": {
+          "$value": "{color.data.2-light}"
+        },
+        "3": {
+          "$value": "{color.data.3-light}"
+        },
+        "4": {
+          "$value": "{color.data.4-light}"
+        },
+        "5": {
+          "$value": "{color.data.5-light}"
+        },
+        "6": {
+          "$value": "{color.data.6-light}"
+        }
+      },
+      "other": {
+        "$value": "{color.data.other-light}",
+        "$description": "Series past the sixth, folded together"
+      },
+      "none": {
+        "$value": "{color.data.none-light}",
+        "$description": "No data (a fill, decorative)"
+      },
+      "grid": {
+        "$value": "{color.data.grid-light}",
+        "$description": "Grid lines (decorative)"
+      },
+      "axis": {
+        "$value": "{color.neutral.200}",
+        "$description": "Axis lines (same as border.default)"
       }
     }
   },

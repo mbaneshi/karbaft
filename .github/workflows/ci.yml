@@ -28,6 +28,8 @@ jobs:
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: design tokens up to date
         run: pnpm -C web/dashboard tokens:check
+      - name: no hard-coded colour, size or radius (FD-27)
+        run: pnpm -C web/dashboard lint:styles
       - name: dashboard check
         run: pnpm -C web/dashboard check
       - name: dashboard test
@@ -54,6 +56,13 @@ jobs:
         run: shellcheck deploy/*.sh deploy/ground-ctl
       - name: ground-ctl
         run: bash deploy/test-ctl.sh
+      # The binary `cargo test` built, for the public-site conformance job.
+      - name: upload ground binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ground-debug
+          path: target/debug/ground
+          retention-days: 3
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built
@@ -90,4 +99,50 @@ jobs:
             web/dashboard/e2e/__screenshots__/
             web/dashboard/test-results/
             web/dashboard/playwright-report/
+          retention-days: 14
+
+  # Public-site conformance (FD-27, "two brands, one page"): the real binary
+  # from the check job serves the home page under three brands; screenshots
+  # at 360/1280 px in light and dark with motion none and full, axe, the
+  # accessibility tree and a keyboard walk through the lead form identical
+  # across brands, and the draft → preview → publish flow. Offline, in the
+  # Playwright image (`pnpm -C web/dashboard e2e:site:update` regenerates the
+  # baselines the same way).
+  site-e2e:
+    needs: check
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/dashboard/pnpm-lock.yaml
+      - uses: actions/download-artifact@v4
+        with:
+          name: ground-debug
+          path: ground-bin
+      - name: dashboard install
+        run: pnpm -C web/dashboard install --frozen-lockfile
+      - name: playwright (chromium, offline, real server)
+        run: |
+          chmod +x ground-bin/ground
+          GROUND_BIN="$GITHUB_WORKSPACE/ground-bin/ground" pnpm -C web/dashboard e2e:site
+        env:
+          CI: '1'
+      - name: upload screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-e2e
+          path: |
+            web/dashboard/e2e-site/__screenshots__/
+            web/dashboard/test-results-site/
+            web/dashboard/playwright-site-report/
           retention-days: 14
