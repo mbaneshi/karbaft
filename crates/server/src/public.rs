@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     Router,
     extract::{DefaultBodyLimit, Path, Query, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
@@ -83,7 +83,10 @@ pub(crate) async fn base_ctx_with(
     state: &AppState,
     draft: Option<&ThemeSettings>,
 ) -> (Value, Value) {
-    let site = Value::from(Serde(&*state.live.site()));
+    let site = context! {
+        nav_pages => nav_pages(state).await,
+        ..Value::from(Serde(&*state.live.site()))
+    };
     let theme = match draft {
         Some(t) => t.clone(),
         None => theme(state).await,
@@ -110,6 +113,28 @@ async fn not_found(state: &AppState) -> Response {
         Ok(html) => (StatusCode::NOT_FOUND, Html(html)).into_response(),
         Err(e) => server_error(state, "not_found.html", &e),
     }
+}
+
+/// Published pages for the site menu (`site.nav_pages`): every page but the
+/// home page and the privacy notice (which the footer links), oldest first.
+async fn nav_pages(state: &AppState) -> Vec<Value> {
+    let rows: Vec<(String,)> =
+        match sqlx::query_as("SELECT data FROM site_page ORDER BY created_at, id")
+            .fetch_all(&state.pool)
+            .await
+        {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!(error = %e, "menu pages failed to load");
+                return Vec::new();
+            }
+        };
+    rows.iter()
+        .filter_map(|(data,)| serde_json::from_str::<serde_json::Value>(data).ok())
+        .filter_map(|v| lenient_page(&v))
+        .filter(|p| p.published && p.slug != "home" && p.slug != "privacy")
+        .map(|p| context! { slug => p.slug, title => p.title })
+        .collect()
 }
 
 pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
@@ -398,16 +423,38 @@ async fn blog_post_inner(state: &AppState, slug: String) -> Response {
     }
 }
 
-async fn static_file(State(state): State<AppState>, Path(path): Path<String>) -> Response {
-    match state.renderer.static_file(&path) {
-        Some((bytes, mime)) => (
-            [
-                (header::CONTENT_TYPE, mime),
-                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
-            ],
-            bytes,
-        )
-            .into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+/// Theme files are cached by browsers for a day and revalidated by content
+/// hash after that, so moving between pages never re-downloads the font
+/// (which made the text jump from the fallback font on every click).
+async fn static_file(
+    State(state): State<AppState>,
+    Path(path): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let Some((bytes, mime)) = state.renderer.static_file(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let etag = static_etag(&bytes);
+    let fresh = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag));
+    let common = [
+        (header::CACHE_CONTROL, STATIC_CACHE.to_owned()),
+        (header::ETAG, etag),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+    ];
+    if fresh {
+        return (StatusCode::NOT_MODIFIED, common).into_response();
     }
+    (common, [(header::CONTENT_TYPE, mime)], bytes).into_response()
+}
+
+const STATIC_CACHE: &str = "public, max-age=86400";
+
+fn static_etag(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let d = Sha256::digest(bytes);
+    let hex: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
+    format!("\"{hex}\"")
 }
