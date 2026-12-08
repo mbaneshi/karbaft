@@ -1,0 +1,158 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import { Problem } from '$lib/api/core';
+import { PATTERNS } from '$lib/messages/patterns';
+import EntityForm from './EntityForm.svelte';
+import ListDetail from './ListDetail.svelte';
+import { business, CASE_ENTITY, SALES_ENTITY } from './fixtures';
+import { page } from './local';
+import type { Row } from '$lib/api/daftar';
+
+const seedSales = Array.from({ length: 7 }, (_, i) => ({ number: String(1001 + i), customer: 'مریم احمدی', amount: 1_000_000 * (i + 1), status: 'ثبت‌شده' }));
+const seedCases = Array.from({ length: 7 }, (_, i) => ({ number: String(2001 + i), client: 'علی رضایی', hearing: '2026-12-20', status: 'باز' }));
+
+const grid = (name: string) => screen.findByRole('grid', { name });
+
+async function openFirst(name: string) {
+	const g = await grid(name);
+	await waitFor(() => expect(within(g).getAllByRole('row').length).toBeGreaterThan(1));
+	const firstCell = within(g).getAllByRole('gridcell')[0];
+	firstCell.focus();
+	await fireEvent.keyDown(firstCell, { key: 'Enter' });
+	return screen.findByRole('dialog');
+}
+
+describe('local paging', () => {
+	const rows: Row[] = Array.from({ length: 5 }, (_, i) => ({
+		key: String(i),
+		version: 1,
+		cells: { n: { state: 'value', value: i }, t: { state: 'value', value: `ردیف ${i}` }, m: { state: 'masked' } }
+	}));
+	it('pages with an opaque offset, sorts, filters and searches (never inside masked cells)', () => {
+		const q = { limit: 2, filters: [], columns: [] };
+		const p1 = page(rows, q);
+		expect(p1.rows.map((r) => r.key)).toEqual(['0', '1']);
+		expect(page(rows, { ...q, after: p1.next! }).rows.map((r) => r.key)).toEqual(['2', '3']);
+		expect(page(rows, { ...q, sort: 'n', desc: true }).rows.map((r) => r.key)).toEqual(['4', '3']);
+		expect(page(rows, { ...q, filters: [{ column: 'n', op: 'gte', value: 3 }] }).rows.map((r) => r.key)).toEqual(['3', '4']);
+		expect(page(rows, q, '۲').rows.map((r) => r.key)).toEqual(['2']);
+		expect(page(rows, { ...q, columns: ['n'] }).rows[0].cells).toEqual({ n: { state: 'value', value: 0 } });
+	});
+});
+
+describe('list → detail, one pattern for two businesses', () => {
+	for (const [entity, seed, firstNumber] of [
+		[SALES_ENTITY, seedSales, '1001'],
+		[CASE_ENTITY, seedCases, '2001']
+	] as const) {
+		it(`${entity.labelPlural}: pages, opens a row, shows history and reveals on request`, async () => {
+			const b = business(entity, [...seed], 5);
+			const reveal = vi.fn(b.reveal);
+			render(ListDetail, { ...b, reveal });
+			const g = await grid(entity.labelPlural);
+			await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+			await fireEvent.click(screen.getByRole('button', { name: 'صفحهٔ بعد' }));
+			await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(3));
+			await fireEvent.click(screen.getByRole('button', { name: 'صفحهٔ قبل' }));
+			const dialog = await openFirst(entity.labelPlural);
+			expect(dialog).toHaveTextContent(firstNumber);
+			await waitFor(() => expect(within(dialog).getByRole('list', { name: PATTERNS.history })).toBeInTheDocument());
+			// the masked field shows no value until revealed
+			const masked = entity.columns.find((c) => c.mask === 'masked')!;
+			expect(dialog).not.toHaveTextContent(String(seed[0][masked.key as keyof (typeof seed)[0]]));
+			await fireEvent.click(within(dialog).getByRole('button', { name: `نمایش ${masked.label}` }));
+			await waitFor(() => expect(dialog).toHaveTextContent(String(seed[0][masked.key as keyof (typeof seed)[0]])));
+			expect(reveal).toHaveBeenCalledTimes(1);
+		});
+
+		it(`${entity.labelPlural}: edit announces the server's field error in place, then saves`, async () => {
+			const b = business(entity, [...seed], 5);
+			const run = vi.fn(b.run);
+			render(ListDetail, { ...b, run });
+			const dialog = await openFirst(entity.labelPlural);
+			await fireEvent.click(await within(dialog).findByRole('button', { name: PATTERNS.edit }));
+			const number = await within(dialog).findByLabelText(entity.fields![0].label, { exact: false });
+			await fireEvent.input(number, { target: { value: '' } });
+			await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.save }));
+			await waitFor(() => expect(within(dialog).getAllByRole('alert').map((a) => a.textContent?.trim())).toContain(PATTERNS.fixErrors));
+			expect(within(dialog).getByText('این خانه لازم است.')).toBeInTheDocument();
+			await waitFor(() => expect(number).toHaveFocus());
+			expect(run).toHaveBeenLastCalledWith(entity.commands.update, expect.objectContaining({ id: '1', version: 1 }));
+			await fireEvent.input(number, { target: { value: '9999' } });
+			await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.save }));
+			await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent(PATTERNS.saved));
+			expect(dialog).toHaveTextContent('9999');
+			// the masked field went back unchanged: the form carried the full data
+			const sent = run.mock.lastCall![1] as { data: Record<string, unknown> };
+			const masked = entity.columns.find((c) => c.mask === 'masked')!.key;
+			expect(sent.data[masked]).toBe(seed[0][masked as keyof (typeof seed)[0]]);
+		});
+	}
+
+	it('offers no edit or reveal when the screen gives neither', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		render(ListDetail, { entity: SALES_ENTITY, load: b.load, loadRow: b.loadRow });
+		const dialog = await openFirst(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(dialog).toHaveTextContent('1001'));
+		expect(within(dialog).queryByRole('button', { name: PATTERNS.edit })).not.toBeInTheDocument();
+		expect(within(dialog).queryByRole('button', { name: /^نمایش/ })).not.toBeInTheDocument();
+		expect(within(dialog).getByText(PATTERNS.masked)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: PATTERNS.create(SALES_ENTITY.label) })).not.toBeInTheDocument();
+	});
+
+	it('links a foreign key to the related row', async () => {
+		const entity = {
+			...SALES_ENTITY,
+			columns: [...SALES_ENTITY.columns, { key: 'owner', label: 'مسئول', kind: 'text' as const, mask: 'visible' as const, foreignKey: { table: 'users', column: 'id' } }]
+		};
+		const row: Row = { key: '1', version: 1, cells: { number: { state: 'value', value: '1001' }, owner: { state: 'value', value: 'u7' } } };
+		render(ListDetail, {
+			entity,
+			load: async () => ({ rows: [row], next: null }),
+			link: (fk, v) => `/daftar/t/${fk.table}?by=${fk.column}&v=${v}`
+		});
+		const dialog = await openFirst(SALES_ENTITY.labelPlural);
+		expect(within(dialog).getByRole('link', { name: 'رفتن به ردیف مرتبط در users' })).toHaveAttribute('href', '/daftar/t/users?by=id&v=u7');
+	});
+});
+
+describe('entity form', () => {
+	it('creates through the create command and reports the new id', async () => {
+		const b = business(CASE_ENTITY, []);
+		const run = vi.fn(b.run);
+		const onsaved = vi.fn();
+		render(EntityForm, { entity: CASE_ENTITY, run, onsaved });
+		await fireEvent.input(screen.getByLabelText('شمارهٔ پرونده', { exact: false }), { target: { value: '3001' } });
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
+		// the hearing date is required: the server says so, under the date field
+		await waitFor(() => expect(screen.getByText('این خانه لازم است.')).toBeInTheDocument());
+		expect(run).toHaveBeenCalledWith('case.create', { data: { number: '3001' } });
+		expect(onsaved).not.toHaveBeenCalled();
+	});
+
+	it('offers a reload after a version conflict', async () => {
+		const onreload = vi.fn();
+		const run = vi.fn(async () => {
+			throw new Problem({ status: 409, title: 'Conflict', detail: '', code: 'entity.conflict', current_version: 3 });
+		});
+		render(EntityForm, { entity: SALES_ENTITY, id: '1', version: 1, value: { ...seedSales[0] }, run, onreload });
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('این مورد در جای دیگری تغییر کرده'));
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.reload }));
+		expect(onreload).toHaveBeenCalled();
+	});
+
+	it('uses SchemaForm for a schema description and strips the /data prefix from error pointers', async () => {
+		const run = vi.fn(async () => {
+			throw new Problem({ status: 422, title: 'x', detail: '', code: 'validation.failed', error_codes: { '/data/title': 'maxLength' } });
+		});
+		render(EntityForm, {
+			entity: { label: 'یادداشت', labelPlural: 'یادداشت‌ها', columns: [], schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' } } }, commands: { create: 'note.create' } },
+			run
+		});
+		await fireEvent.input(screen.getByLabelText('عنوان'), { target: { value: 'x' } });
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
+		await waitFor(() => expect(screen.getByText('بلندتر از حد مجاز است.')).toBeInTheDocument());
+		expect(run).toHaveBeenCalledWith('note.create', { data: { title: 'x' } });
+	});
+});

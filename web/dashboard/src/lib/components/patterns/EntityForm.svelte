@@ -1,0 +1,279 @@
+<script lang="ts">
+	import { onMount, tick, untrack } from 'svelte';
+	import { NETWORK_ERROR, Problem } from '$lib/api/core';
+	import { runCommand } from '$lib/api/commands';
+	import { entityPayload, fillDefaults } from '$lib/entityPayload';
+	import { fieldMessage, problemMessage } from '$lib/messages';
+	import { PATTERNS } from '$lib/messages/patterns';
+	import SchemaForm from '$lib/SchemaForm.svelte';
+	import type { Errors } from '$lib/types';
+	import Button from '../Button.svelte';
+	import DatePicker from '../DatePicker.svelte';
+	import Dialog from '../Dialog.svelte';
+	import Field from '../Field.svelte';
+	import NumberField from '../NumberField.svelte';
+	import Select from '../Select.svelte';
+	import TextField from '../TextField.svelte';
+	import Toggle from '../Toggle.svelte';
+	import type { CommandRunner, EntityDescription, EntityField } from './types';
+
+	/**
+	 * The entity form pattern (FD-27): creates or edits one entity through its
+	 * own commands (`entity.commands`), never by writing rows. The server
+	 * validates; its field errors (`error_codes`, pointers `/data/<field>`)
+	 * appear under the field, a summary is announced, and focus moves to the
+	 * first field to fix. Fields come from the description (`fields`, kit
+	 * controls) or from a JSON schema (`schema`, the existing `SchemaForm`).
+	 */
+	let {
+		entity,
+		id,
+		version,
+		value = {},
+		title = '',
+		run = (name, input) => runCommand(name, input),
+		idPrefix = 'ef-',
+		autofocus = false,
+		onsaved,
+		ondeleted,
+		oncancel,
+		onreload
+	}: {
+		entity: EntityDescription;
+		/** Absent: create. */
+		id?: string;
+		version?: number;
+		/** The entity's full current `data`; fields the form does not show are kept as they are. */
+		value?: Record<string, unknown>;
+		/** The row's name, for the delete confirmation. */
+		title?: string;
+		run?: CommandRunner;
+		idPrefix?: string;
+		/** Focus the first field on mount (when the form replaces what had focus, as in a sheet). */
+		autofocus?: boolean;
+		onsaved?: (r: { id: string; version: number; data: Record<string, unknown> }) => void;
+		ondeleted?: () => void;
+		oncancel?: () => void;
+		/** Offered after a version conflict. */
+		onreload?: () => void;
+	} = $props();
+
+	const isNew = $derived(id === undefined);
+	const command = $derived(isNew ? entity.commands.create : entity.commands.update);
+
+	type Draft = Record<string, unknown>;
+	function initial(): Draft {
+		if (entity.schema) {
+			const d = $state.snapshot(value) as Draft;
+			fillDefaults(entity.schema, d);
+			return d;
+		}
+		const d: Draft = {};
+		for (const f of entity.fields ?? []) d[f.name] = start(f, value[f.name]);
+		return d;
+	}
+	function start(f: EntityField, v: unknown): unknown {
+		switch (f.kind) {
+			case 'number':
+			case 'rial':
+				return typeof v === 'number' ? v : null;
+			case 'date':
+				return typeof v === 'string' && v ? v.slice(0, 10) : null;
+			case 'boolean':
+				return v === true;
+			default:
+				return v === null || v === undefined ? '' : String(v);
+		}
+	}
+
+	let draft = $state<Draft>(untrack(initial));
+	let ver = $state(untrack(() => version ?? 0));
+	let errorCodes = $state<Errors>({});
+	let failure = $state('');
+	let conflict = $state(false);
+	let busy = $state(false);
+	let confirming = $state(false);
+
+	/** The command's `data`: the full original, with the form's fields on top; empty fields are left out. */
+	function payload(): Record<string, unknown> {
+		const form = $state.snapshot(draft) as Draft;
+		if (entity.schema) return entityPayload(entity.schema, form, value);
+		const out: Draft = { ...value };
+		for (const f of entity.fields ?? []) {
+			const v = form[f.name];
+			if (v === '' || v === null || v === undefined) delete out[f.name];
+			else out[f.name] = typeof v === 'string' && f.kind !== 'textarea' ? v.trim() : v;
+		}
+		return out;
+	}
+
+	const fieldNames = $derived(entity.schema ? Object.keys(entity.schema.properties ?? {}) : (entity.fields ?? []).map((f) => f.name));
+
+	async function fail(e: unknown) {
+		if (!(e instanceof Problem)) {
+			failure = NETWORK_ERROR;
+			return;
+		}
+		if (e.status === 422 && e.error_codes) {
+			errorCodes = Object.fromEntries(Object.entries(e.error_codes).map(([k, v]) => [k.replace(/^\/data(?=\/|$)/, ''), v]));
+		}
+		conflict = e.code === 'entity.conflict';
+		const root = errorCodes[''];
+		failure = root ? fieldMessage(root) : e.code === 'validation.failed' ? PATTERNS.fixErrors : problemMessage(e);
+		await tick();
+		const first = fieldNames.find((n) => errorCodes[`/${n}`]);
+		if (first) document.getElementById(`${idPrefix}f-${first}`)?.focus();
+	}
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		if (!command || busy) return;
+		busy = true;
+		failure = '';
+		errorCodes = {};
+		conflict = false;
+		const data = payload();
+		try {
+			if (isNew) {
+				const r = await run(command, { data });
+				onsaved?.({ id: String(r.id), version: Number(r.version), data });
+			} else {
+				const r = await run(command, { id, data, version: ver });
+				ver = Number(r.version);
+				onsaved?.({ id: id!, version: ver, data });
+			}
+		} catch (err) {
+			await fail(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function remove() {
+		const name = entity.commands.delete;
+		if (!name || !id) return;
+		busy = true;
+		failure = '';
+		try {
+			await run(name, { id, version: ver });
+			confirming = false;
+			ondeleted?.();
+		} catch (err) {
+			confirming = false;
+			await fail(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	onMount(() => {
+		if (autofocus && fieldNames[0]) document.getElementById(`${idPrefix}f-${fieldNames[0]}`)?.focus();
+	});
+
+	const err = (name: string) => {
+		const code = errorCodes[`/${name}`];
+		return code ? fieldMessage(code) : undefined;
+	};
+</script>
+
+<form class="entity-form" novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit}>
+	{#if failure}
+		<div class="failure" role="alert">
+			<p>{failure}</p>
+			{#if conflict && onreload}<Button onclick={onreload}>{PATTERNS.reload}</Button>{/if}
+		</div>
+	{/if}
+
+	{#if entity.schema}
+		<SchemaForm schema={entity.schema} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
+	{:else}
+		{#each entity.fields ?? [] as f (f.name)}
+			{@const fid = `${idPrefix}f-${f.name}`}
+			{#if f.kind === 'number' || f.kind === 'rial'}
+				<NumberField
+					id={fid}
+					label={f.label}
+					bind:value={draft[f.name] as number | null}
+					hint={f.kind === 'rial' ? (f.hint ?? PATTERNS.rial) : f.hint}
+					error={err(f.name)}
+					required={f.required}
+				/>
+			{:else if f.kind === 'date'}
+				<DatePicker id={fid} label={f.label} bind:value={draft[f.name] as string | null} hint={f.hint} error={err(f.name)} required={f.required} />
+			{:else if f.kind === 'select'}
+				<Select id={fid} label={f.label} options={f.options ?? []} bind:value={draft[f.name] as string} hint={f.hint} error={err(f.name)} required={f.required} />
+			{:else if f.kind === 'boolean'}
+				<Toggle id={fid} label={f.label} bind:checked={draft[f.name] as boolean} />
+			{:else if f.kind === 'textarea'}
+				<Field id={fid} label={f.label} hint={f.hint} error={err(f.name)} required={f.required}>
+					{#snippet control({ id: cid, describedby, invalid })}
+						<textarea
+							id={cid}
+							class="kit-input"
+							rows="4"
+							aria-describedby={describedby}
+							aria-invalid={invalid || undefined}
+							aria-required={f.required || undefined}
+							bind:value={draft[f.name] as string}
+						></textarea>
+					{/snippet}
+				</Field>
+			{:else}
+				<TextField id={fid} label={f.label} bind:value={draft[f.name] as string} hint={f.hint} error={err(f.name)} required={f.required} />
+			{/if}
+		{/each}
+	{/if}
+
+	<div class="actions">
+		<Button type="submit" variant="primary" loading={busy} disabled={!command}>{PATTERNS.save}</Button>
+		{#if oncancel}<Button variant="quiet" onclick={oncancel}>{PATTERNS.cancel}</Button>{/if}
+		{#if !isNew && entity.commands.delete}
+			<span class="spacer"></span>
+			<Button variant="danger" disabled={busy} onclick={() => (confirming = true)}>{PATTERNS.delete}</Button>
+		{/if}
+	</div>
+</form>
+
+{#if !isNew && entity.commands.delete}
+	<Dialog bind:open={confirming} title={PATTERNS.confirmDelete(title || entity.label)} description={PATTERNS.confirmDeleteText}>
+		{#snippet actions()}
+			<Button variant="quiet" onclick={() => (confirming = false)}>{PATTERNS.cancel}</Button>
+			<Button variant="danger" loading={busy} onclick={remove}>{PATTERNS.confirmYes}</Button>
+		{/snippet}
+	</Dialog>
+{/if}
+
+<style>
+	.entity-form {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+	}
+	.failure {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-stack);
+		padding: 0.5rem var(--space-inset-card);
+		border: 1px solid var(--color-state-danger);
+		border-radius: var(--radius-card);
+		color: var(--color-state-danger);
+	}
+	.failure p {
+		margin: 0;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		align-items: center;
+	}
+	.spacer {
+		flex: 1;
+	}
+	textarea.kit-input {
+		padding-block: 0.5rem;
+		resize: vertical;
+	}
+</style>

@@ -1,7 +1,6 @@
 /**
- * Daftar, the data dashboard: the API contract (types only, W0). Mirrors
- * `crates/server/src/api/daftar.rs`; lane D implements the routes, lane D2
- * adds the calls here. Signed-in, relative to the origin:
+ * Daftar, the data dashboard: the API contract and its calls. Mirrors
+ * `crates/server/src/api/daftar.rs`. Signed-in, relative to the origin:
  *
  * - `GET  /v1/daftar/tables` → `Catalogue`
  * - `GET  /v1/daftar/tables/{table}/rows` (`BrowseQuery`) → `BrowsePage`
@@ -13,6 +12,8 @@
  *
  * Edits go through the entities' own commands, never through Daftar.
  */
+
+import { Problem, request } from './core';
 
 export const DAFTAR_PATHS = {
 	tables: '/v1/daftar/tables',
@@ -148,4 +149,48 @@ export interface QueryResponse {
 	truncated: boolean;
 	elapsed_ms: number;
 	event_seq: number;
+}
+
+// ---- calls ----
+
+export const catalogue = () => request<Catalogue>('GET', DAFTAR_PATHS.tables);
+
+/** One page of rows; undefined query values are left out. */
+export function browse(table: string, q: BrowseQuery = {}) {
+	const qs = new URLSearchParams();
+	for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') qs.set(k, String(v));
+	const s = qs.toString();
+	return request<BrowsePage>('GET', s ? `${DAFTAR_PATHS.rows(table)}?${s}` : DAFTAR_PATHS.rows(table));
+}
+
+export const getRow = (table: string, key: string) => request<Row>('GET', DAFTAR_PATHS.row(table, key));
+export const rowHistory = (table: string, key: string) =>
+	request<RowHistory>('GET', DAFTAR_PATHS.history(table, key));
+/** Writes a `data.revealed` event (table, key, column; never the value). */
+export const reveal = (req: RevealRequest) => request<RevealResponse>('POST', DAFTAR_PATHS.reveal, req);
+/** Records a `data.queried` event before running; owner only. */
+export const runQuery = (sql: string) => request<QueryResponse>('POST', DAFTAR_PATHS.query, { sql } satisfies QueryRequest);
+
+/**
+ * CSV export (`data:export`, writes `data.exported`). The body is `text/csv`,
+ * so this reads it as a blob instead of JSON; a refusal is still a `Problem`.
+ */
+export async function exportCsv(req: ExportRequest): Promise<Blob> {
+	const res = await fetch(DAFTAR_PATHS.export, {
+		method: 'POST',
+		credentials: 'same-origin',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(req)
+	});
+	if (res.ok) return res.blob();
+	let p: Record<string, unknown> = {};
+	try {
+		const parsed: unknown = await res.json();
+		if (parsed !== null && typeof parsed === 'object') p = parsed as Record<string, unknown>;
+	} catch {
+		// not JSON: the generic message below
+	}
+	const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+	const generic = `خطای سرور (${res.status})`;
+	throw new Problem({ status: res.status, title: text(p.title) ?? generic, detail: text(p.detail) ?? generic, code: text(p.code) });
 }
