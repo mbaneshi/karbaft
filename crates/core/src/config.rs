@@ -347,6 +347,26 @@ fn default_tz() -> String {
 }
 
 impl Config {
+    /// Every optional section empty: no providers, no proxy, Tehran time,
+    /// bound to a free loopback port. For tests and tools, which set only
+    /// what they need: `Config { trust_proxy: true, ..Config::minimal(dir) }`.
+    /// A new optional field gets its default here, not in every caller.
+    pub fn minimal(data_dir: impl Into<PathBuf>) -> Config {
+        Config {
+            data_dir: data_dir.into(),
+            bind: SocketAddr::from(([127, 0, 0, 1], 0)),
+            base_url: url::Url::parse("http://127.0.0.1/").expect("static url"),
+            key_file: None,
+            timezone: "Asia/Tehran".into(),
+            bale: None,
+            ai: vec![],
+            sms: vec![],
+            trust_proxy: false,
+            zibal: None,
+            wallet: None,
+        }
+    }
+
     pub fn load(path: &Path) -> anyhow::Result<Config> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading config {}", path.display()))?;

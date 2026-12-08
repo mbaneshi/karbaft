@@ -28,19 +28,7 @@ struct T {
 
 async fn setup(with_gateway: bool) -> T {
     let dir = tempfile::tempdir().unwrap();
-    let config = Config {
-        data_dir: dir.path().to_path_buf(),
-        bind: "127.0.0.1:0".parse().unwrap(),
-        base_url: "http://127.0.0.1/".parse().unwrap(),
-        key_file: None,
-        timezone: "Asia/Tehran".into(),
-        bale: None,
-        ai: vec![],
-        trust_proxy: false,
-        sms: vec![],
-        wallet: None,
-        zibal: None,
-    };
+    let config = Config::minimal(dir.path());
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let gateway = Arc::new(FakePayments::default());
     let caps = if with_gateway {

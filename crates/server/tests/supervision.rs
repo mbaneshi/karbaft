@@ -43,19 +43,7 @@ impl MessengerProvider for PanicsOnce {
 #[tokio::test]
 async fn the_outbox_worker_survives_a_panic() {
     let dir = tempfile::tempdir().unwrap();
-    let config = Config {
-        data_dir: dir.path().to_path_buf(),
-        bind: "127.0.0.1:0".parse().unwrap(),
-        base_url: "http://127.0.0.1/".parse().unwrap(),
-        key_file: None,
-        timezone: "Asia/Tehran".into(),
-        bale: None,
-        ai: vec![],
-        sms: vec![],
-        trust_proxy: false,
-        zibal: None,
-        wallet: None,
-    };
+    let config = Config::minimal(dir.path());
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let messenger = Arc::new(PanicsOnce::default());
     let caps = Capabilities::default().with_messenger(messenger.clone());
