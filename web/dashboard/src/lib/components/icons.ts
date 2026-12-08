@@ -40,7 +40,8 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'address-book': { weights: ["regular"], flip: false },
 	'database': { weights: ["regular"], flip: false },
 	'folder': { weights: ["regular"], flip: false },
-	'copy': { weights: ["regular"], flip: false }
+	'copy': { weights: ["regular"], flip: false },
+	'users': { weights: ["regular"], flip: false }
 };
 
 /** The sprite's URL (served by the binary for both the site and the dashboard). */

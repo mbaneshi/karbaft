@@ -3,6 +3,7 @@ pub mod analytics;
 pub mod api;
 pub mod app;
 pub mod bazdid;
+pub mod end_users;
 pub mod forms;
 pub mod health;
 pub mod live;
