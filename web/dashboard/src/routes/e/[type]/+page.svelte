@@ -1,98 +1,164 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { jalali } from '$lib/jalali';
+	import { Button, EmptyState, ErrorPanel, PageHeader, Skeleton, TextField } from '$lib/components';
+	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { problemMessage } from '$lib/messages';
-	import { UI } from '$lib/messages/ui';
+	import { ENTITIES } from '$lib/messages/entities';
+	import type { Row } from '$lib/api/daftar';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 
+	/**
+	 * The list of one entity type (pages, posts, FAQ, module entities) on the
+	 * kit: search, a data table with Jalali "last changed" (sortable on the
+	 * server), keyset pages, and an empty state with a "new" action. A row
+	 * opens the editor.
+	 */
 	let info = $state<EntityInfo | null>(null);
-	let rows = $state<EntityRow[]>([]);
-	let next = $state<string | null>(null);
-	let q = $state('');
 	let failure = $state('');
-	let busy = $state(false);
-	let seq = 0;
+	let typed = $state('');
+	let q = $state('');
+	let attempt = $state(0);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	/** The rows on screen, so a click on a cell can open its row. */
+	let shown: Row[] = [];
 
 	const type = $derived(page.params.type ?? '');
 
-	function fail(e: unknown) {
-		failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
-	}
-
-	async function load(append: boolean) {
-		const mine = ++seq;
-		busy = true;
-		failure = '';
-		try {
-			const res = await listEntities(type, { q, after: append && next ? next : undefined });
-			if (mine !== seq) return;
-			rows = append ? [...rows, ...res.items] : res.items;
-			next = res.next;
-		} catch (e) {
-			if (mine === seq) fail(e);
-		} finally {
-			if (mine === seq) busy = false;
-		}
-	}
-
 	$effect(() => {
 		const t = type;
+		void attempt;
 		info = null;
-		rows = [];
-		next = null;
-		q = '';
 		failure = '';
-		(async () => {
-			try {
-				const mods = await modules();
-				info =
-					mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t) ??
-					null;
-				if (!info) failure = UI.notFound;
-				else await load(false);
-			} catch (e) {
-				fail(e);
-			}
-		})();
+		typed = q = '';
+		modules().then(
+			(mods) => {
+				info = mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t) ?? null;
+				if (!info) failure = ENTITIES.notFound;
+			},
+			(e) => (failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR)
+		);
 	});
 
-	function title(r: EntityRow): string {
+	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
+
+	const columns = $derived<TableColumn[]>([
+		{ key: 'title', label: ENTITIES.colTitle, kind: 'text' },
+		...(hasPublished ? [{ key: 'status', label: ENTITIES.colStatus, kind: 'text' as const }] : []),
+		{ key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true }
+	]);
+
+	function titleOf(r: EntityRow): string {
 		const v = info ? r.data[info.title_field] : undefined;
 		return typeof v === 'string' && v !== '' ? v : String(v ?? r.id);
 	}
+
+	function toRow(r: EntityRow): Row {
+		return {
+			key: r.id,
+			version: r.version,
+			cells: {
+				title: { state: 'value', value: titleOf(r) },
+				status: { state: 'value', value: r.data.published === true ? ENTITIES.published : ENTITIES.draft },
+				updated_at: { state: 'value', value: r.updated_at ?? null }
+			}
+		};
+	}
+
+	const load = $derived.by(() => {
+		const t = type;
+		const search = q;
+		return async (tq: TableQuery) => {
+			try {
+				const res = await listEntities(t, {
+					q: search || undefined,
+					after: tq.after,
+					limit: tq.limit,
+					...(tq.sort === 'updated_at' ? { sort: 'updated_at' as const, desc: !!tq.desc } : {})
+				});
+				const rows = res.items.map(toRow);
+				shown = rows;
+				return { rows, next: res.next };
+			} catch (e) {
+				throw new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+			}
+		};
+	});
+
+	function onsearch() {
+		clearTimeout(timer);
+		timer = setTimeout(() => (q = typed.trim()), 300);
+	}
+	function applyNow(e: SubmitEvent) {
+		e.preventDefault();
+		clearTimeout(timer);
+		q = typed.trim();
+	}
+	function clearSearch() {
+		clearTimeout(timer);
+		typed = q = '';
+	}
+
+	const editHref = (id: string) => `${base}/e/${type}/${encodeURIComponent(id)}`;
+	const open = (r: Row) => goto(editHref(r.key));
+
+	// A click on a cell opens its row too (Enter does it from the keyboard).
+	function onclick(e: MouseEvent) {
+		const t = e.target as HTMLElement;
+		if (t.closest('button, a, input, select, textarea, label')) return;
+		const cell = t.closest<HTMLElement>('td[data-r]');
+		const r = cell ? Number(cell.dataset.r) : 0;
+		if (r > 0 && shown[r - 1]) void open(shown[r - 1]);
+	}
 </script>
 
-{#if info}
-	<h1>{info.label_plural}</h1>
-	<form
-		role="search"
-		onsubmit={(e) => {
-			e.preventDefault();
-			load(false);
-		}}
-	>
-		<input type="search" bind:value={q} placeholder={UI.search} aria-label={UI.search} />
-		<button type="submit" disabled={busy}>{UI.search}</button>
-		<a href="{base}/e/{type}/new">{UI.new}</a>
+{#if failure}
+	<PageHeader title={info?.label_plural ?? ENTITIES.notFound} />
+	<ErrorPanel message={failure} onretry={() => void attempt++} />
+{:else if !info}
+	<Skeleton lines={6} />
+{:else}
+	<PageHeader title={info.label_plural} description={ENTITIES.intro(info.label_plural)}>
+		{#snippet actions()}
+			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+		{/snippet}
+	</PageHeader>
+
+	<form class="search" role="search" aria-label={ENTITIES.searchIn(info.label_plural)} onsubmit={applyNow}>
+		<TextField id="entity-search" type="search" label={ENTITIES.search} hint={ENTITIES.searchHint} bind:value={typed} oninput={onsearch} />
 	</form>
-	{#if failure}<p class="error" role="alert">{failure}</p>{/if}
-	<table>
-		<thead><tr><th>{UI.title}</th><th>{UI.updatedAt}</th></tr></thead>
-		<tbody>
-			{#each rows as r (r.id)}
-				<tr>
-					<td><a href="{base}/e/{type}/{encodeURIComponent(r.id)}">{title(r)}</a></td>
-					<td>{jalali(r.updated_at)}</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-	{#if rows.length === 0 && !busy && !failure}<p>{UI.empty}</p>{/if}
-	{#if next}<button type="button" disabled={busy} onclick={() => load(true)}>{UI.more}</button>{/if}
-{:else if failure}
-	<p class="error" role="alert">{failure}</p>
+
+	{#snippet empty()}
+		{#if q}
+			<EmptyState title={ENTITIES.noMatch(q)} text={ENTITIES.noMatchText} icon="search">
+				{#snippet action()}<Button onclick={clearSearch}>{ENTITIES.clearSearch}</Button>{/snippet}
+			</EmptyState>
+		{:else}
+			<EmptyState title={ENTITIES.emptyTitle(info!.label)} text={ENTITIES.emptyText} icon="empty">
+				{#snippet action()}
+					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+				{/snippet}
+			</EmptyState>
+		{/if}
+	{/snippet}
+
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="table" {onclick}>
+		{#key `${type}|${q}`}
+			<DataTable label={info.label_plural} {columns} {load} pageSize={25} tools={false} {empty} onrowopen={open} />
+		{/key}
+	</div>
 {/if}
+
+<style>
+	.search {
+		max-inline-size: 24rem;
+	}
+	.table :global(td[data-r]) {
+		cursor: pointer;
+	}
+</style>

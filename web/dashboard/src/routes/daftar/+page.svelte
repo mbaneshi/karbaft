@@ -3,11 +3,11 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { me } from '$lib/api/auth';
 	import { catalogue, PERM_QUERY, type Table, type TableClass } from '$lib/api/daftar';
-	import { Badge, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
+	import { Badge, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { latinDigits } from '$lib/components/digits';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
-	import { DAFTAR } from '$lib/messages/daftar';
+	import { DAFTAR, TABLES, tableTitle } from '$lib/messages/daftar';
 
 	/** Daftar's front page: every table, grouped by class, with a name filter. */
 	let tables = $state<Table[] | null>(null);
@@ -31,7 +31,7 @@
 	const CLASSES: TableClass[] = ['entity', 'infrastructure', 'personal'];
 	const needle = $derived(latinDigits(find.trim()).toLowerCase());
 	const shown = $derived(
-		(tables ?? []).filter((t) => !needle || t.name.toLowerCase().includes(needle) || (t.label ?? '').toLowerCase().includes(needle))
+		(tables ?? []).filter((t) => !needle || t.name.toLowerCase().includes(needle) || (tableTitle(t) ?? '').toLowerCase().includes(needle))
 	);
 	const groups = $derived(CLASSES.map((c) => ({ cls: c, items: shown.filter((t) => t.class === c) })).filter((g) => g.items.length));
 </script>
@@ -59,10 +59,13 @@
 			<p class="hint">{DAFTAR.classHints[g.cls]}</p>
 			<ul class="tables">
 				{#each g.items as t (t.name)}
-					<li data-table={t.name}>
-						<a href="{base}/daftar/t/{encodeURIComponent(t.name)}">{t.label ?? t.name}</a>
+					{@const title = tableTitle(t)}
+					<li data-table={t.name} class="card">
+						<!-- The title is the link; its ::after covers the whole card, so the card is the target. -->
+						<a class="title" href="{base}/daftar/t/{encodeURIComponent(t.name)}">{#if title}{title}{:else}<Ltr code text={t.name} />{/if}</a>
+						{#if TABLES[t.name] && t.class !== 'entity'}<span class="text">{TABLES[t.name].text}</span>{/if}
 						<span class="meta">
-							<code dir="ltr">{t.name}</code>
+							{#if title}<Ltr code text={t.name} />{/if}
 							<span>{DAFTAR.rows(t.rows)}</span>
 						</span>
 						<span class="badges">
@@ -96,33 +99,51 @@
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
 		gap: var(--space-gap-inline);
 	}
-	li {
+	.card {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
-		padding-block-end: 0.75rem;
+		padding: 0.75rem var(--space-inset-card);
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
+		transition: border-color var(--motion-fast), background var(--motion-fast);
 	}
-	a {
+	.card:hover {
+		border-color: var(--color-border-strong);
+		background: var(--color-surface-hover);
+	}
+	.card:has(.title:focus-visible) {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.title {
 		display: flex;
 		align-items: center;
 		min-block-size: var(--size-touch);
-		padding: 0.25rem var(--space-inset-card) 0;
 		font-weight: 700;
 		color: var(--color-text-brand);
+		text-decoration: none;
 	}
-	a:focus-visible {
-		outline: var(--size-focus-ring) solid var(--color-focus-ring);
-		outline-offset: 2px;
+	.title:focus-visible {
+		outline: none;
+	}
+	.title::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-card);
+	}
+	.text {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.meta,
 	.badges {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
-		padding-inline: var(--space-inset-card);
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
 	}

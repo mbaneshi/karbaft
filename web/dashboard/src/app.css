@@ -150,11 +150,3 @@ button[disabled] {
 	color: var(--good);
 }
 
-.card {
-	max-width: 24rem;
-	margin: 12vh auto;
-	background: var(--color-surface-raised);
-	padding: 2rem;
-	border-radius: var(--radius-card);
-	border: 1px solid var(--line);
-}

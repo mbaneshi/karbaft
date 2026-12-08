@@ -1,13 +1,17 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { outboxFailures, retryOutbox, type OutboxFailure } from '$lib/api/outbox';
+	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { OUTBOX, OUTBOX_RETRY_ERRORS } from '$lib/messages/outbox';
 	import { problemMessage } from '$lib/messages';
 
+	/** Messages that failed after every retry: one card each, with "send again" while the text is kept. */
 	let items = $state<OutboxFailure[]>([]);
 	let total = $state(0);
 	let loaded = $state(false);
+	let loadError = $state('');
 	let error = $state('');
 	let notice = $state('');
 	let busy = $state<string | null>(null);
@@ -19,13 +23,14 @@
 	}
 
 	async function load() {
+		loadError = '';
 		try {
 			const r = await outboxFailures();
 			items = r.items;
 			total = r.total;
 			loaded = true;
 		} catch (e) {
-			error = message(e);
+			loadError = message(e);
 		}
 	}
 
@@ -49,50 +54,108 @@
 	}
 </script>
 
-<h1>{OUTBOX.title}</h1>
-<p>{OUTBOX.intro}</p>
+<PageHeader title={OUTBOX.title} description={OUTBOX.intro} />
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if notice}<p role="status">{notice}</p>{/if}
+{#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
-{#if loaded}
-	{#if items.length === 0}
-		<p data-testid="empty">{OUTBOX.empty}</p>
-	{:else}
-		<p data-testid="total">{OUTBOX.total(total)}</p>
-		<section class="card">
-			<table>
-				<thead>
-					<tr>
-						<th>{OUTBOX.channel}</th>
-						<th>{OUTBOX.recipient}</th>
-						<th>{OUTBOX.created}</th>
-						<th>{OUTBOX.failed}</th>
-						<th>{OUTBOX.attempts}</th>
-						<th>{OUTBOX.error}</th>
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each items as f (f.id)}
-						<tr>
-							<td>{OUTBOX.channels[f.channel] ?? f.channel}</td>
-							<td dir="ltr">{f.recipient}</td>
-							<td>{jalali(f.created_at)}</td>
-							<td>{jalali(f.failed_at)}</td>
-							<td>{f.attempts.toLocaleString('fa-IR')}</td>
-							<td dir="ltr"><small>{f.error ?? ''}</small></td>
-							<td>
-								{#if f.retryable}
-									<button type="button" disabled={busy !== null} onclick={() => retry(f.id)}>{OUTBOX.retry}</button>
-								{:else}
-									<small>{OUTBOX.expired}</small>
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</section>
-	{/if}
+{#if loadError}
+	<ErrorPanel message={loadError} onretry={load} />
+{:else if !loaded}
+	<Skeleton lines={4} />
+{:else if items.length === 0}
+	<div data-testid="empty"><EmptyState title={OUTBOX.empty} text={OUTBOX.emptyText} icon="check-circle" /></div>
+{:else}
+	<p class="total" data-testid="total">{OUTBOX.total(total)}</p>
+	<ul class="failures">
+		{#each items as f (f.id)}
+			<li class="card" aria-labelledby="ob-{f.id}">
+				<div class="head" id="ob-{f.id}">
+					<Badge tone="danger">{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
+					<span>{OUTBOX.recipient}: <Ltr text={f.recipient} /></span>
+				</div>
+				<dl>
+					<div><dt>{OUTBOX.created}</dt><dd>{jalali(f.created_at)}</dd></div>
+					<div><dt>{OUTBOX.failed}</dt><dd>{jalali(f.failed_at)}</dd></div>
+					<div><dt>{OUTBOX.attempts}</dt><dd>{faDigits(f.attempts)}</dd></div>
+				</dl>
+				{#if f.error}
+					<p class="detail"><span class="label">{OUTBOX.error}:</span> <Ltr code text={f.error} /></p>
+				{/if}
+				{#if f.retryable}
+					<Button loading={busy === f.id} disabled={busy !== null && busy !== f.id} onclick={() => retry(f.id)}>{OUTBOX.retry}</Button>
+				{:else}
+					<p class="muted">{OUTBOX.expired}</p>
+				{/if}
+			</li>
+		{/each}
+	</ul>
 {/if}
+
+<style>
+	.total {
+		margin: 0 0 var(--space-gap-stack);
+		color: var(--color-text-muted);
+	}
+	.failures {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+		gap: var(--space-gap-stack);
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-gap-inline);
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		min-inline-size: 0;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		font-weight: 600;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.25rem var(--space-gap-inline);
+		margin: 0;
+		font-size: var(--font-size-sm);
+	}
+	dl div {
+		display: contents;
+	}
+	dt {
+		color: var(--color-text-muted);
+	}
+	dd {
+		margin: 0;
+	}
+	.detail {
+		margin: 0;
+		font-size: var(--font-size-sm);
+		overflow-wrap: anywhere;
+	}
+	.label,
+	.muted {
+		color: var(--color-text-muted);
+	}
+	.muted {
+		margin: 0;
+		font-size: var(--font-size-sm);
+	}
+	.error {
+		color: var(--color-state-danger);
+	}
+	.notice {
+		color: var(--color-state-success);
+	}
+</style>

@@ -9,6 +9,8 @@ import Checkbox from './Checkbox.svelte';
 import EmptyState from './EmptyState.svelte';
 import ErrorPanel from './ErrorPanel.svelte';
 import Link from './Link.svelte';
+import Ltr from './Ltr.svelte';
+import { ltrText } from './bidi';
 import NumberField from './NumberField.svelte';
 import Skeleton from './Skeleton.svelte';
 import TextField from './TextField.svelte';
@@ -33,6 +35,26 @@ describe('Button', () => {
 		expect(b).toBeDisabled();
 		expect(b).toHaveAttribute('aria-busy', 'true');
 		expect(b).toHaveTextContent('در حال بارگذاری');
+	});
+});
+
+describe('Ltr', () => {
+	it('isolates a Latin identifier left-to-right, underscore first', () => {
+		const { container } = render(Ltr, { text: '_sqlx_migrations', code: true });
+		const bdi = container.querySelector('bdi')!;
+		expect(bdi).toHaveAttribute('dir', 'ltr');
+		expect(bdi.textContent).toBe('_sqlx_migrations');
+		expect(bdi.closest('code')).not.toBeNull();
+	});
+
+	it('ltrText isolates a plain string for titles and names', () => {
+		expect(ltrText('_sqlx_migrations')).toBe('\u2066_sqlx_migrations\u2069');
+	});
+
+	it('plain text is a bdi without code', () => {
+		const { container } = render(Ltr, { text: 'gpt-4o-mini' });
+		expect(container.querySelector('code')).toBeNull();
+		expect(container.querySelector('bdi[dir="ltr"]')).toHaveTextContent('gpt-4o-mini');
 	});
 });
 

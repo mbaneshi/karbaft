@@ -1,0 +1,399 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { expect, MODES, open, SIZES, test } from './fixtures';
+
+/**
+ * Content screens and the rest on the kit (W1-C2, #108): entity lists and
+ * editor, the assistant, Daftar's front page, failed messages, usage,
+ * wallet, account and sign-in — screenshotted at 360/1280 × light/dark and
+ * axe clean; keyboard walks for list → editor → save and the assistant's
+ * send flow. The API is mocked here, on top of `fixtures.ts`.
+ */
+const text = (label: string, extra: Record<string, unknown> = {}) => ({ type: 'string', 'x-label': label, 'x-widget': 'text', ...extra });
+
+const POST_SCHEMA = {
+	type: 'object',
+	properties: {
+		slug: text('نشانی'),
+		title: text('عنوان', { minLength: 1, maxLength: 200 }),
+		body: { type: 'string', 'x-label': 'متن', 'x-widget': 'markdown' },
+		published: { type: 'boolean', 'x-label': 'منتشر شود' }
+	},
+	required: ['slug', 'title', 'body', 'published']
+};
+const FAQ_SCHEMA = {
+	type: 'object',
+	properties: {
+		question: text('پرسش', { minLength: 1, maxLength: 300 }),
+		answer: text('پاسخ'),
+		position: { type: 'integer', 'x-label': 'ترتیب' },
+		published: { type: 'boolean', 'x-label': 'منتشر شود' }
+	}
+};
+
+const MODULES = [
+	{
+		id: 'site',
+		version: '1',
+		label: 'سایت',
+		enabled: true,
+		reason: null,
+		settings: [],
+		entities: [
+			{ type: 'page', label: 'صفحه', label_plural: 'صفحه‌ها', title_field: 'title', schema: POST_SCHEMA },
+			{ type: 'post', label: 'نوشته', label_plural: 'نوشته‌ها', title_field: 'title', schema: POST_SCHEMA }
+		]
+	},
+	{
+		id: 'faq',
+		version: '1',
+		label: 'پرسش‌های متداول',
+		enabled: true,
+		reason: null,
+		settings: [],
+		entities: [{ type: 'faq_item', label: 'پرسش', label_plural: 'پرسش‌های متداول', title_field: 'question', schema: FAQ_SCHEMA }]
+	}
+];
+
+const post = (id: string, title: string, published: boolean, updated: string) => ({
+	id,
+	version: 3,
+	data: { slug: id, title, body: 'متن نمونه', published },
+	updated_at: updated
+});
+const POSTS = [
+	post('tax-1405', 'راهنمای مالیات ۱۴۰۵', true, '2026-12-07T08:30:00Z'),
+	post('new-office', 'دفتر تازهٔ ما در شیراز', false, '2026-12-05T12:10:00Z'),
+	post('faq-ledger', 'دفتر حساب ساده برای کسب‌وکار کوچک', true, '2026-11-28T16:45:00Z')
+];
+
+const CHANGESET = {
+	id: 'cs1',
+	status: 'proposed',
+	summary: 'صفحهٔ «دربارهٔ ما» با یک بخش معرفی',
+	stale: false,
+	ops: [{ command: 'page.create', input: {} }],
+	changes: [
+		{
+			page_id: 'new-0',
+			slug: 'about',
+			base_version: 0,
+			before: null,
+			after: {
+				slug: 'about',
+				title: 'دربارهٔ ما',
+				published: true,
+				doc: { sections: [{ blocks: [{ id: 'intro', type: 'text', props: { body: 'ما یک دفتر حسابداری کوچک در شیرازیم.' } }] }] }
+			}
+		}
+	]
+};
+
+const col = (name: string, kind = 'text') => ({
+	name,
+	label: null,
+	sql_type: 'TEXT',
+	kind,
+	nullable: true,
+	primary_key: false,
+	mask: 'visible',
+	sortable: true,
+	foreign_key: null
+});
+const table = (name: string, cls: string, rows: number, label: string | null = null, editable = false) => ({
+	name,
+	label,
+	class: cls,
+	entity_type: label ? name : null,
+	editable,
+	owner_screen: null,
+	rows,
+	columns: [col('id')]
+});
+
+const WALLET = {
+	mode: 'prepaid',
+	balance_rial: 1_970_000,
+	held_rial: 50_000,
+	available_rial: 1_920_000,
+	holds: [{ id: 3, at: '2026-12-08T05:00:00Z', amount_rial: 50_000, capability: 'ai', expires_at: '2026-12-08T05:15:00Z' }],
+	totals: [
+		{ capability: 'ai', spent_rial: 30_000, quantity: 12_000, uses: 14 },
+		{ capability: 'sms', spent_rial: 8_400, quantity: 12, uses: 12 }
+	],
+	prices: {
+		ai_hold_rial: 50_000,
+		min_charge_rial: 700,
+		ai_markup_percent: 20,
+		ai_models: [{ model: 'gpt-4o-mini', prompt_per_1k_rial: 300, completion_per_1k_rial: 1_200 }],
+		units: [{ capability: 'sms', unit: 'message', rial_per_unit: 700 }]
+	},
+	prices_source: 'operator'
+};
+const ledger = (id: number, kind: string, amount: number, capability: string | null, at: string) => ({
+	id,
+	at,
+	kind,
+	amount_rial: amount,
+	capability,
+	provider: null,
+	unit: null,
+	quantity: null,
+	ref: null,
+	hold_id: null,
+	actor: 'system',
+	note: null
+});
+
+const API: Record<string, unknown> = {
+	'GET /v1/modules': MODULES,
+	'GET /v1/entities/post': { items: POSTS, next: null },
+	'GET /v1/entities/page': { items: POSTS.slice(0, 2), next: null },
+	'GET /v1/entities/faq_item': { items: [], next: null },
+	'GET /v1/entities/post/tax-1405': { id: 'tax-1405', version: 3, data: POSTS[0].data },
+	'GET /v1/entities/post/tax-1405/revisions': {
+		items: [
+			{ at: '2026-12-07T08:30:00Z', actor: 'admin', event: 'updated', version: 3, data: POSTS[0].data },
+			{ at: '2026-12-06T10:00:00Z', actor: 'admin', event: 'updated', version: 2, data: { ...POSTS[0].data, title: 'مالیات ۱۴۰۵' } },
+			{ at: '2026-12-05T09:00:00Z', actor: 'admin', event: 'created', version: 1, data: { ...POSTS[0].data, title: 'پیش‌نویس' } }
+		]
+	},
+	'PUT /v1/entities/post/tax-1405': { version: 4 },
+	'GET /v1/changesets': [],
+	'GET /v1/changesets/cs1': CHANGESET,
+	'POST /v1/agent/chat': { conversation_id: 'c1', reply: 'پیش‌نویس صفحه را ساختم. پیش از انتشار آن را ببینید.', changeset_id: 'cs1' },
+	'GET /v1/agent/conversations/c1': {
+		messages: [
+			{ role: 'user', content: 'یک صفحهٔ «دربارهٔ ما» بساز.' },
+			{ role: 'assistant', content: 'پیش‌نویس صفحه را ساختم. پیش از انتشار آن را ببینید.' }
+		]
+	},
+	'GET /v1/daftar/tables': {
+		tables: [
+			table('site_post', 'entity', 3, 'نوشته‌ها', true),
+			table('faq_item', 'entity', 0, 'پرسش‌های متداول', true),
+			table('users', 'personal', 2),
+			table('_sqlx_migrations', 'infrastructure', 15),
+			table('event_log', 'infrastructure', 1240),
+			table('settings', 'infrastructure', 6)
+		]
+	},
+	'GET /v1/outbox/failures': {
+		total: 2,
+		items: [
+			{
+				id: 'o1',
+				channel: 'bale',
+				recipient: '…777',
+				created_at: '2026-12-07T09:00:00Z',
+				failed_at: '2026-12-07T09:20:00Z',
+				attempts: 5,
+				error: 'bale: 403 bot_blocked',
+				retryable: true
+			},
+			{
+				id: 'o2',
+				channel: 'bale',
+				recipient: '…120',
+				created_at: '2026-11-20T09:00:00Z',
+				failed_at: '2026-11-20T09:40:00Z',
+				attempts: 5,
+				error: null,
+				retryable: false
+			}
+		]
+	},
+	'GET /v1/wallet': WALLET,
+	'GET /v1/wallet/ledger': {
+		items: [
+			ledger(3, 'capture', 3_000, 'ai', '2026-12-08T05:10:00Z'),
+			ledger(2, 'hold', 50_000, 'ai', '2026-12-08T05:00:00Z'),
+			ledger(1, 'topup', 2_000_000, null, '2026-12-01T07:00:00Z')
+		],
+		next: null
+	}
+};
+
+async function mock(page: Page, over: Record<string, unknown> = {}) {
+	const api = { ...API, ...over };
+	await page.route('**/v1/**', (route) => {
+		const req = route.request();
+		const key = `${req.method()} ${new URL(req.url()).pathname}`;
+		if (key in api) return route.fulfill({ json: api[key] });
+		return route.fallback();
+	});
+}
+
+/** Wait until tables and sections have settled. */
+async function settle(page: Page) {
+	await page.waitForLoadState('networkidle');
+	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+	await page.evaluate(() => document.fonts.ready);
+}
+
+const SCREENS: { name: string; path: string; setup?: (page: Page) => Promise<void> }[] = [
+	{ name: 'faq-empty', path: '/e/faq_item' },
+	{ name: 'posts', path: '/e/post' },
+	{ name: 'post-editor', path: '/e/post/tax-1405' },
+	{ name: 'agent-empty', path: '/agent' },
+	{
+		name: 'agent-conversation',
+		path: '/agent',
+		setup: async (page) => {
+			await page.addInitScript(() => sessionStorage.setItem('agent.conversation', 'c1'));
+			await mock(page, { 'GET /v1/changesets': [CHANGESET] });
+		}
+	},
+	{ name: 'daftar', path: '/daftar' },
+	{ name: 'outbox', path: '/outbox' },
+	{ name: 'usage', path: '/usage' },
+	{ name: 'wallet', path: '/wallet' },
+	{ name: 'account', path: '/account' }
+];
+
+for (const s of SCREENS) {
+	for (const size of SIZES) {
+		for (const mode of MODES) {
+			test(`${s.name} ${size.width} ${mode}`, async ({ page, external }) => {
+				void external;
+				await mock(page);
+				await s.setup?.(page);
+				await page.setViewportSize(size);
+				await open(page, s.path, mode);
+				await settle(page);
+				await expect(page).toHaveScreenshot(`${s.name}-${size.width}-${mode}.png`, { fullPage: true });
+			});
+		}
+	}
+	for (const mode of MODES) {
+		test(`axe: ${s.name} ${mode}`, async ({ page, external }) => {
+			void external;
+			await mock(page);
+			await s.setup?.(page);
+			await open(page, s.path, mode);
+			await settle(page);
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+		});
+	}
+}
+
+/** Sign-in has no frame (no `#main` from the shell until the screen renders its own). */
+async function openLogin(page: Page, mode: 'light' | 'dark') {
+	await page.addInitScript((m) => localStorage.setItem('ground.dashboard.mode', m), mode);
+	await page.goto('/admin/login');
+	await page.waitForSelector('#username');
+	await page.evaluate(() => document.fonts.ready);
+}
+
+for (const size of SIZES) {
+	for (const mode of MODES) {
+		test(`login ${size.width} ${mode}`, async ({ page, external }) => {
+			void external;
+			await page.setViewportSize(size);
+			await openLogin(page, mode);
+			await expect(page).toHaveScreenshot(`login-${size.width}-${mode}.png`, { fullPage: true });
+		});
+	}
+}
+for (const mode of MODES) {
+	test(`axe: login ${mode}`, async ({ page, external }) => {
+		void external;
+		await openLogin(page, mode);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
+}
+
+test('keyboard: entity list → editor → save', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let saved: unknown = null;
+	await page.route('**/v1/entities/post/tax-1405', (route) => {
+		if (route.request().method() === 'PUT') {
+			saved = route.request().postDataJSON();
+			return route.fulfill({ json: { version: 4 } });
+		}
+		return route.fallback();
+	});
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/e/post', 'light');
+	await settle(page);
+	const search = page.getByRole('searchbox', { name: 'جست‌وجو' });
+	await search.focus();
+	// Search field → the grid (one tab stop, on the header) → down to the first row → Enter opens its editor.
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('columnheader', { name: 'عنوان' })).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('gridcell').first()).toBeFocused();
+	await expect(page.getByRole('gridcell').first()).toHaveText('راهنمای مالیات ۱۴۰۵');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
+	const title = page.getByLabel('عنوان', { exact: false }).first();
+	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵');
+	await title.focus();
+	await page.keyboard.press('End');
+	await page.keyboard.type(' (به‌روز)');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => saved).not.toBeNull();
+	expect(saved).toMatchObject({ version: 3, data: { title: 'راهنمای مالیات ۱۴۰۵ (به‌روز)' } });
+	await expect(page.getByText('ذخیره شد.')).toBeVisible();
+});
+
+test('the last-changed column sorts on the server', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	const sorts: string[] = [];
+	await page.route('**/v1/entities/post?*', (route) => {
+		sorts.push(new URL(route.request().url()).search);
+		return route.fulfill({ json: API['GET /v1/entities/post'] });
+	});
+	await open(page, '/e/post', 'light');
+	await settle(page);
+	await page.getByRole('button', { name: /آخرین تغییر/ }).click();
+	await expect.poll(() => sorts.some((s) => s.includes('sort=updated_at'))).toBe(true);
+});
+
+test('keyboard: the assistant send flow', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let asked = '';
+	await page.route('**/v1/agent/chat', (route) => {
+		asked = route.request().postDataJSON().text;
+		return route.fulfill({ json: API['POST /v1/agent/chat'] });
+	});
+	await open(page, '/agent', 'light');
+	await expect(page.getByRole('heading', { level: 1, name: 'دستیار' })).toBeVisible();
+	// An example request fills the box and moves focus there.
+	await page.getByRole('button', { name: /صفحهٔ «دربارهٔ ما»/ }).focus();
+	await page.keyboard.press('Enter');
+	const box = page.getByRole('textbox', { name: 'پیام شما' });
+	await expect(box).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect.poll(() => asked).toContain('دربارهٔ ما');
+	await expect(page.getByText('پیش‌نویس صفحه را ساختم.', { exact: false })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'پیشنهادهای در انتظار' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+});
+
+test('Daftar shows _sqlx_migrations with the underscore first, and its Persian title', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/daftar', 'light');
+	const card = page.getByRole('link', { name: 'نسخه‌های پایگاه داده' });
+	await expect(card).toBeVisible();
+	const label = page.locator('[data-table="_sqlx_migrations"] bdi[dir="ltr"]');
+	await expect(label).toHaveText('_sqlx_migrations');
+	// Rendered left-to-right: the underscore is the leftmost glyph.
+	const [first, last] = await label.evaluate((el) => {
+		const r = document.createRange();
+		const t = el.firstChild!;
+		r.setStart(t, 0);
+		r.setEnd(t, 1);
+		const a = r.getBoundingClientRect().left;
+		r.setStart(t, t.textContent!.length - 1);
+		r.setEnd(t, t.textContent!.length);
+		return [a, r.getBoundingClientRect().left];
+	});
+	expect(first).toBeLessThan(last);
+	await expect(card).toHaveCSS('text-decoration-line', 'none');
+});
+

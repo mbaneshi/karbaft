@@ -1,0 +1,45 @@
+/** Copy for the entity screens: pages, posts, FAQ and every module entity (issue #108). */
+
+/** «صفحه» → «صفحه‌ای», «پرسش» → «پرسشی»: the indefinite form after «هنوز … نساخته‌اید». */
+export function indefinite(label: string): string {
+	if (/[هة]$/.test(label)) return `${label}‌ای`;
+	if (/[اوآ]$/.test(label)) return `${label}یی`;
+	return `${label}ی`;
+}
+
+/** «صفحه» → «صفحهٔ»: the linking form before an adjective. */
+export function linked(label: string): string {
+	return /ه$/.test(label) ? `${label}ٔ` : label;
+}
+
+export const ENTITIES = {
+	search: 'جست‌وجو',
+	searchIn: (plural: string) => `جست‌وجو در ${plural}`,
+	searchHint: 'در همهٔ متن‌ها؛ با اینتر یا پس از مکثی کوتاه.',
+	create: (label: string) => `${linked(label)} تازه`,
+	newTitle: (label: string) => `${linked(label)} تازه`,
+	intro: (plural: string) => `همهٔ ${plural} این سایت. برای ویرایش روی هر ردیف بزنید یا اینتر را فشار دهید.`,
+	emptyTitle: (label: string) => `هنوز ${indefinite(label)} نساخته‌اید`,
+	emptyText: 'اولین مورد را بسازید؛ پس از ذخیره، این‌جا فهرست می‌شود.',
+	noMatch: (q: string) => `نتیجه‌ای برای «${q}» پیدا نشد`,
+	noMatchText: 'عبارت دیگری را امتحان کنید یا جست‌وجو را پاک کنید.',
+	clearSearch: 'پاک کردن جست‌وجو',
+	colTitle: 'عنوان',
+	colStatus: 'وضعیت',
+	colUpdated: 'آخرین تغییر',
+	published: 'منتشرشده',
+	draft: 'پیش‌نویس',
+	back: (plural: string) => `همهٔ ${plural}`,
+	saved: 'ذخیره شد.',
+	created: 'ساخته شد.',
+	deleted: 'حذف شد.',
+	history: 'تاریخچه',
+	historyIntro: 'هر ذخیره یک نسخه می‌سازد. بازگردانی، آن نسخه را در فرم می‌گذارد و تا ذخیره نکنید چیزی عوض نمی‌شود.',
+	historyEmpty: 'هنوز نسخهٔ دیگری ثبت نشده است.',
+	restore: 'بازگردانی',
+	restoreVersion: (n: string, at: string) => `بازگردانی نسخهٔ ${n} از ${at}`,
+	restoredNotice: 'این نسخه بازگردانده شد، اما هنوز ذخیره نشده است.',
+	version: (n: string) => `نسخهٔ ${n}`,
+	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' } as Record<string, string>,
+	notFound: 'این بخش پیدا نشد.'
+};

@@ -5,11 +5,11 @@
 	import { me } from '$lib/api/auth';
 	import { catalogue, exportCsv, PERM_EXPORT, PERM_REVEAL, type Filter, type Table } from '$lib/api/daftar';
 	import { modules } from '$lib/api/modules';
-	import { Badge, Button, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { Badge, Button, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { ListDetail } from '$lib/components/patterns';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
-	import { DAFTAR } from '$lib/messages/daftar';
+	import { DAFTAR, TABLES } from '$lib/messages/daftar';
 	import type { EntityInfo } from '$lib/types';
 	import { commandRunner, describeTable, download, historyLoader, linkTo, revealer, rowLoader, tableLoader, valueLoader } from '../../describe';
 
@@ -90,14 +90,14 @@
 {:else if !table || !entity}
 	<Skeleton lines={6} />
 {:else}
-	<PageHeader title={entity.labelPlural} description={DAFTAR.classHints[table.class]}>
+	<PageHeader title={entity.labelPlural} description={TABLES[table.name]?.text ?? DAFTAR.classHints[table.class]}>
 		{#snippet actions()}
 			<Link href="{base}/daftar">{DAFTAR.back}</Link>
 			{#if table?.owner_screen}<Link href="{base}{table.owner_screen}">{DAFTAR.ownerScreen}</Link>{/if}
 		{/snippet}
 	</PageHeader>
 	<p class="meta">
-		<code dir="ltr">{table.name}</code>
+		<Ltr code text={table.name} />
 		<Badge tone={table.class === 'entity' ? 'info' : table.class === 'personal' ? 'warning' : 'neutral'}>{DAFTAR.classes[table.class]}</Badge>
 		{#if canEdit}<Badge tone="success">{DAFTAR.editable}</Badge>{:else}<Badge>{DAFTAR.readOnly}</Badge>{/if}
 		<span>{DAFTAR.rows(table.rows)}</span>

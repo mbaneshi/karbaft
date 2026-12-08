@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import Revisions from './Revisions.svelte';
-import { UI } from '$lib/messages/ui';
+import { ENTITIES } from '$lib/messages/entities';
 
 const revs = [
 	{ at: '2026-12-06T10:00:00Z', actor: 'mehdi', event: 'updated', version: 3, data: { title: 'سه' } },
@@ -14,18 +14,18 @@ describe('Revisions', () => {
 		render(Revisions, { revisions: revs, onrestore: () => {} });
 		expect(screen.getAllByRole('listitem')).toHaveLength(3);
 		expect(screen.getByText('sara')).toBeInTheDocument();
-		expect(screen.getByText('ایجاد')).toBeInTheDocument();
+		expect(screen.getByText('ساخته شد')).toBeInTheDocument();
 	});
 
 	it('restore passes that revision data', async () => {
 		const onrestore = vi.fn();
 		render(Revisions, { revisions: revs, onrestore });
-		await fireEvent.click(screen.getAllByRole('button', { name: UI.restore })[1]);
+		await fireEvent.click(screen.getAllByRole('button', { name: ENTITIES.restore })[1]);
 		expect(onrestore).toHaveBeenCalledWith({ title: 'دو' });
 	});
 
 	it('shows an empty note', () => {
 		render(Revisions, { revisions: [], onrestore: () => {} });
-		expect(screen.getByText(UI.empty)).toBeInTheDocument();
+		expect(screen.getByText(ENTITIES.historyEmpty)).toBeInTheDocument();
 	});
 });

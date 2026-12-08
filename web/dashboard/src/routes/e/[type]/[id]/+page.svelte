@@ -5,82 +5,58 @@
 	import { createEntity, deleteEntity, getEntity, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { fieldMessage, problemMessage } from '$lib/messages';
-	import { UI } from '$lib/messages/ui';
-	import { entityPayload, fillDefaults } from '$lib/entityPayload';
-	import SchemaForm from '$lib/SchemaForm.svelte';
+	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
+	import { problemMessage } from '$lib/messages';
+	import { ENTITIES } from '$lib/messages/entities';
 	import Revisions from '$lib/Revisions.svelte';
-	import type { EntityInfo, Errors, Revision } from '$lib/types';
+	import type { EntityInfo, Revision } from '$lib/types';
 
+	/**
+	 * One entity's editor on the kit: the EntityForm pattern over the
+	 * entity's JSON schema (block editor and markdown fields included), the
+	 * kit's error summary and field errors, save and delete with a
+	 * confirmation dialog, and the version history with restore.
+	 */
 	let info = $state<EntityInfo | null>(null);
-	let value = $state<Record<string, unknown>>({});
-	let original = $state<Record<string, unknown>>({});
+	let saved = $state<Record<string, unknown>>({});
+	let draftStart = $state<Record<string, unknown>>({});
 	let version = $state(0);
-	let errorCodes = $state<Errors>({});
 	let failure = $state('');
-	let message = $state('');
-	let conflict = $state(false);
-	let confirming = $state(false);
-	let busy = $state(false);
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
+	let formKey = $state(0);
 
 	const type = $derived(page.params.type ?? '');
 	const id = $derived(page.params.id ?? '');
 	const isNew = $derived(id === 'new');
-
-	/** Widgets bind every field, so each property needs a value of its widget's type. */
-	function withDefaults(e: EntityInfo, data: Record<string, unknown>) {
-		const out = { ...data };
-		fillDefaults(e.schema, out);
-		return out;
-	}
-
-	function fail(e: unknown) {
-		if (!(e instanceof Problem)) {
-			failure = NETWORK_ERROR;
-			return;
-		}
-		if (e.status === 422) {
-			// entity pointers are `/data/<field>`; SchemaForm wants `/<field>`
-			errorCodes = Object.fromEntries(
-				Object.entries(e.error_codes ?? {}).map(([k, v]) => [k.replace(/^\/data(?=\/|$)/, ''), v])
-			);
-		}
-		conflict = e.code === 'entity.conflict';
-		failure = problemMessage(e);
-	}
+	const listHref = $derived(`${base}/e/${type}`);
 
 	async function load() {
-		failure = message = '';
-		errorCodes = {};
-		conflict = false;
-		confirming = false;
+		failure = '';
 		restored = false;
 		history = [];
+		info = null;
 		try {
-			const mods = await modules();
-			const found =
-				mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === type) ??
-				null;
+			const found = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
 			if (!found) {
-				failure = UI.notFound;
+				failure = ENTITIES.notFound;
 				return;
 			}
 			if (isNew) {
-				original = {};
-				value = withDefaults(found, {});
+				saved = {};
 				version = 0;
 			} else {
 				const row = await getEntity(type, id);
-				original = row.data;
-				value = withDefaults(found, row.data);
+				saved = row.data;
 				version = row.version;
 				void loadHistory();
 			}
+			draftStart = saved;
+			formKey++;
 			info = found;
 		} catch (e) {
-			fail(e);
+			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
 
@@ -93,81 +69,131 @@
 		}
 	}
 
-	/** Loads a revision into the form, unsaved; the version check still applies on save. */
-	function restore(data: Record<string, unknown>) {
-		if (!info) return;
-		value = withDefaults(info, structuredClone($state.snapshot(data)));
-		restored = true;
-		message = '';
-		errorCodes = {};
-	}
-
 	$effect(() => {
 		void type;
 		void id;
-		info = null;
 		load();
 	});
 
-	async function save(form: Record<string, unknown>) {
-		const v = entityPayload(info!.schema, form, original);
-		busy = true;
-		failure = message = '';
-		errorCodes = {};
-		conflict = false;
-		try {
-			if (isNew) {
-				await createEntity(type, v);
-				await goto(`${base}/e/${type}`);
-			} else {
-				version = (await updateEntity(type, id, v, version)).version;
-				original = v;
-				restored = false;
-				message = UI.saved;
-				void loadHistory();
-			}
-		} catch (e) {
-			fail(e);
-		} finally {
-			busy = false;
+	const entity = $derived<EntityDescription | null>(
+		info
+			? {
+					label: info.label,
+					labelPlural: info.label_plural,
+					columns: [],
+					schema: info.schema,
+					commands: { create: 'create', update: 'update', delete: 'delete' }
+				}
+			: null
+	);
+
+	/** The form's commands, through the entity's REST routes (which run the same commands on the server). */
+	const run: CommandRunner = async (name, input) => {
+		const i = input as { id?: string; data?: Record<string, unknown>; version?: number };
+		if (name === 'create') return createEntity(type, i.data ?? {});
+		if (name === 'update') return updateEntity(type, i.id!, i.data ?? {}, i.version!);
+		await deleteEntity(type, i.id!, i.version!);
+		return {};
+	};
+
+	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
+		if (isNew) {
+			toasts.show(ENTITIES.created, 'success');
+			await goto(listHref);
+			return;
 		}
+		version = r.version;
+		saved = r.data;
+		restored = false;
+		toasts.show(ENTITIES.saved, 'success');
+		void loadHistory();
 	}
 
-	async function remove() {
-		busy = true;
-		failure = '';
-		try {
-			await deleteEntity(type, id, version);
-			await goto(`${base}/e/${type}`);
-		} catch (e) {
-			confirming = false;
-			fail(e);
-		} finally {
-			busy = false;
-		}
+	async function ondeleted() {
+		toasts.show(ENTITIES.deleted, 'success');
+		await goto(listHref);
 	}
+
+	/** Loads a revision into the form, unsaved; the version check still applies on save. */
+	function restore(data: Record<string, unknown>) {
+		draftStart = structuredClone($state.snapshot(data));
+		restored = true;
+		formKey++;
+	}
+
+	const title = $derived.by(() => {
+		if (!info) return '';
+		if (isNew) return ENTITIES.newTitle(info.label);
+		const v = saved[info.title_field];
+		return typeof v === 'string' && v ? v : info.label;
+	});
+	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 </script>
 
-{#if info}
-	<h1>{info.label}</h1>
-	{#if errorCodes['']}<p class="error" role="alert">{fieldMessage(errorCodes[''])}</p>{/if}
-	{#if failure}
-		<p class="error" role="alert">{failure}</p>
-		{#if conflict}<button type="button" onclick={load}>{UI.reload}</button>{/if}
-	{/if}
-	{#if message}<p class="ok" role="status">{message}</p>{/if}
-	{#if restored}<p class="notice" role="status">{UI.restoredNotice}</p>{/if}
-	<SchemaForm schema={info.schema} bind:value {errorCodes} {busy} onsubmit={save} />
-	{#if !isNew}
-		{#if confirming}
-			<p>{UI.confirmDelete}</p>
-			<button type="button" disabled={busy} onclick={remove}>{UI.confirmYes}</button>
-			<button type="button" onclick={() => (confirming = false)}>{UI.cancel}</button>
-		{:else}
-			<button type="button" onclick={() => (confirming = true)}>{UI.delete}</button>
+{#if failure}
+	<PageHeader title={info?.label ?? ENTITIES.notFound} />
+	<ErrorPanel message={failure} onretry={load} />
+{:else if !info || !entity}
+	<Skeleton lines={8} />
+{:else}
+	<PageHeader {title} description={isNew ? undefined : info.label}>
+		{#snippet actions()}
+			{#if hasPublished && !isNew}
+				{#if saved.published === true}<Badge tone="success">{ENTITIES.published}</Badge>{:else}<Badge>{ENTITIES.draft}</Badge>{/if}
+			{/if}
+			<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>
+		{/snippet}
+	</PageHeader>
+
+	<div class="layout">
+		<section class="card form">
+			{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
+			{#key formKey}
+				<EntityForm
+					{entity}
+					id={isNew ? undefined : id}
+					{version}
+					value={draftStart}
+					{title}
+					{run}
+					idPrefix=""
+					{onsaved}
+					{ondeleted}
+					oncancel={() => goto(listHref)}
+					onreload={load}
+				/>
+			{/key}
+		</section>
+		{#if !isNew}
+			<Revisions revisions={history} onrestore={restore} />
 		{/if}
-	{/if}
-	{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
-{:else if failure}
-	<p class="error" role="alert">{failure}</p>
+	</div>
 {/if}
+
+<style>
+	.layout {
+		display: grid;
+		gap: var(--space-gap-section);
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+	@media (min-width: 64rem) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr) 18rem;
+		}
+	}
+	.card {
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		min-inline-size: 0;
+	}
+	.notice {
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0.5rem var(--space-inset-card);
+		border: 1px solid var(--color-state-info);
+		border-radius: var(--radius-card);
+		color: var(--color-text-default);
+	}
+</style>

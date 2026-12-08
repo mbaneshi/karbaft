@@ -2,7 +2,7 @@ use ground_core::auth::{Actor, ActorKind, create_user};
 use ground_core::command::{CommandError, Commands};
 use ground_core::ctx::Ctx;
 use ground_core::db;
-use ground_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use ground_core::entity::{Entity, EntityDef, EntityStore, ListOrder, crud_commands};
 use ground_core::eventlog;
 use ground_core::events::Bus;
 use ground_core::policy::RolePolicy;
@@ -192,6 +192,71 @@ async fn list_paginates_newest_first() {
     assert_eq!(p2["items"].as_array().unwrap().len(), 1);
     assert_eq!(p2["items"][0]["id"], ids[0]);
     assert!(p2["next"].is_null());
+}
+
+#[tokio::test]
+async fn list_orders_by_last_change_with_keyset_paging() {
+    let t = setup().await;
+    let mut ids = vec![];
+    for (i, at) in ["2026-01-03", "2026-01-01", "2026-01-02"]
+        .iter()
+        .enumerate()
+    {
+        let out = t
+            .commands
+            .run(
+                &t.admin,
+                "note.create",
+                json!({"data": note(&format!("n{i}"))}),
+            )
+            .await
+            .unwrap();
+        let id = out["id"].as_str().unwrap().to_owned();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {} SET updated_at = ? WHERE id = ?",
+            t.def.table
+        )))
+        .bind(format!("{at}T00:00:00.000Z"))
+        .bind(&id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let walk = |order: ListOrder| {
+        let store = &t.store;
+        let def = &t.def;
+        async move {
+            let mut seen = vec![];
+            let mut after: Option<String> = None;
+            loop {
+                let page = store
+                    .list_ordered(def, None, after.as_deref(), 2, order)
+                    .await
+                    .unwrap();
+                for item in page["items"].as_array().unwrap() {
+                    seen.push(item["id"].as_str().unwrap().to_owned());
+                }
+                match page["next"].as_str() {
+                    Some(n) => after = Some(n.to_owned()),
+                    None => return seen,
+                }
+            }
+        }
+    };
+    assert_eq!(
+        walk(ListOrder::UpdatedDesc).await,
+        [ids[0].clone(), ids[2].clone(), ids[1].clone()]
+    );
+    assert_eq!(
+        walk(ListOrder::UpdatedAsc).await,
+        [ids[1].clone(), ids[2].clone(), ids[0].clone()]
+    );
+    // The default order is unchanged: newest created first.
+    assert_eq!(
+        walk(ListOrder::Newest).await,
+        [ids[2].clone(), ids[1].clone(), ids[0].clone()]
+    );
 }
 
 #[tokio::test]

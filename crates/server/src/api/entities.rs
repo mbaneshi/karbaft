@@ -4,7 +4,11 @@ use axum::{
     extract::{Path, Query, State, rejection::JsonRejection},
     routing::get,
 };
-use ground_core::{ctx::Ctx, entity::EntityDef, policy::Decision};
+use ground_core::{
+    ctx::Ctx,
+    entity::{EntityDef, ListOrder},
+    policy::Decision,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
@@ -63,6 +67,9 @@ struct ListQuery {
     q: Option<String>,
     after: Option<String>,
     limit: Option<u32>,
+    /// `updated_at` sorts by last change; anything else (or none) is newest first.
+    sort: Option<String>,
+    desc: Option<bool>,
 }
 
 async fn list(
@@ -72,13 +79,19 @@ async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<Value>, Problem> {
     let def = readable(&state, &user, &type_)?;
+    let order = match (query.sort.as_deref(), query.desc.unwrap_or(false)) {
+        (Some("updated_at"), true) => ListOrder::UpdatedDesc,
+        (Some("updated_at"), false) => ListOrder::UpdatedAsc,
+        _ => ListOrder::Newest,
+    };
     let out = state
         .entities
-        .list(
+        .list_ordered(
             &def,
             query.q.as_deref(),
             query.after.as_deref(),
             query.limit.unwrap_or(50),
+            order,
         )
         .await
         .map_err(|e| Problem::internal(&e))?;

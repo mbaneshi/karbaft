@@ -49,6 +49,8 @@
 		selectable = false,
 		selected = $bindable([]),
 		reveal,
+		empty,
+		tools = true,
 		onrowopen
 	}: {
 		/** Accessible name of the grid. */
@@ -66,6 +68,10 @@
 		selected?: string[];
 		/** Rendered in a masked cell; receives the row and the column. */
 		reveal?: Snippet<[{ row: Row; column: TableColumn }]>;
+		/** Shown instead of the default empty state when there are no rows and no filters. */
+		empty?: Snippet;
+		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
+		tools?: boolean;
 		onrowopen?: (row: Row) => void;
 	} = $props();
 
@@ -310,6 +316,7 @@
 </script>
 
 <div class="dt">
+	{#if tools}
 	<div class="toolbar">
 		<ul class="chips" aria-label={KIT_DATA.filters}>
 			{#each filters as f, i (i)}
@@ -332,6 +339,7 @@
 			<Button icon="table" aria-expanded={picking} aria-controls="{uid}-cols" onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
 		</div>
 	</div>
+	{/if}
 
 	{#if editing}
 		<form
@@ -397,6 +405,8 @@
 
 	{#if status === 'error'}
 		<ErrorPanel title={KIT_DATA.loadFailed} message={failure} onretry={retry} />
+	{:else if status === 'ready' && rows.length === 0 && empty && !filters.length}
+		{@render empty()}
 	{:else if status === 'ready' && rows.length === 0}
 		<EmptyState title={KIT_DATA.noRows} text={filters.length ? KIT_DATA.noRowsText : undefined} icon="table" />
 	{:else}

@@ -227,6 +227,18 @@ fn row_json(id: String, version: i64, data: String, updated_at: String) -> anyho
     Ok(json!({ "id": id, "version": version, "data": data, "updated_at": updated_at }))
 }
 
+/// The order of an entity list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ListOrder {
+    /// Newest first by creation (ids are time-ordered).
+    #[default]
+    Newest,
+    /// Least recently changed first.
+    UpdatedAsc,
+    /// Most recently changed first.
+    UpdatedDesc,
+}
+
 /// Escapes LIKE wildcards; paired with `ESCAPE '\'`.
 fn like_escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -314,25 +326,67 @@ impl EntityStore {
         after: Option<&str>,
         limit: u32,
     ) -> anyhow::Result<Value> {
+        self.list_ordered(def, q, after, limit, ListOrder::Newest)
+            .await
+    }
+
+    /// Like `list`, in the given order. The cursor is opaque and only valid
+    /// for the order that produced it; a malformed cursor starts again at
+    /// the first page.
+    pub async fn list_ordered(
+        &self,
+        def: &EntityDef,
+        q: Option<&str>,
+        after: Option<&str>,
+        limit: u32,
+        order: ListOrder,
+    ) -> anyhow::Result<Value> {
         let limit = limit.clamp(1, 200);
         let pattern = q
             .map(search_key)
             .filter(|k| !k.is_empty())
             .map(|k| format!("%{}%", like_escape(&k)));
+        let (keyset, sort, cursor_at, cursor_id) = match order {
+            ListOrder::Newest => ("(?2 IS NULL OR id < ?3)", "id DESC", after, after),
+            ListOrder::UpdatedAsc | ListOrder::UpdatedDesc => {
+                let (at, id) = after
+                    .and_then(|a| a.split_once('|'))
+                    .map_or((None, None), |(at, id)| (Some(at), Some(id)));
+                if order == ListOrder::UpdatedAsc {
+                    (
+                        "(?2 IS NULL OR updated_at > ?2 OR (updated_at = ?2 AND id > ?3))",
+                        "updated_at ASC, id ASC",
+                        at,
+                        id,
+                    )
+                } else {
+                    (
+                        "(?2 IS NULL OR updated_at < ?2 OR (updated_at = ?2 AND id < ?3))",
+                        "updated_at DESC, id DESC",
+                        at,
+                        id,
+                    )
+                }
+            }
+        };
         let sql = format!(
             "SELECT id, version, data, updated_at FROM {} WHERE (?1 IS NULL OR search_key LIKE ?1 ESCAPE '\\')
-             AND (?2 IS NULL OR id < ?2) ORDER BY id DESC LIMIT ?3",
+             AND {keyset} ORDER BY {sort} LIMIT ?4",
             def.table
         );
         let mut rows: Vec<(String, i64, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(pattern)
-            .bind(after)
+            .bind(cursor_at)
+            .bind(cursor_id)
             .bind(i64::from(limit) + 1)
             .fetch_all(&self.pool)
             .await?;
         let next = if rows.len() > limit as usize {
             rows.truncate(limit as usize);
-            rows.last().map(|r| r.0.clone())
+            rows.last().map(|r| match order {
+                ListOrder::Newest => r.0.clone(),
+                _ => format!("{}|{}", r.3, r.0),
+            })
         } else {
             None
         };
