@@ -148,7 +148,7 @@ Layout:
 | Command | What it does |
 |---|---|
 | `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
-| `provision <site> <binary> [label]` | installs the version, writes `/etc/ground/<site>.toml` (0600, never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before ground-ctl) is backed up first and adopted |
+| `provision <site> <binary> [label]` | installs the version, writes `/etc/ground/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before ground-ctl) is backed up first and adopted |
 | `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
 | `backup <site>` | runs `ground-backup@<site>` once (`ground backup --dir`, as the site's user) and prints the new file |
 | `restore <site> <file>` | takes a safety backup, stops the site, moves the live database aside as `ground.db.before-<time>`, copies the file in owned by the site's user, starts and waits for `/readyz` |

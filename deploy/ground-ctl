@@ -148,8 +148,8 @@ write_config() {
 		"base_url = \"https://$host/\"" \
 		"timezone = \"$TIMEZONE\"" \
 		"trust_proxy = true" >"$cfg.tmp"
-	# Secrets (AI tokens, Bale, Zibal) are added here later: 0600 from the start.
-	chmod 0600 "$cfg.tmp"
+	# The unit's dynamic user must read it, so it is not 0600 root-only.
+	chmod 0644 "$cfg.tmp"
 	mv "$cfg.tmp" "$cfg"
 	say "wrote $cfg"
 }
