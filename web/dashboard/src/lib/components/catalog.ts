@@ -1,0 +1,81 @@
+/**
+ * The UI catalog's description format for dashboard components (spec
+ * `2026-12-08-ui-catalog-design.md`, FD-27). Every catalog entry has one
+ * description module next to its code, `<Component>.catalog.ts`, exporting
+ * `entry: CatalogEntry`. The `/dev-kit/catalog` gallery and the conformance
+ * tests are generated from these descriptions; nothing is written twice.
+ *
+ * Registry seam: a new entry is a new `*.catalog.ts` file; nothing else
+ * changes (`CATALOG` collects them).
+ */
+import type { Component } from 'svelte';
+
+export type EntryKind = 'component' | 'pattern';
+
+/** The data shape a data-driven entry reads (spec: "data and operation contract"). */
+export type DataShape = 'scalar' | 'series' | 'ranking' | 'records';
+
+export interface PropDoc {
+	name: string;
+	/** TypeScript type, as written in the component. */
+	type: string;
+	required?: boolean;
+	doc: string;
+}
+
+export interface DataContract {
+	shape: DataShape;
+	/** The typed fields, in words; the type names refer to `$lib/api/*` or the component. */
+	fields: string;
+	/** The API contract the shape comes from, e.g. `daftar.BrowsePage`. */
+	source?: string;
+}
+
+/** Sample props and data, rendered in the gallery and in every conformance run. */
+export interface Fixture {
+	/** Unique in the entry; used in test ids and screenshot names. */
+	id: string;
+	/** What this fixture shows, in Persian. */
+	label: string;
+	props: Record<string, any>;
+}
+
+export interface CatalogEntry {
+	/** Kebab-case, unique across the catalog; the gallery path segment. */
+	id: string;
+	kind: EntryKind;
+	surface: 'dashboard';
+	/** Bumped on any visible or behavioural change (semver). */
+	version: string;
+	/** Persian display name. */
+	title: string;
+	summary: string;
+	component: Component<any>;
+	props: PropDoc[];
+	/** The layout variants that are allowed. */
+	variants: string[];
+	/** Snippet props. */
+	slots: string[];
+	/** The theme choices and tokens it reads. */
+	reads: string[];
+	/** Present for data-driven entries. */
+	data?: DataContract;
+	/** Behaviour on phones (container queries). */
+	phone: string;
+	/** Behaviour at each motion level. */
+	motion: { none: string; full: string };
+	/** Permissions it needs; empty when the screen decides. */
+	permissions: string[];
+	/** Keyboard behaviour, for the walk tests. */
+	keyboard?: string;
+	fixtures: Fixture[];
+}
+
+const modules = import.meta.glob<CatalogEntry>('./**/*.catalog.ts', { eager: true, import: 'entry' });
+
+/** Every catalog entry, by id order. */
+export const CATALOG: CatalogEntry[] = Object.values(modules).sort((a, b) => a.id.localeCompare(b.id));
+
+export function entryById(id: string): CatalogEntry | undefined {
+	return CATALOG.find((e) => e.id === id);
+}
