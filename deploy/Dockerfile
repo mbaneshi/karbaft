@@ -30,7 +30,9 @@ COPY themes ./themes
 COPY packs ./packs
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads
-RUN CC=musl-gcc cargo build --release --locked --bin ground --target "$(cat /target)" \
+# The release tag (`ground --version`, H0-14); .git is not in the build context.
+ARG GROUND_VERSION=
+RUN GROUND_VERSION="$GROUND_VERSION" CC=musl-gcc cargo build --release --locked --bin ground --target "$(cat /target)" \
       --no-default-features --features "$FEATURES" \
  && cp "target/$(cat /target)/release/ground" /ground
 

@@ -35,11 +35,11 @@ They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian
 
 | # | Invariant | Status | Enforced by |
 |---|---|---|---|
-| K1 | Every mutation and its audit event commit in one transaction | [I] stores · [T] all hand-written commands | Tests F3 (H0-7) |
+| K1 | Every mutation and its audit event commit in one transaction | [I] stores, every registered command, user creation and password changes (**H0-7**) | F3 (`crates/server/tests/kernel_invariants.rs`) |
 | K2 | The audit log is append-only and hash-chained | [I] | DB triggers, `audit verify` |
 | K3 | Every mutation runs through `Commands::run` (policy, then autonomy) | [I] HTTP/CLI/agent · [T] read path | F1, F11 |
 | K4 | Agents cannot write without approval unless a command opts into `Auto`; the rule lives in the engine, not in one call site | [I] in the engine (H0-1, #20): generated create/update/delete and `page.*` are `Ask`; only `*.intake` is `Auto` | F1 (`crates/server/tests/h0_safety.rs`) |
-| K5 | Commands never call external providers; effects go through the outbox | [I] by convention · [T] tested | F4 (H0-7) |
+| K5 | Commands never call external providers; effects go through the outbox | [I] **H0-7**, one reviewed exception: `wallet.topup_request` calls the gateway after its intent commits | F4 (`crates/server/tests/kernel_invariants.rs`) |
 | K6 | Audit payloads carry no personal values (allowlist) | [I] **H0-2/H0-3** (`Entity::AUDIT_VALUES`, `SettingsGroup::AUDIT_VALUES`, `changed` names, `cause`; test `crates/core/tests/event_privacy.rs`); physical cleanup [I] **H0-4** (`retention::sweep` daily, `<type>.erase`, `secure_delete`, WAL truncate; test `crates/core/tests/retention.rs`); backup rotation [T] **H0-6** | F2; deploy gate [T] H0-0 (PR #14) |
 | K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [I] **H0-9**: `GET /v1/outbox/failures` (metadata only, recipient masked, error redacted), dashboard «پیام‌های ناموفق», `outbox.retry` (audited, owner only, `Never` for agents), count in `ground status`; failed text kept `outbox::RETRY_DAYS` (7) for retry | Outbox test + F19; `crates/server/tests/outbox_failures.rs` |
 | K8 | Only the owning module mutates its entities; others use its operations or approved extension points | [I] trivially (no cross-module writes exist) · [T] rule | F9 |

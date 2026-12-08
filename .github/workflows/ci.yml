@@ -48,3 +48,7 @@ jobs:
         run: cargo test -p ground-server --locked --no-default-features
       - name: deploy gate
         run: bash deploy/test-gate.sh
+      - name: shellcheck deploy scripts
+        run: shellcheck deploy/*.sh deploy/ground-ctl
+      - name: ground-ctl
+        run: bash deploy/test-ctl.sh

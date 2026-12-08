@@ -1,0 +1,513 @@
+#!/usr/bin/env bash
+# ground-ctl: the lifecycle of ground sites on one host (H0-13, ADR 0020).
+#
+#   ground-ctl status    [site]
+#   ground-ctl provision <site> <binary> [label]
+#   ground-ctl upgrade   <site> <binary> [label]
+#   ground-ctl backup    <site>
+#   ground-ctl restore   <site> <backup-file>
+#   ground-ctl remove    <site>
+#   ground-ctl exec      <site> -- <ground arguments>
+#   ground-ctl smoke     <site> [version]
+#   ground-ctl rollback  <site>
+#   ground-ctl deploy    <site> <binary> <label> [version]
+#
+# Sites are listed in $GROUND_ETC/instances, one per line: `site host port`
+# (`#` starts a comment). $GROUND_ETC/ctl.env may set TRAEFIK_DYNAMIC, the
+# directory Traefik's file provider watches (FD-5a); without it no route is
+# written. Binaries are immutable under $GROUND_LIB/versions; each site runs
+# through its own symlink $GROUND_LIB/sites/<site>, so upgrading one site
+# never moves another. Unit files staged in $GROUND_LIB/units are installed
+# by provision and upgrade. Nothing here ever deletes a database.
+set -euo pipefail
+
+GROUND_ETC=${GROUND_ETC:-/etc/ground}
+GROUND_LIB=${GROUND_LIB:-/usr/local/lib/ground}
+GROUND_STATE=${GROUND_STATE:-/var/lib/private}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+SYSTEMD_RUN=${SYSTEMD_RUN:-systemd-run}
+CURL=${CURL:-curl}
+READY_TIMEOUT=${READY_TIMEOUT:-60}
+READY_INTERVAL=${READY_INTERVAL:-1}
+TIMEZONE=${TIMEZONE:-Asia/Tehran}
+# The tests run unprivileged against a temporary root.
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+UNITS="ground@.service ground-backup@.service ground-backup@.timer"
+
+die() { echo "ground-ctl: $*" >&2; exit 1; }
+say() { echo "== $*" >&2; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# shellcheck source=/dev/null
+if [[ -f $GROUND_ETC/ctl.env ]]; then source "$GROUND_ETC/ctl.env"; fi
+TRAEFIK_DYNAMIC=${TRAEFIK_DYNAMIC:-}
+
+# --- inventory -------------------------------------------------------------
+
+valid_site() { [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "site must match [a-z0-9-]: $1"; }
+
+# Prints "host port" for a site, or fails.
+lookup() {
+	local site=$1 line
+	valid_site "$site"
+	[[ -f $GROUND_ETC/instances ]] || die "no inventory at $GROUND_ETC/instances"
+	line=$(awk -v s="$site" '!/^[[:space:]]*(#|$)/ && $1 == s { print $2, $3 }' "$GROUND_ETC/instances")
+	[[ -n $line ]] || die "$site is not in $GROUND_ETC/instances"
+	[[ $(wc -l <<<"$line") -eq 1 ]] || die "$site is listed twice in the inventory"
+	local host=${line% *} port=${line#* }
+	[[ $host =~ ^[a-z0-9.-]+$ ]] || die "bad host for $site: $host"
+	if [[ ! $port =~ ^[0-9]+$ ]] || ((port < 1024 || port > 65535)); then die "bad port for $site: $port"; fi
+	local dup
+	dup=$(awk -v p="$port" '!/^[[:space:]]*(#|$)/ && $3 == p' "$GROUND_ETC/instances" | wc -l)
+	((dup == 1)) || die "port $port is used by more than one site"
+	echo "$host $port"
+}
+
+sites() {
+	[[ -f $GROUND_ETC/instances ]] || die "no inventory at $GROUND_ETC/instances"
+	awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$GROUND_ETC/instances"
+}
+
+data_dir() { echo "$GROUND_STATE/ground/$1"; }
+backup_dir() { echo "$GROUND_STATE/ground-backups/$1"; }
+site_link() { echo "$GROUND_LIB/sites/$1"; }
+# Written by a successful upgrade: the previous version, the pre-upgrade
+# backup and the new version, one per line, for `rollback`.
+previous_file() { echo "$GROUND_LIB/sites/$1.previous"; }
+
+# --- pieces ----------------------------------------------------------------
+
+sha256() {
+	if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64
+}
+
+# Installs a binary as an immutable version; prints its path.
+install_version() {
+	local bin=$1 label=${2:-} sum dest
+	[[ -f $bin ]] || die "no binary at $bin"
+	sum=$(sha256 "$bin")
+	label=${label:-${sum:0:12}}
+	[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
+	dest=$GROUND_LIB/versions/ground-$label
+	mkdir -p "$GROUND_LIB/versions" "$GROUND_LIB/sites"
+	if [[ -e $dest ]]; then
+		[[ $(sha256 "$dest") == "$sum" ]] || die "$dest exists with different content; versions are immutable"
+	else
+		cp "$bin" "$dest.tmp"
+		chmod 0755 "$dest.tmp"
+		mv "$dest.tmp" "$dest"
+		say "installed $dest"
+	fi
+	echo "$dest"
+}
+
+# Atomic: rename(2) replaces the old link, never the binary behind it.
+point() {
+	local link
+	link=$(site_link "$1")
+	ln -sfn "$2" "$link.tmp"
+	mv -f "$link.tmp" "$link"
+}
+
+base() { if [[ -n ${1:-} ]]; then basename "$1"; else echo -; fi; }
+
+current_version() { readlink "$(site_link "$1")" 2>/dev/null || true; }
+
+# Installs the unit files staged in $GROUND_LIB/units when they differ from
+# the installed ones. The units run every site through its symlink, so they
+# are refused while another running site has none: it would lose its binary
+# at its next restart. Such a site is adopted with `provision` first.
+install_units() {
+	local site=$1 src=$GROUND_LIB/units u changed='' s
+	for u in $UNITS; do
+		[[ -f $src/$u ]] || return 0
+		cmp -s "$src/$u" "$SYSTEMD_DIR/$u" || changed=1
+	done
+	[[ -n $changed ]] || return 0
+	while read -r u _; do
+		s=${u#ground@}
+		s=${s%.service}
+		[[ -n $s && $s != "$site" && ! -L $(site_link "$s") ]] || continue
+		die "ground@$s runs without a pinned binary in $GROUND_LIB/sites; adopt it first (ground-ctl provision $s <binary>)"
+	done < <("$SYSTEMCTL" list-units --all --plain --no-legend 'ground@*.service' 2>/dev/null || true)
+	mkdir -p "$SYSTEMD_DIR"
+	for u in $UNITS; do
+		cp "$src/$u" "$SYSTEMD_DIR/$u.tmp"
+		chmod 0644 "$SYSTEMD_DIR/$u.tmp"
+		mv "$SYSTEMD_DIR/$u.tmp" "$SYSTEMD_DIR/$u"
+	done
+	"$SYSTEMCTL" daemon-reload
+	say "installed units from $src"
+}
+
+write_config() {
+	local site=$1 host=$2 port=$3 cfg=$GROUND_ETC/$1.toml
+	if [[ -f $cfg ]]; then
+		say "keeping existing $cfg"
+		return
+	fi
+	mkdir -p "$GROUND_ETC"
+	printf '%s\n' \
+		"data_dir = \"/var/lib/ground/$site\"" \
+		"bind = \"127.0.0.1:$port\"" \
+		"base_url = \"https://$host/\"" \
+		"timezone = \"$TIMEZONE\"" \
+		"trust_proxy = true" >"$cfg.tmp"
+	# The unit's dynamic user must read it, so it is not 0600 root-only.
+	chmod 0644 "$cfg.tmp"
+	mv "$cfg.tmp" "$cfg"
+	say "wrote $cfg"
+}
+
+ROUTE_MARK='# Generated by ground-ctl'
+
+# The route Traefik's file provider picks up (template:
+# deploy/traefik/ground-instance.yml.example).
+traefik_route() {
+	local site=$1 host=$2 port=$3 re
+	re="^https://www\\\\.${host//./\\\\.}/(.*)"
+	cat <<EOF
+$ROUTE_MARK for $site; edit the inventory, not this file.
+http:
+  routers:
+    ground-$site:
+      rule: "Host(\`$host\`)"
+      priority: 1000
+      entryPoints: [websecure]
+      service: ground-$site
+      tls:
+        certResolver: letsencrypt
+    ground-$site-www:
+      rule: "Host(\`www.$host\`)"
+      priority: 1000
+      entryPoints: [websecure]
+      middlewares: [ground-$site-to-apex]
+      service: ground-$site
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    ground-$site-to-apex:
+      redirectRegex:
+        regex: "$re"
+        replacement: "https://$host/\${1}"
+        permanent: true
+  services:
+    ground-$site:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:$port"
+        healthCheck: { path: /healthz, interval: 15s, timeout: 3s }
+        passHostHeader: true
+EOF
+}
+
+route_file() { echo "$TRAEFIK_DYNAMIC/ground-$1.yml"; }
+
+# True when the route file is absent or ours to replace.
+route_is_ours() {
+	local f
+	f=$(route_file "$1")
+	[[ ! -e $f ]] || [[ $(head -1 "$f") == "$ROUTE_MARK"* ]]
+}
+
+write_route() {
+	local site=$1 host=$2 port=$3 f
+	if [[ -z $TRAEFIK_DYNAMIC ]]; then
+		say "TRAEFIK_DYNAMIC not set in $GROUND_ETC/ctl.env: no route written"
+		return
+	fi
+	f=$(route_file "$site")
+	if ! route_is_ours "$site"; then
+		say "leaving $f alone: it was not written by ground-ctl"
+		return
+	fi
+	traefik_route "$site" "$host" "$port" >"$f.tmp"
+	mv "$f.tmp" "$f"
+	say "route $f"
+}
+
+ready_code() {
+	local code
+	code=$("$CURL" -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$1/readyz" 2>/dev/null) || true
+	echo "${code:-000}"
+}
+
+wait_ready() {
+	local port=$1 i
+	for ((i = 0; i < READY_TIMEOUT; i++)); do
+		[[ $(ready_code "$port") == 200 ]] && return 0
+		sleep "$READY_INTERVAL"
+	done
+	return 1
+}
+
+newest_backup() {
+	local d
+	d=$(backup_dir "$1")
+	[[ -d $d ]] || return 0
+	find "$d" -maxdepth 1 -name 'ground-*.db' -type f | sort | tail -1
+}
+
+# Runs the site's backup unit once (as the site's own user) and prints the
+# new file.
+take_backup() {
+	local site=$1 before after
+	before=$(newest_backup "$site")
+	"$SYSTEMCTL" start "ground-backup@$site.service" || die "backup of $site failed (journalctl -u ground-backup@$site)"
+	after=$(newest_backup "$site")
+	[[ -n $after && $after != "$before" ]] || die "backup of $site produced no new file"
+	echo "$after"
+}
+
+# Gives $2 the owner and group of $1.
+chown_like() {
+	local owner
+	owner=$(stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1")
+	chown "$owner" "$2"
+}
+
+# Moves the live database aside (never deletes it) and puts $2 in its place,
+# owned like the data directory. The site must be stopped.
+put_database() {
+	local site=$1 file=$2 dir stamp f
+	dir=$(data_dir "$site")
+	[[ -d $dir ]] || die "no data directory at $dir"
+	stamp=$(date -u +%Y%m%dT%H%M%SZ)
+	for f in ground.db ground.db-wal ground.db-shm; do
+		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp"; fi
+	done
+	cp "$file" "$dir/ground.db.tmp"
+	chmod 0600 "$dir/ground.db.tmp"
+	chown_like "$dir" "$dir/ground.db.tmp"
+	mv "$dir/ground.db.tmp" "$dir/ground.db"
+	say "previous database kept as $dir/ground.db.before-$stamp"
+}
+
+# Runs the site's pinned binary once as the site's own user, in its sandbox:
+# never a fresh dynamic user, which would re-own the data directory and stop
+# the site writing.
+run_as_site() {
+	local site=$1
+	shift
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p "User=ground-$site" -p "StateDirectory=ground/$site" \
+		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$(site_link "$site")" "$@"
+}
+
+is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
+
+# --- commands --------------------------------------------------------------
+
+cmd_status() {
+	local list site hp host port
+	if (($#)); then list=$1; else list=$(sites); fi
+	printf '%-14s %-24s %-10s %-22s %-6s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP"
+	for site in $list; do
+		hp=$(lookup "$site")
+		host=${hp% *} port=${hp#* }
+		printf '%-14s %-24s %-10s %-22s %-6s %s\n' "$site" "$host" \
+			"$("$SYSTEMCTL" is-active "ground@$site.service" 2>/dev/null || true)" \
+			"$(base "$(current_version "$site")")" \
+			"$(ready_code "$port")" \
+			"$(base "$(newest_backup "$site")")"
+	done
+}
+
+cmd_provision() {
+	local site=$1 bin=$2 label=${3:-} hp host port version
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	[[ -z $(current_version "$site") ]] || die "$site is already provisioned; use upgrade"
+	if [[ -n $TRAEFIK_DYNAMIC ]] && ! route_is_ours "$site"; then
+		die "$(route_file "$site") exists and was not written by ground-ctl; move it away first"
+	fi
+	version=$(install_version "$bin" "$label")
+	write_config "$site" "$host" "$port"
+	point "$site" "$version"
+	install_units "$site"
+	"$SYSTEMCTL" daemon-reload
+	# A site that already has data (one set up before ground-ctl) is
+	# adopted: back it up first, then restart it on the pinned binary.
+	if [[ -f $(data_dir "$site")/ground.db ]]; then
+		say "existing database found: backup before adopting $site"
+		take_backup "$site" >/dev/null
+	fi
+	"$SYSTEMCTL" enable "ground@$site.service"
+	"$SYSTEMCTL" restart "ground@$site.service" || true
+	"$SYSTEMCTL" enable --now "ground-backup@$site.timer"
+	wait_ready "$port" || die "$site did not become ready on :$port (journalctl -u ground@$site)"
+	write_route "$site" "$host" "$port"
+	say "$site ready on $host ($(basename "$version"))"
+}
+
+cmd_upgrade() {
+	local site=$1 bin=$2 label=${3:-} hp port prev next pre
+	hp=$(lookup "$site")
+	port=${hp#* }
+	prev=$(current_version "$site")
+	[[ -n $prev ]] || die "$site is not provisioned; use provision"
+	next=$(install_version "$bin" "$label")
+	if [[ $next == "$prev" ]]; then
+		say "$site already runs $(basename "$next")"
+		return
+	fi
+	install_units "$site"
+	# Stopped before the backup, so the backup is exactly the database the
+	# old binary left: a rollback loses no write.
+	"$SYSTEMCTL" stop "ground@$site.service"
+	say "backup before upgrade"
+	if ! pre=$(take_backup "$site"); then
+		"$SYSTEMCTL" start "ground@$site.service" || true
+		die "no backup, no upgrade: $site restarted on $(basename "$prev")"
+	fi
+	say "$site: $(basename "$prev") -> $(basename "$next")"
+	point "$site" "$next"
+	"$SYSTEMCTL" start "ground@$site.service" || true
+	if wait_ready "$port"; then
+		printf '%s\n%s\n%s\n' "$prev" "$pre" "$next" >"$(previous_file "$site")"
+		say "$site ready on $(basename "$next"); pre-upgrade backup $pre"
+		return
+	fi
+	say "$site NOT READY on $(basename "$next"): rolling back to $(basename "$prev") and $pre"
+	"$SYSTEMCTL" stop "ground@$site.service" || true
+	put_database "$site" "$pre"
+	point "$site" "$prev"
+	"$SYSTEMCTL" start "ground@$site.service" || true
+	if wait_ready "$port"; then
+		die "upgrade failed and was rolled back; $site runs $(basename "$prev") again (journalctl -u ground@$site)"
+	fi
+	die "upgrade failed AND the rollback is not ready: look at journalctl -u ground@$site now"
+}
+
+cmd_backup() {
+	lookup "$1" >/dev/null
+	take_backup "$1"
+}
+
+cmd_restore() {
+	local site=$1 file=$2 hp port
+	hp=$(lookup "$site")
+	port=${hp#* }
+	[[ -f $file ]] || die "no backup at $file"
+	is_sqlite "$file" || die "$file is not a SQLite database"
+	say "safety backup of the current database"
+	take_backup "$site" >/dev/null
+	"$SYSTEMCTL" stop "ground@$site.service"
+	put_database "$site" "$file"
+	"$SYSTEMCTL" start "ground@$site.service" || true
+	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u ground@$site)"
+	say "$site restored from $file; check it with: ground-ctl exec $site -- audit verify --config $GROUND_ETC/$site.toml"
+}
+
+cmd_remove() {
+	local site=$1 f
+	lookup "$site" >/dev/null
+	"$SYSTEMCTL" disable --now "ground-backup@$site.timer" || true
+	"$SYSTEMCTL" disable --now "ground@$site.service" || true
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		f=$(route_file "$site")
+		if route_is_ours "$site"; then rm -f "$f"; else say "leaving $f alone: it was not written by ground-ctl"; fi
+	fi
+	rm -f "$(site_link "$site")"
+	say "$site stopped and unrouted. Kept: $(data_dir "$site"), $(backup_dir "$site"), $GROUND_ETC/$site.toml"
+	say "take it out of $GROUND_ETC/instances when you no longer need it"
+}
+
+cmd_exec() {
+	local site=$1
+	shift
+	if [[ ${1:-} == -- ]]; then shift; fi
+	(($#)) || usage
+	lookup "$site" >/dev/null
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	run_as_site "$site" "$@"
+}
+
+# Post-deploy smoke (H0-14): /readyz through `ground health --ready`, the
+# public home page, the audit chain and, when given, the version the binary
+# reports. Exits non-zero on the first failure.
+cmd_smoke() {
+	local site=$1 want=${2:-} hp host port cfg got
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	cfg=$GROUND_ETC/$site.toml
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	if [[ -n $want ]]; then
+		got=$(run_as_site "$site" --version) || die "smoke: $site: --version failed"
+		[[ $got == "ground ${want#v}" ]] || die "smoke: $site reports '$got', expected 'ground ${want#v}'"
+	fi
+	run_as_site "$site" health --config "$cfg" --ready >/dev/null || die "smoke: $site is not ready"
+	"$CURL" -fsS -o /dev/null -m 10 -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port/" ||
+		die "smoke: $site's home page failed"
+	run_as_site "$site" audit verify --config "$cfg" || die "smoke: $site's audit chain does not verify"
+	say "smoke: $site ok on $(basename "$(current_version "$site")")"
+}
+
+# Puts back the version and database from before the last successful
+# upgrade. Writes made since that upgrade are in the database moved aside.
+cmd_rollback() {
+	local site=$1 hp port f prev pre next cur
+	hp=$(lookup "$site")
+	port=${hp#* }
+	f=$(previous_file "$site")
+	[[ -f $f ]] || die "$site has no upgrade to roll back"
+	{ read -r prev && read -r pre && read -r next; } <"$f" || die "unreadable $f"
+	[[ -x $prev && -f $pre ]] || die "$f points at a missing version or backup"
+	cur=$(current_version "$site")
+	[[ $cur == "$next" ]] || die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
+	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
+	"$SYSTEMCTL" stop "ground@$site.service" || true
+	put_database "$site" "$pre"
+	point "$site" "$prev"
+	mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
+	"$SYSTEMCTL" start "ground@$site.service" || true
+	wait_ready "$port" || die "$site is not ready after the rollback: look at journalctl -u ground@$site now"
+	say "$site runs $(basename "$prev") again"
+}
+
+# What deploy.sh runs on the host (H0-14): upgrade (which rolls itself back
+# when the new version is not ready), then smoke; a failed smoke rolls back to
+# the previous version and database.
+cmd_deploy() {
+	local site=$1 bin=$2 label=$3 version=${4:-}
+	(cmd_upgrade "$site" "$bin" "$label") || exit 4
+	if ! (cmd_smoke "$site" "$version"); then
+		say "smoke failed on $site: redeploying the previous version"
+		(cmd_rollback "$site") || exit 6
+		die "deploy of $label to $site failed its smoke test and was rolled back"
+	fi
+	say "deployed $label to $site"
+}
+
+(($#)) || usage
+cmd=$1
+shift
+case $cmd in
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy) ;;
+-h | --help | help) usage ;;
+*) usage ;;
+esac
+
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo ground-ctl $cmd ...)"; fi
+
+# One change at a time per host (flock is util-linux; absent on macOS tests).
+if [[ $cmd != status && $cmd != exec && $cmd != smoke ]] && command -v flock >/dev/null; then
+	mkdir -p "$GROUND_LIB"
+	exec 9>"$GROUND_LIB/.lock"
+	flock -n 9 || die "another ground-ctl is running"
+fi
+
+case $cmd in
+status) (($# <= 1)) || usage; cmd_status "$@" ;;
+provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
+upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
+backup) (($# == 1)) || usage; cmd_backup "$@" ;;
+restore) (($# == 2)) || usage; cmd_restore "$@" ;;
+remove) (($# == 1)) || usage; cmd_remove "$@" ;;
+exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
+smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;
+rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
+deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
+esac

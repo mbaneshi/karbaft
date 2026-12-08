@@ -1,12 +1,14 @@
 # Daily backup of one site (H0-6), run by ground-backup@<site>.timer.
 # Writes /var/lib/ground-backups/<site>/ground-<UTC time>.db and keeps 30
 # days (D3). Runs as the site's own user, so it never re-owns its data.
+# The binary is the site's own pinned version, a symlink managed by
+# ground-ctl (H0-13): /usr/local/lib/ground/sites/<site>.
 [Unit]
 Description=ground backup %i
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/ground backup --config /etc/ground/%i.toml --dir /var/lib/ground-backups/%i --keep-days 30
+ExecStart=/usr/local/lib/ground/sites/%i backup --config /etc/ground/%i.toml --dir /var/lib/ground-backups/%i --keep-days 30
 DynamicUser=yes
 User=ground-%i
 StateDirectory=ground/%i ground-backups/%i

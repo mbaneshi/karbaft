@@ -5,4 +5,4 @@ members = ["crates/core", "crates/server", "crates/modules/*", "crates/providers
 [workspace.package]
 edition = "2024"
 license = "AGPL-3.0-only"
-version = "0.0.1"
+version = "0.1.0"

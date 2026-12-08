@@ -303,7 +303,7 @@ impl Module for Faq { fn register(&self, m: &mut ModuleBuilder) { m.entity::<Que
 |---|---|---|
 | S1 | Settings store and entity store duplicate validate → lock → log → emit (`settings/mod.rs:135-254` vs `entity/mod.rs:324-458`) | **Simplify** later: a settings group is a singleton entity [R] |
 | S2 | `revisions` table is written (settings, notify) but **never read**; entity history comes from `event_log` | **Remove** or use [R] |
-| S3 | `notify::link` writes the settings row by raw SQL, bypassing `SettingsStore` validation (needed for same-tx outbox enqueue) | **Amend**: `SettingsStore::put_in_tx` [R] |
+| S3 | `notify::link` writes the settings row by raw SQL, bypassing `SettingsStore` validation (needed for same-tx outbox enqueue) | **Amend**: `SettingsStore::put_in_tx` [I] H0-7 |
 | S4 | In-proc `Bus`: `EntityChanged` has zero consumers | Keep only if reactions are coming; else delete [R] |
 | S5 | Parsed-but-unused: `module.provides`, `module.kernel`, pack `version`, config `key_file`, entity `RETENTION_DAYS` | Either enforce or remove — declared-not-enforced is worse than absent |
 | S6 | 5 registries with no unified self-description | **Amend**: one `GET /v1/describe` composing them, not a new registry [R] |

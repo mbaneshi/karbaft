@@ -208,3 +208,79 @@ async fn a_cli_reset_ends_every_session() {
     assert!(set_password(&pool, "ghost", "reset-pass-1").await.is_err());
     assert!(set_password(&pool, "admin", "short").await.is_err());
 }
+
+async fn user_events(pool: &sqlx::SqlitePool) -> Vec<(String, String, String, String)> {
+    sqlx::query_as(
+        "SELECT event, entity_id, actor_kind, coalesce(after, '') || '|' || coalesce(changed, '')
+         FROM event_log WHERE entity_type = 'user' ORDER BY seq",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// K1: creating a user and changing a password are event-logged in the
+/// same transaction, with no username or hash in the log (K6).
+#[tokio::test]
+async fn user_creation_and_password_changes_are_event_logged() {
+    let (_d, pool) = pool().await;
+    let u = create_user(&pool, "maryam", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let token = login(&pool, "maryam", "pw-123456").await.unwrap();
+    PasswordGate::new(1, Duration::from_secs(5))
+        .change_password(&pool, &u.sub, "pw-123456", "pw-654321x", &token)
+        .await
+        .unwrap();
+    set_password(&pool, "maryam", "pw-reset-999").await.unwrap();
+    let events = user_events(&pool).await;
+    let names: Vec<&str> = events.iter().map(|e| e.0.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "user.created",
+            "user.password_changed",
+            "user.password_changed"
+        ]
+    );
+    assert!(events.iter().all(|e| e.1 == u.sub));
+    assert_eq!(events[0].2, "system");
+    assert_eq!(events[1].2, "human");
+    assert_eq!(events[0].3, r#"{"role":"admin"}|"#);
+    let all: String = sqlx::query_scalar(
+        "SELECT group_concat(coalesce(before,'') || coalesce(after,'')) FROM event_log",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!all.contains("maryam") && !all.contains("argon2"), "{all}");
+    let v = ground_core::eventlog::verify(&pool).await.unwrap();
+    assert_eq!((v.rows, v.first_bad_seq), (3, None));
+}
+
+/// A user whose event cannot be written is not created (one transaction).
+#[tokio::test]
+async fn a_failed_user_event_rolls_the_user_back() {
+    let (_d, pool) = pool().await;
+    sqlx::query(
+        "CREATE TRIGGER fail_user_event BEFORE INSERT ON event_log
+         WHEN NEW.entity_type = 'user' BEGIN SELECT RAISE(ABORT, 'injected'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        create_user(&pool, "maryam", "pw-123456", "admin")
+            .await
+            .is_err()
+    );
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let r: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM user_roles")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((n, r), (0, 0));
+}
