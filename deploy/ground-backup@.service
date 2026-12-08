@@ -8,7 +8,9 @@ Description=ground backup %i
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/lib/ground/sites/%i backup --config /etc/ground/%i.toml --dir /var/lib/ground-backups/%i --keep-days 30
+# Root-only config (0600), read through a systemd credential (see ground.service).
+LoadCredential=config:/etc/ground/%i.toml
+ExecStart=/usr/local/lib/ground/sites/%i backup --config ${CREDENTIALS_DIRECTORY}/config --dir /var/lib/ground-backups/%i --keep-days 30
 DynamicUser=yes
 User=ground-%i
 StateDirectory=ground/%i ground-backups/%i

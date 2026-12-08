@@ -9,7 +9,10 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/lib/ground/sites/%i serve --config /etc/ground/%i.toml
+# The config holds secrets, so it is root-only (0600). systemd copies it into a
+# private credentials directory that only this service's user can read.
+LoadCredential=config:/etc/ground/%i.toml
+ExecStart=/usr/local/lib/ground/sites/%i serve --config ${CREDENTIALS_DIRECTORY}/config
 Restart=on-failure
 RestartSec=2
 DynamicUser=yes

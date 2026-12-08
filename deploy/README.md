@@ -16,7 +16,7 @@ startup when it binds a loopback address with `trust_proxy` off.
 
 AI providers are optional `[[ai]]` entries (see the example; first entry wins,
 the rest are failover). An `[[ai]]` `token` is a secret like the Bale token: keep
-the file mode 0600 and out of git. A local model needs no token. The optional
+the file mode 0600 and out of git (`ground-ctl` writes it 0600, root-owned). A local model needs no token. The optional
 `[zibal]` section (wallet top-ups) holds a merchant id, which is a secret too;
 Zibal accepts requests only from Iranian addresses. Then, once per site:
 
@@ -59,6 +59,23 @@ docker run --rm -v /etc/ground/<site>.toml:/etc/ground/site.toml:ro \
 line somewhere the DB file's owner can't rewrite (a backup log, a message):
 the chain detects edits, but only an anchored head detects truncation of the
 tail (ADR 0005).
+
+### Config permissions on-prem
+
+`/etc/ground/<site>.toml` is `0600 root:root`. The units use
+`LoadCredential=config:/etc/ground/%i.toml` and start `ground` with
+`--config ${CREDENTIALS_DIRECTORY}/config`: systemd copies the root-only file
+into a private per-service directory that only that service's user can read, so
+no other local user sees the secrets. `ground-ctl exec` and `smoke` do the same
+and swap a `--config /etc/ground/<site>.toml` argument for the credential path
+for you. This needs systemd 247 or newer (Ubuntu 24.04 ships 255).
+
+Existing hosts (configs written 0644 by an older `ground-ctl`), once per site,
+in this order: install the new units (`ground-ctl upgrade <site> ...`, or copy
+them to `/etc/systemd/system/`), then `systemctl daemon-reload`, then
+`chmod 0600 /etc/ground/<site>.toml`, then `systemctl restart ground@<site>`.
+Tightening the mode before the new units are in place makes the old units fail
+to read the file.
 
 On-prem the unit runs with `DynamicUser`, so a shell user can't open the data
 directory. Run one-off commands with `ground-ctl exec`, which runs the site's

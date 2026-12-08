@@ -154,8 +154,9 @@ write_config() {
 		"base_url = \"https://$host/\"" \
 		"timezone = \"$TIMEZONE\"" \
 		"trust_proxy = true" >"$cfg.tmp"
-	# The unit's dynamic user must read it, so it is not 0600 root-only.
-	chmod 0644 "$cfg.tmp"
+	# Secrets live here: root-only. The units hand it to the site's user as a
+	# systemd credential (LoadCredential=), so the file needs no wider mode.
+	chmod 0600 "$cfg.tmp"
 	mv "$cfg.tmp" "$cfg"
 	say "wrote $cfg"
 }
@@ -286,14 +287,20 @@ put_database() {
 
 # Runs the site's pinned binary once as the site's own user, in its sandbox:
 # never a fresh dynamic user, which would re-own the data directory and stop
-# the site writing.
+# the site writing. The config is root-only, so it is passed as a systemd
+# credential; any argument equal to the site's config path is swapped for the
+# credential's path inside the service (where $CREDENTIALS_DIRECTORY is set).
 run_as_site() {
 	local site=$1
 	shift
+	# shellcheck disable=SC2016 # expanded by the sh inside the service, not here
 	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
 		-p DynamicUser=yes -p "User=ground-$site" -p "StateDirectory=ground/$site" \
+		-p "LoadCredential=config:$GROUND_ETC/$site.toml" \
 		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
-		"$(site_link "$site")" "$@"
+		/bin/sh -c 'cfg=$1; bin=$2; shift 2; n=$#
+while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config; set -- "$@" "$a"; n=$((n - 1)); done
+exec "$bin" "$@"' sh "$GROUND_ETC/$site.toml" "$(site_link "$site")" "$@"
 }
 
 is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
