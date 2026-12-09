@@ -394,3 +394,33 @@ async fn shutdown_stops_after_current_update_and_rest_get_one_resend() {
     );
     assert!(e.site.chat_calls().is_empty(), "never retried");
 }
+
+#[test]
+fn mode_rule_is_strict_outside_the_credentials_directory() {
+    use std::path::Path;
+    let creds = Path::new("/run/credentials/ground-hub.service");
+    let own = Path::new("/etc/bale-hub/hub.toml");
+    assert!(check::mode_ok(own, 0o600, Some(creds)));
+    assert!(check::mode_ok(own, 0o400, None));
+    assert!(!check::mode_ok(own, 0o640, Some(creds)));
+    assert!(!check::mode_ok(own, 0o440, None));
+    assert!(!check::mode_ok(own, 0o604, None));
+}
+
+#[test]
+fn mode_rule_allows_group_read_for_systemd_credentials_only() {
+    use std::path::Path;
+    let creds = Path::new("/run/credentials/ground-hub.service");
+    let cred = creds.join("hub_config");
+    // systemd hands credentials to the unit as 0400 or 0440: both pass.
+    assert!(check::mode_ok(&cred, 0o400, Some(creds)));
+    assert!(check::mode_ok(&cred, 0o440, Some(creds)));
+    // Never group-writable, never readable by others, even there.
+    assert!(!check::mode_ok(&cred, 0o460, Some(creds)));
+    assert!(!check::mode_ok(&cred, 0o444, Some(creds)));
+    // Without the unit's credentials directory the strict rule applies.
+    assert!(!check::mode_ok(&cred, 0o440, None));
+    // A look-alike sibling path is not inside the directory.
+    let sibling = Path::new("/run/credentials/ground-hub.service-evil/hub_config");
+    assert!(!check::mode_ok(sibling, 0o440, Some(creds)));
+}
