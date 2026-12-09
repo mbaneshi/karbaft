@@ -9,6 +9,7 @@
 //! the call fails.
 
 use super::brain::{Brain, brain_prompt};
+use super::telemetry::{self, ErrorCategory, InvStatus, Invocation};
 use super::tools::{command_name, command_tools};
 use crate::capability::{
     AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
@@ -25,6 +26,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
+use std::time::Instant;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// Model calls per turn, at most.
@@ -452,13 +454,35 @@ pub async fn run_turn(
     let mut reply = None;
     while model_calls < MAX_MODEL_CALLS {
         let messages = context.iter().chain(&new).cloned().collect();
-        let held = wallet::hold(
+        let call_index = i64::try_from(model_calls).unwrap_or(i64::MAX);
+        let failed = |category, latency_ms| {
+            Invocation::failed(
+                &turn_ref,
+                call_index,
+                &conversation_id,
+                owner,
+                &ctx.actor.sub,
+                category,
+                latency_ms,
+            )
+        };
+        let held = match wallet::hold(
             &purse,
             AI_CAPABILITY,
             &format!("ai:{turn_ref}:{model_calls}"),
             prices.ai_hold_rial,
         )
-        .await?;
+        .await
+        {
+            Ok(held) => held,
+            Err(e) => {
+                if matches!(e, WalletError::InsufficientFunds { .. }) {
+                    note(deps, ctx, &failed(ErrorCategory::InsufficientFunds, None)).await;
+                }
+                return Err(e.into());
+            }
+        };
+        let started = Instant::now();
         let resp = match deps
             .ai
             .complete(
@@ -472,21 +496,47 @@ pub async fn run_turn(
         {
             Ok(resp) => resp,
             Err(e) => {
+                let latency = i64::try_from(started.elapsed().as_millis()).ok();
                 // A failed release is not fatal: the expiry task frees it.
                 let _ = wallet::release(&purse, held).await;
+                note(deps, ctx, &failed(ErrorCategory::from(&e), latency)).await;
                 return Err(e.into());
             }
         };
+        let latency_ms = i64::try_from(started.elapsed().as_millis()).ok();
         let usage = resp.usage.as_ref();
+        let list_price_rial = prices.ai_charge(usage);
         wallet::capture(
             &purse,
             held,
-            prices.ai_charge(usage),
+            list_price_rial,
             "token",
             usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
             usage.map_or("", |u| u.provider.as_str()),
         )
         .await?;
+        let customer_charge_rial = wallet::charged_for_hold(&deps.pool, held)
+            .await
+            .unwrap_or(0);
+        note(
+            deps,
+            ctx,
+            &Invocation {
+                provider: usage.map(|u| u.provider.clone()),
+                model: usage.map(|u| u.model.clone()),
+                prompt_tokens: usage.map(|u| u.prompt_tokens),
+                completion_tokens: usage.map(|u| u.completion_tokens),
+                estimated_cost_rial: usage.and_then(|u| u.cost_rial),
+                list_price_rial,
+                customer_charge_rial,
+                latency_ms,
+                status: InvStatus::Ok,
+                error_category: None,
+                tool_call_names: resp.tool_calls.iter().map(|c| c.name.clone()).collect(),
+                ..failed(ErrorCategory::Other, None)
+            },
+        )
+        .await;
         model_calls += 1;
         let mut said = Message::assistant(&resp.content);
         said.tool_calls = resp.tool_calls;
@@ -533,6 +583,14 @@ pub async fn run_turn(
         reply,
         changeset_id,
     })
+}
+
+/// Records one invocation. Telemetry never fails a turn (the ledger is the
+/// truth); the warning carries the error only, never message content.
+async fn note(deps: &AgentDeps, ctx: &Ctx, row: &Invocation) {
+    if let Err(e) = telemetry::record(&deps.pool, ctx.clock.as_ref(), row).await {
+        tracing::warn!(error = %e, "ai invocation not recorded");
+    }
 }
 
 /// Appends the turn's messages and its `agent.turn` event in one write.

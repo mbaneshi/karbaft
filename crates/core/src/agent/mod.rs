@@ -2,6 +2,7 @@
 //! the chat turn that queues its edits for the owner's approval.
 
 pub mod brain;
+pub mod telemetry;
 pub mod tools;
 pub mod turn;
 

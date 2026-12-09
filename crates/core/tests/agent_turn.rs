@@ -628,3 +628,243 @@ async fn config_prices_take_precedence_in_the_turn() {
     let s = ground_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!(s.balance_rial, 99_950);
 }
+
+// --- AI invocation telemetry ---
+
+use ground_core::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
+
+fn usage_with_calls(
+    cost_rial: i64,
+    names: &[&str],
+    content: &str,
+) -> Result<AiResponse, CapabilityError> {
+    Ok(AiResponse {
+        content: content.into(),
+        tool_calls: names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| ToolCall {
+                id: format!("c{i}"),
+                name: (*n).into(),
+                arguments: json!({"id": "SECRETWORD"}).to_string(),
+            })
+            .collect(),
+        usage: Some(ground_core::capability::AiUsage {
+            prompt_tokens: 800,
+            completion_tokens: 200,
+            cost_rial: Some(cost_rial),
+            model: "gpt-4o-mini".into(),
+            provider: String::new(),
+        }),
+    })
+}
+
+async fn invocations(t: &T) -> Vec<telemetry::Invocation> {
+    let mut rows = telemetry::list(&t.pool, &InvocationFilter::default())
+        .await
+        .unwrap();
+    rows.sort_by_key(|r| r.call_index);
+    rows
+}
+
+#[tokio::test]
+async fn turn_writes_one_invocation_per_model_call() {
+    let t = setup(vec![
+        usage_with_calls(2_000, &["read__pages"], ""),
+        priced("تمام.", 3_000),
+    ])
+    .await;
+    fund(&t, 200_000).await;
+    let out = run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let rows = invocations(&t).await;
+    assert_eq!(rows.len(), 2);
+    assert_eq!((rows[0].call_index, rows[1].call_index), (0, 1));
+    assert_eq!(rows[0].turn_ref, rows[1].turn_ref);
+    for r in &rows {
+        assert_eq!(r.status, InvStatus::Ok);
+        assert_eq!(r.provider.as_deref(), Some("fake"));
+        assert_eq!(r.model.as_deref(), Some("gpt-4o-mini"));
+        assert_eq!(
+            (r.prompt_tokens, r.completion_tokens),
+            (Some(800), Some(200))
+        );
+        assert_eq!(r.conversation_id, out.conversation_id);
+        assert_eq!(r.actor_sub, t.owner_sub);
+        assert_eq!(r.agent_sub, format!("agent:{}", t.owner_sub));
+        assert!(r.latency_ms.is_some());
+    }
+    assert_eq!(rows[0].tool_call_names, ["read__pages"]);
+    assert!(rows[1].tool_call_names.is_empty());
+    assert_eq!(rows[0].estimated_cost_rial, Some(2_000));
+    let charged: i64 = rows.iter().map(|r| r.customer_charge_rial).sum();
+    let ledger: i64 = ground_core::wallet::ledger(&t.pool, None, 50)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|e| e.kind == "capture" || e.kind == "adjust")
+        .map(|e| e.amount_rial)
+        .sum();
+    assert!(charged > 0);
+    assert_eq!(charged, ledger);
+    // Every capture has its row: the join through the hold ref is clean.
+    assert!(
+        telemetry::captures_without_invocation(&t.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn failed_provider_call_writes_error_row_and_releases_hold() {
+    let t = setup(vec![Err(CapabilityError::Quota)]).await;
+    fund(&t, 100_000).await;
+    assert!(run_turn(&t.deps, &t.agent, None, "سلام").await.is_err());
+    let rows = invocations(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, InvStatus::Error);
+    assert_eq!(rows[0].error_category, Some(ErrorCategory::Quota));
+    assert_eq!(
+        (rows[0].list_price_rial, rows[0].customer_charge_rial),
+        (0, 0)
+    );
+    assert!(rows[0].latency_ms.is_some());
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (100_000, 0));
+    let kinds: Vec<String> = ground_core::wallet::ledger(&t.pool, None, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.kind)
+        .collect();
+    assert!(kinds.contains(&"release".to_owned()) && !kinds.contains(&"capture".to_owned()));
+}
+
+#[tokio::test]
+async fn insufficient_funds_writes_row_without_model_call() {
+    let t = setup(vec![]).await;
+    fund(&t, 10).await;
+    assert!(matches!(
+        run_turn(&t.deps, &t.agent, None, "سلام").await,
+        Err(AgentError::InsufficientFunds { .. })
+    ));
+    assert!(t.fake.seen.lock().unwrap().is_empty());
+    let rows = invocations(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].error_category,
+        Some(ErrorCategory::InsufficientFunds)
+    );
+    assert_eq!(rows[0].status, InvStatus::Error);
+    assert!(rows[0].provider.is_none() && rows[0].model.is_none());
+    assert!(rows[0].prompt_tokens.is_none() && rows[0].latency_ms.is_none());
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (10, 0));
+}
+
+#[tokio::test]
+async fn free_mode_records_zero_charge_with_list_price() {
+    let t = setup(vec![priced("سلام.", 3_000)]).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let rows = invocations(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].customer_charge_rial, 0);
+    assert!(rows[0].list_price_rial > 0);
+}
+
+#[tokio::test]
+async fn invocation_rows_contain_no_prompt_text() {
+    let t = setup(vec![
+        usage_with_calls(1_000, &["read__pages"], "SECRETWORD reply"),
+        priced("SECRETWORD", 1_000),
+    ])
+    .await;
+    fund(&t, 200_000).await;
+    run_turn(&t.deps, &t.agent, None, "call 09121234567 SECRETWORD")
+        .await
+        .unwrap();
+    let dump: Vec<String> = sqlx::query_scalar(
+        "SELECT at || '|' || turn_ref || '|' || conversation_id || '|' || actor_sub || '|'
+             || agent_sub || '|' || COALESCE(provider, '') || '|' || COALESCE(model, '') || '|'
+             || currency || '|' || status || '|' || COALESCE(error_category, '') || '|'
+             || tool_call_names
+         FROM ai_invocation",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(dump.len(), 2);
+    for line in dump {
+        assert!(!line.contains("SECRETWORD"), "{line}");
+        assert!(!line.contains("09121234567"), "{line}");
+    }
+}
+
+#[tokio::test]
+async fn captures_without_invocation_lists_orphaned_holds() {
+    let t = setup(vec![]).await;
+    fund(&t, 100_000).await;
+    let ctx = Ctx::system(Actor::system());
+    let w = ground_core::wallet::WalletCtx::new(&t.pool, &ctx);
+    let h = ground_core::wallet::hold(&w, "ai", "ai:orphan:0", 500)
+        .await
+        .unwrap();
+    // An open hold is not yet a capture.
+    assert!(
+        telemetry::captures_without_invocation(&t.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    ground_core::wallet::capture(&w, h, 400, "token", 10.0, "fake")
+        .await
+        .unwrap();
+    assert_eq!(
+        telemetry::captures_without_invocation(&t.pool)
+            .await
+            .unwrap(),
+        ["ai:orphan:0"]
+    );
+}
+
+#[tokio::test]
+async fn list_filters_and_clamps() {
+    let t = setup(vec![Err(CapabilityError::Auth), priced("x", 100)]).await;
+    let _ = run_turn(&t.deps, &t.agent, None, "a").await;
+    run_turn(&t.deps, &t.agent, None, "b").await.unwrap();
+    let all = telemetry::list(&t.pool, &InvocationFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 2);
+    let errs = telemetry::list(
+        &t.pool,
+        &InvocationFilter {
+            status: Some(InvStatus::Error),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(errs.len(), 1);
+    assert_eq!(errs[0].error_category, Some(ErrorCategory::Auth));
+    let one = telemetry::list(
+        &t.pool,
+        &InvocationFilter {
+            limit: 0,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(one.len(), 1);
+    let future = telemetry::list(
+        &t.pool,
+        &InvocationFilter {
+            since: Some("2999-01-01T00:00:00.000Z".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(future.is_empty());
+}
