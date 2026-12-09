@@ -36,6 +36,7 @@ serve)
 --version) echo "ground ${version#v}" ;;
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
 audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
+keycheck) [[ $(cat "$CREDENTIALS_DIRECTORY/keys_kavenegar.key") == KEY ]] ;;
 *) echo "ground $name $*" ;;
 esac
 EOF
@@ -84,7 +85,10 @@ cat >"$T/bin/systemd-run" <<'EOF'
 echo "systemd-run $*" >>"$STUB/log"
 while (($#)); do
 	case $1 in
-	-p) case $2 in LoadCredential=config:*) cred=${2#LoadCredential=config:} ;; esac; shift 2 ;;
+	-p) case $2 in
+		LoadCredential=config:*) cred=${2#LoadCredential=config:} ;;
+		LoadCredential=keys:*) keys=${2#LoadCredential=keys:} ;;
+		esac; shift 2 ;;
 	-*) shift ;;
 	*) break ;;
 	esac
@@ -95,6 +99,11 @@ if [[ -n ${cred:-} ]]; then
 	mkdir -p "$CREDENTIALS_DIRECTORY"
 	cp "$cred" "$CREDENTIALS_DIRECTORY/config"
 	echo "credential $cred" >>"$STUB/log"
+	# A directory credential: each file arrives as keys_<file>.
+	if [[ -n ${keys:-} ]]; then
+		[[ -d $keys ]] || { echo "keys credential $keys missing" >&2; exit 1; }
+		for f in "$keys"/*; do [[ -f $f ]] && cp "$f" "$CREDENTIALS_DIRECTORY/keys_$(basename "$f")"; done
+	fi
 fi
 exec "$@"
 EOF
@@ -134,6 +143,10 @@ check "service reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTOR
 check "backup unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/ground/%i.toml' "$SYSTEMD_DIR/ground-backup@.service"
 # shellcheck disable=SC2016
 check "backup reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/ground-backup@.service"
+check "service unit loads the key directory as a credential" grep -q '^LoadCredential=keys:/etc/ground/%i.d$' "$SYSTEMD_DIR/ground@.service"
+check "provision creates the key directory" [ -d "$GROUND_ETC/alpha.d" ]
+check "key directory is root-only 0700" [ "$(stat -c %a "$GROUND_ETC/alpha.d" 2>/dev/null || stat -f %Lp "$GROUND_ETC/alpha.d")" = 700 ]
+check "provision creates every listed site's key directory" [ -d "$GROUND_ETC/beta.d" ]
 check "units installed" cmp -s "$GROUND_LIB/units/ground@.service" "$SYSTEMD_DIR/ground@.service"
 check "unit runs the site's symlink" grep -q '^ExecStart=/usr/local/lib/ground/sites/%i serve' "$SYSTEMD_DIR/ground@.service"
 check "backup timer enabled" grep -q 'enable --now ground-backup@alpha.timer' "$T/log"
@@ -163,6 +176,11 @@ sed -i.bak '/^delta /d' "$GROUND_ETC/instances"
 check "status" run status
 check "status shows alpha on v1, ready" grep -Eq '^alpha +alpha.example +active +ground-v1 +200' "$T/out"
 
+# --- upgrade keeps keys, recreates a missing key directory -------------------------
+printf 'KEY\n' >"$GROUND_ETC/alpha.d/kavenegar.key"
+chmod 0600 "$GROUND_ETC/alpha.d/kavenegar.key"
+rm -r "$GROUND_ETC/beta.d"
+
 # --- backup --------------------------------------------------------------------
 check "backup" run backup alpha
 first=$(tail -1 "$T/out")
@@ -174,6 +192,9 @@ check "alpha on v2" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v2" ]
 check "beta still on v1" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v1" ]
 check "alpha database migrated by v2" grep -q 'migrated by v2' "$GROUND_STATE/ground/alpha/ground.db"
 check "config never overwritten" grep -q 'custom = 1' "$GROUND_ETC/alpha.toml"
+check "upgrade keeps the keys" [ "$(cat "$GROUND_ETC/alpha.d/kavenegar.key")" = KEY ]
+check "upgrade recreates a missing key directory" [ -d "$GROUND_ETC/beta.d" ]
+check "keys never printed" not grep -q KEY "$T/out"
 check "versions are immutable" not run upgrade alpha "$T/v1.bin" v2
 check "same version is a no-op" run upgrade alpha "$T/v2.bin" v2
 
@@ -200,6 +221,8 @@ check "exec runs as the site's user" grep -q 'systemd-run .*User=ground-alpha ' 
 check "exec runs the site's pinned binary" grep -q '/sites/alpha audit verify --config /etc/ground/alpha.toml$' "$T/log"
 check "exec passes the config as a credential" grep -q 'systemd-run .*-p LoadCredential=config:.*/alpha.toml' "$T/log"
 check "exec passes the command's output" grep -q '^ok: 1 events' "$T/out"
+check "exec passes the key directory as a credential" grep -q 'systemd-run .*-p LoadCredential=keys:.*/alpha.d' "$T/log"
+check "exec sees the key as keys_<file>" run exec alpha -- keycheck
 
 # --- units guard ---------------------------------------------------------------
 echo "# changed" >>"$GROUND_LIB/units/ground@.service"
@@ -240,6 +263,7 @@ check "alpha route gone" [ ! -e "$T/traefik/ground-alpha.yml" ]
 check "alpha data kept" [ -f "$GROUND_STATE/ground/alpha/ground.db" ]
 check "alpha backups kept" [ -f "$first" ]
 check "alpha config kept" [ -f "$GROUND_ETC/alpha.toml" ]
+check "alpha keys kept" [ -f "$GROUND_ETC/alpha.d/kavenegar.key" ]
 check "beta route kept" [ -f "$T/traefik/ground-beta.yml" ]
 
 check "usage on no command" not run

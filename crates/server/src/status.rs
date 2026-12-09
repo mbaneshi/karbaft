@@ -177,6 +177,8 @@ pub async fn collect(
         ),
     );
 
+    key_files(&mut r, config);
+
     r.push(
         "tasks",
         Level::Healthy,
@@ -246,6 +248,47 @@ async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messe
         Level::Healthy
     };
     r.push("outbox", level, detail);
+}
+
+/// Each provider key file (#128) must be readable and non-empty, or that
+/// provider fails at the next start. Reports the path and the reason, never
+/// the content.
+fn key_files(r: &mut Report, config: &Config) {
+    let mut files: Vec<(&str, &Path)> = config
+        .sms
+        .iter()
+        .map(|s| ("[[sms]] key_file", s.key_file.as_path()))
+        .collect();
+    if let Some(s3) = &config.storage.s3 {
+        files.push(("[storage.s3] secret_key_file", s3.secret_key_file.as_path()));
+    }
+    if files.is_empty() {
+        r.push("keys", Level::Healthy, "no key files configured");
+        return;
+    }
+    let mut bad = Vec::new();
+    for (what, path) in &files {
+        match std::fs::read(path) {
+            Ok(b) if b.iter().all(u8::is_ascii_whitespace) => {
+                bad.push(format!("{what} {} is empty", path.display()))
+            }
+            Ok(_) => {}
+            Err(e) => bad.push(format!(
+                "{what} {} unreadable: {}",
+                path.display(),
+                e.kind()
+            )),
+        }
+    }
+    if bad.is_empty() {
+        r.push("keys", Level::Healthy, format!("{} readable", files.len()));
+    } else {
+        r.push(
+            "keys",
+            Level::Degraded,
+            format!("{} (see deploy/README.md, provider keys)", bad.join("; ")),
+        );
+    }
 }
 
 fn parse(t: &str) -> Option<DateTime<Utc>> {

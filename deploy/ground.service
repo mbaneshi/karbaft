@@ -12,6 +12,11 @@ Wants=network-online.target
 # The config holds secrets, so it is root-only (0600). systemd copies it into a
 # private credentials directory that only this service's user can read.
 LoadCredential=config:/etc/ground/%i.toml
+# Provider keys (Kavenegar, S3 secret; #128): one root-only file each in
+# /etc/ground/<site>.d (0700). systemd loads every file in it as a credential
+# named keys_<file>; a bare `key_file = "kavenegar.key"` resolves there. The
+# directory must exist, even empty: ground-ctl creates it.
+LoadCredential=keys:/etc/ground/%i.d
 ExecStart=/usr/local/lib/ground/sites/%i serve --config ${CREDENTIALS_DIRECTORY}/config
 Restart=on-failure
 RestartSec=2

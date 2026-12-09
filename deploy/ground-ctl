@@ -18,7 +18,10 @@
 # written. Binaries are immutable under $GROUND_LIB/versions; each site runs
 # through its own symlink $GROUND_LIB/sites/<site>, so upgrading one site
 # never moves another. Unit files staged in $GROUND_LIB/units are installed
-# by provision and upgrade. Nothing here ever deletes a database.
+# by provision and upgrade. Each site's provider keys live root-only in
+# $GROUND_ETC/<site>.d, which provision and upgrade create for every listed
+# site (the unit fails to start without it). Nothing here ever deletes a
+# database.
 set -euo pipefail
 
 GROUND_ETC=${GROUND_ETC:-/etc/ground}
@@ -139,6 +142,21 @@ install_units() {
 	done
 	"$SYSTEMCTL" daemon-reload
 	say "installed units from $src"
+}
+
+key_dir() { echo "$GROUND_ETC/$1.d"; }
+
+# The unit loads $GROUND_ETC/<site>.d as a credential directory and fails to
+# start when it is missing, so every listed site gets one (empty is fine).
+# Root-only: it holds provider keys. Never touches files already in it.
+ensure_key_dirs() {
+	local s d
+	for s in $(sites) "$@"; do
+		valid_site "$s"
+		d=$(key_dir "$s")
+		[[ -d $d ]] || { mkdir -p "$d" && say "created $d"; }
+		chmod 0700 "$d"
+	done
 }
 
 write_config() {
@@ -291,12 +309,14 @@ put_database() {
 # credential; any argument equal to the site's config path is swapped for the
 # credential's path inside the service (where $CREDENTIALS_DIRECTORY is set).
 run_as_site() {
-	local site=$1
+	local site=$1 keys=()
 	shift
+	# The provider keys too, so `ground status` sees what the site sees.
+	if [[ -d $(key_dir "$site") ]]; then keys=(-p "LoadCredential=keys:$(key_dir "$site")"); fi
 	# shellcheck disable=SC2016 # expanded by the sh inside the service, not here
 	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
 		-p DynamicUser=yes -p "User=ground-$site" -p "StateDirectory=ground/$site" \
-		-p "LoadCredential=config:$GROUND_ETC/$site.toml" \
+		-p "LoadCredential=config:$GROUND_ETC/$site.toml" "${keys[@]}" \
 		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
 		/bin/sh -c 'cfg=$1; bin=$2; shift 2; n=$#
 while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config; set -- "$@" "$a"; n=$((n - 1)); done
@@ -333,6 +353,7 @@ cmd_provision() {
 	version=$(install_version "$bin" "$label")
 	write_config "$site" "$host" "$port"
 	point "$site" "$version"
+	ensure_key_dirs "$site"
 	install_units "$site"
 	"$SYSTEMCTL" daemon-reload
 	# A site that already has data (one set up before ground-ctl) is
@@ -360,6 +381,7 @@ cmd_upgrade() {
 		say "$site already runs $(basename "$next")"
 		return
 	fi
+	ensure_key_dirs "$site"
 	install_units "$site"
 	# Stopped before the backup, so the backup is exactly the database the
 	# old binary left: a rollback loses no write.
@@ -418,7 +440,7 @@ cmd_remove() {
 		if route_is_ours "$site"; then rm -f "$f"; else say "leaving $f alone: it was not written by ground-ctl"; fi
 	fi
 	rm -f "$(site_link "$site")"
-	say "$site stopped and unrouted. Kept: $(data_dir "$site"), $(backup_dir "$site"), $GROUND_ETC/$site.toml"
+	say "$site stopped and unrouted. Kept: $(data_dir "$site"), $(backup_dir "$site"), $GROUND_ETC/$site.toml, $(key_dir "$site")"
 	say "take it out of $GROUND_ETC/instances when you no longer need it"
 }
 
