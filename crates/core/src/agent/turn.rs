@@ -506,7 +506,20 @@ pub async fn run_turn(
         let latency_ms = i64::try_from(started.elapsed().as_millis()).ok();
         let usage = resp.usage.as_ref();
         let list_price_rial = prices.ai_charge(usage);
-        wallet::capture(
+        let mut row = Invocation {
+            provider: usage.map(|u| u.provider.clone()),
+            model: usage.map(|u| u.model.clone()),
+            prompt_tokens: usage.map(|u| u.prompt_tokens),
+            completion_tokens: usage.map(|u| u.completion_tokens),
+            estimated_cost_rial: usage.and_then(|u| u.cost_rial),
+            list_price_rial,
+            latency_ms,
+            status: InvStatus::Ok,
+            error_category: None,
+            tool_call_names: resp.tool_calls.iter().map(|c| c.name.clone()).collect(),
+            ..failed(ErrorCategory::Other, None)
+        };
+        let captured = wallet::capture(
             &purse,
             held,
             list_price_rial,
@@ -514,29 +527,21 @@ pub async fn run_turn(
             usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
             usage.map_or("", |u| u.provider.as_str()),
         )
-        .await?;
-        let customer_charge_rial = wallet::charged_for_hold(&deps.pool, held)
-            .await
-            .unwrap_or(0);
-        note(
-            deps,
-            ctx,
-            &Invocation {
-                provider: usage.map(|u| u.provider.clone()),
-                model: usage.map(|u| u.model.clone()),
-                prompt_tokens: usage.map(|u| u.prompt_tokens),
-                completion_tokens: usage.map(|u| u.completion_tokens),
-                estimated_cost_rial: usage.and_then(|u| u.cost_rial),
-                list_price_rial,
-                customer_charge_rial,
-                latency_ms,
-                status: InvStatus::Ok,
-                error_category: None,
-                tool_call_names: resp.tool_calls.iter().map(|c| c.name.clone()).collect(),
-                ..failed(ErrorCategory::Other, None)
-            },
-        )
         .await;
+        if captured.is_err() {
+            // The model call happened even though billing failed: keep its row.
+            row.status = InvStatus::Error;
+            row.error_category = Some(ErrorCategory::Other);
+        }
+        row.customer_charge_rial = match wallet::charged_for_hold(&deps.pool, held).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!(error = %e, "charge for ai invocation not read");
+                0
+            }
+        };
+        note(deps, ctx, &row).await;
+        captured?;
         model_calls += 1;
         let mut said = Message::assistant(&resp.content);
         said.tool_calls = resp.tool_calls;

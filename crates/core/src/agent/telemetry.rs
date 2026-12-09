@@ -7,9 +7,11 @@
 use crate::capability::CapabilityError;
 use crate::clock::{Clock, to_db};
 use anyhow::{Context, anyhow};
+use serde::Serialize;
 use sqlx::{Row, SqlitePool};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InvStatus {
     Ok,
     Error,
@@ -32,7 +34,8 @@ impl InvStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ErrorCategory {
     Auth,
     Quota,
@@ -76,7 +79,7 @@ impl From<&CapabilityError> for ErrorCategory {
 
 /// One model call. `actor_sub` is the human on whose behalf the agent acts;
 /// `agent_sub` is the agent actor's own sub (`agent:<actor_sub>`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Invocation {
     pub turn_ref: String,
     /// The `n` of the hold ref `ai:{turn_ref}:{n}`.
@@ -171,6 +174,15 @@ pub async fn record(pool: &SqlitePool, clock: &dyn Clock, row: &Invocation) -> a
     Ok(())
 }
 
+/// A stored invocation: the row id and its `at` timestamp plus the data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InvocationRow {
+    pub id: i64,
+    pub at: String,
+    #[serde(flatten)]
+    pub inv: Invocation,
+}
+
 #[derive(Debug, Clone)]
 pub struct InvocationFilter {
     pub status: Option<InvStatus>,
@@ -193,9 +205,9 @@ impl Default for InvocationFilter {
 }
 
 /// Newest first.
-pub async fn list(pool: &SqlitePool, f: &InvocationFilter) -> anyhow::Result<Vec<Invocation>> {
+pub async fn list(pool: &SqlitePool, f: &InvocationFilter) -> anyhow::Result<Vec<InvocationRow>> {
     let rows = sqlx::query(
-        "SELECT turn_ref, call_index, conversation_id, actor_sub, agent_sub, provider, model,
+        "SELECT id, at, turn_ref, call_index, conversation_id, actor_sub, agent_sub, provider, model,
                 prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens,
                 estimated_cost_rial, list_price_rial, customer_charge_rial, latency_ms,
                 status, error_category, tool_call_names
@@ -214,28 +226,34 @@ pub async fn list(pool: &SqlitePool, f: &InvocationFilter) -> anyhow::Result<Vec
     .await?;
     rows.iter()
         .map(|r| {
-            Ok(Invocation {
-                turn_ref: r.try_get("turn_ref")?,
-                call_index: r.try_get("call_index")?,
-                conversation_id: r.try_get("conversation_id")?,
-                actor_sub: r.try_get("actor_sub")?,
-                agent_sub: r.try_get("agent_sub")?,
-                provider: r.try_get("provider")?,
-                model: r.try_get("model")?,
-                prompt_tokens: r.try_get("prompt_tokens")?,
-                completion_tokens: r.try_get("completion_tokens")?,
-                cached_tokens: r.try_get("cached_tokens")?,
-                reasoning_tokens: r.try_get("reasoning_tokens")?,
-                estimated_cost_rial: r.try_get("estimated_cost_rial")?,
-                list_price_rial: r.try_get("list_price_rial")?,
-                customer_charge_rial: r.try_get("customer_charge_rial")?,
-                latency_ms: r.try_get("latency_ms")?,
-                status: InvStatus::parse(&r.try_get::<String, _>("status")?)?,
-                error_category: r
-                    .try_get::<Option<String>, _>("error_category")?
-                    .as_deref()
-                    .map(ErrorCategory::parse),
-                tool_call_names: serde_json::from_str(&r.try_get::<String, _>("tool_call_names")?)?,
+            Ok(InvocationRow {
+                id: r.try_get("id")?,
+                at: r.try_get("at")?,
+                inv: Invocation {
+                    turn_ref: r.try_get("turn_ref")?,
+                    call_index: r.try_get("call_index")?,
+                    conversation_id: r.try_get("conversation_id")?,
+                    actor_sub: r.try_get("actor_sub")?,
+                    agent_sub: r.try_get("agent_sub")?,
+                    provider: r.try_get("provider")?,
+                    model: r.try_get("model")?,
+                    prompt_tokens: r.try_get("prompt_tokens")?,
+                    completion_tokens: r.try_get("completion_tokens")?,
+                    cached_tokens: r.try_get("cached_tokens")?,
+                    reasoning_tokens: r.try_get("reasoning_tokens")?,
+                    estimated_cost_rial: r.try_get("estimated_cost_rial")?,
+                    list_price_rial: r.try_get("list_price_rial")?,
+                    customer_charge_rial: r.try_get("customer_charge_rial")?,
+                    latency_ms: r.try_get("latency_ms")?,
+                    status: InvStatus::parse(&r.try_get::<String, _>("status")?)?,
+                    error_category: r
+                        .try_get::<Option<String>, _>("error_category")?
+                        .as_deref()
+                        .map(ErrorCategory::parse),
+                    tool_call_names: serde_json::from_str(
+                        &r.try_get::<String, _>("tool_call_names")?,
+                    )?,
+                },
             })
         })
         .collect()

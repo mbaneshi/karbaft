@@ -663,8 +663,8 @@ async fn invocations(t: &T) -> Vec<telemetry::Invocation> {
     let mut rows = telemetry::list(&t.pool, &InvocationFilter::default())
         .await
         .unwrap();
-    rows.sort_by_key(|r| r.call_index);
-    rows
+    rows.sort_by_key(|r| r.inv.call_index);
+    rows.into_iter().map(|r| r.inv).collect()
 }
 
 #[tokio::test]
@@ -846,7 +846,7 @@ async fn list_filters_and_clamps() {
     .await
     .unwrap();
     assert_eq!(errs.len(), 1);
-    assert_eq!(errs[0].error_category, Some(ErrorCategory::Auth));
+    assert_eq!(errs[0].inv.error_category, Some(ErrorCategory::Auth));
     let one = telemetry::list(
         &t.pool,
         &InvocationFilter {
@@ -867,4 +867,59 @@ async fn list_filters_and_clamps() {
     .await
     .unwrap();
     assert!(future.is_empty());
+}
+
+#[tokio::test]
+async fn list_returns_id_and_at_and_serializes_snake_case() {
+    let t = setup(vec![Err(CapabilityError::Unavailable("down".into()))]).await;
+    let _ = run_turn(&t.deps, &t.agent, None, "a").await;
+    let rows = telemetry::list(&t.pool, &InvocationFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].id > 0);
+    assert!(rows[0].at.ends_with('Z'), "{}", rows[0].at);
+    assert_eq!(rows[0].inv.error_category, Some(ErrorCategory::Unavailable));
+    let v = serde_json::to_value(&rows[0]).unwrap();
+    assert_eq!(v["status"], "error");
+    assert_eq!(v["error_category"], "unavailable");
+    assert_eq!(v["at"], rows[0].at.as_str());
+}
+
+/// A provider that voids its own hold mid-call, so the capture that follows
+/// fails after the model call really happened.
+struct VoidsHold(sqlx::SqlitePool);
+
+#[async_trait::async_trait]
+impl ground_core::capability::AiProvider for VoidsHold {
+    fn id(&self) -> &str {
+        "voids"
+    }
+    async fn complete(
+        &self,
+        _req: &ground_core::capability::AiRequest,
+    ) -> Result<AiResponse, CapabilityError> {
+        sqlx::query("UPDATE wallet_hold SET state = 'released' WHERE ref LIKE 'ai:%'")
+            .execute(&self.0)
+            .await
+            .map_err(|e| CapabilityError::Other(e.into()))?;
+        priced("SECRETWORD", 1_000)
+    }
+}
+
+#[tokio::test]
+async fn capture_failure_after_a_model_call_still_writes_a_row() {
+    let mut t = setup(vec![]).await;
+    fund(&t, 100_000).await;
+    t.deps.ai = AiSender::new(vec![Arc::new(VoidsHold(t.pool.clone()))]);
+    assert!(run_turn(&t.deps, &t.agent, None, "سلام").await.is_err());
+    let rows = invocations(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, InvStatus::Error);
+    assert_eq!(rows[0].error_category, Some(ErrorCategory::Other));
+    assert_eq!(rows[0].provider.as_deref(), Some("voids"));
+    assert_eq!(rows[0].prompt_tokens, Some(800));
+    assert!(rows[0].list_price_rial > 0);
+    assert_eq!(rows[0].customer_charge_rial, 0);
+    assert!(rows[0].latency_ms.is_some());
 }
