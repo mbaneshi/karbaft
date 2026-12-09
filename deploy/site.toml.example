@@ -37,3 +37,10 @@ trust_proxy = true
 # [zibal]
 # merchant = "REPLACE-ME"             # SECRET: keep this file out of git and mode 0600
 # timeout_secs = 20                   # optional, default 20
+
+# Chat link: a signed-in user gets a one-time code `<prefix>-<6 digits>` and
+# redeems it in an external chat client, which then chats as that user's agent.
+# [bot]
+# require_wallet = true               # optional, default true: chat needs a wallet row (a spending cap)
+# site_prefix = "REPLACEME"           # optional, ASCII letters and digits; default: the first
+#                                     # label of base_url's host, lowercased, else "site"

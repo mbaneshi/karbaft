@@ -8,8 +8,10 @@
 //! password change or reset, and "sign out of all other devices"; ordinary
 //! logout and session expiry leave it alone.
 
-use crate::auth::{self, User};
+use crate::auth::{self, Actor, ActorKind, User};
 use crate::clock::{Clock, now_utc, to_db};
+use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
 use crate::ids;
 use chrono::{DateTime, Duration, Utc};
 use rand::RngExt;
@@ -199,6 +201,8 @@ pub async fn redeem(
     .bind(&expires_at)
     .execute(&mut *tx)
     .await?;
+    let ctx = Ctx::system(Actor::system());
+    link_event(&mut tx, &ctx, &user_id, "user.chat_linked", &link_id).await?;
     tx.commit().await?;
     Ok(Redeemed {
         token,
@@ -249,17 +253,57 @@ pub async fn list(pool: &SqlitePool, user_sub: &str) -> anyhow::Result<Vec<LinkI
 }
 
 /// Revokes `link_id` if it is an active link of `user_sub`; true if it was.
+/// Appends `user.chat_unlinked` (actor: that user) in the same transaction.
 pub async fn revoke(pool: &SqlitePool, user_sub: &str, link_id: &str) -> anyhow::Result<bool> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let n = sqlx::query(
         "UPDATE chat_link SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
     )
     .bind(to_db(now_utc()))
     .bind(link_id)
     .bind(user_sub)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
-    Ok(n > 0)
+    if n == 0 {
+        return Ok(false);
+    }
+    // The event log records the actor's sub and kind only.
+    let ctx = Ctx::system(Actor {
+        sub: user_sub.to_owned(),
+        username: String::new(),
+        perms: Vec::new(),
+        kind: ActorKind::Human,
+    });
+    link_event(&mut tx, &ctx, user_sub, "user.chat_unlinked", link_id).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// A link event on the user (K1): the payload is the link id only, never
+/// the token, the code or `external_ref`.
+async fn link_event(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    user_id: &str,
+    event: &str,
+    link_id: &str,
+) -> anyhow::Result<()> {
+    eventlog::append(
+        tx,
+        ctx,
+        None,
+        NewEvent {
+            entity_type: "user",
+            entity_id: user_id,
+            event,
+            before: None,
+            after: Some(serde_json::json!({ "link_id": link_id })),
+            changed: None,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 /// Revokes every active link of `user_sub`; returns how many.

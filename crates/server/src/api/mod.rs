@@ -8,9 +8,11 @@
 //! yet: their lanes only fill in their own files.
 
 pub mod agent;
+pub mod ai_usage;
 pub mod analytics;
 pub mod auth;
 pub mod bazdid;
+pub mod bot;
 pub mod changesets;
 pub mod commands;
 pub mod daftar;
@@ -48,6 +50,8 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     storage::routes,
     plans::routes,
     end_users::routes,
+    bot::routes,
+    ai_usage::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

@@ -565,3 +565,54 @@ async fn retention_sweep_reports_chat_links() {
     assert_eq!(report.chat_links.codes, 1);
     assert_eq!(report.chat_links.links, 1);
 }
+
+#[tokio::test]
+async fn redeem_and_revoke_are_audited_with_the_link_id_only() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    let issued = bot_link::issue_code(&pool, &real(), &sub, "site")
+        .await
+        .unwrap();
+    let r = bot_link::redeem(&pool, &real(), &issued.code, "ext-777")
+        .await
+        .unwrap();
+    assert!(bot_link::revoke(&pool, &sub, &r.link_id).await.unwrap());
+    let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT event, entity_id, actor, actor_kind, after FROM event_log \
+         WHERE event LIKE 'user.chat_%' ORDER BY seq",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!(
+        (rows[0].0.as_str(), rows[0].1.as_str(), rows[0].3.as_str()),
+        ("user.chat_linked", sub.as_str(), "system")
+    );
+    assert_eq!(
+        (rows[1].0.as_str(), rows[1].2.as_str(), rows[1].3.as_str()),
+        ("user.chat_unlinked", sub.as_str(), "human")
+    );
+    let expected = serde_json::json!({ "link_id": r.link_id }).to_string();
+    for row in &rows {
+        assert_eq!(row.4.as_deref(), Some(expected.as_str()));
+    }
+    let all: Vec<(String,)> = sqlx::query_as(
+        "SELECT COALESCE(before, '') || COALESCE(after, '') || COALESCE(changed, '') \
+         FROM event_log",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (text,) in all {
+        assert!(!text.contains(&r.token) && !text.contains(&issued.code));
+        assert!(!text.contains("ext-777"));
+    }
+    assert_eq!(
+        ground_core::eventlog::verify(&pool)
+            .await
+            .unwrap()
+            .first_bad_seq,
+        None
+    );
+}

@@ -63,6 +63,8 @@ pub struct AppState {
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
+    /// Chat link redeem misses per `external_ref` and per site.
+    pub bot_limits: Arc<crate::api::bot::BotLimits>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -457,6 +459,7 @@ pub async fn build_state(
         intake_limiter: Arc::new(RateLimiter::intake()),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
+        bot_limits: Arc::default(),
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,

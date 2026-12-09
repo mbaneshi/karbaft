@@ -128,7 +128,7 @@ impl Problem {
         Problem::invalid(errors)
     }
 
-    fn rate_limited() -> Problem {
+    pub fn rate_limited() -> Problem {
         Problem::new(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limited",
