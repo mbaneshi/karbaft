@@ -148,14 +148,14 @@ fn dummy_hash() -> &'static str {
     DUMMY.get_or_init(|| hash_password("dummy-password").expect("hash dummy password"))
 }
 
-fn token_hash(token: &str) -> String {
+pub(crate) fn token_hash(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
 }
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
@@ -268,7 +268,8 @@ impl PasswordGate {
 
 impl PasswordGate {
     /// Changes `user_id`'s password after checking `current`, then ends
-    /// every session of the user except `keep_token` (the caller's own).
+    /// every session of the user except `keep_token` (the caller's own)
+    /// and every chat link of the user, in the same transaction.
     /// Returns how many sessions were ended.
     pub async fn change_password(
         &self,
@@ -309,6 +310,7 @@ impl PasswordGate {
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        crate::bot_link::revoke_all_in(&mut tx, user_id).await?;
         let actor = Actor {
             sub: user_id.to_owned(),
             username: String::new(),
@@ -321,24 +323,27 @@ impl PasswordGate {
     }
 }
 
-/// Ends every session of `user_id` except `keep_token`; returns how many.
+/// Ends every session of `user_id` except `keep_token`, and every chat
+/// link of the user, in one transaction; returns how many sessions ended.
 pub async fn revoke_other_sessions(
     pool: &SqlitePool,
     user_id: &str,
     keep_token: &str,
 ) -> anyhow::Result<u64> {
-    Ok(
-        sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
-            .bind(user_id)
-            .bind(token_hash(keep_token))
-            .execute(pool)
-            .await?
-            .rows_affected(),
-    )
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let ended = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+        .bind(user_id)
+        .bind(token_hash(keep_token))
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    crate::bot_link::revoke_all_in(&mut tx, user_id).await?;
+    tx.commit().await?;
+    Ok(ended)
 }
 
 /// The CLI reset (H0-10): sets `username`'s password without the old one
-/// and ends **all** of that user's sessions. Returns how many were ended.
+/// and ends **all** of that user's sessions and chat links. Returns how many were ended.
 pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyhow::Result<u64> {
     check_new_password(new).map_err(|e| anyhow!(e))?;
     let phc = hash_password(new)?;
@@ -358,6 +363,7 @@ pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyho
         .execute(&mut *tx)
         .await?
         .rows_affected();
+    crate::bot_link::revoke_all_in(&mut tx, &id).await?;
     password_event(&mut tx, &Ctx::system(Actor::system()), &id).await?;
     tx.commit().await?;
     Ok(ended)
@@ -460,14 +466,26 @@ pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<
 }
 
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {
-    let row: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT u.id, u.username, u.kind FROM sessions s JOIN users u ON u.id = s.user_id \
-         WHERE s.token_hash = ? AND s.expires_at > ?",
-    )
-    .bind(token_hash(token))
-    .bind(clock::to_db(clock::now_utc()))
-    .fetch_optional(pool)
-    .await?;
+    let user_id: Option<String> =
+        sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?")
+            .bind(token_hash(token))
+            .bind(clock::to_db(clock::now_utc()))
+            .fetch_optional(pool)
+            .await?;
+    match user_id {
+        Some(id) => user_by_id(pool, &id).await,
+        None => Ok(None),
+    }
+}
+
+/// The user `id` (= its `sub`) with the permissions of its current roles,
+/// read fresh on every call; `None` when there is no such user.
+pub async fn user_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<User>> {
+    let row: Option<(String, String, String)> =
+        sqlx::query_as("SELECT id, username, kind FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
     let Some((sub, username, kind)) = row else {
         return Ok(None);
     };

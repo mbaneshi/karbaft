@@ -230,6 +230,10 @@ INSERT INTO ai_invocation (id, at, turn_ref, call_index, conversation_id, actor_
  (1, '2026-11-10T08:00:03.000Z', 'turn-ref-1', 0, 'conv-1', '01900000-0000-7000-8000-00000000a001', 'agent-demo', 'avalai', 'demo-model', 700, 150, 0, 0, 900, 880, 1000, 1000, 'IRR', 1200, 'ok', NULL, '["site_page.update"]');
 INSERT INTO bot_turn (key, conversation_id, state, reply_seq, changeset_id, at) VALUES
  ('01900000-0000-7000-8000-00000000a001:turn-ref-1', 'conv-1', 'done', 2, '01900000-0000-7000-8000-000000002001', '2026-11-10T08:00:04.000Z');
+INSERT INTO chat_link_code (code_hash, user_id, expires_at, used_at) VALUES
+ ('0000000000000000000000000000000000000000000000000000000000000002', '01900000-0000-7000-8000-00000000a001', '2026-11-10T08:10:00.000Z', '2026-11-10T08:01:00.000Z');
+INSERT INTO chat_link (id, user_id, external_ref, token_hash, created_at, expires_at, revoked_at, last_used_at) VALUES
+ ('01900000-0000-7000-8000-000000004001', '01900000-0000-7000-8000-00000000a001', 'ext-ref-demo', '0000000000000000000000000000000000000000000000000000000000000003', '2026-11-10T08:01:00.000Z', '2026-12-10T08:01:00.000Z', NULL, '2026-11-10T08:05:00.000Z');
 INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES
  ('2026-11-08', '/', '', 12), ('2026-11-08', '/about', 'example.invalid', 3),
  ('2026-11-09', '/', '', 15), ('2026-11-09', '/blog/first', '', 7);
