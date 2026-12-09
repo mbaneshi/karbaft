@@ -417,3 +417,32 @@ load, and the head hash matches the one you recorded.
   missing migration or a broken audit chain is `critical`. Task restarts
   live in the running process; read them in the service log.
 
+
+## Bale hub (not activated)
+
+`ground-hub` is one small process that long-polls the shared Bale bot and
+routes each private text message to the site the user linked. It holds the
+bot token and per-link site tokens; it never sees a password, a dashboard
+session or an AI key. Files: `ground-hub.service`, `hub.toml.example`.
+
+Install (as root, only after the activation gate below):
+
+1. Copy the binary to `/usr/local/bin/ground-hub`.
+2. `install -d -m 700 /etc/ground-hub`, then `install -m 600` the config
+   (from `hub.toml.example`) as `/etc/ground-hub/hub.toml` and a file holding
+   only the bot token as `/etc/ground-hub/bale-token`. Never commit either.
+3. Copy `ground-hub.service` to `/etc/systemd/system/`, run
+   `systemd-analyze verify` on it, then `systemctl enable --now ground-hub`.
+4. `ground-hub check --config /etc/ground-hub/hub.toml` validates the files
+   offline (modes, placeholder token, database directory). The unit runs it
+   before every start.
+
+Rules:
+
+- The hub must be the ONLY poller of the official bot token.
+- A site that serves the shared bot must NOT set `[bale]` with that token
+  (two pollers would fight over updates). Sites keep `[bale]` only for their
+  own, separate bots.
+- Nothing is activated until the founder signs the provider approval
+  package. Live probes use a throwaway bot only:
+  `docs/runbooks/bale-hub-live-probe.md`.

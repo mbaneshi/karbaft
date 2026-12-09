@@ -1,0 +1,101 @@
+# Bale hub live probe (throwaway bot only)
+
+Three questions the Bale docs leave open (spec §3 and §8). Answer them against
+a **throwaway test bot supplied by the founder**. Never run any step against
+the official bot: a probe can steal or discard its updates and message real
+users.
+
+## Prerequisites
+
+- A throwaway bot token, created for this probe and revoked afterwards.
+- A scratch machine, not a production host. No server is touched.
+- A test Bale account that has started the throwaway bot.
+- The token never enters the repo, a commit, a ticket or a shell history.
+
+Shell hygiene: read the token silently and keep it in the environment only.
+
+```sh
+setopt HIST_IGNORE_SPACE 2>/dev/null   # zsh: lines starting with a space stay out of history
+read -s BOT_TOKEN && export BOT_TOKEN    # paste, press Enter; nothing is echoed
+API="https://tapi.bale.ai/bot$BOT_TOKEN"  # real default base: https://tapi.bale.ai/
+```
+
+Prefix any line containing the token with a space (history ignores it), and
+close the shell, then `unset BOT_TOKEN`, when done. Do not paste curl output
+that contains the token URL into notes.
+
+Send the bot two or three fresh messages from the test account before each
+experiment, so there is something to fetch.
+
+## (a) Two concurrent `getUpdates` pollers on one token
+
+Question: does Bale give both pollers the same updates, split them, or reject
+one (for example HTTP 409 conflict)?
+
+1. Terminal 1 and terminal 2 (both with `BOT_TOKEN` set), long-poll at once:
+   `curl -sS -m 40 "$API/getUpdates?timeout=30"`
+2. Send a message from the test account while both are waiting.
+3. Repeat with `offset=<last update_id + 1>` in one terminal only, then call
+   again from the other without an offset.
+4. Record the HTTP status and the `update_id` values each poller received.
+
+| Run | Poller 1 result (status, update_ids) | Poller 2 result (status, update_ids) | Same updates to both? | Conflict error / body shape |
+|---|---|---|---|---|
+| a1 simultaneous, no offset | | | | |
+| a2 message sent while both wait | | | | |
+| a3 offset confirmed by one poller | | | | |
+
+Conclusion (fill in): _both receive / split / one rejected_.
+
+## (b) `setWebhook` vs polling exclusivity
+
+Question: while a webhook is set, does `getUpdates` fail, or work, and does
+polling cancel the webhook?
+
+1. `curl -sS "$API/getWebhookInfo"` (baseline).
+2. `curl -sS "$API/setWebhook" --data-urlencode "url=https://example.invalid/hook"`
+   (an unreachable URL is fine; the point is the API's reaction).
+3. `curl -sS -m 40 "$API/getUpdates?timeout=5"`: record status and body.
+4. `curl -sS "$API/getWebhookInfo"` again.
+5. Always finish with `curl -sS "$API/deleteWebhook"`, then repeat step 3 and
+   confirm polling works again.
+
+| Step | HTTP status | Response (description only, no token) | Notes |
+|---|---|---|---|
+| 1 getWebhookInfo (baseline) | | | |
+| 2 setWebhook | | | |
+| 3 getUpdates with webhook set | | | |
+| 4 getWebhookInfo after polling | | | |
+| 5 deleteWebhook, then getUpdates | | | |
+
+## (c) kill -9 the hub mid-turn
+
+Question: after a hard kill between "mark processing" and "site replied", does
+the user get the "resend" message on restart, and is the site NOT called again?
+
+1. On the scratch machine, write a hub config for the throwaway token (token
+   file mode 0600, `db_path` in a scratch directory) with one `[[sites]]`
+   entry pointing at a fake site on loopback that logs every request and
+   sleeps about 60 s before answering.
+2. `ground-hub check --config <file>`, then start the hub.
+3. Link the test account to the fake site, send a normal text message, and
+   wait until the fake site logs the request.
+4. `kill -9 <hub pid>` while the fake site is still sleeping.
+5. Restart the hub. Watch the test account's chat and the fake site's log.
+6. Wait at least two minutes: no second request may reach the fake site.
+
+| Check | Observed |
+|---|---|
+| Fake site request count before kill | |
+| Fake site request count after restart and 2 min wait (must equal before) | |
+| User received the fixed "resend" message after restart (yes/no, delay) | |
+| Same message delivered again to the site (must be no) | |
+| Hub log shows no token or message text | |
+
+## Wrap-up
+
+- Revoke or delete the throwaway token; `unset BOT_TOKEN`; remove the scratch
+  config, token file and database.
+- Record the results in spec §3's table in a follow-up commit (replace the
+  "Unknown" rows for two pollers and webhook exclusivity with the findings,
+  and note the date and that the probe ran on a throwaway bot).

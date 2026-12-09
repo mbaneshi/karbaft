@@ -1,0 +1,43 @@
+# systemd unit for the Bale hub (NOT ACTIVATED: see deploy/README.md).
+#   /etc/ground-hub/hub.toml     config (root-only, 0600)
+#   /etc/ground-hub/bale-token   the bot token alone (root-only, 0600)
+#   systemctl enable --now ground-hub
+# The hub is the ONLY poller of the shared bot token.
+[Unit]
+Description=ground Bale hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Both files are root-only. A dynamic user cannot read them directly, so
+# systemd copies them into a private credentials directory (0400, owned by
+# the service user), exposed as /run/credentials/ground-hub.service/.
+LoadCredential=bale-token:/etc/ground-hub/bale-token
+LoadCredential=hub-config:/etc/ground-hub/hub.toml
+ExecStartPre=/usr/local/bin/ground-hub check --config ${CREDENTIALS_DIRECTORY}/hub-config
+ExecStart=/usr/local/bin/ground-hub --config ${CREDENTIALS_DIRECTORY}/hub-config
+Restart=on-failure
+RestartSec=5
+# Shutdown finishes the batch already fetched; one chat turn may take up to
+# 120 s, so give it room before systemd sends SIGKILL.
+TimeoutStopSec=300
+DynamicUser=yes
+# db_path = "/var/lib/ground-hub/hub.db"
+StateDirectory=ground-hub
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# Outbound to Bale (inet) and loopback to the sites; nothing else.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=64M
+TasksMax=64
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=multi-user.target
