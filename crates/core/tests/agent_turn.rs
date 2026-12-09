@@ -923,3 +923,211 @@ async fn capture_failure_after_a_model_call_still_writes_a_row() {
     assert_eq!(rows[0].customer_charge_rial, 0);
     assert!(rows[0].latency_ms.is_some());
 }
+
+// --- Replay-safe bot turns ---
+
+use ground_core::agent::run_bot_turn;
+
+async fn count(t: &T, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(&t.pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn same_turn_ref_twice_calls_model_once() {
+    let t = setup(vec![]).await;
+    fund(&t, 200_000).await;
+    t.fake.script.lock().unwrap().extend([
+        call("page__set_block", &set_title(&t.page_id, "تیتر تازه")),
+        priced("تیتر را عوض کردم.", 3_000),
+    ]);
+    let first = run_bot_turn(&t.deps, &t.agent, None, "تیتر را عوض کن", "u-1")
+        .await
+        .unwrap();
+    assert!(first.changeset_id.is_some());
+    let messages = count(&t, "SELECT COUNT(*) FROM agent_message").await;
+    let changesets = count(&t, "SELECT COUNT(*) FROM changeset").await;
+    let seen = t.fake.seen.lock().unwrap().len();
+
+    let again = run_bot_turn(&t.deps, &t.agent, None, "تیتر را عوض کن", "u-1")
+        .await
+        .unwrap();
+    assert_eq!(again, first);
+    assert_eq!(t.fake.seen.lock().unwrap().len(), seen);
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM agent_message").await,
+        messages
+    );
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM changeset").await,
+        changesets
+    );
+    let captures = ground_core::wallet::ledger(&t.pool, None, 50)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.kind == "capture")
+        .count();
+    assert_eq!(captures, seen);
+    let state: String = sqlx::query_scalar("SELECT state FROM bot_turn")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(state, "done");
+}
+
+#[tokio::test]
+async fn same_turn_ref_on_a_continued_conversation_replays() {
+    let t = setup(vec![text("اول"), text("دوم")]).await;
+    let a = run_turn(&t.deps, &t.agent, None, "یک").await.unwrap();
+    let id = Some(a.conversation_id.as_str());
+    let first = run_bot_turn(&t.deps, &t.agent, id, "دو", "u-2")
+        .await
+        .unwrap();
+    let again = run_bot_turn(&t.deps, &t.agent, id, "دو", "u-2")
+        .await
+        .unwrap();
+    assert_eq!(first.reply, "دوم");
+    assert_eq!(again, first);
+    assert_eq!(t.fake.seen.lock().unwrap().len(), 2);
+    assert_eq!(history(&t, &a.conversation_id).await.len(), 4);
+}
+
+#[tokio::test]
+async fn running_turn_ref_is_in_progress() {
+    let t = setup(vec![text("نباید")]).await;
+    sqlx::query(
+        "INSERT INTO bot_turn (key, conversation_id, state, at)
+         VALUES (?, 'c-1', 'running', '2026-12-09T00:00:00Z')",
+    )
+    .bind(format!("{}:u-1", t.owner_sub))
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let r = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1").await;
+    assert!(matches!(r, Err(AgentError::TurnInProgress)), "{r:?}");
+    assert!(t.fake.seen.lock().unwrap().is_empty());
+    // The other turn's row is left alone.
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM bot_turn").await, 1);
+}
+
+#[tokio::test]
+async fn failed_turn_deletes_its_running_row() {
+    let t = setup(vec![
+        Err(CapabilityError::Unavailable("down".into())),
+        text("سلام."),
+    ])
+    .await;
+    let r = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1").await;
+    assert!(matches!(r, Err(AgentError::Unavailable(_))), "{r:?}");
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM bot_turn").await, 0);
+    let out = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
+        .await
+        .unwrap();
+    assert_eq!(out.reply, "سلام.");
+    assert_eq!(t.fake.seen.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn insufficient_funds_deletes_its_running_row() {
+    let t = setup(vec![]).await;
+    fund(&t, 10).await;
+    let r = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1").await;
+    assert!(
+        matches!(r, Err(AgentError::InsufficientFunds { .. })),
+        "{r:?}"
+    );
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM bot_turn").await, 0);
+}
+
+#[tokio::test]
+async fn foreign_conversation_leaves_no_running_row() {
+    let t = setup(vec![text("اول")]).await;
+    let a = run_turn(&t.deps, &t.agent, None, "یک").await.unwrap();
+    let other = create_user(&t.pool, "other", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let b = Ctx::system(Actor::agent_for(&other));
+    let r = run_bot_turn(&t.deps, &b, Some(&a.conversation_id), "دو", "u-1").await;
+    assert!(matches!(r, Err(AgentError::ConversationNotFound)), "{r:?}");
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM bot_turn").await, 0);
+    assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn other_user_cannot_replay_a_turn_ref() {
+    let t = setup(vec![text("پاسخ اول"), text("پاسخ دوم")]).await;
+    let a = run_bot_turn(&t.deps, &t.agent, None, "یک", "u-1")
+        .await
+        .unwrap();
+    let other = create_user(&t.pool, "other", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let b = Ctx::system(Actor::agent_for(&other));
+    let out = run_bot_turn(&t.deps, &b, None, "دو", "u-1").await.unwrap();
+    assert_eq!(out.reply, "پاسخ دوم");
+    assert_ne!(out.conversation_id, a.conversation_id);
+    assert_eq!(t.fake.seen.lock().unwrap().len(), 2);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM bot_turn").await, 2);
+}
+
+#[tokio::test]
+async fn hold_ref_uses_the_given_turn_ref() {
+    let t = setup(vec![priced("سلام.", 3_000)]).await;
+    fund(&t, 200_000).await;
+    run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
+        .await
+        .unwrap();
+    let key = format!("{}:u-1", t.owner_sub);
+    let refs: Vec<String> = sqlx::query_scalar("SELECT ref FROM wallet_hold")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(refs, [format!("ai:{key}:0")]);
+    let rows = invocations(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].turn_ref, key);
+    assert!(
+        telemetry::captures_without_invocation(&t.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn retry_after_a_partial_failure_is_billed_with_fresh_holds() {
+    let t = setup(vec![
+        usage_with_calls(2_000, &["read__pages"], ""),
+        Err(CapabilityError::Unavailable("down".into())),
+        priced("تمام.", 3_000),
+    ])
+    .await;
+    fund(&t, 200_000).await;
+    let r = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1").await;
+    assert!(matches!(r, Err(AgentError::Unavailable(_))), "{r:?}");
+    let out = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
+        .await
+        .unwrap();
+    assert_eq!(out.reply, "تمام.");
+    let key = format!("{}:u-1", t.owner_sub);
+    let mut holds: Vec<(String, String)> =
+        sqlx::query_as("SELECT ref, state FROM wallet_hold ORDER BY id")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
+    holds.sort();
+    assert_eq!(
+        holds,
+        [
+            (format!("ai:{key}:0"), "captured".to_owned()),
+            (format!("ai:{key}:1"), "released".to_owned()),
+            (format!("ai:{key}:2"), "captured".to_owned()),
+        ]
+    );
+    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    assert_eq!((s.balance_rial, s.held_rial), (195_000, 0));
+    let rows = invocations(&t).await;
+    let indexes: Vec<i64> = rows.iter().map(|r| r.call_index).collect();
+    assert_eq!(indexes, [0, 1, 2]);
+    assert!(rows.iter().all(|r| r.turn_ref == key));
+}

@@ -279,6 +279,11 @@ impl From<AgentError> for Problem {
                      available {available_rial} rial"
                 ),
             ),
+            AgentError::TurnInProgress => Problem::new(
+                StatusCode::CONFLICT,
+                "agent.turn_in_progress",
+                "this message is still being answered; try again shortly",
+            ),
             AgentError::Other(err) => Problem::internal(&err),
         }
     }

@@ -80,6 +80,10 @@ pub enum AgentError {
         needed_rial: i64,
         available_rial: i64,
     },
+    /// A turn with this caller and `turn_ref` is still running
+    /// (`agent.turn_in_progress`).
+    #[error("turn in progress")]
+    TurnInProgress,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -425,8 +429,161 @@ pub async fn run_turn(
         return Err(AgentError::Missing);
     }
     let continuing = conversation_id.is_some();
-    let owner = owner_of(ctx);
     let conversation_id = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
+    run_turn_inner(deps, ctx, continuing, conversation_id, text, None).await
+}
+
+/// One turn sent by an external client that may deliver the same message
+/// twice. `turn_ref` is the client's id for the message; with the caller it
+/// forms the key `"{owner}:{turn_ref}"`, which is also the turn's id (hold
+/// refs `ai:{key}:{n}`, `ai_invocation.turn_ref`). The same key again
+/// returns the stored outcome when the first turn is done (no model call, no
+/// charge, nothing stored) and `TurnInProgress` while it still runs. A
+/// failed turn deletes its record, so the same `turn_ref` can be retried.
+pub async fn run_bot_turn(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    conversation_id: Option<&str>,
+    text: &str,
+    turn_ref: &str,
+) -> Result<TurnOutcome, AgentError> {
+    if !deps.ai.has_provider() {
+        return Err(AgentError::Missing);
+    }
+    let key = format!("{}:{turn_ref}", owner_of(ctx));
+    let conversation = match claim(deps, ctx, &key, conversation_id).await? {
+        Claim::Replay(outcome) => return Ok(outcome),
+        Claim::InProgress => return Err(AgentError::TurnInProgress),
+        Claim::New(conversation) => conversation,
+    };
+    let result = run_turn_inner(
+        deps,
+        ctx,
+        conversation_id.is_some(),
+        conversation,
+        text,
+        Some(&key),
+    )
+    .await;
+    if result.is_err() {
+        // Every failure after the claim ends here. Best effort: a row left
+        // behind only makes this `turn_ref` answer `TurnInProgress`.
+        if let Err(e) = sqlx::query("DELETE FROM bot_turn WHERE key = ? AND state = 'running'")
+            .bind(&key)
+            .execute(&deps.pool)
+            .await
+        {
+            tracing::warn!(error = %e, "bot turn record not cleared");
+        }
+    }
+    result
+}
+
+enum Claim {
+    /// This call owns the turn; it runs on this conversation id.
+    New(String),
+    /// The turn is done: its stored outcome.
+    Replay(TurnOutcome),
+    InProgress,
+}
+
+/// Finds or claims the `bot_turn` row for `key` in one immediate
+/// transaction, so two deliveries of one message cannot both claim it.
+async fn claim(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    key: &str,
+    conversation_id: Option<&str>,
+) -> Result<Claim, AgentError> {
+    let mut tx = deps
+        .pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .context("claiming the bot turn")?;
+    let found: Option<(String, String, Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT conversation_id, state, reply_seq, changeset_id FROM bot_turn WHERE key = ?",
+    )
+    .bind(key)
+    .fetch_optional(&mut *tx)
+    .await
+    .context("reading the bot turn")?;
+    let Some((conversation, state, reply_seq, changeset_id)) = found else {
+        let conversation = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
+        let claimed = sqlx::query(
+            "INSERT INTO bot_turn (key, conversation_id, state, at) VALUES (?, ?, 'running', ?)
+             ON CONFLICT (key) DO NOTHING",
+        )
+        .bind(key)
+        .bind(&conversation)
+        .bind(crate::clock::to_db(ctx.clock.now()))
+        .execute(&mut *tx)
+        .await
+        .context("claiming the bot turn")?
+        .rows_affected();
+        tx.commit().await.context("claiming the bot turn")?;
+        return Ok(if claimed == 1 {
+            Claim::New(conversation)
+        } else {
+            Claim::InProgress
+        });
+    };
+    tx.commit().await.context("reading the bot turn")?;
+    if state != "done" {
+        return Ok(Claim::InProgress);
+    }
+    let seq = reply_seq.context("done bot turn without a reply")?;
+    let stored: Option<(String, String)> = sqlx::query_as(
+        "SELECT owner, content FROM agent_message WHERE conversation_id = ? AND seq = ?",
+    )
+    .bind(&conversation)
+    .bind(seq)
+    .fetch_optional(&deps.pool)
+    .await
+    .context("reading the stored reply")?;
+    // The key already holds the caller; the owner check is a second lock.
+    // A reply removed by retention reads as a conversation that is gone.
+    let Some((_, content)) = stored.filter(|(o, _)| o == owner_of(ctx)) else {
+        return Err(AgentError::ConversationNotFound);
+    };
+    let reply: Message = serde_json::from_str(&content).context("stored agent message corrupt")?;
+    Ok(Claim::Replay(TurnOutcome {
+        conversation_id: conversation,
+        reply: reply.content,
+        changeset_id,
+    }))
+}
+
+/// The first call index not yet used by an earlier attempt of turn `key`,
+/// by its holds (`ai:{key}:{n}`, numbered from 0 without gaps) and by its
+/// telemetry rows (a refused hold leaves a row but no hold).
+async fn next_call_index(pool: &SqlitePool, key: &str) -> anyhow::Result<i64> {
+    let prefix = format!("ai:{key}:");
+    let holds: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
+    )
+    .bind(&prefix)
+    .fetch_one(pool)
+    .await?;
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(call_index) + 1, 0) FROM ai_invocation WHERE turn_ref = ?",
+    )
+    .bind(key)
+    .fetch_one(pool)
+    .await?;
+    Ok(holds.max(rows))
+}
+
+/// The turn itself. `bot_key` is set for [`run_bot_turn`]: it is the turn's
+/// id, and the stored messages mark its `bot_turn` row done.
+async fn run_turn_inner(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    continuing: bool,
+    conversation_id: String,
+    text: &str,
+    bot_key: Option<&str>,
+) -> Result<TurnOutcome, AgentError> {
+    let owner = owner_of(ctx);
     let _one_at_a_time = deps.locks.lock(&conversation_id).await;
     // Only an existing conversation of the caller's can be continued; a new
     // one always gets a fresh id.
@@ -444,7 +601,14 @@ pub async fn run_turn(
     let tools = toolbox(deps, ctx);
     let (prices, _) = wallet::prices(&deps.pool, deps.config_prices.as_deref()).await?;
     let purse = WalletCtx::new(&deps.pool, ctx);
-    let turn_ref = ctx.ids.new_id();
+    let turn_ref = bot_key.map_or_else(|| ctx.ids.new_id(), str::to_owned);
+    // A retried bot turn reuses its id, so its calls continue the numbering
+    // of the failed attempts: a hold ref is never reused (a reused ref would
+    // return the old, settled hold and the call would go unbilled).
+    let first_call = match bot_key {
+        Some(key) => next_call_index(&deps.pool, key).await?,
+        None => 0,
+    };
 
     let mut new = vec![Message::user(text)];
     let mut redactor = Redactor::default();
@@ -454,7 +618,7 @@ pub async fn run_turn(
     let mut reply = None;
     while model_calls < MAX_MODEL_CALLS {
         let messages = context.iter().chain(&new).cloned().collect();
-        let call_index = i64::try_from(model_calls).unwrap_or(i64::MAX);
+        let call_index = first_call + i64::try_from(model_calls).unwrap_or(i64::MAX);
         let failed = |category, latency_ms| {
             Invocation::failed(
                 &turn_ref,
@@ -469,7 +633,7 @@ pub async fn run_turn(
         let held = match wallet::hold(
             &purse,
             AI_CAPABILITY,
-            &format!("ai:{turn_ref}:{model_calls}"),
+            &format!("ai:{turn_ref}:{call_index}"),
             prices.ai_hold_rial,
         )
         .await
@@ -581,6 +745,7 @@ pub async fn run_turn(
         &new,
         json!({"conversation_id": conversation_id, "model_calls": model_calls,
                "tool_calls": tool_calls, "changeset_id": changeset_id}),
+        bot_key.map(|key| (key, changeset_id.as_deref())),
     )
     .await?;
     Ok(TurnOutcome {
@@ -599,6 +764,9 @@ async fn note(deps: &AgentDeps, ctx: &Ctx, row: &Invocation) {
 }
 
 /// Appends the turn's messages and its `agent.turn` event in one write.
+/// `bot` (key, changeset id) marks that `bot_turn` row done in the same
+/// write, pointing at the last message (the reply), so stored messages and
+/// a `running` row never coexist.
 async fn store(
     deps: &AgentDeps,
     ctx: &Ctx,
@@ -606,6 +774,7 @@ async fn store(
     conversation_id: &str,
     messages: &[Message],
     after: Value,
+    bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
     let now = crate::clock::to_db(ctx.clock.now());
     let mut tx = deps.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -615,7 +784,9 @@ async fn store(
     .bind(conversation_id)
     .fetch_one(&mut *tx)
     .await?;
+    let mut reply_seq = last;
     for (seq, m) in (last + 1..).zip(messages) {
+        reply_seq = seq;
         let role = serde_json::to_value(m.role)?;
         sqlx::query(
             "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
@@ -644,6 +815,19 @@ async fn store(
         },
     )
     .await?;
+    if let Some((key, changeset_id)) = bot {
+        let done = sqlx::query(
+            "UPDATE bot_turn SET state = 'done', reply_seq = ?, changeset_id = ?
+             WHERE key = ? AND state = 'running'",
+        )
+        .bind(reply_seq)
+        .bind(changeset_id)
+        .bind(key)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        anyhow::ensure!(done == 1, "bot turn record missing");
+    }
     tx.commit().await?;
     Ok(())
 }
