@@ -236,21 +236,16 @@ async fn resolve_unknown_expired_revoked_return_none() {
             .is_none()
     );
 
-    let token = link(&pool, &now(), &sub, "ext-1").await;
-    let just_before = at(Duration::days(30) - Duration::milliseconds(1));
+    // Idle for 30 days: expired (use would have renewed it).
+    let idle = link(&pool, &now(), &sub, "ext-idle").await;
     assert!(
-        bot_link::resolve(&pool, &just_before, &token)
-            .await
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        bot_link::resolve(&pool, &at(Duration::days(30)), &token)
+        bot_link::resolve(&pool, &at(Duration::days(30)), &idle)
             .await
             .unwrap()
             .is_none()
     );
 
+    let token = link(&pool, &now(), &sub, "ext-1").await;
     let (link_id, _) = bot_link::resolve(&pool, &now(), &token)
         .await
         .unwrap()
@@ -718,4 +713,103 @@ async fn list_hides_expired_links() {
             .unwrap()
             .is_empty()
     );
+}
+
+fn expires(listed: &[bot_link::LinkInfo]) -> &str {
+    &listed[0].expires_at
+}
+
+#[tokio::test]
+async fn use_slides_expiry_to_thirty_days_from_now() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    let token = link(&pool, &now(), &sub, "ext-1").await;
+    // Day 20: 10 days left, so the use renews to day 50.
+    bot_link::resolve(&pool, &at(Duration::days(20)), &token)
+        .await
+        .unwrap()
+        .unwrap();
+    let listed = bot_link::list(&pool, &at(Duration::days(20)), &sub)
+        .await
+        .unwrap();
+    assert_eq!(expires(&listed), "2027-01-28T08:00:00.000Z");
+    assert_eq!(
+        listed[0].last_used_at.as_deref(),
+        Some("2026-12-29T08:00:00.000Z")
+    );
+    // Day 45 is past the original expiry but inside the renewed one.
+    assert!(
+        bot_link::resolve(&pool, &at(Duration::days(45)), &token)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    // Then idle: 30 days after the last use (day 75) it is gone.
+    let last = at(Duration::days(75) - Duration::milliseconds(1));
+    let listed = bot_link::list(&pool, &last, &sub).await.unwrap();
+    assert_eq!(expires(&listed), "2027-02-22T08:00:00.000Z");
+    assert!(
+        bot_link::resolve(&pool, &at(Duration::days(75)), &token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn renewal_is_throttled_to_under_twenty_nine_days_left() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    let token = link(&pool, &now(), &sub, "ext-1").await;
+    // Exactly 29 days left: no write to expires_at.
+    bot_link::resolve(&pool, &at(Duration::days(1)), &token)
+        .await
+        .unwrap()
+        .unwrap();
+    let listed = bot_link::list(&pool, &now(), &sub).await.unwrap();
+    assert_eq!(expires(&listed), "2027-01-08T08:00:00.000Z");
+    // A millisecond later fewer than 29 days are left: renewed.
+    let later = at(Duration::days(1) + Duration::milliseconds(1));
+    bot_link::resolve(&pool, &later, &token)
+        .await
+        .unwrap()
+        .unwrap();
+    let listed = bot_link::list(&pool, &now(), &sub).await.unwrap();
+    assert_eq!(expires(&listed), "2027-01-09T08:00:00.001Z");
+}
+
+#[tokio::test]
+async fn revoked_or_expired_links_are_never_renewed() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    let token = link(&pool, &now(), &sub, "ext-1").await;
+    bot_link::revoke_all_for_user(&pool, &sub).await.unwrap();
+    assert!(
+        bot_link::resolve(&pool, &at(Duration::days(20)), &token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT expires_at, last_used_at FROM chat_link")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("2027-01-08T08:00:00.000Z".to_string(), None));
+
+    let other = user(&pool, "other").await;
+    let token = link(&pool, &now(), &other, "ext-2").await;
+    assert!(
+        bot_link::resolve(&pool, &at(Duration::days(31)), &token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT expires_at, last_used_at FROM chat_link WHERE user_id = ?")
+            .bind(&other)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("2027-01-08T08:00:00.000Z".to_string(), None));
 }

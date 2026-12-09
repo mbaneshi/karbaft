@@ -4,9 +4,10 @@
 //!
 //! Codes and tokens are credentials: only their [`auth::token_hash`] is
 //! stored, and neither appears in any error or `Debug` output. A link ends
-//! on explicit revoke, expiry (30 days, no renewal), user deletion, a
-//! password change or reset, and "sign out of all other devices"; ordinary
-//! logout and session expiry leave it alone.
+//! on explicit revoke, expiry (30 days without use: each use slides the
+//! expiry to 30 days from then, written at most about once a day), user
+//! deletion, a password change or reset, and "sign out of all other
+//! devices"; ordinary logout and session expiry leave it alone.
 
 use crate::auth::{self, Actor, ActorKind, User};
 use crate::clock::{Clock, now_utc, to_db};
@@ -20,6 +21,9 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 const CODE_TTL_MINUTES: i64 = 10;
 const LINK_TTL_DAYS: i64 = 30;
+/// A use renews the expiry only when fewer than this many days remain, so
+/// an active link costs at most about one extra write a day.
+const LINK_RENEW_BELOW_DAYS: i64 = 29;
 /// Fresh numbers tried when a new code collides with a live one.
 const CODE_ATTEMPTS: usize = 5;
 /// Used or expired codes are kept this long, then swept.
@@ -224,13 +228,16 @@ pub async fn redeem(
 }
 
 /// The active link behind `token` and its user with current permissions,
-/// recording the use. Unknown, expired, revoked or user gone: `None`.
+/// recording the use and, when fewer than `LINK_RENEW_BELOW_DAYS` remain,
+/// sliding the expiry to `LINK_TTL_DAYS` from now (same statement, valid
+/// links only). Unknown, expired, revoked or user gone: `None`.
 pub async fn resolve(
     pool: &SqlitePool,
     clock: &dyn Clock,
     token: &str,
 ) -> anyhow::Result<Option<(String, User)>> {
-    let now = to_db(clock.now());
+    let at = clock.now();
+    let now = to_db(at);
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT id, user_id FROM chat_link \
          WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
@@ -245,11 +252,24 @@ pub async fn resolve(
     let Some(user) = auth::user_by_id(pool, &user_id).await? else {
         return Ok(None);
     };
-    sqlx::query("UPDATE chat_link SET last_used_at = ? WHERE id = ?")
-        .bind(&now)
-        .bind(&link_id)
-        .execute(pool)
-        .await?;
+    // Re-checks validity so a link revoked or expired since the SELECT is
+    // neither renewed nor used.
+    let used = sqlx::query(
+        "UPDATE chat_link SET last_used_at = ?, \
+         expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END \
+         WHERE id = ? AND revoked_at IS NULL AND expires_at > ?",
+    )
+    .bind(&now)
+    .bind(to_db(at + Duration::days(LINK_RENEW_BELOW_DAYS)))
+    .bind(to_db(at + Duration::days(LINK_TTL_DAYS)))
+    .bind(&link_id)
+    .bind(&now)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    if used == 0 {
+        return Ok(None);
+    }
     Ok(Some((link_id, user)))
 }
 

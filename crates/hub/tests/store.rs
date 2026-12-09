@@ -82,16 +82,21 @@ async fn relinking_same_site_replaces_the_row_and_clears_conversation() {
 }
 
 #[tokio::test]
-async fn revoked_and_expired_links_are_not_active() {
+async fn revoked_links_are_not_active_but_stored_expiry_is_not_enforced() {
     let dir = tempfile::tempdir().unwrap();
     let s = Store::open(&dir.path().join("hub.db")).await.unwrap();
     let a = s.upsert_link("u1", "b", "t", FUTURE).await.unwrap();
+    // The site slides a link's expiry on use and is the authority on it:
+    // a link past the expiry stored at redeem stays active here.
     let e = s
         .upsert_link("u1", "a", "t", "2000-01-01T00:00:00Z")
         .await
         .unwrap();
+    assert_eq!(s.link_for("u1", "a").await.unwrap().unwrap().id, e.id);
+    s.select("u1", &e.id).await.unwrap();
+    assert_eq!(s.selected("u1").await.unwrap().unwrap().id, e.id);
+    s.revoke_link(&e.id).await.unwrap();
     assert!(s.link_for("u1", "a").await.unwrap().is_none());
-    let _ = e;
     s.select("u1", &a.id).await.unwrap();
     s.set_conversation(&a.id, "c").await.unwrap();
     assert_eq!(s.selected("u1").await.unwrap().unwrap().id, a.id);

@@ -255,16 +255,16 @@ impl Store {
         Ok(out)
     }
 
-    /// Active = not revoked and not yet expired. Expired links are treated as
-    /// absent everywhere (the user relinks with a fresh code).
+    /// Active = not revoked. The stored `expires_at` is the expiry at redeem
+    /// time and is not enforced: the site slides it on use and is the
+    /// authority. A link the site rejects (401) is marked revoked here.
     pub async fn link_for(&self, user: &str, site: &str) -> anyhow::Result<Option<Link>> {
         let r = sqlx::query(
             "SELECT id, bale_user_id, site_id, token, expires_at FROM link WHERE bale_user_id = ? AND site_id = ? \
-             AND revoked_at IS NULL AND expires_at > ?",
+             AND revoked_at IS NULL",
         )
         .bind(user)
         .bind(site)
-        .bind(now())
         .fetch_optional(&self.pool)
         .await?;
         Ok(r.as_ref().map(link_from))
@@ -274,10 +274,9 @@ impl Store {
     pub async fn links_of(&self, user: &str) -> anyhow::Result<Vec<Link>> {
         let rows = sqlx::query(
             "SELECT id, bale_user_id, site_id, token, expires_at FROM link WHERE bale_user_id = ? \
-             AND revoked_at IS NULL AND expires_at > ? ORDER BY site_id, id",
+             AND revoked_at IS NULL ORDER BY site_id, id",
         )
         .bind(user)
-        .bind(now())
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.iter().map(link_from).collect())
@@ -384,15 +383,14 @@ impl Store {
         )
     }
 
-    /// The user's selected link, if it is still active.
+    /// The user's selected link, if it is still active (not revoked).
     pub async fn selected(&self, user: &str) -> anyhow::Result<Option<Link>> {
         let r = sqlx::query(
             "SELECT l.id, l.bale_user_id, l.site_id, l.token, l.expires_at FROM selection s \
              JOIN link l ON l.id = s.link_id \
-             WHERE s.bale_user_id = ? AND l.revoked_at IS NULL AND l.expires_at > ?",
+             WHERE s.bale_user_id = ? AND l.revoked_at IS NULL",
         )
         .bind(user)
-        .bind(now())
         .fetch_optional(&self.pool)
         .await?;
         Ok(r.as_ref().map(link_from))

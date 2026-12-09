@@ -739,8 +739,10 @@ async fn selection_lost_to_site_revoke_asks_to_choose() {
     assert_eq!(calls[1].site_id, "shop");
 }
 
+/// The site slides a link's expiry on use, so the expiry stored at redeem
+/// is stale: the hub still routes to the link and lets the site decide.
 #[tokio::test]
-async fn selection_lost_to_expiry_asks_to_choose() {
+async fn link_past_stored_expiry_is_still_used() {
     let h = H::new().await;
     let main = h
         .store
@@ -751,8 +753,30 @@ async fn selection_lost_to_expiry_asks_to_choose() {
     h.link(USER, "shop").await;
     h.store.select(USER, &main).await.unwrap();
     h.say(1, "hello").await;
-    assert!(h.site.chat_calls().is_empty());
-    assert_eq!(h.sent(), vec![texts::choose_site(&["shop".to_string()])]);
+    let calls = h.site.chat_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].site_id, "main");
+    assert_eq!(calls[0].token, "tok-main");
+    assert_eq!(h.sent(), vec!["reply".to_string()]);
+}
+
+/// When the site says the link is dead (expired after 30 idle days, or
+/// revoked), the hub drops it and tells the user to relink.
+#[tokio::test]
+async fn link_the_site_reports_dead_is_dropped_and_user_told_to_relink() {
+    let h = H::new().await;
+    let main = h
+        .store
+        .upsert_link(USER, "main", "tok-main", "2000-01-01T00:00:00Z")
+        .await
+        .unwrap()
+        .id;
+    h.site.push_chat(Err(SiteError::LinkRevoked));
+    h.say(1, "hello").await;
+    assert_eq!(h.site.chat_calls().len(), 1);
+    assert_eq!(h.sent(), vec![texts::site_error(SiteError::LinkRevoked)]);
+    assert!(h.store.link_for(USER, "main").await.unwrap().is_none());
+    assert_eq!(h.store.conversation(&main).await.unwrap(), None);
 }
 
 #[tokio::test]
