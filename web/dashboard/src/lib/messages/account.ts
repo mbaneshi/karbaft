@@ -11,5 +11,22 @@ export const ACCOUNT = {
 	devicesTitle: 'دستگاه‌های دیگر',
 	devicesHint: 'اگر جای دیگری وارد شده‌اید و دیگر به آن دسترسی ندارید، از آن‌جا خارج شوید.',
 	revoke: 'خروج از همه‌ی دستگاه‌های دیگر',
-	revoked: (n: number) => (n === 0 ? 'دستگاه دیگری وارد نبود.' : `از ${n.toLocaleString('fa-IR')} دستگاه دیگر خارج شدید.`)
+	revoked: (n: number) => (n === 0 ? 'دستگاه دیگری وارد نبود.' : `از ${n.toLocaleString('fa-IR')} دستگاه دیگر خارج شدید.`),
+	chatTitle: 'اتصال به گفتگو',
+	chatHint: 'یک کد یک‌بارمصرف بسازید و آن را در گفتگوی ربات بفرستید تا حساب شما به آن وصل شود.',
+	chatIssue: 'ساخت کد اتصال',
+	chatCode: 'کد اتصال',
+	chatCodeHint: 'این کد فقط همین یک بار نمایش داده می‌شود.',
+	chatCopy: 'رونوشت کد',
+	chatCopied: 'کد رونوشت شد.',
+	chatExpiresIn: (mmss: string) => `مهلت باقی‌مانده: ${mmss}`,
+	chatExpired: 'مهلت این کد تمام شد.',
+	chatRefresh: 'تازه‌سازی فهرست',
+	chatLinksTitle: 'اتصال‌های فعال',
+	chatNoLinks: 'اتصال فعالی نیست.',
+	chatCreated: 'ساخته‌شده',
+	chatExpiresAt: 'پایان اعتبار',
+	chatLastUsed: 'آخرین استفاده',
+	chatNever: 'هنوز استفاده نشده',
+	chatUnlink: 'لغو اتصال'
 };

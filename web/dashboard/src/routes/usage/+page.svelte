@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import type { Row } from '$lib/api/daftar';
+	import { aiInvocations, type AiInvocation } from '$lib/api/aiUsage';
 	import { siteInfo } from '$lib/api/site';
 	import { wallet, walletLedger } from '$lib/api/wallet';
 	import { EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
@@ -22,6 +23,9 @@
 		return e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 	}
 
+	let calls = $state<AiInvocation[]>([]);
+	let callsError = $state('');
+
 	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '—');
 	const quantity = (n: number | null) => (n === null ? null : n);
 
@@ -33,6 +37,11 @@
 			.catch(() => {
 				// the hint keeps its neutral wording
 			});
+		callsError = '';
+		aiInvocations().then(
+			(r) => (calls = r.items),
+			(e) => (callsError = message(e))
+		);
 		wallet().then(
 			(s) => (status = s),
 			(e) => (error = message(e))
@@ -60,6 +69,35 @@
 		col('quantity', USAGE.quantity, 'integer'),
 		col('note', USAGE.note)
 	];
+
+	const callsCols = [
+		col('status', USAGE.aiStatus),
+		col('model', USAGE.aiModel),
+		col('tokens', USAGE.aiTokens),
+		col('estimated', USAGE.aiEstimated),
+		col('charge', USAGE.aiCharge),
+		col('at', USAGE.at, 'datetime')
+	];
+	const tok = (n: number | null) => (n === null ? '—' : n.toLocaleString('fa-IR'));
+	const aiStatus = (c: AiInvocation) =>
+		c.status === 'error'
+			? `${USAGE.aiStatuses.error}: ${USAGE.aiErrors[c.error_category ?? 'other'] ?? USAGE.aiErrors.other}`
+			: (USAGE.aiStatuses[c.status] ?? c.status);
+	// Explicit fields only: nothing else on an item can reach the screen.
+	const callRows = $derived(
+		toRows(
+			calls.map((c) => ({
+				id: c.id,
+				status: aiStatus(c),
+				model: c.model,
+				tokens: `${tok(c.prompt_tokens)} / ${tok(c.completion_tokens)}`,
+				estimated: c.estimated_cost_rial === null ? null : rial(c.estimated_cost_rial),
+				charge: c.customer_charge_rial === null ? null : rial(c.customer_charge_rial),
+				at: c.at
+			})),
+			'id'
+		)
+	);
 
 	const totals = $derived(
 		toRows(
@@ -156,6 +194,17 @@
 		{/if}
 	</section>
 
+	<section aria-labelledby="usage-ai-calls">
+		<h2 id="usage-ai-calls">{USAGE.aiCallsTitle}</h2>
+		{#if callsError}
+			<p class="error" role="alert">{callsError}</p>
+		{:else if callRows.length === 0}
+			<EmptyState title={USAGE.empty} icon="meter" />
+		{:else}
+			<DataTable label={USAGE.aiCallsTitle} columns={callsCols} load={local(callRows)} pageSize={50} tools={false} />
+		{/if}
+	</section>
+
 	<section aria-labelledby="usage-ledger">
 		<h2 id="usage-ledger">{USAGE.ledgerTitle}</h2>
 		<DataTable label={USAGE.ledgerTitle} columns={ledgerCols} load={loadLedger} pageSize={50} tools={false}>
@@ -220,6 +269,9 @@
 	}
 	.model {
 		font-weight: 600;
+	}
+	.error {
+		color: var(--color-state-danger);
 	}
 	.notice {
 		margin: 0 0 var(--space-gap-stack);

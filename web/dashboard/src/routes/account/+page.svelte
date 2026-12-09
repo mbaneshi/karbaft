@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { changePassword, revokeSessions } from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, PageHeader, TextField } from '$lib/components';
+	import { botLinks, issueLinkCode, revokeBotLink, type BotLink, type LinkCode } from '$lib/api/bot';
+	import { Button, Ltr, PageHeader, TextField } from '$lib/components';
+	import { faDigits } from '$lib/components/digits';
+	import { jalali } from '$lib/jalali';
 	import { ACCOUNT } from '$lib/messages/account';
 	import { problemMessage } from '$lib/messages';
 
@@ -52,6 +55,66 @@
 			devicesBusy = false;
 		}
 	}
+
+	/** Chat link: a one-time code (shown once, with a countdown) and the active links. */
+	let code = $state<LinkCode | null>(null);
+	let now = $state(Date.now());
+	let links = $state<BotLink[]>([]);
+	let chatBusy = $state(false);
+	let chatError = $state('');
+	let chatNote = $state('');
+
+	const remaining = $derived(code ? Math.max(0, Math.floor((Date.parse(code.expires_at) - now) / 1000)) : 0);
+	const mmss = $derived(faDigits(`${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`));
+
+	$effect(() => {
+		if (!code) return;
+		const t = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(t);
+	});
+
+	async function loadLinks() {
+		try {
+			links = (await botLinks()).links;
+		} catch (err) {
+			chatError = message(err);
+		}
+	}
+	$effect(() => {
+		void loadLinks();
+	});
+
+	async function issue() {
+		chatBusy = true;
+		chatError = '';
+		chatNote = '';
+		try {
+			code = await issueLinkCode();
+			now = Date.now();
+		} catch (err) {
+			chatError = message(err);
+		} finally {
+			chatBusy = false;
+		}
+	}
+	async function copyCode() {
+		if (!code) return;
+		try {
+			await navigator.clipboard.writeText(code.code);
+			chatNote = ACCOUNT.chatCopied;
+		} catch {
+			// clipboard blocked: the code stays visible to copy by hand
+		}
+	}
+	async function unlink(id: BotLink['id']) {
+		chatError = '';
+		try {
+			await revokeBotLink(id);
+			links = links.filter((l) => l.id !== id);
+		} catch (err) {
+			chatError = message(err);
+		}
+	}
 </script>
 
 <PageHeader title={ACCOUNT.title} />
@@ -75,6 +138,42 @@
 		{#if devicesError}<p class="error" role="alert">{devicesError}</p>{/if}
 		{#if devicesDone}<p class="ok" role="status">{devicesDone}</p>{/if}
 		<Button variant="danger" onclick={signOutOthers} loading={devicesBusy}>{ACCOUNT.revoke}</Button>
+	</section>
+
+	<section class="card" aria-labelledby="account-chat">
+		<h2 id="account-chat">{ACCOUNT.chatTitle}</h2>
+		<p class="hint">{ACCOUNT.chatHint}</p>
+		{#if chatError}<p class="error" role="alert">{chatError}</p>{/if}
+		{#if code}
+			<div class="code-box" aria-label={ACCOUNT.chatCode}>
+				<Ltr code text={code.code} />
+				<p class="hint">{ACCOUNT.chatCodeHint}</p>
+				<p class="hint">{remaining > 0 ? ACCOUNT.chatExpiresIn(mmss) : ACCOUNT.chatExpired}</p>
+				<Button onclick={copyCode}>{ACCOUNT.chatCopy}</Button>
+				{#if chatNote}<p class="ok" role="status">{chatNote}</p>{/if}
+			</div>
+		{/if}
+		<div class="actions">
+			<Button variant="primary" onclick={issue} loading={chatBusy}>{ACCOUNT.chatIssue}</Button>
+			<Button onclick={loadLinks}>{ACCOUNT.chatRefresh}</Button>
+		</div>
+		<h3>{ACCOUNT.chatLinksTitle}</h3>
+		{#if links.length === 0}
+			<p class="hint">{ACCOUNT.chatNoLinks}</p>
+		{:else}
+			<ul class="links">
+				{#each links as l (l.id)}
+					<li>
+						<dl>
+							<div><dt>{ACCOUNT.chatCreated}</dt><dd>{jalali(l.created_at)}</dd></div>
+							<div><dt>{ACCOUNT.chatExpiresAt}</dt><dd>{jalali(l.expires_at)}</dd></div>
+							<div><dt>{ACCOUNT.chatLastUsed}</dt><dd>{l.last_used_at ? jalali(l.last_used_at) : ACCOUNT.chatNever}</dd></div>
+						</dl>
+						<Button variant="danger" onclick={() => unlink(l.id)}>{ACCOUNT.chatUnlink}</Button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</section>
 </div>
 
@@ -102,6 +201,52 @@
 	.error,
 	.ok {
 		margin: 0 0 var(--space-gap-stack);
+	}
+	h3 {
+		margin: var(--space-gap-stack) 0 var(--space-gap-inline);
+		font-size: var(--font-size-md);
+	}
+	.code-box {
+		margin-block-end: var(--space-gap-stack);
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		font-size: var(--font-size-lg);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+	}
+	.links {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+	}
+	.links li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		padding-block: 0.5rem;
+		border-block-start: 1px solid var(--color-border-default);
+	}
+	.links dl {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem var(--space-gap-stack);
+		margin: 0;
+	}
+	.links dt {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.links dd {
+		margin: 0;
 	}
 	.error {
 		color: var(--color-state-danger);
