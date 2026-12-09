@@ -67,3 +67,36 @@ describe('brand assets', () => {
 		expect(pngSize(avatar![1])).toEqual([512, 512]);
 	});
 });
+
+const manifestFiles = import.meta.glob<string>('../../static/manifest.webmanifest', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
+const statics = Object.keys(import.meta.glob('../../static/**/*.{png,svg}'));
+const appHtml = import.meta.glob<string>('../app.html', { query: '?raw', import: 'default', eager: true });
+
+describe('web manifest', () => {
+	it('manifest has start_url and scope /admin/ and every icon path exists', () => {
+		const raw = Object.values(manifestFiles)[0];
+		expect(raw).toBeDefined();
+		const m = JSON.parse(raw);
+		expect(m.start_url).toBe('/admin/');
+		expect(m.scope).toBe('/admin/');
+		expect(m.lang).toBe('fa');
+		expect(m.dir).toBe('rtl');
+		expect(m.name).toBe('کاربافت');
+		expect(m.icons.length).toBeGreaterThan(0);
+		for (const icon of m.icons) {
+			expect(icon.src.startsWith('/admin/')).toBe(true);
+			expect(statics).toContain(`../../static/${icon.src.slice('/admin/'.length)}`);
+		}
+	});
+
+	it('the shell links the favicon and manifest through the asset path', () => {
+		const html = Object.values(appHtml)[0];
+		expect(html).toContain('href="%sveltekit.assets%/favicon.svg"');
+		expect(html).toContain('href="%sveltekit.assets%/manifest.webmanifest"');
+		expect(html).not.toContain('href="data:,"');
+	});
+});
