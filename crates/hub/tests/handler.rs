@@ -119,7 +119,7 @@ async fn link_pattern_redeems_and_confirms() {
         h.site.redeem_calls(),
         vec![RedeemCall {
             site_id: "main".into(),
-            code: "123456".into(),
+            code: "main-123456".into(),
             external_ref: format!("bale:{USER}"),
         }]
     );
@@ -140,7 +140,7 @@ async fn link_pattern_redeems_and_confirms() {
     h.say(2, "/start@SomeBot shop-654321").await;
     assert_eq!(h.site.redeem_calls().len(), 2);
     assert_eq!(h.site.redeem_calls()[1].site_id, "shop");
-    assert_eq!(h.site.redeem_calls()[1].code, "654321");
+    assert_eq!(h.site.redeem_calls()[1].code, "shop-654321");
     assert_eq!(h.sent(), vec![texts::linked("shop")]);
     let selected = h.store.selected(USER).await.unwrap().unwrap();
     assert_eq!(selected.site_id, "shop");
@@ -365,6 +365,7 @@ async fn each_site_error_has_its_own_fixed_message() {
     let all = [
         SiteError::InvalidCode,
         SiteError::LinkRevoked,
+        SiteError::Forbidden,
         SiteError::WalletRequired,
         SiteError::TurnInProgress,
         SiteError::InsufficientFunds,
@@ -670,11 +671,11 @@ async fn persian_and_arabic_digit_codes_redeem_with_ascii_digits() {
     assert_eq!(calls.len(), 2);
     assert_eq!(
         (calls[0].site_id.as_str(), calls[0].code.as_str()),
-        ("main", "123456")
+        ("main", "main-123456")
     );
     assert_eq!(
         (calls[1].site_id.as_str(), calls[1].code.as_str()),
-        ("shop", "654321")
+        ("shop", "shop-654321")
     );
     assert_eq!(h.sent(), vec![texts::linked("main"), texts::linked("shop")]);
     assert!(h.site.chat_calls().is_empty());
@@ -688,9 +689,9 @@ async fn code_wrapped_in_bidi_controls_redeems() {
         .await;
     let calls = h.site.redeem_calls();
     assert_eq!(calls.len(), 2);
-    assert_eq!(calls[0].code, "123456");
+    assert_eq!(calls[0].code, "main-123456");
     assert_eq!(calls[1].site_id, "shop");
-    assert_eq!(calls[1].code, "654321");
+    assert_eq!(calls[1].code, "shop-654321");
     assert!(h.site.chat_calls().is_empty());
 }
 

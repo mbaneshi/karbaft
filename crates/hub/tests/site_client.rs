@@ -96,7 +96,14 @@ async fn redeem_status_mapping() {
         redeem_err(404, r#"{"code":"bot.invalid_code"}"#).await,
         SiteError::InvalidCode
     );
-    assert_eq!(redeem_err(429, "{}").await, SiteError::RateLimited);
+    assert_eq!(
+        redeem_err(429, r#"{"code":"rate_limited"}"#).await,
+        SiteError::RateLimited
+    );
+    assert_eq!(
+        redeem_err(422, r#"{"code":"validation.failed"}"#).await,
+        SiteError::Other
+    );
     assert_eq!(redeem_err(503, "{}").await, SiteError::Unavailable);
     assert_eq!(redeem_err(418, "{}").await, SiteError::Other);
 }
@@ -152,10 +159,32 @@ async fn chat_status_mapping() {
         chat_err(409, r#"{"code":"agent.turn_in_progress"}"#).await,
         SiteError::TurnInProgress
     );
-    for code in ["wallet_required", "bot.wallet_required", "wallet.required"] {
-        let body: &'static str = Box::leak(format!(r#"{{"code":"{code}"}}"#).into_boxed_str());
-        assert_eq!(chat_err(409, body).await, SiteError::WalletRequired);
-    }
+    assert_eq!(
+        chat_err(409, r#"{"code":"wallet_required"}"#).await,
+        SiteError::WalletRequired
+    );
+    // No AI provider configured on the site: the assistant is unavailable.
+    assert_eq!(
+        chat_err(409, r#"{"code":"capability.missing"}"#).await,
+        SiteError::Unavailable
+    );
+    assert_eq!(
+        chat_err(403, r#"{"code":"auth.forbidden"}"#).await,
+        SiteError::Forbidden
+    );
+    // Any other 403 (e.g. a cross-origin refusal) is not a permission issue.
+    assert_eq!(
+        chat_err(403, r#"{"code":"request.cross_origin"}"#).await,
+        SiteError::Other
+    );
+    assert_eq!(
+        chat_err(401, r#"{"code":"auth.unauthenticated"}"#).await,
+        SiteError::LinkRevoked
+    );
+    assert_eq!(
+        chat_err(422, r#"{"code":"validation.failed"}"#).await,
+        SiteError::Other
+    );
     assert_eq!(chat_err(409, r#"{"code":"other"}"#).await, SiteError::Other);
     assert_eq!(chat_err(409, "not json").await, SiteError::Other);
     assert_eq!(
@@ -254,7 +283,7 @@ async fn request_has_no_origin_header_and_sends_bearer() {
 #[tokio::test]
 async fn site_error_body_is_not_copied_into_errors() {
     let body = r#"{"code":"agent.unavailable","detail":"LEAKME-secret-detail","title":"LEAKME"}"#;
-    for status in [400u16, 401, 402, 404, 409, 429, 500, 503] {
+    for status in [400u16, 401, 402, 403, 404, 409, 422, 429, 500, 503] {
         let e = chat_err(status, body).await;
         let text = format!("{e} {e:?}");
         assert!(!text.contains("LEAKME"), "{status}: {text}");

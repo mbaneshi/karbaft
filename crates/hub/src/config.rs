@@ -24,7 +24,10 @@ pub struct Config {
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct SiteEntry {
-    /// `^[a-z0-9-]{1,32}$`; forms the `<site>-<digits>` link pattern.
+    /// `^[a-z0-9]{1,32}$`. Must equal the site's link code prefix (its
+    /// `[bot] site_prefix`, else the first label of its public `base_url`
+    /// host): codes are `<prefix>-<6 digits>` and the hub routes a code to
+    /// the site whose id is that prefix.
     pub id: String,
     /// Loopback only: sites run on the same host as the hub.
     pub base_url: Url,
@@ -74,9 +77,9 @@ impl Config {
                 && site
                     .id
                     .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
             if !id_ok {
-                bail!("site {n}: id must match ^[a-z0-9-]{{1,32}}$");
+                bail!("site {n}: id must match ^[a-z0-9]{{1,32}}$");
             }
             if !seen.insert(site.id.as_str()) {
                 bail!("site {n}: duplicate site id");

@@ -143,6 +143,10 @@ fn config_validation() {
     assert!(Config::parse(hdr).is_err(), "no sites");
     let site = |id: &str, url: &str| format!("[[sites]]\nid = \"{id}\"\nbase_url = \"{url}\"\n");
     assert!(Config::parse(&format!("{hdr}{}", site("Bad_ID", "http://[::1]:1"))).is_err());
+    // Ids equal the site's code prefix, which is ASCII alphanumeric only.
+    assert!(Config::parse(&format!("{hdr}{}", site("my-site", "http://[::1]:1"))).is_err());
+    assert!(Config::parse(&format!("{hdr}{}", site("Main", "http://[::1]:1"))).is_err());
+    assert!(Config::parse(&format!("{hdr}{}", site("shop2", "http://[::1]:1"))).is_ok());
     assert!(Config::parse(&format!("{hdr}{}", site("a", "http://10.0.0.5:1"))).is_err());
     assert!(Config::parse(&format!("{hdr}{}", site("a", "http://[::1]:1"))).is_ok());
     let dup = format!(

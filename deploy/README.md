@@ -438,6 +438,12 @@ Install (as root, only after the activation gate below):
 
 Rules:
 
+- Each `[[sites]]` `id` in `hub.toml` must equal that site's link code
+  prefix (`^[a-z0-9]{1,32}$`, no `-`): codes read `<prefix>-<6 digits>` and
+  the hub routes a code by its prefix. Set `[bot] site_prefix` explicitly in
+  the site's config (lowercase letters and digits) to the hub `id`; the
+  default (first label of `base_url`'s host) changes if the domain does, and
+  an uppercase prefix never matches a hub id.
 - The hub must be the ONLY poller of the official bot token.
 - A site that serves the shared bot must NOT set `[bale]` with that token
   (two pollers would fight over updates). Sites keep `[bale]` only for their

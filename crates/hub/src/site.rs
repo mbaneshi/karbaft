@@ -52,6 +52,8 @@ pub struct Chat {
 pub enum SiteError {
     InvalidCode,
     LinkRevoked,
+    /// The linked user lacks the `agent:chat` permission on the site.
+    Forbidden,
     WalletRequired,
     TurnInProgress,
     InsufficientFunds,
@@ -66,6 +68,7 @@ impl fmt::Display for SiteError {
         f.write_str(match self {
             SiteError::InvalidCode => "invalid link code",
             SiteError::LinkRevoked => "link revoked",
+            SiteError::Forbidden => "forbidden",
             SiteError::WalletRequired => "wallet required",
             SiteError::TurnInProgress => "turn in progress",
             SiteError::InsufficientFunds => "insufficient funds",
@@ -178,6 +181,9 @@ async fn finish<T: serde::de::DeserializeOwned>(
     Err(map_error(status, code.as_deref()))
 }
 
+/// Redeem: 404 `bot.invalid_code`; 429 `rate_limited` (the site also sends
+/// `Retry-After`, which the user-facing text covers loosely); 422
+/// `validation.failed` and anything else unexpected are `Other`.
 fn redeem_error(status: StatusCode, _code: Option<&str>) -> SiteError {
     match status.as_u16() {
         404 => SiteError::InvalidCode,
@@ -187,14 +193,19 @@ fn redeem_error(status: StatusCode, _code: Option<&str>) -> SiteError {
     }
 }
 
+/// Chat, per the site's `/v1/bot/chat` contract: 401 `auth.unauthenticated`
+/// (token unknown, expired or revoked); 403 `auth.forbidden` (user lacks
+/// `agent:chat`); 409 `wallet_required`, `capability.missing` (no AI
+/// provider) or `agent.turn_in_progress`; 402 `wallet.insufficient_funds`;
+/// 404 `agent.conversation_not_found`; 503 `agent.unavailable`; 500.
 fn chat_error(status: StatusCode, code: Option<&str>) -> SiteError {
     match (status.as_u16(), code) {
         (401, _) => SiteError::LinkRevoked,
+        (403, Some("auth.forbidden")) => SiteError::Forbidden,
         (404, Some("agent.conversation_not_found")) => SiteError::ConversationNotFound,
         (409, Some("agent.turn_in_progress")) => SiteError::TurnInProgress,
-        (409, Some("wallet_required" | "bot.wallet_required" | "wallet.required")) => {
-            SiteError::WalletRequired
-        }
+        (409, Some("wallet_required")) => SiteError::WalletRequired,
+        (409, Some("capability.missing")) => SiteError::Unavailable,
         (402, _) => SiteError::InsufficientFunds,
         (_, Some("wallet.insufficient_funds")) => SiteError::InsufficientFunds,
         (429, _) => SiteError::RateLimited,

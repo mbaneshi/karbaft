@@ -229,7 +229,10 @@ impl Cx<'_> {
             .set_state(self.update_id, State::Processing)
             .await?;
         let external_ref = format!("bale:{}", self.user);
-        let r = match self.site.redeem(site_id, code, &external_ref).await {
+        // The site stores the whole code (`<prefix>-<digits>`), never the
+        // digits alone; send the normalised form (ASCII digits, no controls).
+        let full = format!("{site_id}-{code}");
+        let r = match self.site.redeem(site_id, &full, &external_ref).await {
             Ok(r) => r,
             Err(e) => {
                 tracing::info!(update_id = self.update_id, error = %e, "redeem failed");
@@ -374,16 +377,16 @@ fn normalize(text: &str) -> String {
         .to_string()
 }
 
-/// `<site>-<6 digits>` as a whole message, split on the last `-`, after
-/// [`normalize`]. The site part must look like a site id; whether it is
-/// configured is checked by the caller.
+/// `<site>-<6 digits>` as a whole message, after [`normalize`]. The site
+/// part must look like a site id (`^[a-z0-9]{1,32}$`, the site's code
+/// prefix); whether it is configured is checked by the caller.
 fn link_pattern(text: &str) -> Option<(String, String)> {
     let norm = normalize(text);
     let (site, code) = norm.rsplit_once('-')?;
     let site_ok = (1..=32).contains(&site.len())
         && site
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
     let code_ok = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
     (site_ok && code_ok).then(|| (site.to_string(), code.to_string()))
 }
@@ -454,7 +457,8 @@ mod tests {
     fn link_pattern_shapes() {
         let some = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
         assert_eq!(link_pattern("main-123456"), some("main", "123456"));
-        assert_eq!(link_pattern("my-site-123456"), some("my-site", "123456"));
+        assert_eq!(link_pattern("shop2-123456"), some("shop2", "123456"));
+        assert_eq!(link_pattern("my-site-123456"), None);
         assert_eq!(link_pattern("main-12345"), None);
         assert_eq!(link_pattern("main-1234567"), None);
         assert_eq!(link_pattern("Main-123456"), None);
