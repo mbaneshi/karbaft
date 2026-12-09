@@ -74,7 +74,7 @@
 	.sections a[aria-current='page'] {
 		color: var(--color-text-brand);
 		font-weight: 700;
-		border-block-end-color: var(--color-accent-default);
+		border-block-end-color: var(--color-accent-edge);
 	}
 	.body {
 		display: flex;
