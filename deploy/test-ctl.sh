@@ -11,6 +11,7 @@ trap 'rm -rf "$T"' EXIT
 export GROUND_ETC=$T/etc/ground GROUND_LIB=$T/lib/ground GROUND_STATE=$T/var/lib/private
 export SYSTEMD_DIR=$T/etc/systemd/system SYSTEMCTL=$T/bin/systemctl SYSTEMD_RUN=$T/bin/systemd-run
 export CURL=$T/bin/curl READY_TIMEOUT=3 READY_INTERVAL=0 REQUIRE_ROOT=0 STUB=$T
+export HUB_LEGACY_BIN=$T/legacy/ground-hub HUB_SETTLE=0
 mkdir -p "$T/bin" "$T/ready" "$GROUND_ETC" "$T/traefik" "$GROUND_LIB/units"
 cp "$root/deploy/ground.service" "$GROUND_LIB/units/ground@.service"
 cp "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$GROUND_LIB/units/"
@@ -68,7 +69,19 @@ start | restart)
 		s=${unit#ground@}; s=${s%.service}
 		rm -f "$STUB/ready/$s"; touch "$STUB/running-$s"
 		"$GROUND_LIB/sites/$s" serve "$s" ;;
+	ground-hub.service)
+		# Like the unit: ExecStartPre `check`, then the hub through the
+		# symlink. A manual restart resets NRestarts, as systemd does.
+		rm -f "$STUB/running-ground-hub"; echo 0 >"$STUB/hub-nrestarts"
+		"$GROUND_LIB/hub/current" check || exit 1
+		"$GROUND_LIB/hub/current" mode >"$STUB/hub-mode"
+		touch "$STUB/running-ground-hub" ;;
 	esac ;;
+show)
+	# A crash-looping hub is restarted by systemd between two reads.
+	n=$(cat "$STUB/hub-nrestarts" 2>/dev/null || echo 0)
+	if [[ $(cat "$STUB/hub-mode" 2>/dev/null) == crashloop ]]; then n=$((n + 1)); echo "$n" >"$STUB/hub-nrestarts"; fi
+	echo "$n" ;;
 stop)
 	s=${unit#ground@}; s=${s%.service}; rm -f "$STUB/ready/$s" "$STUB/running-$s" ;;
 disable)
@@ -265,6 +278,79 @@ check "alpha backups kept" [ -f "$first" ]
 check "alpha config kept" [ -f "$GROUND_ETC/alpha.toml" ]
 check "alpha keys kept" [ -f "$GROUND_ETC/alpha.d/kavenegar.key" ]
 check "beta route kept" [ -f "$T/traefik/ground-beta.yml" ]
+
+# --- the Bale hub ----------------------------------------------------------------
+# A stub `ground-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].
+mkhub() {
+	printf '#!/usr/bin/env bash\nversion=%s mode=%s\n' "$2" "${3:-ok}" >"$T/$1.bin"
+	cat >>"$T/$1.bin" <<'EOF'
+case $1 in
+--version) echo "ground-hub ${version#v}" ;;
+check) [[ $mode != badcheck ]] ;;
+mode) echo "$mode" ;;
+esac
+EOF
+	chmod +x "$T/$1.bin"
+}
+mkhub h0 v0.8.0
+mkhub h1 v0.9.0
+mkhub h2 v0.9.1 badcheck
+mkhub h3 v0.9.2 crashloop
+hub() { readlink "$GROUND_LIB/hub/current" 2>/dev/null || true; }
+sum12() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12; }
+restarts() { grep -c 'restart ground-hub.service' "$T/log" || true; }
+hubunit=$SYSTEMD_DIR/ground-hub.service
+
+check "hub-upgrade without the hub installed is a no-op" run hub-upgrade "$T/h1.bin" v0.9.0
+check "it says there is nothing to do" grep -q 'not installed here; nothing to do' "$T/out"
+check "nothing installed for an absent hub" [ ! -e "$GROUND_LIB/hub" ]
+check "hub-status without the hub" run hub-status
+check "hub-status says not installed" grep -q 'hub: not installed' "$T/out"
+
+# A host from before hub-upgrade: the unit runs /usr/local/bin/ground-hub.
+mkdir -p "$T/legacy"
+cp "$T/h0.bin" "$HUB_LEGACY_BIN"
+sed '/^Exec/s#=/usr/local/lib/ground/hub/current #=/usr/local/bin/ground-hub #' "$root/deploy/ground-hub.service" >"$hubunit"
+check "legacy unit runs /usr/local/bin/ground-hub" grep -q '^ExecStart=/usr/local/bin/ground-hub ' "$hubunit"
+touch "$T/running-ground-hub"
+check "hub-status on a legacy unit" run hub-status
+check "hub-status names the legacy binary" grep -q '/usr/local/bin/ground-hub (before hub-upgrade)' "$T/out"
+check "hub-upgrade refuses a binary reporting another version" not run hub-upgrade "$T/h1.bin" v0.9.9
+check "version mismatch: unit not touched" grep -q '^ExecStart=/usr/local/bin/ground-hub ' "$hubunit"
+check "version mismatch: no restart" [ "$(restarts)" = 0 ]
+check "hub-upgrade a legacy host to v0.9.0" run hub-upgrade "$T/h1.bin" v0.9.0
+check "hub on v0.9.0" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.9.0" ]
+check "unit migrated to the repo's unit" cmp -s "$hubunit" "$root/deploy/ground-hub.service"
+check "migrated unit runs the symlink, check included" [ "$(grep -c '^Exec[A-Za-z]*=/usr/local/lib/ground/hub/current ' "$hubunit")" = 2 ]
+check "daemon-reload after the unit change" grep -q 'daemon-reload' "$T/log"
+check "legacy binary left alone" cmp -s "$HUB_LEGACY_BIN" "$T/h0.bin"
+check "legacy binary adopted as a version" cmp -s "$GROUND_LIB/hub/versions/ground-hub-adopted-$(sum12 "$T/h0.bin")" "$T/h0.bin"
+check "the version was checked without privileges" grep -q 'systemd-run .*DynamicUser=yes .*ground-hub-v0.9.0 --version' "$T/log"
+check "hub restarted once" [ "$(restarts)" = 1 ]
+check "hub running" [ -f "$T/running-ground-hub" ]
+check "hub-upgrade again is a no-op" run hub-upgrade "$T/h1.bin" v0.9.0
+check "no-op: no restart" [ "$(restarts)" = 1 ]
+check "no-op: says so" grep -q 'hub already runs ground-hub-v0.9.0' "$T/out"
+check "no-op: unit unchanged" cmp -s "$hubunit" "$root/deploy/ground-hub.service"
+check "hub-status" run hub-status
+check "hub-status shows v0.9.0, active, no restarts" grep -Eq '^active +ground-hub-v0.9.0 +0$' "$T/out"
+check "hub versions are immutable" not run hub-upgrade "$T/h2.bin" v0.9.0
+
+check "hub whose check fails is refused" not run hub-upgrade "$T/h2.bin" v0.9.1
+check "it says it rolled back (check)" grep -q 'rolled back; the hub runs ground-hub-v0.9.0 again' "$T/out"
+check "failed check: back on v0.9.0" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.9.0" ]
+check "failed check: hub running again" [ -f "$T/running-ground-hub" ]
+check "crash-looping hub is refused" not run hub-upgrade "$T/h3.bin" v0.9.2
+check "it says it rolled back (crash loop)" grep -q 'rolled back; the hub runs ground-hub-v0.9.0 again' "$T/out"
+check "crash loop: back on v0.9.0" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.9.0" ]
+check "crash loop: hub running again" [ -f "$T/running-ground-hub" ]
+
+rm "$T/running-ground-hub"
+n=$(restarts)
+check "hub-upgrade of a stopped hub" run hub-upgrade "$T/h0.bin" v0.8.0
+check "stopped hub: switched" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.8.0" ]
+check "stopped hub: left stopped" [ "$(restarts)" = "$n" ]
+check "hub-upgrade needs two arguments" not run hub-upgrade "$T/h1.bin"
 
 check "usage on no command" not run
 

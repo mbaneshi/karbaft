@@ -11,6 +11,8 @@
 #   ground-ctl smoke     <site> [version]
 #   ground-ctl rollback  <site>
 #   ground-ctl deploy    <site> <binary> <label> [version]
+#   ground-ctl hub-status
+#   ground-ctl hub-upgrade <binary> <version>
 #
 # Sites are listed in $GROUND_ETC/instances, one per line: `site host port`
 # (`#` starts a comment). $GROUND_ETC/ctl.env may set TRAEFIK_DYNAMIC, the
@@ -21,7 +23,8 @@
 # by provision and upgrade. Each site's provider keys live root-only in
 # $GROUND_ETC/<site>.d, which provision and upgrade create for every listed
 # site (the unit fails to start without it). Nothing here ever deletes a
-# database.
+# database. The Bale hub (ground-hub.service, one per host) runs the same way
+# through $GROUND_LIB/hub/current, a symlink into $GROUND_LIB/hub/versions.
 set -euo pipefail
 
 GROUND_ETC=${GROUND_ETC:-/etc/ground}
@@ -37,10 +40,15 @@ TIMEZONE=${TIMEZONE:-Asia/Tehran}
 # The tests run unprivileged against a temporary root.
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
 UNITS="ground@.service ground-backup@.service ground-backup@.timer"
+# The hub: its unit, the binary a unit from before hub-upgrade runs (adopted
+# once, never removed), and how long a restarted hub must stay up.
+HUB_UNIT=ground-hub.service
+HUB_LEGACY_BIN=${HUB_LEGACY_BIN:-/usr/local/bin/ground-hub}
+HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "ground-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 if [[ -f $GROUND_ETC/ctl.env ]]; then source "$GROUND_ETC/ctl.env"; fi
@@ -87,13 +95,24 @@ sha256() {
 
 # Installs a binary as an immutable version; prints its path.
 install_version() {
-	local bin=$1 label=${2:-} sum dest
+	local bin=$1 label=${2:-} sum
 	[[ -f $bin ]] || die "no binary at $bin"
 	sum=$(sha256 "$bin")
 	label=${label:-${sum:0:12}}
 	[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
-	dest=$GROUND_LIB/versions/ground-$label
-	mkdir -p "$GROUND_LIB/versions" "$GROUND_LIB/sites"
+	mkdir -p "$GROUND_LIB/sites"
+	install_immutable "$bin" "$GROUND_LIB/versions" "ground-$label"
+}
+
+# Copies $1 to $2/$3 unless that file exists, refusing different content
+# under the same name; prints the destination.
+install_immutable() {
+	local bin=$1 dir=$2 name=$3 sum dest
+	[[ -f $bin ]] || die "no binary at $bin"
+	[[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $name"
+	sum=$(sha256 "$bin")
+	dest=$dir/$name
+	mkdir -p "$dir"
 	if [[ -e $dest ]]; then
 		[[ $(sha256 "$dest") == "$sum" ]] || die "$dest exists with different content; versions are immutable"
 	else
@@ -510,11 +529,123 @@ cmd_deploy() {
 	say "deployed $label to $site"
 }
 
+# --- the Bale hub ----------------------------------------------------------
+
+# The path the unit runs. A literal, like the sites' /usr/local/lib/ground/
+# sites/%i in ground@.service: the unit names the production layout.
+HUB_UNIT_BIN=/usr/local/lib/ground/hub/current
+HUB_UNIT_BIN_LEGACY=/usr/local/bin/ground-hub
+
+hub_link() { echo "$GROUND_LIB/hub/current"; }
+hub_unit_file() { echo "$SYSTEMD_DIR/$HUB_UNIT"; }
+hub_installed() { [[ -f $(hub_unit_file) ]]; }
+hub_current() { readlink "$(hub_link)" 2>/dev/null || true; }
+hub_active() { [[ $("$SYSTEMCTL" is-active "$HUB_UNIT" 2>/dev/null || true) == active ]]; }
+hub_nrestarts() { "$SYSTEMCTL" show -p NRestarts --value "$HUB_UNIT" 2>/dev/null || echo '?'; }
+
+hub_point() {
+	local link
+	link=$(hub_link)
+	ln -sfn "$1" "$link.tmp"
+	mv -f "$link.tmp" "$link"
+}
+
+# A unit from before hub-upgrade runs $HUB_UNIT_BIN_LEGACY directly. Its
+# binary is adopted as a version (the file itself is left alone) and the
+# unit is rewritten to run the symlink. Idempotent; the running hub keeps
+# running until the restart.
+hub_migrate() {
+	local unit adopted
+	unit=$(hub_unit_file)
+	grep -q "^Exec[A-Za-z]*=$HUB_UNIT_BIN_LEGACY " "$unit" || return 0
+	if [[ -z $(hub_current) && -f $HUB_LEGACY_BIN ]]; then
+		adopted=$(install_immutable "$HUB_LEGACY_BIN" "$GROUND_LIB/hub/versions" "ground-hub-adopted-$(sha256 "$HUB_LEGACY_BIN" | cut -c1-12)")
+		hub_point "$adopted"
+		say "hub: adopted $HUB_LEGACY_BIN as $(basename "$adopted") (the original stays)"
+	fi
+	sed "/^Exec/s#=$HUB_UNIT_BIN_LEGACY #=$HUB_UNIT_BIN #" "$unit" >"$unit.tmp"
+	chmod 0644 "$unit.tmp"
+	mv "$unit.tmp" "$unit"
+	"$SYSTEMCTL" daemon-reload
+	say "hub: $unit now runs $HUB_UNIT_BIN"
+}
+
+# Restarts the hub and checks it stays up: active after $HUB_SETTLE seconds
+# and no automatic restart in between (the unit has Restart=on-failure, so
+# a crashing hub shows as activating or as a higher NRestarts).
+hub_restart_ok() {
+	local n0 n1
+	"$SYSTEMCTL" restart "$HUB_UNIT" || return 1
+	n0=$(hub_nrestarts)
+	sleep "$HUB_SETTLE"
+	hub_active || return 1
+	n1=$(hub_nrestarts)
+	[[ $n0 == "$n1" ]]
+}
+
+# The version the binary reports, run once without privileges.
+hub_reports() {
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$1" --version
+}
+
+cmd_hub_status() {
+	if ! hub_installed; then
+		echo "hub: not installed ($(hub_unit_file) absent)"
+		return
+	fi
+	local cur
+	cur=$(hub_current)
+	cur=$(base "$cur")
+	if grep -q "^Exec[A-Za-z]*=$HUB_UNIT_BIN_LEGACY " "$(hub_unit_file)"; then cur="$HUB_UNIT_BIN_LEGACY (before hub-upgrade)"; fi
+	printf '%-10s %-34s %s\n' UNIT VERSION RESTARTS
+	printf '%-10s %-34s %s\n' "$("$SYSTEMCTL" is-active "$HUB_UNIT" 2>/dev/null || true)" "$cur" "$(hub_nrestarts)"
+}
+
+# Installs the hub binary as an immutable version, switches the symlink and
+# restarts; a hub that does not stay up is switched back and restarted.
+cmd_hub_upgrade() {
+	local bin=$1 version=$2 next prev got was_active=''
+	if ! hub_installed; then
+		say "hub: $HUB_UNIT is not installed here; nothing to do"
+		return
+	fi
+	[[ $version =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "version must match [a-z0-9._-]: $version"
+	next=$(install_immutable "$bin" "$GROUND_LIB/hub/versions" "ground-hub-$version")
+	got=$(hub_reports "$next") || die "hub: $(basename "$next") --version failed"
+	[[ $got == "ground-hub ${version#v}" ]] || die "hub: the binary reports '$got', expected 'ground-hub ${version#v}'"
+	hub_active && was_active=1
+	hub_migrate
+	prev=$(hub_current)
+	if [[ $prev == "$next" ]]; then
+		say "hub already runs $(basename "$next")"
+		return
+	fi
+	say "hub: $(base "$prev") -> $(basename "$next")"
+	hub_point "$next"
+	if [[ -z $was_active ]]; then
+		say "hub was not running: switched to $(basename "$next") and left stopped (systemctl start $HUB_UNIT)"
+		return
+	fi
+	if hub_restart_ok; then
+		say "hub runs $(basename "$next")"
+		return
+	fi
+	[[ -n $prev ]] || die "hub did not stay up on $(basename "$next") and there is no previous version to go back to: look at journalctl -u $HUB_UNIT now"
+	say "hub NOT UP on $(basename "$next"): rolling back to $(basename "$prev")"
+	hub_point "$prev"
+	if hub_restart_ok; then
+		die "hub upgrade failed and was rolled back; the hub runs $(basename "$prev") again (journalctl -u $HUB_UNIT)"
+	fi
+	die "hub upgrade failed AND the rollback did not stay up: look at journalctl -u $HUB_UNIT now"
+}
+
 (($#)) || usage
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy) ;;
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -522,7 +653,7 @@ esac
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo ground-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != hub-status ]] && command -v flock >/dev/null; then
 	mkdir -p "$GROUND_LIB"
 	exec 9>"$GROUND_LIB/.lock"
 	flock -n 9 || die "another ground-ctl is running"
@@ -539,4 +670,6 @@ exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
 smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;
 rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
+hub-status) (($# == 0)) || usage; cmd_hub_status ;;
+hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
 esac

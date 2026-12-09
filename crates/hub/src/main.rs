@@ -12,7 +12,11 @@ use std::time::Duration;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
-#[command(name = "ground-hub", about = "Bale hub for ground sites")]
+#[command(
+    name = "ground-hub",
+    version = env!("GROUND_VERSION"),
+    about = "Bale hub for ground sites"
+)]
 struct Cli {
     /// Path of the hub config file (TOML, mode 0600).
     #[arg(long, global = true)]
