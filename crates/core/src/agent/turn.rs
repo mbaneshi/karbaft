@@ -440,6 +440,15 @@ pub async fn run_turn(
 /// returns the stored outcome when the first turn is done (no model call, no
 /// charge, nothing stored) and `TurnInProgress` while it still runs. A
 /// failed turn deletes its record, so the same `turn_ref` can be retried.
+///
+/// A replay returns the first outcome whatever `conversation_id` or `text`
+/// it carries: the same key is the same message.
+///
+/// Known window: if `store` fails after the changeset was proposed, the
+/// record is deleted and a retry with the same `turn_ref` may propose a
+/// second changeset. That is money-safe (every model call is billed once
+/// per hold), and the first changeset stays `proposed` for review on the
+/// dashboard.
 pub async fn run_bot_turn(
     deps: &AgentDeps,
     ctx: &Ctx,
@@ -553,13 +562,20 @@ async fn claim(
     }))
 }
 
-/// The first call index not yet used by an earlier attempt of turn `key`,
-/// by its holds (`ai:{key}:{n}`, numbered from 0 without gaps) and by its
-/// telemetry rows (a refused hold leaves a row but no hold).
+/// The first call index not yet used by an earlier attempt of turn `key`:
+/// one past the highest `n` among its holds and its telemetry rows. The
+/// numbering can have gaps (a refused hold uses an index and leaves a
+/// telemetry row but no hold), so the holds are read by their highest index,
+/// never counted. Only refs that are exactly `ai:{key}:` plus digits count,
+/// so key `a:1` never sees the holds of key `a:1:x`.
 async fn next_call_index(pool: &SqlitePool, key: &str) -> anyhow::Result<i64> {
     let prefix = format!("ai:{key}:");
     let holds: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
+        "SELECT COALESCE(MAX(CAST(substr(ref, length(?1) + 1) AS INTEGER)) + 1, 0)
+         FROM wallet_hold
+         WHERE substr(ref, 1, length(?1)) = ?1
+           AND substr(ref, length(?1) + 1) <> ''
+           AND substr(ref, length(?1) + 1) NOT GLOB '*[^0-9]*'",
     )
     .bind(&prefix)
     .fetch_one(pool)

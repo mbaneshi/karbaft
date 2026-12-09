@@ -1131,3 +1131,68 @@ async fn retry_after_a_partial_failure_is_billed_with_fresh_holds() {
     assert_eq!(indexes, [0, 1, 2]);
     assert!(rows.iter().all(|r| r.turn_ref == key));
 }
+
+#[tokio::test]
+async fn retry_numbers_calls_past_the_highest_hold_not_the_count() {
+    // Attempt 1: call 0 is billed, call 1 is refused (no hold, one row).
+    let t = setup(vec![
+        usage_with_calls(20_000, &["read__pages"], ""),
+        priced("تمام.", 3_000),
+    ])
+    .await;
+    fund(&t, 60_000).await;
+    let r = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1").await;
+    assert!(
+        matches!(r, Err(AgentError::InsufficientFunds { .. })),
+        "{r:?}"
+    );
+    let key = format!("{}:u-1", t.owner_sub);
+    // A hold at a gap index with no telemetry row (a lost row): only the
+    // highest hold ref can keep the next attempt from reusing it.
+    let ctx = Ctx::system(Actor::system());
+    let w = ground_core::wallet::WalletCtx::new(&t.pool, &ctx);
+    ground_core::wallet::hold(&w, "ai", &format!("ai:{key}:5"), 1)
+        .await
+        .unwrap();
+    ground_core::wallet::topup(&w, 100_000, "seed-2")
+        .await
+        .unwrap();
+    run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
+        .await
+        .unwrap();
+    let holds: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT h.ref, h.state, COALESCE(SUM(l.amount_rial), 0)
+         FROM wallet_hold h LEFT JOIN ledger_entry l
+           ON l.hold_id = h.id AND l.kind IN ('capture', 'adjust')
+         GROUP BY h.id ORDER BY h.id",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        holds,
+        [
+            (format!("ai:{key}:0"), "captured".to_owned(), 20_000),
+            (format!("ai:{key}:5"), "open".to_owned(), 0),
+            (format!("ai:{key}:6"), "captured".to_owned(), 3_000),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn keys_sharing_a_prefix_number_their_calls_apart() {
+    let t = setup(vec![text("یک"), text("دو")]).await;
+    fund(&t, 200_000).await;
+    run_bot_turn(&t.deps, &t.agent, None, "سلام", "u:1:x")
+        .await
+        .unwrap();
+    run_bot_turn(&t.deps, &t.agent, None, "سلام", "u:1")
+        .await
+        .unwrap();
+    let refs: Vec<String> = sqlx::query_scalar("SELECT ref FROM wallet_hold ORDER BY id")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    let o = &t.owner_sub;
+    assert_eq!(refs, [format!("ai:{o}:u:1:x:0"), format!("ai:{o}:u:1:0")]);
+}
