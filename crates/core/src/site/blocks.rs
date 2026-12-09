@@ -109,6 +109,9 @@ const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
 /// Images: from this site (`/…`) or an HTTPS address (the media library
 /// serves uploads from this site).
 const IMG: &str = "^(/|https://)";
+/// The eNamad trust seal's id (digits) and code, as eNamad issues them.
+pub(crate) const ENAMAD_ID: &str = "^[0-9]{1,12}$";
+pub(crate) const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
 
 // --- props ---------------------------------------------------------------
 // Flat fields only (no nested objects): the generic editor shows one widget
@@ -458,6 +461,15 @@ pub(crate) struct FooterProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(length(max = 300), extend("x-label" = "متن پانویس"))]
     pub(crate) note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        regex(pattern = ENAMAD_ID),
+        extend("x-label" = "شناسهٔ نماد اعتماد (اینماد)")
+    )]
+    pub(crate) enamad_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
+    pub(crate) enamad_code: Option<String>,
 }
 
 fn schema_of<T: JsonSchema>() -> Value {
