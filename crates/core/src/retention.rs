@@ -43,6 +43,8 @@ pub struct Report {
     pub visit_sessions: u64,
     /// End-user codes, sessions and inactive accounts (#91).
     pub end_users: crate::end_user::Swept,
+    /// Stale chat-link codes and ended links.
+    pub chat_links: crate::bot_link::Swept,
 }
 
 /// Runs one sweep over `defs` (entities without a retention rule are
@@ -126,6 +128,7 @@ pub async fn sweep(
         .rows_affected();
 
     report.end_users = crate::end_user::sweep(pool, now).await?;
+    report.chat_links = crate::bot_link::sweep(pool, now).await?;
 
     // Copies the zeroed pages into the main file and empties the WAL.
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")

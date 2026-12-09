@@ -11,13 +11,17 @@
 use crate::auth::{self, User};
 use crate::clock::{Clock, now_utc, to_db};
 use crate::ids;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use rand::RngExt;
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 
 const CODE_TTL_MINUTES: i64 = 10;
 const LINK_TTL_DAYS: i64 = 30;
+/// Fresh numbers tried when a new code collides with a live one.
+const CODE_ATTEMPTS: usize = 5;
+/// Used or expired codes are kept this long, then swept.
+pub const CODE_KEEP_DAYS: i64 = 1;
 /// The longest `external_ref` accepted, in characters.
 pub const MAX_EXTERNAL_REF_CHARS: usize = 128;
 
@@ -83,31 +87,68 @@ impl From<sqlx::Error> for LinkError {
 
 /// Issues `<site_prefix>-<6 digits>` for `user_sub` (= `users.id`), valid
 /// for 10 minutes. Any earlier unused code of that user stops working.
+/// `site_prefix` must be non-empty ASCII letters and digits.
 pub async fn issue_code(
     pool: &SqlitePool,
     clock: &dyn Clock,
     user_sub: &str,
     site_prefix: &str,
 ) -> anyhow::Result<IssuedCode> {
-    let n = rand::rng().random_range(0..1_000_000u32);
-    let code = format!("{site_prefix}-{n:06}");
-    let expires_at = to_db(clock.now() + Duration::minutes(CODE_TTL_MINUTES));
+    anyhow::ensure!(
+        !site_prefix.is_empty() && site_prefix.chars().all(|c| c.is_ascii_alphanumeric()),
+        "site prefix must be ASCII letters and digits"
+    );
+    let now = clock.now();
+    let expires_at = to_db(now + Duration::minutes(CODE_TTL_MINUTES));
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     sqlx::query("DELETE FROM chat_link_code WHERE user_id = ? AND used_at IS NULL")
         .bind(user_sub)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO chat_link_code (code_hash, user_id, expires_at) VALUES (?, ?, ?)")
-        .bind(auth::token_hash(&code))
-        .bind(user_sub)
-        .bind(&expires_at)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(IssuedCode { code, expires_at })
+    for _ in 0..CODE_ATTEMPTS {
+        let n = rand::rng().random_range(0..1_000_000u32);
+        let code = format!("{site_prefix}-{n:06}");
+        if insert_code(&mut tx, &code, user_sub, now, &expires_at).await? {
+            tx.commit().await?;
+            return Ok(IssuedCode { code, expires_at });
+        }
+    }
+    anyhow::bail!("no free link code after {CODE_ATTEMPTS} attempts")
 }
 
-/// Redeems `code` (surrounding whitespace ignored) for `external_ref`.
+/// Stores `code`'s hash for `user_sub`, first dropping a used or expired
+/// row with the same hash. False when a live code already holds it.
+async fn insert_code(
+    conn: &mut SqliteConnection,
+    code: &str,
+    user_sub: &str,
+    now: DateTime<Utc>,
+    expires_at: &str,
+) -> anyhow::Result<bool> {
+    let hash = auth::token_hash(code);
+    sqlx::query(
+        "DELETE FROM chat_link_code \
+         WHERE code_hash = ? AND (used_at IS NOT NULL OR expires_at <= ?)",
+    )
+    .bind(&hash)
+    .bind(to_db(now))
+    .execute(&mut *conn)
+    .await?;
+    let n = sqlx::query(
+        "INSERT INTO chat_link_code (code_hash, user_id, expires_at) VALUES (?, ?, ?) \
+         ON CONFLICT (code_hash) DO NOTHING",
+    )
+    .bind(&hash)
+    .bind(user_sub)
+    .bind(expires_at)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}
+
+/// Redeems `code` for `external_ref` (surrounding whitespace ignored on
+/// both; the trimmed ref is stored).
 /// In one transaction: burns the code, revokes the user's active link and
 /// any active link of `external_ref`, and creates the new link.
 pub async fn redeem(
@@ -116,7 +157,8 @@ pub async fn redeem(
     code: &str,
     external_ref: &str,
 ) -> Result<Redeemed, LinkError> {
-    if external_ref.trim().is_empty() || external_ref.chars().count() > MAX_EXTERNAL_REF_CHARS {
+    let external_ref = external_ref.trim();
+    if external_ref.is_empty() || external_ref.chars().count() > MAX_EXTERNAL_REF_CHARS {
         return Err(LinkError::InvalidRef);
     }
     let now = to_db(clock.now());
@@ -240,4 +282,94 @@ pub(crate) async fn revoke_all_in(
             .await?
             .rows_affected(),
     )
+}
+
+/// What one chat-link retention pass removed.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Swept {
+    /// Codes used or expired more than [`CODE_KEEP_DAYS`] ago.
+    pub codes: u64,
+    /// Links revoked or expired more than
+    /// [`crate::retention::AGENT_MESSAGE_DAYS`] ago (`external_ref` is
+    /// personal data).
+    pub links: u64,
+}
+
+/// Retention (H0-4) for codes and ended links.
+pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swept> {
+    let code_cutoff = to_db(now - Duration::days(CODE_KEEP_DAYS));
+    let link_cutoff = to_db(now - Duration::days(crate::retention::AGENT_MESSAGE_DAYS));
+    Ok(Swept {
+        codes: sqlx::query("DELETE FROM chat_link_code WHERE used_at < ? OR expires_at < ?")
+            .bind(&code_cutoff)
+            .bind(&code_cutoff)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+        links: sqlx::query("DELETE FROM chat_link WHERE revoked_at < ? OR expires_at < ?")
+            .bind(&link_cutoff)
+            .bind(&link_cutoff)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{auth, db};
+
+    #[tokio::test]
+    async fn insert_code_replaces_a_stale_row_but_not_a_live_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = db::open(dir.path()).await.unwrap();
+        let sub = auth::create_user(&pool, "owner", "pw-123456", "admin")
+            .await
+            .unwrap()
+            .sub;
+        let now = crate::clock::now_utc();
+        let later = to_db(now + Duration::minutes(10));
+        let plant = |used: Option<String>, expires: String| {
+            let pool = pool.clone();
+            let sub = sub.clone();
+            async move {
+                sqlx::query("DELETE FROM chat_link_code")
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                sqlx::query(
+                    "INSERT INTO chat_link_code (code_hash, user_id, expires_at, used_at) \
+                     VALUES (?, ?, ?, ?)",
+                )
+                .bind(auth::token_hash("site-123456"))
+                .bind(&sub)
+                .bind(expires)
+                .bind(used)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        };
+        let try_insert = || async {
+            let mut conn = pool.acquire().await.unwrap();
+            insert_code(&mut conn, "site-123456", &sub, now, &later)
+                .await
+                .unwrap()
+        };
+
+        // Used, then expired: both make way for the new code.
+        plant(Some(to_db(now)), later.clone()).await;
+        assert!(try_insert().await);
+        plant(None, to_db(now - Duration::minutes(1))).await;
+        assert!(try_insert().await);
+        // Live: the caller must try another number.
+        plant(None, later.clone()).await;
+        assert!(!try_insert().await);
+        let used: Option<String> = sqlx::query_scalar("SELECT used_at FROM chat_link_code")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(used, None);
+    }
 }

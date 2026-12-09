@@ -444,3 +444,124 @@ async fn resolve_returns_user_with_current_permissions() {
         .unwrap();
     assert!(u.can("settings:write"));
 }
+
+#[tokio::test]
+async fn site_prefix_must_be_ascii_alphanumeric() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    for bad in ["", "a-b", "a b", " site", "سایت", "site\n"] {
+        let r = bot_link::issue_code(&pool, &now(), &sub, bad).await;
+        assert!(r.is_err(), "{bad:?}");
+    }
+    bot_link::issue_code(&pool, &now(), &sub, "Site42")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn external_ref_is_stored_trimmed() {
+    let (_d, pool) = pool().await;
+    let a = user(&pool, "alice").await;
+    let b = user(&pool, "bob").await;
+    let ta = link(&pool, &now(), &a, "  ext-1\n").await;
+    assert_eq!(
+        bot_link::list(&pool, &a).await.unwrap()[0].external_ref,
+        "ext-1"
+    );
+    // The same identity, padded differently, still replaces the old link.
+    link(&pool, &now(), &b, "ext-1").await;
+    assert!(
+        bot_link::resolve(&pool, &now(), &ta)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn sweep_removes_stale_codes_and_ended_links_only() {
+    let (_d, pool) = pool().await;
+    let a = user(&pool, "alice").await;
+    let b = user(&pool, "bob").await;
+    let c = user(&pool, "carol").await;
+    // Day 0: a redeems (used code), b's code just expires, c stays linked.
+    let ta = link(&pool, &now(), &a, "ext-a").await;
+    bot_link::issue_code(&pool, &now(), &b, "site")
+        .await
+        .unwrap();
+    // c links on day 89, so c's link is live on day 92.
+    let tc = link(&pool, &at(Duration::days(89)), &c, "ext-c").await;
+    // a's link is revoked on day 1.
+    bot_link::revoke_all_for_user(&pool, &a).await.unwrap();
+    sqlx::query("UPDATE chat_link SET revoked_at = ? WHERE revoked_at IS NOT NULL")
+        .bind("2026-12-10T08:00:00.000Z")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // A fresh live code that must survive.
+    let live = bot_link::issue_code(&pool, &at(Duration::days(92)), &c, "site")
+        .await
+        .unwrap();
+
+    // Hours after: nothing is old enough yet.
+    let s = bot_link::sweep(&pool, t0() + Duration::hours(20))
+        .await
+        .unwrap();
+    assert_eq!((s.codes, s.links), (0, 0));
+
+    let s = bot_link::sweep(&pool, t0() + Duration::days(92))
+        .await
+        .unwrap();
+    // a's used code, b's expired code, c's used code are past a day;
+    // c's live code is not.
+    assert_eq!(s.codes, 3);
+    // a's link was revoked on day 1 (> 90 days ago); c's is live.
+    assert_eq!(s.links, 1);
+    assert!(
+        bot_link::resolve(&pool, &at(Duration::days(92)), &ta)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        bot_link::resolve(&pool, &at(Duration::days(92)), &tc)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    bot_link::redeem(&pool, &at(Duration::days(92)), &live.code, "ext-c2")
+        .await
+        .unwrap();
+
+    // An expired, never-revoked link goes 90 days after it expired (the
+    // day-92 link expires on day 122).
+    let s = bot_link::sweep(&pool, t0() + Duration::days(92 + 30 + 91))
+        .await
+        .unwrap();
+    assert_eq!(s.links, 2, "c's replaced link and c's expired new link");
+}
+
+#[tokio::test]
+async fn retention_sweep_reports_chat_links() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    // Clocks far in the past, so the real-time sweep sees them as stale.
+    link(&pool, &now(), &sub, "ext-1").await;
+    sqlx::query("UPDATE chat_link SET expires_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE chat_link_code SET used_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let report = ground_core::retention::sweep(
+        &pool,
+        &[],
+        std::sync::Arc::new(ground_core::clock::SystemClock),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.chat_links.codes, 1);
+    assert_eq!(report.chat_links.links, 1);
+}
