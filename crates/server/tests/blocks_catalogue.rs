@@ -284,6 +284,47 @@ async fn header_and_footer_slots_are_configurable() {
 }
 
 #[tokio::test]
+async fn footer_shows_the_enamad_seal_once_set() {
+    let (app, c, _d) = setup().await;
+    let seal = "<a referrerpolicy=\"origin\" target=\"_blank\" href=\"https://trustseal.enamad.ir/?id=9182242&amp;Code=AbCdEf0123456789xyz\"><img referrerpolicy=\"origin\" src=\"https://trustseal.enamad.ir/logo.aspx?id=9182242&amp;Code=AbCdEf0123456789xyz\" alt=\"نماد اعتماد الکترونیکی\" style=\"cursor:pointer\" code=\"AbCdEf0123456789xyz\"></a>";
+    // Not set: no seal.
+    let (_, html) = call(&app, "GET", "/", None, None).await;
+    assert!(!html.contains("trustseal.enamad.ir"), "{html}");
+
+    for variant in ["simple", "columns"] {
+        let (s, body) = set_chrome(
+            &app,
+            &c,
+            json!({
+                "footer_variant": variant,
+                "footer_enamad_id": "9182242",
+                "footer_enamad_code": "AbCdEf0123456789xyz"
+            }),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        let (_, html) = call(&app, "GET", "/", None, None).await;
+        let footer = &html[html.find("<footer").unwrap()..html.find("</footer>").unwrap()];
+        assert!(footer.contains(seal), "{variant}: {footer}");
+        assert_eq!(footer.matches("trustseal.enamad.ir/?id=").count(), 1);
+    }
+
+    // A bad id, a bad code, or only one of the two is refused.
+    for bad in [
+        json!({"footer_enamad_id": "91a82242", "footer_enamad_code": "AbCdEf0123456789"}),
+        json!({"footer_enamad_id": "1234567890123", "footer_enamad_code": "AbCdEf0123456789"}),
+        json!({"footer_enamad_id": "", "footer_enamad_code": "AbCdEf0123456789"}),
+        json!({"footer_enamad_id": "9182242", "footer_enamad_code": "short"}),
+        json!({"footer_enamad_id": "9182242", "footer_enamad_code": "AbCdEf0123456789\"><x"}),
+        json!({"footer_enamad_id": "9182242"}),
+        json!({"footer_enamad_code": "AbCdEf0123456789"}),
+    ] {
+        let (s, body) = set_chrome(&app, &c, bad.clone()).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {body}");
+    }
+}
+
+#[tokio::test]
 async fn posts_block_lists_newest_posts_with_jalali_dates() {
     let (app, c, _d) = setup().await;
     for (slug, at) in [

@@ -9,7 +9,7 @@
 //! automatic one (published pages, then the blog), which is what every
 //! site had before this group existed.
 
-use super::blocks::{FooterProps, HeaderProps, block_def};
+use super::blocks::{ENAMAD_CODE, ENAMAD_ID, FooterProps, HeaderProps, block_def};
 use crate::command::FieldErrors;
 use crate::settings::SettingsGroup;
 use schemars::JsonSchema;
@@ -51,7 +51,8 @@ pub struct MenuItem {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
     "header_variant", "menu", "header_cta_label", "header_cta_href",
-    "footer_variant", "footer_note", "footer_links"
+    "footer_variant", "footer_note", "footer_links",
+    "footer_enamad_id", "footer_enamad_code"
 ]))]
 pub struct ChromeSettings {
     #[serde(default)]
@@ -81,6 +82,17 @@ pub struct ChromeSettings {
     #[serde(default)]
     #[schemars(length(max = 8), extend("x-label" = "پیوندهای پانویس"))]
     pub footer_links: Vec<MenuItem>,
+    /// The eNamad trust seal (اینماد): its id and code, both or neither.
+    /// The footer then shows eNamad's official badge.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = ENAMAD_ID),
+        extend("x-label" = "شناسهٔ نماد اعتماد (اینماد)")
+    )]
+    pub footer_enamad_id: Option<String>,
+    #[serde(default)]
+    #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
+    pub footer_enamad_code: Option<String>,
 }
 
 impl Default for ChromeSettings {
@@ -93,6 +105,8 @@ impl Default for ChromeSettings {
             footer_variant: FooterVariant::Simple,
             footer_note: None,
             footer_links: Vec::new(),
+            footer_enamad_id: None,
+            footer_enamad_code: None,
         }
     }
 }
@@ -128,6 +142,8 @@ impl ChromeSettings {
     pub fn footer_block(&self) -> SlotBlock {
         let props = FooterProps {
             note: self.footer_note.clone(),
+            enamad_id: self.footer_enamad_id.clone(),
+            enamad_code: self.footer_enamad_code.clone(),
         };
         SlotBlock {
             type_: "footer",
@@ -148,10 +164,12 @@ impl SettingsGroup for ChromeSettings {
         "footer_variant",
         "footer_note",
         "footer_links",
+        "footer_enamad_id",
+        "footer_enamad_code",
     ];
 
     /// The slots must hold valid chrome blocks; a button needs both its
-    /// text and its link.
+    /// text and its link, and the eNamad seal both its id and its code.
     fn check(&self) -> Result<(), FieldErrors> {
         let mut e = FieldErrors::default();
         match (&self.header_cta_label, &self.header_cta_href) {
@@ -164,6 +182,19 @@ impl SettingsGroup for ChromeSettings {
                 "/header_cta_label".into(),
                 "required".into(),
                 "a header button needs a text".into(),
+            ),
+            _ => {}
+        }
+        match (&self.footer_enamad_id, &self.footer_enamad_code) {
+            (Some(_), None) => e.insert(
+                "/footer_enamad_code".into(),
+                "required".into(),
+                "the eNamad seal needs its code".into(),
+            ),
+            (None, Some(_)) => e.insert(
+                "/footer_enamad_id".into(),
+                "required".into(),
+                "the eNamad seal needs its id".into(),
             ),
             _ => {}
         }
@@ -205,5 +236,39 @@ mod tests {
         };
         let e = c.check().unwrap_err();
         assert!(e.codes.contains_key("/header_cta_href"));
+    }
+
+    #[test]
+    fn enamad_seal_needs_id_and_code() {
+        let c = ChromeSettings {
+            footer_enamad_id: Some("9182242".into()),
+            ..Default::default()
+        };
+        assert!(
+            c.check()
+                .unwrap_err()
+                .codes
+                .contains_key("/footer_enamad_code")
+        );
+        let c = ChromeSettings {
+            footer_enamad_code: Some("AbCdEf0123456789".into()),
+            ..Default::default()
+        };
+        assert!(
+            c.check()
+                .unwrap_err()
+                .codes
+                .contains_key("/footer_enamad_id")
+        );
+        let c = ChromeSettings {
+            footer_enamad_id: Some("9182242".into()),
+            footer_enamad_code: Some("AbCdEf0123456789".into()),
+            ..Default::default()
+        };
+        assert!(c.check().is_ok());
+        assert_eq!(
+            c.footer_block().props,
+            json!({"enamad_id": "9182242", "enamad_code": "AbCdEf0123456789"})
+        );
     }
 }
