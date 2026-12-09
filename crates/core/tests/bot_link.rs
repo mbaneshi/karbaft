@@ -616,3 +616,80 @@ async fn redeem_and_revoke_are_audited_with_the_link_id_only() {
         None
     );
 }
+
+#[tokio::test]
+async fn links_replaced_by_redeem_are_audited_as_their_owners() {
+    let (_d, pool) = pool().await;
+    let a = user(&pool, "a").await;
+    let b = user(&pool, "b").await;
+    let redeem_for = |sub: String, ext: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let issued = bot_link::issue_code(&pool, &real(), &sub, "site")
+                .await
+                .unwrap();
+            bot_link::redeem(&pool, &real(), &issued.code, ext)
+                .await
+                .unwrap()
+                .link_id
+        }
+    };
+    let first = redeem_for(a.clone(), "ext-1").await;
+    // A re-links: A's first link is replaced.
+    let second = redeem_for(a.clone(), "ext-2").await;
+    // B takes the same external_ref: A's second link is replaced.
+    let third = redeem_for(b.clone(), "ext-2").await;
+    let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT event, entity_id, actor, actor_kind, after FROM event_log \
+         WHERE event LIKE 'user.chat_%' ORDER BY seq",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let link = |id: &str| Some(serde_json::json!({ "link_id": id }).to_string());
+    let want = vec![
+        (
+            "user.chat_linked".to_owned(),
+            a.clone(),
+            "system".to_owned(),
+            "system".to_owned(),
+            link(&first),
+        ),
+        (
+            "user.chat_unlinked".to_owned(),
+            a.clone(),
+            a.clone(),
+            "human".to_owned(),
+            link(&first),
+        ),
+        (
+            "user.chat_linked".to_owned(),
+            a.clone(),
+            "system".to_owned(),
+            "system".to_owned(),
+            link(&second),
+        ),
+        (
+            "user.chat_unlinked".to_owned(),
+            a.clone(),
+            a.clone(),
+            "human".to_owned(),
+            link(&second),
+        ),
+        (
+            "user.chat_linked".to_owned(),
+            b.clone(),
+            "system".to_owned(),
+            "system".to_owned(),
+            link(&third),
+        ),
+    ];
+    assert_eq!(rows, want);
+    assert_eq!(
+        ground_core::eventlog::verify(&pool)
+            .await
+            .unwrap()
+            .first_bad_seq,
+        None
+    );
+}

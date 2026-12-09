@@ -177,15 +177,27 @@ pub async fn redeem(
     let Some(user_id) = user_id else {
         return Err(LinkError::InvalidCode);
     };
-    sqlx::query(
+    let mut replaced: Vec<(String, String)> = sqlx::query_as(
         "UPDATE chat_link SET revoked_at = ? \
-         WHERE revoked_at IS NULL AND (user_id = ? OR external_ref = ?)",
+         WHERE revoked_at IS NULL AND (user_id = ? OR external_ref = ?) \
+         RETURNING id, user_id",
     )
     .bind(&now)
     .bind(&user_id)
     .bind(external_ref)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    replaced.sort();
+    for (old_id, owner) in &replaced {
+        link_event(
+            &mut tx,
+            &owner_ctx(owner),
+            owner,
+            "user.chat_unlinked",
+            old_id,
+        )
+        .await?;
+    }
     let token = auth::new_token();
     let link_id = ids::new_id();
     let expires_at = to_db(clock.now() + Duration::days(LINK_TTL_DAYS));
@@ -268,16 +280,27 @@ pub async fn revoke(pool: &SqlitePool, user_sub: &str, link_id: &str) -> anyhow:
     if n == 0 {
         return Ok(false);
     }
-    // The event log records the actor's sub and kind only.
-    let ctx = Ctx::system(Actor {
+    link_event(
+        &mut tx,
+        &owner_ctx(user_sub),
+        user_sub,
+        "user.chat_unlinked",
+        link_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The link's owner as the actor of its `user.chat_unlinked` event. The
+/// event log records the actor's sub and kind only.
+fn owner_ctx(user_sub: &str) -> Ctx {
+    Ctx::system(Actor {
         sub: user_sub.to_owned(),
         username: String::new(),
         perms: Vec::new(),
         kind: ActorKind::Human,
-    });
-    link_event(&mut tx, &ctx, user_sub, "user.chat_unlinked", link_id).await?;
-    tx.commit().await?;
-    Ok(true)
+    })
 }
 
 /// A link event on the user (K1): the payload is the link id only, never

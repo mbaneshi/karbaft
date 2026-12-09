@@ -269,8 +269,20 @@ fn v1_routes() -> Vec<(String, String)> {
             .split("\n}\n")
             .next()
             .unwrap();
+        // Only plain `.route(..)` calls are parsed: anything that adds
+        // routes another way would escape the sweep.
+        for hidden in [
+            ".merge(",
+            ".nest(",
+            "route_service",
+            "nest_service",
+            "fallback",
+        ] {
+            assert!(!body.contains(hidden), "{hidden} in {}", file.display());
+        }
         let before = out.len();
         for call in body.split(".route(").skip(1) {
+            let methods_before = out.len();
             let path = call.split('"').nth(1).unwrap();
             let rest = &call[call.find(path).unwrap() + path.len()..];
             // The method router runs to the `.route(` split or the body end.
@@ -290,6 +302,11 @@ fn v1_routes() -> Vec<(String, String)> {
                     from = at + m.len();
                 }
             }
+            assert!(
+                out.len() > methods_before,
+                "no method parsed for {path} in {}",
+                file.display()
+            );
         }
         assert!(out.len() > before, "no routes parsed in {}", file.display());
     }
@@ -297,6 +314,35 @@ fn v1_routes() -> Vec<(String, String)> {
     out.sort();
     out.dedup();
     out
+}
+
+/// Only `api/bot.rs` reads the `Authorization` header anywhere in the
+/// server, so no other extractor can accept the bot token.
+#[test]
+fn only_the_bot_routes_read_authorization() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&root, &mut files);
+    assert!(files.len() > 20);
+    let readers: Vec<String> = files
+        .iter()
+        .filter(|f| {
+            let src = std::fs::read_to_string(f).unwrap().to_ascii_lowercase();
+            src.contains("header::authorization") || src.contains("\"authorization\"")
+        })
+        .map(|f| f.strip_prefix(&root).unwrap().display().to_string())
+        .collect();
+    assert_eq!(readers, ["api/bot.rs"]);
 }
 
 /// Routes that answer the same with or without a session. A bot token must
@@ -707,4 +753,27 @@ async fn client_ref_shape_and_unknown_conversation() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["code"], "agent.conversation_not_found");
+}
+
+/// Misses are counted before the next check: a parallel burst of wrong
+/// codes gets at most the site's 20 answers, the rest 429.
+#[tokio::test]
+async fn concurrent_misses_cannot_pass_the_limit() {
+    let t = setup().await;
+    let calls = (0..30).map(|i| {
+        let t = &t;
+        async move { redeem(t, "127-000000", &format!("x:{}", i % 30)).await.0 }
+    });
+    let statuses = futures_util::future::join_all(calls).await;
+    let answered = statuses
+        .iter()
+        .filter(|s| **s != StatusCode::TOO_MANY_REQUESTS)
+        .count();
+    assert!(answered <= 20, "{statuses:?}");
+    assert!(
+        statuses
+            .iter()
+            .all(|s| *s == StatusCode::NOT_FOUND || *s == StatusCode::TOO_MANY_REQUESTS)
+    );
+    assert_eq!(answered, 20, "{statuses:?}");
 }

@@ -9,6 +9,9 @@ use axum::http::StatusCode;
 use bot_common::*;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
+/// A wrong link code sent during the flow.
+const MISS: &str = "127-999999";
+
 /// A `tracing` writer into a shared buffer.
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -32,14 +35,15 @@ async fn bot_token_never_in_logs() {
         .with_ansi(false)
         .with_writer(move || writer.clone())
         .finish();
-    // Current-thread runtime: spawned tasks log through this subscriber too.
-    let _guard = tracing::subscriber::set_default(subscriber);
+    // Global (this binary holds this one test): every thread's lines,
+    // spawned tasks and blocking pools included, reach the buffer.
+    tracing::subscriber::set_global_default(subscriber).unwrap();
 
     let t = setup().await;
     fund(&t.state, 10_000_000).await;
     let code = issue(&t, &t.admin).await;
     for _ in 0..6 {
-        redeem(&t, "127-999999", "ext:x").await;
+        redeem(&t, MISS, "ext:x").await;
     }
     let (status, body) = redeem(&t, &code, "ext:1").await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -75,7 +79,13 @@ async fn bot_token_never_in_logs() {
 
     let text = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     assert!(!text.is_empty(), "the subscriber captured nothing");
-    for secret in [token.as_str(), code.as_str(), "SECRETWORD", "09121234567"] {
+    for secret in [
+        token.as_str(),
+        code.as_str(),
+        MISS,
+        "SECRETWORD",
+        "09121234567",
+    ] {
         assert!(!text.contains(secret), "{secret} in logs");
     }
 }

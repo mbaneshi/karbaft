@@ -25,6 +25,7 @@ use ground_core::{
     agent,
     auth::{Actor, User},
     bot_link::{self, LinkError},
+    config::Config,
     ctx::Ctx,
     policy::Decision,
 };
@@ -41,9 +42,13 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// Redeem misses: 5 per `external_ref` and 20 per site, per 10 minutes.
+/// `serial` is held across check → redeem → record, so a parallel burst
+/// cannot pass the check before its misses are counted (redeems already
+/// serialize on SQLite's write lock).
 pub struct BotLimits {
     pub by_ref: RateLimiter,
     pub by_site: RateLimiter,
+    pub serial: tokio::sync::Mutex<()>,
 }
 
 impl Default for BotLimits {
@@ -51,6 +56,7 @@ impl Default for BotLimits {
         BotLimits {
             by_ref: RateLimiter::new(5, Duration::minutes(10), 10_000),
             by_site: RateLimiter::new(20, Duration::minutes(10), 1),
+            serial: tokio::sync::Mutex::new(()),
         }
     }
 }
@@ -147,8 +153,9 @@ async fn redeem(
     if external_ref.is_empty() || external_ref.chars().count() > bot_link::MAX_EXTERNAL_REF_CHARS {
         return Err(invalid_ref());
     }
-    let now = state.clock.now();
     let limits = &state.bot_limits;
+    let _serial = limits.serial.lock().await;
+    let now = state.clock.now();
     let wait = [
         limits.by_ref.retry_after(external_ref, now),
         limits.by_site.retry_after(SITE_KEY, now),
@@ -279,23 +286,28 @@ async fn chat(
             ));
         }
     };
-    let review_url = match &out.changeset_id {
-        Some(_) => Some(
-            state
-                .config
-                .base_url
-                .join("admin/agent")
-                .map_err(|e| Problem::internal(&e.into()))?
-                .to_string(),
-        ),
-        None => None,
-    };
+    let review_url = out.changeset_id.as_ref().map(|_| review_url(&state.config));
     Ok(Json(json!({
         "reply": out.reply,
         "conversation_id": out.conversation_id,
         "changeset_id": out.changeset_id,
         "review_url": review_url,
     })))
+}
+
+/// The dashboard page that lists proposed changesets, under `base_url`
+/// whether or not it ends in `/` (`https://x.ir/site` →
+/// `https://x.ir/site/admin/agent`).
+fn review_url(config: &Config) -> String {
+    let mut base = config.base_url.clone();
+    if !base.path().ends_with('/') {
+        let path = format!("{}/", base.path());
+        base.set_path(&path);
+    }
+    base.set_query(None);
+    base.set_fragment(None);
+    base.join("admin/agent")
+        .map_or_else(|_| base.to_string(), |u| u.to_string())
 }
 
 /// `{links: [{id, external_ref, created_at, expires_at, last_used_at}]}`:
@@ -332,7 +344,25 @@ async fn unlink(
 
 #[cfg(test)]
 mod tests {
-    use super::valid_turn_ref;
+    use super::{review_url, valid_turn_ref};
+    use ground_core::config::Config;
+
+    #[test]
+    fn review_url_ignores_a_missing_trailing_slash() {
+        for (base, want) in [
+            ("https://x.ir/", "https://x.ir/admin/agent"),
+            ("https://x.ir", "https://x.ir/admin/agent"),
+            ("https://x.ir/site", "https://x.ir/site/admin/agent"),
+            ("https://x.ir/site/", "https://x.ir/site/admin/agent"),
+            ("https://x.ir/site?q=1#f", "https://x.ir/site/admin/agent"),
+        ] {
+            let config = Config {
+                base_url: base.parse().unwrap(),
+                ..Config::minimal("/tmp/unused")
+            };
+            assert_eq!(review_url(&config), want, "{base}");
+        }
+    }
 
     #[test]
     fn turn_ref_pattern() {
