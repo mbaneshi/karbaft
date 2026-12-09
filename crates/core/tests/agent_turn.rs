@@ -1,18 +1,18 @@
-use ground_core::agent::{AgentDeps, AgentError, Brain, run_turn};
-use ground_core::auth::{Actor, create_user};
-use ground_core::capability::{
+use karb_core::agent::{AgentDeps, AgentError, Brain, run_turn};
+use karb_core::auth::{Actor, create_user};
+use karb_core::capability::{
     AiResponse, AiSender, CapabilityError, FakeAi, Message, Role, ToolCall,
 };
-use ground_core::changeset::Changesets;
-use ground_core::command::Commands;
-use ground_core::ctx::Ctx;
-use ground_core::entity::EntityStore;
-use ground_core::events::Bus;
-use ground_core::module::{Capabilities, ModuleRegistry};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
-use ground_core::site::SiteModule;
-use ground_core::{agent, db};
+use karb_core::changeset::Changesets;
+use karb_core::command::Commands;
+use karb_core::ctx::Ctx;
+use karb_core::entity::EntityStore;
+use karb_core::events::Bus;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
+use karb_core::site::SiteModule;
+use karb_core::{agent, db};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -51,8 +51,8 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
         &mut registry,
         &mut commands,
         &Capabilities::default(),
-        Arc::new(ground_core::clock::SystemClock),
-        Arc::new(ground_core::ids::UuidV7),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
         bus.clone(),
     )
     .await
@@ -509,7 +509,7 @@ fn priced(s: &str, cost_rial: i64) -> Result<AiResponse, CapabilityError> {
     Ok(AiResponse {
         content: s.into(),
         tool_calls: vec![],
-        usage: Some(ground_core::capability::AiUsage {
+        usage: Some(karb_core::capability::AiUsage {
             prompt_tokens: 800,
             completion_tokens: 200,
             cost_rial: Some(cost_rial),
@@ -521,8 +521,8 @@ fn priced(s: &str, cost_rial: i64) -> Result<AiResponse, CapabilityError> {
 
 async fn fund(t: &T, rial: i64) {
     let ctx = Ctx::system(Actor::system());
-    ground_core::wallet::topup(
-        &ground_core::wallet::WalletCtx::new(&t.pool, &ctx),
+    karb_core::wallet::topup(
+        &karb_core::wallet::WalletCtx::new(&t.pool, &ctx),
         rial,
         "seed",
     )
@@ -540,11 +540,9 @@ async fn turn_holds_then_captures_the_reported_cost() {
         .unwrap()
         .extend([priced("سلام.", 3_000)]);
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!((s.balance_rial, s.held_rial), (197_000, 0));
-    let entries = ground_core::wallet::ledger(&t.pool, None, 10)
-        .await
-        .unwrap();
+    let entries = karb_core::wallet::ledger(&t.pool, None, 10).await.unwrap();
     let cap = entries.iter().find(|e| e.kind == "capture").unwrap();
     assert_eq!(cap.amount_rial, 3_000);
     assert_eq!(cap.capability.as_deref(), Some("ai"));
@@ -574,9 +572,9 @@ async fn failed_ai_call_releases_its_hold() {
     let t = setup(vec![Err(CapabilityError::Unavailable("down".into()))]).await;
     fund(&t, 100_000).await;
     assert!(run_turn(&t.deps, &t.agent, None, "سلام").await.is_err());
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!((s.balance_rial, s.held_rial), (100_000, 0));
-    let kinds: Vec<String> = ground_core::wallet::ledger(&t.pool, None, 10)
+    let kinds: Vec<String> = karb_core::wallet::ledger(&t.pool, None, 10)
         .await
         .unwrap()
         .into_iter()
@@ -589,7 +587,7 @@ async fn failed_ai_call_releases_its_hold() {
 async fn free_mode_turn_records_usage_at_zero() {
     let t = setup(vec![priced("سلام.", 3_000)]).await;
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!(s.mode, "free");
     assert_eq!(s.totals[0].spent_rial, 0);
     assert_eq!(s.totals[0].quantity, 1000.0);
@@ -600,17 +598,17 @@ async fn no_usage_charges_the_minimum_and_releases_the_rest() {
     let t = setup(vec![text("سلام.")]).await;
     fund(&t, 100_000).await;
     let ctx = Ctx::system(Actor::system());
-    ground_core::wallet::set_prices(
-        &ground_core::wallet::WalletCtx::new(&t.pool, &ctx),
-        &ground_core::wallet::PriceList {
+    karb_core::wallet::set_prices(
+        &karb_core::wallet::WalletCtx::new(&t.pool, &ctx),
+        &karb_core::wallet::PriceList {
             min_charge_rial: 700,
-            ..ground_core::wallet::PriceList::default()
+            ..karb_core::wallet::PriceList::default()
         },
     )
     .await
     .unwrap();
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!((s.balance_rial, s.held_rial), (99_300, 0));
 }
 
@@ -621,18 +619,18 @@ async fn config_prices_take_precedence_in_the_turn() {
     t.deps = t
         .deps
         .clone()
-        .with_config_prices(Some(ground_core::wallet::PriceList {
+        .with_config_prices(Some(karb_core::wallet::PriceList {
             min_charge_rial: 50,
-            ..ground_core::wallet::PriceList::default()
+            ..karb_core::wallet::PriceList::default()
         }));
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!(s.balance_rial, 99_950);
 }
 
 // --- AI invocation telemetry ---
 
-use ground_core::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
+use karb_core::agent::telemetry::{self, ErrorCategory, InvStatus, InvocationFilter};
 
 fn usage_with_calls(
     cost_rial: i64,
@@ -650,7 +648,7 @@ fn usage_with_calls(
                 arguments: json!({"id": "SECRETWORD"}).to_string(),
             })
             .collect(),
-        usage: Some(ground_core::capability::AiUsage {
+        usage: Some(karb_core::capability::AiUsage {
             prompt_tokens: 800,
             completion_tokens: 200,
             cost_rial: Some(cost_rial),
@@ -698,7 +696,7 @@ async fn turn_writes_one_invocation_per_model_call() {
     assert!(rows[1].tool_call_names.is_empty());
     assert_eq!(rows[0].estimated_cost_rial, Some(2_000));
     let charged: i64 = rows.iter().map(|r| r.customer_charge_rial).sum();
-    let ledger: i64 = ground_core::wallet::ledger(&t.pool, None, 50)
+    let ledger: i64 = karb_core::wallet::ledger(&t.pool, None, 50)
         .await
         .unwrap()
         .iter()
@@ -730,9 +728,9 @@ async fn failed_provider_call_writes_error_row_and_releases_hold() {
         (0, 0)
     );
     assert!(rows[0].latency_ms.is_some());
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!((s.balance_rial, s.held_rial), (100_000, 0));
-    let kinds: Vec<String> = ground_core::wallet::ledger(&t.pool, None, 10)
+    let kinds: Vec<String> = karb_core::wallet::ledger(&t.pool, None, 10)
         .await
         .unwrap()
         .into_iter()
@@ -759,7 +757,7 @@ async fn insufficient_funds_writes_row_without_model_call() {
     assert_eq!(rows[0].status, InvStatus::Error);
     assert!(rows[0].provider.is_none() && rows[0].model.is_none());
     assert!(rows[0].prompt_tokens.is_none() && rows[0].latency_ms.is_none());
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!((s.balance_rial, s.held_rial), (10, 0));
 }
 
@@ -806,8 +804,8 @@ async fn captures_without_invocation_lists_orphaned_holds() {
     let t = setup(vec![]).await;
     fund(&t, 100_000).await;
     let ctx = Ctx::system(Actor::system());
-    let w = ground_core::wallet::WalletCtx::new(&t.pool, &ctx);
-    let h = ground_core::wallet::hold(&w, "ai", "ai:orphan:0", 500)
+    let w = karb_core::wallet::WalletCtx::new(&t.pool, &ctx);
+    let h = karb_core::wallet::hold(&w, "ai", "ai:orphan:0", 500)
         .await
         .unwrap();
     // An open hold is not yet a capture.
@@ -817,7 +815,7 @@ async fn captures_without_invocation_lists_orphaned_holds() {
             .unwrap()
             .is_empty()
     );
-    ground_core::wallet::capture(&w, h, 400, "token", 10.0, "fake")
+    karb_core::wallet::capture(&w, h, 400, "token", 10.0, "fake")
         .await
         .unwrap();
     assert_eq!(
@@ -892,13 +890,13 @@ async fn list_returns_id_and_at_and_serializes_snake_case() {
 struct VoidsHold(sqlx::SqlitePool);
 
 #[async_trait::async_trait]
-impl ground_core::capability::AiProvider for VoidsHold {
+impl karb_core::capability::AiProvider for VoidsHold {
     fn id(&self) -> &str {
         "voids"
     }
     async fn complete(
         &self,
-        _req: &ground_core::capability::AiRequest,
+        _req: &karb_core::capability::AiRequest,
     ) -> Result<AiResponse, CapabilityError> {
         sqlx::query("UPDATE wallet_hold SET state = 'released' WHERE ref LIKE 'ai:%'")
             .execute(&self.0)
@@ -927,7 +925,7 @@ async fn capture_failure_after_a_model_call_still_writes_a_row() {
 
 // --- Replay-safe bot turns ---
 
-use ground_core::agent::run_bot_turn;
+use karb_core::agent::run_bot_turn;
 
 async fn count(t: &T, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(&t.pool).await.unwrap()
@@ -962,7 +960,7 @@ async fn same_turn_ref_twice_calls_model_once() {
         count(&t, "SELECT COUNT(*) FROM changeset").await,
         changesets
     );
-    let captures = ground_core::wallet::ledger(&t.pool, None, 50)
+    let captures = karb_core::wallet::ledger(&t.pool, None, 50)
         .await
         .unwrap()
         .into_iter()
@@ -1125,7 +1123,7 @@ async fn retry_after_a_partial_failure_is_billed_with_fresh_holds() {
             (format!("ai:{key}:2"), "captured".to_owned()),
         ]
     );
-    let s = ground_core::wallet::status(&t.pool).await.unwrap();
+    let s = karb_core::wallet::status(&t.pool).await.unwrap();
     assert_eq!((s.balance_rial, s.held_rial), (195_000, 0));
     let rows = invocations(&t).await;
     let indexes: Vec<i64> = rows.iter().map(|r| r.call_index).collect();
@@ -1151,11 +1149,11 @@ async fn retry_numbers_calls_past_the_highest_hold_not_the_count() {
     // A hold at a gap index with no telemetry row (a lost row): only the
     // highest hold ref can keep the next attempt from reusing it.
     let ctx = Ctx::system(Actor::system());
-    let w = ground_core::wallet::WalletCtx::new(&t.pool, &ctx);
-    ground_core::wallet::hold(&w, "ai", &format!("ai:{key}:5"), 1)
+    let w = karb_core::wallet::WalletCtx::new(&t.pool, &ctx);
+    karb_core::wallet::hold(&w, "ai", &format!("ai:{key}:5"), 1)
         .await
         .unwrap();
-    ground_core::wallet::topup(&w, 100_000, "seed-2")
+    karb_core::wallet::topup(&w, 100_000, "seed-2")
         .await
         .unwrap();
     run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
@@ -1221,13 +1219,13 @@ async fn unknown_tool_names_are_recorded_as_unknown() {
 struct Panics;
 
 #[async_trait::async_trait]
-impl ground_core::capability::AiProvider for Panics {
+impl karb_core::capability::AiProvider for Panics {
     fn id(&self) -> &str {
         "panics"
     }
     async fn complete(
         &self,
-        _req: &ground_core::capability::AiRequest,
+        _req: &karb_core::capability::AiRequest,
     ) -> Result<AiResponse, CapabilityError> {
         panic!("provider blew up");
     }

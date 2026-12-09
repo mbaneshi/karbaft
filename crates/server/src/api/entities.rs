@@ -4,7 +4,7 @@ use axum::{
     extract::{Path, Query, State, rejection::JsonRejection},
     routing::get,
 };
-use ground_core::{
+use karb_core::{
     ctx::Ctx,
     entity::{EntityDef, ListOrder},
     policy::Decision,
@@ -27,7 +27,7 @@ pub fn routes() -> Router<AppState> {
 /// `<type>:read` learns nothing about whether the module is on).
 fn readable(
     state: &AppState,
-    user: &ground_core::auth::Actor,
+    user: &karb_core::auth::Actor,
     type_: &str,
 ) -> Result<Arc<EntityDef>, Problem> {
     let def = state
@@ -53,7 +53,7 @@ fn entity_type(state: &AppState, type_: &str) -> Result<(), Problem> {
         .ok_or_else(Problem::entity_not_found)
 }
 
-fn ctx(state: &AppState, user: ground_core::auth::Actor) -> Ctx {
+fn ctx(state: &AppState, user: karb_core::auth::Actor) -> Ctx {
     Ctx {
         actor: user,
         clock: state.clock.clone(),

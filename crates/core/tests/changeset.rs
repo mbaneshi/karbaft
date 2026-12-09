@@ -1,13 +1,13 @@
-use ground_core::auth::{Actor, ActorKind, create_user};
-use ground_core::changeset::{Changesets, Op};
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::events::Bus;
-use ground_core::module::{Capabilities, ModuleRegistry};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::Registry;
-use ground_core::site::SiteModule;
-use ground_core::{db, eventlog};
+use karb_core::auth::{Actor, ActorKind, create_user};
+use karb_core::changeset::{Changesets, Op};
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::events::Bus;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::Registry;
+use karb_core::site::SiteModule;
+use karb_core::{db, eventlog};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -44,8 +44,8 @@ async fn setup() -> T {
         &mut Registry::new(),
         &mut commands,
         &Capabilities::default(),
-        Arc::new(ground_core::clock::SystemClock),
-        Arc::new(ground_core::ids::UuidV7),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
         Bus::new(),
     )
     .await

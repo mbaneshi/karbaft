@@ -10,7 +10,8 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     capability::{AiResponse, FakeAi, ToolCall},
     config::Config,
@@ -18,11 +19,10 @@ use ground_core::{
     module::{Capabilities, Module},
     site::SiteModule,
 };
-use ground_server::{
+use karb_server::{
     app::{AppState, build_app_with},
     pack,
 };
-use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -83,7 +83,7 @@ async fn setup(fake: Arc<FakeAi>) -> (Router, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::minimal(dir.path());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(ground_modules::all());
+    modules.extend(karb_modules::all());
     let caps = Capabilities::default().with_ai(fake);
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")

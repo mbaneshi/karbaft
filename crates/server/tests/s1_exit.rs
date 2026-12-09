@@ -10,7 +10,8 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     capability::{Capabilities, FakeMessenger, Update},
     clock::SystemClock,
@@ -21,11 +22,10 @@ use ground_core::{
     outbox,
     site::SiteModule,
 };
-use ground_server::{
+use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackChange},
 };
-use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -44,7 +44,7 @@ async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::minimal(dir.path());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(ground_modules::all());
+    modules.extend(karb_modules::all());
     let fake = Arc::new(FakeMessenger::default());
     let caps = Capabilities::default().with_messenger(fake.clone());
     let (app, state) = build_app_with(config, modules, caps.clone()).await.unwrap();

@@ -2,8 +2,8 @@
 //! (`bot_turn`): schema guarantees and retention.
 
 use chrono::{DateTime, Duration, Utc};
-use ground_core::clock::{FixedClock, to_db};
-use ground_core::{db, retention};
+use karb_core::clock::{FixedClock, to_db};
+use karb_core::{db, retention};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 

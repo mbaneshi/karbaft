@@ -3,16 +3,16 @@
 //! receipts, refunds, expiry and the entitlement query.
 
 use chrono::{DateTime, Duration, Utc};
-use ground_core::auth::{Actor, ActorKind};
-use ground_core::capability::{FakePayments, PaymentProvider};
-use ground_core::clock::FixedClock;
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::ids::UuidV7;
-use ground_core::payment::{FakeWallet, Payments, Purpose, Settlement};
-use ground_core::plans::{self, PurchaseStatus, RefundPurchase, SavePlan, quota};
-use ground_core::policy::RolePolicy;
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::capability::{FakePayments, PaymentProvider};
+use karb_core::clock::FixedClock;
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::ids::UuidV7;
+use karb_core::payment::{FakeWallet, Payments, Purpose, Settlement};
+use karb_core::plans::{self, PurchaseStatus, RefundPurchase, SavePlan, quota};
+use karb_core::policy::RolePolicy;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

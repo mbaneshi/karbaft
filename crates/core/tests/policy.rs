@@ -1,5 +1,5 @@
-use ground_core::auth::{Actor, ActorKind};
-use ground_core::policy::{Decision, Policy, RolePolicy};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::policy::{Decision, Policy, RolePolicy};
 
 fn actor(perms: &[&str]) -> Actor {
     Actor {

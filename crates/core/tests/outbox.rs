@@ -1,11 +1,11 @@
 use chrono::{DateTime, Duration, TimeZone, Utc};
-use ground_core::auth::Actor;
-use ground_core::capability::{Capabilities, FakeMessenger};
-use ground_core::clock::Clock;
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::ids::UuidV7;
-use ground_core::outbox;
+use karb_core::auth::Actor;
+use karb_core::capability::{Capabilities, FakeMessenger};
+use karb_core::clock::Clock;
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::ids::UuidV7;
+use karb_core::outbox;
 use sqlx::SqlitePool;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -78,7 +78,7 @@ async fn row(pool: &SqlitePool, id: &str) -> Row {
 }
 
 fn at(clock: &ManualClock, d: Duration) -> String {
-    ground_core::clock::to_db(clock.now() + d)
+    karb_core::clock::to_db(clock.now() + d)
 }
 
 #[tokio::test]
@@ -276,7 +276,7 @@ struct Paced {
 }
 
 #[async_trait::async_trait]
-impl ground_core::capability::MessengerProvider for Paced {
+impl karb_core::capability::MessengerProvider for Paced {
     fn id(&self) -> &str {
         "paced"
     }
@@ -284,7 +284,7 @@ impl ground_core::capability::MessengerProvider for Paced {
         &self,
         chat_id: &str,
         _: &str,
-    ) -> Result<String, ground_core::capability::CapabilityError> {
+    ) -> Result<String, karb_core::capability::CapabilityError> {
         let lease: String = sqlx::query_scalar("SELECT next_at FROM outbox WHERE recipient = ?")
             .bind(chat_id)
             .fetch_one(&self.pool)
@@ -293,7 +293,7 @@ impl ground_core::capability::MessengerProvider for Paced {
         self.calls.lock().unwrap().push((chat_id.to_owned(), lease));
         self.clock.advance(Duration::seconds(50));
         if self.down {
-            Err(ground_core::capability::CapabilityError::Unavailable(
+            Err(karb_core::capability::CapabilityError::Unavailable(
                 "down".into(),
             ))
         } else {
@@ -303,8 +303,7 @@ impl ground_core::capability::MessengerProvider for Paced {
     async fn updates(
         &self,
         _: i64,
-    ) -> Result<Vec<ground_core::capability::Update>, ground_core::capability::CapabilityError>
-    {
+    ) -> Result<Vec<karb_core::capability::Update>, karb_core::capability::CapabilityError> {
         Ok(Vec::new())
     }
 }
@@ -329,7 +328,7 @@ async fn lease_and_sent_at_use_each_rows_own_time() {
         .await
         .unwrap();
     assert_eq!(n, 3);
-    let to_db = ground_core::clock::to_db;
+    let to_db = karb_core::clock::to_db;
     for (k, id) in ids.iter().enumerate() {
         let claimed_at = start + Duration::seconds(50 * k as i64);
         // the lease is taken from the moment this row was claimed
@@ -367,12 +366,12 @@ async fn unavailable_stops_the_batch_and_backs_off_from_attempt_time() {
     // 30 s after the attempt finished, not after the run started
     assert_eq!(
         next_at,
-        ground_core::clock::to_db(start + Duration::seconds(50 + 30))
+        karb_core::clock::to_db(start + Duration::seconds(50 + 30))
     );
     // the untried row is untouched and still due
     let (status, attempts, next_at, _, _) = row(&t.pool, &second).await;
     assert_eq!((status.as_str(), attempts), ("pending", 0));
-    assert_eq!(next_at, ground_core::clock::to_db(start));
+    assert_eq!(next_at, karb_core::clock::to_db(start));
 }
 
 /// A provider whose token was revoked: every call is rejected.
@@ -382,7 +381,7 @@ struct BadToken {
 }
 
 #[async_trait::async_trait]
-impl ground_core::capability::MessengerProvider for BadToken {
+impl karb_core::capability::MessengerProvider for BadToken {
     fn id(&self) -> &str {
         "bad-token"
     }
@@ -390,16 +389,15 @@ impl ground_core::capability::MessengerProvider for BadToken {
         &self,
         _: &str,
         _: &str,
-    ) -> Result<String, ground_core::capability::CapabilityError> {
+    ) -> Result<String, karb_core::capability::CapabilityError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Err(ground_core::capability::CapabilityError::Auth)
+        Err(karb_core::capability::CapabilityError::Auth)
     }
     async fn updates(
         &self,
         _: i64,
-    ) -> Result<Vec<ground_core::capability::Update>, ground_core::capability::CapabilityError>
-    {
-        Err(ground_core::capability::CapabilityError::Auth)
+    ) -> Result<Vec<karb_core::capability::Update>, karb_core::capability::CapabilityError> {
+        Err(karb_core::capability::CapabilityError::Auth)
     }
 }
 
@@ -428,7 +426,7 @@ async fn rejected_token_stops_the_batch_and_keeps_rows_pending() {
     // the untried row is untouched
     let (status, attempts, next_at, _, _) = row(&t.pool, &second).await;
     assert_eq!((status.as_str(), attempts), ("pending", 0));
-    assert_eq!(next_at, ground_core::clock::to_db(start));
+    assert_eq!(next_at, karb_core::clock::to_db(start));
 
     // many runs later the rows are still there, not failed one by one
     for _ in 0..10 {

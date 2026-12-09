@@ -6,9 +6,9 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header},
 };
-use ground_core::{auth::create_user, config::Config};
-use ground_server::app::build_app;
 use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config};
+use karb_server::app::build_app;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use tower::ServiceExt;
@@ -128,7 +128,7 @@ async fn the_session_cookie_is_secure_over_https() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
     let set = res.headers()[header::SET_COOKIE].to_str().unwrap();
-    assert!(set.starts_with("ground_session="));
+    assert!(set.starts_with("karb_session="));
     assert!(set.contains("; Secure"), "{set}");
     assert!(set.contains("HttpOnly"));
 }

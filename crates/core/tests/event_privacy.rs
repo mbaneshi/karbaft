@@ -4,17 +4,17 @@
 //! host while this file is missing: it is the proof the privacy chain's
 //! first two links exist. Keep it focused on what a person would leak.
 
-use ground_core::auth::create_user;
-use ground_core::command::Commands;
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
-use ground_core::eventlog;
-use ground_core::events::Bus;
-use ground_core::notify::NotifySettings;
-use ground_core::policy::RolePolicy;
-use ground_core::settings::commands::UpdateSettings;
-use ground_core::settings::{Registry, SettingsStore};
+use karb_core::auth::create_user;
+use karb_core::command::Commands;
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use karb_core::eventlog;
+use karb_core::events::Bus;
+use karb_core::notify::NotifySettings;
+use karb_core::policy::RolePolicy;
+use karb_core::settings::commands::UpdateSettings;
+use karb_core::settings::{Registry, SettingsStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

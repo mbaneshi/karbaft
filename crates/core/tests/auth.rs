@@ -1,8 +1,8 @@
-use ground_core::auth::{
+use karb_core::auth::{
     ActorKind, AuthError, PasswordGate, User, create_user, login, logout, revoke_other_sessions,
     session_user, set_password,
 };
-use ground_core::db;
+use karb_core::db;
 use std::time::Duration;
 
 async fn pool() -> (tempfile::TempDir, sqlx::SqlitePool) {
@@ -254,7 +254,7 @@ async fn user_creation_and_password_changes_are_event_logged() {
     .await
     .unwrap();
     assert!(!all.contains("maryam") && !all.contains("argon2"), "{all}");
-    let v = ground_core::eventlog::verify(&pool).await.unwrap();
+    let v = karb_core::eventlog::verify(&pool).await.unwrap();
     assert_eq!((v.rows, v.first_bad_seq), (3, None));
 }
 

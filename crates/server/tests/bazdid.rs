@@ -7,14 +7,14 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{Duration, Utc};
-use ground_core::{auth::create_user, clock::FixedClock, config::Config};
-use ground_server::api::bazdid::{
+use http_body_util::BodyExt;
+use karb_core::{auth::create_user, clock::FixedClock, config::Config};
+use karb_server::api::bazdid::{
     ClickKind, ClickRow, Devices, Live, Overview, PageRow, Paths, PlaceRow, Report, SourceKind,
     SourceRow,
 };
-use ground_server::app::{AppState, build_app};
-use ground_server::bazdid::View;
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app};
+use karb_server::bazdid::View;
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -349,7 +349,7 @@ async fn retention_removes_old_sessions_and_keeps_aggregates() {
     assert!((1..=2).contains(&before), "{before}");
 
     let defs = state.modules.retained_entities();
-    let r = ground_core::retention::sweep(&state.pool, &defs, Arc::new(FixedClock(now)))
+    let r = karb_core::retention::sweep(&state.pool, &defs, Arc::new(FixedClock(now)))
         .await
         .unwrap();
     // The app's own start-up sweep may have removed the old row first, so
@@ -527,7 +527,7 @@ async fn the_read_apis_return_the_contract_shapes() {
     );
 
     let d: Devices = get(&app, &cookie, &format!("/v1/bazdid/devices?{q}")).await;
-    let key = |v: &[ground_server::api::bazdid::Count], k: &str| {
+    let key = |v: &[karb_server::api::bazdid::Count], k: &str| {
         v.iter().find(|c| c.key == k).map(|c| (c.views, c.visitors))
     };
     assert_eq!(key(&d.classes, "phone"), Some((2, 1)));

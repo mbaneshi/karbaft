@@ -10,8 +10,8 @@ use axum::{
     response::Redirect,
     routing::{get, post},
 };
-use ground_core::command::Command;
-use ground_core::{
+use karb_core::command::Command;
+use karb_core::{
     auth::Actor,
     ctx::Ctx,
     payment::{Payments, Purpose, TopupRequest},
@@ -81,8 +81,7 @@ async fn callback(
         }
     };
     if let Some(i) = intent.filter(|i| i.purpose == Purpose::Purchase)
-        && let Ok(Some(purchase)) =
-            ground_core::plans::purchase_for_intent(&state.pool, &i.id).await
+        && let Ok(Some(purchase)) = karb_core::plans::purchase_for_intent(&state.pool, &i.id).await
     {
         return Redirect::to(&crate::plans::receipt_path(&purchase, status));
     }
@@ -140,15 +139,15 @@ async fn reconcile_once(payments: &Payments, ctx: &Ctx) {
 pub struct CoreWallet;
 
 #[async_trait::async_trait]
-impl ground_core::payment::WalletSink for CoreWallet {
+impl karb_core::payment::WalletSink for CoreWallet {
     async fn topup_tx(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-        ctx: &ground_core::ctx::Ctx,
+        ctx: &karb_core::ctx::Ctx,
         amount_rial: i64,
         reference: &str,
     ) -> anyhow::Result<()> {
-        ground_core::wallet::topup_tx(tx, ctx, amount_rial, reference)
+        karb_core::wallet::topup_tx(tx, ctx, amount_rial, reference)
             .await
             .map_err(anyhow::Error::from)
     }

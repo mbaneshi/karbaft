@@ -18,7 +18,7 @@ use axum::{
     extract::{Path, Query, State, rejection::JsonRejection},
     routing::{get, post},
 };
-use ground_core::{auth::Actor, ctx::Ctx, plans, policy::Decision};
+use karb_core::{auth::Actor, ctx::Ctx, plans, policy::Decision};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

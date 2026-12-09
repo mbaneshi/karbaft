@@ -8,7 +8,7 @@ use axum::{
     extract::{Query, State},
     routing::get,
 };
-use ground_core::{outbox, policy::Decision};
+use karb_core::{outbox, policy::Decision};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

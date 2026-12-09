@@ -2,7 +2,7 @@
 //! the outbox worker panics while sending and the message still goes out.
 
 use async_trait::async_trait;
-use ground_core::{
+use karb_core::{
     auth::Actor,
     capability::{Capabilities, CapabilityError, MessengerProvider, Update},
     config::Config,
@@ -11,7 +11,7 @@ use ground_core::{
     outbox,
     site::SiteModule,
 };
-use ground_server::app::build_app_with;
+use karb_server::app::build_app_with;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

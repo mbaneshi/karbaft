@@ -2,12 +2,12 @@
 //! every way a link ends (or must not end).
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
-use ground_core::auth::{
+use karb_core::auth::{
     PasswordGate, create_user, login, logout, revoke_other_sessions, session_user, set_password,
 };
-use ground_core::bot_link::{self, LinkError};
-use ground_core::clock::FixedClock;
-use ground_core::db;
+use karb_core::bot_link::{self, LinkError};
+use karb_core::clock::FixedClock;
+use karb_core::db;
 use sqlx::SqlitePool;
 
 async fn pool() -> (tempfile::TempDir, SqlitePool) {
@@ -555,10 +555,10 @@ async fn retention_sweep_reports_chat_links() {
         .execute(&pool)
         .await
         .unwrap();
-    let report = ground_core::retention::sweep(
+    let report = karb_core::retention::sweep(
         &pool,
         &[],
-        std::sync::Arc::new(ground_core::clock::SystemClock),
+        std::sync::Arc::new(karb_core::clock::SystemClock),
     )
     .await
     .unwrap();
@@ -609,7 +609,7 @@ async fn redeem_and_revoke_are_audited_with_the_link_id_only() {
         assert!(!text.contains("ext-777"));
     }
     assert_eq!(
-        ground_core::eventlog::verify(&pool)
+        karb_core::eventlog::verify(&pool)
             .await
             .unwrap()
             .first_bad_seq,
@@ -686,7 +686,7 @@ async fn links_replaced_by_redeem_are_audited_as_their_owners() {
     ];
     assert_eq!(rows, want);
     assert_eq!(
-        ground_core::eventlog::verify(&pool)
+        karb_core::eventlog::verify(&pool)
             .await
             .unwrap()
             .first_bad_seq,

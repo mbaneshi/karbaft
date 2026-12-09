@@ -28,7 +28,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use ground_core::{
+use karb_core::{
     auth::{Actor, ActorKind},
     ctx::Ctx,
     policy::Decision,
@@ -261,7 +261,7 @@ async fn small(
     let max = state.files.storage.limits().max_small_bytes;
     let bytes = axum::body::to_bytes(body, max as usize)
         .await
-        .map_err(|_| problem(ground_core::storage::StorageError::TooLarge { max }))?;
+        .map_err(|_| problem(karb_core::storage::StorageError::TooLarge { max }))?;
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -294,7 +294,7 @@ async fn download(
         .download(
             &id,
             caller.scope(),
-            ground_core::clock::Clock::now(state.clock.as_ref()),
+            karb_core::clock::Clock::now(state.clock.as_ref()),
         )
         .await
         .map_err(problem)?;
@@ -437,7 +437,7 @@ async fn quota(
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
     let subject = caller.subject_for(q.subject.as_deref())?;
-    let now = ground_core::clock::Clock::now(state.clock.as_ref());
+    let now = karb_core::clock::Clock::now(state.clock.as_ref());
     let quota = state
         .files
         .storage

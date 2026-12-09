@@ -1,4 +1,4 @@
-//! The operator's emergency edit (`ground data put`, CLI only, never over
+//! The operator's emergency edit (`karb data put`, CLI only, never over
 //! HTTP): a raw column write with an operator event. The CLI takes a
 //! backup before calling [`put`].
 

@@ -1,15 +1,15 @@
-//! The `ground` binary: one site per process, everything from `--config`.
+//! The `karb` binary: one site per process, everything from `--config`.
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
-use ground_core::{auth, config::Config, db, eventlog};
+use karb_core::{auth, config::Config, db, eventlog};
 use std::io::BufRead;
 use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
-    name = "ground",
-    version = env!("GROUND_VERSION"),
+    name = "karb",
+    version = env!("KARB_VERSION"),
     about = "A Persian-first CMS in one binary"
 )]
 struct Cli {
@@ -58,7 +58,7 @@ enum Command {
         #[command(subcommand)]
         command: UserCommand,
     },
-    /// Copy the database to `<dir>/ground-<UTC time>.db` (safe while the
+    /// Copy the database to `<dir>/karb-<UTC time>.db` (safe while the
     /// site runs), then delete this command's backups older than
     /// `--keep-days`. Prints the new file's path.
     Backup {
@@ -220,8 +220,8 @@ async fn main() -> anyhow::Result<()> {
             anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
             let pool = db::open(&config.data_dir).await?;
             let now = chrono::Utc::now();
-            let file = ground_core::backup::backup_into(&pool, &dir, now).await?;
-            let removed = ground_core::backup::rotate(
+            let file = karb_core::backup::backup_into(&pool, &dir, now).await?;
+            let removed = karb_core::backup::rotate(
                 &dir,
                 now - chrono::Duration::days(i64::from(keep_days)),
             )?;
@@ -258,8 +258,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Health { config, ready } => {
             let config = Config::load(&config)?;
             let path = if ready { "/readyz" } else { "/healthz" };
-            match ground_server::health::probe(config.bind, path, std::time::Duration::from_secs(3))
-            {
+            match karb_server::health::probe(config.bind, path, std::time::Duration::from_secs(3)) {
                 Ok(()) => {
                     println!("ok");
                     Ok(())
@@ -273,7 +272,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Status { config, backup_dir } => {
             let config = Config::load(&config)?;
             let report =
-                ground_server::status::report(&config, backup_dir.as_deref(), chrono::Utc::now())
+                karb_server::status::report(&config, backup_dir.as_deref(), chrono::Utc::now())
                     .await;
             println!("{report}");
             std::process::exit(report.level().exit_code());
@@ -338,14 +337,13 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
     let config = Config::load(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
-    let caps = ground_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn ground_core::module::Module>> =
-        vec![Box::new(ground_core::site::SiteModule)];
-    modules.extend(ground_modules::all());
-    let state = ground_server::app::build_state(config, modules, caps).await?;
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
     // The backup comes first: no write happens without one.
-    let file =
-        ground_core::backup::backup_into(&state.pool, &backup_dir, chrono::Utc::now()).await?;
+    let file = karb_core::backup::backup_into(&state.pool, &backup_dir, chrono::Utc::now()).await?;
     println!("{}", file.display());
     let entities: Vec<_> = state
         .modules
@@ -356,7 +354,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         .flat_map(|m| m["entities"].as_array().cloned().unwrap_or_default())
         .filter_map(|e| e["type"].as_str().and_then(|t| state.modules.entity(t)))
         .collect();
-    let spec = ground_core::daftar::catalogue::table(&state.pool, &entities, &table)
+    let spec = karb_core::daftar::catalogue::table(&state.pool, &entities, &table)
         .await?
         .with_context(|| format!("no table {table}"))?;
     // The person at the server's console, never an agent.
@@ -366,8 +364,8 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         perms: Vec::new(),
         kind: auth::ActorKind::Human,
     };
-    let ctx = ground_core::ctx::Ctx::system(operator);
-    let seq = ground_core::daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
+    let ctx = karb_core::ctx::Ctx::system(operator);
+    let seq = karb_core::daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     eprintln!(
@@ -378,7 +376,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
 }
 
 async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
-    use ground_core::wallet;
+    use karb_core::wallet;
     let config = match &command {
         WalletCommand::Show { config }
         | WalletCommand::Topup { config, .. }
@@ -401,7 +399,7 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
         ],
         kind: auth::ActorKind::Human,
     };
-    let ctx = ground_core::ctx::Ctx::system(operator);
+    let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {
         if let PricesCommand::Set { file, .. } = command {
@@ -455,13 +453,13 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
 }
 
 async fn pack_apply(config: Config, name: &str, dry_run: bool) -> anyhow::Result<()> {
-    let pack = ground_server::pack::load(name)?;
-    let caps = ground_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn ground_core::module::Module>> =
-        vec![Box::new(ground_core::site::SiteModule)];
-    modules.extend(ground_modules::all());
-    let state = ground_server::app::build_state(config, modules, caps).await?;
-    for change in ground_server::pack::apply(&state, &pack, dry_run).await? {
+    let pack = karb_server::pack::load(name)?;
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    for change in karb_server::pack::apply(&state, &pack, dry_run).await? {
         println!("{change}");
     }
     if dry_run {
@@ -485,15 +483,15 @@ fn read_password() -> anyhow::Result<String> {
 
 async fn serve(config: Config) -> anyhow::Result<()> {
     let bind = config.bind;
-    if let Some(w) = ground_server::app::proxy_warning(&config) {
+    if let Some(w) = karb_server::app::proxy_warning(&config) {
         tracing::warn!("{w}");
     }
-    let (app, state) = ground_server::app::build_app(config).await?;
+    let (app, state) = karb_server::app::build_app(config).await?;
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .with_context(|| format!("binding {bind}"))?;
     tracing::info!(
-        accepts_leads = ground_modules::ACCEPTS_LEADS,
+        accepts_leads = karb_modules::ACCEPTS_LEADS,
         "listening on {}",
         listener.local_addr()?
     );

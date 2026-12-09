@@ -8,7 +8,7 @@ use crate::{
     render::Renderer,
 };
 use axum::Router;
-use ground_core::{
+use karb_core::{
     agent::{AgentDeps, Brain},
     auth::PasswordGate,
     changeset::Changesets,
@@ -28,10 +28,10 @@ use ground_core::{
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
 };
-use ground_provider_bale::Bale;
-use ground_provider_kavenegar::Kavenegar;
-use ground_provider_openai_compat::OpenAiCompat;
-use ground_provider_zibal::Zibal;
+use karb_provider_bale::Bale;
+use karb_provider_kavenegar::Kavenegar;
+use karb_provider_openai_compat::OpenAiCompat;
+use karb_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -87,7 +87,7 @@ pub struct AppState {
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(ground_modules::all());
+    modules.extend(karb_modules::all());
     let caps = capabilities(&config)?;
     build_app_with(config, modules, caps).await
 }
@@ -132,7 +132,7 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
             z.merchant.clone(),
             z.api_base
                 .clone()
-                .unwrap_or_else(ground_provider_zibal::default_api_base),
+                .unwrap_or_else(karb_provider_zibal::default_api_base),
             Duration::from_secs(z.timeout_secs),
         )?));
     }
@@ -244,7 +244,7 @@ fn spawn_retention_sweep(
             loop {
                 tick.tick().await;
                 let defs = modules.retained_entities();
-                match ground_core::retention::sweep(&pool, &defs, clock.clone()).await {
+                match karb_core::retention::sweep(&pool, &defs, clock.clone()).await {
                     Ok(r) => tracing::info!(
                         purged = r.purged,
                         agent_messages = r.agent_messages,
@@ -399,7 +399,7 @@ pub async fn build_state(
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
-    commands.register(ground_core::outbox::Retry::new(pool.clone()));
+    commands.register(karb_core::outbox::Retry::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),
@@ -408,8 +408,8 @@ pub async fn build_state(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
-    commands.register(ground_core::plans::SavePlan::new(pool.clone()));
-    commands.register(ground_core::plans::RefundPurchase::new(pool.clone()));
+    commands.register(karb_core::plans::SavePlan::new(pool.clone()));
+    commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
     let changesets =
         Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
@@ -474,7 +474,7 @@ pub async fn build_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ground_core::config::BaleConfig;
+    use karb_core::config::BaleConfig;
 
     fn config(bale: Option<BaleConfig>) -> Config {
         Config {
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn sms_config_gives_the_sms_capability() {
-        use ground_core::config::SmsConfig;
+        use karb_core::config::SmsConfig;
         let dir = tempfile::tempdir().unwrap();
         let key_file = dir.path().join("kv.key");
         std::fs::write(&key_file, "SECRETKEY\n").unwrap();
@@ -535,7 +535,7 @@ mod tests {
     fn zibal_config_gives_the_payments_capability() {
         assert!(!capabilities(&config(None)).unwrap().has("payments"));
         let mut c = config(None);
-        c.zibal = Some(ground_core::config::ZibalConfig {
+        c.zibal = Some(karb_core::config::ZibalConfig {
             merchant: "m-SECRET".into(),
             api_base: None,
             timeout_secs: 5,

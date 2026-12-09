@@ -1,7 +1,7 @@
 //! Daftar, the data dashboard: the HTTP API.
 //!
 //! The contract types were frozen in W0 and now live in
-//! `ground_core::daftar::types` (re-exported here unchanged), so the core
+//! `karb_core::daftar::types` (re-exported here unchanged), so the core
 //! builds them directly. Spec:
 //! `docs/superpowers/specs/2026-12-08-three-boxes-dashboard-kit-design.md`,
 //! Part 4 and rulings 1–5. TypeScript mirror:
@@ -34,7 +34,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use ground_core::{
+use karb_core::{
     auth::Actor,
     ctx::Ctx,
     daftar::{self, DaftarError, TableSpec, browse, catalogue, history, query},
@@ -43,7 +43,7 @@ use ground_core::{
 };
 use std::sync::Arc;
 
-pub use ground_core::daftar::types::*;
+pub use karb_core::daftar::types::*;
 
 pub fn routes() -> Router<AppState> {
     Router::new()

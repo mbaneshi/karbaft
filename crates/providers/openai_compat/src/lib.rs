@@ -7,7 +7,7 @@
 //! prompt, which may hold personal data.
 
 use async_trait::async_trait;
-use ground_core::capability::{
+use karb_core::capability::{
     AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, Role, ToolCall,
 };
 use serde_json::{Value, json};

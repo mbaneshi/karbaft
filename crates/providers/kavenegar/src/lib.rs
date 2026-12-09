@@ -6,7 +6,7 @@
 //! leaves this crate.
 
 use async_trait::async_trait;
-use ground_core::capability::{CapabilityError, SmsProvider};
+use karb_core::capability::{CapabilityError, SmsProvider};
 use reqwest::StatusCode;
 use serde_json::Value;
 use std::time::Duration;

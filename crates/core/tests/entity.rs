@@ -1,11 +1,11 @@
-use ground_core::auth::{Actor, ActorKind, create_user};
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::entity::{Entity, EntityDef, EntityStore, ListOrder, crud_commands};
-use ground_core::eventlog;
-use ground_core::events::Bus;
-use ground_core::policy::RolePolicy;
+use karb_core::auth::{Actor, ActorKind, create_user};
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::entity::{Entity, EntityDef, EntityStore, ListOrder, crud_commands};
+use karb_core::eventlog;
+use karb_core::events::Bus;
+use karb_core::policy::RolePolicy;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -527,7 +527,7 @@ async fn invalid_phone_is_a_field_error() {
 
 #[test]
 fn phone_normalizer_cases() {
-    use ground_core::types::phone::normalize_ir_mobile;
+    use karb_core::types::phone::normalize_ir_mobile;
     for (i, o) in [
         ("09123456789", Some("09123456789")),
         ("+98 912 345 6789", Some("09123456789")),

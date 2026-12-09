@@ -5,7 +5,8 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::{Actor, create_user},
     capability::{Capabilities, FakeMessenger},
     command::CommandError,
@@ -15,8 +16,7 @@ use ground_core::{
     outbox, retention,
     site::SiteModule,
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -190,9 +190,9 @@ async fn only_the_owner_may_list_or_retry() {
 async fn agents_never_get_the_retry() {
     let t = setup().await;
     let id = failed_message(&t, "777").await;
-    let owner = ground_core::auth::session_user(
+    let owner = karb_core::auth::session_user(
         &t.state.pool,
-        &ground_core::auth::login(&t.state.pool, "owner", "pw-123456")
+        &karb_core::auth::login(&t.state.pool, "owner", "pw-123456")
             .await
             .unwrap(),
     )
@@ -311,7 +311,7 @@ async fn a_failure_whose_text_retention_removed_is_not_retryable() {
 }
 
 struct Fixed(chrono::DateTime<chrono::Utc>);
-impl ground_core::clock::Clock for Fixed {
+impl karb_core::clock::Clock for Fixed {
     fn now(&self) -> chrono::DateTime<chrono::Utc> {
         self.0
     }

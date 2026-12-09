@@ -1,7 +1,7 @@
 //! H0-16: no migration may create a table under a reserved name. The list
-//! lives in `ground_core::reserved`.
+//! lives in `karb_core::reserved`.
 
-use ground_core::{db, reserved};
+use karb_core::{db, reserved};
 
 #[test]
 fn no_migration_creates_a_reserved_table() {

@@ -6,12 +6,12 @@
 //! few row counts. How to refresh the seed: `docs/upgrade-fixture.md`.
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
-use ground_core::auth::{Actor, ActorKind};
-use ground_core::clock::Clock;
-use ground_core::ctx::Ctx;
-use ground_core::eventlog::{self, NewEvent};
-use ground_core::ids::IdGen;
-use ground_core::{db, eventlog as el};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::clock::Clock;
+use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::ids::IdGen;
+use karb_core::{db, eventlog as el};
 use serde_json::json;
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
@@ -152,7 +152,7 @@ async fn the_fixture_database_survives_every_later_migration() {
                "motion": "subtle", "derivation_version": 1})
     );
     assert_eq!(theme_version, 3);
-    let typed: ground_core::site::theme::ThemeSettings = serde_json::from_value(theme).unwrap();
+    let typed: karb_core::site::theme::ThemeSettings = serde_json::from_value(theme).unwrap();
     assert!(typed.derive().unwrap().all_pass());
     let balance: i64 = sqlx::query_scalar("SELECT balance_rial FROM wallet")
         .fetch_one(&pool)
@@ -239,7 +239,7 @@ INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES
  ('2026-11-09', '/', '', 15), ('2026-11-09', '/blog/first', '', 7);
 "##;
 
-/// `cargo test -p ground-core --test upgrade_fixture -- --ignored regenerate`
+/// `cargo test -p karb-core --test upgrade_fixture -- --ignored regenerate`
 /// rewrites the seed from the CURRENT schema (see docs/upgrade-fixture.md).
 #[tokio::test]
 #[ignore = "run by hand to refresh the seed"]

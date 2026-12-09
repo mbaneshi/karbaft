@@ -3,10 +3,10 @@
 //! phone number in the event log.
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
-use ground_core::auth::{self, Actor};
-use ground_core::end_user::{self, CodeError};
-use ground_core::ids::UuidV7;
-use ground_core::{db, eventlog, retention};
+use karb_core::auth::{self, Actor};
+use karb_core::end_user::{self, CodeError};
+use karb_core::ids::UuidV7;
+use karb_core::{db, eventlog, retention};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 
@@ -275,7 +275,7 @@ async fn retention_removes_expired_codes_sessions_and_idle_accounts() {
         .unwrap();
 
     let now = fresh_at + Duration::days(1);
-    let clock = Arc::new(ground_core::clock::FixedClock(now));
+    let clock = Arc::new(karb_core::clock::FixedClock(now));
     let report = retention::sweep(&pool, &[], clock).await.unwrap();
     assert_eq!(report.end_users.accounts, 1);
     assert_eq!(report.end_users.codes, 1);

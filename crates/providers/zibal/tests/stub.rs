@@ -8,9 +8,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use ground_core::capability::contract::payments_suite;
-use ground_core::capability::{Inquiry, PaymentError, PaymentProvider};
-use ground_provider_zibal::{SANDBOX_MERCHANT, Zibal, default_api_base};
+use karb_core::capability::contract::payments_suite;
+use karb_core::capability::{Inquiry, PaymentError, PaymentProvider};
+use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal, default_api_base};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -234,7 +234,7 @@ async fn sandbox_request_and_unpaid_verify() {
     )
     .unwrap();
     let start = z
-        .request(10_000, &callback(), "ground-sandbox")
+        .request(10_000, &callback(), "karb-sandbox")
         .await
         .unwrap();
     assert!(start.redirect_url.as_str().contains(&start.track_id));

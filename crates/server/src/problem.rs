@@ -6,10 +6,10 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use ground_core::agent::AgentError;
-use ground_core::auth::AuthError;
-use ground_core::command::{CommandError, FieldErrors};
-use ground_core::settings::SettingsError;
+use karb_core::agent::AgentError;
+use karb_core::auth::AuthError;
+use karb_core::command::{CommandError, FieldErrors};
+use karb_core::settings::SettingsError;
 use serde_json::{Map, Value, json};
 
 #[derive(Debug)]

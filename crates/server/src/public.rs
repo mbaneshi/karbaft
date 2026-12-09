@@ -12,8 +12,8 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use ground_core::settings::site::SiteSettings;
-use ground_core::site::{
+use karb_core::settings::site::SiteSettings;
+use karb_core::site::{
     Band, Block, ChromeSettings, Page, PageDoc, Post, Section, Spacing, block_def,
     chrome::SlotBlock, props_valid, theme::ThemeSettings,
 };
@@ -320,7 +320,7 @@ fn render_block(
     form: &FormState,
     posts: &Value,
 ) -> Option<String> {
-    let def = ground_core::site::builtin_blocks()
+    let def = karb_core::site::builtin_blocks()
         .iter()
         .find(|b| b.type_ == block.type_);
     let Some(def) = def else {

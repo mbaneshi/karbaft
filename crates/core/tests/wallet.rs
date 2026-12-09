@@ -1,11 +1,11 @@
-use ground_core::auth::{Actor, ActorKind};
-use ground_core::clock::{Clock, FixedClock};
-use ground_core::ctx::Ctx;
-use ground_core::ids::UuidV7;
-use ground_core::wallet::{
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::clock::{Clock, FixedClock};
+use karb_core::ctx::Ctx;
+use karb_core::ids::UuidV7;
+use karb_core::wallet::{
     self, HoldId, WalletCtx, WalletError, capture, hold, release, release_expired, topup,
 };
-use ground_core::{db, eventlog};
+use karb_core::{db, eventlog};
 use std::sync::Arc;
 
 struct T {
@@ -264,7 +264,7 @@ async fn expired_holds_are_released() {
     topup(&w, 1000, "p").await.unwrap();
     hold(&w, "ai", "old", 400).await.unwrap();
     assert_eq!(
-        release_expired(&t.pool, Arc::new(ground_core::clock::SystemClock))
+        release_expired(&t.pool, Arc::new(karb_core::clock::SystemClock))
             .await
             .unwrap(),
         0

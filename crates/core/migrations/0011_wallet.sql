@@ -57,7 +57,7 @@ BEGIN
 END;
 
 -- The operator's price list (Karbaft's, not the business owner's): set only
--- by `ground wallet prices set`, never through /v1 or the dashboard. A
+-- by `karb wallet prices set`, never through /v1 or the dashboard. A
 -- `[wallet.prices]` table in the site config file takes precedence.
 CREATE TABLE wallet_price_list (
     id         INTEGER PRIMARY KEY CHECK (id = 1),

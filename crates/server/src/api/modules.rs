@@ -1,6 +1,6 @@
 use crate::{api::auth::CurrentUser, app::AppState};
 use axum::{Json, Router, extract::State, routing::get};
-use ground_core::policy::Decision;
+use karb_core::policy::Decision;
 use serde_json::Value;
 
 pub fn routes() -> Router<AppState> {

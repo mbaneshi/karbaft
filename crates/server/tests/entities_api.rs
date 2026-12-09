@@ -3,7 +3,8 @@ use axum::{
     body::Body,
     http::{Request, Response, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     command::CommandError,
     config::Config,
@@ -11,8 +12,7 @@ use ground_core::{
     entity::Entity,
     module::{Capabilities, Module, ModuleBuilder},
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

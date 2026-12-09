@@ -14,27 +14,27 @@ fn main() {
     build_id();
 }
 
-/// `GROUND_BUILD` for `/v1/version` (S4): the commit the binary was built
+/// `KARB_BUILD` for `/v1/version` (S4): the commit the binary was built
 /// from. From the environment (a build without `.git`, e.g. a Docker stage,
 /// may pass it), else `git rev-parse --short=12 HEAD`, else `unknown`.
 /// `version()` already reruns this script when HEAD moves.
 fn build_id() {
-    println!("cargo:rerun-if-env-changed=GROUND_BUILD");
-    let build = std::env::var("GROUND_BUILD")
+    println!("cargo:rerun-if-env-changed=KARB_BUILD");
+    let build = std::env::var("KARB_BUILD")
         .ok()
         .filter(|v| !v.trim().is_empty())
         .or_else(|| git(&["rev-parse", "--short=12", "HEAD"]))
         .unwrap_or_else(|| "unknown".to_owned());
-    println!("cargo:rustc-env=GROUND_BUILD={}", build.trim());
+    println!("cargo:rustc-env=KARB_BUILD={}", build.trim());
 }
 
-/// `GROUND_VERSION` for `ground --version` (H0-14, #15): the release tag the
+/// `KARB_VERSION` for `karb --version` (H0-14, #15): the release tag the
 /// binary was built from. From the environment (the Dockerfile and
 /// `deploy.sh` pass it), else `git describe` over `v*` tags (`0.1.0`, or
 /// `0.1.0-5-gabc1234` past the tag), else the Cargo version.
 fn version() {
-    println!("cargo:rerun-if-env-changed=GROUND_VERSION");
-    let from_env = std::env::var("GROUND_VERSION")
+    println!("cargo:rerun-if-env-changed=KARB_VERSION");
+    let from_env = std::env::var("KARB_VERSION")
         .ok()
         .filter(|v| !v.trim().is_empty());
     let version = from_env
@@ -42,7 +42,7 @@ fn version() {
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
     let version = version.trim();
     let version = version.strip_prefix('v').unwrap_or(version);
-    println!("cargo:rustc-env=GROUND_VERSION={version}");
+    println!("cargo:rustc-env=KARB_VERSION={version}");
 }
 
 fn git(args: &[&str]) -> Option<String> {

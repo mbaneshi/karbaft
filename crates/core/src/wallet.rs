@@ -762,7 +762,7 @@ pub struct UnitPrice {
 
 /// The operator's price list. Prices are the operator's, not the business
 /// owner's: they come from `[wallet.prices]` in the site config file or from
-/// `ground wallet prices set`, never from /v1 or the dashboard (read-only
+/// `karb wallet prices set`, never from /v1 or the dashboard (read-only
 /// there). Missing keys take the defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -881,7 +881,7 @@ impl PriceList {
 pub enum PriceSource {
     /// `[wallet.prices]` in the site config file.
     Config,
-    /// `ground wallet prices set`.
+    /// `karb wallet prices set`.
     Operator,
     Default,
 }
@@ -908,7 +908,7 @@ pub async fn prices(
     }
 }
 
-/// Stores the operator's price list (`ground wallet prices set`). Only the
+/// Stores the operator's price list (`karb wallet prices set`). Only the
 /// System actor or a Human holding `wallet:prices`; never reachable over
 /// /v1. One transaction with an event-log row carrying the prices (not
 /// personal data).

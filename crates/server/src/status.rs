@@ -1,4 +1,4 @@
-//! `ground status` (#58, D2): the operator's full picture of one site,
+//! `karb status` (#58, D2): the operator's full picture of one site,
 //! read from its database without writing to it.
 //!
 //! `/readyz` answers one question for a load balancer or a deploy: can this
@@ -9,7 +9,7 @@
 //! is `degraded`, never `critical` by itself: the site still serves.
 
 use chrono::{DateTime, Utc};
-use ground_core::{backup, clock, config::Config, db, eventlog};
+use karb_core::{backup, clock, config::Config, db, eventlog};
 use sqlx::SqlitePool;
 use std::fmt;
 use std::path::Path;
@@ -113,7 +113,7 @@ pub async fn collect(
         Ok((a, c)) => r.push(
             "migrations",
             Level::Critical,
-            format!("{a} of {c} applied: run `ground migrate`"),
+            format!("{a} of {c} applied: run `karb migrate`"),
         ),
         Err(e) => r.push("migrations", Level::Critical, format!("unreadable: {e:#}")),
     }

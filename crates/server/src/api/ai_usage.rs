@@ -8,7 +8,7 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use ground_core::{
+use karb_core::{
     agent::telemetry::{self, InvStatus, InvocationFilter},
     clock::to_db,
     policy::Decision,

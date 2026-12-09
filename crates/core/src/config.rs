@@ -241,7 +241,7 @@ impl std::fmt::Debug for ZibalConfig {
 #[serde(deny_unknown_fields)]
 pub struct WalletConfig {
     /// `[wallet.prices]`: overrides any list stored with
-    /// `ground wallet prices set`.
+    /// `karb wallet prices set`.
     #[serde(default)]
     pub prices: Option<crate::wallet::PriceList>,
 }
@@ -464,7 +464,7 @@ impl std::fmt::Debug for SmsConfig {
 }
 
 /// The systemd credential ID under which the site's key directory
-/// (`/etc/ground/<site>.d`) is loaded: `LoadCredential=keys:/etc/ground/%i.d`.
+/// (`/etc/karb/<site>.d`) is loaded: `LoadCredential=keys:/etc/karb/%i.d`.
 /// systemd names each file in it `keys_<file name>`.
 pub const KEY_CREDENTIAL: &str = "keys";
 
@@ -818,16 +818,16 @@ mod key_file_tests {
     fn bare_names_resolve_into_the_credentials_directory_under_systemd() {
         let (_d, c) = load(
             KEYS,
-            Some(Path::new("/run/credentials/ground@karbaft.service")),
+            Some(Path::new("/run/credentials/karb@karbaft.service")),
         );
         let c = c.unwrap();
         assert_eq!(
             c.sms[0].key_file,
-            Path::new("/run/credentials/ground@karbaft.service/keys_kavenegar.key")
+            Path::new("/run/credentials/karb@karbaft.service/keys_kavenegar.key")
         );
         assert_eq!(
             c.storage.s3.unwrap().secret_key_file,
-            Path::new("/run/credentials/ground@karbaft.service/keys_s3.secret")
+            Path::new("/run/credentials/karb@karbaft.service/keys_s3.secret")
         );
     }
 

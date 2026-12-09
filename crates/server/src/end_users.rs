@@ -6,7 +6,7 @@
 //! |---|---|
 //! | `GET  /u/sign-in` | phone form (`?next=/path` returns there afterwards) |
 //! | `POST /u/sign-in` | sends a code by SMS, shows the code form |
-//! | `POST /u/verify` | checks the code, sets the `ground_member` cookie |
+//! | `POST /u/verify` | checks the code, sets the `karb_member` cookie |
 //! | `GET  /u/account` | the account: masked phone, export, sign-out, erase |
 //! | `GET  /u/account/export` | the account's data as a JSON download (audited) |
 //! | `POST /u/account/erase` | erases the account (needs `confirm=yes`) |
@@ -36,7 +36,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Datelike, Duration};
-use ground_core::{
+use karb_core::{
     capability::{CapabilityError, SmsSender},
     config::EndUsersConfig,
     end_user::{self, CodeError},
@@ -44,8 +44,8 @@ use ground_core::{
 use minijinja::context;
 use serde::Deserialize;
 
-/// The member cookie: never the admin `ground_session`.
-pub const COOKIE_NAME: &str = "ground_member";
+/// The member cookie: never the admin `karb_session`.
+pub const COOKIE_NAME: &str = "karb_member";
 
 /// What the sign-in pages need besides the shared state.
 pub struct EndUsers {

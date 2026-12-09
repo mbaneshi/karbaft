@@ -1,5 +1,5 @@
 [package]
-name = "ground-module-leads"
+name = "karb-module-leads"
 edition.workspace = true
 license = "Apache-2.0"
 version.workspace = true
@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
-ground-core = { path = "../../core" }
+karb-core = { path = "../../core" }
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

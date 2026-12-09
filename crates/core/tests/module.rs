@@ -1,12 +1,12 @@
-use ground_core::auth::{ActorKind, create_user};
-use ground_core::capability::FakeSms;
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::entity::Entity;
-use ground_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::Registry;
+use karb_core::auth::{ActorKind, create_user};
+use karb_core::capability::FakeSms;
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::entity::Entity;
+use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -15,14 +15,14 @@ use std::sync::Arc;
 
 const BOOT_AT: &str = "2026-12-06T08:00:00.000Z";
 
-fn clock() -> Arc<dyn ground_core::clock::Clock> {
-    Arc::new(ground_core::clock::FixedClock(
+fn clock() -> Arc<dyn karb_core::clock::Clock> {
+    Arc::new(karb_core::clock::FixedClock(
         BOOT_AT.parse().expect("valid instant"),
     ))
 }
 
-fn ids() -> Arc<dyn ground_core::ids::IdGen> {
-    Arc::new(ground_core::ids::UuidV7)
+fn ids() -> Arc<dyn karb_core::ids::IdGen> {
+    Arc::new(karb_core::ids::UuidV7)
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -99,7 +99,7 @@ async fn try_build(
         caps,
         clock(),
         ids(),
-        ground_core::events::Bus::new(),
+        karb_core::events::Bus::new(),
     )
     .await;
     (
@@ -380,7 +380,7 @@ async fn rebuild(pool: &SqlitePool, manifest: &'static str, caps: &Capabilities)
         caps,
         clock(),
         ids(),
-        ground_core::events::Bus::new(),
+        karb_core::events::Bus::new(),
     )
     .await
     .unwrap()
@@ -436,7 +436,7 @@ async fn owner_disabled_stays_disabled_across_boot() {
         &Capabilities::default().with_sms(std::sync::Arc::new(FakeSms::default())),
         clock(),
         ids(),
-        ground_core::events::Bus::new(),
+        karb_core::events::Bus::new(),
     )
     .await
     .unwrap();
@@ -487,7 +487,7 @@ async fn owner_disable_survives_capability_blip() {
         &sms(),
         clock(),
         ids(),
-        ground_core::events::Bus::new(),
+        karb_core::events::Bus::new(),
     )
     .await
     .unwrap();
@@ -517,7 +517,7 @@ struct NoteSettings {
     footer: String,
 }
 
-impl ground_core::settings::SettingsGroup for NoteSettings {
+impl karb_core::settings::SettingsGroup for NoteSettings {
     const GROUP: &'static str = "notes";
     const LABEL: &'static str = "یادداشت";
 }
@@ -586,6 +586,6 @@ async fn boot_reconciliation_writes_event_log() {
     let ev = module_events(&pool).await;
     assert_eq!(ev.len(), 3);
     assert_eq!(ev[2].1, "enabled");
-    let v = ground_core::eventlog::verify(&pool).await.unwrap();
+    let v = karb_core::eventlog::verify(&pool).await.unwrap();
     assert_eq!(v.first_bad_seq, None);
 }

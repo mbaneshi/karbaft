@@ -4,17 +4,17 @@
 //! neither in the database file nor in the WAL.
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
-use ground_core::auth::{Actor, ActorKind, create_user};
-use ground_core::clock::{Clock, FixedClock, to_db};
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
-use ground_core::eventlog;
-use ground_core::events::Bus;
-use ground_core::ids::UuidV7;
-use ground_core::policy::RolePolicy;
-use ground_core::retention;
+use karb_core::auth::{Actor, ActorKind, create_user};
+use karb_core::clock::{Clock, FixedClock, to_db};
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use karb_core::eventlog;
+use karb_core::events::Bus;
+use karb_core::ids::UuidV7;
+use karb_core::policy::RolePolicy;
+use karb_core::retention;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -342,7 +342,7 @@ async fn purged_values_leave_no_bytes_on_disk() {
 
 fn on_disk(dir: &std::path::Path, secret: &str) -> bool {
     let needle = secret.as_bytes();
-    ["ground.db", "ground.db-wal"].iter().any(|file| {
+    ["karb.db", "karb.db-wal"].iter().any(|file| {
         std::fs::read(dir.join(file))
             .map(|bytes| bytes.windows(needle.len()).any(|w| w == needle))
             .unwrap_or(false)

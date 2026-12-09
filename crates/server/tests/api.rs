@@ -3,9 +3,9 @@ use axum::{
     body::Body,
     http::{Request, Response, StatusCode, header},
 };
-use ground_core::{auth::create_user, config::Config};
-use ground_server::app::{AppState, build_app};
 use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config};
+use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -54,7 +54,7 @@ async fn login(app: &Router) -> String {
         .to_str()
         .unwrap()
         .to_owned();
-    assert!(set.starts_with("ground_session="));
+    assert!(set.starts_with("karb_session="));
     assert!(set.contains("HttpOnly"));
     assert!(set.contains("SameSite=Lax"));
     assert!(set.contains("Path=/"));
@@ -95,12 +95,7 @@ async fn bad_cookie_is_401() {
     );
     check(
         app.clone()
-            .oneshot(req(
-                "GET",
-                "/v1/auth/me",
-                Some("ground_session=forged"),
-                None,
-            ))
+            .oneshot(req("GET", "/v1/auth/me", Some("karb_session=forged"), None))
             .await
             .unwrap(),
     );
@@ -241,12 +236,7 @@ async fn problem_has_stable_code() {
     // 401: no cookie
     let res = app
         .clone()
-        .oneshot(req(
-            "GET",
-            "/v1/auth/me",
-            Some("ground_session=forged"),
-            None,
-        ))
+        .oneshot(req("GET", "/v1/auth/me", Some("karb_session=forged"), None))
         .await
         .unwrap();
     let body = json_of(res).await;
@@ -423,7 +413,7 @@ async fn invalid_put_has_error_codes() {
 #[tokio::test]
 async fn logout_with_expired_or_missing_session_clears_cookie() {
     let (app, _s, _d) = setup().await;
-    for cookie in [None, Some("ground_session=forged")] {
+    for cookie in [None, Some("karb_session=forged")] {
         let res = app
             .clone()
             .oneshot(req("POST", "/v1/auth/logout", cookie, None))

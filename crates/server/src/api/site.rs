@@ -2,7 +2,7 @@
 //!
 //! - `GET /v1/site/info` (S2): the site's name and its operator's name, so
 //!   dashboard copy never hard-codes who runs the site.
-//! - `GET /v1/version` (S4): the running version (what `ground --version`
+//! - `GET /v1/version` (S4): the running version (what `karb --version`
 //!   prints) and the build (the commit), for the frame's version indicator.
 
 use crate::{api::auth::CurrentUser, app::AppState};
@@ -37,10 +37,10 @@ pub struct VersionInfo {
     pub build: String,
 }
 
-/// The running binary's version, as `ground --version` reports it.
-pub const VERSION: &str = env!("GROUND_VERSION");
+/// The running binary's version, as `karb --version` reports it.
+pub const VERSION: &str = env!("KARB_VERSION");
 /// The running binary's build id (see `build.rs`).
-pub const BUILD: &str = env!("GROUND_BUILD");
+pub const BUILD: &str = env!("KARB_BUILD");
 
 async fn info(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<SiteInfo> {
     Json(SiteInfo {

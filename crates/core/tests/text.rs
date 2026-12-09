@@ -1,4 +1,4 @@
-use ground_core::text::{normalize_on_save, search_key};
+use karb_core::text::{normalize_on_save, search_key};
 
 #[test]
 fn save_fixes_only_yeh_kaf() {
