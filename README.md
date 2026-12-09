@@ -1,10 +1,10 @@
-# svelte-rust-stack
+# karbaft
 
 **An Iranian CMS in one binary: cheap to run, Persian-first, and able to run on a small machine in your own office.**
 
-> Status: early. Design is done and the first build wave is starting. Join the conversation in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions).
+> Status: early. Design is done and the first build wave is starting. Join the conversation in [Discussions](https://github.com/mbaneshi/karbaft/discussions).
 
-Website: https://mbaneshi.github.io/svelte-rust-stack/
+Website: https://mbaneshi.github.io/karbaft/
 
 ## What it is
 
@@ -66,10 +66,10 @@ Designed and developed by Mehdi Baneshi, [mbaneshi.ir](https://mbaneshi.ir). Eve
 
 ## Contributing
 
-It's early. The most useful thing right now is telling us, in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions), what your site or business runs on today, what it costs, and where your customers come from.
+It's early. The most useful thing right now is telling us, in [Discussions](https://github.com/mbaneshi/karbaft/discussions), what your site or business runs on today, what it costs, and where your customers come from.
 
 ---
 
 ## به فارسی
 
-یک سیستم مدیریت محتوای ایرانی، در قالب یک فایل اجرایی: ارزان در اجرا، فارسی از پایه، و قابل اجرا روی ابرآروان یا یک کامپیوتر کوچک در دفتر خودتان، که با قطعی اینترنت بین‌الملل هم کار می‌کند. صفحه و پست، سئوی فارسی، داشبوردی که همه‌چیز را بدون ری‌استارت اعمال می‌کند، و آمار بازدید بدون اسکریپت خارجی. بعد از آن، موج‌به‌موج ابزارهای جذب مشتری، پیامک، پرداخت، و در ادامه فروشگاه و حسابداری اضافه می‌شوند. نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/svelte-rust-stack/discussions) بنویسید.
+یک سیستم مدیریت محتوای ایرانی، در قالب یک فایل اجرایی: ارزان در اجرا، فارسی از پایه، و قابل اجرا روی ابرآروان یا یک کامپیوتر کوچک در دفتر خودتان، که با قطعی اینترنت بین‌الملل هم کار می‌کند. صفحه و پست، سئوی فارسی، داشبوردی که همه‌چیز را بدون ری‌استارت اعمال می‌کند، و آمار بازدید بدون اسکریپت خارجی. بعد از آن، موج‌به‌موج ابزارهای جذب مشتری، پیامک، پرداخت، و در ادامه فروشگاه و حسابداری اضافه می‌شوند. نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/karbaft/discussions) بنویسید.

@@ -1,5 +1,7 @@
 # Architecture decision records
 
+> **Name:** these records predate FD-33 (2026-12-10), which renamed the engine `ground` → `karb`. They keep the old name as written.
+
 One page per decision. **one-way** = it lives in stored data or the public API contract and can't be undone cheaply; lock it before it's needed. **two-way** = reversible behind an interface; decide late on purpose.
 
 | # | Decision | Kind | Status |

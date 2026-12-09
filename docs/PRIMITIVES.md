@@ -102,7 +102,7 @@ Only this is due by the deadline. Each piece is the narrowest version the survey
 - **Lead list** in the dashboard.
 - **New-lead notification: one Bale message per lead.** One bot; its token lives in the environment, never in the repo. The message carries name, phone, service, source and a link to the lead in the dashboard. **Save the lead first, notify after:** if Bale fails, log it and show a warning on that lead in the lead list. A lead is never lost because a notification failed. No email in row 1a, no templates, no retries.
 
-**Deadline:** by **2027-01-03** the surveying office site runs on `ground` and has recorded **one real lead**. If not, cut row 1a in half.
+**Deadline:** by **2027-01-03** the surveying office site runs on `karb` and has recorded **one real lead**. If not, cut row 1a in half.
 
 ### Row 1b: after go-live
 
@@ -110,5 +110,5 @@ The outbox (templates, retry, consent), phone OTP login, the scheduler, the full
 
 ## History
 
-- 2026-12-06: catalog created. Row 1 replaces the earlier milestones M2–M5 and is split into 1a (go-live scope, due 2027-01-03) and 1b (after go-live). The kernel rule changed from "three consumers to enter" to "two to enter, three to freeze", with a 60-day review date. Moving the owner's own sites onto `ground` is parked ([ADR 0018](adr/0018-own-infra-cost.md)).
+- 2026-12-06: catalog created. Row 1 replaces the earlier milestones M2–M5 and is split into 1a (go-live scope, due 2027-01-03) and 1b (after go-live). The kernel rule changed from "three consumers to enter" to "two to enter, three to freeze", with a 60-day review date. Moving the owner's own sites onto `karb` is parked ([ADR 0018](adr/0018-own-infra-cost.md)).
 - 2026-12-06 (later): our own sites join as proof consumers when their modules fit (ADR 0018, amended), with rah-andaz next after the surveying office. Added platform services and primitive 18, Connections + metering ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)). The second SMS gateway is `smsgate`.

@@ -2,6 +2,8 @@
 
 > **Errata:** see [`ERRATA.md`](ERRATA.md) (accepted corrections). **Founder decisions** were recorded on 2026-12-07 in [`FOUNDER_DECISIONS.md`](FOUNDER_DECISIONS.md).
 
+> **Name:** these records predate FD-33 (2026-12-10), which renamed the engine `ground` → `karb`. They keep the old name as written.
+
 **Reviewed commit:** `1ef5c169b73bdcdc477e10c427902432f99caebe` (review reference `arch-review-v1.0-rc.1`; the tag was not present on the repository the reviewing session could reach, so verification is by commit hash).
 **Reviewer:** an independent AI architect session (Claude, "Fable"), read-only, with builds, tests and isolated experiments on temporary databases.
 **Status of this directory:** a permanent historical record. Nothing here amends an ADR or the candidate baseline directly; [`PROPOSED_AMENDMENTS.md`](PROPOSED_AMENDMENTS.md) proposes, [`FOUNDER_DECISIONS.md`](FOUNDER_DECISIONS.md) lists what needs approval. **No decision in this directory is approved** unless the founder marks it so.

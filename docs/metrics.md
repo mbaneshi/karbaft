@@ -4,7 +4,7 @@ RAM per site is measured at the end of every milestone. Comparing against the ol
 
 ## RAM
 
-Resident memory (`ps -o rss=`) of one `ground serve` process with one site. Idle = 60 s after start with no traffic; load = peak during 60 s of `oha -z 60s -q 20` against `/`.
+Resident memory (`ps -o rss=`) of one `karb serve` process with one site. Idle = 60 s after start with no traffic; load = peak during 60 s of `oha -z 60s -q 20` against `/`.
 
 | Date | Site / build | Machine | Idle RSS (MB) | RSS under 20 req/s (MB) | Old-stack RAM (MB) |
 |---|---|---|---|---|---|
