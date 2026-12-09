@@ -77,3 +77,36 @@ async fn admin_missing_asset_is_404_not_index() {
     let res = get(&app, "/admin/_app/does-not-exist.js").await;
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn admin_serves_manifest_and_icons_with_types() {
+    let (app, _d) = setup().await;
+    let res = get(&app, "/admin/manifest.webmanifest").await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let ct = res.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(ct.contains("json"), "manifest content type {ct}");
+    let manifest: serde_json::Value = serde_json::from_str(&text(res).await).unwrap();
+    assert_eq!(manifest["start_url"], "/admin/");
+    assert_eq!(manifest["scope"], "/admin/");
+    for icon in manifest["icons"].as_array().unwrap() {
+        let src = icon["src"].as_str().unwrap();
+        let res = get(&app, src).await;
+        assert_eq!(res.status(), StatusCode::OK, "{src}");
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png", "{src}");
+    }
+    let res = get(&app, "/admin/favicon.svg").await;
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "image/svg+xml");
+    let res = get(&app, "/admin/icons/icon-192.png").await;
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png");
+    let res = get(&app, "/admin/icons/x.png").await;
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    let shell = text(get(&app, "/admin/").await).await;
+    assert!(
+        shell.contains("rel=\"manifest\""),
+        "shell links the manifest"
+    );
+}

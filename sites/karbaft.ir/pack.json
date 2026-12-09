@@ -3,8 +3,8 @@
   "version": 1,
   "theme": {
     "preset": "custom",
-    "primary": "#17323A",
-    "accent": "#006B70",
+    "primary": "#11262D",
+    "accent": "#F2B84B",
     "type_pair": "vazirmatn",
     "roundness": "soft",
     "density": "comfortable",

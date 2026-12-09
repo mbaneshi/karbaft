@@ -2,7 +2,7 @@
 	"$comment": "The conformance brands (FD-27): three deliberately different themes on the same pages, plus a Karbaft copy for the publish flow. Read by serve.mjs and the specs.",
 	"karbaft": {
 		"port": 4301,
-		"theme": { "preset": "custom", "primary": "#17323A", "accent": "#006B70", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1 }
+		"theme": { "preset": "custom", "primary": "#11262D", "accent": "#F2B84B", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1 }
 	},
 	"law": {
 		"port": 4302,

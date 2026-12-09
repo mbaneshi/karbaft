@@ -148,6 +148,89 @@ mod tests {
         }
     }
 
+    /// The dashboard manifest's resolved colour for `name` in `mode`.
+    fn dashboard_colour(mode: &str, name: &str) -> Rgb {
+        let v: Value = serde_json::from_str(DASHBOARD_JSON).unwrap();
+        v["modes"][mode][name]
+            .as_str()
+            .and_then(Rgb::parse)
+            .unwrap_or_else(|| panic!("{mode}: {name} missing or not #rrggbb"))
+    }
+
+    /// Brand v1.0 (spec 2026-12-09): the approved values sit in the roles
+    /// the spec assigns them.
+    #[test]
+    fn brand_v1_primary_roles_have_the_approved_values() {
+        for (mode, name, hex) in [
+            ("light", "color.surface.page", "#fff8ed"),
+            ("light", "color.surface.raised", "#ffffff"),
+            ("light", "color.surface.inverse", "#006b70"),
+            ("light", "color.text.default", "#11262d"),
+            ("light", "color.text.brand", "#006b70"),
+            ("light", "color.focus.ring", "#006b70"),
+            ("light", "color.accent.default", "#f2b84b"),
+            ("light", "color.accent.on-accent", "#11262d"),
+            ("light", "color.accent.edge", "#9a6700"),
+            ("light", "color.state.info", "#2855a6"),
+            ("dark", "color.surface.page", "#0a181d"),
+            ("dark", "color.surface.raised", "#11262d"),
+            ("dark", "color.text.default", "#fff8ed"),
+            ("dark", "color.text.muted", "#9cc2c7"),
+            ("dark", "color.text.brand", "#38c8be"),
+            ("dark", "color.surface.inverse", "#38c8be"),
+            ("dark", "color.accent.default", "#f2b84b"),
+        ] {
+            let want = Rgb::parse(hex).unwrap();
+            assert_eq!(dashboard_colour(mode, name), want, "{mode}: {name}");
+        }
+    }
+
+    /// Saffron fails as text or a thin line on light surfaces (1.70:1), so
+    /// `accent.default` is only ever a fill under `on-accent`; the line
+    /// colour is `accent.edge`, at 3:1 on page and raised in both modes.
+    #[test]
+    fn brand_v1_saffron_is_never_text_on_light_surfaces() {
+        for (text, surface, _) in PAIRS {
+            assert_ne!(
+                *text, "color.accent.default",
+                "accent.default as text on {surface}"
+            );
+        }
+        for mode in ["light", "dark"] {
+            for surface in ["color.surface.page", "color.surface.raised"] {
+                let edge = dashboard_colour(mode, "color.accent.edge");
+                let ratio = contrast(edge, dashboard_colour(mode, surface));
+                assert!(
+                    ratio >= 3.0,
+                    "{mode}: accent.edge on {surface} = {ratio:.2}"
+                );
+            }
+        }
+    }
+
+    /// Pairs `PAIRS` leaves out but the dashboard uses: every text role on
+    /// the hover and selected surfaces (nav, tables, menus), and the focus
+    /// ring on sunken, in both modes.
+    #[test]
+    fn brand_v1_dark_hover_selected_pairs_pass() {
+        for mode in ["light", "dark"] {
+            for text in ["color.text.default", "color.text.muted", "color.text.brand"] {
+                for surface in ["color.surface.hover", "color.surface.selected"] {
+                    let ratio = contrast(
+                        dashboard_colour(mode, text),
+                        dashboard_colour(mode, surface),
+                    );
+                    assert!(ratio >= 4.5, "{mode}: {text} on {surface} = {ratio:.2}");
+                }
+            }
+            let ring = contrast(
+                dashboard_colour(mode, "color.focus.ring"),
+                dashboard_colour(mode, "color.surface.sunken"),
+            );
+            assert!(ring >= 3.0, "{mode}: focus.ring on sunken = {ring:.2}");
+        }
+    }
+
     /// The token structure is one: every colour role the site derivation
     /// emits exists in `design/tokens/semantic.json`, and the reverse.
     #[test]
