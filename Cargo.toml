@@ -6,3 +6,6 @@ members = ["crates/core", "crates/server", "crates/modules/*", "crates/providers
 edition = "2024"
 license = "AGPL-3.0-only"
 version = "0.1.0"
+authors = ["Mehdi Baneshi <https://mbaneshi.ir>"]
+homepage = "https://mbaneshi.ir"
+repository = "https://github.com/mbaneshi/karbaft"

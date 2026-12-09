@@ -191,7 +191,7 @@ async fn a_v1_page_renders_unchanged() {
     );
     assert!(html.contains("<a href=\"/blog\">وبلاگ</a></nav>"));
     assert!(html.contains(
-        "<footer class=\"site-footer\"><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a></footer>"
+        "<footer class=\"site-footer\"><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a><p class=\"footer-credit\">"
     ));
     // The stored page keeps its v1 shape (no variant or band written).
     let (_, list) = call(&app, "GET", "/v1/entities/page", Some(&c), None).await;
@@ -322,6 +322,38 @@ async fn footer_shows_the_enamad_seal_once_set() {
         let (s, body) = set_chrome(&app, &c, bad.clone()).await;
         assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {body}");
     }
+}
+
+#[tokio::test]
+async fn footer_shows_the_developer_credit_unless_hidden() {
+    let (app, c, _d) = setup().await;
+    let credit = "<p class=\"footer-credit\">طراحی و توسعه: <a href=\"https://mbaneshi.ir\" rel=\"noopener\"><bdi dir=\"ltr\">mbaneshi.ir</bdi></a></p></footer>";
+    // On by default, in both variants, on every page (404 included).
+    let (_, html) = call(&app, "GET", "/", None, None).await;
+    assert!(html.contains(credit), "{html}");
+    let (_, html) = call(&app, "GET", "/nope", None, None).await;
+    assert!(html.contains(credit), "{html}");
+    let (s, body) = set_chrome(&app, &c, json!({"footer_variant": "columns"})).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    let (_, html) = call(&app, "GET", "/", None, None).await;
+    assert!(html.contains(credit), "{html}");
+    assert_eq!(html.matches("https://mbaneshi.ir").count(), 1);
+
+    // The owner can hide it.
+    for variant in ["simple", "columns"] {
+        let (s, body) = set_chrome(
+            &app,
+            &c,
+            json!({"footer_variant": variant, "footer_credit_hidden": true}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        let (_, html) = call(&app, "GET", "/", None, None).await;
+        assert!(!html.contains("footer-credit\">"), "{variant}: {html}");
+        assert!(!html.contains("mbaneshi.ir"), "{variant}: {html}");
+    }
+    let (s, _) = set_chrome(&app, &c, json!({"footer_credit_hidden": "yes"})).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]

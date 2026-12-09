@@ -3,6 +3,9 @@ name = "ground-modules"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
 
 [dependencies]
 ground-core = { path = "../../core" }

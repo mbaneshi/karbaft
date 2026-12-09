@@ -52,7 +52,7 @@ pub struct MenuItem {
 #[schemars(extend("x-order" = [
     "header_variant", "menu", "header_cta_label", "header_cta_href",
     "footer_variant", "footer_note", "footer_links",
-    "footer_enamad_id", "footer_enamad_code"
+    "footer_enamad_id", "footer_enamad_code", "footer_credit_hidden"
 ]))]
 pub struct ChromeSettings {
     #[serde(default)]
@@ -93,6 +93,11 @@ pub struct ChromeSettings {
     #[serde(default)]
     #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
     pub footer_enamad_code: Option<String>,
+    /// The developer credit (a link to mbaneshi.ir) is shown unless the
+    /// owner hides it.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"))]
+    pub footer_credit_hidden: bool,
 }
 
 impl Default for ChromeSettings {
@@ -107,6 +112,7 @@ impl Default for ChromeSettings {
             footer_links: Vec::new(),
             footer_enamad_id: None,
             footer_enamad_code: None,
+            footer_credit_hidden: false,
         }
     }
 }
@@ -144,6 +150,7 @@ impl ChromeSettings {
             note: self.footer_note.clone(),
             enamad_id: self.footer_enamad_id.clone(),
             enamad_code: self.footer_enamad_code.clone(),
+            credit_hidden: self.footer_credit_hidden,
         };
         SlotBlock {
             type_: "footer",
@@ -166,6 +173,7 @@ impl SettingsGroup for ChromeSettings {
         "footer_links",
         "footer_enamad_id",
         "footer_enamad_code",
+        "footer_credit_hidden",
     ];
 
     /// The slots must hold valid chrome blocks; a button needs both its
@@ -270,5 +278,18 @@ mod tests {
             c.footer_block().props,
             json!({"enamad_id": "9182242", "enamad_code": "AbCdEf0123456789"})
         );
+    }
+
+    #[test]
+    fn developer_credit_is_shown_unless_hidden() {
+        let c = ChromeSettings::default();
+        assert!(!c.footer_credit_hidden);
+        assert_eq!(c.footer_block().props, json!({}));
+        let c = ChromeSettings {
+            footer_credit_hidden: true,
+            ..Default::default()
+        };
+        assert!(c.check().is_ok());
+        assert_eq!(c.footer_block().props, json!({"credit_hidden": true}));
     }
 }

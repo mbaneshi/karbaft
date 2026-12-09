@@ -60,6 +60,10 @@ Designs are in [`docs/superpowers/specs/`](docs/superpowers/specs/), and kernel 
 
 The kernel and server are licensed under [AGPL-3.0](LICENSE): anyone who runs a modified version as a service must publish their changes. The plugin SDK, plugin API and themes will be licensed under Apache-2.0 when they exist, so anyone can build commercial plugins and themes.
 
+## Credit
+
+Designed and developed by Mehdi Baneshi, [mbaneshi.ir](https://mbaneshi.ir). Every site shows a small credit link in its footer; the owner can hide it in the footer settings.
+
 ## Contributing
 
 It's early. The most useful thing right now is telling us, in [Discussions](https://github.com/mbaneshi/svelte-rust-stack/discussions), what your site or business runs on today, what it costs, and where your customers come from.
