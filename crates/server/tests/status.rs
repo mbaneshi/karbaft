@@ -157,3 +157,58 @@ async fn backup_age_is_reported_when_the_dir_is_given() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("latest taken 0 h ago"), "{out}");
 }
+
+fn status_env(cfg: &Path, creds: Option<&Path>) -> (i32, String) {
+    let mut cmd = Command::cargo_bin("ground").unwrap();
+    cmd.args(["status", "--config"]).arg(cfg);
+    match creds {
+        Some(d) => cmd.env("CREDENTIALS_DIRECTORY", d),
+        None => cmd.env_remove("CREDENTIALS_DIRECTORY"),
+    };
+    let out = cmd.output().unwrap();
+    (
+        out.status.code().unwrap(),
+        String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap(),
+    )
+}
+
+/// #128: a provider key file the site cannot read is reported by path and
+/// reason, never by content; a bare name resolves into the site's key
+/// directory, or into `$CREDENTIALS_DIRECTORY` under systemd.
+#[tokio::test]
+async fn an_unreadable_key_file_is_degraded_and_never_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, _state) = site(dir.path()).await;
+    let mut text = std::fs::read_to_string(&cfg).unwrap();
+    text.push_str("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"kavenegar.key\"\n");
+    std::fs::write(&cfg, text).unwrap();
+
+    let (code, out) = status_env(&cfg, None);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("keys"), "{out}");
+    assert!(out.contains("site.d/kavenegar.key unreadable"), "{out}");
+
+    let keys = dir.path().join("site.d");
+    std::fs::create_dir(&keys).unwrap();
+    std::fs::write(keys.join("kavenegar.key"), "\n").unwrap();
+    let (code, out) = status_env(&cfg, None);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("kavenegar.key is empty"), "{out}");
+
+    std::fs::write(keys.join("kavenegar.key"), "SECRETKEY\n").unwrap();
+    let (code, out) = status_env(&cfg, None);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("1 readable"), "{out}");
+    assert!(!out.contains("SECRETKEY"), "{out}");
+
+    // Under systemd the same name is the `keys_` credential.
+    let creds = dir.path().join("creds");
+    std::fs::create_dir(&creds).unwrap();
+    let (code, out) = status_env(&cfg, Some(&creds));
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("creds/keys_kavenegar.key unreadable"), "{out}");
+    std::fs::write(creds.join("keys_kavenegar.key"), "SECRETKEY\n").unwrap();
+    let (code, out) = status_env(&cfg, Some(&creds));
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("SECRETKEY"), "{out}");
+}

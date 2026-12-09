@@ -67,7 +67,7 @@ operating system (the service reads it as a systemd credential, below). The old
 top-level `key_file` option was removed because it was parsed but never used: a
 config that still sets it fails to load with a message saying so. (The
 per-provider `key_file` inside an `[[sms]]` entry is unrelated and stays: it
-names a file holding that provider's API key, also 0600.)
+names a file holding that provider's API key, see Provider keys below.)
 
 ### Config permissions on-prem
 
@@ -85,6 +85,44 @@ them to `/etc/systemd/system/`), then `systemctl daemon-reload`, then
 `chmod 0600 /etc/ground/<site>.toml`, then `systemctl restart ground@<site>`.
 Tightening the mode before the new units are in place makes the old units fail
 to read the file.
+
+### Provider keys (#128)
+
+A provider key (`[[sms]] key_file`, `[storage.s3] secret_key_file`) is a
+file of its own, never a line in the config. Under the unit's `DynamicUser`
+and `ProtectSystem=strict` the site cannot open a root-only file anywhere on
+the host, so each site has a key directory `/etc/ground/<site>.d/` (`0700
+root:root`, created empty by `ground-ctl provision` and `upgrade`; the unit
+fails to start without it). The unit loads it with
+`LoadCredential=keys:/etc/ground/%i.d`: systemd copies every file in it into
+the service's private credentials directory as `keys_<file name>`.
+
+In the config, name the key by its bare file name:
+
+```toml
+[[sms]]
+provider = "kavenegar"
+key_file = "kavenegar.key"   # /etc/ground/<site>.d/kavenegar.key
+```
+
+A bare name resolves to `$CREDENTIALS_DIRECTORY/keys_<name>` inside the
+service (and `ground-ctl exec`), and to `<config dir>/<config name>.d/<name>`
+when `ground` reads the config directly. An absolute path is used as is
+(containers, development). Anything else (`../x`, `a/b`) is refused.
+
+Add or replace a key without it ever appearing on screen, in the shell
+history or in a process listing: run the command, paste the key, press
+Enter, then Ctrl-D.
+
+```sh
+sudo install -m 600 /dev/stdin /etc/ground/<site>.d/kavenegar.key
+sudo systemctl restart ground@<site>
+sudo ground-ctl exec <site> -- status --config /etc/ground/<site>.toml
+```
+
+`ground status` has a `keys` line: `N readable`, or `degraded` naming each
+key file that is missing, unreadable or empty, with the reason and never the
+content. Credentials are copied at start, so a changed key needs the restart.
 
 On-prem the unit runs with `DynamicUser`, so a shell user can't open the data
 directory. Run one-off commands with `ground-ctl exec`, which runs the site's
@@ -162,6 +200,9 @@ owns the lifecycle of every site on an on-prem or VPS host. It reads:
 
 Layout:
 
+- `/etc/ground/<site>.d/` (0700): the site's provider keys, loaded as
+  credentials (see Provider keys). `provision` and `upgrade` create it, empty,
+  for every listed site; nothing ever deletes it.
 - `/usr/local/lib/ground/versions/ground-<label>`: immutable binaries. A
   label that exists with different content is refused.
 - `/usr/local/lib/ground/sites/<site>`: the site's own symlink to one version.
@@ -296,7 +337,7 @@ backend = "local"                  # on-prem default: <data_dir>/storage
 # bucket = "<bucket>"
 # region = "<region>"
 # access_key = "<access key id>"
-# secret_key_file = "/etc/ground/<site>.s3.key"   # 0600, never in the config
+# secret_key_file = "s3.secret"   # /etc/ground/<site>.d/s3.secret (see Provider keys)
 ```
 
 With a bucket, browsers upload parts straight to it through presigned URLs,

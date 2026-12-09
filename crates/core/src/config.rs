@@ -382,7 +382,9 @@ impl std::fmt::Debug for AiConfig {
 pub struct SmsConfig {
     /// Only `"kavenegar"` for now.
     pub provider: String,
-    /// File holding the provider API key.
+    /// File holding the provider API key. A bare file name is a per-site
+    /// key file (see [`resolve_key_file`]); `Config::load` stores the
+    /// resolved path here.
     pub key_file: PathBuf,
     pub api_base: Option<url::Url>,
     /// Sender line number; absent: the account default.
@@ -461,6 +463,61 @@ impl std::fmt::Debug for SmsConfig {
     }
 }
 
+/// The systemd credential ID under which the site's key directory
+/// (`/etc/ground/<site>.d`) is loaded: `LoadCredential=keys:/etc/ground/%i.d`.
+/// systemd names each file in it `keys_<file name>`.
+pub const KEY_CREDENTIAL: &str = "keys";
+
+/// Where a provider key file (`[[sms]] key_file`, `[storage.s3]
+/// secret_key_file`) lives (#128).
+///
+/// - An absolute path is used as is (containers, development).
+/// - A bare file name, e.g. `kavenegar.key`, is a per-site key kept
+///   root-only in `<config dir>/<config stem>.d/` on the host. Under systemd
+///   (`credentials_dir` set) that directory arrives as credentials, so the
+///   file is `$CREDENTIALS_DIRECTORY/keys_<name>`; without it the host path
+///   is read directly.
+///
+/// Anything else (`a/b`, `..`) is refused: a key name never leaves its
+/// directory. The error names the setting, never a file's content.
+pub fn resolve_key_file(
+    raw: &Path,
+    config_path: &Path,
+    credentials_dir: Option<&Path>,
+) -> anyhow::Result<PathBuf> {
+    if raw.is_absolute() {
+        return Ok(raw.to_path_buf());
+    }
+    let name = match raw.to_str() {
+        Some(n)
+            if !n.is_empty()
+                && n != "."
+                && n != ".."
+                && !n.contains(['/', '\\'])
+                && n.len() <= 200 =>
+        {
+            n
+        }
+        _ => anyhow::bail!(
+            "must be an absolute path or a bare file name in the site's key directory, not {}",
+            raw.display()
+        ),
+    };
+    if let Some(dir) = credentials_dir {
+        return Ok(dir.join(format!("{KEY_CREDENTIAL}_{name}")));
+    }
+    let stem = config_path
+        .file_stem()
+        .ok_or_else(|| anyhow::anyhow!("config path {} has no file name", config_path.display()))?;
+    let mut d = stem.to_os_string();
+    d.push(".d");
+    Ok(config_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(d)
+        .join(name))
+}
+
 fn default_bale_api_base() -> url::Url {
     url::Url::parse("https://tapi.bale.ai/").expect("static url")
 }
@@ -497,7 +554,20 @@ impl Config {
         config
     }
 
+    /// Loads the site config. A bare `key_file` name is resolved against
+    /// `$CREDENTIALS_DIRECTORY` when systemd set it (see [`resolve_key_file`]).
     pub fn load(path: &Path) -> anyhow::Result<Config> {
+        let creds = std::env::var_os("CREDENTIALS_DIRECTORY")
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from);
+        Config::load_with_credentials(path, creds.as_deref())
+    }
+
+    /// [`Config::load`] with the credentials directory given explicitly.
+    pub fn load_with_credentials(
+        path: &Path,
+        credentials_dir: Option<&Path>,
+    ) -> anyhow::Result<Config> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading config {}", path.display()))?;
         // FD-15: the top-level `key_file` was parsed but never used. Say so
@@ -514,7 +584,7 @@ impl Config {
         }
         // toml's `Display` quotes the offending source lines, which may hold
         // the Bale token: report the message and the line number only.
-        let config: Config = toml::from_str(&text).map_err(|e| {
+        let mut config: Config = toml::from_str(&text).map_err(|e| {
             let line = e
                 .span()
                 .map(|r| text[..r.start.min(text.len())].matches('\n').count() + 1);
@@ -537,6 +607,14 @@ impl Config {
         if let Some(p) = config.wallet.as_ref().and_then(|w| w.prices.as_ref()) {
             p.validate()
                 .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;
+        }
+        for s in &mut config.sms {
+            s.key_file =
+                resolve_key_file(&s.key_file, path, credentials_dir).context("[[sms]] key_file")?;
+        }
+        if let Some(s3) = config.storage.s3.as_mut() {
+            s3.secret_key_file = resolve_key_file(&s3.secret_key_file, path, credentials_dir)
+                .context("[storage.s3] secret_key_file")?;
         }
         Ok(config)
     }
@@ -716,6 +794,76 @@ mod operator_tests {
         );
         // The per-provider `[[sms]] key_file` is a different, live option.
         assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\n").is_ok());
+    }
+}
+
+#[cfg(test)]
+mod key_file_tests {
+    use super::*;
+
+    const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+    const KEYS: &str = "[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"kavenegar.key\"\n\
+         [storage]\nbackend = \"s3\"\n[storage.s3]\nendpoint = \"https://s3.example/\"\n\
+         bucket = \"b\"\naccess_key = \"AK\"\nsecret_key_file = \"s3.secret\"\n";
+
+    fn load(extra: &str, creds: Option<&Path>) -> (tempfile::TempDir, anyhow::Result<Config>) {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("karbaft.toml");
+        std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+        let c = Config::load_with_credentials(&p, creds);
+        (dir, c)
+    }
+
+    #[test]
+    fn bare_names_resolve_into_the_credentials_directory_under_systemd() {
+        let (_d, c) = load(
+            KEYS,
+            Some(Path::new("/run/credentials/ground@karbaft.service")),
+        );
+        let c = c.unwrap();
+        assert_eq!(
+            c.sms[0].key_file,
+            Path::new("/run/credentials/ground@karbaft.service/keys_kavenegar.key")
+        );
+        assert_eq!(
+            c.storage.s3.unwrap().secret_key_file,
+            Path::new("/run/credentials/ground@karbaft.service/keys_s3.secret")
+        );
+    }
+
+    #[test]
+    fn bare_names_resolve_into_the_site_key_directory_without_systemd() {
+        let (d, c) = load(KEYS, None);
+        let c = c.unwrap();
+        assert_eq!(c.sms[0].key_file, d.path().join("karbaft.d/kavenegar.key"));
+        assert_eq!(
+            c.storage.s3.unwrap().secret_key_file,
+            d.path().join("karbaft.d/s3.secret")
+        );
+    }
+
+    #[test]
+    fn absolute_paths_are_kept_with_or_without_systemd() {
+        let abs = "[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k/kv\"\n";
+        for creds in [None, Some(Path::new("/run/credentials/x"))] {
+            let (_d, c) = load(abs, creds);
+            assert_eq!(c.unwrap().sms[0].key_file, Path::new("/k/kv"));
+        }
+    }
+
+    #[test]
+    fn a_key_name_never_leaves_its_directory() {
+        for bad in ["../etc/shadow", "a/b", "..", "."] {
+            let extra = format!("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"{bad}\"\n");
+            for creds in [None, Some(Path::new("/run/credentials/x"))] {
+                let (_d, c) = load(&extra, creds);
+                let e = format!("{:#}", c.unwrap_err());
+                assert!(
+                    e.contains("key_file") && e.contains("bare file name"),
+                    "{e}"
+                );
+            }
+        }
     }
 }
 
