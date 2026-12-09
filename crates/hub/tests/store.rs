@@ -157,6 +157,41 @@ fn config_validation() {
     assert!(Config::parse(&dup).is_err());
 }
 
+#[test]
+fn allowed_users_validation() {
+    let base = "db_path = \"/x\"\nbale_token_file = \"/t\"\n";
+    let sites = "[[sites]]\nid = \"main\"\nbase_url = \"http://127.0.0.1:1\"\n";
+    let with = |list: &str| format!("{base}allowed_users = {list}\n{sites}");
+    // absent and empty: everyone
+    assert!(
+        Config::parse(&format!("{base}{sites}"))
+            .unwrap()
+            .allowed_users
+            .is_empty()
+    );
+    assert!(Config::parse(&with("[]")).unwrap().allowed_users.is_empty());
+    let c = Config::parse(&with("[\"123456789\", \"42\"]")).unwrap();
+    assert_eq!(c.allowed_users, vec!["123456789", "42"]);
+    // the Debug form shows a count, never the ids
+    assert!(!format!("{c:?}").contains("123456789"));
+    for bad in [
+        "[\"\"]",
+        "[\"12a4\"]",
+        "[\" 1234\"]",
+        "[\"-1234\"]",
+        "[\"۱۲۳۴\"]",
+        &format!("[\"{}\"]", "1".repeat(33)),
+        "[1234]",
+        "\"1234\"",
+    ] {
+        let e = Config::parse(&with(bad));
+        assert!(e.is_err(), "accepted {bad}");
+        let msg = format!("{:#}", e.unwrap_err());
+        assert!(!msg.contains("12a4") && !msg.contains("۱۲۳۴"), "{msg}");
+    }
+    assert!(Config::parse(&with(&format!("[\"{}\"]", "1".repeat(32)))).is_ok());
+}
+
 #[tokio::test]
 async fn site_revoke_keeps_selection_dangling_unlink_clears_it() {
     let dir = tempfile::tempdir().unwrap();

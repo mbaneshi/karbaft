@@ -19,6 +19,11 @@ pub struct Config {
     /// Override of the Bale API base (tests, mirrors).
     pub bale_api_base: Option<Url>,
     pub sites: Vec<SiteEntry>,
+    /// Bale user ids (decimal digits) the hub answers. Empty (the default):
+    /// everyone. Non-empty: anyone else gets one fixed "private bot" text and
+    /// never reaches a site. Never logged.
+    #[serde(default)]
+    pub allowed_users: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -40,6 +45,7 @@ impl fmt::Debug for Config {
             .field("bale_token_file", &"<redacted>")
             .field("bale_api_base", &self.bale_api_base)
             .field("sites", &self.sites)
+            .field("allowed_users", &self.allowed_users.len())
             .finish()
     }
 }
@@ -99,6 +105,15 @@ impl Config {
             };
             if !loopback {
                 bail!("site {n}: base_url host must be loopback (127.0.0.1, ::1 or localhost)");
+            }
+        }
+        for (i, user) in self.allowed_users.iter().enumerate() {
+            let ok = (1..=32).contains(&user.len()) && user.bytes().all(|b| b.is_ascii_digit());
+            if !ok {
+                bail!(
+                    "allowed_users entry {}: must be a Bale user id of 1 to 32 ASCII digits",
+                    i + 1
+                );
             }
         }
         Ok(())

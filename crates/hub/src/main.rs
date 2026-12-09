@@ -99,6 +99,13 @@ async fn serve(config_path: &std::path::Path) -> anyhow::Result<()> {
     let store = Store::open(&cfg.db_path).await?;
     let site = Arc::new(HttpSite::new(&cfg.sites, Duration::from_secs(120)));
     let ids = cfg.sites.iter().map(|s| s.id.clone()).collect();
-    tracing::info!(sites = cfg.sites.len(), "hub starting");
-    run(store, site, bale, PollCfg::new(ids)).await
+    // Whether an allowlist is set, never its contents.
+    tracing::info!(
+        sites = cfg.sites.len(),
+        allowlist = !cfg.allowed_users.is_empty(),
+        "hub starting"
+    );
+    let mut poll = PollCfg::new(ids);
+    poll.allowed_users = cfg.allowed_users.clone();
+    run(store, site, bale, poll).await
 }

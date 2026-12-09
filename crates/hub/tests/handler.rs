@@ -18,6 +18,7 @@ struct H {
     out: MessengerSender,
     limiter: UserLimiter,
     sites: Vec<String>,
+    allowed: Vec<String>,
 }
 
 fn upd(id: i64, from: &str, chat: &str, chat_type: &str, text: &str) -> Update {
@@ -46,6 +47,7 @@ impl H {
             out,
             limiter: UserLimiter::new(10),
             sites: vec!["main".into(), "shop".into()],
+            allowed: Vec::new(),
         }
     }
 
@@ -61,6 +63,7 @@ impl H {
             &self.out,
             &self.limiter,
             &self.sites,
+            &self.allowed,
             u,
         )
         .await
@@ -642,9 +645,11 @@ async fn handle_acts_only_on_received_state() {
     assert_eq!(h.site.chat_calls().len(), 1);
     let sent = h.sent().len();
     // A second call for the same (now done) update does nothing.
-    handle(&h.store, &h.site, &h.out, &h.limiter, &h.sites, u)
-        .await
-        .unwrap();
+    handle(
+        &h.store, &h.site, &h.out, &h.limiter, &h.sites, &h.allowed, u,
+    )
+    .await
+    .unwrap();
     assert_eq!(h.site.chat_calls().len(), 1);
     assert_eq!(h.sent().len(), sent);
 }
@@ -859,4 +864,79 @@ async fn loopback_review_url_is_not_shown() {
             "{url}"
         );
     }
+}
+
+#[tokio::test]
+async fn allowlist_lets_the_owner_through_unchanged() {
+    let mut h = H::new().await;
+    h.allowed = vec!["1".into(), USER.into()];
+    h.say(1, "main-123456").await;
+    assert_eq!(h.site.redeem_calls().len(), 1);
+    assert_eq!(h.sent(), vec![texts::linked("main")]);
+    h.clear();
+    h.say(2, "hello").await;
+    assert_eq!(h.site.chat_calls().len(), 1);
+    assert_eq!(h.state(2).await, State::Done);
+    assert!(!h.sent().contains(&texts::PRIVATE_BOT.to_string()));
+}
+
+#[tokio::test]
+async fn allowlist_turns_strangers_away_without_any_site_call() {
+    let mut h = H::new().await;
+    h.allowed = vec![USER.into()];
+    let stranger = "999";
+    // even a stranger who somehow holds a link is never relayed
+    h.link(stranger, "main").await;
+    for (id, text) in [
+        (1, "main-123456"),
+        (2, "/start main-654321"),
+        (3, "/sites"),
+        (4, "/use 1"),
+        (5, "/unlink"),
+        (6, "a private secret note"),
+    ] {
+        h.say_as(id, stranger, text).await;
+        assert_eq!(h.state(id).await, State::Done);
+    }
+    assert!(h.site.redeem_calls().is_empty());
+    assert!(h.site.chat_calls().is_empty());
+    assert_eq!(h.sent(), vec![texts::PRIVATE_BOT.to_string(); 6]);
+    // the stranger's link and selection are untouched (no /use, no /unlink)
+    assert_eq!(h.store.links_of(stranger).await.unwrap().len(), 1);
+    assert!(h.store.selected(stranger).await.unwrap().is_none());
+    assert!(h.store.links_of(USER).await.unwrap().is_empty());
+
+    // a flood: the limiter still applies, one limit notice, then silence
+    h.clear();
+    for id in 7..=20 {
+        h.say_as(id, stranger, "spam").await;
+    }
+    let sent = h.sent();
+    assert_eq!(
+        sent.iter().filter(|t| **t == texts::PRIVATE_BOT).count(),
+        4,
+        "10 per minute, 6 already used"
+    );
+    assert_eq!(
+        sent.iter()
+            .filter(|t| **t == texts::RATE_LIMITED_USER)
+            .count(),
+        1
+    );
+    assert_eq!(sent.len(), 5);
+    assert!(h.site.chat_calls().is_empty());
+
+    // neither the allowlist nor the stranger's text reaches a log line
+    let logs = String::from_utf8(logs().0.lock().unwrap().clone()).unwrap();
+    assert!(!logs.contains("a private secret note"));
+    assert!(!logs.contains("spam"));
+}
+
+#[tokio::test]
+async fn empty_allowlist_answers_everyone() {
+    let h = H::new().await;
+    assert!(h.allowed.is_empty());
+    h.say_as(1, "31337", "main-123456").await;
+    assert_eq!(h.site.redeem_calls().len(), 1);
+    assert_eq!(h.sent(), vec![texts::linked("main")]);
 }

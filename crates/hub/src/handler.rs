@@ -94,15 +94,23 @@ impl UserLimiter {
     }
 }
 
+/// True when `user` may use the hub: `allowed` is empty (everyone) or names
+/// them.
+pub fn is_allowed(allowed: &[String], user: &str) -> bool {
+    allowed.is_empty() || allowed.iter().any(|a| a == user)
+}
+
 /// Handles one fresh update. `sites` are the configured site ids (they form
-/// the `<site>-<digits>` link pattern). Store errors propagate; a failed
-/// reply is logged and swallowed.
+/// the `<site>-<digits>` link pattern); `allowed` is the config's
+/// `allowed_users` (empty: everyone). Store errors propagate; a failed reply
+/// is logged and swallowed.
 pub async fn handle(
     store: &Store,
     site: &dyn SiteApi,
     out: &MessengerSender,
     limiter: &UserLimiter,
     sites: &[String],
+    allowed: &[String],
     u: Update,
 ) -> anyhow::Result<()> {
     let id = u.update_id;
@@ -119,7 +127,15 @@ pub async fn handle(
         tracing::debug!(update_id = id, state = "ignored", "update handled");
         return Ok(());
     }
+    // A stranger still goes through the limiter, so a flood gets at most one
+    // limit notice per limited stretch; neither their id nor their text is
+    // logged, and nothing of theirs reaches a site or the link store.
+    let stranger = !is_allowed(allowed, &u.from_id);
     let replies = match limiter.check(&u.from_id) {
+        Verdict::Allow if stranger => {
+            tracing::debug!(update_id = id, "sender not allowed, private notice");
+            vec![texts::PRIVATE_BOT.to_string()]
+        }
         Verdict::Allow => {
             let cx = Cx {
                 store,

@@ -108,13 +108,20 @@ impl Env {
 
     /// Starts the loop; returns the stop switch and the join handle.
     fn start(&self) -> (Arc<Notify>, tokio::task::JoinHandle<anyhow::Result<()>>) {
+        self.start_with(cfg())
+    }
+
+    fn start_with(
+        &self,
+        cfg: PollCfg,
+    ) -> (Arc<Notify>, tokio::task::JoinHandle<anyhow::Result<()>>) {
         let stop = Arc::new(Notify::new());
         let s = stop.clone();
         let task = tokio::spawn(run_until(
             self.store.clone(),
             self.site.clone(),
             MessengerSender::new(vec![Arc::new(Replay(self.fake.clone()))]),
-            cfg(),
+            cfg,
             async move { s.notified().await },
         ));
         (stop, task)
@@ -222,6 +229,39 @@ async fn stale_received_updates_are_closed_at_startup() {
     assert_eq!(
         e.sent(),
         vec![(USER.to_string(), texts::RESEND.to_string())]
+    );
+    assert!(e.site.chat_calls().is_empty());
+}
+
+#[tokio::test]
+async fn allowlist_skips_resend_notice_for_strangers_and_turns_them_away() {
+    let e = Env::new().await;
+    let stranger = |id: i64, text: &str| Update {
+        chat_id: "999".into(),
+        from_id: "999".into(),
+        ..upd(id, text)
+    };
+    // interrupted updates of the owner and of a stranger
+    e.store
+        .set_offset_and_record(&[upd(9, "lost"), stranger(10, "lost too")])
+        .await
+        .unwrap();
+    e.fake.inbox.lock().unwrap().push(stranger(11, "hello"));
+    let mut c = cfg();
+    c.allowed_users = vec![USER.into()];
+    let (s, t) = e.start_with(c);
+    eventually(|| e.sent().len() >= 2).await;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    stop_loop(s, t).await;
+
+    assert_eq!(e.store.state(10).await.unwrap(), Some(State::Unknown));
+    assert_eq!(e.store.state(11).await.unwrap(), Some(State::Done));
+    assert_eq!(
+        e.sent(),
+        vec![
+            (USER.to_string(), texts::RESEND.to_string()),
+            ("999".to_string(), texts::PRIVATE_BOT.to_string()),
+        ]
     );
     assert!(e.site.chat_calls().is_empty());
 }

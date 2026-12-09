@@ -22,6 +22,10 @@ pub const USE_BAD_INDEX: &str =
 pub const RATE_LIMITED_USER: &str =
     "پیام‌های شما در این دقیقه زیاد شده است. لطفاً کمی صبر کنید و دوباره بفرستید.";
 
+/// The only answer to a Bale user outside `allowed_users` (when that list is
+/// set): no command, code or message of theirs reaches a site.
+pub const PRIVATE_BOT: &str = "این ربات فعلاً خصوصی است و فقط به صاحب آن پاسخ می‌دهد.";
+
 const INVALID_CODE: &str =
     "این کد اتصال معتبر نیست یا منقضی شده است. لطفاً از پیشخوان یک کد تازه بگیرید.";
 

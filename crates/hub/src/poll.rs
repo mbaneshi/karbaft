@@ -3,7 +3,7 @@
 //! Logs carry update ids, counts and error kinds only. A Bale error's text may
 //! quote the request URL (which contains the bot token), so it is never logged.
 
-use crate::handler::{UserLimiter, handle, send_kind};
+use crate::handler::{UserLimiter, handle, is_allowed, send_kind};
 use crate::site::SiteApi;
 use crate::store::{Fresh, Store};
 use crate::texts;
@@ -24,6 +24,8 @@ pub struct PollCfg {
     pub sites: Vec<String>,
     /// Accepted messages per user per minute.
     pub per_minute: usize,
+    /// Bale user ids the hub answers; empty: everyone. Never logged.
+    pub allowed_users: Vec<String>,
 }
 
 impl PollCfg {
@@ -33,6 +35,7 @@ impl PollCfg {
             max_backoff: Duration::from_secs(60),
             sites,
             per_minute: 10,
+            allowed_users: Vec::new(),
         }
     }
 }
@@ -68,7 +71,8 @@ pub async fn run_until(
             update_id = row.update_id,
             "update interrupted, user asked to resend"
         );
-        if !told.insert(row.chat_id.clone()) {
+        // A stranger (outside the allowlist) gets no notice.
+        if !is_allowed(&cfg.allowed_users, &row.from_id) || !told.insert(row.chat_id.clone()) {
             continue;
         }
         if let Err(e) = bale.send(&row.chat_id, texts::RESEND).await {
@@ -104,7 +108,16 @@ pub async fn run_until(
                         stopping = true;
                         break;
                     }
-                    handle(&store, site.as_ref(), &bale, &limiter, &cfg.sites, u).await?;
+                    handle(
+                        &store,
+                        site.as_ref(),
+                        &bale,
+                        &limiter,
+                        &cfg.sites,
+                        &cfg.allowed_users,
+                        u,
+                    )
+                    .await?;
                 }
                 cfg.every
             }

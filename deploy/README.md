@@ -417,24 +417,30 @@ load, and the head hash matches the one you recorded.
   missing migration or a broken audit chain is `critical`. Task restarts
   live in the running process; read them in the service log.
 
-## Bale hub (not activated)
+## Bale hub
 
 `ground-hub` is one small process that long-polls the shared Bale bot and
 routes each private text message to the site the user linked. It holds the
 bot token and per-link site tokens; it never sees a password, a dashboard
 session or an AI key. Files: `ground-hub.service`, `hub.toml.example`.
 
-Install (as root, only after the activation gate below):
+Install (as root):
 
 1. Copy the binary to `/usr/local/bin/ground-hub`.
-2. `install -d -m 700 /etc/ground-hub`, then `install -m 600` the config
-   (from `hub.toml.example`) as `/etc/ground-hub/hub.toml` and a file holding
-   only the bot token as `/etc/ground-hub/bale-token`. Never commit either.
+2. `install -d -m 700 /etc/bale-hub`, then `install -m 600` the config
+   (from `hub.toml.example`) as `/etc/bale-hub/hub.toml` and a file holding
+   only the bot token as `/etc/bale-hub/bale.token` (both `root:root`). These
+   are the default paths; the unit's `LoadCredential=` lines name them. Never
+   commit either.
 3. Copy `ground-hub.service` to `/etc/systemd/system/`, run
-   `systemd-analyze verify` on it, then `systemctl enable --now ground-hub`.
-4. `ground-hub check --config /etc/ground-hub/hub.toml` validates the files
-   offline (modes, placeholder token, database directory). The unit runs it
-   before every start.
+   `systemd-analyze verify` on it, then `systemctl daemon-reload` and
+   `systemctl enable --now ground-hub`.
+4. Before every start the unit runs `ground-hub check` on the credential
+   copies: it validates the files offline (modes, placeholder token, database
+   directory) and refuses to start on a problem; `systemctl status ground-hub`
+   and `journalctl -u ground-hub` show why. Run by hand against
+   `/etc/bale-hub/hub.toml` it reports the token file missing, because
+   `bale_token_file` names the path inside the unit's credentials directory.
 
 Rules:
 
@@ -448,6 +454,44 @@ Rules:
 - A site that serves the shared bot must NOT set `[bale]` with that token
   (two pollers would fight over updates). Sites keep `[bale]` only for their
   own, separate bots.
-- Nothing is activated until the founder signs the provider approval
-  package. Live probes use a throwaway bot only:
+- Probes of a new build use a throwaway bot, never the official one:
   `docs/runbooks/bale-hub-live-probe.md`.
+
+### Only-me allowlist
+
+`allowed_users` in `hub.toml` limits the hub to the listed Bale user ids
+(ASCII digits, at most 32). Anyone else gets one fixed reply ("this bot is
+private for now") and nothing of theirs reaches a site: no code is redeemed,
+no message is relayed, no link is touched. The per-user rate limit still
+applies, so a flood gets at most one limit notice per minute. The list and
+the strangers' text are never logged; the start line logs only
+`allowlist=true|false`.
+
+Your Bale user id is not shown in the Bale app. Link first, then read it:
+
+1. Start the hub with no `allowed_users` (or an empty list) and check that
+   nobody else has the bot's address yet.
+2. In the site dashboard, signed in as the owner, get a link code
+   (the account page, chat link section) and send it to the bot in a private chat. The
+   bot answers that the link is made.
+3. Read the id from the site's chat-link record, either way (both read-only):
+   - In the same browser, signed in, open `https://<site-domain>/v1/bot/links`.
+     The answer lists your active links; `external_ref` reads
+     `"bale:<digits>"`. The digits are your Bale user id.
+   - Or on the host:
+
+     ```sh
+     sudo sqlite3 -readonly /var/lib/ground/<site>/ground.db \
+       "SELECT u.username, l.external_ref, l.created_at FROM chat_link l
+        JOIN users u ON u.id = l.user_id
+        WHERE l.revoked_at IS NULL AND l.external_ref LIKE 'bale:%';"
+     ```
+4. Put the digits (without `bale:`) in `hub.toml`:
+   `allowed_users = ["<digits>"]` (keep the file `0600`), then
+   `systemctl restart ground-hub` (the unit re-runs `ground-hub check`) and
+   `journalctl -u ground-hub -n 20`: the start line must read
+   `allowlist=true`.
+5. From another Bale account, send the bot anything: it must answer only the
+   fixed "private" sentence. Your own messages still reach the site.
+
+Removing `allowed_users` (and restarting) opens the bot to everyone again.
