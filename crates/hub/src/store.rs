@@ -221,11 +221,19 @@ impl Store {
         Ok(())
     }
 
-    /// Startup recovery: every `processing` row becomes `unknown` (never
-    /// retried) and is returned so the user can be told to resend.
-    pub async fn recover_processing(&self) -> anyhow::Result<Vec<UpdateRow>> {
+    /// Startup recovery, one statement (so one transaction). Every `processing`
+    /// row becomes `unknown`, and so does every stale `received` row that
+    /// looks like a private chat (`from_id` non-empty and equal to `chat_id`):
+    /// it provably made no site call. Other stale `received` rows (groups,
+    /// anything else) become `ignored`. Nothing is ever retried. Returns only
+    /// the rows that became `unknown`, in update order, so the user can be
+    /// told to resend.
+    pub async fn recover_interrupted(&self) -> anyhow::Result<Vec<UpdateRow>> {
         let rows = sqlx::query(
-            "UPDATE update_log SET state = 'unknown' WHERE state = 'processing' \
+            "UPDATE update_log SET state = CASE \
+               WHEN state = 'processing' OR (from_id <> '' AND from_id = chat_id) THEN 'unknown' \
+               ELSE 'ignored' END \
+             WHERE state IN ('processing', 'received') \
              RETURNING update_id, from_id, chat_id, message_id, state, site_id, turn_ref",
         )
         .fetch_all(&self.pool)
@@ -241,6 +249,7 @@ impl Store {
                 site_id: r.get("site_id"),
                 turn_ref: r.get("turn_ref"),
             })
+            .filter(|r| r.state == State::Unknown)
             .collect();
         out.sort_by_key(|r| r.update_id);
         Ok(out)

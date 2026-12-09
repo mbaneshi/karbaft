@@ -58,7 +58,7 @@ pub async fn run_until(
     tokio::pin!(shutdown);
     let limiter = UserLimiter::new(cfg.per_minute);
 
-    for row in store.recover_processing().await? {
+    for row in store.recover_interrupted().await? {
         tracing::warn!(
             update_id = row.update_id,
             "update interrupted, user asked to resend"

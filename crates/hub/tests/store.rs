@@ -53,13 +53,13 @@ async fn recover_marks_processing_unknown() {
     s.set_offset_and_record(&[upd(1), upd(2)]).await.unwrap();
     s.set_processing(1, "main", "bale:1").await.unwrap();
     s.set_state(2, State::Done).await.unwrap();
-    let rows = s.recover_processing().await.unwrap();
+    let rows = s.recover_interrupted().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].update_id, 1);
     assert_eq!(rows[0].chat_id, "c1");
     assert_eq!(rows[0].from_id, "u1");
     assert_eq!(rows[0].state, State::Unknown);
-    assert!(s.recover_processing().await.unwrap().is_empty());
+    assert!(s.recover_interrupted().await.unwrap().is_empty());
 }
 
 #[tokio::test]

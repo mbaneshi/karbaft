@@ -7,10 +7,11 @@ use ground_hub::poll::{PollCfg, run_until};
 use ground_hub::site::FakeSite;
 use ground_hub::store::{State, Store};
 use ground_hub::texts;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -33,6 +34,35 @@ fn cfg() -> PollCfg {
     c.every = Duration::from_millis(15);
     c.max_backoff = Duration::from_millis(120);
     c
+}
+
+#[derive(Clone, Default)]
+struct Buf(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Buf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Process-wide TRACE capture installed before any test runs the loop.
+fn logs() -> &'static Buf {
+    static LOGS: OnceLock<Buf> = OnceLock::new();
+    LOGS.get_or_init(|| {
+        let buf = Buf::default();
+        let writer = buf.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("one global subscriber");
+        buf
+    })
 }
 
 /// Serves its whole inbox on every poll, ignoring the offset: a provider that
@@ -61,6 +91,7 @@ struct Env {
 
 impl Env {
     async fn new() -> Env {
+        logs();
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("hub.db")).await.unwrap();
         store
@@ -159,11 +190,40 @@ async fn bale_error_backs_off_without_advancing_offset() {
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(e.store.offset().await.unwrap(), 0);
     assert!(e.site.chat_calls().is_empty());
+    let text = String::from_utf8_lossy(&logs().0.lock().unwrap()).into_owned();
+    assert!(text.contains("bale poll failed"), "failure is logged");
+    assert!(!text.contains("SECRET") && !text.contains("bot123"));
 
     e.fake.down.store(false, Ordering::SeqCst);
     eventually(|| e.site.chat_calls().len() == 1).await;
     stop(s, t).await;
     assert_eq!(e.store.offset().await.unwrap(), 4);
+}
+
+#[tokio::test]
+async fn stale_received_updates_are_closed_at_startup() {
+    let e = Env::new().await;
+    let group = Update {
+        chat_id: "-900".into(),
+        chat_type: "group".into(),
+        ..upd(10, "hi all")
+    };
+    e.store
+        .set_offset_and_record(&[upd(9, "lost"), group])
+        .await
+        .unwrap();
+    let (s, t) = e.start();
+    eventually(|| !e.sent().is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    stop(s, t).await;
+
+    assert_eq!(e.store.state(9).await.unwrap(), Some(State::Unknown));
+    assert_eq!(e.store.state(10).await.unwrap(), Some(State::Ignored));
+    assert_eq!(
+        e.sent(),
+        vec![(USER.to_string(), texts::RESEND.to_string())]
+    );
+    assert!(e.site.chat_calls().is_empty());
 }
 
 fn write(path: &Path, text: &str, mode: u32) {

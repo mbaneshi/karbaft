@@ -245,7 +245,7 @@ async fn chat_sends_turn_ref_bale_update_id_and_stores_conversation() {
         Some("c-1")
     );
     assert_eq!(h.state(41).await, State::Done);
-    let rows = h.store.recover_processing().await.unwrap();
+    let rows = h.store.recover_interrupted().await.unwrap();
     assert!(rows.is_empty());
 
     h.site.push_chat(chat_ok("again", "c-1"));
