@@ -1,0 +1,31 @@
+# Bale hub config. Install as /etc/bale-hub/hub.toml, mode 0600, root-only.
+# Unknown keys are rejected. Errors never echo values.
+
+# SQLite file for the offset, update log and links (the unit's StateDirectory).
+db_path = "/var/lib/ground-hub/hub.db"
+
+# A FILE that holds the bot token; never the token itself. Under the unit this
+# is the credential copied from /etc/bale-hub/bale.token. The token file
+# contains only the token (one line). In the example the placeholder value is
+# REPLACE_WITH_BOT_TOKEN, which `ground-hub check` refuses.
+bale_token_file = "/run/credentials/ground-hub.service/bale_token"
+
+# Optional: override the Bale API base (tests, mirrors). Leave unset in production.
+# bale_api_base = "https://tapi.bale.ai/"
+
+# Optional: Bale user ids (decimal digits, as strings) the hub answers.
+# Absent or empty: everyone. When set, anyone else gets one fixed "this bot is
+# private" reply; none of their messages or codes reaches a site. Use it to run
+# the shared bot for its owner only during a test. Find your id after linking:
+# deploy/README.md, "Only-me allowlist".
+# allowed_users = ["REPLACE_WITH_YOUR_BALE_USER_ID"]
+
+# One entry per site, on the same host. base_url: loopback only, no credentials.
+# id: ^[a-z0-9]{1,32}$ and it MUST equal the site's link code prefix: codes are
+# "<prefix>-<6 digits>" and the hub sends a code to the site whose id is the
+# prefix. Set `[bot] site_prefix` in the site's config explicitly (lowercase
+# letters and digits) to the same value rather than relying on the default
+# (the first label of the site's base_url host).
+[[sites]]
+id = "example"
+base_url = "http://127.0.0.1:8080"

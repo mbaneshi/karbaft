@@ -60,6 +60,8 @@ async fn get_updates(
     let offset: i64 = q.get("offset").and_then(|o| o.parse().ok()).unwrap_or(0);
     let all = [
         json!({"update_id": 5, "message": {"message_id": 1, "chat": {"id": 777}, "text": " ۱۲۳۴۵۶ "}}),
+        json!({"update_id": 7, "message": {"message_id": 7, "from": {"id": 42}, "chat": {"id": 42, "type": "private"}, "text": "hi"}}),
+        json!({"update_id": 8, "message": {"message_id": 9, "from": {"id": 43}, "chat": {"id": -100, "type": "group"}, "text": "yo"}}),
         json!({"update_id": 6, "edited_message": {"message_id": 2, "chat": {"id": 778}}}),
     ];
     let result: Vec<Value> = all
@@ -95,7 +97,7 @@ async fn bale_passes_messenger_contract() {
 async fn updates_carry_chat_and_text_and_respect_offset() {
     let bale = Bale::new(TOKEN, fake_bale().await).unwrap();
     let ups = bale.updates(0).await.unwrap();
-    assert_eq!(ups.len(), 2);
+    assert_eq!(ups.len(), 4);
     assert_eq!(ups[0].update_id, 5);
     assert_eq!(ups[0].chat_id, "777");
     assert_eq!(ups[0].text, " ۱۲۳۴۵۶ ");
@@ -103,7 +105,43 @@ async fn updates_carry_chat_and_text_and_respect_offset() {
     assert_eq!(ups[1].update_id, 6);
     assert_eq!(ups[1].text, "");
     let ups = bale.updates(6).await.unwrap();
-    assert_eq!(ups.iter().map(|u| u.update_id).collect::<Vec<_>>(), vec![6]);
+    assert_eq!(
+        ups.iter().map(|u| u.update_id).collect::<Vec<_>>(),
+        vec![6, 7, 8]
+    );
+}
+
+#[tokio::test]
+async fn updates_carry_sender_message_and_chat_type() {
+    let bale = Bale::new(TOKEN, fake_bale().await).unwrap();
+    let ups = bale.updates(7).await.unwrap();
+    let u = ups.iter().find(|u| u.update_id == 7).unwrap();
+    assert_eq!(u.from_id, "42");
+    assert_eq!(u.message_id, "7");
+    assert_eq!(u.chat_type, "private");
+    assert_eq!(u.chat_id, "42");
+}
+
+#[tokio::test]
+async fn group_update_reports_chat_type_group() {
+    let bale = Bale::new(TOKEN, fake_bale().await).unwrap();
+    let ups = bale.updates(8).await.unwrap();
+    assert_eq!(ups.len(), 1);
+    assert_eq!(ups[0].chat_type, "group");
+    assert_eq!(ups[0].from_id, "43");
+    assert_eq!(ups[0].chat_id, "-100");
+}
+
+#[tokio::test]
+async fn update_without_message_keeps_id_and_empty_fields() {
+    let bale = Bale::new(TOKEN, fake_bale().await).unwrap();
+    let ups = bale.updates(6).await.unwrap();
+    let u = &ups[0];
+    assert_eq!(u.update_id, 6);
+    assert_eq!(u.from_id, "");
+    assert_eq!(u.chat_type, "");
+    assert_eq!(u.chat_id, "");
+    assert_eq!(u.text, "");
 }
 
 #[tokio::test]

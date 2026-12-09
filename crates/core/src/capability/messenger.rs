@@ -10,11 +10,19 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// One incoming update. Updates that carry no text message keep their
 /// `update_id` (so a poller can move its offset past them) with an empty
 /// `text`, and an empty `chat_id` when there is no chat.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `from_id` is the sender's identity (the only identity to trust; never use
+/// `chat_id` for that, a group's chat id is not a person). `message_id` is the
+/// provider's id of the message and `chat_type` is e.g. "private" or "group".
+/// Each is an empty string when the provider did not send it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Update {
     pub update_id: i64,
     pub chat_id: String,
     pub text: String,
+    pub from_id: String,
+    pub message_id: String,
+    pub chat_type: String,
 }
 
 #[async_trait]
@@ -172,6 +180,7 @@ mod tests {
                 update_id,
                 chat_id: "777".into(),
                 text: "hi".into(),
+                ..Default::default()
             });
         }
         messenger_suite(&fake, "777").await;
