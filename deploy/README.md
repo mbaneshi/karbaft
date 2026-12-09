@@ -272,9 +272,11 @@ before the erasure still hold the row until they rotate out.
 `[bot]` configures the chat link (see `site.toml.example`). `require_wallet`
 defaults to `true`: a chat turn needs a wallet row, which is the spending cap.
 `site_prefix` is optional, ASCII letters and digits; it defaults to the first
-label of the `base_url` host, lowercased. The routes `/v1/bot/*` are
-server-to-server: requests carry no `Origin` header, so the same-origin check
-does not apply to them. A hub must reach the site on its public `base_url`.
+label of the `base_url` host, lowercased. `POST /v1/bot/links/redeem` and
+`POST /v1/bot/chat` are server-to-server: the same-origin check passes
+requests that carry no `Origin` header. A hub may reach the site on its public `base_url` or a loopback
+address; the review links in chat replies are still built from the public
+`base_url`.
 
 ## File storage (#90)
 
