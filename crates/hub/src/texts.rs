@@ -61,8 +61,8 @@ fn numbered(sites: &[String], selected: Option<usize>) -> String {
         .join("\n")
 }
 
-/// Several links and none chosen, or the chosen link is gone (revoked or
-/// expired): never pick a default. Worded to fit one remaining link too.
+/// Several links and none chosen, or the chosen link is gone (the site
+/// reported it revoked or expired): never pick a default. Worded to fit one remaining link too.
 pub fn choose_site(sites: &[String]) -> String {
     format!(
         "مشخص نیست پیام شما به کدام سایت برود. لطفاً با /use N سایت را انتخاب کنید:\n{}",
@@ -92,7 +92,7 @@ pub fn site_error(e: SiteError) -> String {
     match e {
         SiteError::InvalidCode => INVALID_CODE,
         SiteError::LinkRevoked => {
-            "اتصال شما به این سایت باطل شده است. لطفاً از پیشخوان یک کد اتصال تازه بگیرید و همین‌جا بفرستید."
+            "اتصال شما به این سایت پایان یافته است (منقضی یا لغو شده). لطفاً از پیشخوان یک کد اتصال تازه بگیرید و همین‌جا بفرستید."
         }
         SiteError::Forbidden => {
             "حساب شما در این سایت اجازهٔ استفاده از دستیار را ندارد. لطفاً از مدیر سایت بخواهید این دسترسی را به شما بدهد."
