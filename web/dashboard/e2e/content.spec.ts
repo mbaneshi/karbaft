@@ -419,7 +419,7 @@ for (const s of SCREENS) {
 
 /** Sign-in has no frame (no `#main` from the shell until the screen renders its own). */
 async function openLogin(page: Page, mode: 'light' | 'dark') {
-	await page.addInitScript((m) => localStorage.setItem('ground.dashboard.mode', m), mode);
+	await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
 	await page.goto('/admin/login');
 	await page.waitForSelector('#username');
 	await page.evaluate(() => document.fonts.ready);

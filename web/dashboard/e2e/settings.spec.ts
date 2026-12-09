@@ -10,9 +10,9 @@ import PREVIEW from './fixtures/preview.json' with { type: 'json' };
  * 360/1280 × light/dark and axe clean; the theme form walked by keyboard
  * with its live preview following; no English enum value on screen. The
  * schema and the derivation answers are the server's own
- * (`e2e/fixtures/settings.json`, written by `cargo test -p ground-core
+ * (`e2e/fixtures/settings.json`, written by `cargo test -p karb-core
  * --test settings_form`), and so is the preview frame's page
- * (`e2e/fixtures/preview.json`, written by `cargo test -p ground-server
+ * (`e2e/fixtures/preview.json`, written by `cargo test -p karb-server
  * --test theme_preview`), drawn with the theme's own font and icons.
  */
 const GROUPS = ['site', 'theme', 'brain', 'notify'] as const;

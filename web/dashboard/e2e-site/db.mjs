@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export function queueThemeDraft(brand, id, theme) {
-	const db = new DatabaseSync(join(tmpdir(), 'ground-site-e2e', brand, 'data', 'ground.db'));
+	const db = new DatabaseSync(join(tmpdir(), 'karb-site-e2e', brand, 'data', 'karb.db'));
 	try {
 		db.exec('PRAGMA busy_timeout = 5000');
 		const row = db.prepare(`SELECT version FROM settings WHERE "group" = 'theme'`).get();

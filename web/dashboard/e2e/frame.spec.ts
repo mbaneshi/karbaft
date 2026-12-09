@@ -113,13 +113,13 @@ test('the colour mode toggle is stored and survives a reload', async ({ page, ex
 	void external;
 	await page.goto('/admin/wallet');
 	await page.waitForSelector('#main');
-	await page.evaluate(() => localStorage.removeItem('ground.dashboard.mode'));
+	await page.evaluate(() => localStorage.removeItem('karb.dashboard.mode'));
 	await page.reload();
 	await page.waitForSelector('#main');
 	await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
 	await page.getByRole('button', { name: 'حالت تیره' }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
-	expect(await page.evaluate(() => localStorage.getItem('ground.dashboard.mode'))).toBe('dark');
+	expect(await page.evaluate(() => localStorage.getItem('karb.dashboard.mode'))).toBe('dark');
 	await page.reload();
 	await page.waitForSelector('#main');
 	await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');

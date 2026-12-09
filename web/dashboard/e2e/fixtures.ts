@@ -53,7 +53,7 @@ export { expect };
 
 /** Open a dashboard page in a colour mode, with fonts loaded. */
 export async function open(page: Page, path: string, mode: Mode) {
-	await page.addInitScript((m) => localStorage.setItem('ground.dashboard.mode', m), mode);
+	await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
 	await page.goto(`/admin${path}`);
 	await page.waitForSelector('#main');
 	await page.evaluate(() => document.fonts.ready);
