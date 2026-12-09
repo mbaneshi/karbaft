@@ -77,7 +77,7 @@ describe('account page', () => {
 		});
 		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.chatRefresh }));
 		expect(await screen.findByText(ACCOUNT.chatNever)).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: ACCOUNT.chatUnlink })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: new RegExp(`^${ACCOUNT.chatUnlink}`) })).toBeInTheDocument();
 	});
 
 	it('revoking a link calls DELETE and removes the row', async () => {
@@ -86,9 +86,34 @@ describe('account page', () => {
 		});
 		vi.mocked(bot.revokeBotLink).mockResolvedValue(undefined);
 		render(Page);
-		await fireEvent.click(await screen.findByRole('button', { name: ACCOUNT.chatUnlink }));
+		await fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${ACCOUNT.chatUnlink}`) }));
 		await waitFor(() => expect(bot.revokeBotLink).toHaveBeenCalledWith(7));
-		await waitFor(() => expect(screen.queryByRole('button', { name: ACCOUNT.chatUnlink })).not.toBeInTheDocument());
+		await waitFor(() => expect(screen.queryByRole('button', { name: new RegExp(`^${ACCOUNT.chatUnlink}`) })).not.toBeInTheDocument());
 		expect(screen.getByText(ACCOUNT.chatNoLinks)).toBeInTheDocument();
+	});
+
+	it('hides the code and the copy button once it expires', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			vi.mocked(bot.issueLinkCode).mockResolvedValue({ code: 'site-654321', expires_at: new Date(Date.now() + 3000).toISOString() });
+			render(Page);
+			await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.chatIssue }));
+			expect(await screen.findByText('site-654321')).toBeInTheDocument();
+			await vi.advanceTimersByTimeAsync(4000);
+			await waitFor(() => expect(screen.getByText(ACCOUNT.chatExpired)).toBeInTheDocument());
+			expect(screen.queryByText('site-654321')).not.toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: ACCOUNT.chatCopy })).not.toBeInTheDocument();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('tells the user to copy by hand when the clipboard is unavailable', async () => {
+		vi.mocked(bot.issueLinkCode).mockResolvedValue({ code: 'site-111111', expires_at: new Date(Date.now() + 600_000).toISOString() });
+		Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: ACCOUNT.chatIssue }));
+		await fireEvent.click(await screen.findByRole('button', { name: ACCOUNT.chatCopy }));
+		expect(await screen.findByText(ACCOUNT.chatCopyFailed)).toBeInTheDocument();
 	});
 });

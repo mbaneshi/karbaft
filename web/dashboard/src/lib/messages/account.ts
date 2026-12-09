@@ -20,6 +20,8 @@ export const ACCOUNT = {
 	chatCopy: 'رونوشت کد',
 	chatCopied: 'کد رونوشت شد.',
 	chatExpiresIn: (mmss: string) => `مهلت باقی‌مانده: ${mmss}`,
+	chatCopyFailed: 'رونوشت خودکار ممکن نشد؛ کد را دستی کپی کنید.',
+	chatUnlinkFor: (created: string) => `لغو اتصال ساخته‌شده در ${created}`,
 	chatExpired: 'مهلت این کد تمام شد.',
 	chatRefresh: 'تازه‌سازی فهرست',
 	chatLinksTitle: 'اتصال‌های فعال',

@@ -203,6 +203,17 @@ const API: Record<string, unknown> = {
 			}
 		]
 	},
+	'GET /v1/bot/links': {
+		links: [{ id: 1, external_ref: 'ext:1', created_at: '2026-12-08T05:00:00Z', expires_at: '2027-01-07T05:00:00Z', last_used_at: null }]
+	},
+	'POST /v1/bot/link-codes': { code: 'demo-123456', expires_at: '2026-12-08T05:10:00Z' },
+	'GET /v1/ai/invocations': {
+		items: [
+			{ id: 3, at: '2026-12-08T05:10:00Z', turn_ref: 't3', call_index: 0, conversation_id: 'c1', actor_sub: 'u1', agent_sub: 'a1', provider: 'example', cached_tokens: 0, reasoning_tokens: 0, list_price_rial: 900, currency: 'IRR', latency_ms: 120, tool_call_names: [], model: 'gpt-4o-mini', prompt_tokens: 1200, completion_tokens: 340, estimated_cost_rial: 750, customer_charge_rial: 900, status: 'ok', error_category: null },
+			{ id: 2, at: '2026-12-08T05:05:00Z', turn_ref: 't2', call_index: 0, conversation_id: 'c1', actor_sub: 'u1', agent_sub: 'a1', provider: 'example', cached_tokens: 0, reasoning_tokens: 0, list_price_rial: 900, currency: 'IRR', latency_ms: 120, tool_call_names: [], model: 'gpt-4o-mini', prompt_tokens: null, completion_tokens: null, estimated_cost_rial: null, customer_charge_rial: 0, status: 'error', error_category: 'quota' },
+			{ id: 1, at: '2026-12-08T05:00:00Z', turn_ref: 't1', call_index: 0, conversation_id: 'c1', actor_sub: 'u1', agent_sub: 'a1', provider: 'example', cached_tokens: 0, reasoning_tokens: 0, list_price_rial: 900, currency: 'IRR', latency_ms: 120, tool_call_names: [], model: 'gpt-4o-mini', prompt_tokens: null, completion_tokens: null, estimated_cost_rial: 0, customer_charge_rial: 0, status: 'ok', error_category: null }
+		]
+	},
 	'GET /v1/wallet': WALLET,
 	'GET /v1/wallet/ledger': {
 		items: [

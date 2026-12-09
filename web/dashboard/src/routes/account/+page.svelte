@@ -63,6 +63,7 @@
 	let chatBusy = $state(false);
 	let chatError = $state('');
 	let chatNote = $state('');
+	let unlinking = $state(new Set<BotLink['id']>());
 
 	const remaining = $derived(code ? Math.max(0, Math.floor((Date.parse(code.expires_at) - now) / 1000)) : 0);
 	const mmss = $derived(faDigits(`${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`));
@@ -103,16 +104,22 @@
 			await navigator.clipboard.writeText(code.code);
 			chatNote = ACCOUNT.chatCopied;
 		} catch {
-			// clipboard blocked: the code stays visible to copy by hand
+			chatNote = ACCOUNT.chatCopyFailed;
 		}
 	}
 	async function unlink(id: BotLink['id']) {
+		if (unlinking.has(id)) return;
 		chatError = '';
+		unlinking = new Set(unlinking).add(id);
 		try {
 			await revokeBotLink(id);
 			links = links.filter((l) => l.id !== id);
 		} catch (err) {
 			chatError = message(err);
+		} finally {
+			const next = new Set(unlinking);
+			next.delete(id);
+			unlinking = next;
 		}
 	}
 </script>
@@ -144,11 +151,13 @@
 		<h2 id="account-chat">{ACCOUNT.chatTitle}</h2>
 		<p class="hint">{ACCOUNT.chatHint}</p>
 		{#if chatError}<p class="error" role="alert">{chatError}</p>{/if}
-		{#if code}
+		{#if code && remaining === 0}
+			<p class="hint" role="status">{ACCOUNT.chatExpired}</p>
+		{:else if code}
 			<div class="code-box" aria-label={ACCOUNT.chatCode}>
 				<Ltr code text={code.code} />
 				<p class="hint">{ACCOUNT.chatCodeHint}</p>
-				<p class="hint">{remaining > 0 ? ACCOUNT.chatExpiresIn(mmss) : ACCOUNT.chatExpired}</p>
+				<p class="hint">{ACCOUNT.chatExpiresIn(mmss)}</p>
 				<Button onclick={copyCode}>{ACCOUNT.chatCopy}</Button>
 				{#if chatNote}<p class="ok" role="status">{chatNote}</p>{/if}
 			</div>
@@ -169,7 +178,7 @@
 							<div><dt>{ACCOUNT.chatExpiresAt}</dt><dd>{jalali(l.expires_at)}</dd></div>
 							<div><dt>{ACCOUNT.chatLastUsed}</dt><dd>{l.last_used_at ? jalali(l.last_used_at) : ACCOUNT.chatNever}</dd></div>
 						</dl>
-						<Button variant="danger" onclick={() => unlink(l.id)}>{ACCOUNT.chatUnlink}</Button>
+						<Button variant="danger" aria-label={ACCOUNT.chatUnlinkFor(jalali(l.created_at))} loading={unlinking.has(l.id)} onclick={() => unlink(l.id)}>{ACCOUNT.chatUnlink}</Button>
 					</li>
 				{/each}
 			</ul>
