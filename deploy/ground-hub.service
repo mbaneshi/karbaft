@@ -18,8 +18,9 @@ ExecStartPre=/usr/local/bin/ground-hub check --config ${CREDENTIALS_DIRECTORY}/h
 ExecStart=/usr/local/bin/ground-hub --config ${CREDENTIALS_DIRECTORY}/hub-config
 Restart=on-failure
 RestartSec=5
-# Shutdown finishes the batch already fetched; one chat turn may take up to
-# 120 s, so give it room before systemd sends SIGKILL.
+# On SIGTERM the hub finishes only the update in hand (one chat turn is at
+# most 120 s) and leaves the rest of the batch for recovery at the next start
+# (the user is asked to resend). 300 s leaves ample room before SIGKILL.
 TimeoutStopSec=300
 DynamicUser=yes
 # db_path = "/var/lib/ground-hub/hub.db"
@@ -36,6 +37,8 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 LockPersonality=yes
 MemoryMax=64M
+# main.rs pins the runtime to 2 workers and at most 8 blocking threads (plus
+# one thread per pooled SQLite connection, 4): about 16 threads in all.
 TasksMax=64
 Environment=RUST_LOG=info
 

@@ -417,7 +417,6 @@ load, and the head hash matches the one you recorded.
   missing migration or a broken audit chain is `critical`. Task restarts
   live in the running process; read them in the service log.
 
-
 ## Bale hub (not activated)
 
 `ground-hub` is one small process that long-polls the shared Bale bot and

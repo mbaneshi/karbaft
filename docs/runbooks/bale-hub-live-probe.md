@@ -21,7 +21,10 @@ API="https://tapi.bale.ai/bot$BOT_TOKEN"  # real default base: https://tapi.bale
 ```
 
 Prefix any line containing the token with a space (history ignores it), and
-close the shell, then `unset BOT_TOKEN`, when done. Do not paste curl output
+close the shell, then `unset BOT_TOKEN`, when done. Note that `$API` (with
+the token) still appears in curl's argv, so other users of the scratch
+machine can see it in `ps` while a request runs; acceptable for a throwaway
+bot that is revoked afterwards, never for the official one. Do not paste curl output
 that contains the token URL into notes.
 
 Send the bot two or three fresh messages from the test account before each
@@ -38,6 +41,10 @@ one (for example HTTP 409 conflict)?
 3. Repeat with `offset=<last update_id + 1>` in one terminal only, then call
    again from the other without an offset.
 4. Record the HTTP status and the `update_id` values each poller received.
+5. For one private message from the test account, record `message.from.id`
+   and `message.chat.id` from the response. The hub only processes a private
+   message when the two are equal (its private-chat filter assumes that);
+   if Bale sends different values, stop and report before any activation.
 
 | Run | Poller 1 result (status, update_ids) | Poller 2 result (status, update_ids) | Same updates to both? | Conflict error / body shape |
 |---|---|---|---|---|
@@ -46,6 +53,8 @@ one (for example HTTP 409 conflict)?
 | a3 offset confirmed by one poller | | | | |
 
 Conclusion (fill in): _both receive / split / one rejected_.
+
+Private message ids (fill in): `from.id` = ___, `chat.id` = ___, equal: yes/no.
 
 ## (b) `setWebhook` vs polling exclusivity
 
@@ -76,7 +85,13 @@ the user get the "resend" message on restart, and is the site NOT called again?
 1. On the scratch machine, write a hub config for the throwaway token (token
    file mode 0600, `db_path` in a scratch directory) with one `[[sites]]`
    entry pointing at a fake site on loopback that logs every request and
-   sleeps about 60 s before answering.
+   implements both routes the hub calls:
+   - `POST /v1/bot/links/redeem`: answer 200 at once with a fixed
+     `{"token": "probe-token", "link_id": "probe", "expires_at": "<an RFC 3339
+     time a day ahead>"}`, so linking works;
+   - `POST /v1/bot/chat`: sleep about 60 s, then answer 200 with
+     `{"reply": "ok", "conversation_id": "c1", "changeset_id": null,
+     "review_url": null}`.
 2. `ground-hub check --config <file>`, then start the hub.
 3. Link the test account to the fake site, send a normal text message, and
    wait until the fake site logs the request.
