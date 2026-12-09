@@ -193,6 +193,16 @@ impl Store {
         Ok(())
     }
 
+    /// The logged state of an update, if it was recorded.
+    pub async fn state(&self, update_id: i64) -> anyhow::Result<Option<State>> {
+        let s: Option<String> =
+            sqlx::query_scalar("SELECT state FROM update_log WHERE update_id = ?")
+                .bind(update_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(s.as_deref().map(State::parse))
+    }
+
     /// Marks the update `processing` and records which site and turn it went to.
     pub async fn set_processing(
         &self,

@@ -1,0 +1,108 @@
+//! Every message the hub itself sends to a chat. Short, polite Persian.
+//!
+//! These never include the user's text, a site's error text or a token. The
+//! only values interpolated are configured site ids and a validated review URL.
+
+use crate::site::SiteError;
+
+pub const WELCOME: &str = "سلام! برای اتصال به سایت خود، یک کد اتصال از پیشخوان سایت بگیرید و همین‌جا بفرستید.\nراهنما: /help";
+
+pub const HELP: &str = "راهنما:\n\
+/sites  فهرست سایت‌های متصل\n\
+/use N  انتخاب سایت شماره N\n\
+/unlink  قطع اتصال سایت انتخاب‌شده\n\
+برای اتصال، یک کد اتصال از پیشخوان سایت بگیرید و همین‌جا بفرستید.";
+
+pub const NOT_LINKED: &str =
+    "هنوز به سایتی متصل نیستید. لطفاً از پیشخوان سایت خود یک کد اتصال بگیرید و همین‌جا بفرستید.";
+
+pub const USE_BAD_INDEX: &str =
+    "این شماره در فهرست نیست. فهرست سایت‌ها را با /sites ببینید و دوباره امتحان کنید.";
+
+pub const RATE_LIMITED_USER: &str =
+    "پیام‌های شما در این دقیقه زیاد شده است. لطفاً کمی صبر کنید و دوباره بفرستید.";
+
+const INVALID_CODE: &str =
+    "این کد اتصال معتبر نیست یا منقضی شده است. لطفاً از پیشخوان یک کد تازه بگیرید.";
+
+pub fn linked(site: &str) -> String {
+    format!("اتصال به سایت «{site}» برقرار شد. از این پس می‌توانید پیام بفرستید.")
+}
+
+pub fn using(site: &str) -> String {
+    format!("از این پس پیام‌های شما به سایت «{site}» فرستاده می‌شود.")
+}
+
+pub fn unlinked(site: &str) -> String {
+    format!(
+        "اتصال این ربات به سایت «{site}» حذف شد. برای باطل‌کردن کامل آن، می‌توانید در پیشخوان سایت هم اتصال را لغو کنید."
+    )
+}
+
+fn numbered(sites: &[String], selected: Option<usize>) -> String {
+    sites
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            if selected == Some(i) {
+                format!("{}. {s} (انتخاب‌شده)", i + 1)
+            } else {
+                format!("{}. {s}", i + 1)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Several links and none chosen: never pick a default.
+pub fn choose_site(sites: &[String]) -> String {
+    format!(
+        "به چند سایت متصل هستید. لطفاً با /use N یکی را انتخاب کنید:\n{}",
+        numbered(sites, None)
+    )
+}
+
+/// `/sites`; `selected` is the 0-based index of the chosen link.
+pub fn sites_list(sites: &[String], selected: Option<usize>) -> String {
+    format!(
+        "سایت‌های متصل:\n{}\nبرای انتخاب: /use N",
+        numbered(sites, selected)
+    )
+}
+
+/// Sent after the reply when the site proposed a change.
+pub fn changeset_proposed(review_url: Option<&str>) -> String {
+    let base = "یک تغییر پیشنهاد شد. این تغییر پس از تأیید شما در پیشخوان اعمال می‌شود.";
+    match review_url {
+        Some(url) => format!("{base}\nبرای بررسی و تأیید: {url}"),
+        None => base.to_string(),
+    }
+}
+
+/// One fixed message per site failure.
+pub fn site_error(e: SiteError) -> String {
+    match e {
+        SiteError::InvalidCode => INVALID_CODE,
+        SiteError::LinkRevoked => {
+            "اتصال شما به این سایت باطل شده است. لطفاً از پیشخوان یک کد اتصال تازه بگیرید و همین‌جا بفرستید."
+        }
+        SiteError::WalletRequired => {
+            "برای گفت‌وگو با این سایت، ابتدا باید کیف پول آن در پیشخوان فعال شود."
+        }
+        SiteError::TurnInProgress => {
+            "پیام قبلی شما هنوز در حال پاسخ‌گرفتن است. لطفاً کمی بعد دوباره بفرستید."
+        }
+        SiteError::InsufficientFunds => {
+            "موجودی کیف پول کافی نیست. لطفاً از پیشخوان آن را شارژ کنید و دوباره بفرستید."
+        }
+        SiteError::RateLimited => {
+            "در این لحظه درخواست‌ها زیاد است. لطفاً چند دقیقه بعد دوباره امتحان کنید."
+        }
+        SiteError::Unavailable => "سایت فعلاً در دسترس نیست. لطفاً کمی بعد دوباره امتحان کنید.",
+        SiteError::ConversationNotFound => {
+            "گفت‌وگوی قبلی دیگر در دسترس نیست و گفت‌وگوی تازه‌ای آغاز می‌شود. لطفاً پیامتان را دوباره بفرستید."
+        }
+        SiteError::Other => "مشکلی پیش آمد و پیام شما انجام نشد. لطفاً دوباره امتحان کنید.",
+    }
+    .to_string()
+}
