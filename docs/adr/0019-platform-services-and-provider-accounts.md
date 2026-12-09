@@ -32,3 +32,5 @@ A site's provider account is **ours by default**: the platform holds one account
 - Adds primitive 18 (Connections + metering) to `docs/PRIMITIVES.md`.
 - Moving between "ours" and "bring-your-own" is a per-site setting, so this decision is reversible per site.
 - Billing for metered use is needed before the first paying client uses our accounts outside a demo.
+
+**Amendment (2026-12-09, FD-30, FD-31).** The central provider gateway is still not built. For the AI-observability and chat-link slice the AI key lives on the site, a recorded and temporary deviation from "Where our keys live". The per-site `[bale]` token stays for a business's own bot. The official site must not set `[bale]` with the shared platform bot's token: two pollers would split its updates (S1-R4). Spec: `docs/superpowers/specs/2026-12-09-bale-hub-and-ai-observability-design.md`.

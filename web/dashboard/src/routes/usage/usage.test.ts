@@ -11,7 +11,10 @@ vi.mock('$lib/api/site', async (orig) => {
 	return { ...real, siteInfo: vi.fn() };
 });
 
+vi.mock('$lib/api/aiUsage', () => ({ aiInvocations: vi.fn() }));
+
 import * as api from '$lib/api/wallet';
+import * as ai from '$lib/api/aiUsage';
 import * as site from '$lib/api/site';
 import { Problem } from '$lib/api';
 import { USAGE } from '$lib/messages/usage';
@@ -55,6 +58,7 @@ function entry(id: number, kind: LedgerEntry['kind'], amount: number): LedgerEnt
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	vi.mocked(ai.aiInvocations).mockResolvedValue({ items: [] });
 	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'نمونه', operator_name: 'ارائه‌دهندهٔ نمونه' });
 });
 
@@ -129,5 +133,32 @@ describe('usage page', () => {
 		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
 		render(Page);
 		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('اجازه‌ی این کار را ندارید.'));
+	});
+
+	it('usage lists invocations with status, model, tokens, estimated cost and charge, never message text', async () => {
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [], next: null });
+		const base = {
+			turn_ref: 't1', call_index: 0, conversation_id: 'c1', actor_sub: 'u', agent_sub: 'a', provider: 'avalai',
+			cached_tokens: 0, reasoning_tokens: 0, list_price_rial: 900, currency: 'IRR', latency_ms: 120, tool_call_names: []
+		};
+		vi.mocked(ai.aiInvocations).mockResolvedValue({
+			items: [
+				{ ...base, id: 1, at: '2026-12-09T10:00:00Z', model: 'gpt-4o-mini', prompt_tokens: 1200, completion_tokens: 340, estimated_cost_rial: 750, customer_charge_rial: 900, status: 'ok', error_category: null,
+					content: 'SECRET-PROMPT-TEXT', text: 'SECRET-REPLY-TEXT' } as never,
+				{ ...base, id: 2, at: '2026-12-09T10:05:00Z', model: 'gpt-4o-mini', prompt_tokens: null, completion_tokens: null, estimated_cost_rial: null, customer_charge_rial: 0, status: 'error', error_category: 'quota' }
+			]
+		});
+		render(Page);
+		const table = await screen.findByRole('grid', { name: USAGE.aiCallsTitle });
+		await waitFor(() => expect(within(table).getByText(USAGE.aiStatuses.ok)).toBeInTheDocument());
+		expect(within(table).getAllByText('gpt-4o-mini').length).toBe(2);
+		expect(table).toHaveTextContent((1200).toLocaleString('fa-IR'));
+		expect(table).toHaveTextContent((340).toLocaleString('fa-IR'));
+		expect(table).toHaveTextContent(rial(750));
+		expect(table).toHaveTextContent(rial(900));
+		expect(table).toHaveTextContent(USAGE.aiErrors.quota);
+		expect(document.body).not.toHaveTextContent('SECRET-PROMPT-TEXT');
+		expect(document.body).not.toHaveTextContent('SECRET-REPLY-TEXT');
 	});
 });

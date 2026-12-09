@@ -51,6 +51,74 @@ pub struct Config {
     /// Absent: the `/u/` pages answer 404.
     #[serde(default)]
     pub end_users: Option<EndUsersConfig>,
+    /// `[bot]`: the chat link for an external chat client. Absent: the
+    /// defaults (wallet required, prefix from `base_url`).
+    #[serde(default)]
+    pub bot: BotConfig,
+}
+
+/// `[bot]`. Hand-deserialized like `[zibal]`: no error quotes a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotConfig {
+    /// Chat turns need a wallet row, so the spending cap cannot be silently
+    /// absent. Default true.
+    pub require_wallet: bool,
+    /// The `<prefix>-<digits>` link code prefix: ASCII letters and digits.
+    /// Absent: derived from `base_url` (see [`Config::bot_site_prefix`]).
+    pub site_prefix: Option<String>,
+}
+
+impl Default for BotConfig {
+    fn default() -> Self {
+        BotConfig {
+            require_wallet: true,
+            site_prefix: None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for BotConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<BotConfig, D::Error> {
+        use serde::de::Error;
+        let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
+            return Err(D::Error::custom("[bot] must be a table"));
+        };
+        if let Some(k) = t
+            .keys()
+            .find(|k| !matches!(k.as_str(), "require_wallet" | "site_prefix"))
+        {
+            let k: String = k.chars().take(32).collect();
+            return Err(D::Error::custom(format!(
+                "unknown key `{k}` in [bot]; expected `require_wallet` or `site_prefix`"
+            )));
+        }
+        let require_wallet = match t.get("require_wallet") {
+            None => true,
+            Some(toml::Value::Boolean(b)) => *b,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[bot] require_wallet must be true or false",
+                ));
+            }
+        };
+        let site_prefix = match t.get("site_prefix") {
+            None => None,
+            Some(toml::Value::String(s))
+                if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                Some(s.clone())
+            }
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[bot] site_prefix must be a non-empty string of ASCII letters and digits",
+                ));
+            }
+        };
+        Ok(BotConfig {
+            require_wallet,
+            site_prefix,
+        })
+    }
 }
 
 /// `[end_users]`. Sign-in also needs an `[[sms]]` provider.
@@ -473,6 +541,29 @@ impl Config {
         Ok(config)
     }
 
+    /// The link code prefix: `[bot] site_prefix`, else the first DNS label
+    /// of `base_url`'s host reduced to lowercase ASCII letters and digits,
+    /// else `site`.
+    pub fn bot_site_prefix(&self) -> String {
+        if let Some(p) = &self.bot.site_prefix {
+            return p.clone();
+        }
+        let label: String = self
+            .base_url
+            .host_str()
+            .and_then(|h| h.split('.').next())
+            .unwrap_or_default()
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        if label.is_empty() {
+            "site".to_owned()
+        } else {
+            label
+        }
+    }
+
     /// The site's time zone; validated by `load`.
     pub fn tz(&self) -> chrono_tz::Tz {
         self.timezone.parse().unwrap_or(chrono_tz::Asia::Tehran)
@@ -660,5 +751,54 @@ mod wallet_tests {
     fn invalid_wallet_prices_are_refused() {
         assert!(load("[wallet.prices]\nai_markup_percent = 5000\n").is_err());
         assert!(load("[wallet.prices]\nnope = 1\n").is_err());
+    }
+}
+
+#[cfg(test)]
+mod bot_tests {
+    use super::*;
+
+    fn load_with(base_url: &str, extra: &str) -> anyhow::Result<Config> {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("site.toml");
+        std::fs::write(
+            &p,
+            format!(
+                "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"{base_url}\"\n{extra}"
+            ),
+        )
+        .unwrap();
+        Config::load(&p)
+    }
+
+    #[test]
+    fn bot_defaults_require_a_wallet_and_derive_the_prefix() {
+        let c = load_with("https://Shop-One.example.ir/", "").unwrap();
+        assert_eq!(c.bot, BotConfig::default());
+        assert!(c.bot.require_wallet);
+        assert_eq!(c.bot_site_prefix(), "shopone");
+        assert_eq!(Config::minimal("/d").bot, BotConfig::default());
+        let c = load_with("http://---.example.ir/", "").unwrap();
+        assert_eq!(c.bot_site_prefix(), "site");
+    }
+
+    #[test]
+    fn bot_section_is_parsed_and_validated() {
+        let c = load_with(
+            "https://a.example.ir/",
+            "[bot]\nrequire_wallet = false\nsite_prefix = \"Shop2\"\n",
+        )
+        .unwrap();
+        assert!(!c.bot.require_wallet);
+        assert_eq!(c.bot_site_prefix(), "Shop2");
+        for bad in [
+            "[bot]\nsite_prefix = \"\"\n",
+            "[bot]\nsite_prefix = \"a-b\"\n",
+            "[bot]\nsite_prefix = \"شاپ\"\n",
+            "[bot]\nrequire_wallet = \"yes\"\n",
+            "[bot]\nbogus = 1\n",
+        ] {
+            assert!(load_with("https://a.example.ir/", bad).is_err(), "{bad}");
+        }
     }
 }

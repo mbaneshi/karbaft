@@ -267,6 +267,17 @@ lead's id (`POST /v1/commands/lead.erase`, body `{"id": "…"}`). The
 event log records that a lead was erased, never who. Backups taken
 before the erasure still hold the row until they rotate out.
 
+## Chat link: `[bot]`
+
+`[bot]` configures the chat link (see `site.toml.example`). `require_wallet`
+defaults to `true`: a chat turn needs a wallet row, which is the spending cap.
+`site_prefix` is optional, ASCII letters and digits; it defaults to the first
+label of the `base_url` host, lowercased. `POST /v1/bot/links/redeem` and
+`POST /v1/bot/chat` are server-to-server: the same-origin check passes
+requests that carry no `Origin` header. A hub may reach the site on its public `base_url` or a loopback
+address; the review links in chat replies are still built from the public
+`base_url`.
+
 ## File storage (#90)
 
 Files live in a blob store chosen by `[storage]` in the site config:

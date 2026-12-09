@@ -46,3 +46,10 @@ those prefixes (`pageview_daily`, `visit_session`, `visit_daily_*`) are listed
 in the same file. `tests/reserved_tables.rs` fails with a message naming the
 migration and table. Add a module's `<module>_` prefix to the list when the
 module is added.
+
+## Known gap (AI observability, chat link)
+
+The new tables from migrations 0019 and 0020 are in the `ROWS` list, but the
+committed seed is still at schema 13. Refreshing it needs rows in `ROWS` for
+the 17 tables added by migrations 0014 to 0018 as well. That gap predates
+0019 and 0020 and is tracked as a follow-up.

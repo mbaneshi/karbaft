@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod auth;
 pub mod backup;
+pub mod bot_link;
 pub mod capability;
 pub mod changeset;
 pub mod clock;

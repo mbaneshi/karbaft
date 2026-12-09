@@ -32,6 +32,20 @@ export const USAGE = {
 	per1kOut: 'هر هزار توکن خروجی',
 	unit: 'واحد',
 	perUnit: 'هر واحد',
+	aiCallsTitle: 'درخواست‌های هوش مصنوعی',
+	aiStatus: 'وضعیت',
+	aiModel: 'مدل',
+	aiTokens: 'توکن (ورودی / خروجی)',
+	aiEstimated: 'هزینهٔ تخمینی',
+	aiCharge: 'مبلغ کم‌شده',
+	aiStatuses: { ok: 'موفق', error: 'خطا', running: 'در حال انجام' } as Record<string, string>,
+	aiErrors: {
+		auth: 'خطای دسترسی به ارائه‌دهنده',
+		quota: 'سقف مصرف ارائه‌دهنده',
+		unavailable: 'ارائه‌دهنده در دسترس نبود',
+		insufficient_funds: 'اعتبار کافی نبود',
+		other: 'خطای دیگر'
+	} as Record<string, string>,
 	kinds: {
 		topup: 'شارژ',
 		hold: 'رزرو',

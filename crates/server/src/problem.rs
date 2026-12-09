@@ -128,7 +128,7 @@ impl Problem {
         Problem::invalid(errors)
     }
 
-    fn rate_limited() -> Problem {
+    pub fn rate_limited() -> Problem {
         Problem::new(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limited",
@@ -278,6 +278,11 @@ impl From<AgentError> for Problem {
                     "the wallet cannot cover this: needed {needed_rial} rial, \
                      available {available_rial} rial"
                 ),
+            ),
+            AgentError::TurnInProgress => Problem::new(
+                StatusCode::CONFLICT,
+                "agent.turn_in_progress",
+                "this message is still being answered; try again shortly",
             ),
             AgentError::Other(err) => Problem::internal(&err),
         }

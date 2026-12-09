@@ -420,6 +420,51 @@ async fn hidden_columns_never_leave_the_server() {
 }
 
 #[tokio::test]
+async fn query_box_reads_chat_link_secrets_as_null() {
+    use ground_core::{bot_link, clock::SystemClock};
+    let (app, state, _d) = setup().await;
+    let c = login(&app, "admin").await;
+    let sub: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let used = bot_link::issue_code(&state.pool, &SystemClock, &sub, "site")
+        .await
+        .unwrap();
+    let token = bot_link::redeem(&state.pool, &SystemClock, &used.code, "ext-ref-secret")
+        .await
+        .unwrap()
+        .token;
+    let live = bot_link::issue_code(&state.pool, &SystemClock, &sub, "site")
+        .await
+        .unwrap();
+    for (sql, cols) in [
+        ("SELECT code_hash, user_id FROM chat_link_code", 2),
+        ("SELECT token_hash, external_ref, id FROM chat_link", 3),
+    ] {
+        let (s, out, t) = call(
+            &app,
+            "POST",
+            "/v1/daftar/query",
+            &c,
+            Some(json!({"sql": sql})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{sql}: {t}");
+        for row in out["rows"].as_array().unwrap() {
+            assert_eq!(row.as_array().unwrap().len(), cols);
+            for v in &row.as_array().unwrap()[..cols - 1] {
+                assert_eq!(*v, Value::Null, "{sql}: {t}");
+            }
+        }
+        assert!(!out["rows"].as_array().unwrap().is_empty(), "{sql}");
+        for secret in [live.code.as_str(), token.as_str(), "ext-ref-secret"] {
+            assert!(!t.contains(secret), "{sql}: {t}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn agents_are_refused_even_with_every_permission() {
     let (app, state, _d) = setup().await;
     let c = login(&app, "admin").await;

@@ -7,3 +7,5 @@
 **Warning.** Under a shared parent domain (`*.karbaft.ir`), `SameSite=Lax` cookies give no isolation between customers. Until the same-origin check (H0-11) lands, give each customer its own domain.
 
 **Amendment (2026-12-07, RFC for #22).** Caddy is the proxy on hosts we provision. On a host that already runs a reverse proxy (arvan-box runs Traefik v3 with a file provider for other sites), instances are added as that proxy's route files instead; the lifecycle script (H0-13) generates either form from the same inventory.
+
+**Amendment (2026-12-09, FD-24, FD-30).** The Bale hub is the first thin piece of box 2. It has its own SQLite, talks to sites only through their API, and holds no prices, credit or site inventory beyond one URL. The deferral of a control plane until five paying customers is unchanged. The per-site `[bale]` token stays for a business's own bot. The official site must not set `[bale]` with the shared platform bot's token: two pollers would split its updates (S1-R4).

@@ -11,8 +11,9 @@
 //! - any other table: read-only and masked entirely.
 //!
 //! Hidden columns (`users.password_hash`, `sessions.token_hash`,
-//! `notify_link_codes.code`) are never read by browse, reveal or export,
-//! and the query box reads them as NULL.
+//! `notify_link_codes.code`, `chat_link.token_hash`,
+//! `chat_link.external_ref`, `chat_link_code.code_hash`) are never read by
+//! browse, reveal or export, and the query box reads them as NULL.
 
 use super::types::{Column, ColumnKind, ForeignKey, Mask, Table, TableClass};
 use super::value::ident;
@@ -139,6 +140,30 @@ const RULES: &[Rule] = &[
         &["expires_at", "used_at", "misses"],
         &["code"],
     ),
+    // Chat link: the token and code hashes are credentials (a code's hash
+    // falls to a 10^6 search), and `external_ref` names the person on a
+    // third-party service.
+    rule(
+        "chat_link",
+        Personal,
+        Some("/account"),
+        &[
+            "id",
+            "user_id",
+            "created_at",
+            "expires_at",
+            "revoked_at",
+            "last_used_at",
+        ],
+        &["token_hash", "external_ref"],
+    ),
+    rule(
+        "chat_link_code",
+        Infra,
+        None,
+        &["user_id", "expires_at", "used_at"],
+        &["code_hash"],
+    ),
     rule(
         "changeset",
         Infra,
@@ -159,6 +184,51 @@ const RULES: &[Rule] = &[
         Personal,
         Some("/agent"),
         &["conversation_id", "owner", "seq", "role", "at"],
+        &[],
+    ),
+    // AI telemetry: numbers and names only, never prompt or reply text.
+    rule(
+        "ai_invocation",
+        Infra,
+        Some("/usage"),
+        &[
+            "id",
+            "at",
+            "turn_ref",
+            "call_index",
+            "conversation_id",
+            "actor_sub",
+            "agent_sub",
+            "provider",
+            "model",
+            "prompt_tokens",
+            "completion_tokens",
+            "cached_tokens",
+            "reasoning_tokens",
+            "estimated_cost_rial",
+            "actual_cost_rial",
+            "list_price_rial",
+            "customer_charge_rial",
+            "currency",
+            "latency_ms",
+            "status",
+            "error_category",
+            "tool_call_names",
+        ],
+        &[],
+    ),
+    rule(
+        "bot_turn",
+        Infra,
+        Some("/agent"),
+        &[
+            "key",
+            "conversation_id",
+            "state",
+            "reply_seq",
+            "changeset_id",
+            "at",
+        ],
         &[],
     ),
     rule("heartbeat", Infra, None, &["id", "at"], &[]),
@@ -718,6 +788,9 @@ mod tests {
         let hidden: Vec<_> = hidden_pairs().collect();
         assert!(hidden.contains(&("users", "password_hash")));
         assert!(hidden.contains(&("sessions", "token_hash")));
+        assert!(hidden.contains(&("chat_link", "token_hash")));
+        assert!(hidden.contains(&("chat_link", "external_ref")));
+        assert!(hidden.contains(&("chat_link_code", "code_hash")));
         // users.username is personal: masked, never declared visible.
         let users = RULES.iter().find(|r| r.table == "users").unwrap();
         assert!(!users.visible.contains(&"username"));

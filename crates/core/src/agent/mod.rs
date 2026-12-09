@@ -2,8 +2,9 @@
 //! the chat turn that queues its edits for the owner's approval.
 
 pub mod brain;
+pub mod telemetry;
 pub mod tools;
 pub mod turn;
 
 pub use brain::{Brain, Faq, Service, brain_prompt};
-pub use turn::{AgentDeps, AgentError, TurnOutcome, conversation, run_turn};
+pub use turn::{AgentDeps, AgentError, TurnOutcome, conversation, run_bot_turn, run_turn};
