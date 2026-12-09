@@ -98,8 +98,9 @@ pub trait SiteApi: Send + Sync {
     ) -> Result<Chat, SiteError>;
 }
 
-/// HTTP implementation over one shared client: rustls, no redirects, and no
-/// `Origin` / `Sec-Fetch-Site` headers (reqwest sends neither by default).
+/// HTTP implementation over one shared client: rustls, no redirects, no proxy,
+/// and no `Origin` / `Sec-Fetch-Site` headers (reqwest sends neither by
+/// default).
 pub struct HttpSite {
     client: Client,
     bases: HashMap<String, String>,
@@ -111,8 +112,12 @@ impl HttpSite {
     /// `timeout` bounds a chat turn (the binary passes 120 s). Redeem uses
     /// `min(timeout, 15 s)`.
     pub fn new(sites: &[SiteEntry], timeout: Duration) -> HttpSite {
+        // Sites are loopback-only and every chat call carries a bearer token:
+        // never route it through a proxy picked up from HTTP(S)_PROXY or
+        // ALL_PROXY in the environment.
         let client = Client::builder()
             .redirect(Policy::none())
+            .no_proxy()
             .build()
             .expect("static reqwest client config is valid");
         let bases = sites

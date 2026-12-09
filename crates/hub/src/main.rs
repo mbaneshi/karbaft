@@ -27,8 +27,26 @@ enum Cmd {
     Check,
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+/// Thread budget: the unit caps the service at `TasksMax=64`. Turns are
+/// sequential, so two workers are plenty; blocking work (DNS lookups, file
+/// reads) gets at most 8 threads, and sqlx adds one per pooled SQLite
+/// connection (4). Total stays near 16, far below the cap.
+fn main() -> ExitCode {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(8)
+        .enable_all()
+        .build();
+    match rt {
+        Ok(rt) => rt.block_on(run_cli()),
+        Err(e) => {
+            eprintln!("ground-hub: cannot start the runtime: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run_cli() -> ExitCode {
     let cli = Cli::parse();
     let Some(config) = cli.config else {
         eprintln!("ground-hub: --config <path> is required");

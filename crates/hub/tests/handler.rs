@@ -1,5 +1,5 @@
 use ground_core::capability::{FakeMessenger, MessengerSender, Update};
-use ground_hub::handler::{UserLimiter, handle};
+use ground_hub::handler::{UserLimiter, Verdict, handle};
 use ground_hub::site::{Chat, FakeSite, RedeemCall, Redeemed, SiteError};
 use ground_hub::store::{State, Store};
 use ground_hub::texts;
@@ -465,10 +465,15 @@ async fn rate_limit_blocks_11th_message_per_minute() {
     assert_eq!(h.site.chat_calls().len(), 10);
     assert_eq!(h.sent(), vec![texts::RATE_LIMITED_USER.to_string()]);
     assert_eq!(h.state(11).await, State::Done);
-    // commands count too and are blocked as well
+    // commands count too and are blocked as well; the notice is sent only
+    // for the first rejected message in the window, later ones are silent
     h.clear();
     h.say(12, "/help").await;
-    assert_eq!(h.sent(), vec![texts::RATE_LIMITED_USER.to_string()]);
+    h.say(14, "hello").await;
+    assert!(h.sent().is_empty());
+    assert_eq!(h.state(12).await, State::Done);
+    assert_eq!(h.state(14).await, State::Done);
+    assert_eq!(h.site.chat_calls().len(), 10);
 
     // another user is unaffected
     h.clear();
@@ -478,12 +483,16 @@ async fn rate_limit_blocks_11th_message_per_minute() {
     // the window slides: a minute later the user may send again
     let l = UserLimiter::new(2);
     let t0 = tokio::time::Instant::now();
-    assert!(l.check_at("u", t0));
-    assert!(l.check_at("u", t0 + Duration::from_secs(30)));
-    assert!(!l.check_at("u", t0 + Duration::from_secs(59)));
-    assert!(l.check_at("u", t0 + Duration::from_secs(60)));
-    assert!(!l.check_at("u", t0 + Duration::from_secs(61)));
-    assert!(l.check_at("u", t0 + Duration::from_secs(91)));
+    let at = |s| l.check_at("u", t0 + Duration::from_secs(s));
+    assert_eq!(at(0), Verdict::Allow);
+    assert_eq!(at(30), Verdict::Allow);
+    assert_eq!(at(59), Verdict::Notify);
+    assert_eq!(at(59), Verdict::Silent);
+    assert_eq!(at(60), Verdict::Allow);
+    // a new limited stretch after an accepted message notifies again
+    assert_eq!(at(61), Verdict::Notify);
+    assert_eq!(at(62), Verdict::Silent);
+    assert_eq!(at(91), Verdict::Allow);
 }
 
 #[tokio::test]
@@ -650,4 +659,203 @@ async fn redeem_already_expired_is_treated_as_malformed() {
     h.say(1, "main-123456").await;
     assert_eq!(h.sent(), vec![texts::site_error(SiteError::Other)]);
     assert!(h.store.links_of(USER).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn persian_and_arabic_digit_codes_redeem_with_ascii_digits() {
+    let h = H::new().await;
+    h.say(1, "main-۱۲۳۴۵۶").await;
+    h.say(2, "/start shop-٦٥٤٣٢١").await;
+    let calls = h.site.redeem_calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(
+        (calls[0].site_id.as_str(), calls[0].code.as_str()),
+        ("main", "123456")
+    );
+    assert_eq!(
+        (calls[1].site_id.as_str(), calls[1].code.as_str()),
+        ("shop", "654321")
+    );
+    assert_eq!(h.sent(), vec![texts::linked("main"), texts::linked("shop")]);
+    assert!(h.site.chat_calls().is_empty());
+}
+
+#[tokio::test]
+async fn code_wrapped_in_bidi_controls_redeems() {
+    let h = H::new().await;
+    h.say(1, "\u{200F}main-123456\u{200F}").await;
+    h.say(2, "\u{2067}\u{200C}shop-۶۵۴۳۲۱\u{200D}\u{2069}")
+        .await;
+    let calls = h.site.redeem_calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].code, "123456");
+    assert_eq!(calls[1].site_id, "shop");
+    assert_eq!(calls[1].code, "654321");
+    assert!(h.site.chat_calls().is_empty());
+}
+
+#[tokio::test]
+async fn use_accepts_persian_digits_and_relay_keeps_original_text() {
+    let h = H::new().await;
+    h.link(USER, "main").await;
+    h.link(USER, "shop").await;
+    h.say(1, "/use ۲").await;
+    assert_eq!(h.sent(), vec![texts::using("shop")]);
+    h.say(2, "\u{200F}سفارش ۱۲۳ را ببین").await;
+    let calls = h.site.chat_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].site_id, "shop");
+    assert_eq!(calls[0].text, "\u{200F}سفارش ۱۲۳ را ببین");
+}
+
+#[tokio::test]
+async fn selection_lost_to_site_revoke_asks_to_choose() {
+    let h = H::new().await;
+    h.link(USER, "main").await;
+    h.link(USER, "shop").await;
+    h.say(1, "/use 1").await;
+    h.site.push_chat(Err(SiteError::LinkRevoked));
+    h.say(2, "hello").await;
+    assert_eq!(h.site.chat_calls().len(), 1);
+    h.clear();
+    h.say(3, "hello again").await;
+    assert_eq!(
+        h.site.chat_calls().len(),
+        1,
+        "never routed to the other link"
+    );
+    assert_eq!(h.sent(), vec![texts::choose_site(&["shop".to_string()])]);
+    // choosing again routes
+    h.say(4, "/use 1").await;
+    h.say(5, "now").await;
+    let calls = h.site.chat_calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].site_id, "shop");
+}
+
+#[tokio::test]
+async fn selection_lost_to_expiry_asks_to_choose() {
+    let h = H::new().await;
+    let main = h
+        .store
+        .upsert_link(USER, "main", "tok-main", "2000-01-01T00:00:00Z")
+        .await
+        .unwrap()
+        .id;
+    h.link(USER, "shop").await;
+    h.store.select(USER, &main).await.unwrap();
+    h.say(1, "hello").await;
+    assert!(h.site.chat_calls().is_empty());
+    assert_eq!(h.sent(), vec![texts::choose_site(&["shop".to_string()])]);
+}
+
+#[tokio::test]
+async fn unlink_of_selected_then_single_remaining_link_routes() {
+    let h = H::new().await;
+    h.link(USER, "main").await;
+    h.link(USER, "shop").await;
+    h.say(1, "/use 1").await;
+    h.say(2, "/unlink").await;
+    assert!(h.store.selection_of(USER).await.unwrap().is_none());
+    h.say(3, "hello").await;
+    let calls = h.site.chat_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].site_id, "shop");
+}
+
+#[tokio::test]
+async fn links_to_unconfigured_sites_are_absent() {
+    let h = H::new().await;
+    h.link(USER, "gone").await;
+    h.say(1, "hello").await;
+    assert_eq!(h.sent(), vec![texts::NOT_LINKED.to_string()]);
+    h.clear();
+    h.say(2, "/sites").await;
+    assert_eq!(h.sent(), vec![texts::NOT_LINKED.to_string()]);
+
+    // one configured link besides it: the one-link rule ignores "gone"
+    h.link(USER, "main").await;
+    h.clear();
+    h.say(3, "/sites").await;
+    assert_eq!(
+        h.sent(),
+        vec![texts::sites_list(&["main".to_string()], None)]
+    );
+    h.say(4, "hello").await;
+    let calls = h.site.chat_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].site_id, "main");
+
+    // a selection of the unconfigured link is a lost selection
+    let gone = h.store.link_for(USER, "gone").await.unwrap().unwrap();
+    h.store.select(USER, &gone.id).await.unwrap();
+    h.clear();
+    h.say(5, "hello").await;
+    assert_eq!(h.site.chat_calls().len(), 1);
+    assert_eq!(h.sent(), vec![texts::choose_site(&["main".to_string()])]);
+}
+
+#[tokio::test]
+async fn use_switching_keeps_each_conversation_with_its_site() {
+    let h = H::new().await;
+    let a = h.link(USER, "main").await;
+    let b = h.link(USER, "shop").await;
+    h.store.set_conversation(&a, "conv-a").await.unwrap();
+    h.store.set_conversation(&b, "conv-b").await.unwrap();
+    h.site.push_chat(chat_ok("ra", "conv-a"));
+    h.site.push_chat(chat_ok("rb", "conv-b"));
+    h.site.push_chat(chat_ok("ra2", "conv-a"));
+    h.say(1, "/use 1").await;
+    h.say(2, "to a").await;
+    h.say(3, "/use 2").await;
+    h.say(4, "to b").await;
+    h.say(5, "/use 1").await;
+    h.say(6, "to a again").await;
+    let calls = h.site.chat_calls();
+    let got: Vec<(&str, Option<&str>)> = calls
+        .iter()
+        .map(|c| (c.site_id.as_str(), c.conversation_id.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("main", Some("conv-a")),
+            ("shop", Some("conv-b")),
+            ("main", Some("conv-a")),
+        ]
+    );
+    assert_eq!(calls[0].token, "tok-main");
+    assert_eq!(calls[1].token, "tok-shop");
+}
+
+#[tokio::test]
+async fn loopback_review_url_is_not_shown() {
+    let h = H::new().await;
+    h.link(USER, "main").await;
+    let bad = [
+        "http://127.0.0.1:8080/review/1",
+        "http://127.9.9.9/review/1",
+        "http://localhost/review/1",
+        "http://LOCALHOST./review/1",
+        "http://app.localhost/review/1",
+        "http://[::1]/review/1",
+        "http://[::]/review/1",
+        "http://[::ffff:127.0.0.1]/review/1",
+        "http://0.0.0.0/review/1",
+    ];
+    for (i, url) in bad.iter().enumerate() {
+        h.clear();
+        h.site.push_chat(Ok(Chat {
+            reply: "ok".into(),
+            conversation_id: "c".into(),
+            changeset_id: Some("cs".into()),
+            review_url: Some((*url).into()),
+        }));
+        h.say(i as i64 + 1, "change it").await;
+        assert_eq!(
+            h.sent(),
+            vec!["ok".to_string(), texts::changeset_proposed(None)],
+            "{url}"
+        );
+    }
 }

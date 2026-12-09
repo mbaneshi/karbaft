@@ -8,6 +8,7 @@ use crate::site::SiteApi;
 use crate::store::{Fresh, Store};
 use crate::texts;
 use ground_core::capability::MessengerSender;
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
 use std::task::Poll;
@@ -46,8 +47,10 @@ pub async fn run(
     run_until(store, site, bale, cfg, shutdown_signal()).await
 }
 
-/// Runs until `shutdown` completes. The update being handled (and the rest of
-/// its batch, already recorded and past the offset) is finished first.
+/// Runs until `shutdown` completes. The update being handled is finished
+/// first; the rest of its batch (already recorded `received` and past the
+/// offset) is left as is and recovered at the next start: the user is asked
+/// to resend, nothing is retried.
 pub async fn run_until(
     store: Store,
     site: Arc<dyn SiteApi>,
@@ -58,11 +61,16 @@ pub async fn run_until(
     tokio::pin!(shutdown);
     let limiter = UserLimiter::new(cfg.per_minute);
 
+    // One notice per chat, however many of its updates were interrupted.
+    let mut told = HashSet::new();
     for row in store.recover_interrupted().await? {
         tracing::warn!(
             update_id = row.update_id,
             "update interrupted, user asked to resend"
         );
+        if !told.insert(row.chat_id.clone()) {
+            continue;
+        }
         if let Err(e) = bale.send(&row.chat_id, texts::RESEND).await {
             tracing::warn!(
                 update_id = row.update_id,
@@ -73,6 +81,8 @@ pub async fn run_until(
     }
 
     let mut backoff = cfg.every;
+    // Set once the shutdown future has completed; it must not be polled again.
+    let mut stopping = false;
     loop {
         let offset = store.offset().await?;
         let fetched = tokio::select! {
@@ -84,9 +94,17 @@ pub async fn run_until(
                 backoff = cfg.every;
                 let recorded = store.set_offset_and_record(&updates).await?;
                 for (u, fresh) in recorded {
-                    if fresh == Fresh::Yes {
-                        handle(&store, site.as_ref(), &bale, &limiter, &cfg.sites, u).await?;
+                    if fresh == Fresh::No {
+                        continue;
                     }
+                    // Stop between updates: a turn may take up to 120 s, so a
+                    // whole batch could outlast systemd's stop timeout.
+                    if stopped(shutdown.as_mut()).await {
+                        tracing::info!("shutdown requested, rest of batch left for recovery");
+                        stopping = true;
+                        break;
+                    }
+                    handle(&store, site.as_ref(), &bale, &limiter, &cfg.sites, u).await?;
                 }
                 cfg.every
             }
@@ -101,7 +119,7 @@ pub async fn run_until(
                 w
             }
         };
-        if stopped(shutdown.as_mut()).await {
+        if stopping || stopped(shutdown.as_mut()).await {
             break;
         }
         tokio::select! {

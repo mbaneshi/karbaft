@@ -135,7 +135,7 @@ async fn eventually(mut f: impl FnMut() -> bool) {
     panic!("condition not reached in time");
 }
 
-async fn stop(stop: Arc<Notify>, task: tokio::task::JoinHandle<anyhow::Result<()>>) {
+async fn stop_loop(stop: Arc<Notify>, task: tokio::task::JoinHandle<anyhow::Result<()>>) {
     stop.notify_one();
     task.await.unwrap().unwrap();
 }
@@ -146,14 +146,14 @@ async fn restart_does_not_replay_consumed_updates() {
     e.fake.inbox.lock().unwrap().push(upd(7, "hello"));
     let (s, t) = e.start();
     eventually(|| e.site.chat_calls().len() == 1 && !e.sent().is_empty()).await;
-    stop(s, t).await;
+    stop_loop(s, t).await;
     assert_eq!(e.store.offset().await.unwrap(), 8);
 
     // The provider serves update 7 again; a restart must not call the site.
     let before = e.sent().len();
     let (s, t) = e.start();
     tokio::time::sleep(Duration::from_millis(120)).await;
-    stop(s, t).await;
+    stop_loop(s, t).await;
     assert_eq!(e.site.chat_calls().len(), 1);
     assert_eq!(e.sent().len(), before);
 }
@@ -169,7 +169,7 @@ async fn crash_between_processing_and_reply_becomes_unknown_and_user_is_told_to_
 
     let (s, t) = e.start();
     eventually(|| !e.sent().is_empty()).await;
-    stop(s, t).await;
+    stop_loop(s, t).await;
 
     assert_eq!(e.store.state(5).await.unwrap(), Some(State::Unknown));
     assert_eq!(
@@ -196,7 +196,7 @@ async fn bale_error_backs_off_without_advancing_offset() {
 
     e.fake.down.store(false, Ordering::SeqCst);
     eventually(|| e.site.chat_calls().len() == 1).await;
-    stop(s, t).await;
+    stop_loop(s, t).await;
     assert_eq!(e.store.offset().await.unwrap(), 4);
 }
 
@@ -215,7 +215,7 @@ async fn stale_received_updates_are_closed_at_startup() {
     let (s, t) = e.start();
     eventually(|| !e.sent().is_empty()).await;
     tokio::time::sleep(Duration::from_millis(60)).await;
-    stop(s, t).await;
+    stop_loop(s, t).await;
 
     assert_eq!(e.store.state(9).await.unwrap(), Some(State::Unknown));
     assert_eq!(e.store.state(10).await.unwrap(), Some(State::Ignored));
@@ -276,4 +276,81 @@ fn check_passes_good_setup_and_refuses_bad_ones() {
         .replace("hub.db", "nodir/hub.db");
     write(&c, &text, 0o600);
     assert_eq!(check::run(&c).unwrap_err(), CheckError::DbDirMissing);
+}
+
+/// A site that trips the shutdown switch on its first chat call, as if
+/// SIGTERM arrived mid-turn.
+struct StopOnChat {
+    inner: FakeSite,
+    stop: Arc<Notify>,
+}
+
+#[async_trait]
+impl ground_hub::site::SiteApi for StopOnChat {
+    async fn redeem(
+        &self,
+        site_id: &str,
+        code: &str,
+        external_ref: &str,
+    ) -> Result<ground_hub::site::Redeemed, ground_hub::site::SiteError> {
+        self.inner.redeem(site_id, code, external_ref).await
+    }
+    async fn chat(
+        &self,
+        site_id: &str,
+        token: &str,
+        turn_ref: &str,
+        conversation_id: Option<&str>,
+        text: &str,
+    ) -> Result<ground_hub::site::Chat, ground_hub::site::SiteError> {
+        self.stop.notify_one();
+        self.inner
+            .chat(site_id, token, turn_ref, conversation_id, text)
+            .await
+    }
+}
+
+#[tokio::test]
+async fn shutdown_stops_after_current_update_and_rest_get_one_resend() {
+    let e = Env::new().await;
+    {
+        let mut inbox = e.fake.inbox.lock().unwrap();
+        for id in 20..=22 {
+            inbox.push(upd(id, "hello"));
+        }
+    }
+    let stop = Arc::new(Notify::new());
+    let site = Arc::new(StopOnChat {
+        inner: FakeSite::new(),
+        stop: stop.clone(),
+    });
+    let s = stop.clone();
+    run_until(
+        e.store.clone(),
+        site.clone(),
+        MessengerSender::new(vec![Arc::new(Replay(e.fake.clone()))]),
+        cfg(),
+        async move { s.notified().await },
+    )
+    .await
+    .unwrap();
+    assert_eq!(site.inner.chat_calls().len(), 1, "only the current update");
+    assert_eq!(e.store.state(20).await.unwrap(), Some(State::Done));
+    assert_eq!(e.store.state(21).await.unwrap(), Some(State::Received));
+    assert_eq!(e.store.state(22).await.unwrap(), Some(State::Received));
+    assert_eq!(e.store.offset().await.unwrap(), 23);
+
+    // restart: the two leftovers become unknown, one RESEND for the chat
+    e.fake.sent.lock().unwrap().clear();
+    let (s, t) = e.start();
+    eventually(|| !e.sent().is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    stop_loop(s, t).await;
+    assert_eq!(e.store.state(21).await.unwrap(), Some(State::Unknown));
+    assert_eq!(e.store.state(22).await.unwrap(), Some(State::Unknown));
+    assert_eq!(
+        e.sent(),
+        vec![(USER.to_string(), texts::RESEND.to_string())]
+    );
+    assert!(e.site.chat_calls().is_empty(), "never retried");
 }

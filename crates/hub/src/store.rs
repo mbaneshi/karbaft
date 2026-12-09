@@ -332,15 +332,31 @@ impl Store {
         })
     }
 
-    /// Revokes a link and clears its conversation and any selection of it.
+    /// The user's own choice (`/unlink`): revokes a link and clears its
+    /// conversation and any selection of it.
     pub async fn revoke_link(&self, link_id: &str) -> anyhow::Result<()> {
+        self.revoke(link_id, true).await
+    }
+
+    /// The site rejected the link's token (401): revokes it and clears its
+    /// conversation but KEEPS a selection pointing at it, so the user is asked
+    /// to choose again instead of being routed to another link.
+    pub async fn mark_revoked(&self, link_id: &str) -> anyhow::Result<()> {
+        self.revoke(link_id, false).await
+    }
+
+    async fn revoke(&self, link_id: &str, clear_selection: bool) -> anyhow::Result<()> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("UPDATE link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
             .bind(now())
             .bind(link_id)
             .execute(&mut *tx)
             .await?;
-        clear_pointers(&mut tx, link_id).await?;
+        if clear_selection {
+            clear_pointers(&mut tx, link_id).await?;
+        } else {
+            clear_conversation_in(&mut tx, link_id).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -355,6 +371,17 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// The raw selection row: the link id the user last chose, whether or not
+    /// that link is still active.
+    pub async fn selection_of(&self, user: &str) -> anyhow::Result<Option<String>> {
+        Ok(
+            sqlx::query_scalar("SELECT link_id FROM selection WHERE bale_user_id = ?")
+                .bind(user)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     /// The user's selected link, if it is still active.
@@ -406,11 +433,19 @@ impl Store {
     }
 }
 
-async fn clear_pointers(tx: &mut sqlx::SqliteConnection, link_id: &str) -> anyhow::Result<()> {
+async fn clear_conversation_in(
+    tx: &mut sqlx::SqliteConnection,
+    link_id: &str,
+) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM conversation WHERE link_id = ?")
         .bind(link_id)
         .execute(&mut *tx)
         .await?;
+    Ok(())
+}
+
+async fn clear_pointers(tx: &mut sqlx::SqliteConnection, link_id: &str) -> anyhow::Result<()> {
+    clear_conversation_in(&mut *tx, link_id).await?;
     sqlx::query("DELETE FROM selection WHERE link_id = ?")
         .bind(link_id)
         .execute(&mut *tx)

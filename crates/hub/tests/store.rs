@@ -152,3 +152,26 @@ fn config_validation() {
     );
     assert!(Config::parse(&dup).is_err());
 }
+
+#[tokio::test]
+async fn site_revoke_keeps_selection_dangling_unlink_clears_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Store::open(&dir.path().join("hub.db")).await.unwrap();
+    let a = s.upsert_link("u1", "main", "t", FUTURE).await.unwrap();
+    let b = s.upsert_link("u1", "shop", "t", FUTURE).await.unwrap();
+    assert_eq!(s.selection_of("u1").await.unwrap(), None);
+    s.select("u1", &a.id).await.unwrap();
+    s.set_conversation(&a.id, "c").await.unwrap();
+    s.mark_revoked(&a.id).await.unwrap();
+    assert_eq!(
+        s.selection_of("u1").await.unwrap().as_deref(),
+        Some(a.id.as_str())
+    );
+    assert!(s.selected("u1").await.unwrap().is_none());
+    assert_eq!(s.conversation(&a.id).await.unwrap(), None);
+    assert_eq!(s.links_of("u1").await.unwrap().len(), 1);
+
+    s.select("u1", &b.id).await.unwrap();
+    s.revoke_link(&b.id).await.unwrap();
+    assert_eq!(s.selection_of("u1").await.unwrap(), None);
+}

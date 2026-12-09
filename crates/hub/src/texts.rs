@@ -57,10 +57,11 @@ fn numbered(sites: &[String], selected: Option<usize>) -> String {
         .join("\n")
 }
 
-/// Several links and none chosen: never pick a default.
+/// Several links and none chosen, or the chosen link is gone (revoked or
+/// expired): never pick a default. Worded to fit one remaining link too.
 pub fn choose_site(sites: &[String]) -> String {
     format!(
-        "به چند سایت متصل هستید. لطفاً با /use N یکی را انتخاب کنید:\n{}",
+        "مشخص نیست پیام شما به کدام سایت برود. لطفاً با /use N سایت را انتخاب کنید:\n{}",
         numbered(sites, None)
     )
 }

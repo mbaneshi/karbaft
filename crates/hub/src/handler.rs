@@ -23,12 +23,31 @@ const WINDOW: Duration = Duration::from_secs(60);
 /// Above this many tracked users, idle entries are pruned.
 const PRUNE_ABOVE: usize = 10_000;
 
+/// What the limiter decided for one message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Under the limit: handle the message.
+    Allow,
+    /// Over the limit, first rejection since the last accepted message: drop
+    /// it and tell the user once.
+    Notify,
+    /// Over the limit and already told: drop it silently.
+    Silent,
+}
+
+#[derive(Default)]
+struct Hits {
+    accepted: VecDeque<Instant>,
+    notified: bool,
+}
+
 /// In-memory sliding 60-second window of accepted messages per Bale user.
 /// Rejected messages are not counted, so a user is never locked out longer
-/// than a minute.
+/// than a minute; the limit notice goes out once per limited stretch, so a
+/// flood never turns into a flood of notices.
 pub struct UserLimiter {
     per_minute: usize,
-    hits: Mutex<HashMap<String, VecDeque<Instant>>>,
+    hits: Mutex<HashMap<String, Hits>>,
 }
 
 impl UserLimiter {
@@ -39,26 +58,39 @@ impl UserLimiter {
         }
     }
 
-    /// Records a message from `user` now; false when over the limit.
-    pub fn check(&self, user: &str) -> bool {
+    /// Records a message from `user` now.
+    pub fn check(&self, user: &str) -> Verdict {
         self.check_at(user, Instant::now())
     }
 
     /// [`check`](Self::check) at an explicit instant (tests).
-    pub fn check_at(&self, user: &str, now: Instant) -> bool {
+    pub fn check_at(&self, user: &str, now: Instant) -> Verdict {
         let mut hits = self.hits.lock().unwrap_or_else(|p| p.into_inner());
         if hits.len() > PRUNE_ABOVE {
-            hits.retain(|_, q| q.back().is_some_and(|t| now.duration_since(*t) < WINDOW));
+            hits.retain(|_, h| {
+                h.accepted
+                    .back()
+                    .is_some_and(|t| now.duration_since(*t) < WINDOW)
+            });
         }
-        let q = hits.entry(user.to_owned()).or_default();
-        while q.front().is_some_and(|t| now.duration_since(*t) >= WINDOW) {
-            q.pop_front();
+        let h = hits.entry(user.to_owned()).or_default();
+        while h
+            .accepted
+            .front()
+            .is_some_and(|t| now.duration_since(*t) >= WINDOW)
+        {
+            h.accepted.pop_front();
         }
-        if q.len() >= self.per_minute {
-            return false;
+        if h.accepted.len() >= self.per_minute {
+            if h.notified {
+                return Verdict::Silent;
+            }
+            h.notified = true;
+            return Verdict::Notify;
         }
-        q.push_back(now);
-        true
+        h.accepted.push_back(now);
+        h.notified = false;
+        Verdict::Allow
     }
 }
 
@@ -87,17 +119,19 @@ pub async fn handle(
         tracing::debug!(update_id = id, state = "ignored", "update handled");
         return Ok(());
     }
-    let replies = if limiter.check(&u.from_id) {
-        let cx = Cx {
-            store,
-            site,
-            sites,
-            update_id: id,
-            user: &u.from_id,
-        };
-        cx.respond(text).await?
-    } else {
-        vec![texts::RATE_LIMITED_USER.to_string()]
+    let replies = match limiter.check(&u.from_id) {
+        Verdict::Allow => {
+            let cx = Cx {
+                store,
+                site,
+                sites,
+                update_id: id,
+                user: &u.from_id,
+            };
+            cx.respond(text).await?
+        }
+        Verdict::Notify => vec![texts::RATE_LIMITED_USER.to_string()],
+        Verdict::Silent => Vec::new(),
     };
     store.set_state(id, State::Done).await?;
     tracing::debug!(update_id = id, state = "done", "update handled");
@@ -118,13 +152,16 @@ struct Cx<'a> {
 }
 
 impl Cx<'_> {
-    /// The messages to send back, in order.
+    /// The messages to send back, in order. Commands and link codes are
+    /// detected on a normalised copy; a relayed message is the user's
+    /// original text.
     async fn respond(&self, text: &str) -> anyhow::Result<Vec<String>> {
-        if let Some(cmd) = text.strip_prefix('/') {
+        let norm = normalize(text);
+        if let Some(cmd) = norm.strip_prefix('/') {
             return self.command(cmd).await.map(|t| vec![t]);
         }
-        if let Some((site_id, code)) = link_pattern(text) {
-            return self.link(site_id, code).await.map(|t| vec![t]);
+        if let Some((site_id, code)) = link_pattern(&norm) {
+            return self.link(&site_id, &code).await.map(|t| vec![t]);
         }
         self.relay(text).await
     }
@@ -141,11 +178,11 @@ impl Cx<'_> {
             .to_ascii_lowercase();
         match name.as_str() {
             "start" => match link_pattern(arg) {
-                Some((site_id, code)) => self.link(site_id, code).await,
+                Some((site_id, code)) => self.link(&site_id, &code).await,
                 None => Ok(texts::WELCOME.to_string()),
             },
             "sites" => {
-                let links = self.store.links_of(self.user).await?;
+                let links = self.links().await?;
                 if links.is_empty() {
                     return Ok(texts::NOT_LINKED.to_string());
                 }
@@ -154,7 +191,7 @@ impl Cx<'_> {
                 Ok(texts::sites_list(&site_ids(&links), at))
             }
             "use" => {
-                let links = self.store.links_of(self.user).await?;
+                let links = self.links().await?;
                 if links.is_empty() {
                     return Ok(texts::NOT_LINKED.to_string());
                 }
@@ -246,7 +283,8 @@ impl Cx<'_> {
             Err(e) => {
                 tracing::info!(update_id = self.update_id, error = %e, "chat failed");
                 match e {
-                    SiteError::LinkRevoked => self.store.revoke_link(&link.id).await?,
+                    // keeps a selection of it: the next message asks to choose
+                    SiteError::LinkRevoked => self.store.mark_revoked(&link.id).await?,
                     SiteError::ConversationNotFound => {
                         self.store.clear_conversation(&link.id).await?
                     }
@@ -275,20 +313,31 @@ impl Cx<'_> {
         Ok(replies)
     }
 
-    /// The link a message goes to: the only one, else the selected one.
-    async fn current_link(&self) -> anyhow::Result<Current> {
+    /// The user's active links to configured sites, in `/use N` order. A link
+    /// whose site is no longer configured is treated as absent.
+    async fn links(&self) -> anyhow::Result<Vec<Link>> {
         let mut links = self.store.links_of(self.user).await?;
-        if links.len() <= 1 {
-            return Ok(links.pop().map_or(Current::None, Current::One));
+        links.retain(|l| self.sites.contains(&l.site_id));
+        Ok(links)
+    }
+
+    /// The link a message goes to. With a selection row: the selected link if
+    /// it is still one of `links()`, otherwise the user must choose again
+    /// (a lost selection never falls through to another site). Without one:
+    /// the only link, else choose.
+    async fn current_link(&self) -> anyhow::Result<Current> {
+        let mut links = self.links().await?;
+        if links.is_empty() {
+            return Ok(Current::None);
         }
-        // `selected` is only ever set from this user's own `links_of`; the
-        // membership check keeps it that way regardless.
-        if let Some(s) = self.store.selected(self.user).await?
-            && let Some(l) = links.iter().find(|l| l.id == s.id)
-        {
-            return Ok(Current::One(l.clone()));
+        match self.store.selection_of(self.user).await? {
+            Some(sel) => match links.iter().find(|l| l.id == sel) {
+                Some(l) => Ok(Current::One(l.clone())),
+                None => Ok(Current::Choose(site_ids(&links))),
+            },
+            None if links.len() == 1 => Ok(links.pop().map_or(Current::None, Current::One)),
+            None => Ok(Current::Choose(site_ids(&links))),
         }
-        Ok(Current::Choose(site_ids(&links)))
     }
 }
 
@@ -302,17 +351,41 @@ fn site_ids(links: &[Link]) -> Vec<String> {
     links.iter().map(|l| l.site_id.clone()).collect()
 }
 
-/// `<site>-<6 digits>` as a whole message (already trimmed), split on the
-/// last `-`. The site part must look like a site id; whether it is configured
-/// is checked by the caller.
-fn link_pattern(text: &str) -> Option<(&str, &str)> {
-    let (site, code) = text.rsplit_once('-')?;
+/// The copy of a message used only to detect commands and link codes:
+/// Persian (U+06F0..) and Arabic-Indic (U+0660..) digits become ASCII, bidi
+/// and format controls (LRM/RLM, embeddings, isolates, ALM, ZWNJ/ZWJ) are
+/// dropped, and the result is trimmed. Phone keyboards and copy-paste from an
+/// RTL page insert all of these around a code.
+fn normalize(text: &str) -> String {
+    text.chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200C}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{061C}'
+            )
+        })
+        .map(|c| match c {
+            '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
+            '\u{0660}'..='\u{0669}' => char::from(b'0' + (c as u32 - 0x0660) as u8),
+            c => c,
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+/// `<site>-<6 digits>` as a whole message, split on the last `-`, after
+/// [`normalize`]. The site part must look like a site id; whether it is
+/// configured is checked by the caller.
+fn link_pattern(text: &str) -> Option<(String, String)> {
+    let norm = normalize(text);
+    let (site, code) = norm.rsplit_once('-')?;
     let site_ok = (1..=32).contains(&site.len())
         && site
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
     let code_ok = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
-    (site_ok && code_ok).then_some((site, code))
+    (site_ok && code_ok).then(|| (site.to_string(), code.to_string()))
 }
 
 /// Chunks of at most `max` characters on char boundaries, preferring to cut
@@ -334,14 +407,31 @@ fn split(s: &str, max: usize) -> Vec<&str> {
     out
 }
 
-/// Only plain http(s) URLs without credentials are shown to the user.
+/// Only plain http(s) URLs without credentials are shown to the user, and
+/// never one pointing at the site's own machine (loopback, unspecified or
+/// `localhost`): the site sits behind the hub on loopback, and such a link is
+/// useless on the user's phone. Private LAN addresses stay allowed: an
+/// on-prem dashboard is legitimately reached on one.
 fn safe_url(u: &str) -> bool {
     url::Url::parse(u).is_ok_and(|p| {
         matches!(p.scheme(), "http" | "https")
             && p.username().is_empty()
             && p.password().is_none()
-            && p.host().is_some()
+            && p.host().is_some_and(|h| !local_host(&h))
     })
+}
+
+fn local_host(h: &url::Host<&str>) -> bool {
+    use std::net::IpAddr;
+    let ip = match h {
+        url::Host::Domain(d) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            return d == "localhost" || d.ends_with(".localhost");
+        }
+        url::Host::Ipv4(v4) => IpAddr::V4(*v4),
+        url::Host::Ipv6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(*v6), IpAddr::V4),
+    };
+    ip.is_loopback() || ip.is_unspecified()
 }
 
 /// A send failure's kind; `Other`/`Unavailable` may carry provider text, so
@@ -362,13 +452,24 @@ mod tests {
 
     #[test]
     fn link_pattern_shapes() {
-        assert_eq!(link_pattern("main-123456"), Some(("main", "123456")));
-        assert_eq!(link_pattern("my-site-123456"), Some(("my-site", "123456")));
+        let some = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+        assert_eq!(link_pattern("main-123456"), some("main", "123456"));
+        assert_eq!(link_pattern("my-site-123456"), some("my-site", "123456"));
         assert_eq!(link_pattern("main-12345"), None);
         assert_eq!(link_pattern("main-1234567"), None);
         assert_eq!(link_pattern("Main-123456"), None);
         assert_eq!(link_pattern("-123456"), None);
-        assert_eq!(link_pattern("main-۱۲۳۴۵۶"), None);
+        assert_eq!(link_pattern("main-۱۲۳۴۵۶"), some("main", "123456"));
+        assert_eq!(link_pattern("main-٦٥٤٣٢١"), some("main", "654321"));
+        assert_eq!(
+            link_pattern("\u{200F}main-123456\u{200E}"),
+            some("main", "123456")
+        );
+        assert_eq!(
+            link_pattern("\u{2067}main-۱۲۳\u{200C}۴۵۶\u{2069}"),
+            some("main", "123456")
+        );
+        assert_eq!(link_pattern("main-۱۲۳۴۵"), None);
         assert_eq!(link_pattern("hello world-123456"), None);
     }
 
