@@ -1,0 +1,5 @@
+//! The Bale hub: polls the Bale bot, links Bale users to sites with one-time
+//! codes and relays private chats to each site's bot-chat route.
+
+pub mod config;
+pub mod store;

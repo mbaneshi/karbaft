@@ -869,6 +869,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ground-hub"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "ground-core",
+ "serde",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "ground-module-faq"
 version = "0.1.0"
 dependencies = [
