@@ -262,8 +262,8 @@ async fn chat(
         ids: state.ids.clone(),
         cause: None,
     };
-    // Spawned so a client disconnect cannot cancel the turn mid-way and
-    // strand its `running` row.
+    // Spawned so a client disconnect cannot cancel the turn mid-way. If the
+    // turn panics, core's guard clears its `running` row.
     let deps = state.agent.clone();
     let turn = tokio::spawn(async move {
         agent::run_bot_turn(
@@ -296,8 +296,8 @@ async fn chat(
 }
 
 /// The dashboard page that lists proposed changesets, under `base_url`
-/// whether or not it ends in `/` (`https://x.ir/site` →
-/// `https://x.ir/site/admin/agent`).
+/// whether or not it ends in `/` (`https://x.example.ir/site` →
+/// `https://x.example.ir/site/admin/agent`).
 fn review_url(config: &Config) -> String {
     let mut base = config.base_url.clone();
     if !base.path().ends_with('/') {
@@ -316,7 +316,7 @@ async fn links(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Value>, Problem> {
-    let links = bot_link::list(&state.pool, &user.sub)
+    let links = bot_link::list(&state.pool, state.clock.as_ref(), &user.sub)
         .await
         .map_err(|e| Problem::internal(&e))?;
     Ok(Json(json!({ "links": links })))
@@ -350,11 +350,20 @@ mod tests {
     #[test]
     fn review_url_ignores_a_missing_trailing_slash() {
         for (base, want) in [
-            ("https://x.ir/", "https://x.ir/admin/agent"),
-            ("https://x.ir", "https://x.ir/admin/agent"),
-            ("https://x.ir/site", "https://x.ir/site/admin/agent"),
-            ("https://x.ir/site/", "https://x.ir/site/admin/agent"),
-            ("https://x.ir/site?q=1#f", "https://x.ir/site/admin/agent"),
+            ("https://x.example.ir/", "https://x.example.ir/admin/agent"),
+            ("https://x.example.ir", "https://x.example.ir/admin/agent"),
+            (
+                "https://x.example.ir/site",
+                "https://x.example.ir/site/admin/agent",
+            ),
+            (
+                "https://x.example.ir/site/",
+                "https://x.example.ir/site/admin/agent",
+            ),
+            (
+                "https://x.example.ir/site?q=1#f",
+                "https://x.example.ir/site/admin/agent",
+            ),
         ] {
             let config = Config {
                 base_url: base.parse().unwrap(),

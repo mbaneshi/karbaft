@@ -296,7 +296,8 @@ async fn turn_redacts_owner_phone() {
     assert_eq!(seen.len(), 2);
     for req in seen.iter() {
         let all = serde_json::to_string(req).unwrap();
-        for digits in ["912", "۹۱۲", "٩١٢"] {
+        // Long runs only: random page ids are hex and can hold "912".
+        for digits in ["123456789", "۱۲۳۴۵۶۷۸۹", "١٢٣٤٥٦٧٨٩"] {
             assert!(!all.contains(digits), "{digits} leaked: {all}");
         }
         assert!(all.contains("[PHONE_1]"));
@@ -1195,4 +1196,75 @@ async fn keys_sharing_a_prefix_number_their_calls_apart() {
         .unwrap();
     let o = &t.owner_sub;
     assert_eq!(refs, [format!("ai:{o}:u:1:x:0"), format!("ai:{o}:u:1:0")]);
+}
+
+#[tokio::test]
+async fn unknown_tool_names_are_recorded_as_unknown() {
+    let t = setup(vec![
+        calls(&[("read__pages", "{}"), ("leak_09123456789_tool", "{}")]),
+        text("تمام."),
+    ])
+    .await;
+    fund(&t, 200_000).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let rows = invocations(&t).await;
+    assert_eq!(rows[0].tool_call_names, ["read__pages", "unknown"]);
+    let stored: String =
+        sqlx::query_scalar("SELECT group_concat(tool_call_names) FROM ai_invocation")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert!(!stored.contains("09123456789"), "{stored}");
+}
+
+/// A provider that panics mid-turn.
+struct Panics;
+
+#[async_trait::async_trait]
+impl ground_core::capability::AiProvider for Panics {
+    fn id(&self) -> &str {
+        "panics"
+    }
+    async fn complete(
+        &self,
+        _req: &ground_core::capability::AiRequest,
+    ) -> Result<AiResponse, CapabilityError> {
+        panic!("provider blew up");
+    }
+}
+
+#[tokio::test]
+async fn panicked_turn_clears_its_running_row() {
+    let mut t = setup(vec![]).await;
+    fund(&t, 200_000).await;
+    // A finished turn's `done` row must survive the cleanup.
+    run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-0")
+        .await
+        .unwrap();
+    t.deps.ai = AiSender::new(vec![Arc::new(Panics)]);
+    let (deps, agent) = (t.deps.clone(), t.agent.clone());
+    let joined =
+        tokio::spawn(async move { run_bot_turn(&deps, &agent, None, "سلام", "u-1").await }).await;
+    assert!(joined.unwrap_err().is_panic());
+    // The guard spawns its delete: wait for it.
+    for _ in 0..200 {
+        if count(&t, "SELECT COUNT(*) FROM bot_turn WHERE state = 'running'").await == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM bot_turn WHERE state = 'running'").await,
+        0
+    );
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM bot_turn WHERE state = 'done'").await,
+        1
+    );
+    // The same turn_ref can be retried.
+    t.deps.ai = AiSender::new(vec![t.fake.clone()]);
+    let out = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
+        .await
+        .unwrap();
+    assert_eq!(out.reply, "باشه.");
 }

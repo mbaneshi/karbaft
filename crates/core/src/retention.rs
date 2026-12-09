@@ -98,11 +98,6 @@ pub async fn sweep(
         .execute(pool)
         .await?
         .rows_affected();
-    report.ai_invocations = sqlx::query("DELETE FROM ai_invocation WHERE at < ?")
-        .bind(to_db(now - Duration::days(AI_INVOCATION_DAYS)))
-        .execute(pool)
-        .await?
-        .rows_affected();
     report.changesets =
         sqlx::query("DELETE FROM changeset WHERE status != 'proposed' AND decided_at < ?")
             .bind(to_db(now - Duration::days(CHANGESET_DAYS)))
@@ -129,6 +124,15 @@ pub async fn sweep(
 
     report.end_users = crate::end_user::sweep(pool, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
+    // Last: the table's append-only trigger aborts a delete of rows younger
+    // than SQLite's own 400 days, which only an injected clock running ahead
+    // of the real one can ask for. Running last, that abort cannot skip the
+    // other sweeps.
+    report.ai_invocations = sqlx::query("DELETE FROM ai_invocation WHERE at < ?")
+        .bind(to_db(now - Duration::days(AI_INVOCATION_DAYS)))
+        .execute(pool)
+        .await?
+        .rows_affected();
 
     // Copies the zeroed pages into the main file and empties the WAL.
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")

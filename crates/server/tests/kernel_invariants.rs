@@ -37,12 +37,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Tables an infrastructure path may write without an event (K2): their
-/// rows are operational state, never business state.
+/// rows are operational state, never business state. `chat_link` is not
+/// here: linking and unlinking append `user.chat_linked`/`user.chat_unlinked`,
+/// so an unaudited write to it must still fail.
 const INFRASTRUCTURE: &[&str] = &[
     "sessions",
     "notify_link_codes",
+    "chat_link_code",
     "outbox",
     "agent_message",
+    "bot_turn",
+    "ai_invocation",
     "heartbeat",
     "pageview_daily",
     "visit_session",

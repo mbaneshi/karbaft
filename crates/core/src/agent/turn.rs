@@ -231,6 +231,13 @@ struct Toolbox {
     commands: BTreeSet<String>,
 }
 
+impl Toolbox {
+    /// True when `name` is one of the tools this turn offered.
+    fn offers(&self, name: &str) -> bool {
+        self.specs.iter().any(|s| s.name == name)
+    }
+}
+
 fn object(properties: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": properties, "required": required})
 }
@@ -465,6 +472,10 @@ pub async fn run_bot_turn(
         Claim::InProgress => return Err(AgentError::TurnInProgress),
         Claim::New(conversation) => conversation,
     };
+    let mut guard = RunningGuard {
+        pool: deps.pool.clone(),
+        key: Some(key.clone()),
+    };
     let result = run_turn_inner(
         deps,
         ctx,
@@ -474,18 +485,48 @@ pub async fn run_bot_turn(
         Some(&key),
     )
     .await;
+    guard.key = None;
     if result.is_err() {
         // Every failure after the claim ends here. Best effort: a row left
         // behind only makes this `turn_ref` answer `TurnInProgress`.
-        if let Err(e) = sqlx::query("DELETE FROM bot_turn WHERE key = ? AND state = 'running'")
-            .bind(&key)
-            .execute(&deps.pool)
-            .await
-        {
-            tracing::warn!(error = %e, "bot turn record not cleared");
-        }
+        clear_running(&deps.pool, &key).await;
     }
     result
+}
+
+/// Deletes the `running` row of `key`; never touches a `done` row.
+async fn clear_running(pool: &SqlitePool, key: &str) {
+    if let Err(e) = sqlx::query("DELETE FROM bot_turn WHERE key = ? AND state = 'running'")
+        .bind(key)
+        .execute(pool)
+        .await
+    {
+        tracing::warn!(error = %e, "bot turn record not cleared");
+    }
+}
+
+/// Clears a claimed turn's `running` row when the turn never returns: it
+/// panicked or its future was dropped. `run_bot_turn` disarms it (sets
+/// `key` to `None`) once the turn returns. `Drop` cannot await, so the
+/// delete is spawned on the current runtime.
+struct RunningGuard {
+    pool: SqlitePool,
+    key: Option<String>,
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        let Some(key) = self.key.take() else {
+            return;
+        };
+        match tokio::runtime::Handle::try_current() {
+            Ok(rt) => {
+                let pool = self.pool.clone();
+                rt.spawn(async move { clear_running(&pool, &key).await });
+            }
+            Err(_) => tracing::warn!("bot turn record not cleared: no runtime"),
+        }
+    }
 }
 
 enum Claim {
@@ -696,7 +737,19 @@ async fn run_turn_inner(
             latency_ms,
             status: InvStatus::Ok,
             error_category: None,
-            tool_call_names: resp.tool_calls.iter().map(|c| c.name.clone()).collect(),
+            // Only names the turn offered: anything else is free text
+            // chosen by the model and is kept as "unknown".
+            tool_call_names: resp
+                .tool_calls
+                .iter()
+                .map(|c| {
+                    if tools.offers(&c.name) {
+                        c.name.clone()
+                    } else {
+                        "unknown".to_owned()
+                    }
+                })
+                .collect(),
             ..failed(ErrorCategory::Other, None)
         };
         let captured = wallet::capture(

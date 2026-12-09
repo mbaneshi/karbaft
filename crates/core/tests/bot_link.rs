@@ -155,7 +155,7 @@ async fn redeem_returns_token_once_and_stores_only_hash() {
         assert!(!dbg.contains(&issued.code), "{dbg}");
         assert!(!dbg.contains(&r.token), "{dbg}");
     }
-    let listed = bot_link::list(&pool, &sub).await.unwrap();
+    let listed = bot_link::list(&pool, &now(), &sub).await.unwrap();
     let json = serde_json::to_string(&listed).unwrap();
     assert!(!json.contains(&r.token));
 
@@ -197,7 +197,7 @@ async fn new_redeem_replaces_old_link_for_same_user() {
             .unwrap()
             .is_some()
     );
-    let listed = bot_link::list(&pool, &sub).await.unwrap();
+    let listed = bot_link::list(&pool, &now(), &sub).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].external_ref, "ext-2");
 }
@@ -220,8 +220,8 @@ async fn same_external_ref_for_other_user_replaces_old_link() {
         .unwrap()
         .unwrap();
     assert_eq!(u.sub, b);
-    assert!(bot_link::list(&pool, &a).await.unwrap().is_empty());
-    assert_eq!(bot_link::list(&pool, &b).await.unwrap().len(), 1);
+    assert!(bot_link::list(&pool, &now(), &a).await.unwrap().is_empty());
+    assert_eq!(bot_link::list(&pool, &now(), &b).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -271,7 +271,12 @@ async fn resolve_unknown_expired_revoked_return_none() {
             .unwrap()
             .is_none()
     );
-    assert!(bot_link::list(&pool, &sub).await.unwrap().is_empty());
+    assert!(
+        bot_link::list(&pool, &now(), &sub)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -280,14 +285,14 @@ async fn resolve_records_last_use() {
     let sub = user(&pool, "owner").await;
     let token = link(&pool, &now(), &sub, "ext-1").await;
     assert_eq!(
-        bot_link::list(&pool, &sub).await.unwrap()[0].last_used_at,
+        bot_link::list(&pool, &now(), &sub).await.unwrap()[0].last_used_at,
         None
     );
     bot_link::resolve(&pool, &at(Duration::hours(1)), &token)
         .await
         .unwrap()
         .unwrap();
-    let listed = bot_link::list(&pool, &sub).await.unwrap();
+    let listed = bot_link::list(&pool, &now(), &sub).await.unwrap();
     assert_eq!(
         listed[0].last_used_at.as_deref(),
         Some("2026-12-09T09:00:00.000Z")
@@ -465,7 +470,7 @@ async fn external_ref_is_stored_trimmed() {
     let b = user(&pool, "bob").await;
     let ta = link(&pool, &now(), &a, "  ext-1\n").await;
     assert_eq!(
-        bot_link::list(&pool, &a).await.unwrap()[0].external_ref,
+        bot_link::list(&pool, &now(), &a).await.unwrap()[0].external_ref,
         "ext-1"
     );
     // The same identity, padded differently, still replaces the old link.
@@ -691,5 +696,26 @@ async fn links_replaced_by_redeem_are_audited_as_their_owners() {
             .unwrap()
             .first_bad_seq,
         None
+    );
+}
+
+#[tokio::test]
+async fn list_hides_expired_links() {
+    let (_d, pool) = pool().await;
+    let sub = user(&pool, "owner").await;
+    link(&pool, &now(), &sub, "ext-1").await;
+    let just_before = at(Duration::days(30) - Duration::milliseconds(1));
+    assert_eq!(
+        bot_link::list(&pool, &just_before, &sub)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        bot_link::list(&pool, &at(Duration::days(30)), &sub)
+            .await
+            .unwrap()
+            .is_empty()
     );
 }

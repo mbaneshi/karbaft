@@ -253,13 +253,19 @@ pub async fn resolve(
     Ok(Some((link_id, user)))
 }
 
-/// `user_sub`'s active (unrevoked) links, newest first.
-pub async fn list(pool: &SqlitePool, user_sub: &str) -> anyhow::Result<Vec<LinkInfo>> {
+/// `user_sub`'s active (unrevoked, unexpired) links, newest first.
+pub async fn list(
+    pool: &SqlitePool,
+    clock: &dyn Clock,
+    user_sub: &str,
+) -> anyhow::Result<Vec<LinkInfo>> {
     Ok(sqlx::query_as(
         "SELECT id, external_ref, created_at, expires_at, last_used_at FROM chat_link \
-         WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC",
+         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
+         ORDER BY created_at DESC, id DESC",
     )
     .bind(user_sub)
+    .bind(to_db(clock.now()))
     .fetch_all(pool)
     .await?)
 }
