@@ -3,6 +3,9 @@ name = "ground-core"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
 
 [dependencies]
 async-trait = "0.1.92"

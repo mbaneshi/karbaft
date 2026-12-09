@@ -470,6 +470,9 @@ pub(crate) struct FooterProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
     pub(crate) enamad_code: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"))]
+    pub(crate) credit_hidden: bool,
 }
 
 fn schema_of<T: JsonSchema>() -> Value {
@@ -714,7 +717,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 label: "پانویس سایت",
                 icon: "menu",
                 group: "chrome",
-                description: "The site footer on every page: optional note and links, then the privacy notice and the sign-in link.",
+                description: "The site footer on every page: optional note and links, then the privacy notice and the sign-in link, and the developer credit unless hidden.",
                 schema: schema_of::<FooterProps>(),
                 variants: variants![
                     "simple", "ساده", "blocks/footer.html", "One row of links.";

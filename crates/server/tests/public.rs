@@ -216,10 +216,13 @@ async fn no_foreign_hosts_in_page() {
     let (status, body) = get_page(&app, "/").await;
     assert_eq!(status, StatusCode::OK);
     let base = state.config.base_url.as_str().to_owned();
+    // The developer credit is a plain outbound link (nothing is loaded
+    // from it); it is the one other origin a default page names.
+    let credit = "https://mbaneshi.ir\" rel=\"noopener\"";
     for scheme in ["http://", "https://"] {
         for (idx, _) in body.match_indices(scheme) {
             assert!(
-                body[idx..].starts_with(&base),
+                body[idx..].starts_with(&base) || body[idx..].starts_with(credit),
                 "foreign origin in page at {idx}"
             );
         }
