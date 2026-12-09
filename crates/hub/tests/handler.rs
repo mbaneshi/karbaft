@@ -1,6 +1,6 @@
 use ground_core::capability::{FakeMessenger, MessengerSender, Update};
 use ground_hub::handler::{UserLimiter, handle};
-use ground_hub::site::{Chat, FakeSite, RedeemCall, SiteError};
+use ground_hub::site::{Chat, FakeSite, RedeemCall, Redeemed, SiteError};
 use ground_hub::store::{State, Store};
 use ground_hub::texts;
 use std::io::Write;
@@ -621,4 +621,33 @@ async fn token_shaped_user_text_is_never_echoed_or_logged() {
     ] {
         assert!(!logs.contains(needle), "logged: {needle}");
     }
+}
+
+#[tokio::test]
+async fn handle_acts_only_on_received_state() {
+    let h = H::new().await;
+    h.link(USER, "main").await;
+    let u = upd(1, USER, USER, "private", "hello");
+    h.deliver(u.clone()).await;
+    assert_eq!(h.site.chat_calls().len(), 1);
+    let sent = h.sent().len();
+    // A second call for the same (now done) update does nothing.
+    handle(&h.store, &h.site, &h.out, &h.limiter, &h.sites, u)
+        .await
+        .unwrap();
+    assert_eq!(h.site.chat_calls().len(), 1);
+    assert_eq!(h.sent().len(), sent);
+}
+
+#[tokio::test]
+async fn redeem_already_expired_is_treated_as_malformed() {
+    let h = H::new().await;
+    h.site.push_redeem(Ok(Redeemed {
+        token: "tok".into(),
+        link_id: "l".into(),
+        expires_at: "2000-01-01T00:00:00Z".into(),
+    }));
+    h.say(1, "main-123456").await;
+    assert_eq!(h.sent(), vec![texts::site_error(SiteError::Other)]);
+    assert!(h.store.links_of(USER).await.unwrap().is_empty());
 }

@@ -74,6 +74,12 @@ pub async fn handle(
     u: Update,
 ) -> anyhow::Result<()> {
     let id = u.update_id;
+    // Defence in depth: only an update still `received` is acted on, so a
+    // duplicate delivery or a second call can never cause a second site call.
+    if store.state(id).await? != Some(State::Received) {
+        tracing::debug!(update_id = id, "update not in received state, skipped");
+        return Ok(());
+    }
     let text = u.text.trim();
     if u.chat_type != "private" || text.is_empty() || u.from_id.is_empty() || u.from_id != u.chat_id
     {
@@ -193,8 +199,10 @@ impl Cx<'_> {
                 return Ok(texts::site_error(e));
             }
         };
-        let valid =
-            !r.token.is_empty() && chrono::DateTime::parse_from_rfc3339(&r.expires_at).is_ok();
+        // An answer that is already expired is as useless as a malformed one.
+        let valid = !r.token.is_empty()
+            && chrono::DateTime::parse_from_rfc3339(&r.expires_at)
+                .is_ok_and(|t| t > chrono::Utc::now());
         if !valid {
             tracing::warn!(
                 update_id = self.update_id,
@@ -338,7 +346,7 @@ fn safe_url(u: &str) -> bool {
 
 /// A send failure's kind; `Other`/`Unavailable` may carry provider text, so
 /// their payload is never logged.
-fn send_kind(e: &CapabilityError) -> &'static str {
+pub(crate) fn send_kind(e: &CapabilityError) -> &'static str {
     match e {
         CapabilityError::InvalidRecipient => "invalid_recipient",
         CapabilityError::Unavailable(_) => "unavailable",

@@ -25,6 +25,9 @@ pub const RATE_LIMITED_USER: &str =
 const INVALID_CODE: &str =
     "این کد اتصال معتبر نیست یا منقضی شده است. لطفاً از پیشخوان یک کد تازه بگیرید.";
 
+/// Sent at startup for an update that was mid-flight when the hub stopped.
+pub const RESEND: &str = "پیام قبلی شما پردازش نشد، چون ربات در همان لحظه راه‌اندازی دوباره شد. لطفاً پیامتان را دوباره بفرستید.";
+
 pub fn linked(site: &str) -> String {
     format!("اتصال به سایت «{site}» برقرار شد. از این پس می‌توانید پیام بفرستید.")
 }
@@ -102,7 +105,7 @@ pub fn site_error(e: SiteError) -> String {
         SiteError::ConversationNotFound => {
             "گفت‌وگوی قبلی دیگر در دسترس نیست و گفت‌وگوی تازه‌ای آغاز می‌شود. لطفاً پیامتان را دوباره بفرستید."
         }
-        SiteError::Other => "مشکلی پیش آمد و پیام شما انجام نشد. لطفاً دوباره امتحان کنید.",
+        SiteError::Other => "مشکلی پیش آمد و پیام شما پردازش نشد. لطفاً دوباره امتحان کنید.",
     }
     .to_string()
 }

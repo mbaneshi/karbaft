@@ -10,20 +10,22 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
 async-trait = "0.1.92"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 ground-core = { path = "../core" }
+ground-provider-bale = { path = "../providers/bale" }
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
 serde_json = "1.0.154"
 toml = "1.2.3"
 tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v7"] }
 
 [dev-dependencies]
 axum = "0.8.9"
 tempfile = "3.27.0"
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
