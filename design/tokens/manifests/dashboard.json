@@ -1,5 +1,5 @@
 {
-  "$description": "Karbaft dashboard manifest (the dashboard every site ships; fixed brand, no per-customer accent). Light and dark modes are emitted on `html[data-mode]` (set by `$lib/components/mode.svelte.ts`). density: comfortable for owners, compact for the later control room. Contrast-gated by `crates/server/src/tokens.rs` with the same pairs as the site derivation.",
+  "$description": "Karbaft dashboard manifest (the dashboard every site ships; fixed brand, Karbaft brand identity v1.0, no per-customer accent). Light and dark modes are emitted on `html[data-mode]` (set by `$lib/components/mode.svelte.ts`). density: comfortable for owners, compact for the later control room. Contrast-gated by `crates/server/src/tokens.rs` with the same pairs as the site derivation.",
   "name": "dashboard",
   "selector": "data-mode",
   "modes": {
@@ -7,17 +7,77 @@
       "color": {
         "surface": {
           "page": {
-            "$value": "{color.neutral.50}"
+            "$value": "{color.ivory.50}"
+          },
+          "raised": {
+            "$value": "{color.neutral.0}"
+          },
+          "sunken": {
+            "$value": "{color.ivory.100}"
+          },
+          "hover": {
+            "$value": "{color.teal.50}"
+          },
+          "selected": {
+            "$value": "{color.teal.100}"
+          },
+          "inverse": {
+            "$value": "{color.teal.700}"
           }
         },
         "text": {
           "default": {
-            "$value": "{color.neutral.900}"
+            "$value": "{color.ink.900}"
+          },
+          "muted": {
+            "$value": "{color.ink.700}"
+          },
+          "on-inverse": {
+            "$value": "{color.neutral.0}"
+          },
+          "brand": {
+            "$value": "{color.teal.700}"
+          },
+          "on-state": {
+            "$value": "{color.neutral.0}"
           }
         },
         "border": {
           "default": {
-            "$value": "{color.neutral.200}"
+            "$value": "{color.ivory.300}"
+          },
+          "strong": {
+            "$value": "{color.ink.500}"
+          }
+        },
+        "accent": {
+          "default": {
+            "$value": "{color.saffron.500}"
+          },
+          "on-accent": {
+            "$value": "{color.ink.900}"
+          },
+          "edge": {
+            "$value": "{color.saffron.700}"
+          }
+        },
+        "state": {
+          "danger": {
+            "$value": "{color.red.700}"
+          },
+          "success": {
+            "$value": "{color.green.700}"
+          },
+          "warning": {
+            "$value": "{color.amber.700}"
+          },
+          "info": {
+            "$value": "{color.lapis.700}"
+          }
+        },
+        "focus": {
+          "ring": {
+            "$value": "{color.teal.700}"
           }
         }
       },
@@ -34,58 +94,58 @@
       "color": {
         "surface": {
           "page": {
-            "$value": "{color.neutral.950}"
+            "$value": "{color.ink.950}"
           },
           "raised": {
-            "$value": "{color.neutral.930}"
+            "$value": "{color.ink.900}"
           },
           "sunken": {
-            "$value": "{color.neutral.990}"
+            "$value": "{color.ink.990}"
           },
           "hover": {
-            "$value": "{color.neutral.860}"
+            "$value": "{color.ink.860}"
           },
           "selected": {
-            "$value": "{color.neutral.840}"
+            "$value": "{color.ink.840}"
           },
           "inverse": {
-            "$value": "{color.navy.200}"
+            "$value": "{color.teal.300}"
           }
         },
         "text": {
           "default": {
-            "$value": "{color.neutral.100}"
+            "$value": "{color.ivory.50}"
           },
           "muted": {
-            "$value": "{color.neutral.200}"
+            "$value": "{color.ink.200}"
           },
           "on-inverse": {
-            "$value": "{color.neutral.960}"
+            "$value": "{color.ink.950}"
           },
           "brand": {
-            "$value": "{color.navy.300}"
+            "$value": "{color.teal.300}"
           },
           "on-state": {
-            "$value": "{color.neutral.950}"
+            "$value": "{color.ink.950}"
           }
         },
         "accent": {
           "default": {
-            "$value": "{color.terracotta.300}"
+            "$value": "{color.saffron.500}"
           },
           "on-accent": {
-            "$value": "{color.neutral.950}"
+            "$value": "{color.ink.900}"
           },
           "edge": {
-            "$value": "{color.terracotta.300}"
+            "$value": "{color.saffron.500}"
           }
         },
         "border": {
           "default": {
-            "$value": "{color.neutral.880}"
+            "$value": "{color.ink.800}"
           },
           "strong": {
-            "$value": "{color.neutral.650}"
+            "$value": "{color.ink.600}"
           }
         },
         "state": {
@@ -99,12 +159,12 @@
             "$value": "{color.amber.300}"
           },
           "info": {
-            "$value": "{color.blue.300}"
+            "$value": "{color.lapis.300}"
           }
         },
         "focus": {
           "ring": {
-            "$value": "{color.navy.300}"
+            "$value": "{color.teal.300}"
           }
         },
         "overlay": {

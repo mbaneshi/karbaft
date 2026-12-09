@@ -39,9 +39,10 @@ describe('token generator', () => {
 		expect(modes.dark['color.surface.page']).not.toBe(modes.light['color.surface.page']);
 	});
 
-	it('the dashboard manifest keeps today\'s colours', () => {
-		expect(modes.light['color.surface.inverse']).toBe('#16235a');
-		expect(modes.light['color.surface.page']).toBe('#f6f7fb');
+	it('the dashboard manifest carries brand v1.0 colours', () => {
+		expect(modes.light['color.surface.inverse']).toBe('#006b70');
+		expect(modes.light['color.surface.page']).toBe('#fff8ed');
+		expect(modes.dark['color.surface.page']).toBe('#0a181d');
 		expect(cssVar('color.state.danger')).toBe('var(--color-state-danger)');
 		expect(Object.keys(vars).every((k) => k in modes.light)).toBe(true);
 	});
