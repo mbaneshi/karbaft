@@ -1,0 +1,285 @@
+//! The site client against a tiny axum fake of the two bot routes.
+
+use axum::{
+    Router,
+    body::Bytes,
+    http::{HeaderMap, StatusCode, Uri},
+    response::IntoResponse,
+};
+use ground_hub::config::SiteEntry;
+use ground_hub::site::{FakeSite, HttpSite, SiteApi, SiteError};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Clone, Default)]
+struct Seen(Arc<Mutex<Vec<(String, HeaderMap, String)>>>);
+
+/// Serves every request with the scripted status and body, recording what
+/// arrived. `delay` stalls the reply (timeout tests).
+async fn spawn(
+    status: u16,
+    body: &'static str,
+    delay: Duration,
+) -> (HttpSite, Seen, tokio::task::JoinHandle<()>) {
+    let seen = Seen::default();
+    let s = seen.clone();
+    let app = Router::new().fallback(move |uri: Uri, h: HeaderMap, b: Bytes| {
+        let s = s.clone();
+        async move {
+            s.0.lock().unwrap().push((
+                uri.path().to_string(),
+                h,
+                String::from_utf8_lossy(&b).into_owned(),
+            ));
+            tokio::time::sleep(delay).await;
+            (
+                StatusCode::from_u16(status).unwrap(),
+                [("content-type", "application/problem+json")],
+                body,
+            )
+                .into_response()
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let sites = [SiteEntry {
+        id: "demo".into(),
+        base_url: format!("http://{addr}/").parse().unwrap(),
+    }];
+    (
+        HttpSite::new(&sites, Duration::from_millis(500)),
+        seen,
+        handle,
+    )
+}
+
+async fn chat_err(status: u16, body: &'static str) -> SiteError {
+    let (site, _, _h) = spawn(status, body, Duration::ZERO).await;
+    site.chat("demo", "tok", "t1", None, "hi")
+        .await
+        .unwrap_err()
+}
+
+async fn redeem_err(status: u16, body: &'static str) -> SiteError {
+    let (site, _, _h) = spawn(status, body, Duration::ZERO).await;
+    site.redeem("demo", "demo-123456", "bale:7")
+        .await
+        .unwrap_err()
+}
+
+#[tokio::test]
+async fn redeem_ok_and_request_shape() {
+    let (site, seen, _h) = spawn(
+        200,
+        r#"{"token":"secret-tok","link_id":"l1","expires_at":"2030-01-01T00:00:00Z"}"#,
+        Duration::ZERO,
+    )
+    .await;
+    let r = site.redeem("demo", "demo-123456", "bale:7").await.unwrap();
+    assert_eq!(r.token, "secret-tok");
+    assert_eq!(r.link_id, "l1");
+    let seen = seen.0.lock().unwrap();
+    assert_eq!(seen[0].0, "/v1/bot/links/redeem");
+    let v: serde_json::Value = serde_json::from_str(&seen[0].2).unwrap();
+    assert_eq!(v["code"], "demo-123456");
+    assert_eq!(v["external_ref"], "bale:7");
+    assert!(!seen[0].1.contains_key("authorization"));
+    assert!(!format!("{r:?}").contains("secret-tok"));
+}
+
+#[tokio::test]
+async fn redeem_status_mapping() {
+    assert_eq!(
+        redeem_err(404, r#"{"code":"bot.invalid_code"}"#).await,
+        SiteError::InvalidCode
+    );
+    assert_eq!(redeem_err(429, "{}").await, SiteError::RateLimited);
+    assert_eq!(redeem_err(503, "{}").await, SiteError::Unavailable);
+    assert_eq!(redeem_err(418, "{}").await, SiteError::Other);
+}
+
+#[tokio::test]
+async fn chat_ok_omits_conversation_id_when_none() {
+    let (site, seen, _h) = spawn(
+        200,
+        r#"{"reply":"salam","conversation_id":"c9","changeset_id":null}"#,
+        Duration::ZERO,
+    )
+    .await;
+    let c = site.chat("demo", "tok", "t1", None, "hi").await.unwrap();
+    assert_eq!(c.reply, "salam");
+    assert_eq!(c.conversation_id, "c9");
+    assert_eq!(c.changeset_id, None);
+    assert_eq!(c.review_url, None);
+    let seen = seen.0.lock().unwrap();
+    assert_eq!(seen[0].0, "/v1/bot/chat");
+    let v: serde_json::Value = serde_json::from_str(&seen[0].2).unwrap();
+    assert!(v.get("conversation_id").is_none());
+    assert_eq!(v["text"], "hi");
+    assert_eq!(v["turn_ref"], "t1");
+}
+
+#[tokio::test]
+async fn chat_sends_conversation_id_and_review_fields_parse() {
+    let (site, seen, _h) = spawn(
+        200,
+        r#"{"reply":"r","conversation_id":"c1","changeset_id":"cs","review_url":"http://x/r"}"#,
+        Duration::ZERO,
+    )
+    .await;
+    let c = site
+        .chat("demo", "tok", "t1", Some("c1"), "hi")
+        .await
+        .unwrap();
+    assert_eq!(c.changeset_id.as_deref(), Some("cs"));
+    assert_eq!(c.review_url.as_deref(), Some("http://x/r"));
+    let v: serde_json::Value = serde_json::from_str(&seen.0.lock().unwrap()[0].2).unwrap();
+    assert_eq!(v["conversation_id"], "c1");
+}
+
+#[tokio::test]
+async fn chat_status_mapping() {
+    assert_eq!(chat_err(401, "{}").await, SiteError::LinkRevoked);
+    assert_eq!(
+        chat_err(404, r#"{"code":"agent.conversation_not_found"}"#).await,
+        SiteError::ConversationNotFound
+    );
+    assert_eq!(chat_err(404, "{}").await, SiteError::Other);
+    assert_eq!(
+        chat_err(409, r#"{"code":"agent.turn_in_progress"}"#).await,
+        SiteError::TurnInProgress
+    );
+    for code in ["wallet_required", "bot.wallet_required", "wallet.required"] {
+        let body: &'static str = Box::leak(format!(r#"{{"code":"{code}"}}"#).into_boxed_str());
+        assert_eq!(chat_err(409, body).await, SiteError::WalletRequired);
+    }
+    assert_eq!(chat_err(409, r#"{"code":"other"}"#).await, SiteError::Other);
+    assert_eq!(chat_err(409, "not json").await, SiteError::Other);
+    assert_eq!(
+        chat_err(402, r#"{"code":"wallet.insufficient_funds"}"#).await,
+        SiteError::InsufficientFunds
+    );
+    assert_eq!(chat_err(402, "{}").await, SiteError::InsufficientFunds);
+    assert_eq!(chat_err(429, "{}").await, SiteError::RateLimited);
+    assert_eq!(
+        chat_err(503, r#"{"code":"agent.unavailable"}"#).await,
+        SiteError::Unavailable
+    );
+    assert_eq!(chat_err(500, "{}").await, SiteError::Unavailable);
+    assert_eq!(chat_err(418, "{}").await, SiteError::Other);
+}
+
+#[tokio::test]
+async fn unparseable_ok_body_is_other() {
+    let (site, _, _h) = spawn(200, "garbage", Duration::ZERO).await;
+    assert_eq!(
+        site.chat("demo", "t", "r", None, "x").await.unwrap_err(),
+        SiteError::Other
+    );
+    assert_eq!(
+        site.redeem("demo", "c", "e").await.unwrap_err(),
+        SiteError::Other
+    );
+}
+
+#[tokio::test]
+async fn unknown_site_is_other() {
+    let (site, seen, _h) = spawn(200, "{}", Duration::ZERO).await;
+    assert_eq!(
+        site.chat("nope", "t", "r", None, "x").await.unwrap_err(),
+        SiteError::Other
+    );
+    assert_eq!(
+        site.redeem("nope", "c", "e").await.unwrap_err(),
+        SiteError::Other
+    );
+    assert!(seen.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn timeout_is_unavailable() {
+    let (site, _, _h) = spawn(200, "{}", Duration::from_secs(3)).await;
+    assert_eq!(
+        site.chat("demo", "t", "r", None, "x").await.unwrap_err(),
+        SiteError::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn connect_error_is_unavailable() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    drop(l);
+    let sites = [SiteEntry {
+        id: "demo".into(),
+        base_url: format!("http://127.0.0.1:{port}/").parse().unwrap(),
+    }];
+    let site = HttpSite::new(&sites, Duration::from_millis(500));
+    assert_eq!(
+        site.chat("demo", "t", "r", None, "x").await.unwrap_err(),
+        SiteError::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed() {
+    let (site, _, _h) = spawn(302, "{}", Duration::ZERO).await;
+    assert_eq!(
+        site.chat("demo", "t", "r", None, "x").await.unwrap_err(),
+        SiteError::Other
+    );
+}
+
+#[tokio::test]
+async fn request_has_no_origin_header_and_sends_bearer() {
+    let (site, seen, _h) = spawn(
+        200,
+        r#"{"reply":"r","conversation_id":"c"}"#,
+        Duration::ZERO,
+    )
+    .await;
+    site.chat("demo", "tok-123", "t1", None, "hi")
+        .await
+        .unwrap();
+    let seen = seen.0.lock().unwrap();
+    let h = &seen[0].1;
+    assert_eq!(h.get("authorization").unwrap(), "Bearer tok-123");
+    assert!(!h.contains_key("origin"));
+    assert!(!h.contains_key("sec-fetch-site"));
+}
+
+#[tokio::test]
+async fn site_error_body_is_not_copied_into_errors() {
+    let body = r#"{"code":"agent.unavailable","detail":"LEAKME-secret-detail","title":"LEAKME"}"#;
+    for status in [400u16, 401, 402, 404, 409, 429, 500, 503] {
+        let e = chat_err(status, body).await;
+        let text = format!("{e} {e:?}");
+        assert!(!text.contains("LEAKME"), "{status}: {text}");
+    }
+    let e = redeem_err(500, body).await;
+    assert!(!format!("{e} {e:?}").contains("LEAKME"));
+}
+
+#[tokio::test]
+async fn fake_site_records_and_scripts() {
+    let f = FakeSite::new();
+    let r = f.redeem("demo", "demo-1", "bale:1").await.unwrap();
+    assert_eq!(r.token, "fake-token-1");
+    f.push_chat(Err(SiteError::WalletRequired));
+    assert_eq!(
+        f.chat("demo", &r.token, "t1", Some("c"), "hi")
+            .await
+            .unwrap_err(),
+        SiteError::WalletRequired
+    );
+    let c = f.chat("demo", &r.token, "t2", None, "yo").await.unwrap();
+    assert_eq!(c.conversation_id, "fake-conversation");
+    let calls = f.chat_calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].turn_ref, "t1");
+    assert_eq!(calls[0].conversation_id.as_deref(), Some("c"));
+    assert_eq!(f.redeem_calls()[0].external_ref, "bale:1");
+}

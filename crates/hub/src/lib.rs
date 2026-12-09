@@ -2,4 +2,5 @@
 //! codes and relays private chats to each site's bot-chat route.
 
 pub mod config;
+pub mod site;
 pub mod store;

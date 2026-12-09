@@ -873,9 +873,13 @@ name = "ground-hub"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "axum",
  "chrono",
  "ground-core",
+ "reqwest",
  "serde",
+ "serde_json",
  "sqlx",
  "tempfile",
  "tokio",
