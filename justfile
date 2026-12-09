@@ -18,7 +18,7 @@ check: dashboard
 
 # Run a site locally.
 serve config="dev.toml": dashboard
-    cargo run --bin ground -- serve --config {{config}}
+    cargo run --bin karb -- serve --config {{config}}
 
 # Dashboard dev server with hot reload (proxies /v1 to 127.0.0.1:8080).
 dev:
@@ -26,8 +26,8 @@ dev:
 
 # Release binary for this machine.
 release: dashboard
-    cargo build --release --locked --bin ground
+    cargo build --release --locked --bin karb
 
 # Container image for this machine's architecture.
 image:
-    docker build -f deploy/Dockerfile -t ground .
+    docker build -f deploy/Dockerfile -t karb .
