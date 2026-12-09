@@ -22,12 +22,20 @@ pub const CHANGESET_DAYS: i64 = 365;
 /// FD-25: Bazdid's daily visit paths are kept 30 days; their aggregates stay.
 pub const VISIT_SESSION_DAYS: i64 = 30;
 
+/// Telemetry (`ai_invocation`) is kept 400 days. The table's delete trigger
+/// uses the same number: change both together.
+pub const AI_INVOCATION_DAYS: i64 = 400;
+
 /// What one sweep removed.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Report {
     /// Entity rows past `RETENTION_DAYS` (event `<type>.purged`, no payload).
     pub purged: u64,
     pub agent_messages: u64,
+    /// Bot replay rows past [`AGENT_MESSAGE_DAYS`].
+    pub bot_turns: u64,
+    /// Telemetry rows past [`AI_INVOCATION_DAYS`].
+    pub ai_invocations: u64,
     pub changesets: u64,
     /// Delivered or failed outbox rows whose message text was emptied.
     pub outbox_bodies: u64,
@@ -80,6 +88,16 @@ pub async fn sweep(
 
     report.agent_messages = sqlx::query("DELETE FROM agent_message WHERE at < ?")
         .bind(to_db(now - Duration::days(AGENT_MESSAGE_DAYS)))
+        .execute(pool)
+        .await?
+        .rows_affected();
+    report.bot_turns = sqlx::query("DELETE FROM bot_turn WHERE at < ?")
+        .bind(to_db(now - Duration::days(AGENT_MESSAGE_DAYS)))
+        .execute(pool)
+        .await?
+        .rows_affected();
+    report.ai_invocations = sqlx::query("DELETE FROM ai_invocation WHERE at < ?")
+        .bind(to_db(now - Duration::days(AI_INVOCATION_DAYS)))
         .execute(pool)
         .await?
         .rows_affected();

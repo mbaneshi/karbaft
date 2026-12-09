@@ -226,6 +226,10 @@ INSERT INTO ledger_entry (id, at, kind, amount_rial, capability, provider, unit,
 INSERT INTO wallet_price_list (id, value, version, updated_by, updated_at) VALUES (1, '{"min_charge_rial":500}', 1, 'operator', '2026-11-01T08:00:00.000Z');
 INSERT INTO payment_intent (id, at, amount_rial, ref, provider, track_id, state, verified_at, ref_number, card_mask) VALUES
  ('01900000-0000-7000-8000-000000003001', '2026-11-01T08:00:00.000Z', 500000, 'topup-ref-1', 'zibal', '1000001', 'verified', '2026-11-01T08:05:00.000Z', '123456', '603799******0000');
+INSERT INTO ai_invocation (id, at, turn_ref, call_index, conversation_id, actor_sub, agent_sub, provider, model, prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, estimated_cost_rial, actual_cost_rial, list_price_rial, customer_charge_rial, currency, latency_ms, status, error_category, tool_call_names) VALUES
+ (1, '2026-11-10T08:00:03.000Z', 'turn-ref-1', 0, 'conv-1', '01900000-0000-7000-8000-00000000a001', 'agent-demo', 'avalai', 'demo-model', 700, 150, 0, 0, 900, 880, 1000, 1000, 'IRR', 1200, 'ok', NULL, '["site_page.update"]');
+INSERT INTO bot_turn (key, conversation_id, state, reply_seq, changeset_id, at) VALUES
+ ('01900000-0000-7000-8000-00000000a001:turn-ref-1', 'conv-1', 'done', 2, '01900000-0000-7000-8000-000000002001', '2026-11-10T08:00:04.000Z');
 INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES
  ('2026-11-08', '/', '', 12), ('2026-11-08', '/about', 'example.invalid', 3),
  ('2026-11-09', '/', '', 15), ('2026-11-09', '/blog/first', '', 7);
