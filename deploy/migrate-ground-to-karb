@@ -1,0 +1,281 @@
+#!/usr/bin/env bash
+# migrate-ground-to-karb: moves one host from the `ground` layout to the
+# `karb` layout (FD-33, #130). Run it once, as the server cutover of the first
+# release built as `karb`.
+#
+#   migrate-ground-to-karb <karb-binary> <label>           dry run: prints the plan
+#   migrate-ground-to-karb --apply <karb-binary> <label>   performs it
+#
+# <karb-binary> is the new release (it must report `karb <version>`) and
+# <label> names it under versions/, as `karb-ctl deploy` would. karb-ctl and
+# the karb units are taken from the directory holding this script (where
+# deploy.sh stages them, or deploy/ in a checkout).
+#
+# With --apply, for every site in /etc/ground/instances: stop ground@<site>
+# and its backup timer; copy each database and /etc/ground aside; move
+# /etc/ground, /usr/local/lib/ground and the state and backup directories to
+# their karb names (ground.db -> karb.db, ground-*.db backups -> karb-*.db,
+# data_dir in each config); install the binary, karb-ctl and the units; start
+# karb@<site> and its timer; check /healthz. It prints the exact rollback.
+# The ground units, ground-ctl and old version binaries are left in place for
+# that rollback. Refuses when both layouts exist; does nothing when only the
+# karb layout does. Nothing here deletes a database.
+set -euo pipefail
+
+OLD_ETC=${GROUND_ETC:-/etc/ground}
+NEW_ETC=${KARB_ETC:-/etc/karb}
+OLD_LIB=${GROUND_LIB:-/usr/local/lib/ground}
+NEW_LIB=${KARB_LIB:-/usr/local/lib/karb}
+STATE=${KARB_STATE:-/var/lib/private}
+VAR_LIB=${VAR_LIB:-/var/lib}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+SBIN_DIR=${SBIN_DIR:-/usr/local/sbin}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+CURL=${CURL:-curl}
+READY_TIMEOUT=${READY_TIMEOUT:-60}
+READY_INTERVAL=${READY_INTERVAL:-1}
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+SRC_DIR=${SRC_DIR:-$(CDPATH='' cd -- "$(dirname "$0")" && pwd)}
+
+die() { echo "migrate-ground-to-karb: $*" >&2; exit 1; }
+say() { echo "== $*" >&2; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+apply=
+if [[ ${1:-} == --apply ]]; then apply=1; shift; fi
+case ${1:-} in -h | --help | help | '') usage ;; esac
+(($# == 2)) || usage
+bin=$1 label=$2
+
+# --- where are we -------------------------------------------------------------
+
+old_paths=("$OLD_ETC" "$OLD_LIB" "$STATE/ground" "$STATE/ground-backups")
+new_paths=("$NEW_ETC" "$NEW_LIB" "$STATE/karb" "$STATE/karb-backups")
+existing() { local p; for p in "$@"; do if [[ -e $p ]]; then echo "$p"; fi; done; }
+old_found=$(existing "${old_paths[@]}")
+new_found=$(existing "${new_paths[@]}")
+if [[ -n $old_found && -n $new_found ]]; then
+	die "both layouts exist, refusing (ground: $(tr "\n" " " <<<"$old_found"); karb: $(tr "\n" " " <<<"$new_found")). Finish or undo a previous run by hand first."
+fi
+if [[ -z $old_found && -n $new_found ]]; then
+	say "already on the karb layout ($(tr "\n" " " <<<"$new_found")): nothing to do"
+	exit 0
+fi
+[[ -n $old_found ]] || die "no ground layout found (looked for $OLD_ETC, $OLD_LIB, $STATE/ground)"
+
+# --- checks before anything moves ---------------------------------------------
+
+[[ -d $OLD_ETC && -f $OLD_ETC/instances ]] || die "no inventory at $OLD_ETC/instances"
+[[ -d $OLD_LIB ]] || die "no $OLD_LIB"
+[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
+[[ -f $bin ]] || die "no binary at $bin"
+got=$("$bin" --version 2>/dev/null) || die "$bin --version failed"
+[[ $got == "karb "* ]] || die "$bin reports '$got', not a karb build"
+
+unit_src=$SRC_DIR/karb@.service
+[[ -f $unit_src ]] || unit_src=$SRC_DIR/karb.service
+for f in "$unit_src" "$SRC_DIR/karb-backup@.service" "$SRC_DIR/karb-backup@.timer" "$SRC_DIR/karb-ctl"; do
+	[[ -f $f ]] || die "missing $f (run from deploy/ or the staged directory)"
+done
+
+sites=() ports=()
+while read -r s _ port _; do
+	[[ $s =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "bad site name in the inventory: $s"
+	[[ $port =~ ^[0-9]+$ ]] || die "bad port for $s: $port"
+	cfg=$OLD_ETC/$s.toml
+	[[ -f $cfg ]] || die "no config at $cfg"
+	grep -Eq "^data_dir *= *\"/var/lib/ground/$s\"" "$cfg" ||
+		die "$cfg: data_dir is not \"/var/lib/ground/$s\"; this script only knows the ground-ctl layout"
+	if [[ -e $STATE/ground/$s ]]; then
+		[[ -f $STATE/ground/$s/ground.db ]] || die "$STATE/ground/$s has no ground.db"
+	fi
+	sites+=("$s") ports+=("$port")
+done < <(awk '!/^[[:space:]]*(#|$)/' "$OLD_ETC/instances")
+((${#sites[@]})) || die "no sites in $OLD_ETC/instances"
+
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+keep=$STATE/ground-to-karb-$stamp
+
+# --- the plan -----------------------------------------------------------------
+
+plan() {
+	local s
+	echo "Sites: ${sites[*]}"
+	for s in "${sites[@]}"; do echo "  stop ground@$s.service and ground-backup@$s.timer"; done
+	echo "  copy each database and $OLD_ETC to $keep (root-only)"
+	echo "  move $OLD_ETC -> $NEW_ETC (data_dir \"/var/lib/ground/<site>\" -> \"/var/lib/karb/<site>\")"
+	echo "  move $OLD_LIB -> $NEW_LIB; install $(basename "$bin") as versions/karb-$label and point every site at it"
+	echo "  move $STATE/ground -> $STATE/karb (ground.db -> karb.db)"
+	echo "  move $STATE/ground-backups -> $STATE/karb-backups (ground-*.db -> karb-*.db)"
+	echo "  install karb@.service, karb-backup@.service, karb-backup@.timer in $SYSTEMD_DIR and karb-ctl in $SBIN_DIR"
+	for s in "${sites[@]}"; do echo "  start karb@$s.service, check /healthz, enable karb-backup@$s.timer"; done
+}
+
+rollback() {
+	local s i
+	cat <<EOF
+Rollback (puts the ground layout and the pre-migration databases back; writes
+made since the cutover stay in karb.db.after-migration):
+EOF
+	for s in "${sites[@]}"; do echo "  $SYSTEMCTL disable --now karb-backup@$s.timer karb@$s.service"; done
+	echo "  mv $NEW_ETC $OLD_ETC"
+	echo "  cp -p $keep/etc/*.toml $OLD_ETC/"
+	echo "  mv $NEW_LIB $OLD_LIB"
+	for i in "${!sites[@]}"; do
+		s=${sites[$i]}
+		if [[ -n ${old_target[$i]} ]]; then echo "  ln -sfn ${old_target[$i]} $OLD_LIB/sites/$s"; fi
+		if [[ -n ${had_previous[$i]} ]]; then echo "  mv $OLD_LIB/sites/$s.previous.ground $OLD_LIB/sites/$s.previous"; fi
+	done
+	echo "  mv $STATE/karb $STATE/ground"
+	echo "  mv $STATE/karb-backups $STATE/ground-backups"
+	for s in "${sites[@]}"; do
+		echo "  for f in karb.db karb.db-wal karb.db-shm; do [ -e $STATE/ground/$s/\$f ] && mv $STATE/ground/$s/\$f $STATE/ground/$s/\$f.after-migration; done"
+		echo "  cp -p $keep/$s/ground.db* $STATE/ground/$s/"
+		echo "  for f in $STATE/ground-backups/$s/karb-*.db; do [ -e \"\$f\" ] && mv \"\$f\" \"$STATE/ground-backups/$s/ground-\${f##*/karb-}\"; done"
+	done
+	echo "  $SYSTEMCTL daemon-reload"
+	for s in "${sites[@]}"; do echo "  $SYSTEMCTL enable --now ground@$s.service ground-backup@$s.timer"; done
+}
+
+followups() {
+	cat <<EOF
+Follow-ups (by hand, after the rollback window):
+  - Any script that reads $STATE/ground-backups/<site> (for example an
+    off-host copy such as /usr/local/sbin/karbaft-backup-send) must read
+    $STATE/karb-backups/<site> and karb-*.db now.
+  - The reverse proxy (Caddy) still points at the same ports: no change.
+    With Traefik routes (TRAEFIK_DYNAMIC in $NEW_ETC/ctl.env), ground-<site>.yml
+    files there are not renamed; karb-ctl writes karb-<site>.yml on provision.
+  - Once the rollback window is over, remove $SBIN_DIR/ground-ctl, the
+    ground@.service, ground-backup@.service and ground-backup@.timer units in
+    $SYSTEMD_DIR, the ground-* binaries in $NEW_LIB/versions and $keep.
+EOF
+}
+
+if [[ -z $apply ]]; then
+	echo "Dry run: nothing changed. With --apply this would:"
+	plan
+	exit 0
+fi
+
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo $0 --apply ...)"; fi
+
+# Per site, by index: the binary it ran, and whether it had a rollback file.
+old_target=() had_previous=()
+for i in "${!sites[@]}"; do
+	old_target[i]=$(readlink "$OLD_LIB/sites/${sites[$i]}" 2>/dev/null || true)
+	had_previous[i]=
+done
+
+failed() {
+	echo "migrate-ground-to-karb: FAILED: $*" >&2
+	rollback >&2
+	exit 1
+}
+
+say "plan"
+plan >&2
+
+# 1. stop
+for s in "${sites[@]}"; do
+	"$SYSTEMCTL" disable --now "ground-backup@$s.timer" || true
+	"$SYSTEMCTL" stop "ground@$s.service" || die "could not stop ground@$s; nothing moved yet"
+done
+
+# 2. copies first: a stopped site's files are a consistent database
+mkdir -p "$keep"
+chmod 0700 "$keep"
+cp -a "$OLD_ETC" "$keep/etc"
+for s in "${sites[@]}"; do
+	mkdir -p "$keep/$s"
+	for f in ground.db ground.db-wal ground.db-shm; do
+		if [[ -e $STATE/ground/$s/$f ]]; then cp -p "$STATE/ground/$s/$f" "$keep/$s/$f"; fi
+	done
+	if [[ -e $STATE/ground/$s/ground.db ]]; then
+		cmp -s "$STATE/ground/$s/ground.db" "$keep/$s/ground.db" || die "copy of $s's database differs; nothing moved yet"
+	fi
+done
+say "pre-migration copies in $keep"
+
+# 3. move
+mv "$OLD_ETC" "$NEW_ETC"
+mv "$OLD_LIB" "$NEW_LIB"
+if [[ -e $STATE/ground ]]; then mv "$STATE/ground" "$STATE/karb"; fi
+if [[ -e $STATE/ground-backups ]]; then mv "$STATE/ground-backups" "$STATE/karb-backups"; fi
+# systemd's links to the old private directories now dangle; it makes the
+# karb ones when the units start.
+for l in "$VAR_LIB/ground" "$VAR_LIB/ground-backups"; do
+	if [[ -L $l ]]; then rm -f "$l"; fi
+done
+
+# 4. rename inside
+for s in "${sites[@]}"; do
+	d=$STATE/karb/$s
+	for f in db db-wal db-shm; do
+		if [[ -e $d/ground.$f ]]; then mv "$d/ground.$f" "$d/karb.$f"; fi
+	done
+	b=$STATE/karb-backups/$s
+	if [[ -d $b ]]; then
+		for f in "$b"/ground-*.db; do
+			[[ -e $f ]] || continue
+			mv "$f" "$b/karb-${f##*/ground-}"
+		done
+	fi
+	cfg=$NEW_ETC/$s.toml
+	sed -e "s#^\(data_dir *= *\"\)/var/lib/ground/$s\"#\1/var/lib/karb/$s\"#" "$cfg" >"$cfg.tmp"
+	chmod 0600 "$cfg.tmp"
+	mv "$cfg.tmp" "$cfg"
+done
+
+# 5. install
+mkdir -p "$NEW_LIB/versions" "$NEW_LIB/sites" "$NEW_LIB/units"
+dest=$NEW_LIB/versions/karb-$label
+if [[ ! -e $dest ]]; then
+	cp "$bin" "$dest.tmp"
+	chmod 0755 "$dest.tmp"
+	mv "$dest.tmp" "$dest"
+fi
+for i in "${!sites[@]}"; do
+	s=${sites[$i]}
+	ln -sfn "$dest" "$NEW_LIB/sites/$s.tmp"
+	mv -f "$NEW_LIB/sites/$s.tmp" "$NEW_LIB/sites/$s"
+	# A ground-era rollback points at ground binaries and paths: not usable
+	# by karb-ctl, kept for the hand rollback.
+	if [[ -f $NEW_LIB/sites/$s.previous ]]; then
+		mv "$NEW_LIB/sites/$s.previous" "$NEW_LIB/sites/$s.previous.ground"
+		had_previous[i]=1
+	fi
+done
+install_file() { cp "$1" "$2.tmp" && chmod "$3" "$2.tmp" && mv "$2.tmp" "$2"; }
+mkdir -p "$SYSTEMD_DIR" "$SBIN_DIR"
+install_file "$unit_src" "$NEW_LIB/units/karb@.service" 0644
+install_file "$SRC_DIR/karb-backup@.service" "$NEW_LIB/units/karb-backup@.service" 0644
+install_file "$SRC_DIR/karb-backup@.timer" "$NEW_LIB/units/karb-backup@.timer" 0644
+for u in karb@.service karb-backup@.service karb-backup@.timer; do
+	install_file "$NEW_LIB/units/$u" "$SYSTEMD_DIR/$u" 0644
+done
+install_file "$SRC_DIR/karb-ctl" "$SBIN_DIR/karb-ctl" 0755
+"$SYSTEMCTL" daemon-reload || failed "daemon-reload"
+
+# 6. start and check
+healthy() {
+	local i
+	for ((i = 0; i < READY_TIMEOUT; i++)); do
+		"$CURL" -fsS -o /dev/null -m 3 "http://127.0.0.1:$1/healthz" 2>/dev/null && return 0
+		sleep "$READY_INTERVAL"
+	done
+	return 1
+}
+for i in "${!sites[@]}"; do
+	s=${sites[$i]}
+	"$SYSTEMCTL" enable "karb@$s.service" || failed "enable karb@$s"
+	"$SYSTEMCTL" start "karb@$s.service" || failed "start karb@$s (journalctl -u karb@$s)"
+	healthy "${ports[$i]}" || failed "karb@$s does not answer /healthz on :${ports[$i]} (journalctl -u karb@$s)"
+	"$SYSTEMCTL" enable --now "karb-backup@$s.timer" || failed "enable karb-backup@$s.timer"
+	say "karb@$s healthy on :${ports[$i]}"
+done
+
+say "migrated to the karb layout; pre-migration copies in $keep"
+echo "Check each site: karb-ctl status; karb-ctl smoke <site>"
+rollback
+followups

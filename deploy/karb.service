@@ -1,31 +1,31 @@
 # systemd template unit: one instance per site.
-#   /etc/ground/<site>.toml   config, with data_dir = "/var/lib/ground/<site>"
-#   systemctl enable --now ground@<site>
+#   /etc/karb/<site>.toml   config, with data_dir = "/var/lib/karb/<site>"
+#   systemctl enable --now karb@<site>
 # The binary is the site's own pinned version, a symlink managed by
-# ground-ctl (H0-13): /usr/local/lib/ground/sites/<site>.
+# karb-ctl (H0-13): /usr/local/lib/karb/sites/<site>.
 [Unit]
-Description=ground site %i
+Description=karb site %i
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 # The config holds secrets, so it is root-only (0600). systemd copies it into a
 # private credentials directory that only this service's user can read.
-LoadCredential=config:/etc/ground/%i.toml
+LoadCredential=config:/etc/karb/%i.toml
 # Provider keys (Kavenegar, S3 secret; #128): one root-only file each in
-# /etc/ground/<site>.d (0700). systemd loads every file in it as a credential
+# /etc/karb/<site>.d (0700). systemd loads every file in it as a credential
 # named keys_<file>; a bare `key_file = "kavenegar.key"` resolves there. The
-# directory must exist, even empty: ground-ctl creates it.
-LoadCredential=keys:/etc/ground/%i.d
-ExecStart=/usr/local/lib/ground/sites/%i serve --config ${CREDENTIALS_DIRECTORY}/config
+# directory must exist, even empty: karb-ctl creates it.
+LoadCredential=keys:/etc/karb/%i.d
+ExecStart=/usr/local/lib/karb/sites/%i serve --config ${CREDENTIALS_DIRECTORY}/config
 Restart=on-failure
 RestartSec=2
 DynamicUser=yes
-# A named dynamic user: every unit that says User=ground-%i (the backup
+# A named dynamic user: every unit that says User=karb-%i (the backup
 # timer, one-off commands) shares this uid, so none of them re-owns the
 # state directory behind the running site's back.
-User=ground-%i
-StateDirectory=ground/%i
+User=karb-%i
+StateDirectory=karb/%i
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
