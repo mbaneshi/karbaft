@@ -704,6 +704,7 @@ async fn k2_link_code_misses_never_change_business_state() {
         update_id: 1,
         chat_id: "888".into(),
         text: wrong,
+        ..Default::default()
     });
     let changed = infra_changes(&w, || async {
         let mut offset = 0;

@@ -278,6 +278,7 @@ async fn north_star_slice() {
         update_id: 1,
         chat_id: "777".into(),
         text: code,
+        ..Default::default()
     });
     // The background poller may get there first; either way the chat is linked.
     let mut offset = 0;

@@ -94,6 +94,7 @@ fn say(t: &T, id: i64, chat: &str, text: &str) {
         update_id: id,
         chat_id: chat.into(),
         text: text.into(),
+        ..Default::default()
     });
 }
 

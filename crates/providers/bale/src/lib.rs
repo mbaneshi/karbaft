@@ -169,6 +169,9 @@ impl MessengerProvider for Bale {
                 update_id,
                 chat_id: id_string(&msg["chat"]["id"]),
                 text: msg["text"].as_str().unwrap_or("").to_owned(),
+                from_id: id_string(&msg["from"]["id"]),
+                message_id: id_string(&msg["message_id"]),
+                chat_type: msg["chat"]["type"].as_str().unwrap_or("").to_owned(),
             });
         }
         out.sort_by_key(|u| u.update_id);
