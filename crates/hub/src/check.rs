@@ -47,15 +47,33 @@ impl fmt::Display for CheckError {
 
 impl std::error::Error for CheckError {}
 
-fn private_mode(meta: &std::fs::Metadata) -> bool {
+/// Whether a file with `mode` at `path` is private enough to hold a secret.
+///
+/// Owner-only (no group or other bits) everywhere, with one exception: a file
+/// inside `creds_dir`, the unit's `$CREDENTIALS_DIRECTORY`, may also be
+/// group-readable. systemd owns that directory, scopes it to the unit, and
+/// (in recent versions) hands credentials over as 0440 for the service's own
+/// group. Group write/exec and any "others" bit are refused there too.
+pub fn mode_ok(path: &Path, mode: u32, creds_dir: Option<&Path>) -> bool {
+    let in_creds = creds_dir.is_some_and(|d| path.starts_with(d) && path != d);
+    let forbidden = if in_creds { 0o037 } else { 0o077 };
+    mode & forbidden == 0
+}
+
+fn private_mode(path: &Path, meta: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    meta.permissions().mode() & 0o077 == 0
+    let creds = std::env::var_os("CREDENTIALS_DIRECTORY");
+    mode_ok(
+        path,
+        meta.permissions().mode(),
+        creds.as_deref().map(Path::new),
+    )
 }
 
 /// Validates the config file, the token file and the database directory.
 pub fn run(config_path: &Path) -> Result<Config, CheckError> {
     let meta = std::fs::metadata(config_path).map_err(|_| CheckError::ConfigUnreadable)?;
-    if !private_mode(&meta) {
+    if !private_mode(config_path, &meta) {
         return Err(CheckError::ConfigMode);
     }
     // Config errors are written to never echo file contents.
@@ -78,7 +96,7 @@ pub fn read_token(config: &Config) -> Result<String, CheckError> {
     if !meta.is_file() {
         return Err(CheckError::TokenFileNotRegular);
     }
-    if !private_mode(&meta) {
+    if !private_mode(path, &meta) {
         return Err(CheckError::TokenFileMode);
     }
     let raw = std::fs::read_to_string(path).map_err(|_| CheckError::TokenFileUnreadable)?;
