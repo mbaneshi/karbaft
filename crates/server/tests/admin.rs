@@ -83,7 +83,10 @@ async fn admin_serves_manifest_and_icons_with_types() {
     let (app, _d) = setup().await;
     let res = get(&app, "/admin/manifest.webmanifest").await;
     assert_eq!(res.status(), StatusCode::OK);
-    let ct = res.headers()[header::CONTENT_TYPE].to_str().unwrap().to_owned();
+    let ct = res.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .to_owned();
     assert!(ct.contains("json"), "manifest content type {ct}");
     let manifest: serde_json::Value = serde_json::from_str(&text(res).await).unwrap();
     assert_eq!(manifest["start_url"], "/admin/");
@@ -102,5 +105,8 @@ async fn admin_serves_manifest_and_icons_with_types() {
     let res = get(&app, "/admin/icons/x.png").await;
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
     let shell = text(get(&app, "/admin/").await).await;
-    assert!(shell.contains("rel=\"manifest\""), "shell links the manifest");
+    assert!(
+        shell.contains("rel=\"manifest\""),
+        "shell links the manifest"
+    );
 }
