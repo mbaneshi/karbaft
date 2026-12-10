@@ -42,6 +42,12 @@ describe('preview frame document (note 31)', () => {
 		expect(doc.indexOf('<base')).toBeLessThan(doc.indexOf('<meta'));
 	});
 
+	it('takes the page\'s scripts out (the sandbox runs none)', () => {
+		const doc = frameDoc('<html><head><script data-site-mode>try{}catch(e){}</script></head><body><p>x</p><SCRIPT src="/s.js"></SCRIPT></body></html>', 'light');
+		expect(doc).not.toMatch(/<script/i);
+		expect(doc).toContain('<p>x</p>');
+	});
+
 	it('copes with a document without a head', () => {
 		expect(frameDoc('<p>x</p>', 'light')).toBe('<base target="_blank"><p>x</p>');
 	});

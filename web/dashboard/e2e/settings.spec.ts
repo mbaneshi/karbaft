@@ -144,7 +144,11 @@ test('every settings group renders its form, with full and with older stored val
 	void external;
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())));
+	// The preview frame is sandboxed without scripts; the only script it is
+	// offered is the test's own init script (`open` adds one to every frame).
+	const harness = (m: { text(): string; location(): { url: string } }) =>
+		m.location().url === 'about:srcdoc' && m.text().startsWith('Blocked script execution');
+	page.on('console', (m) => void (m.type() === 'error' && !harness(m) && errors.push(m.text())));
 	await mock(page);
 	const groups = FIXTURE.schema.groups.map((g) => g.group);
 	expect(groups).toContain('chrome');
