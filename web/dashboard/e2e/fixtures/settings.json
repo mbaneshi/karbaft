@@ -10,6 +10,18 @@
       "services": [],
       "tone": ""
     },
+    "chrome": {
+      "footer_credit_hidden": false,
+      "footer_enamad_code": null,
+      "footer_enamad_id": null,
+      "footer_links": [],
+      "footer_note": null,
+      "footer_variant": "simple",
+      "header_cta_href": null,
+      "header_cta_label": null,
+      "header_variant": "bar",
+      "menu": []
+    },
     "notify": {
       "bale_chat_id": null
     },
@@ -669,6 +681,155 @@
             "roundness",
             "density",
             "motion"
+          ]
+        }
+      },
+      {
+        "group": "chrome",
+        "label": "سربرگ، منو و پانویس",
+        "schema": {
+          "$defs": {
+            "MenuItem": {
+              "additionalProperties": false,
+              "properties": {
+                "href": {
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": "string",
+                  "x-label": "پیوند (مثلاً ‎/about‎)"
+                },
+                "label": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "عنوان"
+                }
+              },
+              "required": [
+                "label",
+                "href"
+              ],
+              "type": "object",
+              "x-order": [
+                "label",
+                "href"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "footer_credit_hidden": {
+              "default": false,
+              "description": "The developer credit (a link to mbaneshi.ir) is shown unless the\nowner hides it.",
+              "type": "boolean",
+              "x-label": "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"
+            },
+            "footer_enamad_code": {
+              "default": null,
+              "pattern": "^[A-Za-z0-9]{16,64}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "کد نماد اعتماد"
+            },
+            "footer_enamad_id": {
+              "default": null,
+              "description": "The eNamad trust seal (اینماد): its id and code, both or neither.\nThe footer then shows eNamad's official badge.",
+              "pattern": "^[0-9]{1,12}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "شناسهٔ نماد اعتماد (اینماد)"
+            },
+            "footer_links": {
+              "default": [],
+              "description": "Shown before the privacy notice and the sign-in link, which are\nalways there.",
+              "items": {
+                "$ref": "#/$defs/MenuItem"
+              },
+              "maxItems": 8,
+              "type": "array",
+              "x-label": "پیوندهای پانویس"
+            },
+            "footer_note": {
+              "default": null,
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن پانویس"
+            },
+            "footer_variant": {
+              "default": "simple",
+              "enum": [
+                "simple",
+                "columns"
+              ],
+              "type": "string",
+              "x-label": "چیدمان پانویس",
+              "x-labels": [
+                "ساده",
+                "ستونی"
+              ]
+            },
+            "header_cta_href": {
+              "default": null,
+              "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند دکمهٔ سربرگ"
+            },
+            "header_cta_label": {
+              "default": null,
+              "maxLength": 40,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن دکمهٔ سربرگ"
+            },
+            "header_variant": {
+              "default": "bar",
+              "enum": [
+                "bar",
+                "centered"
+              ],
+              "type": "string",
+              "x-label": "چیدمان سربرگ",
+              "x-labels": [
+                "نوار",
+                "وسط‌چین"
+              ]
+            },
+            "menu": {
+              "default": [],
+              "description": "Empty: the automatic menu (published pages, then the blog).",
+              "items": {
+                "$ref": "#/$defs/MenuItem"
+              },
+              "maxItems": 12,
+              "type": "array",
+              "x-label": "منو (خالی یعنی خودکار)"
+            }
+          },
+          "title": "ChromeSettings",
+          "type": "object",
+          "x-order": [
+            "header_variant",
+            "menu",
+            "header_cta_label",
+            "header_cta_href",
+            "footer_variant",
+            "footer_note",
+            "footer_links",
+            "footer_enamad_id",
+            "footer_enamad_code",
+            "footer_credit_hidden"
           ]
         }
       },

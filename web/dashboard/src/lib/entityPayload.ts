@@ -40,6 +40,22 @@ export function fillDefaults(schema: ObjectSchema, data: Record<string, unknown>
 }
 
 /**
+ * A stored settings object as the form needs it: every field present.
+ * A group stores what was last saved, so a field added since (or one a
+ * partial write left out) is absent; the server reads it as the schema's
+ * `default`, and so does the form. Without a value, a widget's bound
+ * prop is `undefined` and Svelte refuses the binding, which aborts the
+ * whole render (the page stays on its loading placeholder).
+ */
+export function settingsValue(schema: ObjectSchema, stored: Record<string, unknown>): Record<string, unknown> {
+	const out = { ...stored };
+	for (const [name, f] of Object.entries(schema.properties ?? {})) {
+		if (out[name] === undefined) out[name] = f.default !== undefined ? structuredClone(f.default) : emptyFor(f);
+	}
+	return out;
+}
+
+/**
  * Remove empty strings (recursively) from a block document, so optional props the
  * editor injected as '' are absent, not invalid. Text is otherwise left untouched.
  */

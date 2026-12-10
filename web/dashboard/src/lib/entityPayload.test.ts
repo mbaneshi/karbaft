@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entityPayload } from './entityPayload';
+import { entityPayload, settingsValue } from './entityPayload';
 
 const schema = {
 	required: ['title'],
@@ -40,5 +40,33 @@ describe('entityPayload block docs', () => {
 		expect(entityPayload(sch, { doc })).toEqual({
 			doc: { sections: [{ blocks: [{ id: 'b-1', type: 'hero', props: { title: 'می\u200Cخواهم' } }] }] }
 		});
+	});
+});
+
+describe('settingsValue', () => {
+	const chrome = {
+		properties: {
+			menu: { type: 'array', default: [] },
+			footer_enamad_id: { type: ['string', 'null'], default: null },
+			footer_credit_hidden: { type: 'boolean', default: false },
+			note: { type: 'string' }
+		}
+	};
+	it('gives a field the stored object lacks its schema default', () =>
+		expect(settingsValue(chrome, { footer_enamad_id: '123456' })).toEqual({
+			menu: [],
+			footer_enamad_id: '123456',
+			footer_credit_hidden: false,
+			note: ''
+		}));
+	it('keeps stored values, nulls included', () =>
+		expect(settingsValue(chrome, { footer_enamad_id: null, footer_credit_hidden: true })).toMatchObject({
+			footer_enamad_id: null,
+			footer_credit_hidden: true
+		}));
+	it('never shares a default between loads', () => {
+		const a = settingsValue(chrome, {});
+		(a.menu as unknown[]).push({});
+		expect(settingsValue(chrome, {}).menu).toEqual([]);
 	});
 });

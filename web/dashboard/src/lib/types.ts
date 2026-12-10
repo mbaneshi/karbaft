@@ -8,6 +8,8 @@ export interface FieldSchema {
 	pattern?: string;
 	minimum?: number;
 	maximum?: number;
+	/** The server's value for a field a stored object lacks (serde's `#[serde(default)]`). */
+	default?: unknown;
 	'x-label'?: string;
 	'x-widget'?: string;
 	/** Persian label per `enum` value, in the same order. */

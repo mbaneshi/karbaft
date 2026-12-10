@@ -9,6 +9,7 @@ use ground_core::agent::brain::Brain;
 use ground_core::notify::NotifySettings;
 use ground_core::settings::Registry;
 use ground_core::settings::site::SiteSettings;
+use ground_core::site::ChromeSettings;
 use ground_core::site::theme::{BrandPreset, ThemeSettings};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ fn registry() -> Registry {
     let mut r = Registry::new();
     r.register::<SiteSettings>();
     r.register::<ThemeSettings>();
+    r.register::<ChromeSettings>();
     r.register::<Brain>();
     r.register::<NotifySettings>();
     r
@@ -128,6 +130,7 @@ fn fixture() -> Value {
         "defaults": {
             "site": serde_json::to_value(SiteSettings::default()).unwrap(),
             "theme": serde_json::to_value(ThemeSettings::default()).unwrap(),
+            "chrome": serde_json::to_value(ChromeSettings::default()).unwrap(),
             "brain": serde_json::to_value(Brain::default()).unwrap(),
             "notify": serde_json::to_value(NotifySettings::default()).unwrap(),
         },

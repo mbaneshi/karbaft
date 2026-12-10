@@ -24,6 +24,20 @@ const VALUES: Record<string, Record<string, unknown>> = {
 		hours: 'شنبه تا چهارشنبه، ۹ تا ۱۷',
 		services: [{ name: 'تنظیم اظهارنامه', price: 'از ۵ میلیون تومان', note: null }],
 		faqs: [{ q: 'آیا حضوری مراجعه کنم؟', a: 'نه، همه‌چیز آنلاین انجام می‌شود.' }]
+	},
+	// What a live site stores: a hand-made menu, a footer link, the eNamad
+	// seal and the developer credit hidden; the header button left empty.
+	chrome: {
+		...FIXTURE.defaults.chrome,
+		menu: [
+			{ label: 'خدمات', href: '/services' },
+			{ label: 'تماس', href: '/contact' }
+		],
+		footer_note: 'همهٔ حقوق محفوظ است.',
+		footer_links: [{ label: 'قوانین', href: '/terms' }],
+		footer_enamad_id: '123456',
+		footer_enamad_code: 'AbCdEf0123456789XyZ',
+		footer_credit_hidden: true
 	}
 };
 
@@ -91,6 +105,57 @@ for (const group of GROUPS) {
 		});
 	}
 }
+
+/**
+ * Every group the server lists renders its form (not the loading
+ * placeholder) with no page error: with realistic values, and with stored
+ * objects that lack fields. A group stores what was last saved, so a field
+ * added since (eNamad in #119, the credit flag in #132) is absent from it;
+ * the chrome page hung on its skeletons in production for exactly that.
+ */
+test('every settings group renders its form, with full and with older stored values', async ({ page, external }) => {
+	void external;
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())));
+	await mock(page);
+	const groups = FIXTURE.schema.groups.map((g) => g.group);
+	expect(groups).toContain('chrome');
+	const full = { ...VALUES };
+	// chrome as saved before #132: the eNamad seal set, no credit flag yet
+	const older: Record<string, Record<string, unknown>> = {
+		chrome: { footer_enamad_id: '123456', footer_enamad_code: 'AbCdEf0123456789XyZ', menu: [{ label: 'خدمات', href: '/services' }] }
+	};
+	const cases: [string, Record<string, Record<string, unknown>>][] = [
+		['full', full],
+		['older', older],
+		['empty', Object.fromEntries(groups.map((g) => [g, {}]))]
+	];
+	try {
+		for (const [name, stored] of cases) {
+			for (const group of groups) {
+				if (!(group in stored)) continue;
+				expect(Object.keys(full), `${group} has test data`).toContain(group);
+				VALUES[group] = stored[group];
+				await open(page, `/settings/${group}`, 'light');
+				await expect(page.locator('form.schema-form'), `${name} ${group}`).toBeVisible();
+				await expect(page.locator('[aria-busy="true"]'), `${name} ${group}`).toHaveCount(0);
+				expect(errors, `${name} ${group}`).toEqual([]);
+			}
+			Object.assign(VALUES, full);
+		}
+		for (const stored of [full, older]) {
+			VALUES.chrome = stored.chrome;
+			await open(page, '/settings/chrome', 'light');
+			await expect(page.getByLabel('شناسهٔ نماد اعتماد (اینماد)')).toHaveValue('123456');
+			await expect(page.getByLabel('کد نماد اعتماد')).toHaveValue('AbCdEf0123456789XyZ');
+			await expect(page.getByLabel('عنوان').first()).toHaveValue('خدمات');
+		}
+		await expect(page.locator('#f-footer_credit_hidden')).toHaveAttribute('aria-checked', 'false');
+	} finally {
+		Object.assign(VALUES, full);
+	}
+});
 
 test('theme custom brand with colours, 360 light', async ({ page, external }) => {
 	void external;
