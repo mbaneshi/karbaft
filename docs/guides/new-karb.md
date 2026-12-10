@@ -93,7 +93,80 @@ const RETENTION_WHERE: Option<&'static str> = Some(
 
 The condition is compiled at boot: a typo or unknown column stops the boot.
 
-## 5. Test on the kit
+## 5. Side tables, hooks and custom commands
+
+**Side tables (setup DDL).** For data that is not an entity (a search
+index, a counter), declare idempotent DDL; it runs at every boot after your
+entity tables exist:
+
+```rust
+m.setup("
+  CREATE VIRTUAL TABLE IF NOT EXISTS kn_fts USING fts5(id UNINDEXED, title, body);
+  CREATE TRIGGER IF NOT EXISTS kn_doc_ai AFTER INSERT ON kn_doc BEGIN
+    INSERT INTO kn_fts (id, title, body)
+    VALUES (new.id, json_extract(new.data, '$.title'), json_extract(new.data, '$.body'));
+  END;
+");
+```
+
+Every object is named `<module>_...` and created `IF NOT EXISTS`; indexes
+and triggers sit on your tables; triggers write only your tables; no
+`PRAGMA`/`ATTACH`. Anything else stops the boot with the reason. No core
+migration is involved. Side tables holding personal data need their own
+cleanup: do it in `on_deleted` (it also runs on erase and retention purge).
+
+**Hooks.** `on_created(tx, ctx, id, data)`, `on_updated(tx, ctx, id, data)`
+and `on_deleted(tx, ctx, id)` run inside the write transaction, after the
+event is logged. An `Err` rolls back the row, the event and the hook's own
+writes.
+
+**Custom commands.** A command that does more than one entity write (e.g.
+"log an activity and schedule its follow-up") gets a `Db`:
+
+```rust
+use karb_core::sdk::{Audit, Autonomy, Command, CommandError, Ctx, Db, Value, anyhow, async_trait, json, sqlx};
+
+pub struct LogActivity { db: Db }
+
+#[async_trait]
+impl Command for LogActivity {
+    const NAME: &'static str = "crm.log_activity";
+    const DESCRIPTION: &'static str = "Log an activity and its follow-up.";
+    const PERMISSION: &'static str = "activity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = LogIn;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: LogIn) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;           // BEGIN IMMEDIATE
+        let (a, _) = tx.create(ctx, "activity", i.activity).await?;
+        let (f, _) = tx.create(ctx, "follow_up", i.follow_up).await?;
+        sqlx::query("UPDATE crm_counter SET n = n + 1").execute(tx.conn()).await
+            .map_err(anyhow::Error::from)?;
+        tx.audit(ctx, Audit { entity_type: "contact", entity_id: &i.contact,
+                              event: "contact.touched", changed: &["last_activity"] }).await?;
+        tx.commit().await?;                                       // all or nothing
+        Ok(json!({ "activity": a, "follow_up": f }))
+    }
+}
+
+// in register():
+m.command_with(|db| LogActivity { db });
+```
+
+Rules: `tx.create/update/delete` are your own entity types only and behave
+exactly like the generated commands (validation, `x-ref` checks, events,
+hooks). Writes through `tx.conn()` must be covered by `tx.audit` (field
+names, never values) or an entity write in the same transaction:
+`commit` refuses a transaction that changed rows without an event, which
+keeps the K1 invariant true for your command. Dropping `tx` rolls back.
+Never call a provider while holding `tx`; queue effects (e.g.
+`notify::owner(tx.conn(), ctx, text)`) instead. For reads, `db.get`,
+`db.list`, or `db.read()` (a snapshot that is always rolled back). A new
+command needs a fixture in `crates/server/tests/kernel_invariants.rs`
+(`prepare()`), or K1 fails and tells you so.
+
+## 6. Test on the kit
 
 ```rust
 use karb_core::sdk::testkit::TestSite;
@@ -114,11 +187,11 @@ notifications, `events(id)` for the audit trail, and `pool()` for anything
 else. Enable it with the dev-dependency
 `karb-core = { path = "../../core", features = ["testkit"] }`.
 
-## 6. Before the PR
+## 7. Before the PR
 
 - `cargo test --workspace` (the boundary test and your tests), clippy, fmt.
 - Count the files you touched outside `crates/modules/<name>/`: the target
   is the two lines in `crates/modules/all`. Anything else (core, server,
   dashboard) goes under "Shared files touched" with a reason.
-- Need something the SDK does not offer (custom commands writing entities,
-  domain error codes, jobs)? Ask the SDK owner; do not import around it.
+- Need something the SDK does not offer (domain error codes, jobs, agent
+  tools for your commands)? Ask the SDK owner; do not import around it.
