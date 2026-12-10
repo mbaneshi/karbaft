@@ -11,6 +11,7 @@ repository.workspace = true
 karb-core = { path = "../../core" }
 karb-module-faq = { path = "../faq" }
 karb-module-leads = { path = "../leads", optional = true }
+karb-module-knowledge = { path = "../knowledge" }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
