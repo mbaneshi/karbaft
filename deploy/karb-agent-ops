@@ -1,0 +1,32 @@
+#!/usr/bin/bash -p
+# karb-agent-ops: the single operation the unprivileged karb-agent service may
+# run as root. Installed root-owned as /usr/local/sbin/karb-agent-ops and
+# granted alone in /etc/sudoers.d (deploy/karb-agent.sudoers).
+#
+#   karb-agent-ops status
+#
+# Nothing from the caller's environment is read. Exit codes: 2 a refused
+# argument, 3 a refused environment, otherwise karb-ctl's own code.
+set -euo pipefail
+IFS=$' \t\n'
+
+# --- install constants -------------------------------------------------------
+# deploy/test-agent-ops.sh builds a copy with exactly the first line, R and
+# OPS_UID changed; it also checks the shipped file carries these values.
+readonly R=''
+readonly OPS_UID=0
+readonly KARB_CTL=$R/usr/local/sbin/karb-ctl
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if [ "$(id -u)" != "$OPS_UID" ]; then
+	echo 'karb-agent-ops: refused environment (wrong uid)' >&2
+	exit 3
+fi
+
+if [ "$#" = 1 ] && [ "$1" = status ]; then
+	exec "$KARB_CTL" status --json
+fi
+echo 'karb-agent-ops: refused' >&2
+exit 2
