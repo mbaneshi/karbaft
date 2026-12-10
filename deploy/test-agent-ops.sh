@@ -28,6 +28,9 @@ check "shipped: no root prefix" grep -qx "readonly R=''" "$src"
 check "shipped: runs as uid 0" grep -qx 'readonly OPS_UID=0' "$src"
 # shellcheck disable=SC2016 # literal text in the script
 check "shipped: karb-ctl path is fixed" grep -qx 'readonly KARB_CTL=$R/usr/local/sbin/karb-ctl' "$src"
+check "shipped: env binary is fixed" grep -qx 'readonly ENV_BIN=/usr/bin/env' "$src"
+check "shipped: clean PATH line" grep -qx 'PATH=/usr/sbin:/usr/bin' "$src"
+check "shipped: umask 077" grep -qx 'umask 077' "$src"
 check "shipped: no eval" not grep -Eq '(^|[^a-z_])eval([^a-z_]|$)' "$src"
 check "shipped: sudoers line" grep -qx 'karb-agent ALL=(root) NOPASSWD: /usr/local/sbin/karb-agent-ops status' "$root/deploy/karb-agent.sudoers"
 
@@ -48,6 +51,7 @@ check "test copy differs only in the shebang and two install lines" diff <(strip
 # The stub answers only to exactly `status --json`.
 cat >"$R/usr/local/sbin/karb-ctl" <<EOF2
 #!$BASH
+/usr/bin/env >"$T/env.dump"
 [ "\$#" = 2 ] && [ "\$1" = status ] && [ "\$2" = --json ] || { echo "stub: unexpected args: \$*" >&2; exit 9; }
 echo '[]'
 EOF2
@@ -72,11 +76,23 @@ refused "provision x refused" provision x
 refused "empty argument refused" ''
 refused "status;id as one argument refused" 'status;id'
 refused "status --json refused" status --json
+refused "status+newline refused" $'status\n'
+refused "status+space refused" 'status '
+refused "-- refused" --
+refused "glob s* refused" 's*'
 
 # Environment steering must not matter: the path to karb-ctl is a constant.
 mkdir -p "$T/evil"
 printf '#!%s\necho EVIL\n' "$BASH" >"$T/evil/karb-ctl"
 chmod 0755 "$T/evil/karb-ctl"
+rc=0
+out=$(PATH="$T/evil:$PATH" KARB_CTL="$T/evil/karb-ctl" REQUIRE_ROOT=0 "$ops" status 2>/dev/null) || rc=$?
+rm -f "$T/env.dump"
+rc=0
+out=$(SYSTEMCTL=evil BASH_ENV=evil KARB_ETC=evil FOO=bar "$ops" status 2>/dev/null) || rc=$?
+# bash itself adds PWD, SHLVL and _ to the stub; nothing else may appear.
+got=$(grep -Ev '^(PWD|SHLVL|_|OLDPWD)=' "$T/env.dump" | sort | tr '\n' ' ')
+if [ "$rc" = 0 ] && [ "$got" = 'LANG=C.UTF-8 PATH=/usr/sbin:/usr/bin ' ]; then ok "karb-ctl gets a clean environment"; else bad "child env (rc=$rc got=$got)"; fi
 rc=0
 out=$(PATH="$T/evil:$PATH" KARB_CTL="$T/evil/karb-ctl" REQUIRE_ROOT=0 "$ops" status 2>/dev/null) || rc=$?
 if [ "$rc" = 0 ] && [ "$out" = '[]' ]; then ok "env PATH/KARB_CTL/REQUIRE_ROOT cannot steer it"; else bad "env steering (rc=$rc out=$out)"; fi
