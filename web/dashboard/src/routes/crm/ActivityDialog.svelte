@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { createEntity, getEntity, updateEntity } from '$lib/api/entities';
+	import { runCommand } from '$lib/api/commands';
 	import { Button, DatePicker, Dialog, Select } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import Textarea from '$lib/widgets/Textarea.svelte';
@@ -8,10 +8,9 @@
 	import { CRM } from './messages';
 
 	/**
-	 * Log an activity on an opportunity. Two audited commands: the activity's
-	 * create, then (when a next follow-up is set) the opportunity's update.
-	 * If the second fails, the activity stays and the error offers a retry of
-	 * just that step (ruling: atomic once the SDK has a Tx handle).
+	 * Log an activity on an opportunity through `crm.log_activity`: one
+	 * command, one transaction. A next follow-up set here also becomes the
+	 * opportunity's; on any error nothing is written.
 	 */
 	let {
 		open = $bindable(false),
@@ -32,40 +31,24 @@
 	let next = $state<string | null>(null);
 	let busy = $state(false);
 	let failure = $state('');
-	/** Set once the activity exists and only the follow-up step is left. */
-	let pendingFollowUp = $state<string | null>(null);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const options = $derived(Object.entries(kinds).map(([value, label]) => ({ value, label })));
-
-	async function moveFollowUp(at: string) {
-		const row = await getEntity('crm_opportunity', opportunity.id);
-		await updateEntity('crm_opportunity', row.id, { ...row.data, next_follow_up: at }, row.version);
-	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
 		failure = '';
 		try {
-			if (pendingFollowUp === null) {
-				const at = next ? toUtc({ day: next, hour: 9, minute: 0 }, tz) : null;
-				await createEntity('crm_activity', {
+			await runCommand('crm.log_activity', {
+				data: {
 					opportunity: opportunity.id,
 					kind,
 					occurred_at: new Date().toISOString(),
 					summary: summary.trim(),
-					next_follow_up: at
-				});
-				if (!at) return finish();
-				pendingFollowUp = at;
-			}
-			try {
-				await moveFollowUp(pendingFollowUp);
-			} catch (err) {
-				failure = `${CRM.followUpFailed} ${message(err)}`;
-				return;
-			}
+					next_follow_up: next ? toUtc({ day: next, hour: 9, minute: 0 }, tz) : null
+				}
+			});
 			finish();
 		} catch (err) {
 			failure = message(err);
@@ -77,7 +60,6 @@
 	function finish() {
 		summary = '';
 		next = null;
-		pendingFollowUp = null;
 		open = false;
 		ondone();
 	}
@@ -92,8 +74,8 @@
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CRM.cancel}</Button>
-		<Button type="submit" form="crm-activity" variant="primary" loading={busy} disabled={!pendingFollowUp && !summary.trim()}>
-			{pendingFollowUp ? CRM.retry : CRM.save}
+		<Button type="submit" form="crm-activity" variant="primary" loading={busy} disabled={!summary.trim()}>
+			{CRM.save}
 		</Button>
 	{/snippet}
 </Dialog>

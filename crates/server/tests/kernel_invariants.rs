@@ -557,6 +557,13 @@ async fn prepare(w: &World, name: &str) -> Value {
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
+        // An activity that also moves `k1-opp`'s follow-up (two entity writes).
+        "crm.log_activity" => {
+            crm_parents(w).await;
+            json!({"data": {"opportunity": "k1-opp", "summary": "تماس",
+                            "occurred_at": "2026-12-10T08:00:00Z",
+                            "next_follow_up": "2026-12-12T05:30:00Z"}})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,

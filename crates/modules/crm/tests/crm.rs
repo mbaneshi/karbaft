@@ -2,7 +2,7 @@
 //! and the contact retention rule.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{CommandError, Value, json};
+use karb_core::sdk::{CommandError, Value, json, sqlx};
 use karb_module_crm::{CONTACT_RETENTION_WHERE, Crm};
 
 async fn site() -> Site {
@@ -202,4 +202,68 @@ async fn contacts_of_lost_or_idle_opportunities_go_after_24_months() {
     let mut want = vec![ca, cd];
     want.sort();
     assert_eq!(due, want);
+}
+
+#[tokio::test]
+async fn logging_an_activity_moves_the_follow_up_in_one_audited_command() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let out = s
+        .run(
+            "crm.log_activity",
+            json!({"data": {"opportunity": opp, "kind": "call", "summary": "تماس اول",
+                            "occurred_at": "2026-12-10T08:00:00.000Z",
+                            "next_follow_up": "2026-12-12T05:30:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["opportunity_version"], 2);
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["next_follow_up"], "2026-12-12T05:30:00.000Z");
+    let events: Vec<String> = s.events(&opp).await.into_iter().map(|e| e.0).collect();
+    assert_eq!(
+        events,
+        ["crm_opportunity.created", "crm_opportunity.updated"]
+    );
+    let act = out["id"].as_str().unwrap();
+    assert_eq!(s.events(act).await[0].0, "crm_activity.created");
+
+    // Without a follow-up only the activity is written.
+    let out = s
+        .run(
+            "crm.log_activity",
+            json!({"data": {"opportunity": opp, "summary": "یادداشت",
+                            "occurred_at": "2026-12-10T09:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    assert!(out["opportunity_version"].is_null());
+    assert_eq!(s.events(&opp).await.len(), 2);
+
+    // A bad reference writes nothing.
+    let before = s.list("crm_activity").await.len();
+    let err = s
+        .run(
+            "crm.log_activity",
+            json!({"data": {"opportunity": "nope", "summary": "x",
+                            "occurred_at": "2026-12-10T09:00:00.000Z",
+                            "next_follow_up": "2026-12-12T05:30:00.000Z"}}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "validation.failed");
+    assert_eq!(s.list("crm_activity").await.len(), before);
+
+    // An agent has to ask.
+    let err = s
+        .run_as(
+            &s.agent(),
+            "crm.log_activity",
+            json!({"data": {"opportunity": opp, "summary": "x",
+                            "occurred_at": "2026-12-10T09:00:00.000Z"}}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "command.needs_approval");
 }

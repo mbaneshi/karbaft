@@ -8,7 +8,10 @@
 //! out of `AUDIT_VALUES`, so Daftar masks them and only an audited reveal or
 //! export shows them. No automatic outreach of any kind lives here.
 
-use karb_core::sdk::{Entity, Module, ModuleBuilder, Value};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, Value, anyhow,
+    async_trait, json, sqlx,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -297,8 +300,8 @@ pub enum ActivityKind {
     Message,
 }
 
-/// Something that happened on an opportunity. A set `next_follow_up` moves
-/// the opportunity's own (the dashboard writes both, each audited).
+/// Something that happened on an opportunity. Logged through
+/// [`LogActivity`], a set `next_follow_up` also moves the opportunity's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["opportunity", "kind", "occurred_at", "summary", "next_follow_up"],
@@ -331,6 +334,58 @@ impl Entity for Activity {
         &["opportunity", "kind", "occurred_at", "next_follow_up"];
 }
 
+/// `crm.log_activity` input: the activity's data, as for `crm_activity.create`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LogActivityInput {
+    pub data: Value,
+}
+
+/// Logs an activity and, when it sets a next follow-up, moves the
+/// opportunity's next follow-up to it: one transaction, both audited.
+pub struct LogActivity {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for LogActivity {
+    const NAME: &'static str = "crm.log_activity";
+    const DESCRIPTION: &'static str = "Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up.";
+    const PERMISSION: &'static str = "crm_activity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = LogActivityInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: LogActivityInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (id, _) = tx.create(ctx, Activity::TYPE, input.data).await?;
+        // The stored (validated) activity, read back in the same transaction.
+        let (data,): (String,) = sqlx::query_as("SELECT data FROM crm_crm_activity WHERE id = ?")
+            .bind(&id)
+            .fetch_one(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+        let activity: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let mut opportunity_version = None;
+        if let Some(next) = activity["next_follow_up"].as_str() {
+            let opp = activity["opportunity"].as_str().unwrap_or_default();
+            let (data, version): (String, i64) =
+                sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                    .bind(opp)
+                    .fetch_one(tx.conn())
+                    .await
+                    .map_err(anyhow::Error::from)?;
+            let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+            data["next_follow_up"] = json!(next);
+            opportunity_version = Some(
+                tx.update(ctx, Opportunity::TYPE, opp, data, version)
+                    .await?,
+            );
+        }
+        tx.commit().await?;
+        Ok(json!({"id": id, "opportunity_version": opportunity_version}))
+    }
+}
+
 pub struct Crm;
 
 impl Module for Crm {
@@ -342,6 +397,7 @@ impl Module for Crm {
         m.entity::<Contact>();
         m.entity::<Opportunity>();
         m.entity::<Activity>();
+        m.command_with(|db| LogActivity { db });
     }
 }
 
