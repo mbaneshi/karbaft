@@ -5,7 +5,7 @@ const API: Record<string, unknown> = {
 	'GET /v1/auth/me': { sub: 'u1', username: 'admin', perms: ['*:*'] },
 	'GET /v1/schema': {
 		groups: [
-			{ group: 'site', label: 'تنظیمات سایت', schema: { type: 'object', properties: {} } },
+			{ group: 'site', label: 'نام و شعار سایت', schema: { type: 'object', properties: {} } },
 			{ group: 'contact', label: 'تماس', schema: { type: 'object', properties: {} } }
 		]
 	},
@@ -13,7 +13,7 @@ const API: Record<string, unknown> = {
 		{
 			name: 'blog',
 			enabled: true,
-			entities: [{ type: 'post', label: 'نوشته', label_plural: 'نوشته‌ها' }]
+			entities: [{ type: 'post', label: 'نوشته', label_plural: 'وبلاگ' }]
 		}
 	],
 	'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس' },

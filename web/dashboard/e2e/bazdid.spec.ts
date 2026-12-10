@@ -141,8 +141,8 @@ test('the menu has Bazdid; /analytics redirects to it', async ({ page, external 
 	await mock(page);
 	await open(page, '/analytics', 'light');
 	await expect(page).toHaveURL(/\/admin\/bazdid$/);
-	await expect(page.getByRole('link', { name: 'بازدید', exact: true }).first()).toBeVisible();
-	await expect(page.getByRole('link', { name: 'آمار بازدید' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'آمار بازدید', exact: true }).first()).toBeVisible();
+	await expect(page.locator('a[href="/admin/analytics"]')).toHaveCount(0);
 });
 
 test('range control: keyboard reaches preset, days and compare; the range follows across screens', async ({ page, external }) => {

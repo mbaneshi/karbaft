@@ -1,4 +1,4 @@
 import type { MenuDecl } from '$lib/menu';
 import { WALLET } from '$lib/wallet';
 
-export const menu: MenuDecl = { label: WALLET.nav, href: '/wallet', icon: 'wallet', order: 70 };
+export const menu: MenuDecl = { label: WALLET.nav, href: '/wallet', icon: 'wallet', order: 70, section: 'money' };

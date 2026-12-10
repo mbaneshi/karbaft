@@ -117,6 +117,8 @@
 
 .kit-sheet-start {
 	inset-inline-start: 0;
+	/* The menu drawer: narrow, so the page stays in view beside it (polish note 28). */
+	inline-size: min(17rem, 78vw);
 	border-inline-end: 1px solid var(--color-border-default);
 }
 

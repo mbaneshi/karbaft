@@ -162,7 +162,7 @@ impl ChromeSettings {
 
 impl SettingsGroup for ChromeSettings {
     const GROUP: &'static str = "chrome";
-    const LABEL: &'static str = "سربرگ، منو و پانویس";
+    const LABEL: &'static str = "بالا و پایین صفحه";
     const AUDIT_VALUES: &'static [&'static str] = &[
         "header_variant",
         "menu",

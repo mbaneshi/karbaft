@@ -22,7 +22,11 @@ test('the side menu becomes a drawer under 768 px, and closes with Escape', asyn
 	await expect(page.getByRole('navigation', { name: 'منوی اصلی' })).toBeHidden();
 	await opener.click();
 	const drawer = page.getByRole('dialog');
-	await expect(drawer.getByRole('link', { name: 'نوشته‌ها' })).toBeVisible();
+	// The section holding the current page is open; the others start closed.
+	await expect(drawer.getByRole('link', { name: 'کیف پول' })).toBeVisible();
+	await expect(drawer.getByRole('link', { name: 'وبلاگ' })).toBeHidden();
+	await drawer.getByRole('button', { name: 'محتوا' }).click();
+	await expect(drawer.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
 	await expect(page).toHaveScreenshot('drawer-360-light.png');
 	await page.keyboard.press('Escape');
 	await expect(drawer).toBeHidden();
@@ -38,6 +42,34 @@ test('desktop shows the side menu, marks the current page and has breadcrumbs', 
 	await expect(nav.getByRole('link', { name: 'کیف پول' })).toHaveAttribute('aria-current', 'page');
 	const crumbs = page.getByRole('navigation', { name: 'مسیر صفحه' });
 	await expect(crumbs.getByRole('link', { name: 'کافه نمونه' })).toHaveAttribute('href', '/admin/');
+});
+
+test('menu sections open and close by keyboard, remember their state, and the current one opens', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/wallet', 'light');
+	await page.evaluate(() => localStorage.removeItem('ground.dashboard.nav'));
+	await page.reload();
+	await page.waitForSelector('#main');
+	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
+	const money = nav.getByRole('button', { name: 'پول و پرداخت' });
+	const content = nav.getByRole('button', { name: 'محتوا' });
+	await expect(money).toHaveAttribute('aria-expanded', 'true');
+	await expect(content).toHaveAttribute('aria-expanded', 'false');
+	await expect(nav.getByRole('link', { name: 'وبلاگ' })).toBeHidden();
+	await content.focus();
+	await page.keyboard.press('Enter');
+	await expect(content).toHaveAttribute('aria-expanded', 'true');
+	await expect(nav.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
+	await money.focus();
+	await page.keyboard.press('Space');
+	await expect(money).toHaveAttribute('aria-expanded', 'false');
+	// Stored: content stays open after a reload; the current page's section opens again.
+	await page.reload();
+	await page.waitForSelector('#main');
+	await expect(content).toHaveAttribute('aria-expanded', 'true');
+	await expect(money).toHaveAttribute('aria-expanded', 'true');
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ground.dashboard.nav') ?? '{}'))).toMatchObject({ content: true, money: true });
 });
 
 test('the colour mode toggle is stored and survives a reload', async ({ page, external }) => {

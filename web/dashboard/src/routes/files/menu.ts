@@ -6,5 +6,6 @@ export const menu: MenuDecl = {
 	href: '/files',
 	icon: 'folder',
 	order: 52,
-	permission: 'storage:read'
+	permission: 'storage:read',
+	section: 'content'
 };

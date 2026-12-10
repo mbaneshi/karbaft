@@ -8,6 +8,7 @@ import ModeToggle from './ModeToggle.svelte';
 import SideNav from './SideNav.svelte';
 import VersionIndicator from './VersionIndicator.svelte';
 import { colorMode, MODE_KEY } from '../mode.svelte';
+import { NAV_KEY, navSections } from './navSections.svelte';
 import { version } from '$lib/api/site';
 
 describe('SideNav', () => {
@@ -15,20 +16,52 @@ describe('SideNav', () => {
 		const onnavigate = vi.fn();
 		render(SideNav, {
 			items: [
-				{ label: 'نوشته‌ها', href: '/e/post', order: 20, icon: 'table' },
-				{ label: 'حساب', href: '/account', order: 80 }
+				{ label: 'وبلاگ', href: '/e/post', order: 20, icon: 'table', section: 'content' },
+				{ label: 'حساب کاربری', href: '/account', order: 80 }
 			],
 			path: '/e/post/12',
 			base: '/admin',
 			label: 'منو',
 			onnavigate
 		});
-		const posts = screen.getByRole('link', { name: 'نوشته‌ها' });
+		const posts = screen.getByRole('link', { name: 'وبلاگ' });
 		expect(posts).toHaveAttribute('href', '/admin/e/post');
 		expect(posts).toHaveAttribute('aria-current', 'page');
-		expect(screen.getByRole('link', { name: 'حساب' })).not.toHaveAttribute('aria-current');
+		expect(screen.getByRole('link', { name: 'حساب کاربری', hidden: true })).not.toHaveAttribute('aria-current');
 		await fireEvent.click(posts);
 		expect(onnavigate).toHaveBeenCalled();
+	});
+});
+
+describe('SideNav sections', () => {
+	const items = [
+		{ label: 'وبلاگ', href: '/e/post', order: 20, section: 'content' as const },
+		{ label: 'کیف پول', href: '/wallet', order: 70, section: 'money' as const }
+	];
+
+	beforeEach(() => {
+		localStorage.clear();
+		navSections.reload();
+	});
+
+	it('opens the current section, keeps others closed, and remembers a toggle', async () => {
+		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو' });
+		const money = screen.getByRole('button', { name: 'پول و پرداخت' });
+		const content = screen.getByRole('button', { name: 'محتوا' });
+		expect(money).toHaveAttribute('aria-expanded', 'true');
+		expect(content).toHaveAttribute('aria-expanded', 'false');
+		expect(content).toHaveAttribute('aria-controls', expect.stringContaining('content'));
+		expect(screen.queryByRole('link', { name: 'وبلاگ' })).toBeNull();
+		await fireEvent.click(content);
+		expect(content).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
+		expect(JSON.parse(localStorage.getItem(NAV_KEY)!)).toEqual({ money: true, content: true });
+	});
+
+	it('ignores a broken stored value', () => {
+		localStorage.setItem(NAV_KEY, '[1');
+		navSections.reload();
+		expect(navSections.open).toEqual({});
 	});
 });
 

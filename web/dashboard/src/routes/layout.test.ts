@@ -9,7 +9,7 @@ vi.mock('$lib/api/auth', () => ({
 	me: vi.fn().mockResolvedValue({ sub: 'u', username: 'admin', perms: ['*:*'] }),
 	logout: vi.fn()
 }));
-vi.mock('$lib/api/settings', () => ({ schema: vi.fn().mockResolvedValue({ groups: [{ group: 'site', label: 'تنظیمات سایت' }] }) }));
+vi.mock('$lib/api/settings', () => ({ schema: vi.fn().mockResolvedValue({ groups: [{ group: 'site', label: 'نام و شعار سایت' }] }) }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn().mockResolvedValue([]) }));
 vi.mock('$lib/api/site', () => ({
 	siteInfo: vi.fn().mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x' }),
@@ -30,8 +30,11 @@ describe('dashboard shell', () => {
 		const agent = nav.getByRole('link', { name: AGENT.nav });
 		expect(agent).toHaveAttribute('href', '/admin/agent');
 		expect(agent).toHaveAttribute('aria-current', 'page');
-		expect(nav.getByRole('link', { name: 'تنظیمات سایت' })).toHaveAttribute('href', '/admin/settings/site');
-		expect(nav.getAllByRole('link')).toHaveLength(11); // one settings group, no entity types, ten screens
+		// Other sections start closed: their links are in the DOM but hidden.
+		expect(nav.getByRole('link', { name: 'نام و شعار سایت', hidden: true })).toHaveAttribute('href', '/admin/settings/site');
+		expect(nav.getAllByRole('link', { hidden: true })).toHaveLength(11); // one settings group, no entity types, ten screens
+		expect(nav.getByRole('button', { name: SHELL.sections.assistant })).toHaveAttribute('aria-expanded', 'true');
+		expect(nav.getByRole('button', { name: SHELL.sections.site })).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	it('shows breadcrumbs, the site name, the version and the account menu', async () => {

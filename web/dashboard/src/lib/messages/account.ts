@@ -1,5 +1,5 @@
 export const ACCOUNT = {
-	nav: 'حساب',
+	nav: 'حساب کاربری',
 	title: 'حساب کاربری',
 	changeTitle: 'تغییر رمز عبور',
 	current: 'رمز عبور فعلی',

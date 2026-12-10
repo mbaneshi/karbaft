@@ -8,10 +8,24 @@
  * ```ts
  * // routes/reports/menu.ts
  * import type { MenuDecl } from '$lib/menu';
- * export const menu: MenuDecl = { label: 'گزارش‌ها', href: '/reports', icon: 'chart', order: 45 };
+ * export const menu: MenuDecl = { label: 'گزارش‌ها', href: '/reports', icon: 'chart', order: 45, section: 'audience' };
  * ```
+ *
+ * The menu is shown in a few collapsible sections (`SECTIONS`); an entry
+ * names its section, and one that names none goes under «مدیریت».
  */
+import { SHELL } from '$lib/messages/shell';
 import type { EntityInfo, Group } from '$lib/types';
+
+/** The menu's sections, in display order (polish note 26). */
+export const SECTION_IDS = ['site', 'content', 'assistant', 'audience', 'money', 'system'] as const;
+export type SectionId = (typeof SECTION_IDS)[number];
+
+export interface MenuSection {
+	id: SectionId;
+	label: string;
+	items: MenuEntry[];
+}
 
 export interface MenuEntry {
 	label: string;
@@ -27,6 +41,8 @@ export interface MenuEntry {
 	icon?: string;
 	/** Hidden unless the user holds it (`*:*` and `group:*` grants count). */
 	permission?: string;
+	/** The menu section it sits in; `system` when left out. */
+	section?: SectionId;
 }
 
 /** What a dynamic entry may depend on. */
@@ -51,14 +67,25 @@ export const routeMenus: Record<string, MenuDecl> = import.meta.glob<MenuDecl>('
 	import: 'menu'
 });
 
-/** The visible entries, in menu order. */
+/** The visible entries, in menu order; one entry per address (the first declared wins). */
 export function buildMenu(decls: Record<string, MenuDecl>, ctx: MenuContext): MenuEntry[] {
+	const seen = new Set<string>();
 	return Object.values(decls)
 		.flatMap((d) => (typeof d === 'function' ? d(ctx) : [d]))
 		.filter((e) => allowed(ctx.perms, e.permission))
+		.filter((e) => !seen.has(e.href) && !!seen.add(e.href))
 		.map((e, i) => ({ e, i }))
 		.sort((a, b) => a.e.order - b.e.order || a.i - b.i)
 		.map(({ e }) => e);
+}
+
+/** The entries grouped into their sections, in section order; empty sections left out. */
+export function groupMenu(entries: MenuEntry[]): MenuSection[] {
+	return SECTION_IDS.map((id) => ({
+		id,
+		label: SHELL.sections[id],
+		items: entries.filter((e) => (e.section ?? 'system') === id)
+	})).filter((s) => s.items.length > 0);
 }
 
 /** True when `pathname` (without the base) is the entry's page or below it. */
