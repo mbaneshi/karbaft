@@ -275,6 +275,11 @@ A production deploy ships a tagged release and nothing else:
   upgrades each site (`ground-ctl upgrade` or `deploy`), then the hub on
   hosts that run one: copy `ground-hub` to the host and run
   `sudo ground-ctl hub-upgrade <file> vX.Y.Z` (see "Bale hub: upgrades").
+- The Dockerfile compiles on the build machine's own CPU and cross-compiles
+  to the target (zig as the C compiler, rust-lld as the linker), and keeps
+  cargo's registry and build folder in BuildKit cache mounts: a release after
+  a small change rebuilds only what changed. The caches live in the local
+  builder; `docker builder prune` makes the next build cold again.
 - On-prem, a failed smoke redeploys the previous version with
   `ground-ctl rollback` (binary and pre-upgrade database; writes made in the
   seconds since the upgrade stay in the database moved aside). A failed
