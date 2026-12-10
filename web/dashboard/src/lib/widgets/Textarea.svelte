@@ -1,0 +1,36 @@
+<script lang="ts">
+	import Field from '$lib/components/Field.svelte';
+	import type { FieldSchema } from '$lib/types';
+
+	/** Prose on several lines (`x-widget: textarea`, or a long string field), on the kit's field. */
+	let {
+		id,
+		label,
+		field,
+		value = $bindable(''),
+		error
+	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
+</script>
+
+<Field {id} {label} {error}>
+	{#snippet control(c)}
+		<textarea
+			id={c.id}
+			class="kit-input"
+			dir="auto"
+			rows="3"
+			maxlength={field.maxLength}
+			aria-describedby={c.describedby}
+			aria-invalid={c.invalid || undefined}
+			bind:value
+		></textarea>
+	{/snippet}
+</Field>
+
+<style>
+	textarea.kit-input {
+		padding-block: 0.5rem;
+		resize: vertical;
+		line-height: 1.7;
+	}
+</style>

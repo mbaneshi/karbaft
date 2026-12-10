@@ -17,9 +17,96 @@ const POST_SCHEMA = {
 		slug: text('نشانی'),
 		title: text('عنوان', { minLength: 1, maxLength: 200 }),
 		body: { type: 'string', 'x-label': 'متن', 'x-widget': 'markdown' },
-		published: { type: 'boolean', 'x-label': 'منتشر شود' }
+		published: { type: 'boolean', 'x-label': 'منتشر شود' },
+		published_at: { type: ['string', 'null'], 'x-label': 'زمان انتشار', 'x-widget': 'datetime', 'x-timezone': 'Asia/Tehran' }
 	},
 	required: ['slug', 'title', 'body', 'published']
+};
+const PAGE_SCHEMA = {
+	type: 'object',
+	properties: {
+		slug: text('نشانی'),
+		title: text('عنوان', { minLength: 1, maxLength: 200 }),
+		doc: {
+			type: 'object',
+			'x-label': 'محتوا',
+			'x-widget': 'blocks',
+			'x-block-groups': [
+				{ id: 'intro', label: 'معرفی' },
+				{ id: 'content', label: 'محتوا' },
+				{ id: 'chrome', label: 'سربرگ و پانویس' }
+			],
+			'x-blocks': [
+				{
+					type: 'hero',
+					label: 'بنر بالای صفحه',
+					hint: 'عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.',
+					icon: 'megaphone',
+					group: 'intro',
+					variants: [
+						{ id: 'centered', label: 'وسط‌چین', hint: 'عنوان و دکمه وسط، روی کادر.', description: '' },
+						{ id: 'plain', label: 'ساده', hint: 'متن ساده از راست، بدون کادر.', description: '' }
+					],
+					schema: {
+						type: 'object',
+						'x-order': ['title', 'subtitle', 'cta_label', 'cta_href'],
+						properties: {
+							title: { type: 'string', 'x-label': 'عنوان' },
+							subtitle: { type: ['string', 'null'], 'x-label': 'زیرعنوان' },
+							cta_label: { type: ['string', 'null'], 'x-label': 'متن دکمه' },
+							cta_href: { type: ['string', 'null'], 'x-label': 'پیوند دکمه', 'x-widget': 'link' }
+						}
+					}
+				},
+				{
+					type: 'cards',
+					label: 'کارت‌ها',
+					hint: 'چند کارت کوتاه، مثل ویژگی‌ها یا مراحل کار.',
+					icon: 'squares',
+					group: 'content',
+					variants: [{ id: 'grid', label: 'شبکه', hint: 'کارت‌ها کنار هم در چند ستون.', description: '' }],
+					schema: {
+						type: 'object',
+						$defs: {
+							CardItem: {
+								type: 'object',
+								'x-order': ['title', 'body'],
+								properties: {
+									title: { type: 'string', 'x-label': 'عنوان' },
+									body: { type: ['string', 'null'], 'x-label': 'توضیح', 'x-widget': 'textarea' }
+								}
+							}
+						},
+						properties: {
+							title: { type: ['string', 'null'], 'x-label': 'عنوان' },
+							items: { type: 'array', 'x-label': 'کارت‌ها', items: { $ref: '#/$defs/CardItem' } }
+						}
+					}
+				},
+				{ type: 'header', label: 'سربرگ سایت', icon: 'menu', group: 'chrome', schema: { type: 'object', properties: {} } }
+			]
+		},
+		published: { type: 'boolean', 'x-label': 'منتشر شود' }
+	}
+};
+const ABOUT = {
+	slug: 'about',
+	title: 'دربارهٔ ما',
+	published: true,
+	doc: {
+		sections: [
+			{ band: 'muted', blocks: [{ id: 'b-hero', type: 'hero', props: { title: 'دفتر حسابداری کوچک در شیراز', cta_label: 'تماس با ما', cta_href: '/new-office' } }] },
+			{
+				blocks: [
+					{
+						id: 'b-cards',
+						type: 'cards',
+						props: { title: 'چرا ما', items: [{ title: 'دقیق', body: 'دفترها را هر ماه می‌بندیم.\nگزارش ساده می‌فرستیم.' }] }
+					}
+				]
+			}
+		]
+	}
 };
 const FAQ_SCHEMA = {
 	type: 'object',
@@ -40,7 +127,7 @@ const MODULES = [
 		reason: null,
 		settings: [],
 		entities: [
-			{ type: 'page', label: 'صفحه', label_plural: 'صفحه‌ها', title_field: 'title', schema: POST_SCHEMA },
+			{ type: 'page', label: 'صفحه', label_plural: 'صفحه‌ها', title_field: 'title', schema: PAGE_SCHEMA },
 			{ type: 'post', label: 'نوشته', label_plural: 'نوشته‌ها', title_field: 'title', schema: POST_SCHEMA }
 		]
 	},
@@ -58,7 +145,7 @@ const MODULES = [
 const post = (id: string, title: string, published: boolean, updated: string) => ({
 	id,
 	version: 3,
-	data: { slug: id, title, body: 'متن نمونه', published },
+	data: { slug: id, title, body: 'متن نمونه', published, published_at: '2026-12-07T12:22:55.569Z' },
 	updated_at: updated
 });
 const POSTS = [
@@ -153,12 +240,16 @@ const API: Record<string, unknown> = {
 	'GET /v1/entities/post/tax-1405': { id: 'tax-1405', version: 3, data: POSTS[0].data },
 	'GET /v1/entities/post/tax-1405/revisions': {
 		items: [
-			{ at: '2026-12-07T08:30:00Z', actor: 'admin', event: 'updated', version: 3, data: POSTS[0].data },
-			{ at: '2026-12-06T10:00:00Z', actor: 'admin', event: 'updated', version: 2, data: { ...POSTS[0].data, title: 'مالیات ۱۴۰۵' } },
-			{ at: '2026-12-05T09:00:00Z', actor: 'admin', event: 'created', version: 1, data: { ...POSTS[0].data, title: 'پیش‌نویس' } }
+			{ at: '2026-12-07T08:30:00Z', actor: 'u-1', actor_kind: 'human', actor_name: 'admin', event: 'updated', version: 3, data: POSTS[0].data },
+			{ at: '2026-12-06T10:00:00Z', actor: 'agent:u-1', actor_kind: 'agent', actor_name: 'admin', event: 'updated', version: 2, data: { ...POSTS[0].data, title: 'مالیات ۱۴۰۵' } },
+			{ at: '2026-12-05T09:00:00Z', actor: 'system', actor_kind: 'system', actor_name: null, event: 'created', version: 1, data: { ...POSTS[0].data, title: 'پیش‌نویس' } }
 		]
 	},
 	'PUT /v1/entities/post/tax-1405': { version: 4 },
+	'GET /v1/entities/page/about': { id: 'about', version: 2, data: ABOUT },
+	'GET /v1/entities/page/about/revisions': {
+		items: [{ at: '2026-12-06T10:00:00Z', actor: 'system', actor_kind: 'system', actor_name: null, event: 'created', version: 1, data: ABOUT }]
+	},
 	'GET /v1/changesets': [],
 	'GET /v1/changesets/cs1': CHANGESET,
 	'POST /v1/agent/chat': { conversation_id: 'c1', reply: 'پیش‌نویس صفحه را ساختم. پیش از انتشار آن را ببینید.', changeset_id: 'cs1' },
@@ -246,6 +337,7 @@ const SCREENS: { name: string; path: string; setup?: (page: Page) => Promise<voi
 	{ name: 'faq-empty', path: '/e/faq_item' },
 	{ name: 'posts', path: '/e/post' },
 	{ name: 'post-editor', path: '/e/post/tax-1405' },
+	{ name: 'page-editor', path: '/e/page/about' },
 	{ name: 'agent-empty', path: '/agent' },
 	{
 		name: 'agent-conversation',
@@ -408,3 +500,28 @@ test('Daftar shows _sqlx_migrations with the underscore first, and its Persian t
 	await expect(card).toHaveCSS('text-decoration-line', 'none');
 });
 
+
+test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
+	await expect(dialog.getByText('عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.')).toBeVisible();
+	await expect(dialog.getByText('سربرگ سایت')).toHaveCount(0);
+	await expect(page).toHaveScreenshot('block-picker-1280-light.png');
+	await dialog.getByRole('button', { name: /کارت‌ها/ }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('group', { name: 'بخش ۲' }).getByRole('heading', { level: 3, name: 'کارت‌ها' })).toHaveCount(2);
+});
+
+test('entity list: each row has an edit button that opens it', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/e/post', 'light');
+	await settle(page);
+	await expect(page.getByText('برای ویرایش روی هر ردیف')).toHaveCount(0);
+	await page.getByRole('button', { name: 'ویرایش «دفتر تازهٔ ما در شیراز»' }).click();
+	await expect(page).toHaveURL(/\/admin\/e\/post\/new-office$/);
+});

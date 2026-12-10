@@ -18,13 +18,19 @@ export interface FieldSchema {
 	'x-hidden'?: boolean;
 	/** Shown only while every named field holds the given value. */
 	'x-show-when'?: Record<string, unknown>;
+	/** On a `datetime` field: the site's IANA timezone (added by the server from config). */
+	'x-timezone'?: string;
 	/** On a `blocks` field: the block types the editor may add. */
 	'x-blocks'?: BlockDef[];
+	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */
+	'x-block-groups'?: { id: string; label: string }[];
 }
 
 export interface BlockVariant {
 	id: string;
 	label: string;
+	/** One plain Persian line on what it looks like. */
+	hint?: string;
 	description: string;
 }
 
@@ -36,6 +42,9 @@ export interface BlockDef {
 	variants?: BlockVariant[];
 	icon?: string;
 	group?: string;
+	/** One plain Persian line on what the block is for (the picker shows it). */
+	hint?: string;
+	/** English, for the agent. */
 	description?: string;
 }
 
@@ -83,7 +92,12 @@ export interface EntityRow {
 
 export interface Revision {
 	at: string;
+	/** The actor's `sub`. */
 	actor: string;
+	/** `human`, `agent`, `system` or `visitor`; absent on old servers. */
+	actor_kind?: string | null;
+	/** The person's username (the one who saved, or the one an agent acted for). */
+	actor_name?: string | null;
 	/** Bare verb: created / updated / deleted. */
 	event: string;
 	version: number;

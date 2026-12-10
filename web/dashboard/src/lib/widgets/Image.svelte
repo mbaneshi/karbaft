@@ -1,0 +1,179 @@
+<script lang="ts">
+	import Button from '$lib/components/Button.svelte';
+	import Dialog from '$lib/components/Dialog.svelte';
+	import TextField from '$lib/components/TextField.svelte';
+	import { listFiles, uploadFile, type StoredFile } from '$lib/api/storage';
+	import { UI } from '$lib/messages/ui';
+	import type { FieldSchema } from '$lib/types';
+
+	/**
+	 * An image of the site (`x-widget: image`): picked from the site's media
+	 * (Files) or uploaded here; the value is the site-relative `/media/<id>`
+	 * the public pages serve. A typed address stays possible. Only the site's
+	 * own media is listed, never end users' files.
+	 */
+	let {
+		id,
+		label,
+		field,
+		value = $bindable(''),
+		error
+	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
+
+	let open = $state(false);
+	let items = $state<StoredFile[] | null>(null);
+	let failure = $state('');
+	let busy = $state(false);
+	let input: HTMLInputElement | undefined = $state();
+
+	const src = (f: StoredFile) => `/media/${encodeURIComponent(f.id)}`;
+	/** Previewed only when it is on this site: the dashboard loads nothing from elsewhere. */
+	const local = $derived(typeof value === 'string' && value.startsWith('/') ? value : '');
+
+	async function load() {
+		failure = '';
+		try {
+			const res = await listFiles(undefined, 100);
+			items = res.items.filter((f) => f.kind === 'media' && f.state === 'ready' && f.subject_id === 'site');
+		} catch {
+			items = [];
+			failure = UI.imageLoadFailed;
+		}
+	}
+	function show() {
+		open = true;
+		void load();
+	}
+	function pick(f: StoredFile) {
+		value = src(f);
+		open = false;
+	}
+	async function upload(e: Event) {
+		const file = (e.currentTarget as HTMLInputElement).files?.[0];
+		if (!file) return;
+		busy = true;
+		failure = '';
+		try {
+			const f = await uploadFile(file);
+			value = src(f);
+			open = false;
+		} catch {
+			failure = UI.imageUploadFailed;
+		} finally {
+			busy = false;
+			if (input) input.value = '';
+		}
+	}
+</script>
+
+<div class="image" role="group" aria-labelledby="{id}-l">
+	<span id="{id}-l" class="label">{label}</span>
+	<div class="row">
+		{#if local}<img class="thumb" src="{local}?w=320" alt="" />{/if}
+		<Button icon="images" onclick={show}>{UI.pickImage}</Button>
+		{#if value}<Button variant="quiet" icon="trash" onclick={() => (value = '')}>{UI.removeImage}</Button>{/if}
+	</div>
+	<TextField {id} label={UI.imageAddress} bind:value {error} maxlength={field.maxLength} dir="ltr" />
+</div>
+
+<Dialog bind:open title={UI.imageDialog} description={UI.imageDialogHint}>
+	<input bind:this={input} type="file" accept="image/*" class="kit-visually-hidden" tabindex="-1" onchange={upload} />
+	<div class="upload">
+		<Button variant="primary" icon="plus" loading={busy} onclick={() => input?.click()}>{UI.uploadImage}</Button>
+	</div>
+	{#if failure}<p class="err" role="alert">{failure}</p>{/if}
+	{#if items === null}
+		<p class="muted" role="status">{UI.uploading}</p>
+	{:else if items.length === 0}
+		<p class="muted">{UI.noImages}</p>
+	{:else}
+		<ul class="grid">
+			{#each items as f (f.id)}
+				<li>
+					<button type="button" class="pick" aria-label={f.filename} aria-pressed={value === src(f)} onclick={() => pick(f)}>
+						<img src="{src(f)}?w=320" alt="" loading="lazy" />
+						<span class="name"><bdi>{f.filename}</bdi></span>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</Dialog>
+
+<style>
+	.image {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		min-inline-size: 0;
+	}
+	.label {
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+	}
+	.thumb {
+		inline-size: 4rem;
+		block-size: 4rem;
+		object-fit: cover;
+		border-radius: var(--radius-control);
+		border: 1px solid var(--color-border-default);
+	}
+	.upload {
+		margin-block-end: var(--space-gap-inline);
+	}
+	.grid {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+		gap: 0.5rem;
+	}
+	.pick {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		inline-size: 100%;
+		padding: 0.25rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		background: var(--color-surface-raised);
+		color: var(--color-text-default);
+		font: inherit;
+		cursor: pointer;
+	}
+	.pick[aria-pressed='true'] {
+		border-color: var(--color-surface-inverse);
+		box-shadow: inset 0 0 0 1px var(--color-surface-inverse);
+	}
+	.pick:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.pick img {
+		inline-size: 100%;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		border-radius: var(--radius-control);
+	}
+	.name {
+		font-size: var(--font-size-sm);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.muted {
+		color: var(--color-text-muted);
+	}
+	.err {
+		margin: 0 0 var(--space-gap-inline);
+		color: var(--color-state-danger);
+		font-size: var(--font-size-sm);
+	}
+</style>

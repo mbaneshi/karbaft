@@ -587,3 +587,18 @@ async fn events_record_changed_field_names_only() {
     }
     assert_eq!(eventlog::verify(&t.pool).await.unwrap().first_bad_seq, None);
 }
+
+#[tokio::test]
+async fn revisions_name_the_person_who_saved() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("hello")}))
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap();
+    let revs = t.store.revisions(&t.def, id).await.unwrap();
+    assert_eq!(revs[0].actor, t.admin.actor.sub);
+    assert_eq!(revs[0].actor_kind.as_deref(), Some("human"));
+    assert_eq!(revs[0].actor_name.as_deref(), Some("admin"));
+}
