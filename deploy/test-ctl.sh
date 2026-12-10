@@ -188,6 +188,11 @@ sed -i.bak '/^delta /d' "$KARB_ETC/instances"
 # --- status --------------------------------------------------------------------
 check "status" run status
 check "status shows alpha on v1, ready" grep -Eq '^alpha +alpha.example +active +karb-v1 +200' "$T/out"
+check "status --json" run status --json
+check "json lists alpha ready on karb-v1" jq -e '.[] | select(.site=="alpha") | .ready==true and .version=="karb-v1" and .domain=="alpha.example"' "$T/out"
+check "json is one array" jq -e 'type=="array"' "$T/out"
+check "status --json filters to one site" run status --json alpha
+check "json filter yields only alpha" jq -e 'length==1 and .[0].site=="alpha"' "$T/out"
 
 # --- upgrade keeps keys, recreates a missing key directory -------------------------
 printf 'KEY\n' >"$KARB_ETC/alpha.d/kavenegar.key"
