@@ -51,7 +51,7 @@ test('menu sections open and close by keyboard, remember their state, and the cu
 	void external;
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await open(page, '/wallet', 'light');
-	await page.evaluate(() => localStorage.removeItem('ground.dashboard.nav'));
+	await page.evaluate(() => localStorage.removeItem('karb.dashboard.nav'));
 	await page.reload();
 	await page.waitForSelector('#main');
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
@@ -72,14 +72,14 @@ test('menu sections open and close by keyboard, remember their state, and the cu
 	await page.waitForSelector('#main');
 	await expect(content).toHaveAttribute('aria-expanded', 'true');
 	await expect(money).toHaveAttribute('aria-expanded', 'true');
-	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ground.dashboard.nav') ?? '{}'))).toMatchObject({ content: true, money: true });
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('karb.dashboard.nav') ?? '{}'))).toMatchObject({ content: true, money: true });
 });
 
 test('the desktop menu folds into an icon rail by keyboard, with tooltips, and stays folded', async ({ page, external }) => {
 	void external;
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await open(page, '/wallet', 'light');
-	await page.evaluate(() => localStorage.removeItem('ground.dashboard.rail'));
+	await page.evaluate(() => localStorage.removeItem('karb.dashboard.rail'));
 	await page.reload();
 	await page.waitForSelector('#main');
 	const fold = page.getByRole('button', { name: 'جمع کردن منو' });
@@ -106,7 +106,7 @@ test('the desktop menu folds into an icon rail by keyboard, with tooltips, and s
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await unfold.click();
 	await expect(page.getByRole('button', { name: 'جمع کردن منو' })).toBeVisible();
-	expect(await page.evaluate(() => localStorage.getItem('ground.dashboard.rail'))).toBe('0');
+	expect(await page.evaluate(() => localStorage.getItem('karb.dashboard.rail'))).toBe('0');
 });
 
 test('the colour mode toggle is stored and survives a reload', async ({ page, external }) => {

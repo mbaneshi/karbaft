@@ -348,7 +348,7 @@ async fn the_settings_preview_draws_a_real_page_with_drafts_and_writes_nothing()
 /// The dashboard's Playwright suite answers `/v1/theme/preview` from a
 /// fixture written here, so its preview frame shows the renderer's own
 /// HTML. Refresh it with
-/// `UPDATE_FIXTURES=1 cargo test -p ground-server --test theme_preview`.
+/// `UPDATE_FIXTURES=1 cargo test -p karb-server --test theme_preview`.
 #[tokio::test]
 async fn dashboard_preview_fixture_is_current() {
     let t = setup().await;
@@ -378,7 +378,7 @@ async fn dashboard_preview_fixture_is_current() {
     let have = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(
         have == want,
-        "{} is stale; run UPDATE_FIXTURES=1 cargo test -p ground-server --test theme_preview",
+        "{} is stale; run UPDATE_FIXTURES=1 cargo test -p karb-server --test theme_preview",
         path.display()
     );
 }

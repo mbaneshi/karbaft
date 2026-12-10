@@ -4,9 +4,9 @@
  * user never touched starts closed; the one holding the current page is
  * opened on every navigation (`reveal`).
  */
-export const NAV_KEY = 'ground.dashboard.nav';
+export const NAV_KEY = 'karb.dashboard.nav';
 /** Desktop sidebar as an icon-only rail (polish note 66): `'1'` when on. */
-export const RAIL_KEY = 'ground.dashboard.rail';
+export const RAIL_KEY = 'karb.dashboard.rail';
 
 function storedRail(): boolean {
 	try {

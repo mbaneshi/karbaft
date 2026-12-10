@@ -4,7 +4,7 @@
 //! a key, a path, a recipient or a message.
 //!
 //! Health folds the readiness checks `/readyz` runs ([`health::ready_checks`])
-//! with what `ground status` adds (outbox backlog and failures, backup age):
+//! with what `karb status` adds (outbox backlog and failures, backup age):
 //! a failed readiness check is `critical`; an outbox problem or an overdue
 //! backup is `degraded`. Wallet balance, visits and the failed-message list
 //! have their own endpoints; this one adds only what they lack (this
@@ -19,7 +19,7 @@ use crate::{
 };
 use axum::{Json, Router, extract::State, routing::get};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
-use ground_core::{backup, bot_link, clock, db, policy::Decision};
+use karb_core::{backup, bot_link, clock, db, policy::Decision};
 use serde::Serialize;
 
 pub fn routes() -> Router<AppState> {

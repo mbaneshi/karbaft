@@ -7,7 +7,7 @@
 //! - `GET /s/{token}`: a share link; spends one download, then redirects to
 //!   a short-lived download URL;
 //! - `GET /media/{id}?w=640`: site media, redirected to the closest variant
-//!   (WebP, or JPEG for photos; see `ground_core::storage::media`).
+//!   (WebP, or JPEG for photos; see `karb_core::storage::media`).
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
 //! [`SubjectResolver`] is the seam it plugs into; until it lands the

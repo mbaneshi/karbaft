@@ -8,7 +8,8 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{Duration, Utc};
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     backup,
     capability::Capabilities,
@@ -17,8 +18,7 @@ use ground_core::{
     module::Module,
     site::SiteModule,
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -121,7 +121,7 @@ async fn a_fresh_site_reports_its_state_without_writing() {
     // Start-up checks may or may not have run yet; never "degraded" here
     // (nothing failed, nothing overdue).
     assert!(["healthy", "critical"].contains(&o["health"]["level"].as_str().unwrap()));
-    assert_eq!(o["version"]["version"], ground_server::api::site::VERSION);
+    assert_eq!(o["version"]["version"], karb_server::api::site::VERSION);
     assert_eq!(o["migrations"]["applied"], o["migrations"]["carried"]);
     assert!(o["migrations"]["last_version"].as_i64().unwrap() >= 21);
     assert!(o["migrations"]["last_at"].as_str().unwrap().ends_with('Z'));
@@ -169,8 +169,8 @@ async fn counts_spend_failures_and_backups_and_names_no_secret() {
     let now = Utc::now();
 
     // Ready: a write probe and an audit run, as the running server does.
-    ground_server::health::write_probe(&state).await;
-    ground_server::health::refresh_audit(&state).await;
+    karb_server::health::write_probe(&state).await;
+    karb_server::health::refresh_audit(&state).await;
 
     // A capture now counts; one 40 days ago is before this month.
     for (at, amount) in [(now, 12_000), (now - Duration::days(40), 99_000)] {

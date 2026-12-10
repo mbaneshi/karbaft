@@ -831,7 +831,7 @@ async fn every_entity_schema_orders_its_visible_fields() {
         }
     }
     // page, post and faq_item; lead too when the build accepts leads.
-    let want = 3 + usize::from(ground_modules::ACCEPTS_LEADS);
+    let want = 3 + usize::from(karb_modules::ACCEPTS_LEADS);
     assert!(
         checked >= want,
         "checked {checked} entity forms, want {want}"
