@@ -188,3 +188,86 @@ If the site host's provider firewall drops inbound UDP on the chosen port, try o
    **Verify:** stop the agent and the alert arrives; start it and recovery is noted.
 
 **Approval asked:** this synthesis (Q1–Q7, the key handling) plus doing step 0 now. Steps 1–3 each get their own "go" at the time, with the exact commands shown first.
+
+## §8 — Design qualities: portability, extensibility, maintainability, flexibility (founder, 2026-12-11)
+
+These amend §7. Where they conflict, §8 wins.
+
+### The shape that delivers all four: three layers, each replaceable
+
+```
+ ┌─ control room (fleet module) ────────────┐        ┌─ host (karb-agent) ──────────────────┐
+ │ registry · poller · jobs · dashboard     │        │ verb registry → karb-agent-ops → karb-ctl
+ └───────────────┬──────────────────────────┘        └───────────────┬──────────────────────┘
+                 │   1. MESSAGES: karb-fleet-proto (shared crate)    │
+                 │      typed requests/replies, versioned, signed    │
+                 │   2. TRANSPORT: pluggable                         │
+                 │      wireguard+http (default) · ssh-forward ·     │
+                 │      https+mtls · agent-dial-out (NAT'd hosts)    │
+                 │   3. PRIVILEGE: per-verb, enforced on the host    │
+                 └───────────────────────────────────────────────────┘
+```
+
+### Portability
+
+- **On-prem hosts behind NAT are first-class.** The protocol has two connection modes over the same signed envelope:
+  - `listen`: the agent serves and the control room calls. For servers with a reachable address, like today's site host.
+  - `dial-out`: the agent opens an outbound connection to the control room and receives requests over it (a long-poll or WebSocket). For a mini PC in a business, behind its router.
+
+  v1 implements `listen`. The envelope, the IDs and the auth are designed so `dial-out` adds a transport, not a protocol change. (FD: every feature works in both deploy targets.)
+- **Nothing host- or provider-specific in the agent.** No Arvan, Traefik or Docker assumptions. It knows only `karb-ctl`, systemd and its own config. Host specifics (proxy, firewall) stay in `karb-ctl`'s `ctl.env` and the ops docs.
+- **One static binary, like `karb`:** musl, x86_64 and aarch64, no runtime dependencies. Any Linux with systemd ≥ 247.
+- **The transport is configuration, not code paths in handlers:** `transport = "wireguard-http" | "ssh-forward" | "https-mtls" | "dial-out"`. The WireGuard tunnel itself stays outside the agent, so swapping it doesn't touch the agent.
+
+### Extensibility
+
+- **A verb registry, not a growing `match`.** Each verb is one entry:
+  - name and version,
+  - argument schema (serde + JSON Schema),
+  - side-effect class (`read`, `lifecycle`; `destructive` doesn't exist),
+  - required privilege,
+  - handler.
+
+  Adding a verb = one registry entry + one wrapper case + tests. The control room's job runner is the same for every verb.
+- **Capability discovery:** `GET /v1/capabilities` returns the agent's version, its verbs with their versions, and its enabled transports. The control room enables UI and jobs from that answer, so a new agent and an old control room (or the reverse) degrade gracefully instead of failing.
+- **One generic job model:** `job_id` (idempotency key), verb, args, steps with status, result, audit. v2 lifecycle verbs, and later host types (a backup host, a local-inference host, an on-prem mini PC), plug into the same model.
+- **Events, later:** an agent can push typed events (a backup finished, a site stopped) over the same envelope, without a new channel.
+
+### Maintainability
+
+- **One source of truth for the wire:** the `karb-fleet-proto` crate holds the message types, the signing and verification, the canonical serialisation, and **fixed test vectors**. Both the agent and the control room depend on it, so they can't drift.
+- **The privilege boundary stays small and dumb:** `karb-agent-ops` is a short root wrapper with a verb `case` and argument validation, plus its own test suite (like `deploy/test-ops.sh`). All logic lives in Rust, unprivileged.
+- **Compatibility policy:**
+  - The API is versioned in the path (`/v1`).
+  - The control room supports agent versions N and N-1.
+  - Verbs carry their own version.
+  - Breaking changes come as a new verb version, never an in-place change.
+- **Operable by one person:**
+  - `karb-agent --self-test`: config, keys, wrapper, `karb-ctl` reachability;
+  - `karb-agent --version` and the version in `status`;
+  - structured JSON logs;
+  - every job recorded on both sides with the same `job_id`.
+
+  Docs and runbook land in the same PRs as the code (`deploy/README.md`).
+- **Declarative host config** (`/etc/karb-agent/agent.toml`: transport, listen address, trusted keys, allowed verbs). No hidden state; a host can be rebuilt from its config plus the inventory.
+
+### Flexibility
+
+- **Per-host policy:** `allowed_verbs` in the agent config. A host can be read-only (for example a customer's on-prem box where only the owner may change things) even when the control room could ask for more.
+- **Several trusted keys:** the trust list holds several control-room public keys, which covers rotation, a second operator, and moving the control room.
+- **Fleet storage behind a trait in the control room:** SQLite now (the karbaft.ir site), with room to move the control room to its own service and the central Postgres (FD-24) later, without touching the agent or the protocol.
+- **Pull or dial-out per host,** chosen in the inventory, not in code.
+
+### Amended step 0 (code)
+
+1. `karb-fleet-proto`: types, signing, canonical serialisation, test vectors, capability types.
+2. `karb-agent`:
+   - the `listen` transport (HTTP bound to a configured address),
+   - verb registry with `ping`, `status`, `capabilities`,
+   - `--self-test`,
+   - `agent.toml`.
+3. `karb-agent-ops` + test suite; systemd unit; sudoers line.
+4. `fleet` module: `customer_site` entity, poller over a `Transport` trait (WireGuard-HTTP first, a fake for tests), storage behind a trait, dashboard list.
+5. Docs: deploy README section; the runbook gets "register a host".
+
+`dial-out`, `ssh-forward` and `https-mtls` are later transports: designed now, built when a host needs them (the first on-prem customer for `dial-out`).
