@@ -479,3 +479,116 @@ async fn small_files_and_site_media() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn private_images_get_a_preview_and_stay_private() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let auth = [("cookie", cookie.as_str())];
+    let img = image::RgbImage::from_pixel(800, 400, image::Rgb([9, 9, 9]));
+    let mut jpg = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(
+            &mut std::io::Cursor::new(&mut jpg),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    let id = upload(
+        &app,
+        &auth,
+        json!({"filename": "photo.jpg", "content_type": "image/jpeg", "size_bytes": jpg.len()}),
+        &jpg,
+    )
+    .await;
+    // The owner's preview: a redirect to a small JPEG, never cached publicly.
+    let r = send(
+        &app,
+        "GET",
+        &format!("/v1/storage/files/{id}/preview?w=300"),
+        &auth,
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FOUND);
+    assert!(
+        r.headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .starts_with("private")
+    );
+    let v = send(
+        &app,
+        "GET",
+        &local(r.headers["location"].to_str().unwrap()),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(v.status, StatusCode::OK);
+    assert_eq!(v.headers["content-type"], "image/jpeg");
+    let small = image::load_from_memory(&v.body).unwrap();
+    assert_eq!(small.width(), 320);
+    // Signed out: no preview. And a private image is still not site media.
+    let r = send(
+        &app,
+        "GET",
+        &format!("/v1/storage/files/{id}/preview"),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(&app, "GET", &format!("/media/{id}?w=300"), &[], vec![]).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // A file that is not an image has no preview.
+    let doc = upload(
+        &app,
+        &auth,
+        json!({"filename": "a.pdf", "content_type": "application/pdf", "size_bytes": 9}),
+        b"%PDF-1.4\n",
+    )
+    .await;
+    let r = send(
+        &app,
+        "GET",
+        &format!("/v1/storage/files/{doc}/preview"),
+        &auth,
+        vec![],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn photos_as_site_media_are_served_as_jpeg() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let img = image::RgbImage::from_pixel(700, 300, image::Rgb([200, 100, 50]));
+    let mut jpg = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(
+            &mut std::io::Cursor::new(&mut jpg),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    let r = send(
+        &app,
+        "POST",
+        "/v1/storage/small?filename=hero.jpg&kind=media",
+        &[("cookie", cookie.as_str()), ("content-type", "image/jpeg")],
+        jpg,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let r = send(&app, "GET", &format!("/media/{id}?w=600"), &[], vec![]).await;
+    assert_eq!(r.status, StatusCode::FOUND);
+    let v = send(
+        &app,
+        "GET",
+        &local(r.headers["location"].to_str().unwrap()),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(v.status, StatusCode::OK);
+    assert_eq!(v.headers["content-type"], "image/jpeg");
+}

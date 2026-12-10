@@ -600,6 +600,15 @@ impl Storage {
             self.release_hold(ctx, hold_id).await;
             return Err(e);
         }
+        // A private image gets its preview sizes too, best effort: a file
+        // that does not decode is still a file (it just shows a type icon).
+        if r.2 == "file"
+            && content::IMAGE_TYPES.contains(&r.5.as_str())
+            && size <= media::MAX_SOURCE_BYTES
+            && let Err(e) = self.make_variants(id, &key, &r.5).await
+        {
+            tracing::debug!(error = %e, "no preview for an uploaded image");
+        }
         self.mark_ready(ctx, id, size).await?;
         self.charge_upload(ctx, id, hold_id, size).await;
         self.get(id, Scope::All).await
@@ -1155,7 +1164,7 @@ impl Storage {
                 e => e.into(),
             })?;
         let ct = ct.to_owned();
-        let vs = tokio::task::spawn_blocking(move || media::variants(&bytes, &ct))
+        let vs = tokio::task::spawn_blocking(move || media::variants(bytes, &ct))
             .await
             .map_err(|e| StorageError::Other(e.into()))?
             .map_err(|e| StorageError::Invalid(e.to_string()))?;
@@ -1183,36 +1192,97 @@ impl Storage {
 
     /// The variants of a ready media object, `(name, width)`.
     pub async fn variants(&self, id: &str) -> Result<Vec<(String, u32)>, StorageError> {
-        let rows: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT v.name, v.width FROM storage_variant v
+        Ok(self
+            .variant_rows(id, true)
+            .await?
+            .into_iter()
+            .map(|(n, w, _)| (n, w))
+            .collect())
+    }
+
+    /// `(name, width, content_type)` of a ready object's variants; only
+    /// `media` ones when `media_only`.
+    async fn variant_rows(
+        &self,
+        id: &str,
+        media_only: bool,
+    ) -> Result<Vec<(String, u32, String)>, StorageError> {
+        let rows: Vec<(String, i64, String)> = sqlx::query_as(
+            "SELECT v.name, v.width, v.content_type FROM storage_variant v
              JOIN storage_object o ON o.id = v.object_id
-             WHERE v.object_id = ? AND o.state = 'ready' AND o.kind = 'media'",
+             WHERE v.object_id = ? AND o.state = 'ready' AND (o.kind = 'media' OR NOT ?)",
         )
         .bind(id)
+        .bind(media_only)
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.into_iter().map(|(n, w)| (n, w as u32)).collect())
+        Ok(rows.into_iter().map(|(n, w, c)| (n, w as u32, c)).collect())
+    }
+
+    /// A short-lived inline URL for the variant of `id` closest to `width`.
+    fn variant_url(
+        &self,
+        id: &str,
+        rows: &[(String, u32, String)],
+        width: u32,
+        now: DateTime<Utc>,
+    ) -> Result<PresignedRequest, StorageError> {
+        let names: Vec<(String, u32)> = rows.iter().map(|(n, w, _)| (n.clone(), *w)).collect();
+        let name = media::pick(&names, width).ok_or(StorageError::NotFound)?;
+        let ct = rows
+            .iter()
+            .find(|(n, _, _)| n == name)
+            .map(|(_, _, c)| c.as_str())
+            .unwrap_or("image/webp");
+        Ok(self.blob.presign_get(
+            &BlobKey::variant(id, name)?,
+            name,
+            content::served_type(ct),
+            Disposition::Inline,
+            now,
+            Duration::minutes(GET_URL_MINUTES),
+        )?)
     }
 
     /// Public site media: a short-lived inline URL for the variant closest
-    /// to `width`. Only `media` objects have variants, so private files can
-    /// never be reached this way.
+    /// to `width`. Only `media` objects are served this way, so private
+    /// files can never be reached (their preview sizes included).
     pub async fn media_url(
         &self,
         id: &str,
         width: u32,
         now: DateTime<Utc>,
     ) -> Result<PresignedRequest, StorageError> {
-        let names = self.variants(id).await?;
-        let name = media::pick(&names, width).ok_or(StorageError::NotFound)?;
-        Ok(self.blob.presign_get(
-            &BlobKey::variant(id, name)?,
-            name,
-            "image/webp",
-            Disposition::Inline,
-            now,
-            Duration::minutes(GET_URL_MINUTES),
-        )?)
+        let rows = self.variant_rows(id, true).await?;
+        self.variant_url(id, &rows, width, now)
+    }
+
+    /// The owner's preview of an image (any kind), for the Files screen: a
+    /// short-lived inline URL for the variant closest to `width`. An image
+    /// stored before previews existed gets its sizes made on first view;
+    /// anything that is not a decodable image is `NotFound` (a type icon).
+    pub async fn preview_url(
+        &self,
+        id: &str,
+        scope: Scope<'_>,
+        width: u32,
+        now: DateTime<Utc>,
+    ) -> Result<PresignedRequest, StorageError> {
+        let r = self.row(id, scope).await?;
+        if r.7 != "ready" || !content::IMAGE_TYPES.contains(&r.5.as_str()) {
+            return Err(StorageError::NotFound);
+        }
+        let mut rows = self.variant_rows(id, false).await?;
+        if rows.is_empty() {
+            if r.6.unwrap_or(0) as u64 > media::MAX_SOURCE_BYTES {
+                return Err(StorageError::NotFound);
+            }
+            self.make_variants(id, &BlobKey::parse(&r.3)?, &r.5)
+                .await
+                .map_err(|_| StorageError::NotFound)?;
+            rows = self.variant_rows(id, false).await?;
+        }
+        self.variant_url(id, &rows, width, now)
     }
 
     // ---- retention ----------------------------------------------------------

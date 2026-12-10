@@ -178,6 +178,25 @@ const API: Record<string, unknown> = {
 			table('settings', 'infrastructure', 6)
 		]
 	},
+	'GET /v1/storage/files': {
+		items: [
+			storedFile('f1', 'Screenshot 2026-12-09 at 16.04.16.png', 'image/png', 831_488, '2026-12-09T19:00:00Z'),
+			storedFile('f2', 'فاکتور آذر.pdf', 'application/pdf', 1_536, '2026-12-08T08:00:00Z'),
+			storedFile('f3', 'logo.png', 'image/png', 12_288, '2026-12-07T08:00:00Z', { kind: 'media' }),
+			storedFile('f4', 'قرارداد.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 48_000, '2026-12-06T08:00:00Z', { subject_id: 'u-7f3a' })
+		],
+		next: null
+	},
+	'GET /v1/storage/quota': {
+		subject_id: 'site',
+		max_bytes: 1024 ** 3,
+		used_bytes: 893_312,
+		reserved_bytes: 0,
+		available_bytes: 1024 ** 3 - 893_312,
+		max_file_bytes: 5 * 1024 ** 3,
+		max_small_bytes: 10 * 1024 ** 2,
+		backend: 'local'
+	},
 	'GET /v1/outbox/failures': {
 		total: 2,
 		items: [
@@ -225,11 +244,22 @@ const API: Record<string, unknown> = {
 	}
 };
 
+function storedFile(id: string, filename: string, content_type: string, size_bytes: number, created_at: string, extra: Record<string, unknown> = {}) {
+	return { id, subject_id: 'site', kind: 'file', filename, content_type, size_bytes, state: 'ready', created_at, expires_at: null, ...extra };
+}
+
+/** A tiny PNG every image preview answers with (the grid scales it to the tile). */
+const PREVIEW_PNG = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAYUlEQVR4nA3JMQFEMQhEwVPyRSAiDQ7WAc2rqdPgYEWg8jLt/D4c+GBh8MXGi38fE8xhxMBcxswyLzroQ4uGvrTppV9UUIcSBXUpU0u9UKCDhEAXGS16kUEeUiTkJU0u+QdIeDx5L7MdLQAAAABJRU5ErkJggg==',
+	'base64'
+);
+
 async function mock(page: Page, over: Record<string, unknown> = {}) {
 	const api = { ...API, ...over };
 	await page.route('**/v1/**', (route) => {
 		const req = route.request();
 		const key = `${req.method()} ${new URL(req.url()).pathname}`;
+		if (/^GET \/v1\/storage\/files\/[^/]+\/preview$/.test(key)) return route.fulfill({ body: PREVIEW_PNG, contentType: 'image/png' });
 		if (key in api) return route.fulfill({ json: api[key] });
 		return route.fallback();
 	});
@@ -256,6 +286,7 @@ const SCREENS: { name: string; path: string; setup?: (page: Page) => Promise<voi
 		}
 	},
 	{ name: 'daftar', path: '/daftar' },
+	{ name: 'files', path: '/files' },
 	{ name: 'outbox', path: '/outbox' },
 	{ name: 'usage', path: '/usage' },
 	{ name: 'wallet', path: '/wallet' },
@@ -385,10 +416,11 @@ test('keyboard: the assistant send flow', async ({ page, external }) => {
 	await expect(page.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
 });
 
-test('Daftar shows _sqlx_migrations with the underscore first, and its Persian title', async ({ page, external }) => {
+test('Daftar shows _sqlx_migrations under technical details, underscore first, with its Persian title', async ({ page, external }) => {
 	void external;
 	await mock(page);
 	await open(page, '/daftar', 'light');
+	await page.getByText('جزئیات فنی', { exact: true }).click();
 	const card = page.getByRole('link', { name: 'نسخه‌های پایگاه داده' });
 	await expect(card).toBeVisible();
 	const label = page.locator('[data-table="_sqlx_migrations"] bdi[dir="ltr"]');

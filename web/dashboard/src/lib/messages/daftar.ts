@@ -4,8 +4,14 @@ import { faDigits } from '$lib/components/digits';
 export const DAFTAR = {
 	nav: 'دفتر داده‌ها',
 	title: 'دفتر داده‌ها',
-	intro: 'همهٔ جدول‌های پایگاه دادهٔ این سایت. دادهٔ شخصی پوشیده است و نمایش یا خروجی آن ثبت می‌شود.',
+	intro: 'همهٔ داده‌های این سایت، جدول به جدول. دادهٔ شخصی پوشیده است و نمایش یا خروجی آن ثبت می‌شود.',
 	findTable: 'پیدا کردن جدول',
+	business: 'دادهٔ کسب‌وکار',
+	businessHint: 'محتوا، مشتریان، فروش و فایل‌ها. ویرایش از راه صفحهٔ هر بخش انجام می‌شود.',
+	technical: 'جزئیات فنی',
+	technicalHint: (n: number) => `${faDigits(n)} جدول سامانه: نسخه‌های پایگاه داده، گزارش کارها، صف پیام‌ها، کارهای دستیار و مانند این‌ها. فقط خواندنی.`,
+	technicalName: 'نام فنی',
+	noBusiness: 'هنوز دادهٔ کسب‌وکاری نیست.',
 	noTables: 'جدولی با این نام پیدا نشد.',
 	openTable: (title: string) => `باز کردن ${title}`,
 	classes: {
@@ -19,7 +25,7 @@ export const DAFTAR = {
 		personal: 'فقط خواندنی؛ ستون‌ها پوشیده‌اند.'
 	} as Record<string, string>,
 	rows: (n: number | null) => (n === null ? 'تعداد نامعلوم' : `${faDigits(n.toLocaleString('fa-IR'))} ردیف`),
-	editable: 'قابل ویرایش',
+	editable: 'ویرایش‌پذیر',
 	readOnly: 'فقط خواندنی',
 	ownerScreen: 'ویرایش در صفحهٔ خودش',
 	back: 'همهٔ جدول‌ها',
@@ -81,8 +87,36 @@ export const TABLES: Record<string, { title: string; text: string }> = {
 	visit_daily_dim: { title: 'دستگاه‌های روزانه', text: 'دستگاه، سیستم‌عامل و مرورگر، هر روز.' },
 	visit_daily_place: { title: 'مکان‌های روزانه', text: 'استان و شهر بازدیدکنندگان، هر روز.' },
 	visit_daily_click: { title: 'کلیک‌های روزانه', text: 'کلیک روی پیوندها و دکمه‌ها، هر روز.' },
-	visit_daily_flow: { title: 'مسیرهای روزانه', text: 'مسیر حرکت میان صفحه‌ها، هر روز.' }
+	visit_daily_flow: { title: 'مسیرهای روزانه', text: 'مسیر حرکت میان صفحه‌ها، هر روز.' },
+	end_user: { title: 'کاربران سایت', text: 'مشتریانی که با شمارهٔ موبایل در سایت حساب دارند.' },
+	end_user_session: { title: 'نشست‌های کاربران سایت', text: 'دستگاه‌هایی که کاربران سایت با آن‌ها وارد شده‌اند.' },
+	end_user_code: { title: 'کدهای ورود کاربران سایت', text: 'کدهای یک‌بارمصرفی که برای ورود پیامک شده‌اند.' },
+	plan: { title: 'طرح‌ها', text: 'طرح‌ها و بسته‌هایی که سایت می‌فروشد.' },
+	plan_purchase: { title: 'خریدها', text: 'خرید طرح‌ها و وضعیت پرداخت هر کدام.' },
+	entitlement: { title: 'دسترسی‌های خریداری‌شده', text: 'این‌که هر کاربر سایت تا کی به چه طرحی دسترسی دارد.' },
+	storage_object: { title: 'فایل‌ها', text: 'فایل‌ها و تصویرهای بارگذاری‌شده.' },
+	storage_quota: { title: 'سهمیهٔ فضای فایل', text: 'سقف فضای فایل هر صاحب فایل.' },
+	storage_share: { title: 'پیوندهای اشتراک فایل', text: 'پیوندهای دانلود ساخته‌شده و مهلت هر کدام.' },
+	storage_variant: { title: 'اندازه‌های تصویر', text: 'نسخه‌های کوچک‌شدهٔ هر تصویر برای سایت و پیش‌نمایش.' },
+	ai_invocation: { title: 'درخواست‌های هوش مصنوعی', text: 'هر بار که دستیار از مدل هوش مصنوعی کمک گرفت، با هزینه‌اش.' },
+	bot_turn: { title: 'نوبت‌های گفت‌وگوی بله', text: 'پیام‌های رسیده از بله و پاسخ دستیار به هر کدام.' },
+	chat_link: { title: 'حساب‌های وصل‌شدهٔ بله', text: 'حساب‌های بله که به پیشخوان وصل شده‌اند.' },
+	chat_link_code: { title: 'کدهای وصل کردن بله', text: 'کدهای یک‌بارمصرف برای وصل کردن حساب بله.' }
 };
+
+/** One-line descriptions of the entities (their names come from the entity itself). */
+export const ENTITY_TEXT: Record<string, string> = {
+	page: 'صفحه‌های ثابت سایت، مثل «دربارهٔ ما» و «تماس».',
+	post: 'نوشته‌ها و خبرهای سایت.',
+	faq_item: 'پرسش‌ها و پاسخ‌های پرتکرار.',
+	lead: 'درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.'
+};
+
+/**
+ * Tables shown with the business data although they are not entities:
+ * the rest of the non-entity tables sit under «جزئیات فنی».
+ */
+export const BUSINESS_TABLES = ['end_user', 'plan', 'plan_purchase', 'entitlement', 'payment_intent', 'storage_object', 'wallet', 'ledger_entry'];
 
 /** A table's Persian title: the entity's name, a known engine table, or null (then the name is shown, left-to-right). */
 export function tableTitle(t: { name: string; label: string | null }): string | null {

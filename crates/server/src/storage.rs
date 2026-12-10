@@ -6,7 +6,8 @@
 //!   URLs (bytes pass through here only with the local adapter);
 //! - `GET /s/{token}`: a share link; spends one download, then redirects to
 //!   a short-lived download URL;
-//! - `GET /media/{id}?w=640`: site media, redirected to the closest WebP variant.
+//! - `GET /media/{id}?w=640`: site media, redirected to the closest variant
+//!   (WebP, or JPEG for photos; see `ground_core::storage::media`).
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
 //! [`SubjectResolver`] is the seam it plugs into; until it lands the
@@ -365,7 +366,7 @@ struct MediaQuery {
     w: Option<u32>,
 }
 
-/// Site media: the WebP variant closest to `w` (default 1280).
+/// Site media: the variant closest to `w` (default 1280).
 async fn media(
     State(state): State<AppState>,
     Path(id): Path<String>,
