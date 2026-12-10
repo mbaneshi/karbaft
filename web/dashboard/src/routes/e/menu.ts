@@ -1,32 +1,27 @@
-import type { MenuDecl, SectionId } from '$lib/menu';
+import { SECTION_IDS, type MenuDecl, type SectionId } from '$lib/menu';
+import type { EntityInfo } from '$lib/types';
 
-/** One distinct icon per known entity type (#107); any other type gets a folder. */
-export const ENTITY_ICONS: Record<string, string> = {
-	page: 'file',
-	post: 'article',
-	faq_item: 'question',
-	lead: 'address-book',
-	crm_business: 'map-pin',
-	crm_contact: 'users',
-	crm_opportunity: 'chart',
-	crm_activity: 'list-checks'
-};
+/**
+ * The entity's menu icon and section come from its schema (`x-icon`,
+ * `x-section`), so a new module needs no edit here; an entity that names
+ * neither gets a folder under «محتوا».
+ */
+export function entityIcon(e: EntityInfo): string {
+	const icon = e.schema?.['x-icon'];
+	return typeof icon === 'string' && icon !== '' ? icon : 'folder';
+}
 
-/** Menu section per entity type (polish note 26); any other type is content. */
-export const ENTITY_SECTIONS: Record<string, SectionId> = {
-	lead: 'audience',
-	crm_business: 'audience',
-	crm_contact: 'audience',
-	crm_opportunity: 'audience',
-	crm_activity: 'audience'
-};
+export function entitySection(e: EntityInfo): SectionId {
+	const s = e.schema?.['x-section'];
+	return (SECTION_IDS as readonly string[]).includes(s ?? '') ? (s as SectionId) : 'content';
+}
 
 /** One entry per enabled entity type, in module order. */
 export const menu: MenuDecl = ({ entities }) =>
 	entities.map((e) => ({
 		label: e.label_plural,
 		href: `/e/${e.type}`,
-		icon: ENTITY_ICONS[e.type] ?? 'folder',
+		icon: entityIcon(e),
 		order: 20,
-		section: ENTITY_SECTIONS[e.type] ?? 'content'
+		section: entitySection(e)
 	}));

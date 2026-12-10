@@ -57,6 +57,31 @@ fn is_identifier(s: &str) -> bool {
         && chars.all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_'))
 }
 
+/// `<id>_` for every module in `modules`: the table namespaces they own
+/// (ADR 0022), which no kernel migration may create a table under.
+pub fn table_prefixes(modules: &[Box<dyn Module>]) -> anyhow::Result<Vec<String>> {
+    modules
+        .iter()
+        .map(|m| {
+            let manifest: Manifest = toml::from_str(m.manifest())?;
+            Ok(format!("{}_", manifest.id))
+        })
+        .collect()
+}
+
+/// The module built into the kernel (`crate::site`), whose entity tables a
+/// kernel migration creates.
+const BUILTIN_MODULE: &str = "site";
+
+/// Every table the kernel's migrations create; no entity may map onto one.
+fn kernel_tables() -> HashSet<String> {
+    crate::db::MIGRATOR
+        .iter()
+        .flat_map(|m| crate::reserved::tables_created_by(m.sql.as_str()))
+        .map(|t| t.to_ascii_lowercase())
+        .collect()
+}
+
 pub trait Module: Send + Sync {
     /// `include_str!("../module.toml")`.
     fn manifest(&self) -> &'static str;
@@ -305,9 +330,15 @@ impl ModuleRegistry {
         }
         let mut tables: HashMap<String, String> = HashMap::new();
         let mut types: HashMap<String, String> = HashMap::new();
+        let kernel = kernel_tables();
         for c in &collected {
             for def in &c.builder.entities {
-                if RESERVED_TABLES.contains(&def.table.as_str()) {
+                // The kernel's own built-in module (`site`) has its entity
+                // tables pre-created by a migration (for their unique
+                // indexes); any other module mapping onto a kernel table
+                // would silently share it.
+                let on_kernel = kernel.contains(&def.table) && def.module != BUILTIN_MODULE;
+                if RESERVED_TABLES.contains(&def.table.as_str()) || on_kernel {
                     bail!(
                         "entity {}.{} maps to reserved table name {}",
                         def.module,
@@ -446,6 +477,31 @@ impl ModuleRegistry {
                 entities,
                 settings,
             });
+        }
+
+        // Every table exists now: a retention condition must compile against them.
+        for def in infos.iter().flat_map(|m| m.entities.iter()) {
+            if def.retention_where.is_none() {
+                continue;
+            }
+            if def.retention_days.is_none() {
+                bail!(
+                    "entity {}.{}: RETENTION_WHERE needs RETENTION_DAYS",
+                    def.module,
+                    def.type_
+                );
+            }
+            let sql = format!("EXPLAIN {}", crate::retention::candidates_sql(def));
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind("")
+                .fetch_all(&pool)
+                .await
+                .with_context(|| {
+                    format!(
+                        "entity {}.{}: RETENTION_WHERE is not valid SQL",
+                        def.module, def.type_
+                    )
+                })?;
         }
 
         let registry = ModuleRegistry {

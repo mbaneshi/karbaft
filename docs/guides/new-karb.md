@@ -1,0 +1,124 @@
+# Writing a new Karb
+
+A **Karb** is a module: one crate under `crates/modules/<name>` that declares
+entities (and later commands) against the engine. It uses the engine only
+through `karb_core::sdk`; `crates/core/tests/sdk_boundary.rs` fails CI if it
+reaches anywhere else. The dashboard needs no edit: lists, forms, the menu
+entry and Daftar come from the entity's schema.
+
+## 1. Scaffold
+
+```sh
+just new-karb crm          # or: scripts/new-karb crm
+cargo test -p karb-module-crm
+```
+
+This creates `crates/modules/crm/` (manifest, one entity `crm_item`, a test
+on the test kit) and adds one line each to `crates/modules/all/Cargo.toml`
+and `crates/modules/all/src/lib.rs`. Those two lines are the only edits
+outside your folder. Run `just serve` and the new entry is in the dashboard
+menu.
+
+## 2. Declare entities
+
+```rust
+use karb_core::sdk::{Entity, Module, ModuleBuilder};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["title", "contact", "stage"],   // form order
+    "x-icon" = "chart",                           // menu icon (design/icons)
+    "x-section" = "audience",                     // menu section; default content
+    "x-description" = "فرصت‌های فروش و مرحلهٔ هر کدام."  // Daftar line
+))]
+pub struct Deal {
+    #[schemars(length(min = 1, max = 200), extend("x-label" = "عنوان"))]
+    pub title: String,
+    #[schemars(extend("x-label" = "مخاطب", "x-ref" = "contact"))]
+    pub contact: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "مرحله"))]
+    pub stage: Stage,                              // enum + x-labels = a select
+}
+
+impl Entity for Deal {
+    const TYPE: &'static str = "deal";            // global: table crm_deal, commands deal.*
+    const LABEL: &'static str = "فرصت";
+    const LABEL_PLURAL: &'static str = "فرصت‌ها";
+    const TITLE_FIELD: &'static str = "title";
+    const AUDIT_VALUES: &'static [&'static str] = &["title", "stage"];
+}
+```
+
+Each entity gets a table `<module>_<type>`, validation from its schema, an
+optimistic lock and the commands `<type>.create|update|delete` (agents need
+approval for each). Field annotations are listed in the `karb_core::sdk`
+module doc: `x-label`, `x-widget`, `x-hint`, `x-hidden`, `x-show-when`,
+`x-labels`, `x-type` (`phone`), `x-ref`.
+
+Rules of thumb:
+- **Personal data** (names, phones, messages): leave it out of
+  `AUDIT_VALUES` (the event log then records only that something changed),
+  set `RETENTION_DAYS`, and an `<type>.erase` command appears for the owner.
+- **Public form intake**: list the visitor-settable fields in
+  `INTAKE_FIELDS`; `<type>.intake` keeps only those.
+- **Hooks**: `on_created` runs inside the create transaction (an `Err`
+  rolls everything back); `notify::owner` queues a Bale message there.
+- **Extra checks**: `check` returns `(pointer, code)` pairs beyond the schema.
+
+## 3. References (`x-ref`)
+
+A field annotated `"x-ref" = "<type>"` holds the id of a row of that type
+(`String` = required, `Option<String>` = optional). The engine refuses a
+missing target (field error code `ref`) and refuses to delete a row that is
+still referenced (409 `entity.referenced`). The dashboard shows a searchable
+picker and the target's title in lists. Single references only, no
+cascades; erasure and retention purge are never blocked by a reference.
+
+## 4. Retention
+
+`RETENTION_DAYS = Some(n)` purges rows created more than `n` days ago, daily,
+as the system actor with cause `retention` (event `<type>.purged`, no
+values). To keep rows that are still active, add `RETENTION_WHERE`: an SQL
+condition ANDed onto the sweep, with `t` = the row and `?1` = the cutoff:
+
+```rust
+const RETENTION_DAYS: Option<u32> = Some(730);
+// Gone only when untouched for 24 months and no deal of theirs moved since.
+const RETENTION_WHERE: Option<&'static str> = Some(
+    "t.updated_at < ?1 AND NOT EXISTS (SELECT 1 FROM crm_deal d \
+     WHERE json_extract(d.data, '$.contact') = t.id AND d.updated_at >= ?1)",
+);
+```
+
+The condition is compiled at boot: a typo or unknown column stops the boot.
+
+## 5. Test on the kit
+
+```rust
+use karb_core::sdk::testkit::TestSite;
+use karb_core::sdk::json;
+
+#[tokio::test]
+async fn a_deal_needs_a_contact() {
+    let site = TestSite::new(vec![Box::new(Crm)]).await;   // temp db + owner
+    let c = site.create("contact", json!({"name": "علی"})).await.unwrap();
+    site.create("deal", json!({"title": "سایت", "contact": c})).await.unwrap();
+    assert_eq!(site.list("deal").await.len(), 1);
+}
+```
+
+`TestSite` also gives `run`/`run_as` (any command, any actor), `visitor()`,
+`agent()`, `get`, `set_enabled`, `link_owner_chat` + `outbox()` for
+notifications, `events(id)` for the audit trail, and `pool()` for anything
+else. Enable it with the dev-dependency
+`karb-core = { path = "../../core", features = ["testkit"] }`.
+
+## 6. Before the PR
+
+- `cargo test --workspace` (the boundary test and your tests), clippy, fmt.
+- Count the files you touched outside `crates/modules/<name>/`: the target
+  is the two lines in `crates/modules/all`. Anything else (core, server,
+  dashboard) goes under "Shared files touched" with a reason.
+- Need something the SDK does not offer (custom commands writing entities,
+  domain error codes, jobs)? Ask the SDK owner; do not import around it.

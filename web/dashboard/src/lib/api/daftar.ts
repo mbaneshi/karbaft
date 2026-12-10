@@ -61,6 +61,8 @@ export interface Table {
 	label: string | null;
 	class: TableClass;
 	entity_type: string | null;
+	/** An entity's own one-line description (`x-description`). */
+	text?: string;
 	editable: boolean;
 	owner_screen: string | null;
 	rows: number | null;

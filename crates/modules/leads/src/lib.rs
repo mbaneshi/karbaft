@@ -21,7 +21,12 @@ pub enum LeadStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("x-order" = ["name", "phone", "message", "page", "status"]))]
+#[schemars(extend(
+    "x-order" = ["name", "phone", "message", "page", "status"],
+    "x-icon" = "address-book",
+    "x-section" = "audience",
+    "x-description" = "درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند."
+))]
 pub struct Lead {
     #[schemars(length(min = 1, max = 80), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,

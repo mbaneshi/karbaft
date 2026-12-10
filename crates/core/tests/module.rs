@@ -589,3 +589,51 @@ async fn boot_reconciliation_writes_event_log() {
     let v = karb_core::eventlog::verify(&pool).await.unwrap();
     assert_eq!(v.first_bad_seq, None);
 }
+
+#[tokio::test]
+async fn an_entity_on_a_kernel_migration_table_fails_build() {
+    // ("wallet", "hold") would map onto the kernel's `wallet_hold`.
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct Hold {
+        name: String,
+    }
+    impl Entity for Hold {
+        const TYPE: &'static str = "hold";
+        const LABEL: &'static str = "x";
+        const LABEL_PLURAL: &'static str = "x";
+        const TITLE_FIELD: &'static str = "name";
+    }
+    let m: Box<dyn Module> = Box::new(Notes {
+        manifest: manifest_for("wallet"),
+        entity: |m| m.entity::<Hold>(),
+    });
+    let (_t, r) = try_build(vec![m], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(
+        msg.contains("reserved") && msg.contains("wallet_hold"),
+        "{msg}"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_retention_where_fails_build() {
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    struct Bad {
+        name: String,
+    }
+    impl Entity for Bad {
+        const TYPE: &'static str = "bad";
+        const LABEL: &'static str = "x";
+        const LABEL_PLURAL: &'static str = "x";
+        const TITLE_FIELD: &'static str = "name";
+        const RETENTION_DAYS: Option<u32> = Some(30);
+        const RETENTION_WHERE: Option<&'static str> = Some("t.no_such_column < ?1");
+    }
+    let m: Box<dyn Module> = Box::new(Notes {
+        manifest: manifest_for("notes"),
+        entity: |m| m.entity::<Bad>(),
+    });
+    let (_t, r) = try_build(vec![m], &Capabilities::default()).await;
+    let msg = format!("{:#}", r.err().expect("must fail"));
+    assert!(msg.contains("RETENTION_WHERE"), "{msg}");
+}

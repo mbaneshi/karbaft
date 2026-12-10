@@ -466,6 +466,12 @@ impl TableSpec {
             label: self.label.clone(),
             class: self.class,
             entity_type: self.entity.as_ref().map(|d| d.type_.clone()),
+            text: self.entity.as_ref().and_then(|d| {
+                d.schema
+                    .get("x-description")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            }),
             editable: editable && self.class == TableClass::Entity,
             owner_screen: self.owner_screen.clone(),
             rows: self.rows,

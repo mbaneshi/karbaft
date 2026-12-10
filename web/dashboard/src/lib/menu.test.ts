@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { allowed, buildMenu, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
+import { entityIcon, entitySection } from '../routes/e/menu';
+
+const SCHEMAS = { page: { 'x-icon': 'file' }, post: { 'x-icon': 'article' }, faq_item: { 'x-icon': 'question' }, lead: { 'x-icon': 'address-book', 'x-section': 'audience' } } as Record<string, object>;
 
 const ctx: MenuContext = {
 	groups: [{ group: 'site', label: 'نام و شعار سایت' } as Group],
@@ -54,7 +57,8 @@ describe('menu registry', () => {
 		const full: MenuContext = {
 			...ctx,
 			groups: ['site', 'theme', 'chrome', 'brain', 'notify', 'shop'].map((g) => ({ group: g, label: g }) as Group),
-			entities: ['page', 'post', 'faq_item', 'lead'].map((t) => ({ type: t, label: t, label_plural: t }) as EntityInfo)
+			// Icon and section come from each entity's schema, as the server sends them.
+			entities: Object.entries(SCHEMAS).map(([t, schema]) => ({ type: t, label: t, label_plural: t, schema }) as EntityInfo)
 		};
 		const sections = groupMenu(buildMenu(routeMenus, full)).map((s) => [s.id, s.items.map((e) => e.href)]);
 		expect(sections).toEqual([
@@ -67,6 +71,12 @@ describe('menu registry', () => {
 			['system', ['/outbox', '/daftar', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
+	});
+
+	it("takes an entity's icon and section from its schema, else a folder under content", () => {
+		const e = (schema: object) => ({ type: 'deal', label: 'd', label_plural: 'd', title_field: 't', schema }) as EntityInfo;
+		expect([entityIcon(e({ 'x-icon': 'chart' })), entitySection(e({ 'x-section': 'money' }))]).toEqual(['chart', 'money']);
+		expect([entityIcon(e({})), entitySection(e({ 'x-section': 'nowhere' }))]).toEqual(['folder', 'content']);
 	});
 
 	it('lists one entry per address, even when two declarations name it (polish note 5)', () => {

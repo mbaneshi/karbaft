@@ -348,3 +348,74 @@ fn on_disk(dir: &std::path::Path, secret: &str) -> bool {
             .unwrap_or(false)
     })
 }
+
+/// Kept while it has recent activity: the sweep ANDs `RETENTION_WHERE` on.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Contact {
+    name: String,
+}
+
+impl Entity for Contact {
+    const TYPE: &'static str = "contact";
+    const LABEL: &'static str = "مخاطب";
+    const LABEL_PLURAL: &'static str = "مخاطبان";
+    const TITLE_FIELD: &'static str = "name";
+    const RETENTION_DAYS: Option<u32> = Some(30);
+    const RETENTION_WHERE: Option<&'static str> = Some("t.updated_at < ?1");
+}
+
+#[tokio::test]
+async fn retention_where_narrows_the_sweep_and_stays_audited() {
+    let t = setup().await;
+    let def = Arc::new(EntityDef::of::<Contact>("test"));
+    let store = EntityStore::new(t.pool.clone(), Bus::new());
+    store.ensure_table(&def).await.unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    for c in crud_commands(def.clone(), store.clone()) {
+        commands.register_erased(c);
+    }
+    let mut ids = Vec::new();
+    for name in ["ساکت", "فعال"] {
+        let out = commands
+            .run(
+                &at(&t.admin, t0()),
+                "contact.create",
+                json!({"data": {"name": name}}),
+            )
+            .await
+            .unwrap();
+        ids.push(out["id"].as_str().unwrap().to_owned());
+    }
+    // The second one is touched on day 25: still active at the day-40 sweep.
+    commands
+        .run(
+            &at(&t.admin, t0() + Duration::days(25)),
+            "contact.update",
+            json!({"id": ids[1], "version": 1, "data": {"name": "فعال"}}),
+        )
+        .await
+        .unwrap();
+
+    let report = retention::sweep(
+        &t.pool,
+        std::slice::from_ref(&def),
+        clock(t0() + Duration::days(40)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.purged, 1);
+    assert!(store.get(&def, &ids[0]).await.unwrap().is_none());
+    assert!(store.get(&def, &ids[1]).await.unwrap().is_some());
+    // Audited like any purge: the event, its cause, no values.
+    let (event, cause, after): (String, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT event, cause, after FROM event_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .bind(&ids[0])
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (event.as_str(), cause.as_deref(), after),
+        ("contact.purged", Some("retention"), None)
+    );
+}
