@@ -10,6 +10,7 @@ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
+use crate::module_db::Db;
 use crate::settings::{Registry, SettingsGroup};
 use anyhow::{Context, bail};
 use async_trait::async_trait;
@@ -94,12 +95,16 @@ struct SettingsDecl {
     register: fn(&mut Registry),
 }
 
+type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
+
 pub struct ModuleBuilder {
     module: String,
     entities: Vec<EntityDef>,
     settings: Vec<SettingsDecl>,
     commands: Vec<Box<dyn ErasedCommand>>,
     store_commands: Vec<StoreCommands>,
+    setup: Vec<&'static str>,
+    db_commands: Vec<DbCommand>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -128,6 +133,27 @@ impl ModuleBuilder {
 
     pub fn command<C: Command + 'static>(&mut self, cmd: C) {
         self.commands.push(Box::new(cmd));
+    }
+
+    /// A command that reads and writes through the module's [`Db`] handle,
+    /// built once at boot: `m.command_with(|db| Convert { db })`.
+    pub fn command_with<C, F>(&mut self, build: F)
+    where
+        C: Command + 'static,
+        F: FnOnce(Db) -> C + Send + 'static,
+    {
+        self.db_commands.push(Box::new(move |db| {
+            Box::new(build(db)) as Box<dyn ErasedCommand>
+        }));
+    }
+
+    /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
+    /// and the triggers that keep it in step with an entity table), run at
+    /// every boot after the module's entity tables exist. Every object must
+    /// be named `<module>_...` and created `IF NOT EXISTS`; see
+    /// [`crate::reserved::check_module_ddl`]. A violation stops the boot.
+    pub fn setup(&mut self, sql: &'static str) {
+        self.setup.push(sql);
     }
 }
 
@@ -317,8 +343,14 @@ impl ModuleRegistry {
                 settings: Vec::new(),
                 commands: Vec::new(),
                 store_commands: Vec::new(),
+                setup: Vec::new(),
+                db_commands: Vec::new(),
             };
             module.register(&mut builder);
+            for sql in &builder.setup {
+                crate::reserved::check_module_ddl(&manifest.id, sql)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+            }
             if !builder.settings.is_empty() {
                 bail!(
                     "module {} declares a settings group: module settings are not supported \
@@ -389,6 +421,25 @@ impl ModuleRegistry {
                         inner: cmd,
                     });
                 }
+            }
+            for sql in &builder.setup {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(*sql))
+                    .execute(&pool)
+                    .await
+                    .with_context(|| format!("module {} setup DDL", manifest.id))?;
+            }
+            let db = Db::new(
+                pool.clone(),
+                store.clone(),
+                manifest.id.clone(),
+                entities.clone(),
+            );
+            for build in builder.db_commands {
+                guarded.push(Guarded {
+                    module: manifest.id.clone(),
+                    cache: cache.clone(),
+                    inner: build(db.clone()),
+                });
             }
             for f in &builder.store_commands {
                 for cmd in f(&store, &entities) {

@@ -60,6 +60,28 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// Runs inside the update transaction, after the event-log append, with
+    /// the new canonical data; an `Err` rolls the whole update back.
+    fn on_updated(
+        _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Runs inside every delete transaction (`<type>.delete`, `<type>.erase`
+    /// and the retention purge), after the event-log append: drop the
+    /// module's side data about the row here. An `Err` rolls it all back.
+    fn on_deleted(
+        _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
     /// Validation beyond the JSON Schema, on the canonical data: returns
     /// `(pointer relative to data, code)` pairs, reported as `/data<pointer>`.
     fn check(_data: &Value) -> Vec<(String, String)> {
@@ -75,6 +97,26 @@ type OnCreated = for<'a> fn(
     &'a str,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
+
+type OnDeleted =
+    for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
+
+fn on_updated_of<'a, E: Entity>(
+    tx: &'a mut SqliteConnection,
+    ctx: &'a Ctx,
+    id: &'a str,
+    data: &'a Value,
+) -> BoxFuture<'a, anyhow::Result<()>> {
+    Box::pin(E::on_updated(tx, ctx, id, data))
+}
+
+fn on_deleted_of<'a, E: Entity>(
+    tx: &'a mut SqliteConnection,
+    ctx: &'a Ctx,
+    id: &'a str,
+) -> BoxFuture<'a, anyhow::Result<()>> {
+    Box::pin(E::on_deleted(tx, ctx, id))
+}
 
 fn on_created_of<'a, E: Entity>(
     tx: &'a mut SqliteConnection,
@@ -114,6 +156,8 @@ pub struct EntityDef {
     canonical: fn(Value) -> Result<Value, serde_json::Error>,
     check: fn(&Value) -> Vec<(String, String)>,
     on_created: OnCreated,
+    on_updated: OnCreated,
+    on_deleted: OnDeleted,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -166,6 +210,8 @@ impl EntityDef {
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
             on_created: on_created_of::<E>,
+            on_updated: on_updated_of::<E>,
+            on_deleted: on_deleted_of::<E>,
         }
     }
 
@@ -380,7 +426,7 @@ impl EntityStore {
         EntityStore { pool, bus }
     }
 
-    fn changed(&self, def: &EntityDef, id: &str, event: &str) {
+    pub(crate) fn changed(&self, def: &EntityDef, id: &str, event: &str) {
         self.bus.emit(Event::EntityChanged {
             type_: def.type_.clone(),
             id: id.to_owned(),
@@ -614,47 +660,13 @@ impl EntityStore {
         data: Value,
         op: &str,
     ) -> Result<(String, i64), CommandError> {
-        let data = def.validate(data)?;
-        let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
-        let id = ctx.ids.new_id();
-        let now = crate::clock::to_db(ctx.clock.now());
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(anyhow::Error::from)?;
-        check_refs(&mut tx, def, &data, None).await?;
-        sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO {} (id, data, version, search_key, created_at, updated_at, created_by, updated_by)
-             VALUES (?, ?, 1, ?, ?, ?, ?, ?)",
-            def.table
-        )))
-        .bind(&id)
-        .bind(&text)
-        .bind(def.key_of(&data))
-        .bind(&now)
-        .bind(&now)
-        .bind(&ctx.actor.sub)
-        .bind(&ctx.actor.sub)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| write_error(def, e))?;
-        append(
-            &mut tx,
-            ctx,
-            def,
-            "created",
-            &id,
-            None,
-            Some(data.clone()),
-            op,
-        )
-        .await?;
+        let mut tx = self.begin().await?;
+        let command = format!("{}.{op}", def.type_);
         // Dropping `tx` on error rolls back the row, the event and the hook's writes.
-        (def.on_created)(&mut tx, ctx, &id, &data).await?;
+        let out = create_in(&mut tx, ctx, def, data, &command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        self.changed(def, &id, "created");
-        Ok((id, 1))
+        self.changed(def, &out.0, "created");
+        Ok(out)
     }
 
     pub(crate) async fn update(
@@ -665,57 +677,19 @@ impl EntityStore {
         data: Value,
         expected_version: i64,
     ) -> Result<i64, CommandError> {
-        let data = def.validate(data)?;
-        let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
-        let now = crate::clock::to_db(ctx.clock.now());
-        let new_version = expected_version + 1;
-        // IMMEDIATE: see SettingsStore::put (avoids SQLITE_BUSY_SNAPSHOT).
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(anyhow::Error::from)?;
-        let before = fetch_data(&mut tx, def, id).await?;
-        check_refs(&mut tx, def, &data, before.as_ref()).await?;
-        let affected = sqlx::query(AssertSqlSafe(format!(
-            "UPDATE {} SET data = ?, version = ?, search_key = ?, updated_at = ?, updated_by = ?
-             WHERE id = ? AND version = ?",
-            def.table
-        )))
-        .bind(&text)
-        .bind(new_version)
-        .bind(def.key_of(&data))
-        .bind(&now)
-        .bind(&ctx.actor.sub)
-        .bind(id)
-        .bind(expected_version)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| write_error(def, e))?
-        .rows_affected();
-        if affected == 0 {
-            return Err(conflict_or_missing(&mut tx, def, id).await);
-        }
-        append(
-            &mut tx,
-            ctx,
-            def,
-            "updated",
-            id,
-            before,
-            Some(data),
-            "update",
-        )
-        .await?;
+        let mut tx = self.begin().await?;
+        let command = format!("{}.update", def.type_);
+        let version = update_in(&mut tx, ctx, def, id, data, expected_version, &command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "updated");
-        Ok(new_version)
+        Ok(version)
     }
 
     /// Removes a row with no version check and no values in the log: the
     /// event is `<type>.<verb>` with neither payload nor field list (H0-4:
-    /// `erased` on request, `purged` by the retention sweep). Returns
-    /// whether a row was there.
+    /// `erased` on request, `purged` by the retention sweep). The entity's
+    /// `on_deleted` hook runs in the same transaction, so a module's side
+    /// data about the row goes with it. Returns whether a row was there.
     pub async fn remove(
         &self,
         ctx: &Ctx,
@@ -751,6 +725,7 @@ impl EntityStore {
             },
         )
         .await?;
+        (def.on_deleted)(&mut tx, ctx, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
         Ok(true)
@@ -763,33 +738,151 @@ impl EntityStore {
         id: &str,
         expected_version: i64,
     ) -> Result<(), CommandError> {
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(anyhow::Error::from)?;
-        let before = fetch_data(&mut tx, def, id).await?;
-        if before.is_some() {
-            check_unreferenced(&mut tx, def, id).await?;
-        }
-        let affected = sqlx::query(AssertSqlSafe(format!(
-            "DELETE FROM {} WHERE id = ? AND version = ?",
-            def.table
-        )))
-        .bind(id)
-        .bind(expected_version)
-        .execute(&mut *tx)
-        .await
-        .map_err(anyhow::Error::from)?
-        .rows_affected();
-        if affected == 0 {
-            return Err(conflict_or_missing(&mut tx, def, id).await);
-        }
-        append(&mut tx, ctx, def, "deleted", id, before, None, "delete").await?;
+        let mut tx = self.begin().await?;
+        let command = format!("{}.delete", def.type_);
+        delete_in(&mut tx, ctx, def, id, expected_version, &command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "deleted");
         Ok(())
     }
+
+    /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:
+    /// avoids SQLITE_BUSY_SNAPSHOT).
+    pub(crate) async fn begin(
+        &self,
+    ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, CommandError> {
+        Ok(self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+}
+
+/// The create on the caller's transaction (which holds the write lock):
+/// validation, reference check, row, event (as `command`), `on_created`.
+pub(crate) async fn create_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    data: Value,
+    command: &str,
+) -> Result<(String, i64), CommandError> {
+    let data = def.validate(data)?;
+    let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
+    let id = ctx.ids.new_id();
+    let now = crate::clock::to_db(ctx.clock.now());
+    check_refs(tx, def, &data, None).await?;
+    sqlx::query(AssertSqlSafe(format!(
+        "INSERT INTO {} (id, data, version, search_key, created_at, updated_at, created_by, updated_by)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?)",
+        def.table
+    )))
+    .bind(&id)
+    .bind(&text)
+    .bind(def.key_of(&data))
+    .bind(&now)
+    .bind(&now)
+    .bind(&ctx.actor.sub)
+    .bind(&ctx.actor.sub)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| write_error(def, e))?;
+    append(
+        tx,
+        ctx,
+        def,
+        "created",
+        &id,
+        None,
+        Some(data.clone()),
+        command,
+    )
+    .await?;
+    (def.on_created)(tx, ctx, &id, &data).await?;
+    Ok((id, 1))
+}
+
+/// The update on the caller's transaction; `on_updated` runs last.
+pub(crate) async fn update_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+    expected_version: i64,
+    command: &str,
+) -> Result<i64, CommandError> {
+    let data = def.validate(data)?;
+    let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
+    let now = crate::clock::to_db(ctx.clock.now());
+    let new_version = expected_version + 1;
+    let before = fetch_data(tx, def, id).await?;
+    check_refs(tx, def, &data, before.as_ref()).await?;
+    let affected = sqlx::query(AssertSqlSafe(format!(
+        "UPDATE {} SET data = ?, version = ?, search_key = ?, updated_at = ?, updated_by = ?
+         WHERE id = ? AND version = ?",
+        def.table
+    )))
+    .bind(&text)
+    .bind(new_version)
+    .bind(def.key_of(&data))
+    .bind(&now)
+    .bind(&ctx.actor.sub)
+    .bind(id)
+    .bind(expected_version)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| write_error(def, e))?
+    .rows_affected();
+    if affected == 0 {
+        return Err(conflict_or_missing(tx, def, id).await);
+    }
+    append(
+        tx,
+        ctx,
+        def,
+        "updated",
+        id,
+        before,
+        Some(data.clone()),
+        command,
+    )
+    .await?;
+    (def.on_updated)(tx, ctx, id, &data).await?;
+    Ok(new_version)
+}
+
+/// The delete on the caller's transaction; refused while referenced;
+/// `on_deleted` runs last.
+pub(crate) async fn delete_in(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    expected_version: i64,
+    command: &str,
+) -> Result<(), CommandError> {
+    let before = fetch_data(tx, def, id).await?;
+    if before.is_some() {
+        check_unreferenced(tx, def, id).await?;
+    }
+    let affected = sqlx::query(AssertSqlSafe(format!(
+        "DELETE FROM {} WHERE id = ? AND version = ?",
+        def.table
+    )))
+    .bind(id)
+    .bind(expected_version)
+    .execute(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?
+    .rows_affected();
+    if affected == 0 {
+        return Err(conflict_or_missing(tx, def, id).await);
+    }
+    append(tx, ctx, def, "deleted", id, before, None, command).await?;
+    (def.on_deleted)(tx, ctx, id).await?;
+    Ok(())
 }
 
 /// A unique violation on an index named `<table>_<field>_uq` (the convention
@@ -862,16 +955,15 @@ async fn append(
     id: &str,
     before: Option<Value>,
     after: Option<Value>,
-    op: &str,
+    command: &str,
 ) -> Result<(), CommandError> {
     // The data write above already holds the write lock, so the chain cannot fork.
     let (before, after, changed) = eventlog::safe_payload(&def.audit_values, before, after);
     let event = format!("{}.{verb}", def.type_);
-    let command = format!("{}.{op}", def.type_);
     eventlog::append(
         tx,
         ctx,
-        Some(&command),
+        Some(command),
         NewEvent {
             entity_type: &def.type_,
             entity_id: id,

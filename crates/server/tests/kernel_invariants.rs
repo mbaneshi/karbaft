@@ -184,6 +184,117 @@ impl PaymentProvider for RecPayments {
     }
 }
 
+// ---------------------------------------------------------------- probe Karb
+
+/// A module that uses every module-side write path (setup DDL with a side
+/// table and a trigger, `on_updated`/`on_deleted` hooks, and a `Db`
+/// command), so K1 covers module code, not only the kernel's commands.
+mod probe {
+    use karb_core::sdk::{
+        Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder,
+        SqliteConnection, Value, anyhow, async_trait, json,
+    };
+    use schemars::JsonSchema;
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    pub struct Note {
+        pub title: String,
+    }
+
+    impl Entity for Note {
+        const TYPE: &'static str = "probe_note";
+        const LABEL: &'static str = "یادداشت";
+        const LABEL_PLURAL: &'static str = "یادداشت‌ها";
+        const TITLE_FIELD: &'static str = "title";
+
+        async fn on_updated(
+            tx: &mut SqliteConnection,
+            _ctx: &Ctx,
+            id: &str,
+            _data: &Value,
+        ) -> anyhow::Result<()> {
+            sqlx::query("INSERT INTO k1probe_touch (note) VALUES (?)")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            Ok(())
+        }
+
+        async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+            sqlx::query("INSERT INTO k1probe_touch (note) VALUES (?)")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            Ok(())
+        }
+    }
+
+    pub const SETUP: &str = "
+        CREATE TABLE IF NOT EXISTS k1probe_touch (note TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS k1probe_pin (note TEXT PRIMARY KEY);
+        CREATE TRIGGER IF NOT EXISTS k1probe_note_ai AFTER INSERT ON k1probe_probe_note BEGIN
+          INSERT INTO k1probe_touch (note) VALUES (new.id);
+        END;";
+
+    #[derive(Deserialize, JsonSchema)]
+    pub struct PinIn {
+        pub note: String,
+    }
+
+    /// Pins a note (side table) and logs a follow-up note, atomically.
+    pub struct Pin {
+        pub db: Db,
+    }
+
+    #[async_trait]
+    impl Command for Pin {
+        const NAME: &'static str = "probe.pin";
+        const DESCRIPTION: &'static str = "Pin a note and log a follow-up.";
+        const PERMISSION: &'static str = "probe_note:write";
+        const AUTONOMY: Autonomy = Autonomy::Ask;
+        type Input = PinIn;
+        type Output = Value;
+
+        async fn execute(&self, ctx: &Ctx, input: PinIn) -> Result<Value, CommandError> {
+            let mut tx = self.db.write(Self::NAME).await?;
+            sqlx::query("INSERT INTO k1probe_pin (note) VALUES (?)")
+                .bind(&input.note)
+                .execute(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?;
+            tx.audit(
+                ctx,
+                Audit {
+                    entity_type: "probe_note",
+                    entity_id: &input.note,
+                    event: "probe_note.pinned",
+                    changed: &["pinned"],
+                },
+            )
+            .await?;
+            let (id, _) = tx
+                .create(ctx, "probe_note", json!({"title": "پیگیری"}))
+                .await?;
+            tx.commit().await?;
+            Ok(json!({ "id": id }))
+        }
+    }
+
+    pub struct Probe;
+
+    impl Module for Probe {
+        fn manifest(&self) -> &'static str {
+            "id = \"k1probe\"\nversion = \"0.1.0\"\nlabel = \"probe\"\nkernel = \">=0.1\"\n"
+        }
+        fn register(&self, m: &mut ModuleBuilder) {
+            m.entity::<Note>();
+            m.setup(SETUP);
+            m.command_with(|db| Pin { db });
+        }
+    }
+}
+
 // ---------------------------------------------------------------- world
 
 struct World {
@@ -229,6 +340,7 @@ async fn world() -> World {
         .with_payments(payments.clone());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
+    modules.push(Box::new(probe::Probe));
     let state = build_state(Config::minimal(dir.path()), modules, caps.clone())
         .await
         .unwrap();
@@ -362,6 +474,7 @@ fn sample(type_: &str, n: u32) -> Value {
             "position": n, "published": true}),
         "lead" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home"}),
+        "probe_note" => json!({"title": format!("یادداشت {n}")}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -460,6 +573,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                    "block": {"id": "more", "type": "hero", "props": {"title": "بیشتر"}}})
         }
         "changeset.approve" | "changeset.reject" => json!({"id": proposal(w).await}),
+        "probe.pin" => json!({"note": create(w, "probe_note").await}),
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {
             sqlx::query(

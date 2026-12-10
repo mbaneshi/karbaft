@@ -49,6 +49,22 @@
 //! the row, `?1` = the cutoff), e.g. `"t.updated_at < ?1"`; it is compiled
 //! against the schema at boot, so a typo stops the boot.
 //!
+//! # Side tables, hooks and custom commands
+//! - `ModuleBuilder::setup(sql)`: idempotent DDL (`IF NOT EXISTS`) for the
+//!   module's own tables, FTS5 indexes and triggers, run at every boot after
+//!   its entity tables exist; every object named `<module>_...`, checked at
+//!   boot (`reserved::check_module_ddl`).
+//! - `Entity::on_created` / `on_updated` / `on_deleted`: run inside the write
+//!   transaction (an `Err` rolls everything back); `on_deleted` also runs on
+//!   erase and retention purge.
+//! - `ModuleBuilder::command_with(|db| MyCommand { db })`: a command holding
+//!   a [`Db`]. `db.write(NAME)` gives a [`Tx`]: entity writes
+//!   (`create`/`update`/`delete`, own types only), `conn()` for side tables,
+//!   and `audit(ctx, Audit { .. })` (field names only). `commit` refuses a
+//!   transaction that changed rows without logging an event (K1).
+//!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
+//!   read the module's entities.
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -59,6 +75,7 @@ pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::Entity;
 pub use crate::module::{Module, ModuleBuilder};
+pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::types::PHONE;
 
 /// The connection an entity hook (`Entity::on_created`) writes through: the
@@ -69,6 +86,8 @@ pub use sqlx::SqliteConnection;
 pub use anyhow;
 pub use async_trait::async_trait;
 pub use serde_json::{Value, json};
+/// For queries on `Tx::conn()` / `Read::conn()` (`sdk::sqlx::query(..)`).
+pub use sqlx;
 
 /// Owner notifications, queued on the caller's transaction.
 pub mod notify {

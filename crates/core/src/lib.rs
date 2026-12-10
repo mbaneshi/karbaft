@@ -16,6 +16,7 @@ pub mod eventlog;
 pub mod events;
 pub mod ids;
 pub mod module;
+pub mod module_db;
 pub mod notify;
 pub mod outbox;
 pub mod payment;

@@ -104,6 +104,156 @@ pub fn tables_created_by(sql: &str) -> Vec<String> {
     out
 }
 
+/// Tokens of an SQL script, lowercased: comments dropped, string literals
+/// dropped (`'...'`), quoted identifiers unquoted; `(`, `)`, `,` and `;`
+/// separate tokens and are kept as tokens themselves.
+fn sql_tokens(sql: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let chars: Vec<char> = sql.chars().collect();
+    let mut i = 0;
+    let flush = |cur: &mut String, out: &mut Vec<String>| {
+        if !cur.is_empty() {
+            out.push(cur.to_ascii_lowercase());
+            cur.clear();
+        }
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '-' if chars.get(i + 1) == Some(&'-') => {
+                flush(&mut cur, &mut out);
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if chars.get(i + 1) == Some(&'*') => {
+                flush(&mut cur, &mut out);
+                i += 2;
+                while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 1;
+            }
+            '\'' => {
+                flush(&mut cur, &mut out);
+                i += 1;
+                while i < chars.len() {
+                    if chars[i] == '\'' {
+                        if chars.get(i + 1) == Some(&'\'') {
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    i += 1;
+                }
+                out.push("'".to_owned());
+            }
+            '"' | '`' | '[' => {
+                let close = if c == '[' { ']' } else { c };
+                i += 1;
+                while i < chars.len() && chars[i] != close {
+                    cur.push(chars[i]);
+                    i += 1;
+                }
+            }
+            '(' | ')' | ',' | ';' => {
+                flush(&mut cur, &mut out);
+                out.push(c.to_string());
+            }
+            c if c.is_whitespace() => flush(&mut cur, &mut out),
+            c => cur.push(c),
+        }
+        i += 1;
+    }
+    flush(&mut cur, &mut out);
+    out
+}
+
+/// Checks a module's setup DDL (`ModuleBuilder::setup`), which runs at every
+/// boot: every object it creates (table, virtual table, index, trigger,
+/// view) is named `<module>_...` and created `IF NOT EXISTS`; every index
+/// and trigger is on a `<module>_` table; every table it writes, drops or
+/// alters (also inside trigger bodies) is the module's own; and no
+/// `ATTACH`, `DETACH`, `PRAGMA` or `VACUUM`. A scan, not a parser: what it
+/// cannot classify it refuses.
+pub fn check_module_ddl(module: &str, sql: &str) -> Result<(), String> {
+    let prefix = format!("{module}_");
+    let own = |name: &str, what: &str| -> Result<(), String> {
+        if name.contains('.') || !name.starts_with(&prefix) || name.len() == prefix.len() {
+            Err(format!(
+                "module {module} setup: {what} `{name}` must be named `{prefix}...` (no schema prefix)"
+            ))
+        } else {
+            Ok(())
+        }
+    };
+    let t = sql_tokens(sql);
+    let at = |i: usize| t.get(i).map(String::as_str).unwrap_or("");
+    for i in 0..t.len() {
+        match at(i) {
+            "attach" | "detach" | "pragma" | "vacuum" => {
+                return Err(format!("module {module} setup: `{}` is not allowed", at(i)));
+            }
+            "create" => {
+                let mut j = i + 1;
+                while matches!(at(j), "temp" | "temporary" | "unique" | "virtual") {
+                    j += 1;
+                }
+                let kind = at(j).to_owned();
+                if !matches!(kind.as_str(), "table" | "index" | "trigger" | "view") {
+                    return Err(format!(
+                        "module {module} setup: cannot create `{kind}`; only tables, virtual tables, indexes, triggers and views"
+                    ));
+                }
+                j += 1;
+                if !(at(j) == "if" && at(j + 1) == "not" && at(j + 2) == "exists") {
+                    return Err(format!(
+                        "module {module} setup: `CREATE {} {}` must say IF NOT EXISTS (setup runs at every boot)",
+                        kind.to_uppercase(),
+                        at(j)
+                    ));
+                }
+                j += 3;
+                own(at(j), &kind)?;
+                if kind == "index" || kind == "trigger" {
+                    let on = (j + 1..t.len()).find(|&k| at(k) == "on").ok_or_else(|| {
+                        format!("module {module} setup: {kind} `{}` has no ON table", at(j))
+                    })?;
+                    own(at(on + 1), &format!("the table of {kind} `{}`", at(j)))?;
+                }
+            }
+            "into"
+                if matches!(at(i.wrapping_sub(1)), "insert" | "replace")
+                    || (i >= 3 && at(i - 3) == "insert" && at(i - 2) == "or") =>
+            {
+                own(at(i + 1), "written table")?;
+            }
+            "from" if at(i.wrapping_sub(1)) == "delete" => own(at(i + 1), "written table")?,
+            "update" => {
+                let mut j = i + 1;
+                if at(j) == "or" {
+                    j += 2;
+                }
+                if !matches!(at(j), "on" | "of" | "set") {
+                    own(at(j), "written table")?;
+                }
+            }
+            "drop" => {
+                let mut j = i + 2;
+                if at(j) == "if" && at(j + 1) == "exists" {
+                    j += 2;
+                }
+                own(at(j), "dropped object")?;
+            }
+            "alter" if at(i + 1) == "table" => own(at(i + 2), "altered table")?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +264,54 @@ mod tests {
                    create virtual table fts using fts5(x);\nALTER TABLE a RENAME TO c;\n\
                    CREATE INDEX i ON a (x);";
         assert_eq!(tables_created_by(sql), ["a_b", "fts", "c"]);
+    }
+
+    #[test]
+    fn module_ddl_is_kept_in_the_module_namespace() {
+        let ok = "-- search index
+            CREATE VIRTUAL TABLE IF NOT EXISTS kn_fts USING fts5(title, body, content='kn_doc');
+            CREATE TABLE IF NOT EXISTS kn_tally (id TEXT PRIMARY KEY, n INTEGER);
+            CREATE UNIQUE INDEX IF NOT EXISTS kn_tally_n ON kn_tally (n);
+            CREATE TRIGGER IF NOT EXISTS kn_doc_ai AFTER INSERT ON kn_doc BEGIN
+              INSERT INTO kn_fts(rowid, title) VALUES (new.rowid, json_extract(new.data, '$.title'));
+              INSERT INTO kn_tally (id, n) VALUES ('docs', 1)
+                ON CONFLICT(id) DO UPDATE SET n = n + 1;
+            END;
+            CREATE TRIGGER IF NOT EXISTS kn_doc_au AFTER UPDATE OF data ON kn_doc BEGIN
+              INSERT INTO kn_fts(kn_fts, rowid, title) VALUES ('delete', old.rowid, 'x');
+              UPDATE kn_tally SET n = n WHERE id = 'docs';
+              DELETE FROM kn_tally WHERE id = 'none';
+            END;";
+        assert_eq!(check_module_ddl("kn", ok), Ok(()));
+        for (bad, needle) in [
+            ("CREATE TABLE IF NOT EXISTS notes (x)", "notes"),
+            ("CREATE TABLE kn_x (x)", "IF NOT EXISTS"),
+            (
+                "CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(x)",
+                "fts",
+            ),
+            ("CREATE INDEX IF NOT EXISTS kn_i ON users (x)", "users"),
+            (
+                "CREATE TRIGGER IF NOT EXISTS kn_t AFTER INSERT ON event_log BEGIN SELECT 1; END",
+                "event_log",
+            ),
+            (
+                "CREATE TRIGGER IF NOT EXISTS kn_t AFTER INSERT ON kn_a BEGIN DELETE FROM users; END",
+                "users",
+            ),
+            (
+                "CREATE TRIGGER IF NOT EXISTS kn_t AFTER INSERT ON kn_a BEGIN UPDATE wallet SET x = 1; END",
+                "wallet",
+            ),
+            ("INSERT OR IGNORE INTO settings VALUES (1)", "settings"),
+            ("DROP TABLE IF EXISTS site_page", "site_page"),
+            ("ALTER TABLE users ADD COLUMN x", "users"),
+            ("PRAGMA foreign_keys = OFF", "pragma"),
+            ("CREATE TABLE IF NOT EXISTS main.kn_x (x)", "main.kn_x"),
+        ] {
+            let e = check_module_ddl("kn", bad).unwrap_err();
+            assert!(e.contains(needle), "{bad}: {e}");
+        }
     }
 
     #[test]
