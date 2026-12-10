@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '../Tooltip.svelte';
 	import { navSections } from './navSections.svelte';
 	import { groupMenu, isCurrent, type MenuEntry } from '$lib/menu';
 
@@ -9,14 +10,17 @@
 	 * section heading is a disclosure button (`aria-expanded`), the open or
 	 * closed state is remembered, and the section holding the current page
 	 * opens on navigation. Thin lines separate the sections (note 29).
+	 * As a `rail` (note 66) every entry shows as an icon, grouped by the same
+	 * dividers, with its name in a tooltip and as its accessible name.
 	 */
 	let {
 		items,
 		path,
 		base,
 		label,
+		rail = false,
 		onnavigate
-	}: { items: MenuEntry[]; path: string; base: string; label: string; onnavigate?: () => void } = $props();
+	}: { items: MenuEntry[]; path: string; base: string; label: string; rail?: boolean; onnavigate?: () => void } = $props();
 
 	const uid = $props.id();
 	const sections = $derived(groupMenu(items));
@@ -31,11 +35,18 @@
 	});
 </script>
 
-<nav class="sidenav" aria-label={label}>
+{#snippet link(item: MenuEntry, props: Record<string, unknown> = {})}
+	<a {...props} href="{base}{item.href}" aria-current={isCurrent(item, path) ? 'page' : undefined} onclick={() => onnavigate?.()}>
+		{#if item.icon}<Icon name={item.icon} />{/if}
+		<span class:kit-visually-hidden={rail}>{item.label}</span>
+	</a>
+{/snippet}
+
+<nav class="sidenav" class:rail aria-label={label}>
 	{#each sections as s (s.id)}
-		{@const open = navSections.isOpen(s.id)}
+		{@const open = rail || navSections.isOpen(s.id)}
 		<div class="section" class:current={s.id === currentSection}>
-			<button
+			{#if !rail}<button
 				type="button"
 				class="head"
 				aria-expanded={open}
@@ -44,14 +55,18 @@
 			>
 				<span>{s.label}</span>
 				<span class="chevron" class:open><Icon name="chevron-down" size={16} /></span>
-			</button>
+			</button>{/if}
 			<ul id="{uid}-{s.id}" aria-label={s.label} hidden={!open}>
 				{#each s.items as item (item.href)}
 					<li>
-						<a href="{base}{item.href}" aria-current={isCurrent(item, path) ? 'page' : undefined} onclick={() => onnavigate?.()}>
-							{#if item.icon}<Icon name={item.icon} />{/if}
-							<span>{item.label}</span>
-						</a>
+						{#if rail}
+							<!-- The rail sits at the inline start (right in RTL); the tip opens towards the page. -->
+							<Tooltip text={item.label} side="left">
+								{#snippet children(props)}{@render link(item, props)}{/snippet}
+							</Tooltip>
+						{:else}
+							{@render link(item)}
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -138,6 +153,13 @@
 	}
 	:global([dir='ltr']) a[aria-current='page'] {
 		box-shadow: inset 3px 0 0 var(--color-text-brand);
+	}
+	.rail {
+		padding-inline: 0.25rem;
+	}
+	.rail a {
+		justify-content: center;
+		padding-inline: 0;
 	}
 	a:focus-visible {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);

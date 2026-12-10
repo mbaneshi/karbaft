@@ -5,6 +5,16 @@
  * opened on every navigation (`reveal`).
  */
 export const NAV_KEY = 'ground.dashboard.nav';
+/** Desktop sidebar as an icon-only rail (polish note 66): `'1'` when on. */
+export const RAIL_KEY = 'ground.dashboard.rail';
+
+function storedRail(): boolean {
+	try {
+		return localStorage.getItem(RAIL_KEY) === '1';
+	} catch {
+		return false;
+	}
+}
 
 function stored(): Record<string, boolean> {
 	try {
@@ -18,6 +28,16 @@ function stored(): Record<string, boolean> {
 
 class NavSections {
 	open = $state<Record<string, boolean>>(stored());
+	rail = $state(storedRail());
+
+	setRail(value: boolean) {
+		this.rail = value;
+		try {
+			localStorage.setItem(RAIL_KEY, value ? '1' : '0');
+		} catch {
+			// private mode: the choice lasts for this visit only
+		}
+	}
 
 	isOpen(id: string): boolean {
 		return this.open[id] === true;
@@ -45,6 +65,7 @@ class NavSections {
 	/** Read the stored state again (tests). */
 	reload() {
 		this.open = stored();
+		this.rail = storedRail();
 	}
 }
 

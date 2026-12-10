@@ -72,6 +72,40 @@ test('menu sections open and close by keyboard, remember their state, and the cu
 	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ground.dashboard.nav') ?? '{}'))).toMatchObject({ content: true, money: true });
 });
 
+test('the desktop menu folds into an icon rail by keyboard, with tooltips, and stays folded', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/wallet', 'light');
+	await page.evaluate(() => localStorage.removeItem('ground.dashboard.rail'));
+	await page.reload();
+	await page.waitForSelector('#main');
+	const fold = page.getByRole('button', { name: 'جمع کردن منو' });
+	await fold.focus();
+	await page.keyboard.press('Enter');
+	const unfold = page.getByRole('button', { name: 'گسترش منو' });
+	await expect(unfold).toHaveAttribute('aria-expanded', 'false');
+	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
+	// Every entry is reachable as an icon, named for screen readers, with a tooltip on focus.
+	await expect(nav.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
+	await unfold.focus();
+	await page.keyboard.press('Tab');
+	await expect(nav.getByRole('link', { name: 'نام و شعار سایت' })).toBeFocused();
+	await expect(page.locator('.kit-tooltip')).toHaveText('نام و شعار سایت');
+	await expect(page).toHaveScreenshot('rail-1280-light.png');
+	await page.reload();
+	await page.waitForSelector('#main');
+	await expect(unfold).toBeVisible();
+	// The phone drawer is unchanged: sections with names.
+	await page.setViewportSize({ width: 360, height: 780 });
+	await page.getByRole('button', { name: 'باز کردن منو' }).click();
+	await expect(page.getByRole('dialog').getByRole('button', { name: 'پول و پرداخت' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await unfold.click();
+	await expect(page.getByRole('button', { name: 'جمع کردن منو' })).toBeVisible();
+	expect(await page.evaluate(() => localStorage.getItem('ground.dashboard.rail'))).toBe('0');
+});
+
 test('the colour mode toggle is stored and survives a reload', async ({ page, external }) => {
 	void external;
 	await page.goto('/admin/wallet');

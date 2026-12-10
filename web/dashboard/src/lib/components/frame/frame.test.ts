@@ -8,7 +8,7 @@ import ModeToggle from './ModeToggle.svelte';
 import SideNav from './SideNav.svelte';
 import VersionIndicator from './VersionIndicator.svelte';
 import { colorMode, MODE_KEY } from '../mode.svelte';
-import { NAV_KEY, navSections } from './navSections.svelte';
+import { NAV_KEY, RAIL_KEY, navSections } from './navSections.svelte';
 import { version } from '$lib/api/site';
 
 describe('SideNav', () => {
@@ -56,6 +56,23 @@ describe('SideNav sections', () => {
 		expect(content).toHaveAttribute('aria-expanded', 'true');
 		expect(screen.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
 		expect(JSON.parse(localStorage.getItem(NAV_KEY)!)).toEqual({ money: true, content: true });
+	});
+
+	it('as a rail, shows every entry by its icon and keeps the name accessible (note 66)', () => {
+		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو', rail: true });
+		expect(screen.queryByRole('button', { name: 'محتوا' })).toBeNull();
+		expect(screen.getByRole('link', { name: 'وبلاگ' })).toHaveAttribute('href', '/admin/e/post');
+		expect(screen.getByRole('link', { name: 'کیف پول' })).toHaveAttribute('aria-current', 'page');
+		expect(screen.getByText('وبلاگ')).toHaveClass('kit-visually-hidden');
+	});
+
+	it('remembers the rail choice', () => {
+		navSections.setRail(true);
+		expect(localStorage.getItem(RAIL_KEY)).toBe('1');
+		navSections.reload();
+		expect(navSections.rail).toBe(true);
+		navSections.setRail(false);
+		expect(localStorage.getItem(RAIL_KEY)).toBe('0');
 	});
 
 	it('ignores a broken stored value', () => {

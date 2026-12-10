@@ -4,6 +4,7 @@
 	import Breadcrumbs from './Breadcrumbs.svelte';
 	import ModeToggle from './ModeToggle.svelte';
 	import SideNav from './SideNav.svelte';
+	import { navSections } from './navSections.svelte';
 	import VersionIndicator from './VersionIndicator.svelte';
 	import Icon from '../Icon.svelte';
 	import Sheet from '../Sheet.svelte';
@@ -41,7 +42,7 @@
 	let drawer = $state(false);
 </script>
 
-<div class="app">
+<div class="app" class:rail={navSections.rail}>
 	<a class="skip" href="#main">{KIT.skipToContent}</a>
 	<header class="topbar">
 		<button type="button" class="kit-icon-btn drawer-btn" aria-label={KIT.openMenu} aria-expanded={drawer} onclick={() => (drawer = true)}>
@@ -54,7 +55,18 @@
 	</header>
 
 	<aside class="sidebar">
-		<SideNav items={menu} {path} {base} label={SHELL.menu} />
+		<div class="rail-toggle">
+			<button
+				type="button"
+				class="kit-icon-btn"
+				aria-label={navSections.rail ? SHELL.expand : SHELL.collapse}
+				aria-expanded={!navSections.rail}
+				onclick={() => navSections.setRail(!navSections.rail)}
+			>
+				<Icon name={navSections.rail ? 'chevron-end' : 'chevron-start'} />
+			</button>
+		</div>
+		<SideNav items={menu} {path} {base} label={SHELL.menu} rail={navSections.rail} />
 	</aside>
 
 	<Sheet bind:open={drawer} side="start" title={SHELL.menu} hideTitle>
@@ -140,6 +152,19 @@
 		border-inline-end: 1px solid var(--color-border-default);
 		min-block-size: calc(100dvh - var(--size-topbar));
 	}
+	/* Icon-only rail (polish note 66): an icon button plus the nav's padding. */
+	.app.rail {
+		grid-template-columns: calc(var(--size-touch) + 1.5rem) minmax(0, 1fr);
+	}
+	.rail-toggle {
+		display: flex;
+		justify-content: flex-end;
+		padding: 0.25rem 0.5rem 0;
+	}
+	.rail .rail-toggle {
+		justify-content: center;
+		padding-inline: 0;
+	}
 	.content {
 		grid-area: content;
 		display: flex;
@@ -167,7 +192,8 @@
 	}
 
 	@media (max-width: 47.99rem) {
-		.app {
+		.app,
+		.app.rail {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-areas: 'topbar' 'content';
 		}
