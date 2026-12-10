@@ -1,4 +1,4 @@
-{#- Site footer slot. The privacy notice and the sign-in link are always there; the developer credit unless hidden. The `simple` variant is the v1 footer, plus the owner's note and links. -#}
+{#- Site footer slot: the site icon and name, the menu, the owner's extra links (those not already in the menu), then the privacy notice and the sign-in link, always there; the developer credit unless hidden. The `simple` variant is the v1 footer, plus the owner's note and links. -#}
 {%- set p = block.props -%}
 {#- eNamad's official trust-seal markup, verbatim (values autoescaped). -#}
 {%- macro enamad() -%}
@@ -13,7 +13,7 @@
 {%- endif -%}
 {%- endmacro -%}
 {%- if block.variant == "columns" -%}
-<footer class="site-footer site-footer-columns"><div><strong>{{ site.name }}</strong>{% if p.note %}<p>{{ p.note }}</p>{% endif %}</div><div class="footer-links">{% for l in links %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}<a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></div>{{ enamad() }}{{ credit() }}</footer>
+<footer class="site-footer site-footer-columns"><div><a class="brand" href="/"><img class="brand-mark" src="/admin/favicon.svg" alt="" width="28" height="28">{{ site.name }}</a>{% if p.note %}<p>{{ p.note }}</p>{% endif %}</div><nav class="footer-links" aria-label="پانویس">{% for l in menu %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}{% for l in links %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}<a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></nav>{{ enamad() }}{{ credit() }}</footer>
 {%- else -%}
-<footer class="site-footer">{% if p.note %}<p class="footer-note">{{ p.note }}</p>{% endif %}{% for l in links %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}<a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a>{{ enamad() }}{{ credit() }}</footer>
+<footer class="site-footer"><a class="brand" href="/"><img class="brand-mark" src="/admin/favicon.svg" alt="" width="28" height="28">{{ site.name }}</a>{% if p.note %}<p class="footer-note">{{ p.note }}</p>{% endif %}<nav class="footer-links" aria-label="پانویس">{% for l in menu %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}{% for l in links %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}<a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></nav>{{ enamad() }}{{ credit() }}</footer>
 {%- endif %}

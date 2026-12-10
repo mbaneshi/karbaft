@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ page.title }} | {{ site.name }}{% endblock %}
+{% block title %}{{ page.title }} · {{ site.name }}{% endblock %}
 {% block content %}
 {% for section in sections %}<section{% if section.band %} class="band" data-band="{{ section.band }}"{% endif %}{% if section.spacing %} data-space="{{ section.spacing }}"{% endif %}>{% for html in section.blocks %}{{ html }}{% endfor %}</section>{% endfor %}
 {% endblock %}

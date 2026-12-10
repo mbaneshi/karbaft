@@ -159,8 +159,13 @@ async fn every_block_and_variant_renders_its_fixture() {
     }
     // Accessibility guarantees: one h1, every image has alt text, tap-to-call.
     assert_eq!(html.matches("<h1").count(), 3, "one h1 per hero variant");
+    // (The site icon beside the name in the header and footer is decorative:
+    // its link already reads as the site name.)
     for img in html.split("<img ").skip(1) {
         let tag = &img[..img.find('>').unwrap()];
+        if tag.starts_with("class=\"brand-mark\"") {
+            continue;
+        }
         assert!(!tag.contains("alt=\"\""), "empty alt: {tag}");
         assert!(tag.contains("alt=\""), "no alt: {tag}");
     }
@@ -185,13 +190,17 @@ async fn a_v1_page_renders_unchanged() {
     let (_, html) = call(&app, "GET", "/", None, None).await;
     assert!(html.contains("<section><div class=\"block hero\"><h1>سلام</h1>"));
     assert!(html.contains("<div class=\"cards\"><div class=\"card\"><h3>یک</h3></div></div>"));
-    // The v1 menu bar and footer.
+    // The menu bar and footer (icon and name link home; the footer repeats the menu).
+    let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\" src=\"/admin/favicon.svg\" alt=\"\" width=\"28\" height=\"28\">";
+    assert!(html.contains(&format!(
+        "<nav class=\"site-nav\" aria-label=\"اصلی\">{brand}"
+    )));
     assert!(
-        html.contains("<nav class=\"site-nav\" aria-label=\"اصلی\"><a class=\"brand\" href=\"/\">")
+        html.contains("<a href=\"/blog\">وبلاگ</a><button type=\"button\" class=\"mode-switch\"")
     );
-    assert!(html.contains("<a href=\"/blog\">وبلاگ</a></nav>"));
+    assert!(html.contains(&format!("<footer class=\"site-footer\">{brand}")));
     assert!(html.contains(
-        "<footer class=\"site-footer\"><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a><p class=\"footer-credit\">"
+        "<a href=\"/blog\">وبلاگ</a><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a></nav><p class=\"footer-credit\">"
     ));
     // The stored page keeps its v1 shape (no variant or band written).
     let (_, list) = call(&app, "GET", "/v1/entities/page", Some(&c), None).await;
@@ -248,7 +257,7 @@ async fn header_and_footer_slots_are_configurable() {
             "header_cta_href": "tel:02100000000",
             "footer_variant": "columns",
             "footer_note": "از ۱۳۹۰ در خدمت شما",
-            "footer_links": [{"label": "قوانین", "href": "/terms"}]
+            "footer_links": [{"label": "قوانین", "href": "/terms"}, {"label": "تماس", "href": "/contact"}]
         }),
     )
     .await;
@@ -263,7 +272,10 @@ async fn header_and_footer_slots_are_configurable() {
     assert!(html.contains("<a class=\"btn\" href=\"tel:02100000000\">نوبت</a>"));
     assert!(html.contains("site-footer site-footer-columns"));
     assert!(html.contains("از ۱۳۹۰ در خدمت شما"));
-    assert!(html.contains("<a href=\"/terms\">قوانین</a><a href=\"/privacy\">حریم خصوصی</a>"));
+    // The footer repeats the menu; a footer link the menu has is not doubled.
+    let footer = &html[html.find("<footer").unwrap()..];
+    assert!(footer.contains("<a href=\"/services\">خدمات</a><a href=\"/contact\">تماس</a><a href=\"/terms\">قوانین</a><a href=\"/privacy\">حریم خصوصی</a>"));
+    assert_eq!(footer.matches("/contact").count(), 1);
     // The 404 page wears the same chrome.
     let (s, html) = call(&app, "GET", "/nope", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);

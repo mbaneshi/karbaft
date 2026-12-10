@@ -609,5 +609,12 @@ async fn public_pages_carry_the_beacon() {
     let body = visit(&app, "/", "2.57.3.1", UA, &[]).await;
     assert!(body.contains("<script data-bazdid>"));
     assert!(body.contains("sendBeacon('/a/e'"));
-    assert!(!body.contains("localStorage") && !body.contains("cookie"));
+    // The beacon itself stores nothing in the browser.
+    let beacon = &body[body.find("<script data-bazdid>").unwrap()..];
+    let beacon = &beacon[..beacon.find("</script>").unwrap()];
+    assert!(!beacon.contains("localStorage") && !beacon.contains("cookie"));
+    // The only browser storage on a public page is the visitor's own
+    // light/dark choice, written when they press the switch; no cookie.
+    assert_eq!(body.matches("localStorage.setItem").count(), 1);
+    assert!(!body.contains("cookie"));
 }

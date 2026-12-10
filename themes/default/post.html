@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ post.title }} | {{ site.name }}{% endblock %}
+{% block title %}{{ post.title }} · {{ site.name }}{% endblock %}
 {% block content %}
 <article class="prose"><h1>{{ post.title }}</h1>{{ post.body|markdown }}</article>
 {% endblock %}

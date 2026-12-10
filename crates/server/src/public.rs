@@ -182,20 +182,27 @@ fn render_chrome(
     nav_pages: &[Value],
 ) -> (Option<Value>, Option<Value>) {
     let menu = menu_items(chrome, nav_pages);
+    // The footer repeats the menu; the owner's footer links follow, minus
+    // any the menu already has.
+    let in_menu: Vec<String> = menu
+        .iter()
+        .filter_map(|m| m.get_attr("href").ok().map(|h| h.to_string()))
+        .collect();
     let links: Vec<Value> = chrome
         .footer_links
         .iter()
+        .filter(|m| !in_menu.contains(&m.href))
         .map(|m| context! { label => &m.label, href => &m.href })
         .collect();
     let header = render_slot(
         state,
         &chrome.header_block(),
-        context! { site => site.clone(), menu => menu },
+        context! { site => site.clone(), menu => menu.clone() },
     );
     let footer = render_slot(
         state,
         &chrome.footer_block(),
-        context! { site => site.clone(), links => links },
+        context! { site => site.clone(), menu => menu, links => links },
     );
     (header, footer)
 }
