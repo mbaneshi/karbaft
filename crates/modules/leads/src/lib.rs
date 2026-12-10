@@ -26,13 +26,14 @@ pub enum LeadStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = ["name", "phone", "message", "page", "status"]))]
 pub struct Lead {
     #[schemars(length(min = 1, max = 80), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
     #[schemars(extend("x-label" = "تلفن", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     #[serde(default)]
-    #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "text"))]
+    #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
     /// The slug of the page the form was on; set by the server.
     #[schemars(extend("x-label" = "صفحه", "x-widget" = "text"))]

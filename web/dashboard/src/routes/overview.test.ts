@@ -70,7 +70,7 @@ const visits: bazdid.Overview = {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x' });
+	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x', bale_bot: true });
 	vi.mocked(wallet.wallet).mockResolvedValue(money);
 	vi.mocked(bazdid.overview).mockResolvedValue(visits);
 });

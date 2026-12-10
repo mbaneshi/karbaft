@@ -12,6 +12,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
+use ground_core::settings::site::SiteSettings;
 use ground_core::site::{
     Band, Block, ChromeSettings, Page, PageDoc, Post, Section, Spacing, block_def,
     chrome::SlotBlock, props_valid, theme::ThemeSettings,
@@ -86,9 +87,22 @@ pub(crate) async fn base_ctx_with(
     state: &AppState,
     draft: Option<&ThemeSettings>,
 ) -> (Value, Value) {
+    base_ctx_drafts(state, draft, None).await
+}
+
+/// [`base_ctx_with`] with a draft `site` value too (the settings screens'
+/// live preview).
+pub(crate) async fn base_ctx_drafts(
+    state: &AppState,
+    draft: Option<&ThemeSettings>,
+    site_draft: Option<&SiteSettings>,
+) -> (Value, Value) {
     let nav_pages = nav_pages(state).await;
     let chrome = chrome(state).await;
-    let site_info = Value::from(Serde(&*state.live.site()));
+    let site_info = match site_draft {
+        Some(s) => Value::from(Serde(s)),
+        None => Value::from(Serde(&*state.live.site())),
+    };
     let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages);
     let site = context! {
         nav_pages => nav_pages,
@@ -220,7 +234,7 @@ async fn not_found(state: &AppState) -> Response {
 
 /// Published pages for the site menu (`site.nav_pages`): every page but the
 /// home page and the privacy notice (which the footer links), oldest first.
-async fn nav_pages(state: &AppState) -> Vec<Value> {
+pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
     let rows: Vec<(String,)> =
         match sqlx::query_as("SELECT data FROM site_page ORDER BY created_at, id")
             .fetch_all(&state.pool)
@@ -379,6 +393,18 @@ pub async fn render_page(
     preview: bool,
     theme: Option<&ThemeSettings>,
 ) -> Response {
+    render_page_drafts(state, page, form, preview, theme, None).await
+}
+
+/// [`render_page`] with a draft `site` value too.
+pub(crate) async fn render_page_drafts(
+    state: &AppState,
+    page: &Page,
+    form: &FormState,
+    preview: bool,
+    theme: Option<&ThemeSettings>,
+    site_draft: Option<&SiteSettings>,
+) -> Response {
     let wants_posts = page
         .doc
         .sections
@@ -414,7 +440,7 @@ pub async fn render_page(
             }
         })
         .collect();
-    let (site, theme) = base_ctx_with(state, theme).await;
+    let (site, theme) = base_ctx_drafts(state, theme, site_draft).await;
     match state.renderer.render(
         "page.html",
         context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },

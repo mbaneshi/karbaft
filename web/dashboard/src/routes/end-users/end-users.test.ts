@@ -46,7 +46,7 @@ const page = (rows: Row[], total = rows.length, sign_in = { enabled: true, sms: 
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'owner', perms: ['*:*'] } as auth.Me);
-	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'سایت', operator_name: 'گردانندهٔ آزمایشی' });
+	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'سایت', operator_name: 'گردانندهٔ آزمایشی', bale_bot: true });
 });
 
 describe('end users page', () => {

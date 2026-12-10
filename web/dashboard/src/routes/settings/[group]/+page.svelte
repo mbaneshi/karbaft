@@ -9,7 +9,10 @@
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import { settingsValue } from '$lib/entityPayload';
 	import type { Errors, Group } from '$lib/types';
+	import { siteInfo } from '$lib/api/site';
 	import ThemePreview from '../ThemePreview.svelte';
+	import HeaderPreview from '../HeaderPreview.svelte';
+	import OfficialBotNotice from '../OfficialBotNotice.svelte';
 	import { labelsOf } from '../preview';
 
 	let group = $state<Group | null>(null);
@@ -77,27 +80,54 @@
 	}
 
 	const isTheme = $derived(group?.group === 'theme');
+	const isSite = $derived(group?.group === 'site');
+
+	// Notifications (note 37): without the site's own Bale bot, a link code
+	// from here goes nowhere; say where alerts come from instead.
+	let ownBot = $state<boolean | null>(null);
+	$effect(() => {
+		if (group?.group !== 'notify' || ownBot !== null) return;
+		siteInfo().then(
+			(i) => (ownBot = i.bale_bot === true),
+			() => (ownBot = true)
+		);
+	});
+	const official = $derived(group?.group === 'notify' && ownBot === false && !value.bale_chat_id);
+	const waiting = $derived(group?.group === 'notify' && ownBot === null);
 	const labels = $derived(labelsOf(group?.schema.properties));
 </script>
 
 {#if group}
 	<PageHeader title={group.label} description={SETTINGS.description[group.group]} />
-	<div class="screen" class:with-preview={isTheme}>
-		<div class="form">
-			{#if failure}
-				<div class="failure" role="alert">
-					<p>{failure}</p>
-					{#if conflict}<Button onclick={() => void reloadKey++}>{SETTINGS.reload}</Button>{/if}
+	{#if official}
+		<OfficialBotNotice />
+	{:else if waiting}
+		<div class="loading" role="status" aria-busy="true">
+			<span class="kit-visually-hidden">{KIT.loading}</span>
+			<Skeleton lines={2} height="var(--size-touch)" />
+		</div>
+	{:else}
+		<div class="screen" class:with-preview={isTheme || isSite} class:theme={isTheme}>
+			<div class="form">
+				{#if failure}
+					<div class="failure" role="alert">
+						<p>{failure}</p>
+						{#if conflict}<Button onclick={() => void reloadKey++}>{SETTINGS.reload}</Button>{/if}
+					</div>
+				{/if}
+				<SchemaForm schema={group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
+			</div>
+			{#if isTheme}
+				<div class="side">
+					<ThemePreview {value} {labels} onsuggest={(f, c) => (value[f] = c)} />
+				</div>
+			{:else if isSite}
+				<div class="side">
+					<HeaderPreview {value} />
 				</div>
 			{/if}
-			<SchemaForm schema={group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
 		</div>
-		{#if isTheme}
-			<div class="side">
-				<ThemePreview {value} {labels} onsuggest={(f, c) => (value[f] = c)} />
-			</div>
-		{/if}
-	</div>
+	{/if}
 {:else if loadFailure}
 	<ErrorPanel message={loadFailure} onretry={() => void reloadKey++} />
 {:else if loading}
@@ -123,7 +153,19 @@
 		}
 		.side {
 			position: sticky;
-			inset-block-start: var(--space-gap-stack);
+			inset-block-start: calc(var(--size-topbar) + var(--space-gap-stack));
+		}
+	}
+	/* Narrow screens, theme: the preview leads and stays in view while choosing (note 33). */
+	@media (max-width: 63.99rem) {
+		.screen.theme .side {
+			order: -1;
+			position: sticky;
+			inset-block-start: var(--size-topbar);
+			z-index: 1;
+			padding-block: var(--space-gap-inline);
+			background: var(--color-surface-page);
+			border-block-end: 1px solid var(--color-border-default);
 		}
 	}
 	.form,

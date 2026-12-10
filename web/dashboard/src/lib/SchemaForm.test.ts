@@ -95,7 +95,7 @@ describe('SchemaForm annotations (#107)', () => {
 
 	it('shows fields in x-order and never the hidden design version', () => {
 		const { container } = render(SchemaForm, { schema: theme, value: themeValue() });
-		const ids = [...container.querySelectorAll('[id^="f-"]')].map((e) => e.id).filter((id) => !id.includes('-pick'));
+		const ids = [...container.querySelectorAll('[id^="f-"]')].map((e) => e.id).filter((id) => !id.includes('-pick') && !id.endsWith('-hint'));
 		expect(ids).toEqual(['f-preset', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion']);
 		expect(screen.queryByText('نسخهٔ طراحی')).toBeNull();
 	});
@@ -138,5 +138,31 @@ describe('SchemaForm long text', () => {
 		expect(screen.getByLabelText('توضیح').tagName).toBe('TEXTAREA');
 		expect(screen.getByLabelText('یادداشت').tagName).toBe('TEXTAREA');
 		expect(screen.getByLabelText('عنوان').tagName).toBe('INPUT');
+	});
+});
+
+describe('SchemaForm generic entity form (notes 48–50)', () => {
+	// The FAQ module's schema as the server sends it: keys sorted, `x-order` declared.
+	const faq: ObjectSchema = {
+		type: 'object',
+		'x-order': ['question', 'answer', 'published'],
+		properties: {
+			answer: { type: 'string', 'x-label': 'پاسخ', 'x-widget': 'textarea' },
+			position: { type: 'integer', 'x-label': 'ترتیب', 'x-hidden': true },
+			published: { type: 'boolean', 'x-label': 'منتشر شود' },
+			question: { type: 'string', 'x-label': 'پرسش', 'x-widget': 'text' }
+		},
+		required: ['question', 'answer', 'position', 'published']
+	};
+
+	it('shows the question first, the answer as a multi-line box and no order field', () => {
+		const v: Record<string, unknown> = { question: '', answer: '', position: 3, published: false };
+		const { container } = render(SchemaForm, { schema: faq, value: v });
+		const want = ['f-question', 'f-answer', 'f-published'];
+		const ids = [...container.querySelectorAll('[id^="f-"]')].map((e) => e.id).filter((id) => want.includes(id));
+		expect(ids).toEqual(want);
+		expect(container.querySelector('#f-position')).toBeNull();
+		expect(screen.getByLabelText('پاسخ').tagName).toBe('TEXTAREA');
+		expect(screen.queryByText('ترتیب')).toBeNull();
 	});
 });

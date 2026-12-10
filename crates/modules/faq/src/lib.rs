@@ -7,15 +7,17 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = ["question", "answer", "published"]))]
 pub struct FaqItem {
     #[schemars(
         length(min = 1, max = 300),
         extend("x-label" = "پرسش", "x-widget" = "text")
     )]
     pub question: String,
-    #[schemars(extend("x-label" = "پاسخ", "x-widget" = "text"))]
+    #[schemars(extend("x-label" = "پاسخ", "x-widget" = "textarea"))]
     pub answer: String,
-    #[schemars(extend("x-label" = "ترتیب"))]
+    /// Kept for the list's order; not something to type by hand, so off the form.
+    #[schemars(extend("x-label" = "ترتیب", "x-hidden" = true))]
     pub position: i64,
     #[schemars(extend("x-label" = "منتشر شود"))]
     pub published: bool,

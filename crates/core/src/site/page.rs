@@ -114,6 +114,7 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = ["title", "slug", "doc", "published"]))]
 pub struct Page {
     #[schemars(extend("x-label" = "نشانی", "x-widget" = "text"))]
     pub slug: String,

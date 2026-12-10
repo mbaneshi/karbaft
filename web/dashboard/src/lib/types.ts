@@ -12,6 +12,8 @@ export interface FieldSchema {
 	default?: unknown;
 	'x-label'?: string;
 	'x-widget'?: string;
+	/** One plain line under the field saying what it changes. */
+	'x-hint'?: string;
 	/** Persian label per `enum` value, in the same order. */
 	'x-labels'?: string[];
 	/** Internal: kept and saved, never shown. */

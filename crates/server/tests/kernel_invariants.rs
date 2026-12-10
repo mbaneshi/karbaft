@@ -795,3 +795,45 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
     .await;
     assert_infrastructure_only("bazdid flush", &changed, "visit_session");
 }
+
+/// Every entity form shows its fields in a declared order: the server's JSON
+/// objects are sorted by key, so without `x-order` the dashboard would show
+/// them alphabetically (a FAQ's answer before its question).
+#[tokio::test]
+async fn every_entity_schema_orders_its_visible_fields() {
+    let w = world().await;
+    let mut checked = 0;
+    for m in w.state.modules.list().as_array().unwrap() {
+        for e in m["entities"].as_array().unwrap() {
+            let ty = e["type"].as_str().unwrap();
+            let props = e["schema"]["properties"].as_object().unwrap();
+            let mut visible: Vec<&str> = props
+                .iter()
+                .filter(|(_, f)| f["x-hidden"] != true)
+                .map(|(k, _)| k.as_str())
+                .collect();
+            if visible.len() < 2 {
+                continue;
+            }
+            let mut order: Vec<&str> = e["schema"]["x-order"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{ty}: no x-order"))
+                .iter()
+                .map(|v| v.as_str().unwrap())
+                .collect();
+            order.sort_unstable();
+            visible.sort_unstable();
+            assert_eq!(
+                order, visible,
+                "{ty}: x-order must list every visible field once"
+            );
+            checked += 1;
+        }
+    }
+    // page, post and faq_item; lead too when the build accepts leads.
+    let want = 3 + usize::from(ground_modules::ACCEPTS_LEADS);
+    assert!(
+        checked >= want,
+        "checked {checked} entity forms, want {want}"
+    );
+}

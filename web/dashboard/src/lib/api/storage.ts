@@ -55,6 +55,9 @@ export const STORAGE_PATHS = {
 	quota: '/v1/storage/quota'
 } as const;
 
+/** A site image's public URL, the variant closest to `width` pixels. */
+export const mediaUrl = (id: string, width: number) => `/media/${encodeURIComponent(id)}?w=${width}`;
+
 export const listFiles = (before?: string, limit = 50) =>
 	request<{ items: StoredFile[]; next: string | null }>(
 		'GET',
@@ -95,9 +98,12 @@ export async function uploadFile(
 	file: Blob & { name: string; type: string },
 	onprogress?: (sent: number) => void,
 	putPart: (req: Presigned, body: Blob) => Promise<Response> = (req, body) =>
-		fetch(req.url, { method: 'PUT', body, headers: Object.fromEntries(req.headers) })
+		fetch(req.url, { method: 'PUT', body, headers: Object.fromEntries(req.headers) }),
+	/** `media`: a site image, public at {@link mediaUrl} once ready. */
+	kind: StoredFile['kind'] = 'file'
 ): Promise<StoredFile> {
 	const plan = await request<UploadPlan>('POST', STORAGE_PATHS.uploads, {
+		...(kind === 'media' ? { kind } : {}),
 		filename: file.name,
 		content_type: file.type || 'application/octet-stream',
 		size_bytes: file.size

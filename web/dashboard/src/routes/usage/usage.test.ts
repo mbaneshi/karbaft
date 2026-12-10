@@ -59,7 +59,7 @@ function entry(id: number, kind: LedgerEntry['kind'], amount: number): LedgerEnt
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(ai.aiInvocations).mockResolvedValue({ items: [] });
-	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'نمونه', operator_name: 'ارائه‌دهندهٔ نمونه' });
+	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'نمونه', operator_name: 'ارائه‌دهندهٔ نمونه', bale_bot: false });
 });
 
 describe('usage page', () => {

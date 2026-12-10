@@ -1,28 +1,19 @@
 <script lang="ts">
-	import Badge from '$lib/components/Badge.svelte';
 	import Toggle from '$lib/components/Toggle.svelte';
-	import { UI } from '$lib/messages/ui';
 
-	/**
-	 * A schema boolean as the kit's switch, with its state in words beside it
-	 * («بله» / «خیر»): the thumb's side alone is ambiguous in RTL. The switch
-	 * itself announces checked/unchecked, so the words are for sighted readers.
-	 */
+	/** A schema boolean as the kit's switch, its state said in words. */
 	let {
 		id,
 		label,
+		hint,
 		value = $bindable(false),
 		error
-	}: { id: string; label: string; value: boolean; error?: string } = $props();
+	}: { id: string; label: string; hint?: string; value: boolean; error?: string } = $props();
 </script>
 
 <div class="bool">
-	<div class="row">
-		<Toggle {id} {label} bind:checked={value} />
-		<span aria-hidden="true" data-state={value ? 'on' : 'off'}>
-			<Badge tone={value ? 'success' : 'neutral'}>{value ? UI.yes : UI.no}</Badge>
-		</span>
-	</div>
+	<Toggle {id} {label} bind:checked={value} />
+	{#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 </div>
 
@@ -30,15 +21,15 @@
 	.bool {
 		margin-block-end: var(--space-gap-stack);
 	}
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-gap-inline);
-	}
+	.hint,
 	.err {
 		margin: 0;
-		color: var(--color-state-danger);
 		font-size: var(--font-size-sm);
+	}
+	.hint {
+		color: var(--color-text-muted);
+	}
+	.err {
+		color: var(--color-state-danger);
 	}
 </style>

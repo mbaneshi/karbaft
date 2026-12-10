@@ -282,3 +282,103 @@ async fn derive_endpoint_returns_tokens_and_verdict() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert!(body.contains("/primary"), "{body}");
 }
+
+/// Polish note 31 (FD-27): the theme screen previews the site's own page
+/// with the draft theme and the draft site values, writes nothing and
+/// counts no visit.
+#[tokio::test]
+async fn the_settings_preview_draws_a_real_page_with_drafts_and_writes_nothing() {
+    let t = setup().await;
+    let site = json!({"name": "دفتر پیش‌نویس", "tagline": "", "primary_color": "#16235A",
+        "show_tagline": true, "logo_file": null,
+        "favicon_file": "01900000-0000-7000-8000-00000000f001"});
+    let (status, _, body) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(json!({"theme": theme("#2E7D32", "#C8553D"), "site": site})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    let html = v["html"].as_str().unwrap();
+    assert!(html.contains("تیتر"), "the stored home page is drawn");
+    assert!(html.contains("دفتر پیش‌نویس"), "the draft site name is used");
+    assert!(
+        !html.contains(BANNER),
+        "no changeset banner on a settings preview"
+    );
+    assert!(
+        html.contains(
+            r#"<link rel="icon" href="/media/01900000-0000-7000-8000-00000000f001?w=64">"#
+        ),
+        "the favicon setting drives the tab icon"
+    );
+    assert_eq!(v["colors"]["primary"], "#2e7d32");
+    assert_eq!(v["pages"][0]["slug"], "home");
+
+    // nothing saved: the live site keeps its name and theme
+    let (_, _, live) = call(&t.app, "GET", "/", None, None).await;
+    assert!(!live.contains("دفتر پیش‌نویس"));
+
+    // an unknown page is a 404; a refused draft is a 422
+    let (status, _, _) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(json!({"page": "nope"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(json!({"theme": {"preset": "nope"}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _, _) = call(&t.app, "POST", "/v1/theme/preview", None, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// The dashboard's Playwright suite answers `/v1/theme/preview` from a
+/// fixture written here, so its preview frame shows the renderer's own
+/// HTML. Refresh it with
+/// `UPDATE_FIXTURES=1 cargo test -p ground-server --test theme_preview`.
+#[tokio::test]
+async fn dashboard_preview_fixture_is_current() {
+    let t = setup().await;
+    let mut out = serde_json::Map::new();
+    for preset in ["orosi", "firouzeh", "custom"] {
+        let theme = json!({"preset": preset, "primary": "#16235A", "accent": "#C8553D",
+            "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+            "motion": "subtle", "derivation_version": 1});
+        let (status, _, body) = call(
+            &t.app,
+            "POST",
+            "/v1/theme/preview",
+            Some(&t.admin),
+            Some(json!({"theme": theme})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        out.insert(preset.to_owned(), serde_json::from_str(&body).unwrap());
+    }
+    let want = serde_json::to_string_pretty(&Value::Object(out)).unwrap() + "\n";
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../web/dashboard/e2e/fixtures/preview.json");
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &want).unwrap();
+        return;
+    }
+    let have = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        have == want,
+        "{} is stale; run UPDATE_FIXTURES=1 cargo test -p ground-server --test theme_preview",
+        path.display()
+    );
+}

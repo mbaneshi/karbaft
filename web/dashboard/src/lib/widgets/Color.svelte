@@ -17,7 +17,7 @@
 	let swatch = $derived(HEX.test(value) ? value.toLowerCase() : '#000000');
 </script>
 
-<Field {id} {label} {error}>
+<Field {id} {label} hint={field['x-hint']} {error}>
 	{#snippet control(c)}
 		<div class="color">
 			<span class="swatch" style:background-color={swatch}>

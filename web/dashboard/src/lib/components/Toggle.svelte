@@ -1,12 +1,28 @@
 <script lang="ts">
-	/** An on/off switch (`role="switch"`), for settings that apply at once. */
+	import { KIT } from '$lib/messages/kit';
+
+	/**
+	 * An on/off switch (`role="switch"`), for settings that apply at once.
+	 * It also says (`showState`, on by default) «روشن» / «خاموش» in words and fills the
+	 * track with the brand colour when on, so the state never rests on the
+	 * knob's side alone (in RTL the knob sits at the inline end, the left,
+	 * when on).
+	 */
 	let {
 		id,
 		label,
 		checked = $bindable(false),
 		disabled = false,
+		showState = true,
 		onchange
-	}: { id: string; label: string; checked?: boolean; disabled?: boolean; onchange?: (v: boolean) => void } = $props();
+	}: {
+		id: string;
+		label: string;
+		checked?: boolean;
+		disabled?: boolean;
+		showState?: boolean;
+		onchange?: (v: boolean) => void;
+	} = $props();
 
 	function flip() {
 		checked = !checked;
@@ -14,12 +30,16 @@
 	}
 </script>
 
-<div class="toggle">
+<div class="toggle" class:stated={showState}>
 	<button {id} type="button" role="switch" aria-checked={checked} aria-labelledby="{id}-label" {disabled} onclick={flip}>
 		<span class="track" aria-hidden="true"><span class="thumb"></span></span>
 	</button>
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<span id="{id}-label" class="label" onclick={() => !disabled && flip()}>{label}</span>
+	{#if showState}
+		<!-- The switch already announces its state; the word is for the eye. -->
+		<span class="state" class:on={checked} aria-hidden="true">{checked ? KIT.on : KIT.off}</span>
+	{/if}
 </div>
 
 <style>
@@ -75,5 +95,32 @@
 	}
 	.label {
 		cursor: pointer;
+	}
+	/* The stated switch: an outlined track when off, the brand fill when on. */
+	.stated .track {
+		background: var(--color-surface-sunken);
+		box-shadow: inset 0 0 0 1px var(--color-border-strong);
+	}
+	.stated .thumb {
+		background: var(--color-text-muted);
+	}
+	.stated [aria-checked='true'] .track {
+		background: var(--color-text-brand);
+		box-shadow: none;
+	}
+	.stated [aria-checked='true'] .thumb {
+		background: var(--color-surface-raised);
+	}
+	.state {
+		padding: 0 0.5rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-pill);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.state.on {
+		border-color: var(--color-text-brand);
+		color: var(--color-text-brand);
+		font-weight: 700;
 	}
 </style>

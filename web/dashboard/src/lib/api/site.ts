@@ -5,6 +5,8 @@ export interface SiteInfo {
 	site_name: string;
 	/** `[operator] name` from the site config; a neutral default when unset. */
 	operator_name: string;
+	/** True when the site config has its own Bale bot (`[bale]`); without one the code flow can't run. */
+	bale_bot: boolean;
 }
 export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
 

@@ -90,6 +90,10 @@ async fn site_info_defaults_to_a_neutral_operator() {
     let cookie = login(&app).await;
     let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
     assert_eq!(info["operator_name"], DEFAULT_OPERATOR_NAME);
+    assert_eq!(
+        info["bale_bot"], false,
+        "no [bale] in the config: no own bot"
+    );
     assert!(!info.to_string().to_lowercase().contains("karbaft"));
     assert!(!info.to_string().contains("کاربافت"));
 }

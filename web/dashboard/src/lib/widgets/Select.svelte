@@ -22,4 +22,4 @@
 	const pick = (v: string) => (value = (field.enum ?? []).find((e) => String(e) === v) ?? v);
 </script>
 
-<Select {id} {label} {options} value={value == null ? '' : String(value)} {error} onchange={pick} />
+<Select {id} {label} {options} hint={field['x-hint']} value={value == null ? '' : String(value)} {error} onchange={pick} />

@@ -1,19 +1,21 @@
 <script lang="ts">
-	import { deriveTheme, type DerivedTheme, type ThemeRefusal } from '$lib/api/settings';
+	import { deriveTheme, previewSite, type DerivedTheme, type SitePreview, type ThemeRefusal } from '$lib/api/settings';
 	import { Problem } from '$lib/api';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { SETTINGS } from '$lib/messages/settings';
-	import { themeVars } from './preview';
+	import PreviewFrame from './PreviewFrame.svelte';
 
 	const T = SETTINGS.preview;
 
 	/**
-	 * The theme screen's live preview (#107): the unsaved theme goes to
-	 * `POST /v1/theme/derive` (the same Rust derivation the site renders
-	 * with; nothing is written) and a sample of the public site is drawn
-	 * from the tokens it returns, in light and dark. Requests are debounced
-	 * and a newer edit cancels the one in flight.
+	 * The theme screen's live preview (#107, polish note 31): the unsaved
+	 * theme goes to `POST /v1/theme/derive` for the contrast verdict and to
+	 * `POST /v1/theme/preview`, which draws one of the site's own pages with
+	 * it (the same renderer and derivation the site uses; nothing is
+	 * written). Requests are debounced and a newer edit cancels the one in
+	 * flight. On a narrow screen the preview sits on top, sticky, and can be
+	 * folded away (note 33).
 	 */
 	let {
 		value,
@@ -28,27 +30,32 @@
 	} = $props();
 
 	let derived = $state<DerivedTheme | null>(null);
+	let shown = $state<SitePreview | null>(null);
 	let refusal = $state<ThemeRefusal['refusal'] | null>(null);
 	let failed = $state(false);
 	let busy = $state(true);
+	let page = $state('home');
+	let open = $state(true);
 
 	$effect(() => {
 		const draft = $state.snapshot(value) as Record<string, unknown>;
+		const slug = page;
 		const ctl = new AbortController();
 		busy = true;
 		const t = setTimeout(async () => {
-			try {
-				const r = await deriveTheme(draft, ctl.signal);
-				if (r.ok) {
-					derived = r;
+			// A 422 is a half-typed value: keep the last good preview.
+			const soft = (e: unknown) => e instanceof Problem && e.status === 422;
+			const [d, p] = await Promise.allSettled([deriveTheme(draft, ctl.signal), previewSite({ theme: draft, page: slug }, ctl.signal)]);
+			if (ctl.signal.aborted) return;
+			failed = false;
+			if (d.status === 'fulfilled') {
+				if (d.value.ok) {
+					derived = d.value;
 					refusal = null;
-				} else refusal = r.refusal;
-				failed = false;
-			} catch (e) {
-				if (ctl.signal.aborted) return;
-				// A 422 is a half-typed value: keep the last good preview.
-				failed = !(e instanceof Problem && e.status === 422);
-			}
+				} else refusal = d.value.refusal;
+			} else failed ||= !soft(d.reason);
+			if (p.status === 'fulfilled') shown = p.value;
+			else failed ||= !soft(p.reason);
 			busy = false;
 		}, 250);
 		return () => {
@@ -56,14 +63,17 @@
 			ctl.abort();
 		};
 	});
-
-	const MODES = ['light', 'dark'] as const;
 </script>
 
 <section class="preview" aria-labelledby="theme-preview-title" aria-busy={busy}>
 	<header>
 		<h2 id="theme-preview-title">{T.title}</h2>
 		<span class="note">{T.unsaved}</span>
+		<span class="fold">
+			<Button variant="quiet" aria-expanded={open} aria-controls="theme-preview-body" onclick={() => (open = !open)}
+				>{open ? T.hide : T.show}</Button
+			>
+		</span>
 	</header>
 
 	{#if refusal}
@@ -80,39 +90,23 @@
 		<p class="note" role="status">{T.failed}</p>
 	{/if}
 
-	{#if derived}
-		<div class="modes">
-			{#each MODES as mode (mode)}
-				<figure class="site" style={themeVars(derived, mode)} data-preview-mode={mode}>
-					<figcaption>{mode === 'light' ? T.light : T.dark}</figcaption>
-					<div class="sample-page">
-						<h3 class="heading">{T.sampleHeading}</h3>
-						<p class="text">{T.sampleText}</p>
-						<div class="buttons">
-							<span class="btn primary">{T.primary}</span>
-							<span class="btn secondary">{T.secondary}</span>
-						</div>
-						<div class="sample-card">
-							<h4>{T.cardTitle}</h4>
-							<p>{T.cardText}</p>
-						</div>
-						<span class="link">{T.link}</span>
-					</div>
-				</figure>
-			{/each}
-		</div>
-		{#if !refusal}
-			<p class="note">
-				{derived.verdict.adjusted > 0 ? T.adjusted(faDigits(derived.verdict.adjusted)) : T.contrastOk}
-			</p>
+	<div id="theme-preview-body" class="body" class:folded={!open}>
+		{#if shown}
+			<PreviewFrame idPrefix="theme-preview" html={shown.html} pages={shown.pages} bind:page height="var(--preview-height)" />
+		{:else if busy}
+			<p class="note" role="status">{T.loading}</p>
 		{/if}
-	{:else if busy}
-		<p class="note" role="status">{T.loading}</p>
+	</div>
+	{#if derived && !refusal}
+		<p class="note">
+			{derived.verdict.adjusted > 0 ? T.adjusted(faDigits(derived.verdict.adjusted)) : T.contrastOk}
+		</p>
 	{/if}
 </section>
 
 <style>
 	.preview {
+		--preview-height: 36rem;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-gap-inline);
@@ -120,18 +114,39 @@
 	}
 	header {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-gap-inline);
 	}
 	h2 {
 		margin: 0;
 		font-size: var(--font-size-lg);
 	}
+	.fold {
+		display: none;
+		margin-inline-start: auto;
+	}
 	.note {
 		margin: 0;
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
+	}
+	.body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+	}
+	/* Narrow screens: the preview is on top of the form, short, and can be folded. */
+	@media (max-width: 63.99rem) {
+		.preview {
+			--preview-height: 42dvh;
+		}
+		.fold {
+			display: inline-flex;
+		}
+		.body.folded {
+			display: none;
+		}
 	}
 	.refusal {
 		display: flex;
@@ -148,91 +163,5 @@
 	}
 	.hex {
 		font-family: ui-monospace, monospace;
-	}
-	.modes {
-		display: grid;
-		gap: var(--space-gap-stack);
-	}
-	/*
-	 * The sample mirrors the public theme's rules (themes/default/base.html):
-	 * inside each figure, every token is the derived value for that mode.
-	 */
-	.site {
-		margin: 0;
-		border: 1px solid var(--color-border-default);
-		border-radius: var(--radius-card);
-		overflow: hidden;
-		background: var(--color-surface-page);
-		color: var(--color-text-default);
-		font-family: var(--font-body);
-		line-height: 1.8;
-	}
-	figcaption {
-		padding: 0.25rem var(--space-inset-card);
-		border-block-end: 1px solid var(--color-border-default);
-		background: var(--color-surface-sunken);
-		color: var(--color-text-muted);
-		font-size: var(--font-size-sm);
-	}
-	.sample-page {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-gap-stack);
-		padding: var(--space-inset-card);
-	}
-	.heading,
-	h4 {
-		margin: 0;
-		font-family: var(--font-heading);
-		font-weight: var(--font-heading-weight);
-		color: var(--color-text-brand);
-		line-height: 1.4;
-	}
-	.heading {
-		font-size: var(--font-size-xl);
-	}
-	h4 {
-		font-size: var(--font-size-lg);
-	}
-	.text,
-	.sample-card p {
-		margin: 0;
-	}
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-gap-inline);
-	}
-	.btn {
-		display: inline-flex;
-		align-items: center;
-		min-block-size: var(--size-touch);
-		padding: 0 1.4rem;
-		border: 1px solid var(--color-accent-edge);
-		border-radius: var(--radius-control);
-		font-weight: 700;
-	}
-	.primary {
-		background: var(--color-accent-default);
-		color: var(--color-accent-on-accent);
-	}
-	.secondary {
-		background: var(--color-surface-raised);
-		color: var(--color-text-brand);
-		border-color: var(--color-border-strong);
-	}
-	.sample-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-gap-inline);
-		padding: var(--space-inset-card);
-		border: 1px solid var(--color-border-default);
-		border-radius: var(--radius-card);
-		background: var(--color-surface-raised);
-	}
-	.link {
-		color: var(--color-text-brand);
-		text-decoration: underline;
-		align-self: flex-start;
 	}
 </style>

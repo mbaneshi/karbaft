@@ -76,7 +76,10 @@ fn preset_labels(schema: &mut schemars::Schema) {
     "preset", "primary", "accent", "type_pair", "roundness", "density", "motion"
 ]))]
 pub struct ThemeSettings {
-    #[schemars(extend("x-label" = "رنگ‌های برند"))]
+    #[schemars(extend(
+        "x-label" = "رنگ‌های برند",
+        "x-hint" = "رنگ دکمه‌ها، پیوندها و عنوان‌های سایت. «رنگ‌های خودم» را بزنید تا دو رنگ دلخواه بدهید."
+    ))]
     pub preset: BrandPreset,
     /// Used when `preset` is `custom`.
     #[schemars(
@@ -98,13 +101,25 @@ pub struct ThemeSettings {
         )
     )]
     pub accent: String,
-    #[schemars(extend("x-label" = "جفت قلم"))]
+    #[schemars(extend(
+        "x-label" = "فونت",
+        "x-hint" = "فونت عنوان‌ها و متن سایت."
+    ))]
     pub type_pair: TypePairChoice,
-    #[schemars(extend("x-label" = "گردی گوشه‌ها"))]
+    #[schemars(extend(
+        "x-label" = "گردی گوشه‌ها",
+        "x-hint" = "گوشهٔ دکمه‌ها و کادرها تیز باشد یا گرد."
+    ))]
     pub roundness: RoundnessChoice,
-    #[schemars(extend("x-label" = "تراکم"))]
+    #[schemars(extend(
+        "x-label" = "فاصله‌ها",
+        "x-hint" = "فاصلهٔ میان بخش‌ها و کادرهای صفحه: کم یا دلباز."
+    ))]
     pub density: DensityChoice,
-    #[schemars(extend("x-label" = "حرکت"))]
+    #[schemars(extend(
+        "x-label" = "پویانمایی",
+        "x-hint" = "جلوه‌های حرکتی کوچک، مثل نرم باز شدن منو و دکمه‌ها."
+    ))]
     pub motion: MotionChoice,
     /// The derivation this site is pinned to (a platform update that
     /// changes derivation never changes a published look by itself).
@@ -140,7 +155,7 @@ choice!(
     TypePair,
     Vazirmatn = "vazirmatn" => "وزیرمتن",
     VazirmatnDisplay = "vazirmatn-display" => "وزیرمتن با تیتر پررنگ",
-    VazirmatnSystem = "vazirmatn-system" => "وزیرمتن با قلم دستگاه"
+    VazirmatnSystem = "vazirmatn-system" => "وزیرمتن با فونت دستگاه"
 );
 choice!(
     RoundnessChoice,

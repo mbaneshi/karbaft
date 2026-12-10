@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Boolean from './Boolean.svelte';
 import Image from './Image.svelte';
 import Link from './Link.svelte';
+import { KIT } from '$lib/messages/kit';
 import { UI } from '$lib/messages/ui';
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -50,11 +51,13 @@ describe('Link', () => {
 });
 
 describe('Boolean', () => {
-	it('says its state in words', async () => {
+	// The kit Toggle owns the state text (one wording, «روشن»/«خاموش»); the widget adds none.
+	it('says its state in words, once', async () => {
 		render(Boolean, { id: 'f-pub', label: 'منتشر شود', value: false });
-		expect(screen.getByText(UI.no)).toBeInTheDocument();
+		expect(screen.getByText(KIT.off)).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('switch', { name: 'منتشر شود' }));
-		expect(screen.getByText(UI.yes)).toBeInTheDocument();
+		expect(screen.getByText(KIT.on)).toBeInTheDocument();
+		expect(screen.queryByText('بله')).toBeNull();
 	});
 });
 

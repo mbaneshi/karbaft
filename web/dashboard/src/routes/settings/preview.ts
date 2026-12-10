@@ -18,3 +18,19 @@ export function themeVars(d: Pick<DerivedTheme, 'modes' | 'statics'>, mode: 'lig
 /** Field name → its Persian label (`x-label`). */
 export const labelsOf = (props: Record<string, { 'x-label'?: string }> | undefined): Record<string, string> =>
 	Object.fromEntries(Object.entries(props ?? {}).map(([k, f]) => [k, f['x-label'] ?? '']));
+
+/**
+ * The preview frame's document: the server's page HTML with the colour
+ * mode forced on `<html>` (the derived CSS honours `data-color-mode`) and
+ * every link aimed at a new tab, which the sandbox (no `allow-popups`)
+ * refuses: the preview cannot navigate away or count a visit. The page's
+ * own scripts are taken out: the sandbox would refuse them anyway (and say
+ * so in the console), and the mode is already forced here.
+ */
+export function frameDoc(html: string, mode: 'light' | 'dark'): string {
+	const withMode = html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<html\b/i, `<html data-color-mode="${mode}"`);
+	const at = withMode.search(/<head[^>]*>/i);
+	if (at < 0) return `<base target="_blank">${withMode}`;
+	const end = withMode.indexOf('>', at) + 1;
+	return `${withMode.slice(0, end)}<base target="_blank">${withMode.slice(end)}`;
+}
