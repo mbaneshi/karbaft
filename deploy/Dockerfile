@@ -67,6 +67,9 @@ ARG FEATURES=leads
 # is not in the build context. Only the two binary crates read it (build.rs),
 # so a new tag recompiles those two, not the dependency graph.
 ARG KARB_VERSION=
+# The commit the binary is built from (`/v1/version`, the dashboard's "build"); the
+# release script passes `git rev-parse --short=12 HEAD`. Empty = "unknown".
+ARG KARB_BUILD=
 # Incremental release build: the cargo registry and the build folder live in
 # BuildKit caches that outlast this layer. Sources are mirrored into the cache
 # with --checksum, so only files whose content changed get a new mtime; cargo's
@@ -81,7 +84,7 @@ RUN --mount=type=cache,id=karb-cargo-registry,target=/usr/local/cargo/registry \
     rsync -rl --checksum --delete /src/ /work/src/; \
     cd /work/src; \
     env "CC_$t=target-cc" "AR_$t=target-ar" "CARGO_TARGET_${v}_LINKER=rust-lld" \
-      KARB_VERSION="$KARB_VERSION" CARGO_TARGET_DIR=/work/target cargo build --release --locked \
+      KARB_VERSION="$KARB_VERSION" KARB_BUILD="$KARB_BUILD" CARGO_TARGET_DIR=/work/target cargo build --release --locked \
       --bin karb --bin karb-hub --target "$t" \
       --no-default-features --features "$FEATURES"; \
     cp "/work/target/$t/release/karb" /karb; \
