@@ -118,3 +118,73 @@ Constraints: one operator, two hosts now, maybe ten next year; Iranian providers
 - Approve the PR that adds this file if the preferred options (Q1 A, Q2 A+C, Q3 B, Q4 B, Q5 staged, Q6 A) look right.
 - Comment per question (Q1–Q7) on the PR, or on #191, to disagree, with the reason.
 - External review answers go in a comment on #191. Every factual claim in them is checked live before it is used. The synthesis is appended to this file as §7.
+
+## §7 — Synthesis (2026-12-11)
+
+The founder chose to skip the external review. The load-bearing claims were checked against the code and the hosts instead:
+- Ed25519 is available through `ring` 0.17, already in `Cargo.lock`. No new crypto dependency.
+- `reqwest` and `axum` are already present for the client and the agent.
+- Both kernels ship WireGuard.
+- The direct path between the hosts was measured (above).
+- `deploy/SUDOERS-PROPOSAL.md` records that a sudoers entry with no argument list allows any arguments. So the privilege boundary is a validating root wrapper, not sudoers patterns.
+
+### Resolved questions
+
+| Q | Resolution | Why |
+|---|---|---|
+| Q1 channel | **A: direct WireGuard**, `wg0`, a private /24 per fleet, one UDP port per host allowed **only from the peer's public IP** | Inside Iran, no third party, measured ~14 ms. Tailscale relays abroad (measured) |
+| Q2 direction | **A + C: the control room pulls**; a host silent for 15 min raises an operator alert | One API for status and actions; silence is visible |
+| Q3 auth | **B: Ed25519-signed requests** over `method`, `path`, `sha256(body)`, `timestamp`, `nonce`; ±60 s window; nonce cache for 120 s; the agent holds only the control room's public key (a list, for rotation) | No shared secret on the host; replay blocked; a compromised site host can't forge commands |
+| Q4 privilege | **B, amended:** `karb-agent` runs as its own unprivileged user. Its only sudo right is one root-owned wrapper, `karb-agent-ops`, with a fixed verb set. The wrapper validates every argument itself (site name `^[a-z0-9-]+$` and listed in `instances`; versions and paths from fixed directories) and runs `karb-ctl`. sudoers names the wrapper and nothing else | The OPS-1 pattern, already reviewed; avoids sudoers argument patterns |
+| Q5 commands | **v1: `ping`, `status`** (read only, no personal data). v2 (`provision`, `apply-pack`, `upgrade`, `backup`, `restart`) needs a separate founder approval. **Never** delete, shell, read site data, or touch the firewall or users | Staged exposure |
+| Q6 implementation | **A: `karb-agent`** binary in this workspace, released and hash-checked like `karb` | Tests, review, one release flow |
+| Q7 where status lands | A new **`fleet` module** (`crates/modules/fleet`, like `crm`): a `customer_site` entity linked to `crm_business`, plus a supervised poller task that runs **only** when the site config has a `[control_room]` section (karbaft.ir alone). Dashboard: «سایت‌های مشتری», a list with status | Reuses the entity, dashboard and supervision machinery; other sites carry no poller |
+
+### Key handling
+
+- **WireGuard private keys** are generated on each host and never leave it; only public keys are exchanged.
+- **The control-room signing key** lives in the site's root-only credential directory (`/etc/karb/<site>.d/`, loaded through systemd `LoadCredential`, like provider keys). It's never in the repo, the event log or a backup export.
+- **The agent's trust list** is `/etc/karb-agent/control.pub` (one or more public keys).
+- **Rotation:** add the new public key to the agent → switch the control room → remove the old key. WireGuard keys rotate the same way: add the new peer, switch, remove the old.
+- **If the control room is compromised:** with v1 the attacker gains only status reads. With v2 they gain the allow-listed lifecycle verbs, never deletion. Response: remove its key from the agent's list and its peer from `wg0`.
+
+### Fallback
+
+If the site host's provider firewall drops inbound UDP on the chosen port, try one alternative port. If UDP is blocked outright, carry the same agent API over an SSH local forward with a forced-command key: the existing cross-server pattern, slower to set up but proven. Signed requests make the transport interchangeable.
+
+### Implementation outline (each step independently verifiable and reversible)
+
+0. **Code (PRs to `dev`, no production change):**
+   - `karb-agent`: the signed-request verifier with a test vector, the `ping` and `status` handlers, and the wrapper call;
+   - `karb-agent-ops`, the root wrapper, with an argument-validation test suite like `deploy/test-ops.sh`;
+   - systemd unit, sudoers line;
+   - the `fleet` module: entity, poller with fake-agent tests, dashboard list.
+
+   **Verify:** CI green; the agent refuses an unsigned, stale, replayed or wrongly signed request (tests).
+1. **Tunnel (production, founder approval; root on the control-room server needs the founder's password):**
+   - install `wireguard-tools` on both hosts;
+   - create the keys and `wg0` on each;
+   - add a ufw rule allowing UDP from the peer's IP only.
+
+   **Verify:** `wg show` gives a recent handshake; ping over the tunnel works both ways; the UDP port is unreachable from a third machine.
+   **Rollback:** `wg-quick down wg0`, remove the ufw rule.
+2. **Agent (production, site host):**
+   - create the `karb-agent` user;
+   - install the wrapper, sudoers and unit;
+   - bind to the tunnel address only;
+   - add a ufw rule allowing the agent port **from the control room's tunnel address on `wg0` only**.
+
+   **Verify:** a signed `ping` over the tunnel → 200; an unsigned one → 401; the port is closed on the public IP (checked from a third machine).
+   **Rollback:** stop and disable the unit.
+3. **Control room (release + config):**
+   - a release with the `fleet` module;
+   - `[control_room]` config holding the agent endpoint, with the signing key in the credential directory.
+
+   **Verify:** the dashboard lists `rayangeo` and `maedemidwife` with correct version, readiness and backup ages; stopping a site shows "not ready" within one poll.
+4. **Alarm:**
+   - a host silent for 15 min sends a message to the operators' Bale chat;
+   - a site not ready for 2 polls does the same.
+
+   **Verify:** stop the agent and the alert arrives; start it and recovery is noted.
+
+**Approval asked:** this synthesis (Q1–Q7, the key handling) plus doing step 0 now. Steps 1–3 each get their own "go" at the time, with the exact commands shown first.
