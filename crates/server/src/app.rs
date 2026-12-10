@@ -434,6 +434,14 @@ pub async fn build_state(
         config.end_users.clone(),
         caps.sms(),
     ));
+    // Plans know the buyer through end-user sign-in when it is configured.
+    let plans = Arc::new(crate::plans::PlansState::default());
+    if end_users.enabled() {
+        plans.set_subjects(Arc::new(crate::end_users::MemberSubjects {
+            pool: pool.clone(),
+            clock: clock.clone(),
+        }));
+    }
     let state = AppState {
         files,
         pool,
@@ -463,7 +471,7 @@ pub async fn build_state(
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,
-        plans: Arc::default(),
+        plans,
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,

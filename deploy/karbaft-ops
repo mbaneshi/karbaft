@@ -1,0 +1,428 @@
+#!/usr/bin/bash -p
+# karbaft-ops: the few operations an operator may run as root without a
+# password on the karbaft.ir host (OPS-1). Installed root-owned as
+# /usr/local/sbin/karbaft-ops and granted alone in /etc/sudoers.d/91-bm-ops
+# (deploy/SUDOERS-PROPOSAL.md).
+#
+#   karbaft-ops [--site <site>] status
+#   karbaft-ops hub-status
+#   karbaft-ops [--site <site>] smoke [vX.Y.Z]
+#   karbaft-ops [--site <site>] backup
+#   karbaft-ops [--site <site>] site-status
+#   karbaft-ops [--site <site>] audit-verify
+#   karbaft-ops [--site <site>] wallet-show
+#   karbaft-ops [--site <site>] logs <karb|hub|backup> <minutes 1..1440> [warning|info]
+#   karbaft-ops [--site <site>] metrics
+#
+# The site is karbaft unless --site names another one listed in
+# /etc/karb/instances. Every operation is fixed: no argument is ever passed
+# on to karb-ctl or journalctl except the validated ones above. Exit codes:
+# 2 a refused argument, 3 a refused environment or install, 4 a backup
+# refused for now (another one running, the last one too recent, too little
+# disk), otherwise the code of the command that failed (karb-ctl,
+# journalctl, systemctl).
+set -euo pipefail
+IFS=$' \t\n'
+
+# --- install constants -------------------------------------------------------
+# deploy/test-ops.sh builds a copy with exactly these lines (and the first)
+# changed, so the tests run unprivileged in a temporary root; it also checks
+# that the shipped file carries these production values.
+readonly R=''
+readonly OPS_UID=0
+readonly BASH_BIN=/usr/bin/bash
+readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'
+
+readonly SELF=$R/usr/local/sbin/karbaft-ops
+readonly KARB_CTL=$R/usr/local/sbin/karb-ctl
+readonly SYSTEMCTL=$R/usr/bin/systemctl
+readonly SYSTEMD_RUN=$R/usr/bin/systemd-run
+readonly JOURNALCTL=$R/usr/bin/journalctl
+readonly LOGGER=$R/usr/bin/logger
+readonly FLOCK=$R/usr/bin/flock
+readonly DF=$R/usr/bin/df
+readonly KARB_ETC_DIR=$R/etc/karb
+readonly INSTANCES=$KARB_ETC_DIR/instances
+readonly CTL_ENV=$KARB_ETC_DIR/ctl.env
+readonly UNIT_DIR=$R/etc/systemd/system
+readonly KARB_LIB=$R/usr/local/lib/karb
+readonly KARB_STATE=$R/var/lib/private
+readonly LOCK_FILE=$R/run/karbaft-ops-backup.lock
+readonly PROC=$R/proc
+# karb-ctl finds systemctl, systemd-run, curl, flock, ... here. /bin and
+# /sbin are symlinks into /usr on the target (Ubuntu, merged /usr).
+readonly CLEAN_PATH=/usr/sbin:/usr/bin
+readonly CLEAN_LANG=C.UTF-8
+# The site's config as karb-ctl names it (karb-ctl swaps it for the systemd
+# credential inside the sandbox); never a path this script opens.
+readonly SITE_ETC=/etc/karb
+readonly DEFAULT_SITE=karbaft
+readonly LOG_LINES=2000
+readonly LOG_BYTES=262144
+# A backup is refused while another runs, within this many minutes of the
+# newest one, or with less free space than the larger of BACKUP_MIN_FREE_KB
+# and BACKUP_FACTOR times the database.
+readonly BACKUP_MIN_AGE_MIN=10
+readonly BACKUP_MIN_FREE_KB=2097152
+readonly BACKUP_FACTOR=3
+
+# --- a clean environment -----------------------------------------------------
+# Whatever the caller exported (PATH, LD_PRELOAD, BASH_ENV, SYSTEMCTL,
+# KARB_ETC, PAGER, ...) is dropped by re-executing under `env -i`. `bash -p`
+# (the shebang) already ignores BASH_ENV, ENV, SHELLOPTS and exported
+# functions for this first pass, which only decides and re-executes.
+env_is_clean() {
+	local n
+	[[ ${PATH-} == "$CLEAN_PATH" && ${LANG-} == "$CLEAN_LANG" && ${KARBAFT_OPS_REEXEC-} == 1 ]] || return 1
+	for n in $(compgen -e); do
+		case $n in
+		PATH | LANG | KARBAFT_OPS_REEXEC | KARBAFT_OPS_CALLER | PWD | OLDPWD | SHLVL | _) ;;
+		*) return 1 ;;
+		esac
+	done
+}
+
+if ! env_is_clean; then
+	if [[ ${KARBAFT_OPS_REEXEC-} == 1 ]]; then
+		echo "karbaft-ops: refused: the environment is not clean after the re-exec" >&2
+		exit 3
+	fi
+	caller=${SUDO_USER-}
+	[[ -n $caller ]] || caller=uid$UID
+	[[ $caller =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || caller=unknown
+	exec /usr/bin/env -i PATH="$CLEAN_PATH" LANG="$CLEAN_LANG" KARBAFT_OPS_REEXEC=1 \
+		KARBAFT_OPS_CALLER="$caller" "$BASH_BIN" -p -- "$SELF" "$@"
+fi
+
+umask 077
+cd /
+exec </dev/null
+readonly CALLER=${KARBAFT_OPS_CALLER:-unknown}
+LOGGING=''
+
+# Only safe characters reach the log: anything else becomes '_'.
+clean_for_log() {
+	local s=$*
+	s=${s//[^A-Za-z0-9 ._@:=-]/_}
+	printf '%s' "${s:0:160}"
+}
+
+log() {
+	[[ -n $LOGGING ]] || return 0
+	"$LOGGER" -t karbaft-ops -- "caller=$CALLER $*" </dev/null
+}
+
+# die <code> <message>: one clear line, logged, nothing left half-done (every
+# operation either only reads or is a single karb-ctl call).
+die() {
+	local code=$1
+	shift
+	echo "karbaft-ops: $*" >&2
+	log "result=refused code=$code reason=$(clean_for_log "$*")" || true
+	exit "$code"
+}
+
+usage() { /usr/bin/sed -n '7,15p' "$SELF" | /usr/bin/sed 's/^# \{0,1\}//' >&2; }
+
+# --- the install must be root's alone ----------------------------------------
+# Everything this script, karb-ctl and the units it starts rely on (the full
+# list: deploy/README.md, "karbaft-ops"). Each path and every directory
+# above it: present, not a symlink, owned by root, not group- or
+# other-writable. Anything else fails closed.
+
+# One path, no walk: owner and mode.
+owned() { # owned <path> <uid>
+	[[ -n $(/usr/bin/find "$1" -maxdepth 0 -user "$2" -print) ]] || die 3 "refused: $1 is not owned by root"
+	[[ -z $(/usr/bin/find "$1" -maxdepth 0 \( -perm -020 -o -perm -002 \) -print) ]] ||
+		die 3 "refused: $1 is group- or other-writable"
+}
+
+# trusted <path> [top uid]: the path and its parents up to top (default: the
+# install root, owned by OPS_UID; system binaries: /, owned by 0).
+trusted() {
+	local p=$1 top=${2:-${R:-/}} uid=${3:-$OPS_UID}
+	[[ $top == / || $p == "$top" || $p == "$top"/* ]] || die 3 "refused: $p is outside $top"
+	while :; do
+		[[ ! -L $p ]] || die 3 "refused: $p is a symlink"
+		[[ -e $p ]] || die 3 "refused: $p is missing"
+		owned "$p" "$uid"
+		[[ $p != "$top" ]] || return 0
+		p=${p%/*}
+		[[ -n $p ]] || p=/
+	done
+}
+
+# A system binary, which a distribution may install as a chain of symlinks
+# (Ubuntu 26.04: /usr/bin/env -> /usr/lib/cargo/bin/coreutils/env, uutils;
+# /usr/bin/df -> gnudf). Every link in the chain must be root's and sit in a
+# trusted directory (resolved to its real path), and the file at the end
+# must be trusted. At most 8 links.
+trusted_bin() { # trusted_bin <path> [top uid]
+	local p=$1 top=${2:-${R:-/}} uid=${3:-$OPS_UID} hops=0 dir target
+	while [[ -L $p ]]; do
+		((hops++ < 8)) || die 3 "refused: $1 is a chain of too many symlinks"
+		dir=$(/usr/bin/readlink -f -- "${p%/*}") || die 3 "refused: ${p%/*} cannot be resolved"
+		trusted "$dir" "$top" "$uid"
+		[[ -n $(/usr/bin/find "$p" -maxdepth 0 -type l -user "$uid" -print) ]] || die 3 "refused: the symlink $p is not root's"
+		target=$(/usr/bin/readlink -- "$p") || die 3 "refused: $p cannot be read"
+		[[ $target == /* ]] || target=$dir/$target
+		# Resolve the directory part only, so the next link is checked too.
+		dir=$(/usr/bin/readlink -f -- "${target%/*}") || die 3 "refused: ${target%/*} cannot be resolved"
+		p=$dir/${target##*/}
+	done
+	[[ -f $p ]] || die 3 "refused: $1 leads to no file"
+	trusted "$p" "$top" "$uid"
+}
+
+# A directory if present (systemd drop-ins, key directories): it and every
+# entry in it.
+trusted_dir_if_present() {
+	local d=$1 f
+	[[ -e $d || -L $d ]] || return 0
+	trusted "$d"
+	for f in "$d"/* "$d"/.[!.]*; do
+		if [[ -e $f || -L $f ]]; then trusted "$f"; fi
+	done
+}
+
+# A symlink that must stay inside one directory of immutable files:
+# root's link, an absolute target matching the pattern, a trusted file.
+trusted_link() { # trusted_link <link> <target dir> <name pattern>
+	local link=$1 dir=$2 pat=$3 target
+	[[ -L $link ]] || die 3 "refused: $link is not a symlink"
+	trusted "${link%/*}"
+	[[ -n $(/usr/bin/find "$link" -maxdepth 0 -type l -user "$OPS_UID" -print) ]] || die 3 "refused: $link is not root's"
+	target=$(/usr/bin/readlink -- "$link") || die 3 "refused: $link cannot be read"
+	[[ $target == "$dir"/* && ${target#"$dir"/} =~ $pat ]] || die 3 "refused: $link points outside $dir"
+	[[ -f $target ]] || die 3 "refused: $link points at no file"
+	trusted "$target"
+}
+
+((EUID == OPS_UID)) || die 3 "refused: run it as root (sudo /usr/local/sbin/karbaft-ops ...)"
+[[ $0 == "$SELF" ]] || die 3 "refused: run it as $SELF"
+# The system's own tools and the directories on PATH: root's, from /.
+trusted /usr/sbin / 0
+trusted /usr/bin / 0
+for f in $SYS_BINS; do trusted_bin "$f" / 0; done
+for f in "$SYSTEMCTL" "$SYSTEMD_RUN" "$JOURNALCTL" "$LOGGER" "$FLOCK" "$DF"; do trusted_bin "$f"; done
+# Ours: never symlinks.
+for f in "$SELF" "$KARB_CTL" "$INSTANCES" \
+	"$UNIT_DIR/karb@.service" "$UNIT_DIR/karb-backup@.service" "$UNIT_DIR/karb-backup@.timer"; do
+	trusted "$f"
+done
+if [[ -e $CTL_ENV || -L $CTL_ENV ]]; then trusted "$CTL_ENV"; fi
+for f in karb@.service karb-backup@.service karb-backup@.timer karb-hub.service; do
+	trusted_dir_if_present "$UNIT_DIR/$f.d"
+done
+# The hub, when this host runs one.
+if [[ -e $UNIT_DIR/karb-hub.service || -L $UNIT_DIR/karb-hub.service ]]; then
+	trusted "$UNIT_DIR/karb-hub.service"
+	trusted_link "$KARB_LIB/hub/current" "$KARB_LIB/hub/versions" '^karb-hub-[a-z0-9][a-z0-9._-]*$'
+fi
+
+# From here every invocation is logged; a logger that fails stops the run.
+LOGGING=1
+log "op=start args=$(clean_for_log "$@") argc=$#" || {
+	echo "karbaft-ops: refused: cannot log to the journal ($LOGGER)" >&2
+	exit 3
+}
+
+# --- arguments ---------------------------------------------------------------
+reject() { die 2 "refused: $*"; }
+
+(($# <= 6)) || reject "too many arguments"
+for a in "$@"; do
+	[[ $a =~ ^[A-Za-z0-9._-]{1,32}$ ]] || reject "an argument holds a character or a length that is not allowed"
+done
+
+site=$DEFAULT_SITE
+if [[ ${1-} == --site ]]; then
+	(($# >= 2)) || reject "--site needs a site name"
+	site=$2
+	shift 2
+fi
+[[ $site =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] || reject "bad site name"
+
+# The site must be listed in the inventory, exactly once.
+listed=0
+while read -r name _ || [[ -n ${name-} ]]; do
+	[[ -z $name || $name == \#* ]] && continue
+	if [[ $name == "$site" ]]; then listed=$((listed + 1)); fi
+done <"$INSTANCES"
+((listed == 1)) || reject "$site is not listed once in /etc/karb/instances"
+
+# What karb-ctl and the units read for this site: its config, its key
+# directory, its unit drop-ins and the binary its symlink names.
+trusted "$KARB_ETC_DIR/$site.toml"
+trusted_dir_if_present "$KARB_ETC_DIR/$site.d"
+for f in "karb@$site.service" "karb-backup@$site.service" "karb-backup@$site.timer"; do
+	trusted_dir_if_present "$UNIT_DIR/$f.d"
+done
+trusted_link "$KARB_LIB/sites/$site" "$KARB_LIB/versions" '^karb-[a-z0-9][a-z0-9._-]*$'
+
+(($#)) || {
+	usage
+	reject "no operation"
+}
+op=$1
+shift
+
+nargs() { (($# == 0)) || reject "$op takes no arguments"; }
+
+# --- operations --------------------------------------------------------------
+karb_ctl() {
+	local rc=0
+	"$KARB_CTL" "$@" </dev/null || rc=$?
+	finish "$rc"
+}
+
+finish() {
+	local rc=$1
+	log "op=$op site=$site result=$([[ $rc == 0 ]] && echo ok || echo failed) code=$rc" || true
+	if ((rc != 0)); then echo "karbaft-ops: $op failed (exit $rc)" >&2; fi
+	exit "$rc"
+}
+
+# Best effort, line by line, before the byte cap (unit names such as
+# karb@karbaft.service are shielded from the e-mail rule; the phone rule runs
+# twice so that two adjacent numbers are both caught): what in a log line could
+# be a secret or personal data. Key-value secrets, bearer tokens, long
+# token-like strings, e-mail addresses, IPv4 addresses, Iranian mobile
+# numbers (Latin or Persian digits) and any run of 8 or more digits (card,
+# national ID, other phone numbers). Timestamps, unit names and short counts
+# stay readable.
+redact() {
+	/usr/bin/sed -E \
+		-e 's#((password|Password|PASSWORD|passwd|secret|Secret|SECRET|token|Token|TOKEN|api_key|apikey|api-key|API_KEY|key|Key|KEY|authorization|Authorization|AUTHORIZATION|cookie|Cookie|COOKIE|session|Session|otp|OTP)"?[[:space:]]*[=:][[:space:]]*)("[^"]*"|([Bb]earer|[Bb]asic)[[:space:]]+[^[:space:],;&]+|[^[:space:],;&]+)#\1<redacted>#g' \
+		-e 's#[Bb]earer[[:space:]]+[A-Za-z0-9._~+/=-]+#Bearer <redacted>#g' \
+		-e 's#[A-Za-z0-9_+=-]{32,}#<redacted>#g' \
+		-e 's#([A-Za-z0-9_-]+)@([A-Za-z0-9_.-]*\.(service|timer|socket|target|slice|scope|mount|path))#\1__UNIT_AT__\2#g' \
+		-e 's#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}#<email>#g' \
+		-e 's#__UNIT_AT__#@#g' \
+		-e 's#[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}#<ip>#g' \
+		-e 's#(^|[^0-9+])(\+98|0098|0)?9[0-9]{9}([^0-9]|$)#\1<phone>\3#g' \
+		-e 's#(^|[^0-9+])(\+98|0098|0)?9[0-9]{9}([^0-9]|$)#\1<phone>\3#g' \
+		-e 's#[0-9]{8,}#<number>#g' \
+		-e 's#[۰۱۲۳۴۵۶۷۸۹]{4,}#<number>#g'
+}
+
+op_logs() {
+	local which=$1 minutes=$2 prio=${3:-info} unit rc rest
+	case $which in
+	karb) unit=karb@$site.service ;;
+	hub) unit=karb-hub.service ;;
+	backup) unit=karb-backup@$site.service ;;
+	*) reject "logs: the unit is karb, hub or backup" ;;
+	esac
+	# Bounded before any arithmetic: 1..1440, no sign, no leading zero.
+	if [[ ! $minutes =~ ^[1-9][0-9]{0,3}$ ]] || ((minutes > 1440)); then reject "logs: minutes must be 1..1440"; fi
+	case $prio in
+	warning | info) ;;
+	*) reject "logs: the priority is warning or info" ;;
+	esac
+	# Never a pager: --no-pager, a pipe on stdout, and cat in every pager
+	# variable (with less's secure mode on, should anything still start it).
+	set +o pipefail
+	SYSTEMD_PAGER=cat PAGER=cat SYSTEMD_PAGERSECURE=1 SYSTEMD_COLORS=0 \
+		"$JOURNALCTL" --no-pager --quiet --output=short-iso --lines="$LOG_LINES" \
+		--since="-${minutes}min" --priority="$prio" --unit="$unit" </dev/null |
+		redact | {
+		# Print up to the cap, then drain the rest (at most LOG_LINES lines),
+		# so no stage dies of a closed pipe and every exit code is real.
+		/usr/bin/head -c "$LOG_BYTES" || true
+		while read -r rest; do :; done
+	}
+	local codes=("${PIPESTATUS[@]}")
+	set -o pipefail
+	rc=${codes[0]}
+	if ((rc == 0)); then rc=${codes[1]}; fi
+	finish "$rc"
+}
+
+# A backup writes: one at a time, not within BACKUP_MIN_AGE_MIN minutes of
+# the newest, and only with room to spare. Retention is the backup unit's own
+# (`karb backup --keep-days 30`), which every run applies.
+op_backup() {
+	local dir=$KARB_STATE/karb-backups/$site db=$KARB_STATE/karb/$site/karb.db where recent size=0 avail need f
+	# /run is root's (unlike /run/lock), so nobody else can plant the file.
+	trusted "${LOCK_FILE%/*}"
+	if [[ -e $LOCK_FILE || -L $LOCK_FILE ]]; then trusted "$LOCK_FILE"; fi
+	exec 8>>"$LOCK_FILE"
+	"$FLOCK" -n 8 || die 4 "refused: another backup is running"
+	if [[ -d $dir ]]; then
+		recent=$(/usr/bin/find "$dir" -maxdepth 1 -type f -name 'karb-*.db' -mmin "-$BACKUP_MIN_AGE_MIN" -print)
+		[[ -z $recent ]] || die 4 "refused: the newest backup is under $BACKUP_MIN_AGE_MIN minutes old"
+		where=$dir
+	else
+		where=$KARB_STATE
+	fi
+	for f in "$db" "$db-wal"; do
+		if [[ -f $f ]]; then size=$((size + $(/usr/bin/wc -c <"$f"))); fi
+	done
+	avail=$("$DF" -Pk -- "$where" </dev/null | { read -r _ && read -r _ _ _ a _ && echo "$a"; }) || true
+	[[ $avail =~ ^[0-9]{1,15}$ ]] || die 4 "refused: cannot read the free space under $where"
+	need=$((size * BACKUP_FACTOR / 1024))
+	if ((need < BACKUP_MIN_FREE_KB)); then need=$BACKUP_MIN_FREE_KB; fi
+	((avail >= need)) || die 4 "refused: $((avail / 1024)) MiB free under $where, need $((need / 1024)) MiB"
+	karb_ctl backup "$site"
+}
+
+# PID, RSS (kB), CPU seconds, seconds up and restarts of the fixed units.
+op_metrics() {
+	local up u out k v state pid restarts cpu mono rss uptime line
+	up=-
+	if [[ -r $PROC/uptime ]]; then
+		read -r line _ <"$PROC/uptime" || true
+		line=${line%%.*}
+		if [[ $line =~ ^[0-9]{1,12}$ ]]; then up=$line; fi
+	fi
+	printf '%-28s %-10s %-8s %-8s %-8s %-10s %s\n' UNIT STATE PID RSS_KB CPU_S UPTIME_S RESTARTS
+	for u in "karb@$site.service" karb-hub.service "karb-backup@$site.timer" "karb-backup@$site.service"; do
+		out=$("$SYSTEMCTL" show --property=ActiveState,MainPID,NRestarts,CPUUsageNSec,ActiveEnterTimestampMonotonic -- "$u" </dev/null) ||
+			finish "$?"
+		state=- pid=- restarts=- cpu=- mono=- rss=- uptime=-
+		while IFS='=' read -r k v; do
+			case $k in
+			ActiveState) if [[ $v =~ ^[a-z-]{1,16}$ ]]; then state=$v; fi ;;
+			MainPID) if [[ $v =~ ^[1-9][0-9]{0,9}$ ]]; then pid=$v; fi ;;
+			NRestarts) if [[ $v =~ ^[0-9]{1,9}$ ]]; then restarts=$v; fi ;;
+			CPUUsageNSec) if [[ $v =~ ^[0-9]{1,18}$ ]]; then cpu=$((v / 1000000000)); fi ;;
+			ActiveEnterTimestampMonotonic) if [[ $v =~ ^[1-9][0-9]{0,17}$ ]]; then mono=$v; fi ;;
+			esac
+		done <<<"$out"
+		if [[ $pid != - && -r $PROC/$pid/status ]]; then
+			while read -r k v _; do
+				if [[ $k == VmRSS: && $v =~ ^[0-9]{1,12}$ ]]; then rss=$v; fi
+			done <"$PROC/$pid/status"
+		fi
+		if [[ $state == active && $up != - && $mono != - ]]; then uptime=$((up - mono / 1000000)); fi
+		printf '%-28s %-10s %-8s %-8s %-8s %-10s %s\n' "$u" "$state" "$pid" "$rss" "$cpu" "$uptime" "$restarts"
+	done
+	finish 0
+}
+
+case $op in
+status) nargs "$@" && karb_ctl status "$site" ;;
+hub-status) nargs "$@" && karb_ctl hub-status ;;
+backup) nargs "$@" && op_backup ;;
+smoke)
+	(($# <= 1)) || reject "smoke takes at most a version"
+	if (($# == 1)); then
+		[[ $1 =~ ^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$ ]] || reject "smoke: the version is vX.Y.Z"
+	fi
+	karb_ctl smoke "$site" "$@"
+	;;
+site-status) nargs "$@" && karb_ctl exec "$site" -- status --config "$SITE_ETC/$site.toml" ;;
+audit-verify) nargs "$@" && karb_ctl exec "$site" -- audit verify --config "$SITE_ETC/$site.toml" ;;
+wallet-show) nargs "$@" && karb_ctl exec "$site" -- wallet show --config "$SITE_ETC/$site.toml" ;;
+logs)
+	(($# == 2 || $# == 3)) || reject "logs <karb|hub|backup> <minutes 1..1440> [warning|info]"
+	op_logs "$@"
+	;;
+metrics) nargs "$@" && op_metrics ;;
+help)
+	usage
+	finish 0
+	;;
+*) reject "unknown operation" ;;
+esac

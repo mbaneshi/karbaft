@@ -18,5 +18,5 @@
 </dl>
 {% if receipt.quotas %}<ul class="plan-quotas">{% for q in receipt.quotas %}<li>{{ icon("check") }}<span>{{ q }}</span></li>{% endfor %}</ul>{% endif %}
 </section>
-<p><a href="/plans">بازگشت به طرح‌ها</a></p>
+<p><a href="/plans">بازگشت به طرح‌ها</a>{% if refund %} · <a href="{{ refund }}">بازگشت وجه و لغو</a>{% endif %}{% if terms %} · <a href="{{ terms }}">شرایط خرید</a>{% endif %}</p>
 {% endblock %}

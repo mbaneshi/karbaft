@@ -189,6 +189,7 @@ pub struct Reconciled {
 #[derive(sqlx::FromRow)]
 struct Intent {
     id: String,
+    at: String,
     amount_rial: i64,
     #[sqlx(rename = "ref")]
     reference: String,
@@ -197,7 +198,27 @@ struct Intent {
     purpose: String,
 }
 
-const INTENT_COLUMNS: &str = "id, amount_rial, ref, track_id, state, purpose";
+const INTENT_COLUMNS: &str = "id, at, amount_rial, ref, track_id, state, purpose";
+
+/// SQL, on a `payment_intent` row: the intent may still be settled. Open
+/// intents, and intents closed `failed` only because the gateway said "not
+/// paid" at the time (their latest event is `payment_intent.not_paid`): a
+/// premature or forged callback must not stop a later real payment from
+/// being granted (#158). Mismatches and other closes stay terminal. Used
+/// inside each guarded UPDATE, so the check and the change are one step
+/// under SQLite's write lock.
+const SETTLEABLE: &str = "(payment_intent.state IN ('created', 'redirected')
+    OR (payment_intent.state = 'failed'
+        AND (SELECT e.event FROM event_log e
+             WHERE e.entity_type = 'payment_intent' AND e.entity_id = payment_intent.id
+             ORDER BY e.seq DESC LIMIT 1) = 'payment_intent.not_paid'))";
+
+/// The event that ends a reopenable `not_paid` intent for good (the gateway
+/// reports it cancelled or failed, or it is too old to re-check).
+const NOT_PAID_FINAL: &str = "payment_intent.not_paid_final";
+
+/// How long a `not_paid` intent is re-checked by the reconcile pass.
+const REOPEN_HOURS: i64 = 24;
 
 /// What a payment intent is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -456,7 +477,10 @@ impl Payments {
 
     async fn settle_intent(&self, ctx: &Ctx, intent: &Intent) -> Result<Settlement, CommandError> {
         let provider = self.provider()?;
-        if !matches!(intent.state.as_str(), "created" | "redirected") {
+        let reopened = intent.state == "failed";
+        if !(matches!(intent.state.as_str(), "created" | "redirected")
+            || (reopened && self.settleable(&intent.id).await?))
+        {
             return Ok(Settlement::AlreadySettled);
         }
         let Some(track_id) = intent.track_id.as_deref() else {
@@ -464,6 +488,10 @@ impl Payments {
         };
         let verified = match provider.verify(track_id).await {
             Ok(v) => v,
+            // Still not paid: a reopened intent stays as it is (no new event).
+            Err(PaymentError::NotPaid | PaymentError::UnknownTrack) if reopened => {
+                return Ok(Settlement::NotPaid);
+            }
             Err(PaymentError::NotPaid | PaymentError::UnknownTrack) => {
                 let closed = self
                     .close(ctx, &intent.id, "failed", "payment_intent.not_paid", None)
@@ -532,11 +560,11 @@ impl Payments {
         // settled and credits nothing.
         let now = to_db(ctx.clock.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        let done = sqlx::query(
+        let done = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE payment_intent
              SET state = 'verified', verified_at = ?, ref_number = ?, card_mask = ?
-             WHERE id = ? AND state IN ('created', 'redirected')",
-        )
+             WHERE id = ? AND {SETTLEABLE}"
+        )))
         .bind(&now)
         .bind(&verified.ref_number)
         .bind(&verified.card_mask)
@@ -584,7 +612,20 @@ impl Payments {
         Ok(Settlement::Credited)
     }
 
-    /// Moves an open intent to `state`; false if it was no longer open.
+    /// Whether the intent may still be settled (see [`SETTLEABLE`]).
+    async fn settleable(&self, id: &str) -> Result<bool, CommandError> {
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM payment_intent WHERE id = ? AND {SETTLEABLE}"
+        )))
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(n > 0)
+    }
+
+    /// Moves a settleable intent (open, or reopenable `not_paid`) to
+    /// `state`; false if it no longer was.
     async fn close(
         &self,
         ctx: &Ctx,
@@ -594,10 +635,9 @@ impl Payments {
         extra: Option<serde_json::Value>,
     ) -> Result<bool, CommandError> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        let done = sqlx::query(
-            "UPDATE payment_intent SET state = ?
-             WHERE id = ? AND state IN ('created', 'redirected')",
-        )
+        let done = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE payment_intent SET state = ? WHERE id = ? AND {SETTLEABLE}"
+        )))
         .bind(state)
         .bind(id)
         .execute(&mut *tx)
@@ -680,7 +720,63 @@ impl Payments {
                 r.expired += 1;
             }
         }
+        self.recheck_not_paid(ctx, &cutoff, &mut r).await?;
         Ok(r)
+    }
+
+    /// Intents closed `not_paid` (#158) between `REOPEN_HOURS` ago and
+    /// `cutoff` are asked about once more: paid since → settled (granted at
+    /// most once); still waiting → left for the next pass; cancelled, failed,
+    /// unknown or older than the window → [`NOT_PAID_FINAL`], never asked again.
+    async fn recheck_not_paid(
+        &self,
+        ctx: &Ctx,
+        cutoff: &str,
+        r: &mut Reconciled,
+    ) -> Result<(), CommandError> {
+        let provider = self.provider()?;
+        let oldest = to_db(ctx.clock.now() - chrono::Duration::hours(REOPEN_HOURS));
+        let reopen: Vec<Intent> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {INTENT_COLUMNS} FROM payment_intent
+             WHERE state = 'failed' AND at < ? AND provider = ? AND {SETTLEABLE}
+             ORDER BY at LIMIT 100"
+        )))
+        .bind(cutoff)
+        .bind(provider.id())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        for intent in reopen {
+            let answer = match intent.track_id.as_deref() {
+                _ if intent.at < oldest => None,
+                None => None,
+                Some(t) => match provider.inquire(t).await {
+                    Ok(a) => Some(a),
+                    Err(PaymentError::UnknownTrack) => None,
+                    Err(_) => {
+                        r.retry += 1;
+                        continue;
+                    }
+                },
+            };
+            match answer {
+                Some(crate::capability::Inquiry::Paid(_))
+                | Some(crate::capability::Inquiry::Verified(_)) => {
+                    match self.settle_intent(ctx, &intent).await? {
+                        Settlement::Credited => r.credited += 1,
+                        Settlement::AmountMismatch | Settlement::OrderMismatch => r.failed += 1,
+                        Settlement::Pending => r.retry += 1,
+                        Settlement::NotPaid | Settlement::AlreadySettled | Settlement::Unknown => {}
+                    }
+                }
+                Some(crate::capability::Inquiry::Pending) => {}
+                Some(crate::capability::Inquiry::Failed(_)) | None => {
+                    self.close(ctx, &intent.id, "failed", NOT_PAID_FINAL, None)
+                        .await?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 

@@ -1,0 +1,405 @@
+//! CRM v1: businesses found by discovery (lead-scout, directories, by hand),
+//! their contact people, the sales opportunity with each, and what happened
+//! along the way. Built only on `karb_core::sdk`; the dashboard's pipeline,
+//! CSV import and «پیگیری‌های امروز» write through the generated commands,
+//! so every change is in the audit log.
+//!
+//! Privacy: a contact's name, phone and email are personal data. They stay
+//! out of `AUDIT_VALUES`, so Daftar masks them and only an audited reveal or
+//! export shows them. No automatic outreach of any kind lives here.
+
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, Value, anyhow,
+    async_trait, json, sqlx,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Where a business record came from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(
+    inline,
+    extend("x-labels" = ["اوپن‌استریت‌مپ", "فهرست کسب‌وکارها", "وب‌سایت", "دستی", "فایل ورودی"])
+)]
+pub enum Source {
+    Osm,
+    Directory,
+    Website,
+    #[default]
+    Manual,
+    Import,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["بررسی‌نشده", "تأییدشده", "ردشده"]))]
+pub enum Verification {
+    #[default]
+    Unverified,
+    Verified,
+    Rejected,
+}
+
+/// A business we may work with (e.g. a dental clinic).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = [
+    "name", "category", "city", "district", "address", "website", "phone",
+    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "notes"
+],
+    "x-icon" = "map-pin",
+    "x-section" = "audience",
+    "x-description" = "کسب‌وکارهایی که می‌خواهیم مشتری‌مان شوند، با منبع و شناسهٔ هر کدام."
+))]
+pub struct Business {
+    #[schemars(length(min = 1, max = 200), extend("x-label" = "نام", "x-widget" = "text"))]
+    pub name: String,
+    #[serde(default)]
+    #[schemars(
+        length(max = 100),
+        extend("x-label" = "نوع کسب‌وکار", "x-widget" = "text", "x-hint" = "مثلاً کلینیک دندان‌پزشکی")
+    )]
+    pub category: String,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "شهر", "x-widget" = "text"))]
+    pub city: String,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "محله", "x-widget" = "text"))]
+    pub district: String,
+    #[serde(default)]
+    #[schemars(length(max = 500), extend("x-label" = "نشانی", "x-widget" = "text"))]
+    pub address: String,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "وب‌سایت", "x-widget" = "text"))]
+    pub website: String,
+    /// The business's public landline; a person's mobile goes on a contact.
+    #[serde(default)]
+    #[schemars(
+        length(max = 40),
+        extend("x-label" = "تلفن ثابت", "x-widget" = "text", "x-hint" = "تلفن عمومی کسب‌وکار، نه موبایل یک نفر")
+    )]
+    pub phone: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "از کجا پیدا شد"))]
+    pub source: Source,
+    /// A stable id at the source (e.g. `osm:node/123`): the same value twice
+    /// is the same business.
+    #[serde(default)]
+    #[schemars(
+        length(max = 300),
+        extend("x-label" = "شناسه در منبع", "x-widget" = "text", "x-hint" = "مثلاً osm:node/123 یا نشانی صفحه")
+    )]
+    pub source_ref: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "زمان جمع‌آوری", "x-widget" = "datetime"))]
+    pub collected_at: Option<String>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "بررسی"))]
+    pub verification: Verification,
+    #[serde(default)]
+    #[schemars(
+        length(max = 500),
+        extend("x-label" = "محدودیت استفاده", "x-widget" = "text", "x-hint" = "مثلاً شرط مجوز داده")
+    )]
+    pub usage_restrictions: String,
+    #[serde(default)]
+    #[schemars(length(max = 4000), extend("x-label" = "یادداشت", "x-widget" = "textarea"))]
+    pub notes: String,
+}
+
+impl Entity for Business {
+    const TYPE: &'static str = "crm_business";
+    const LABEL: &'static str = "کسب‌وکار";
+    const LABEL_PLURAL: &'static str = "کسب‌وکارها";
+    const TITLE_FIELD: &'static str = "name";
+    /// Public business facts (a landline, not a person's number).
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "name",
+        "category",
+        "city",
+        "district",
+        "address",
+        "website",
+        "phone",
+        "source",
+        "source_ref",
+        "collected_at",
+        "verification",
+        "usage_restrictions",
+        "notes",
+    ];
+}
+
+/// A person at a business. Name, phone and email are personal data.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["business", "name", "role", "phone", "email", "how_obtained", "consent_note"],
+    "x-icon" = "users",
+    "x-section" = "audience",
+    "x-description" = "آدم‌های هر کسب‌وکار؛ موبایل و ایمیل دادهٔ شخصی‌اند و در فهرست‌ها پوشیده می‌مانند."
+))]
+pub struct Contact {
+    #[schemars(extend("x-label" = "کسب‌وکار", "x-ref" = "crm_business"))]
+    pub business: String,
+    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام", "x-widget" = "text"))]
+    pub name: String,
+    #[serde(default)]
+    #[schemars(
+        length(max = 100),
+        extend("x-label" = "سمت", "x-widget" = "text", "x-hint" = "مثلاً پزشک، مدیر داخلی")
+    )]
+    pub role: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "موبایل", "x-widget" = "text", "x-type" = "phone"))]
+    pub phone: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "ایمیل", "x-widget" = "text"))]
+    pub email: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        length(max = 300),
+        extend("x-label" = "از کجا گرفتیم", "x-widget" = "text", "x-hint" = "مثلاً کارت ویزیت، تماس خودش")
+    )]
+    pub how_obtained: String,
+    #[serde(default)]
+    #[schemars(
+        length(max = 500),
+        extend("x-label" = "رضایت", "x-widget" = "text", "x-hint" = "گفته که می‌شود با او تماس گرفت؟ کی و چطور؟")
+    )]
+    pub consent_note: String,
+}
+
+/// A contact is kept while anything about its business moves: erased when
+/// the contact, every opportunity of its business and every activity on
+/// those opportunities have been unchanged since the cutoff (lost or idle
+/// for 24 months). Row alias `t`, `?1` = the cutoff; the sweep ANDs it
+/// with `t.created_at < ?1`.
+pub const CONTACT_RETENTION_WHERE: &str = "t.updated_at < ?1
+  AND NOT EXISTS (SELECT 1 FROM crm_crm_opportunity o
+      WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
+        AND o.updated_at >= ?1)
+  AND NOT EXISTS (SELECT 1 FROM crm_crm_activity a
+      JOIN crm_crm_opportunity o ON o.id = json_extract(a.data, '$.opportunity')
+      WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
+        AND a.updated_at >= ?1)";
+
+/// 24 months.
+pub const CONTACT_RETENTION_DAYS: u32 = 730;
+
+impl Entity for Contact {
+    const TYPE: &'static str = "crm_contact";
+    const LABEL: &'static str = "مخاطب";
+    const LABEL_PLURAL: &'static str = "مخاطبان";
+    const TITLE_FIELD: &'static str = "name";
+    const RETENTION_DAYS: Option<u32> = Some(CONTACT_RETENTION_DAYS);
+    const RETENTION_WHERE: Option<&'static str> = Some(CONTACT_RETENTION_WHERE);
+    /// Name, phone, email and the consent note are personal: masked.
+    const AUDIT_VALUES: &'static [&'static str] = &["business", "role", "how_obtained"];
+}
+
+/// Where an opportunity stands. `won` is followed by `onboarding`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(
+    inline,
+    extend("x-labels" = [
+        "پیدا شده", "مناسب است", "تماس گرفتیم", "جلسه", "نمایش محصول",
+        "پیشنهاد قیمت", "قرارداد بستیم", "از دست رفت", "راه‌اندازی"
+    ])
+)]
+pub enum Stage {
+    #[default]
+    Discovered,
+    Qualified,
+    Contacted,
+    Meeting,
+    Demo,
+    Proposal,
+    Won,
+    Lost,
+    Onboarding,
+}
+
+/// A chance to sign a business up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = [
+    "business", "title", "stage", "estimated_value_toman", "next_follow_up", "lost_reason", "notes"
+],
+    "x-icon" = "chart",
+    "x-section" = "audience",
+    "x-description" = "هر فرصت فروش، مرحله‌اش و تاریخ پیگیری بعدی."
+))]
+pub struct Opportunity {
+    #[schemars(extend("x-label" = "کسب‌وکار", "x-ref" = "crm_business"))]
+    pub business: String,
+    #[schemars(
+        length(min = 1, max = 200),
+        extend("x-label" = "عنوان", "x-widget" = "text", "x-hint" = "مثلاً سایت و نوبت‌دهی برای کلینیک")
+    )]
+    pub title: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "مرحله"))]
+    pub stage: Stage,
+    #[serde(default)]
+    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (تومان)"))]
+    pub estimated_value_toman: Option<i64>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
+    pub next_follow_up: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        length(max = 500),
+        extend("x-label" = "چرا از دست رفت", "x-widget" = "text", "x-show-when" = {"stage": "lost"})
+    )]
+    pub lost_reason: String,
+    /// Links to the demo and the proposal until those have their own Karbs.
+    #[serde(default)]
+    #[schemars(
+        length(max = 4000),
+        extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
+    )]
+    pub notes: String,
+}
+
+impl Entity for Opportunity {
+    const TYPE: &'static str = "crm_opportunity";
+    const LABEL: &'static str = "فرصت فروش";
+    const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
+    const TITLE_FIELD: &'static str = "title";
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "business",
+        "title",
+        "stage",
+        "estimated_value_toman",
+        "next_follow_up",
+        "lost_reason",
+        "notes",
+    ];
+
+    /// A lost opportunity says why.
+    fn check(data: &Value) -> Vec<(String, String)> {
+        let lost = data["stage"] == "lost";
+        let reason = data["lost_reason"].as_str().unwrap_or("").trim();
+        if lost && reason.is_empty() {
+            vec![("/lost_reason".to_owned(), "minLength".to_owned())]
+        } else {
+            vec![]
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["یادداشت", "تماس تلفنی", "جلسه", "نمایش محصول", "پیام"]))]
+pub enum ActivityKind {
+    #[default]
+    Note,
+    Call,
+    Meeting,
+    Demo,
+    Message,
+}
+
+/// Something that happened on an opportunity. Logged through
+/// [`LogActivity`], a set `next_follow_up` also moves the opportunity's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["opportunity", "kind", "occurred_at", "summary", "next_follow_up"],
+    "x-icon" = "list-checks",
+    "x-section" = "audience",
+    "x-description" = "تماس‌ها، جلسه‌ها و یادداشت‌های هر فرصت فروش."
+))]
+pub struct Activity {
+    #[schemars(extend("x-label" = "فرصت فروش", "x-ref" = "crm_opportunity"))]
+    pub opportunity: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نوع"))]
+    pub kind: ActivityKind,
+    #[schemars(extend("x-label" = "زمان", "x-widget" = "datetime"))]
+    pub occurred_at: String,
+    #[schemars(length(min = 1, max = 2000), extend("x-label" = "خلاصه", "x-widget" = "textarea"))]
+    pub summary: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
+    pub next_follow_up: Option<String>,
+}
+
+impl Entity for Activity {
+    const TYPE: &'static str = "crm_activity";
+    const LABEL: &'static str = "فعالیت";
+    const LABEL_PLURAL: &'static str = "فعالیت‌ها";
+    const TITLE_FIELD: &'static str = "summary";
+    /// The summary may name people: masked.
+    const AUDIT_VALUES: &'static [&'static str] =
+        &["opportunity", "kind", "occurred_at", "next_follow_up"];
+}
+
+/// `crm.log_activity` input: the activity's data, as for `crm_activity.create`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LogActivityInput {
+    pub data: Value,
+}
+
+/// Logs an activity and, when it sets a next follow-up, moves the
+/// opportunity's next follow-up to it: one transaction, both audited.
+pub struct LogActivity {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for LogActivity {
+    const NAME: &'static str = "crm.log_activity";
+    const DESCRIPTION: &'static str = "Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up.";
+    const PERMISSION: &'static str = "crm_activity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = LogActivityInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: LogActivityInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (id, _) = tx.create(ctx, Activity::TYPE, input.data).await?;
+        // The stored (validated) activity, read back in the same transaction.
+        let (data,): (String,) = sqlx::query_as("SELECT data FROM crm_crm_activity WHERE id = ?")
+            .bind(&id)
+            .fetch_one(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+        let activity: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let mut opportunity_version = None;
+        if let Some(next) = activity["next_follow_up"].as_str() {
+            let opp = activity["opportunity"].as_str().unwrap_or_default();
+            let (data, version): (String, i64) =
+                sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                    .bind(opp)
+                    .fetch_one(tx.conn())
+                    .await
+                    .map_err(anyhow::Error::from)?;
+            let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+            data["next_follow_up"] = json!(next);
+            opportunity_version = Some(
+                tx.update(ctx, Opportunity::TYPE, opp, data, version)
+                    .await?,
+            );
+        }
+        tx.commit().await?;
+        Ok(json!({"id": id, "opportunity_version": opportunity_version}))
+    }
+}
+
+pub struct Crm;
+
+impl Module for Crm {
+    fn manifest(&self) -> &'static str {
+        include_str!("../module.toml")
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Business>();
+        m.entity::<Contact>();
+        m.entity::<Opportunity>();
+        m.entity::<Activity>();
+        m.command_with(|db| LogActivity { db });
+    }
+}
+
+#[cfg(test)]
+mod tests;

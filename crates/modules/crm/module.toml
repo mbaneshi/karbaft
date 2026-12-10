@@ -1,0 +1,6 @@
+id = "crm"
+version = "0.1.0"
+label = "مشتریان"
+kernel = ">=0.0.1"
+requires = []
+provides = ["crm"]
