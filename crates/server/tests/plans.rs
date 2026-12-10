@@ -729,11 +729,6 @@ async fn a_signed_in_member_buys_end_to_end() {
     t.gateway.with(&failed, |p| p.status = 5);
     let to = callback_with(&t, &format!("trackId={failed}&success=1&status=2")).await;
     assert!(to.ends_with("?pay=failed"), "{to}");
-    // A later callback for that closed order never says "ok" (it was
-    // closed unpaid, and nothing was granted).
-    t.gateway.with(&failed, |p| p.status = 2);
-    let to = callback_with(&t, &format!("trackId={failed}&success=1&status=2")).await;
-    assert!(to.ends_with("?pay=failed"), "{to}");
 
     // 5. Tampered amount: the gateway reports a different paid amount.
     let tamper = member_buy(&t, &me).await;
@@ -743,6 +738,10 @@ async fn a_signed_in_member_buys_end_to_end() {
     });
     let to = callback_with(&t, &format!("trackId={tamper}&success=1&status=2")).await;
     assert!(to.ends_with("?pay=mismatch"), "{to}");
+    // A replayed callback for that closed order never says "ok": nothing
+    // was granted.
+    let to = callback_with(&t, &format!("trackId={tamper}&success=1&status=2")).await;
+    assert!(to.ends_with("?pay=failed"), "{to}");
 
     // Only the one paid purchase is held; the rest are closed as failed.
     assert_eq!(entitlements(&t).await, 1);
