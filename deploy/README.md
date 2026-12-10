@@ -262,18 +262,19 @@ is the only command an operator may run as root without a password. It
 offers a fixed list of operations and nothing else; everything that changes
 a version, a database or a unit (`karb-ctl upgrade`, `restore`, `exec`,
 `hub-upgrade`, `rollback`, ...) still needs `sudo` with the password. Why,
-and the exact sudoers change: `deploy/SUDOERS-PROPOSAL.md`.
+the exact sudoers change and how it was tested under sudo-rs:
+`deploy/SUDOERS-PROPOSAL.md`.
 
 | Operation | What it runs |
 |---|---|
 | `status` | `karb-ctl status <site>` |
 | `hub-status` | `karb-ctl hub-status` |
 | `smoke [vX.Y.Z]` | `karb-ctl smoke <site> [vX.Y.Z]` |
-| `backup` | `karb-ctl backup <site>` |
+| `backup` | `karb-ctl backup <site>`, guarded (below) |
 | `site-status` | `karb-ctl exec <site> -- status --config /etc/karb/<site>.toml` |
 | `audit-verify` | `karb-ctl exec <site> -- audit verify --config ...` |
 | `wallet-show` | `karb-ctl exec <site> -- wallet show --config ...` (read-only) |
-| `logs <karb\|hub\|backup> <minutes> [warning\|info]` | `journalctl` for `karb@<site>`, `karb-hub` or `karb-backup@<site>`, over the last 1..1440 minutes, priority `info` unless `warning` is given |
+| `logs <karb\|hub\|backup> <minutes> [warning\|info]` | `journalctl` for `karb@<site>`, `karb-hub` or `karb-backup@<site>`, over the last 1..1440 minutes, priority `info` unless `warning` is given, masked (below) |
 | `metrics` | state, PID, RSS (kB), CPU seconds, seconds up and `NRestarts` of `karb@<site>.service`, `karb-hub.service`, `karb-backup@<site>.timer` and `.service` |
 | `help` | the usage |
 
@@ -283,47 +284,94 @@ sudo -n /usr/local/sbin/karbaft-ops logs hub 30 warning
 sudo -n /usr/local/sbin/karbaft-ops --site other status   # a site listed in /etc/karb/instances
 ```
 
-The site is `karbaft` unless `--site` names one listed exactly once in
-`/etc/karb/instances`. How it stays narrow:
+Exit codes: 0 done, 2 a refused argument, 3 a refused environment or
+install, 4 a backup refused for now, otherwise the code of the command that
+failed (`site-status` exits 1 degraded, 2 critical).
+
+How it stays narrow:
 
 - **Arguments**: at most six, each `[A-Za-z0-9._-]{1,32}`, then checked per
   operation (the version is `vX.Y.Z`, minutes `1..1440` without sign or
-  leading zero, units and priorities from fixed lists). Nothing the caller
-  types is passed on except a validated site name and version; there is no
-  `exec` pass-through. A refused argument exits 2.
+  leading zero, units and priorities from fixed lists, the site listed once
+  in `/etc/karb/instances`). Nothing the caller types is passed on except a
+  validated site name and version; there is no `exec` pass-through.
 - **Environment**: it re-executes itself under `env -i` with
-  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and `LANG=C.UTF-8`, through
-  `/bin/bash -p` (which ignores `BASH_ENV`, `SHELLOPTS` and exported
-  functions). It calls every program by absolute path and uses no `eval` and
-  no `sh -c`.
+  `PATH=/usr/sbin:/usr/bin` and `LANG=C.UTF-8`, through `/usr/bin/bash -p`
+  (which ignores `BASH_ENV`, `SHELLOPTS` and exported functions). It calls
+  every program by absolute path and uses no `eval` and no `sh -c`.
 - **Logs**: journalctl always runs with `--no-pager`, `--lines=2000`, a
   bounded `--since`, `PAGER=cat`, `SYSTEMD_PAGER=cat` and
   `SYSTEMD_PAGERSECURE=1`, and its output goes through `head -c 262144`
   (256 KiB; a longer window is cut there).
-- **Install check**: it refuses (exit 3) unless itself, `karb-ctl`,
-  `systemctl`, `journalctl`, `logger`, `/etc/karb/instances` (and
-  `/etc/karb/ctl.env` if present) and every directory above them are owned by
-  root, not symlinks and not group- or other-writable. It must be run as
-  root, as `/usr/local/sbin/karbaft-ops`. (Some older Debian systems make
-  `/usr/local` group-writable by `staff`; that is refused, and worth fixing.)
 - **Audit**: every invocation, refused or not, is logged with
   `logger -t karbaft-ops` (caller from `SUDO_USER`, the operation, cleaned
   arguments, the result); if logging fails nothing runs. Read it with
   `sudo journalctl -t karbaft-ops`.
-- **Failure**: a non-zero exit with one line saying why; a failed `karb-ctl`
-  keeps its exit code (`site-status` exits 1 degraded, 2 critical). Every
-  operation only reads or is a single `karb-ctl` call, so nothing is left
-  half-done.
+
+### What it trusts, and checks before every run
+
+Each path below and every directory above it must be owned by root, not a
+symlink (except where the table says how a link is checked) and not group-
+or other-writable; anything else is refused with exit 3 before any
+operation runs.
+
+| Relied on by | Paths |
+|---|---|
+| itself | `/usr/local/sbin/karbaft-ops` (run as root, by that path) |
+| the system tools it calls | `/usr/bin/bash`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
+| karb-ctl | `/usr/local/sbin/karb-ctl`, `/etc/karb/instances`, `/etc/karb/ctl.env` (sourced, if present) |
+| the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
+| the site | `/etc/karb/<site>.toml`, `/etc/karb/<site>.d/` and its files |
+| the binaries the units run | `/usr/local/lib/karb/sites/<site>`: root's symlink to an absolute `/usr/local/lib/karb/versions/karb-*` that is a regular, trusted file (no `..`, no relative target, no symlink chain); the same for `hub/current` into `hub/versions/karb-hub-*` |
+| `backup` | `/run` and `/run/karbaft-ops-backup.lock` |
+
+Not checked individually: unit files systemd may also read from `/run/systemd/system`
+and `/usr/lib/systemd/system` (both root-only by the distribution), and the
+contents of the binaries, which the release process vouches for (see
+"Later" below). On Debian systems where `/usr/local` is group-writable by
+`staff` the check refuses; that is a real hole, fix it with `chmod g-w`.
+
+### Backup is a write: guarded
+
+`backup` takes an exclusive `flock` on `/run/karbaft-ops-backup.lock` (only
+one at a time; `/run` is root's, so the lock file cannot be planted), then
+refuses (exit 4) when the newest `karb-*.db` in
+`/var/lib/private/karb-backups/<site>/` is under 10 minutes old, or when
+the free space there is under the larger of 2 GiB and 3 times the database
+(`karb.db` plus its WAL). Only then does it run `karb-ctl backup <site>`.
+Retention is the backup unit's own: every run of `karb-backup@<site>`
+(timer or manual) is `karb backup --keep-days 30`, which deletes its own
+backups older than 30 days. So manual backups add at most 6 an hour, each
+counted against the free-space floor, and age out with the daily ones.
+
+### What it prints: no secrets, no personal data
+
+| Operation | Prints |
+|---|---|
+| `status` | site, host name, unit state, version label, `/readyz` code, newest backup file name |
+| `hub-status` | unit state, version label, `NRestarts` |
+| `smoke` | the version check, then `ok: N events, head seq S hash H` from `audit verify` (the home page and health probes print nothing) |
+| `site-status` | migration counts, heartbeat age, audit chain state and event count, outbox counts, provider *names* (`messenger: bale; ai: <ids>`), key files as "N readable" or path + reason, backup age |
+| `wallet-show` | mode, balance, held and available rial, holds (id, capability, amount, expiry), spending per capability: the business's own figures, no customer data |
+| `metrics` | numbers per fixed unit |
+| `logs` | journal lines of the site, hub or backup unit, which can hold personal data: client IP addresses (sign-in throttling), and whatever an error message quotes (a provider's reply, a phone number, a token). So every line is masked before the byte cap: `password=`/`token:`/`key=`/`secret`/`authorization`/`cookie`/`session`/`otp` values, `Bearer` tokens, strings of 32+ token characters, e-mail addresses, IPv4 addresses, Iranian mobile numbers (Latin or Persian digits) and every run of 8+ digits become `<redacted>`, `<email>`, `<ip>`, `<phone>` or `<number>`. Unit names (`karb@karbaft.service`), timestamps and short numbers stay. It is best effort: a name or an address written in prose is not recognised, so treat `logs` output as internal and do not paste it into tickets or chats |
 
 `deploy/test-ops.sh` (run in CI) builds a copy with its install constants
-pointed at a temporary root (stub `karb-ctl`, `systemctl`, `journalctl` and
-`logger`), runs every operation, and checks that bad operations, extra
-arguments, injection (`;`, `$( )`, backticks, newlines, options, `../`,
-paths), unknown units, out-of-range numbers, a hostile environment (`PATH`,
-`SYSTEMCTL`, `KARB_ETC`, `LD_PRELOAD`, `BASH_ENV`, pagers, exported
-functions), and a symlinked or writable install are all refused. The
+pointed at a temporary root (stub `karb-ctl`, `systemctl`, `systemd-run`,
+`journalctl`, `logger`, `flock` and `df`), runs every operation, and checks
+that bad operations, extra arguments, injection (`;`, `$( )`, backticks,
+newlines, options, `../`, paths), unknown units, out-of-range numbers, a
+hostile environment (`PATH`, `SYSTEMCTL`, `KARB_ETC`, `LD_PRELOAD`,
+`BASH_ENV`, pagers, exported functions), a symlinked or writable install,
+every trusted path above made writable, missing or redirected (site and hub
+links outside their directory, relative, chained or dangling; writable or
+symlinked drop-ins), the backup guards, and the log masking all behave. The
 shipped file has no test switch: the test checks it carries the production
 constants.
+
+`deploy/test-ops-sudo-rs.sh` (Docker, not in CI) runs the real wrapper and
+the proposed sudoers files under sudo-rs in an `ubuntu:26.04` container; its
+results are in `deploy/SUDOERS-PROPOSAL.md`.
 
 **Later, not here:** releases. A password-free `upgrade`/`hub-upgrade` would
 let whoever holds the operator's shell run any binary as the site, so it

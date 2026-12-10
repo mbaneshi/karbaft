@@ -9,7 +9,7 @@ root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 src=$root/deploy/karbaft-ops
 T=$(mktemp -d)
 T=$(cd "$T" && pwd -P)
-trap 'chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"' EXIT
+trap '[ -n "${KEEP:-}" ] || { chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"; }' EXIT
 R=$T/root
 ops=$R/usr/local/sbin/karbaft-ops
 me=$(id -u)
@@ -21,26 +21,32 @@ check() { local what=$1; shift; if "$@"; then ok "$what"; else bad "$what"; fi; 
 not() { ! "$@"; }
 
 # --- the shipped file ---------------------------------------------------------
-check "shipped: shebang is /bin/bash -p" [ "$(head -1 "$src")" = '#!/bin/bash -p' ]
+check "shipped: shebang is /usr/bin/bash -p" [ "$(head -1 "$src")" = '#!/usr/bin/bash -p' ]
 check "shipped: no root prefix" grep -qx "readonly R=''" "$src"
 check "shipped: runs as uid 0" grep -qx 'readonly OPS_UID=0' "$src"
-check "shipped: re-execs /bin/bash" grep -qx 'readonly BASH_BIN=/bin/bash' "$src"
+check "shipped: re-execs /usr/bin/bash" grep -qx 'readonly BASH_BIN=/usr/bin/bash' "$src"
+check "shipped: checks the system tools, bash included" grep -qx "readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'" "$src"
 check "shipped: no eval" not grep -Eq '(^|[^a-z_])eval([^a-z_]|$)' "$src"
 check "shipped: no sh -c / bash -c" not grep -Eq '(sh|bash) -c' "$src"
 # shellcheck disable=SC2016 # literal text in the script
 check "shipped: journalctl only with --no-pager" grep -q '"$JOURNALCTL" --no-pager' "$src"
 
 # --- a test root ---------------------------------------------------------------
-mkdir -p "$R/usr/local/sbin" "$R/usr/bin" "$R/etc/karb" "$R/proc/4242" "$T/evil"
+mkdir -p "$R/usr/local/sbin" "$R/usr/bin" "$R/etc/karb/karbaft.d" "$R/proc/4242" "$T/evil" "$R/run" \
+	"$R/etc/systemd/system" "$R/usr/local/lib/karb/versions" "$R/usr/local/lib/karb/sites" "$R/usr/local/lib/karb/hub/versions" \
+	"$R/var/lib/private/karb/karbaft" "$R/var/lib/private/karb-backups/karbaft"
 build() { # build [uid]: the test copy of the wrapper
 	sed -e "1s|.*|#!$BASH -p|" \
 		-e "s|^readonly R=''\$|readonly R='$R'|" \
 		-e "s|^readonly OPS_UID=0\$|readonly OPS_UID=${1:-$me}|" \
-		-e "s|^readonly BASH_BIN=/bin/bash\$|readonly BASH_BIN=$BASH|" "$src" >"$ops"
+		-e "s|^readonly BASH_BIN=/usr/bin/bash\$|readonly BASH_BIN=$BASH|" \
+		-e "s|^readonly SYS_BINS='/usr/bin/bash |readonly SYS_BINS='|" "$src" >"$ops"
 	chmod 0755 "$ops"
 }
 build
-check "test copy differs only in the four install lines" [ "$(diff "$src" "$ops" | grep -c '^>')" = 4 ]
+# The shebang, R, OPS_UID, BASH_BIN and SYS_BINS (the test's bash is not
+# root's, so only the shipped file checks /usr/bin/bash).
+check "test copy differs only in the five install lines" [ "$(diff "$src" "$ops" | grep -c '^>')" = 5 ]
 
 # Stubs. The wrapper clears the environment, so their paths are baked in.
 cat >"$R/usr/local/sbin/karb-ctl" <<EOF
@@ -52,7 +58,9 @@ status) echo "SITE karbaft ok" ;;
 hub-status) echo "hub active" ;;
 exec) echo "karb \${*:4}" ;;
 esac
-exit "\$(cat "$T/rc.karb-ctl" 2>/dev/null || echo 0)"
+rc=0
+[ -f "$T/rc.karb-ctl" ] && rc=\$(<"$T/rc.karb-ctl")
+exit "\$rc"
 EOF
 cat >"$R/usr/bin/journalctl" <<EOF
 #!$BASH
@@ -60,6 +68,7 @@ echo "journalctl \$*" >>"$T/log"
 env >"$T/env.journalctl"
 case " \$* " in *" --no-pager "*) ;; *) touch "$T/pager-possible" ;; esac
 [ "\${PAGER-}" = cat ] && [ "\${SYSTEMD_PAGER-}" = cat ] || touch "$T/pager-possible"
+if [ -f "$T/journal-pii" ]; then printf "%s\\n" "\$(<"$T/pii.txt")"; exit 0; fi
 if [ -f "$T/journal-big" ]; then yes 'Dec 10 karb[1]: a log line' 2>/dev/null | head -c 1000000; exit 0; fi
 echo "2026-12-10T10:00:00+0330 karb[1]: ready"
 EOF
@@ -72,6 +81,19 @@ karb-hub.service) printf 'ActiveState=active\nMainPID=0\nNRestarts=0\nCPUUsageNS
 *) printf 'ActiveState=inactive\nMainPID=0\n' ;;
 esac
 EOF
+cat >"$R/usr/bin/flock" <<EOF
+#!$BASH
+echo "flock \$*" >>"$T/log"
+[ ! -f "$T/lock-held" ]
+EOF
+# df -Pk: the free kB come from a file.
+cat >"$R/usr/bin/df" <<EOF
+#!$BASH
+[ -f "$T/df-broken" ] && exit 1
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 99999999 1 %s 1%% /\n' "\$(<"$T/df-avail")"
+EOF
+echo 20000000 >"$T/df-avail"
+printf '#!%s\necho "systemd-run $*" >>%s/log\n' "$BASH" "$T" >"$R/usr/bin/systemd-run"
 cat >"$R/usr/bin/logger" <<EOF
 #!$BASH
 [ -f "$T/logger-broken" ] && exit 1
@@ -80,6 +102,18 @@ EOF
 chmod 0755 "$R/usr/local/sbin/karb-ctl" "$R/usr/bin/"*
 printf '# site host port\nkarbaft karbaft.ir 8081\nother other.example 8082\n' >"$R/etc/karb/instances"
 chmod 0644 "$R/etc/karb/instances"
+# What karb-ctl and the units rely on: units, configs, key files, binaries.
+for u in karb@.service karb-backup@.service karb-backup@.timer karb-hub.service; do echo "# $u" >"$R/etc/systemd/system/$u"; done
+for c in karbaft other; do echo 'data_dir = "/var/lib/karb/x"' >"$R/etc/karb/$c.toml"; chmod 0600 "$R/etc/karb/$c.toml"; done
+echo KEY >"$R/etc/karb/karbaft.d/kavenegar.key"
+chmod 0600 "$R/etc/karb/karbaft.d/kavenegar.key"
+printf 'bin' >"$R/usr/local/lib/karb/versions/karb-v1"
+printf 'hub' >"$R/usr/local/lib/karb/hub/versions/karb-hub-v1"
+chmod 0755 "$R/usr/local/lib/karb/versions/karb-v1" "$R/usr/local/lib/karb/hub/versions/karb-hub-v1"
+ln -s "$R/usr/local/lib/karb/versions/karb-v1" "$R/usr/local/lib/karb/sites/karbaft"
+ln -s "$R/usr/local/lib/karb/versions/karb-v1" "$R/usr/local/lib/karb/sites/other"
+ln -s "$R/usr/local/lib/karb/hub/versions/karb-hub-v1" "$R/usr/local/lib/karb/hub/current"
+printf 'SQLite format 3' >"$R/var/lib/private/karb/karbaft/karb.db"
 echo '5000.42 100.00' >"$R/proc/uptime"
 printf 'Name:\tkarb\nVmRSS:\t   17500 kB\n' >"$R/proc/4242/status"
 find "$R" -type d -exec chmod 0755 {} +
@@ -272,7 +306,7 @@ check "env: hostile environment, status still runs" env PATH="$T/evil:$PATH" SYS
 	"$ops" status >"$T/out" 2>&1
 check "env: karb-ctl was called normally" called '^karb-ctl status karbaft$'
 check "env: nothing evil ran" [ -z "$(find "$T" -maxdepth 1 -name 'pwned-*')" ]
-check "env: karb-ctl sees the fixed PATH" grep -qx 'PATH=/usr/sbin:/usr/bin:/sbin:/bin' "$T/env.karb-ctl"
+check "env: karb-ctl sees the fixed PATH" grep -qx 'PATH=/usr/sbin:/usr/bin' "$T/env.karb-ctl"
 check "env: karb-ctl sees the fixed LANG" grep -qx 'LANG=C.UTF-8' "$T/env.karb-ctl"
 for v in SYSTEMCTL SYSTEMD_RUN KARB_ETC KARB_LIB CURL LD_PRELOAD BASH_ENV ENV SHELLOPTS PS4 PAGER SYSTEMD_PAGER BASH_FUNC_die; do
 	check "env: $v does not reach karb-ctl" not grep -q "^$v" "$T/env.karb-ctl"
@@ -357,6 +391,153 @@ reset
 ln -s "$ops" "$T/link"
 check "install: through a symlink it re-execs the installed path" run_path "$T/link"
 check "install: repaired install runs again" run status
+
+# --- transitive trust: what karb-ctl and the units rely on -------------------------
+L=$R/usr/local/lib/karb
+mode_case "a group-writable systemd-run" "$R/usr/bin/systemd-run" g+w 0755
+mode_case "a group-writable flock" "$R/usr/bin/flock" g+w 0755
+mode_case "a group-writable df" "$R/usr/bin/df" g+w 0755
+mode_case "a group-writable site unit" "$R/etc/systemd/system/karb@.service" g+w 0644
+mode_case "a group-writable backup unit" "$R/etc/systemd/system/karb-backup@.service" g+w 0644
+mode_case "a group-writable timer" "$R/etc/systemd/system/karb-backup@.timer" g+w 0644
+mode_case "a group-writable hub unit" "$R/etc/systemd/system/karb-hub.service" g+w 0644
+mode_case "an other-writable unit directory" "$R/etc/systemd/system" o+w 0755
+mode_case "a group-writable site config" "$R/etc/karb/karbaft.toml" g+w 0600
+mode_case "a group-writable key file" "$R/etc/karb/karbaft.d/kavenegar.key" g+w 0600
+mode_case "a group-writable key directory" "$R/etc/karb/karbaft.d" g+w 0700
+mode_case "a group-writable site binary" "$L/versions/karb-v1" g+w 0755
+mode_case "a group-writable versions directory" "$L/versions" g+w 0755
+mode_case "a group-writable sites directory" "$L/sites" g+w 0755
+mode_case "a group-writable hub binary" "$L/hub/versions/karb-hub-v1" g+w 0755
+# System tools may be symlink chains (Ubuntu 26.04: uutils, alternatives).
+mkdir -p "$R/usr/lib/alt" "$R/usr/lib/coreutils"
+mv "$R/usr/bin/df" "$R/usr/lib/coreutils/df"
+ln -s ../lib/alt/df "$R/usr/bin/df"
+ln -s "$R/usr/lib/coreutils/df" "$R/usr/lib/alt/df"
+chmod 0755 "$R/usr/lib/alt" "$R/usr/lib/coreutils" "$R/usr/lib"
+reset
+check "trust: a tool reached through a chain of root's symlinks runs" run status
+df_alt() { ln -sfn "$1" "$R/usr/lib/alt/df"; }
+# shellcheck disable=SC2329 # used through refused_install
+df_evil() { cp "$R/usr/lib/coreutils/df" "$T/evil/df"; df_alt "$T/evil/df"; }
+# shellcheck disable=SC2329
+df_back() { df_alt "$R/usr/lib/coreutils/df"; }
+refused_install "a tool symlink leading outside the root" df_evil df_back
+m_tool() { chmod g+w "$R/usr/lib/coreutils/df"; }
+u_tool() { chmod 0755 "$R/usr/lib/coreutils/df"; }
+refused_install "a group-writable file at the end of a tool chain" m_tool u_tool
+m_hopdir() { chmod g+w "$R/usr/lib/alt"; }
+u_hopdir() { chmod 0755 "$R/usr/lib/alt"; }
+refused_install "a tool chain through a group-writable directory" m_hopdir u_hopdir
+loop_on() { ln -sfn "$R/usr/bin/df" "$R/usr/lib/alt/df"; }
+refused_install "a tool symlink loop" loop_on df_back
+dangle() { df_alt "$R/usr/lib/coreutils/nope"; }
+refused_install "a dangling tool symlink" dangle df_back
+gone_unit() { mv "$R/etc/systemd/system/karb@.service" "$T/unit"; }
+back_unit() { mv "$T/unit" "$R/etc/systemd/system/karb@.service"; }
+refused_install "a missing site unit" gone_unit back_unit
+gone_cfg() { mv "$R/etc/karb/karbaft.toml" "$T/cfg"; }
+back_cfg() { mv "$T/cfg" "$R/etc/karb/karbaft.toml"; }
+refused_install "a missing site config" gone_cfg back_cfg
+dropin_bad() { mkdir -p "$R/etc/systemd/system/karb@karbaft.service.d"; echo '[Service]' >"$R/etc/systemd/system/karb@karbaft.service.d/x.conf"; chmod 0666 "$R/etc/systemd/system/karb@karbaft.service.d/x.conf"; }
+dropin_gone() { rm -rf "$R/etc/systemd/system/karb@karbaft.service.d"; }
+refused_install "a writable drop-in for the site's unit" dropin_bad dropin_gone
+dropin_link() { mkdir -p "$R/etc/systemd/system/karb-hub.service.d"; ln -s "$T/evil/x.conf" "$R/etc/systemd/system/karb-hub.service.d/x.conf"; }
+dropin_unlink() { rm -rf "$R/etc/systemd/system/karb-hub.service.d"; }
+refused_install "a symlinked drop-in for the hub" dropin_link dropin_unlink
+# shellcheck disable=SC2329 # used through relink
+relink() { ln -sfn "$1" "$L/sites/karbaft"; }
+link_tmp() { printf x >"$T/evil-bin"; relink "$T/evil-bin"; }
+link_back() { relink "$L/versions/karb-v1"; rm -f "$T/evil-bin"; }
+refused_install "a site link pointing outside versions" link_tmp link_back
+link_dots() { relink "$L/versions/../../../../../usr/local/sbin/karb-ctl"; }
+refused_install "a site link escaping with .." link_dots link_back
+link_rel() { relink "../versions/karb-v1"; }
+refused_install "a relative site link" link_rel link_back
+link_chain() { ln -s "$T/evil-bin" "$L/versions/karb-chain"; printf x >"$T/evil-bin"; relink "$L/versions/karb-chain"; }
+link_unchain() { link_back; rm -f "$L/versions/karb-chain"; }
+refused_install "a site link to a symlink in versions" link_chain link_unchain
+link_missing() { relink "$L/versions/karb-nope"; }
+refused_install "a dangling site link" link_missing link_back
+link_file() { rm "$L/sites/karbaft"; cp "$L/versions/karb-v1" "$L/sites/karbaft"; }
+link_unfile() { rm "$L/sites/karbaft"; link_back; }
+refused_install "a site binary that is no symlink" link_file link_unfile
+hub_out() { ln -sfn "$L/versions/karb-v1" "$L/hub/current"; }
+hub_back() { ln -sfn "$L/hub/versions/karb-hub-v1" "$L/hub/current"; }
+refused_install "a hub link outside hub/versions" hub_out hub_back
+reset
+check "trust: --site other has its own checks (its config)" run --site other status
+gone_other() { mv "$R/etc/karb/other.toml" "$T/other.toml"; }
+back_other() { mv "$T/other.toml" "$R/etc/karb/other.toml"; }
+reset
+gone_other
+rc=0
+"$ops" --site other status >"$T/out" 2>&1 || rc=$?
+back_other
+check "trust: --site other without its config is refused" [ "$rc" = 3 ]
+check "trust: everything repaired runs again" run status
+
+# --- backup: one at a time, not too often, with room ----------------------------------
+B=$R/var/lib/private/karb-backups/karbaft
+backup_refused() { # backup_refused <reason grep>
+	local rc=0
+	reset
+	"$ops" backup >"$T/out" 2>&1 || rc=$?
+	[ "$rc" = 4 ] && grep -q "$1" "$T/out" && not called '^karb-ctl'
+}
+reset
+check "backup: with no backup yet" run backup
+check "backup: took the lock" called '^flock -n 8$'
+check "backup: lock file is root's 0600" [ "$(find "$R/run/karbaft-ops-backup.lock" -perm 0600 -user "$me" | wc -l | tr -d ' ')" = 1 ]
+touch "$B/karb-20261210T100000Z.db"
+check "backup: refused within 10 minutes of the newest" backup_refused 'under 10 minutes'
+touch -t 202001010000 "$B/karb-20261210T100000Z.db"
+reset
+check "backup: allowed once the newest is older" run backup
+touch "$T/lock-held"
+check "backup: refused while another runs" backup_refused 'another backup is running'
+rm -f "$T/lock-held"
+echo 1000000 >"$T/df-avail"
+check "backup: refused below 2 GiB free" backup_refused 'need 2048 MiB'
+dd if=/dev/null of="$R/var/lib/private/karb/karbaft/karb.db" bs=1 seek=1073741824 2>/dev/null
+echo 2621440 >"$T/df-avail"
+check "backup: refused below 3x the database (1 GiB db, 2.5 GiB free)" backup_refused 'need 3072 MiB'
+echo 3670016 >"$T/df-avail"
+reset
+check "backup: allowed with 3.5 GiB free" run backup
+printf 'SQLite format 3' >"$R/var/lib/private/karb/karbaft/karb.db"
+echo 20000000 >"$T/df-avail"
+touch "$T/df-broken"
+check "backup: refused when the free space is unreadable" backup_refused 'cannot read the free space'
+rm -f "$T/df-broken"
+lock_link() { rm -f "$R/run/karbaft-ops-backup.lock"; ln -s "$T/evil/victim" "$R/run/karbaft-ops-backup.lock"; }
+lock_unlink() { rm -f "$R/run/karbaft-ops-backup.lock"; }
+reset
+lock_link
+rc=0
+"$ops" backup >"$T/out" 2>&1 || rc=$?
+lock_unlink
+check "backup: a planted symlink as the lock file is refused" [ "$rc" = 3 ]
+check "backup: ... and nothing was written through it" [ ! -e "$T/evil/victim" ]
+reset
+check "backup: runs again after all that" run backup
+
+# --- logs: secrets and personal data are masked ---------------------------------------
+cat >"$T/pii.txt" <<'PII'
+2026-12-10T10:00:00+0330 karb[1]: sms to 09121234567 and +989351112233 failed: password=hunter2 token: "abc def"
+2026-12-10T10:00:01+0330 karb[1]: sign-in code throttled client=192.168.1.20 user ali.r@example.ir
+2026-12-10T10:00:02+0330 karb[1]: card 6037991234567890 national 0012345678 phone ۰۹۱۲۱۲۳۴۵۶۷
+2026-12-10T10:00:03+0330 karb[1]: Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig key=fake-test-token-ABCDEFGHIJKLMNOPQRSTUVWXYZ
+2026-12-10T10:00:04+0330 systemd[1]: karb@karbaft.service: Main process exited, code=exited, status=1/FAILURE
+PII
+reset
+touch "$T/journal-pii"
+check "logs: a journal with personal data" run logs karb 5
+rm -f "$T/journal-pii"
+for leak in 09121234567 989351112233 hunter2 'abc def' 192.168.1.20 ali.r@example.ir 6037991234567890 0012345678 '۰۹۱۲۱۲۳۴۵۶۷' eyJhbGciOiJIUzI1NiJ9 fake-test-token-ABCDEFGHIJKLMNOPQRSTUVWXYZ; do
+	check "logs: '$leak' is masked" not grep -qF -- "$leak" "$T/out"
+done
+check "logs: timestamps and unit names stay" grep -q '^2026-12-10T10:00:04+0330 systemd\[1\]: karb@karbaft.service: Main process exited, code=exited, status=1/FAILURE$' "$T/out"
 
 if ((fails)); then
 	echo "$fails karbaft-ops test(s) failed" >&2
