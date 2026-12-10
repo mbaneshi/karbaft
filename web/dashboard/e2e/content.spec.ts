@@ -128,7 +128,7 @@ const MODULES = [
 		settings: [],
 		entities: [
 			{ type: 'page', label: 'صفحه', label_plural: 'صفحه‌ها', title_field: 'title', schema: PAGE_SCHEMA },
-			{ type: 'post', label: 'نوشته', label_plural: 'نوشته‌ها', title_field: 'title', schema: POST_SCHEMA }
+			{ type: 'post', label: 'نوشته', label_plural: 'وبلاگ', title_field: 'title', schema: POST_SCHEMA }
 		]
 	},
 	{
@@ -261,7 +261,7 @@ const API: Record<string, unknown> = {
 	},
 	'GET /v1/daftar/tables': {
 		tables: [
-			table('site_post', 'entity', 3, 'نوشته‌ها', true),
+			table('site_post', 'entity', 3, 'وبلاگ', true),
 			table('faq_item', 'entity', 0, 'پرسش‌های متداول', true),
 			table('users', 'personal', 2),
 			table('_sqlx_migrations', 'infrastructure', 15),

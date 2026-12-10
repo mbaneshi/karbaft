@@ -49,13 +49,13 @@ pub struct Brain {
     pub tone: String,
     #[schemars(extend("x-label" = "مخاطبان"))]
     pub audience: String,
-    #[schemars(length(max = 30), extend("x-label" = "پرسش‌های پرتکرار"))]
+    #[schemars(length(max = 30), extend("x-label" = "پرسش‌های متداول"))]
     pub faqs: Vec<Faq>,
 }
 
 impl SettingsGroup for Brain {
     const GROUP: &'static str = "brain";
-    const LABEL: &'static str = "شناخت کسب‌وکار";
+    const LABEL: &'static str = "اطلاعات کسب‌وکار";
     /// The business's public description; no personal data.
     const AUDIT_VALUES: &'static [&'static str] = &[
         "name", "industry", "services", "area", "hours", "tone", "audience", "faqs",
@@ -90,7 +90,7 @@ pub fn brain_prompt(b: &Brain) -> String {
         }
     }
     if !b.faqs.is_empty() {
-        lines.push("پرسش‌های پرتکرار:".into());
+        lines.push("پرسش‌های متداول:".into());
         for f in &b.faqs {
             lines.push(format!("- {} {}", f.q, f.a));
         }

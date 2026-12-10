@@ -8,7 +8,7 @@ import type { MenuDecl } from '$lib/menu';
 export const menu: MenuDecl = () =>
 	import.meta.env.MODE === 'development'
 		? [
-				{ label: 'کیت طراحی', href: '/dev-kit', icon: 'table', order: 900, permission: 'kit:view' },
-				{ label: 'فهرست اجزا', href: '/dev-kit/catalog', icon: 'chart', order: 901, permission: 'kit:view' }
+				{ label: 'کیت طراحی', href: '/dev-kit', icon: 'table', order: 900, permission: 'kit:view', section: 'system' },
+				{ label: 'فهرست اجزا', href: '/dev-kit/catalog', icon: 'chart', order: 901, permission: 'kit:view', section: 'system' }
 			]
 		: [];

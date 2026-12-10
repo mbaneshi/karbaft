@@ -20,7 +20,7 @@ export const OVERVIEW = {
 		audit: 'دفتر رویدادها بررسی نشده',
 		tasks: 'یکی از کارهای پس‌زمینه مدام از کار می‌افتد'
 	} as Record<string, string>,
-	outboxFailed: 'پیام ناموفق در ۲۴ ساعت گذشته',
+	outboxFailed: 'ارسال ناموفق در ۲۴ ساعت گذشته',
 	outboxStuck: 'ارسال پیام‌ها عقب افتاده',
 	backupOverdue: 'پشتیبان روزانه گرفته نشده',
 
@@ -54,7 +54,7 @@ export const OVERVIEW = {
 	monthSpend: 'هزینهٔ این ماه',
 	since: (day: string) => `از ${day}`,
 	visitsToday: 'بازدیدکنندهٔ امروز',
-	failed: 'پیام‌های ناموفق',
+	failed: 'ارسال‌های ناموفق',
 	failedNone: 'همه فرستاده شده‌اند',
 	failedSome: 'برای ارسال دوباره باز کنید',
 	week: 'بازدیدکنندگان هفت روز اخیر',

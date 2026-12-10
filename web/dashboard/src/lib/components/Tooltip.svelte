@@ -7,7 +7,11 @@
 	 * place for information: touch users may not see it. `children` receives
 	 * the props to spread on the trigger element.
 	 */
-	let { text, children }: { text: string; children: Snippet<[Record<string, unknown>]> } = $props();
+	let {
+		text,
+		side = 'top',
+		children
+	}: { text: string; side?: 'top' | 'right' | 'bottom' | 'left'; children: Snippet<[Record<string, unknown>]> } = $props();
 </script>
 
 <Tooltip.Provider delayDuration={300}>
@@ -16,7 +20,7 @@
 			{#snippet child({ props })}{@render children(props)}{/snippet}
 		</Tooltip.Trigger>
 		<Tooltip.Portal>
-			<Tooltip.Content class="kit-tooltip" sideOffset={6}>{text}</Tooltip.Content>
+			<Tooltip.Content class="kit-tooltip" {side} sideOffset={6}>{text}</Tooltip.Content>
 		</Tooltip.Portal>
 	</Tooltip.Root>
 </Tooltip.Provider>

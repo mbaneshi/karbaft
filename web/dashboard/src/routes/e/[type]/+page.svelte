@@ -122,7 +122,7 @@
 {:else if !info}
 	<Skeleton lines={6} />
 {:else}
-	<PageHeader title={info.label_plural} description={ENTITIES.intro(info.label_plural)}>
+	<PageHeader title={info.label_plural} description={ENTITIES.intros[type] ?? ENTITIES.intro(info.label_plural)}>
 		{#snippet actions()}
 			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
 		{/snippet}

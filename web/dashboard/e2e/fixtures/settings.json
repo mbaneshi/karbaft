@@ -504,7 +504,7 @@
     "groups": [
       {
         "group": "site",
-        "label": "تنظیمات سایت",
+        "label": "نام و شعار سایت",
         "schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
@@ -552,7 +552,7 @@
       },
       {
         "group": "theme",
-        "label": "پوسته",
+        "label": "رنگ و فونت",
         "schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
@@ -686,7 +686,7 @@
       },
       {
         "group": "chrome",
-        "label": "سربرگ، منو و پانویس",
+        "label": "بالا و پایین صفحه",
         "schema": {
           "$defs": {
             "MenuItem": {
@@ -835,7 +835,7 @@
       },
       {
         "group": "brain",
-        "label": "شناخت کسب‌وکار",
+        "label": "اطلاعات کسب‌وکار",
         "schema": {
           "$defs": {
             "Faq": {
@@ -912,7 +912,7 @@
               },
               "maxItems": 30,
               "type": "array",
-              "x-label": "پرسش‌های پرتکرار"
+              "x-label": "پرسش‌های متداول"
             },
             "hours": {
               "type": "string",

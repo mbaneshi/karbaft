@@ -38,7 +38,8 @@
 	const crumbs = $derived.by((): Crumb[] => {
 		const entry = menu.find((e) => isCurrent(e, path));
 		const home: Crumb = { label: siteName, href: `${base}/` };
-		if (!entry) return [home];
+		// The home entry is the site name's own crumb.
+		if (!entry || entry.href === '/') return [home];
 		return [home, path === entry.href ? { label: entry.label } : { label: entry.label, href: `${base}${entry.href}` }];
 	});
 

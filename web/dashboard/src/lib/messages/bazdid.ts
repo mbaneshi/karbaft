@@ -2,8 +2,8 @@
 import type { ClickKind, SourceKind } from '$lib/api/bazdid';
 
 export const BAZDID = {
-	nav: 'بازدید',
-	title: 'بازدید',
+	nav: 'آمار بازدید',
+	title: 'آمار بازدید',
 	description: 'بازدیدکنندگان سایت، بدون کوکی و بدون ذخیرهٔ نشانی یا مشخصات مرورگر.',
 	sections: 'بخش‌های بازدید',
 	section: {

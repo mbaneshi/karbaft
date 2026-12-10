@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { allowed, buildMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
+import { allowed, buildMenu, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
 
 const ctx: MenuContext = {
-	groups: [{ group: 'site', label: 'تنظیمات سایت' } as Group],
+	groups: [{ group: 'site', label: 'نام و شعار سایت' } as Group],
 	entities: [{ type: 'note', label: 'یادداشت', label_plural: 'یادداشت‌ها' } as EntityInfo],
 	perms: ['*:*']
 };
@@ -11,6 +11,7 @@ const ctx: MenuContext = {
 describe('menu registry', () => {
 	it('builds today\'s menu, in today\'s order, from the route files', () => {
 		expect(buildMenu(routeMenus, ctx).map((e) => e.href)).toEqual([
+			'/',
 			'/settings/site',
 			'/e/note',
 			'/agent',
@@ -49,10 +50,38 @@ describe('menu registry', () => {
 		expect(allowed([], undefined)).toBe(true);
 	});
 
+	it('groups the menu into sections, in section order, leaving empty ones out', () => {
+		const full: MenuContext = {
+			...ctx,
+			groups: ['site', 'theme', 'chrome', 'brain', 'notify', 'shop'].map((g) => ({ group: g, label: g }) as Group),
+			entities: ['page', 'post', 'faq_item', 'lead'].map((t) => ({ type: t, label: t, label_plural: t }) as EntityInfo)
+		};
+		const sections = groupMenu(buildMenu(routeMenus, full)).map((s) => [s.id, s.items.map((e) => e.href)]);
+		expect(sections).toEqual([
+			['home', ['/']],
+			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
+			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
+			['assistant', ['/agent', '/settings/brain']],
+			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify']],
+			['money', ['/usage', '/wallet', '/plans']],
+			['system', ['/outbox', '/daftar', '/account']]
+		]);
+		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
+	});
+
+	it('lists one entry per address, even when two declarations name it (polish note 5)', () => {
+		const faq = { label: 'پرسش‌های متداول', href: '/e/faq_item', order: 20 };
+		expect(buildMenu({ a: faq, b: { ...faq } }, ctx)).toHaveLength(1);
+	});
+
 	it('marks the current entry by path prefix, not by a sibling name', () => {
 		const e = { label: '', href: '/e/note', order: 0 };
 		expect(isCurrent(e, '/e/note')).toBe(true);
 		expect(isCurrent(e, '/e/note/7')).toBe(true);
 		expect(isCurrent(e, '/e/notes')).toBe(false);
+		const home = { label: '', href: '/', order: 0 };
+		expect(isCurrent(home, '/')).toBe(true);
+		expect(isCurrent(home, '')).toBe(true);
+		expect(isCurrent(home, '/wallet')).toBe(false);
 	});
 });

@@ -2,8 +2,8 @@
 import { faDigits } from '$lib/components/digits';
 
 export const DAFTAR = {
-	nav: 'دفتر داده‌ها',
-	title: 'دفتر داده‌ها',
+	nav: 'داده‌های سایت',
+	title: 'داده‌های سایت',
 	intro: 'همهٔ داده‌های این سایت، جدول به جدول. دادهٔ شخصی پوشیده است و نمایش یا خروجی آن ثبت می‌شود.',
 	findTable: 'پیدا کردن جدول',
 	business: 'دادهٔ کسب‌وکار',
@@ -108,7 +108,7 @@ export const TABLES: Record<string, { title: string; text: string }> = {
 export const ENTITY_TEXT: Record<string, string> = {
 	page: 'صفحه‌های ثابت سایت، مثل «دربارهٔ ما» و «تماس».',
 	post: 'نوشته‌ها و خبرهای سایت.',
-	faq_item: 'پرسش‌ها و پاسخ‌های پرتکرار.',
+	faq_item: 'پرسش‌های متداول و پاسخ‌هایشان.',
 	lead: 'درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.'
 };
 

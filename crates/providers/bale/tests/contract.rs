@@ -175,10 +175,17 @@ async fn status_mapping() {
 
 #[tokio::test]
 async fn connect_error_is_unavailable_and_hides_token() {
-    // bind then drop: nothing listens on this port any more
+    // A server that hangs up on every connection without answering. The port
+    // stays ours for the whole test: binding and then dropping a listener let
+    // a mock server from a parallel test take the freed port and answer
+    // `send` with `Ok`, which made this test flaky in CI.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    drop(listener);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            drop(stream);
+        }
+    });
     let bale = Bale::new(TOKEN, format!("http://{addr}/").parse().unwrap()).unwrap();
     let e = bale.send("777", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");

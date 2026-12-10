@@ -26,7 +26,7 @@ pub struct Post {
 impl Entity for Post {
     const TYPE: &'static str = "post";
     const LABEL: &'static str = "نوشته";
-    const LABEL_PLURAL: &'static str = "نوشته‌ها";
+    const LABEL_PLURAL: &'static str = "وبلاگ";
     const TITLE_FIELD: &'static str = "title";
     /// Every field: post content is not personal, and revisions restore from these.
     const AUDIT_VALUES: &'static [&'static str] =

@@ -19,6 +19,10 @@ export const ENTITIES = {
 	create: (label: string) => `${linked(label)} تازه`,
 	newTitle: (label: string) => `${linked(label)} تازه`,
 	intro: (plural: string) => `همهٔ ${plural} این سایت.`,
+	/** A list subtitle of its own, for types whose plural reads badly in `intro` (polish note 38). */
+	intros: {
+		post: 'نوشته‌های وبلاگ سایت، تازه‌ترین بالا.'
+	} as Record<string, string>,
 	/** The row's edit button: «ویرایش «راهنمای مالیات»». */
 	edit: (name: string) => `ویرایش «${name}»`,
 	colActions: 'کارها',
@@ -32,7 +36,7 @@ export const ENTITIES = {
 	colUpdated: 'آخرین تغییر',
 	published: 'منتشرشده',
 	draft: 'پیش‌نویس',
-	back: (plural: string) => `همهٔ ${plural}`,
+	back: (plural: string) => `بازگشت به ${plural}`,
 	saved: 'ذخیره شد.',
 	created: 'ساخته شد.',
 	deleted: 'حذف شد.',

@@ -1,7 +1,7 @@
 /** Copy for the Usage (wallet) page. */
 export const USAGE = {
-	nav: 'مصرف',
-	title: 'مصرف و کیف پول',
+	nav: 'گزارش مصرف',
+	title: 'گزارش مصرف',
 	freeMode: 'کیف پول هنوز فعال نشده است؛ مصرف ثبت می‌شود اما هزینه‌ای کم نمی‌شود.',
 	balance: 'موجودی',
 	held: 'رزروشده',
