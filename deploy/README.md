@@ -588,6 +588,75 @@ waits for `/readyz`. Then check: `sudo karb-ctl exec <site> -- audit verify
 --config /etc/karb/<site>.toml` prints `ok`, the site and the dashboard
 load, and the head hash matches the one you recorded.
 
+## Host agent (#191)
+
+`karb-agent` is a small signed-request API on a host, for the control room.
+Version 1 answers `ping`, `status` and `capabilities`; the only thing it does
+as root is `karb-agent-ops status` (read-only), through one sudo rule. It
+listens on the tunnel address only and trusts only the control room's public
+keys.
+
+Install (as root; the binary comes from the release image, `/karb-agent`):
+
+```sh
+install -m 0755 karb-agent /usr/local/bin/karb-agent
+install -m 0755 -o root -g root deploy/karb-agent-ops /usr/local/sbin/karb-agent-ops
+install -m 0644 deploy/karb-agent.service /etc/systemd/system/
+useradd --system --no-create-home --shell /usr/sbin/nologin karb-agent
+install -d -m 0750 -o root -g karb-agent /etc/karb-agent
+install -m 0640 -o root -g karb-agent deploy/agent.toml.example /etc/karb-agent/agent.toml
+$EDITOR /etc/karb-agent/agent.toml   # host_id, listen, trusted_keys
+```
+
+The sudo rule. The target file name must contain **no dot**: sudo's
+`#includedir` skips names with a `.` (or ending in `~`), so
+`karb-agent.sudoers` would be silently ignored.
+
+```sh
+install -m 0440 deploy/karb-agent.sudoers /etc/sudoers.d/92-karb-agent \
+  && visudo -cf /etc/sudoers.d/92-karb-agent
+```
+
+A host may run sudo-rs instead of classic sudo (`sudo --version` says which).
+The rule has no `Defaults` lines, so it reads the same under both.
+
+Keys. The control room signs with an Ed25519 key; each host trusts the public
+half. On the control room's machine:
+
+```sh
+# the private key, PKCS#8 DER (keep it secret; this is the signing key)
+openssl genpkey -algorithm ed25519 -outform DER -out control.key
+# the public key as base64 of the raw 32 bytes: the last 32 bytes of the
+# SPKI DER; paste this into trusted_keys on every host
+openssl pkey -inform DER -in control.key -pubout -outform DER | tail -c 32 | base64
+```
+
+`crates/fleet-proto/tests/openssl_keys.rs` runs these exact commands and
+checks the result against `SigningKey::from_pkcs8` and
+`PublicKey::from_base64` (it skips if `openssl` is missing). To rotate, list
+the old and new public keys together, switch the control room, then drop the
+old one.
+
+Check the setup before starting (the unit also runs it before every start):
+
+```sh
+sudo -u karb-agent /usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml self-test
+```
+
+`self-test` checks the config, decodes the keys, runs the ops command, and
+refuses a wildcard `listen`. Then `systemctl enable --now karb-agent`.
+
+Firewall. Bind the tunnel address only (for example `listen =
+"10.77.0.2:7700"`, never `0.0.0.0`), and let only the control room in:
+
+```sh
+ufw allow in on <tunnel-iface> from <control-room-tunnel-ip> to any port 7700 proto tcp
+```
+
+Then, from a third machine (not the control room, not the host), check that
+the port is closed on the public address: `nc -vz -w3 <public-ip> 7700` must
+time out or be refused.
+
 ## Health, readiness and status (H0-12, #58)
 
 - `GET /healthz` is public and cheap: `ok` when the process answers and the

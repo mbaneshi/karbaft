@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # Build: docker build -f deploy/Dockerfile -t karb .
-# The image holds two static binaries, /karb (a site) and /karb-hub (the
-# Bale hub, #137), built together with the same features and version; config
-# and data are mounted at run time. `--output type=local` exports both.
+# The image holds three static binaries, /karb (a site), /karb-hub (the
+# Bale hub, #137) and /karb-agent (the host agent, #191), built together
+# with the same features and version; config and data are mounted at run time. `--output type=local` exports all three.
 
 # The dashboard build is CPU-independent, so it always runs natively (no emulation).
 FROM --platform=$BUILDPLATFORM node:26-slim AS dashboard
@@ -85,14 +85,16 @@ RUN --mount=type=cache,id=karb-cargo-registry,target=/usr/local/cargo/registry \
     cd /work/src; \
     env "CC_$t=target-cc" "AR_$t=target-ar" "CARGO_TARGET_${v}_LINKER=rust-lld" \
       KARB_VERSION="$KARB_VERSION" KARB_BUILD="$KARB_BUILD" CARGO_TARGET_DIR=/work/target cargo build --release --locked \
-      --bin karb --bin karb-hub --target "$t" \
+      --bin karb --bin karb-hub --bin karb-agent --target "$t" \
       --no-default-features --features "$FEATURES"; \
     cp "/work/target/$t/release/karb" /karb; \
-    cp "/work/target/$t/release/karb-hub" /karb-hub
+    cp "/work/target/$t/release/karb-hub" /karb-hub; \
+    cp "/work/target/$t/release/karb-agent" /karb-agent
 
 FROM scratch
 COPY --from=server /karb /karb
 COPY --from=server /karb-hub /karb-hub
+COPY --from=server /karb-agent /karb-agent
 USER 65532:65532
 VOLUME ["/data"]
 EXPOSE 8080
