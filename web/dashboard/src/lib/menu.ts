@@ -18,7 +18,7 @@ import { SHELL } from '$lib/messages/shell';
 import type { EntityInfo, Group } from '$lib/types';
 
 /** The menu's sections, in display order (polish note 26). */
-export const SECTION_IDS = ['site', 'content', 'assistant', 'audience', 'money', 'system'] as const;
+export const SECTION_IDS = ['home', 'site', 'content', 'assistant', 'audience', 'money', 'system'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export interface MenuSection {
@@ -88,7 +88,8 @@ export function groupMenu(entries: MenuEntry[]): MenuSection[] {
 	})).filter((s) => s.items.length > 0);
 }
 
-/** True when `pathname` (without the base) is the entry's page or below it. */
+/** True when `pathname` (without the base) is the entry's page or below it; home (`/`) only itself. */
 export function isCurrent(entry: MenuEntry, pathname: string): boolean {
+	if (entry.href === '/') return pathname === '/' || pathname === '';
 	return pathname === entry.href || pathname.startsWith(`${entry.href}/`);
 }

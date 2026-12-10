@@ -40,6 +40,9 @@ test('desktop shows the side menu, marks the current page and has breadcrumbs', 
 	await expect(page.getByRole('button', { name: 'باز کردن منو' })).toBeHidden();
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
 	await expect(nav.getByRole('link', { name: 'کیف پول' })).toHaveAttribute('aria-current', 'page');
+	// Home, the site overview, sits first and on its own.
+	await expect(nav.getByRole('link').first()).toHaveAccessibleName('خانه');
+	await expect(nav.getByRole('link', { name: 'خانه' })).toHaveAttribute('href', '/admin/');
 	const crumbs = page.getByRole('navigation', { name: 'مسیر صفحه' });
 	await expect(crumbs.getByRole('link', { name: 'کافه نمونه' })).toHaveAttribute('href', '/admin/');
 });
@@ -89,8 +92,8 @@ test('the desktop menu folds into an icon rail by keyboard, with tooltips, and s
 	await expect(nav.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
 	await unfold.focus();
 	await page.keyboard.press('Tab');
-	await expect(nav.getByRole('link', { name: 'نام و شعار سایت' })).toBeFocused();
-	await expect(page.locator('.kit-tooltip')).toHaveText('نام و شعار سایت');
+	await expect(nav.getByRole('link', { name: 'خانه' })).toBeFocused();
+	await expect(page.locator('.kit-tooltip')).toHaveText('خانه');
 	await expect(page).toHaveScreenshot('rail-1280-light.png');
 	await page.reload();
 	await page.waitForSelector('#main');

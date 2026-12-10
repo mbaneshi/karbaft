@@ -44,9 +44,10 @@
 
 <nav class="sidenav" class:rail aria-label={label}>
 	{#each sections as s (s.id)}
-		{@const open = rail || navSections.isOpen(s.id)}
+		{@const bare = s.id === 'home'}
+		{@const open = rail || bare || navSections.isOpen(s.id)}
 		<div class="section" class:current={s.id === currentSection}>
-			{#if !rail}<button
+			{#if !rail && !bare}<button
 				type="button"
 				class="head"
 				aria-expanded={open}
@@ -56,7 +57,7 @@
 				<span>{s.label}</span>
 				<span class="chevron" class:open><Icon name="chevron-down" size={16} /></span>
 			</button>{/if}
-			<ul id="{uid}-{s.id}" aria-label={s.label} hidden={!open}>
+			<ul id="{uid}-{s.id}" aria-label={bare ? undefined : s.label} hidden={!open}>
 				{#each s.items as item (item.href)}
 					<li>
 						{#if rail}
