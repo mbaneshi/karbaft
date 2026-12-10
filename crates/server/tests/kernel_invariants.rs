@@ -474,6 +474,15 @@ fn sample(type_: &str, n: u32) -> Value {
             "position": n, "published": true}),
         "lead" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home"}),
+        // `k1-biz` and `k1-opp` are made by `crm_parents` (x-ref targets).
+        "crm_business" => {
+            json!({"name": format!("کلینیک {n}"), "source_ref": format!("osm:node/{n}")})
+        }
+        "crm_contact" => json!({"business": "k1-biz", "name": format!("دکتر {n}"),
+            "phone": "09121234567"}),
+        "crm_opportunity" => json!({"business": "k1-biz", "title": format!("فرصت {n}")}),
+        "crm_activity" => json!({"opportunity": "k1-opp", "occurred_at": "2026-12-10T08:00:00Z",
+            "summary": format!("تماس {n}")}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
@@ -482,8 +491,31 @@ fn sample(type_: &str, n: u32) -> Value {
     }
 }
 
+/// The rows the CRM samples point at, written directly (setup only).
+async fn crm_parents(w: &World) {
+    for (table, id, data) in [
+        ("crm_crm_business", "k1-biz", r#"{"name":"k1"}"#),
+        (
+            "crm_crm_opportunity",
+            "k1-opp",
+            r#"{"business":"k1-biz","title":"k1"}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
 /// Creates a `type_` row as the owner (setup, before the snapshot).
 async fn create(w: &World, type_: &str) -> String {
+    crm_parents(w).await;
     let out = w
         .state
         .commands
@@ -525,6 +557,13 @@ async fn prepare(w: &World, name: &str) -> Value {
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
+        // An activity that also moves `k1-opp`'s follow-up (two entity writes).
+        "crm.log_activity" => {
+            crm_parents(w).await;
+            json!({"data": {"opportunity": "k1-opp", "summary": "تماس",
+                            "occurred_at": "2026-12-10T08:00:00Z",
+                            "next_follow_up": "2026-12-12T05:30:00Z"}})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
@@ -590,6 +629,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
+            crm_parents(w).await;
             match verb {
                 "create" | "intake" => json!({"data": sample(type_, 2)}),
                 "update" => {

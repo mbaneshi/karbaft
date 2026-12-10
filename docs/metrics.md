@@ -11,6 +11,7 @@ Resident memory (`ps -o rss=`) of one `karb serve` process with one site. Idle =
 | 2026-12-06 | M1 skeleton, release build `cd49cd6`, fresh DB | macOS arm64 (dev laptop) | 14.5 | 16.3 | — |
 | 2026-12-06 | M1 + healthcheck, container image `9840d09` (19.2 MB), fresh DB | tailnet staging host (x86_64, Docker, `mem_limit 128m`) | 11.9 | 13.5 | — |
 | 2026-12-07 | karbaft.ir, static musl binary without leads `94ec704` (26.6 MB), karbaft pack | Arvan VM (production), systemd `ground@karbaft`, `MemoryMax=96M` | 16.3 | 17.0 | — |
+| 2026-12-10 | CRM v1 (W1-A2), release build `0d919b5` (34.7 MB), 123 businesses + 123 opportunities imported from the lead-scout CSV | macOS arm64 (dev laptop) | 26.9 (fresh DB: 25.0) | — | — |
 
 Load runs: macOS, 1,201 requests, 100% HTTP 200, average 0.56 ms, p99 2.88 ms. Staging, 1,200 requests from another machine over the tailnet, 100% HTTP 200, average 14.2 ms, p99 91.5 ms (mostly network).
 
