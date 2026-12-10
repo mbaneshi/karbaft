@@ -7,6 +7,7 @@
 	import { KIT } from '$lib/messages/kit';
 	import { SETTINGS } from '$lib/messages/settings';
 	import SchemaForm from '$lib/SchemaForm.svelte';
+	import { settingsValue } from '$lib/entityPayload';
 	import type { Errors, Group } from '$lib/types';
 	import ThemePreview from '../ThemePreview.svelte';
 	import { labelsOf } from '../preview';
@@ -33,8 +34,9 @@
 		(async () => {
 			try {
 				const [s, got] = await Promise.all([schema(), getSettings(name)]);
-				group = s.groups.find((g) => g.group === name) ?? null;
-				value = got.value;
+				const found = s.groups.find((g) => g.group === name) ?? null;
+				value = found ? settingsValue(found.schema, got.value) : got.value;
+				group = found;
 				version = got.version;
 				if (!group) loadFailure = SETTINGS.notFound;
 			} catch (e) {
