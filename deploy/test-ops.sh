@@ -5,6 +5,7 @@
 # prefix, the uid that must run it, the shell) changed, and checks that the
 # shipped file still carries the production values. Run: bash deploy/test-ops.sh
 set -euo pipefail
+umask 022
 root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 src=$root/deploy/karbaft-ops
 T=$(mktemp -d)
@@ -44,9 +45,12 @@ build() { # build [uid]: the test copy of the wrapper
 	chmod 0755 "$ops"
 }
 build
-# The shebang, R, OPS_UID, BASH_BIN and SYS_BINS (the test's bash is not
-# root's, so only the shipped file checks /usr/bin/bash).
-check "test copy differs only in the five install lines" [ "$(diff "$src" "$ops" | grep -c '^>')" = 5 ]
+# Only the shebang, R, OPS_UID, BASH_BIN and SYS_BINS may differ (the
+# test's bash need not be root's, so only the shipped file checks
+# /usr/bin/bash).
+strip() { sed -E -e 1d -e '/^readonly (R|OPS_UID|BASH_BIN|SYS_BINS)=/d' "$1"; }
+check "test copy differs only in the five install lines" diff <(strip "$src") <(strip "$ops")
+check "test copy: the four install constants are there" [ "$(grep -Ec '^readonly (R|OPS_UID|BASH_BIN|SYS_BINS)=' "$ops")" = 4 ]
 
 # Stubs. The wrapper clears the environment, so their paths are baked in.
 cat >"$R/usr/local/sbin/karb-ctl" <<EOF

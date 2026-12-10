@@ -307,7 +307,7 @@ redact() {
 }
 
 op_logs() {
-	local which=$1 minutes=$2 prio=${3:-info} unit rc
+	local which=$1 minutes=$2 prio=${3:-info} unit rc rest
 	case $which in
 	karb) unit=karb@$site.service ;;
 	hub) unit=karb-hub.service ;;
@@ -326,14 +326,16 @@ op_logs() {
 	SYSTEMD_PAGER=cat PAGER=cat SYSTEMD_PAGERSECURE=1 SYSTEMD_COLORS=0 \
 		"$JOURNALCTL" --no-pager --quiet --output=short-iso --lines="$LOG_LINES" \
 		--since="-${minutes}min" --priority="$prio" --unit="$unit" </dev/null |
-		redact | /usr/bin/head -c "$LOG_BYTES"
+		redact | {
+		# Print up to the cap, then drain the rest (at most LOG_LINES lines),
+		# so no stage dies of a closed pipe and every exit code is real.
+		/usr/bin/head -c "$LOG_BYTES" || true
+		while read -r rest; do :; done
+	}
 	local codes=("${PIPESTATUS[@]}")
 	set -o pipefail
 	rc=${codes[0]}
-	# 141: a later stage stopped reading at the byte cap.
-	if ((rc == 141)); then rc=0; fi
-	if ((rc == 0 && codes[1] != 0 && codes[1] != 141)); then rc=${codes[1]}; fi
-	if ((rc == 0 && codes[2] != 0)); then rc=${codes[2]}; fi
+	if ((rc == 0)); then rc=${codes[1]}; fi
 	finish "$rc"
 }
 
