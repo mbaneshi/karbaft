@@ -255,6 +255,82 @@ with stub `systemctl`, `systemd-run` and `curl`, including an upgrade to a
 broken build that rolls back both binary and database, and hub upgrades
 that fail `karb-hub check` or crash-loop and roll back.
 
+## karbaft-ops: password-free operations (OPS-1)
+
+`deploy/karbaft-ops` (installed root-owned as `/usr/local/sbin/karbaft-ops`)
+is the only command an operator may run as root without a password. It
+offers a fixed list of operations and nothing else; everything that changes
+a version, a database or a unit (`karb-ctl upgrade`, `restore`, `exec`,
+`hub-upgrade`, `rollback`, ...) still needs `sudo` with the password. Why,
+and the exact sudoers change: `deploy/SUDOERS-PROPOSAL.md`.
+
+| Operation | What it runs |
+|---|---|
+| `status` | `karb-ctl status <site>` |
+| `hub-status` | `karb-ctl hub-status` |
+| `smoke [vX.Y.Z]` | `karb-ctl smoke <site> [vX.Y.Z]` |
+| `backup` | `karb-ctl backup <site>` |
+| `site-status` | `karb-ctl exec <site> -- status --config /etc/karb/<site>.toml` |
+| `audit-verify` | `karb-ctl exec <site> -- audit verify --config ...` |
+| `wallet-show` | `karb-ctl exec <site> -- wallet show --config ...` (read-only) |
+| `logs <karb\|hub\|backup> <minutes> [warning\|info]` | `journalctl` for `karb@<site>`, `karb-hub` or `karb-backup@<site>`, over the last 1..1440 minutes, priority `info` unless `warning` is given |
+| `metrics` | state, PID, RSS (kB), CPU seconds, seconds up and `NRestarts` of `karb@<site>.service`, `karb-hub.service`, `karb-backup@<site>.timer` and `.service` |
+| `help` | the usage |
+
+```sh
+sudo -n /usr/local/sbin/karbaft-ops metrics
+sudo -n /usr/local/sbin/karbaft-ops logs hub 30 warning
+sudo -n /usr/local/sbin/karbaft-ops --site other status   # a site listed in /etc/karb/instances
+```
+
+The site is `karbaft` unless `--site` names one listed exactly once in
+`/etc/karb/instances`. How it stays narrow:
+
+- **Arguments**: at most six, each `[A-Za-z0-9._-]{1,32}`, then checked per
+  operation (the version is `vX.Y.Z`, minutes `1..1440` without sign or
+  leading zero, units and priorities from fixed lists). Nothing the caller
+  types is passed on except a validated site name and version; there is no
+  `exec` pass-through. A refused argument exits 2.
+- **Environment**: it re-executes itself under `env -i` with
+  `PATH=/usr/sbin:/usr/bin:/sbin:/bin` and `LANG=C.UTF-8`, through
+  `/bin/bash -p` (which ignores `BASH_ENV`, `SHELLOPTS` and exported
+  functions). It calls every program by absolute path and uses no `eval` and
+  no `sh -c`.
+- **Logs**: journalctl always runs with `--no-pager`, `--lines=2000`, a
+  bounded `--since`, `PAGER=cat`, `SYSTEMD_PAGER=cat` and
+  `SYSTEMD_PAGERSECURE=1`, and its output goes through `head -c 262144`
+  (256 KiB; a longer window is cut there).
+- **Install check**: it refuses (exit 3) unless itself, `karb-ctl`,
+  `systemctl`, `journalctl`, `logger`, `/etc/karb/instances` (and
+  `/etc/karb/ctl.env` if present) and every directory above them are owned by
+  root, not symlinks and not group- or other-writable. It must be run as
+  root, as `/usr/local/sbin/karbaft-ops`. (Some older Debian systems make
+  `/usr/local` group-writable by `staff`; that is refused, and worth fixing.)
+- **Audit**: every invocation, refused or not, is logged with
+  `logger -t karbaft-ops` (caller from `SUDO_USER`, the operation, cleaned
+  arguments, the result); if logging fails nothing runs. Read it with
+  `sudo journalctl -t karbaft-ops`.
+- **Failure**: a non-zero exit with one line saying why; a failed `karb-ctl`
+  keeps its exit code (`site-status` exits 1 degraded, 2 critical). Every
+  operation only reads or is a single `karb-ctl` call, so nothing is left
+  half-done.
+
+`deploy/test-ops.sh` (run in CI) builds a copy with its install constants
+pointed at a temporary root (stub `karb-ctl`, `systemctl`, `journalctl` and
+`logger`), runs every operation, and checks that bad operations, extra
+arguments, injection (`;`, `$( )`, backticks, newlines, options, `../`,
+paths), unknown units, out-of-range numbers, a hostile environment (`PATH`,
+`SYSTEMCTL`, `KARB_ETC`, `LD_PRELOAD`, `BASH_ENV`, pagers, exported
+functions), and a symlinked or writable install are all refused. The
+shipped file has no test switch: the test checks it carries the production
+constants.
+
+**Later, not here:** releases. A password-free `upgrade`/`hub-upgrade` would
+let whoever holds the operator's shell run any binary as the site, so it
+waits for a signed release manifest (the host verifies a signature over the
+binary's checksum before installing it). Until then releases use `sudo
+karb-ctl` with the password.
+
 ## Moving a host from `ground` to `karb` (FD-33, #130)
 
 The engine was called `ground` until FD-33. A host set up by `ground-ctl`
