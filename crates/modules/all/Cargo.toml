@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 karb-core = { path = "../../core" }
 karb-module-faq = { path = "../faq" }
+karb-module-crm = { path = "../crm" }
 karb-module-leads = { path = "../leads", optional = true }
 
 [features]
