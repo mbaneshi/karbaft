@@ -205,29 +205,63 @@ pub async fn collect(
     r
 }
 
-async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messenger: bool) {
-    let row: Result<(i64, Option<String>, i64, i64), _> = sqlx::query_as(
-        "SELECT
+/// The outbox's numbers behind the `outbox` line (also on the owner's
+/// overview, `GET /v1/overview`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutboxCounts {
+    pub pending: i64,
+    /// Minutes since the oldest due pending message was due.
+    pub oldest_due_minutes: Option<i64>,
+    pub failed_24h: i64,
+    pub failed: i64,
+}
+
+impl OutboxCounts {
+    /// Whether deliveries look stuck (a due message waited too long).
+    pub fn stuck(&self) -> bool {
+        self.oldest_due_minutes
+            .is_some_and(|m| m >= OUTBOX_MAX_WAIT_MINUTES)
+    }
+}
+
+pub async fn outbox_counts(pool: &SqlitePool, now: DateTime<Utc>) -> sqlx::Result<OutboxCounts> {
+    let (pending, oldest_due, failed_24h, failed): (i64, Option<String>, i64, i64) =
+        sqlx::query_as(
+            "SELECT
             (SELECT COUNT(*) FROM outbox WHERE status = 'pending'),
             (SELECT MIN(next_at) FROM outbox WHERE status = 'pending' AND next_at <= ?1),
             (SELECT COUNT(*) FROM outbox WHERE status = 'failed' AND next_at > ?2),
             (SELECT COUNT(*) FROM outbox WHERE status = 'failed')",
-    )
-    .bind(clock::to_db(now))
-    .bind(clock::to_db(now - chrono::Duration::hours(24)))
-    .fetch_one(pool)
-    .await;
-    let (pending, oldest_due, failed_24h, failed) = match row {
-        Ok(row) => row,
+        )
+        .bind(clock::to_db(now))
+        .bind(clock::to_db(now - chrono::Duration::hours(24)))
+        .fetch_one(pool)
+        .await?;
+    Ok(OutboxCounts {
+        pending,
+        oldest_due_minutes: oldest_due
+            .as_deref()
+            .and_then(parse)
+            .map(|t| (now - t).num_minutes().max(0)),
+        failed_24h,
+        failed,
+    })
+}
+
+async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messenger: bool) {
+    let counts = match outbox_counts(pool, now).await {
+        Ok(c) => c,
         Err(e) => {
             r.push("outbox", Level::Degraded, format!("unreadable: {e}"));
             return;
         }
     };
-    let oldest_due_minutes = oldest_due
-        .as_deref()
-        .and_then(parse)
-        .map(|t| (now - t).num_minutes().max(0));
+    let OutboxCounts {
+        pending,
+        oldest_due_minutes,
+        failed_24h,
+        failed,
+    } = counts;
     // Every terminal failure stays listed until retried (K7, H0-9); only a
     // recent one makes the site degraded.
     let mut detail =
@@ -238,7 +272,7 @@ async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messe
     if let Some(m) = oldest_due_minutes {
         detail.push_str(&format!(", oldest due {m} min ago"));
     }
-    let stuck = oldest_due_minutes.is_some_and(|m| m >= OUTBOX_MAX_WAIT_MINUTES);
+    let stuck = counts.stuck();
     if pending > 0 && !has_messenger {
         detail.push_str("; no messenger configured, messages wait");
     }

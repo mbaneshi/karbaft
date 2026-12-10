@@ -18,7 +18,7 @@
 		error = '';
 		try {
 			await login(username, password);
-			await goto(`${base}/settings/site`);
+			await goto(`${base}/`);
 			location.reload();
 		} catch (err) {
 			error = err instanceof Problem ? problemMessage(err) : NETWORK_ERROR;

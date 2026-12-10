@@ -219,18 +219,26 @@ fn off_host(headers: &HeaderMap, peer: Option<SocketAddr>) -> bool {
     proxied || peer.is_some_and(|p| !p.ip().is_loopback())
 }
 
-/// 200 `ready` when every check passes, 503 `not_ready` otherwise; 404 when
-/// asked through a proxy or from another host. The body lists each check's
-/// name and state only.
-async fn readyz(State(state): State<AppState>, req: Request) -> Response {
-    let peer = req
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|c| c.0);
-    if off_host(req.headers(), peer) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
+/// The four readiness checks and their states (`ok` when passing). Shared
+/// by `/readyz` and the owner's overview (`GET /v1/overview`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadyChecks {
+    pub write_probe: &'static str,
+    pub migrations: &'static str,
+    pub audit: &'static str,
+    pub tasks: &'static str,
+}
 
+impl ReadyChecks {
+    pub fn ready(&self) -> bool {
+        [self.write_probe, self.migrations, self.audit, self.tasks]
+            .iter()
+            .all(|s| *s == "ok")
+    }
+}
+
+/// Runs the readiness checks (each bounded by [`CHECK_TIMEOUT`]).
+pub async fn ready_checks(state: &AppState) -> ReadyChecks {
     let write_probe = match state.readiness.last_probe_ok() {
         Some(at) if at.elapsed() <= PROBE_MAX_AGE => "ok",
         _ => "stale",
@@ -266,16 +274,35 @@ async fn readyz(State(state): State<AppState>, req: Request) -> Response {
         "ok"
     };
 
-    let ready = [write_probe, migrations, audit_state, tasks]
-        .iter()
-        .all(|s| *s == "ok");
+    ReadyChecks {
+        write_probe,
+        migrations,
+        audit: audit_state,
+        tasks,
+    }
+}
+
+/// 200 `ready` when every check passes, 503 `not_ready` otherwise; 404 when
+/// asked through a proxy or from another host. The body lists each check's
+/// name and state only.
+async fn readyz(State(state): State<AppState>, req: Request) -> Response {
+    let peer = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0);
+    if off_host(req.headers(), peer) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let checks = ready_checks(&state).await;
+    let ready = checks.ready();
     let body = json!({
         "status": if ready { "ready" } else { "not_ready" },
         "checks": {
-            "write_probe": write_probe,
-            "migrations": migrations,
-            "audit": audit_state,
-            "tasks": tasks,
+            "write_probe": checks.write_probe,
+            "migrations": checks.migrations,
+            "audit": checks.audit,
+            "tasks": checks.tasks,
         }
     });
     let code = if ready {
