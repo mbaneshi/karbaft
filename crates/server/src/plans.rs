@@ -4,9 +4,13 @@
 //! gateway callback lands them).
 //!
 //! **Who is buying.** End users are subjects, issued by end-user sign-in
-//! (#91), read through [`SubjectSource`]. Until that is wired, the default
-//! source knows nobody: the page lists plans and asks the visitor to sign
-//! in, and checkout refuses. Tests attach a stub source.
+//! (#91), read through [`SubjectSource`]. With `[end_users]` configured the
+//! app attaches [`crate::end_users::MemberSubjects`]; without it nobody is
+//! signed in: the page lists plans, and checkout refuses. Tests may attach a
+//! stub source instead.
+//!
+//! The page links to sign-in (returning to `/plans`) and to the site's
+//! `terms` and `refund` pages when those are published.
 
 use crate::{
     app::AppState,
@@ -40,7 +44,7 @@ pub trait SubjectSource: Send + Sync {
     async fn subject(&self, headers: &HeaderMap) -> Option<String>;
 }
 
-/// The default until #91 lands: nobody is signed in.
+/// The default without `[end_users]`: nobody is signed in.
 pub struct NoSubjects;
 
 #[async_trait]
@@ -251,14 +255,32 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
     };
     let signed_in = state.plans.subject(&headers).await.is_some();
     let can_pay = state.payments.has_provider();
+    let sign_in = state.end_users.enabled();
+    let (terms, refund) = policy_links(&state).await;
     let items: Vec<Value> = items.iter().map(plan_ctx).collect();
     page(
         &state,
         StatusCode::OK,
         "plans.html",
-        context! { plans => items, signed_in, can_pay },
+        context! { plans => items, signed_in, can_pay, sign_in, terms, refund },
     )
     .await
+}
+
+/// Paths of the published purchase-terms and refund pages, when the site
+/// has them (pages with the slugs `terms` and `refund`).
+async fn policy_links(state: &AppState) -> (Option<&'static str>, Option<&'static str>) {
+    let has = |slug: &'static str| async move {
+        crate::public::load_page(state, slug)
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    (
+        has("terms").await.then_some("/terms"),
+        has("refund").await.then_some("/refund"),
+    )
 }
 
 async fn buy(
@@ -347,7 +369,7 @@ fn status_label(s: PurchaseStatus) -> &'static str {
 /// What the gateway callback's `pay=<status>` tells the payer.
 fn pay_message(s: &str) -> Option<&'static str> {
     Some(match s {
-        "ok" => "پرداخت تأیید شد و طرح فعال است.",
+        "ok" => "پرداخت تأیید شد و خرید شما ثبت و فعال شد.",
         "failed" => "پرداخت انجام نشد یا لغو شد. مبلغی کسر نشده است.",
         "mismatch" => "پرداخت با این سفارش جور نبود و طرحی فعال نشد. با پشتیبانی تماس بگیرید.",
         "pending" => "نتیجهٔ پرداخت هنوز روشن نیست؛ چند دقیقهٔ دیگر خودکار بررسی می‌شود.",
@@ -398,12 +420,13 @@ async fn receipt(
         .await;
     };
     let message = q.pay.as_deref().and_then(pay_message);
+    let (terms, refund) = policy_links(&state).await;
     let ok = q.pay.as_deref() == Some("ok");
     page(
         &state,
         StatusCode::OK,
         "receipt.html",
-        context! { receipt => receipt_ctx(&p, state.config.tz()), message, ok },
+        context! { receipt => receipt_ctx(&p, state.config.tz()), message, ok, terms, refund },
     )
     .await
 }

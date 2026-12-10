@@ -124,6 +124,29 @@ async fn subject_of(parts: &Parts, state: &AppState) -> Result<Option<String>, P
         .map_err(|e| Problem::internal(&e))
 }
 
+/// End-user sign-in as the plans' [`SubjectSource`](crate::plans::SubjectSource):
+/// the buyer is whoever holds a live `karb_member` session. Attached by
+/// `build_app_with` when `[end_users]` is configured.
+pub struct MemberSubjects {
+    pub pool: sqlx::SqlitePool,
+    pub clock: std::sync::Arc<dyn karb_core::clock::Clock>,
+}
+
+#[async_trait::async_trait]
+impl crate::plans::SubjectSource for MemberSubjects {
+    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
+        let token = token_from(headers)?;
+        match end_user::session_subject(&self.pool, &token, self.clock.now()).await {
+            Ok(s) => s,
+            Err(e) => {
+                // Fail closed: nobody is signed in, so checkout refuses.
+                tracing::warn!(error = %e, "member session lookup failed");
+                None
+            }
+        }
+    }
+}
+
 /// The signed-in end user's opaque `subject_id`; 401 when there is none.
 /// The one way other capabilities learn who the end user is.
 pub struct Subject(pub String);
