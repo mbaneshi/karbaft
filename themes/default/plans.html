@@ -4,7 +4,7 @@
 <h1>طرح‌ها</h1>
 {% if not plans %}<p>هنوز طرحی برای فروش نیست.</p>
 {% else %}
-{% if not signed_in %}<p class="notice" role="note">{{ icon("info") }}<span>برای خرید طرح ابتدا وارد حساب خود شوید.</span></p>{% endif %}
+{% if not signed_in %}<p class="notice" role="note">{{ icon("info") }}<span>برای خرید طرح ابتدا وارد حساب خود شوید.{% if sign_in %} <a href="/u/sign-in?next=/plans">ورود برای خرید</a>{% endif %}</span></p>{% endif %}
 {% if not can_pay %}<p class="notice" role="note">{{ icon("alert") }}<span>پرداخت آنلاین هنوز برای این سایت فعال نیست.</span></p>{% endif %}
 <div class="cards plans">{% for p in plans %}
 <section class="card plan" aria-labelledby="plan-{{ p.slug }}">
@@ -15,6 +15,7 @@
 {% if signed_in and can_pay %}<form method="post" action="/plans/{{ p.slug }}/buy"><button type="submit">خرید و پرداخت</button></form>{% endif %}
 </section>{% endfor %}
 </div>
-<p class="muted">پرداخت از راه درگاه امن زیبال انجام می‌شود و پس از تأیید، طرح بی‌درنگ فعال می‌شود.</p>
+<p class="muted">قیمت‌ها به تومان است. پرداخت از راه درگاه امن زیبال انجام می‌شود. پس از تأیید پرداخت، رسید صادر می‌شود و خرید شما ثبت می‌شود؛ زمان و شیوهٔ تحویل هر طرح در توضیح همان طرح آمده است.</p>
+{% if terms or refund %}<p class="plan-policies">{% if terms %}<a href="{{ terms }}">شرایط خرید</a>{% endif %}{% if terms and refund %} · {% endif %}{% if refund %}<a href="{{ refund }}">بازگشت وجه و لغو</a>{% endif %}</p>{% endif %}
 {% endif %}
 {% endblock %}

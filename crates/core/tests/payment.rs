@@ -458,3 +458,212 @@ async fn credit_and_intent_commit_together_or_not_at_all() {
     assert_eq!(probe.balance().await, 0);
     assert_eq!(state_of(&pool, &start.track_id).await, "redirected");
 }
+
+// ------------------------------------------- #158: premature callbacks
+
+async fn last_event(pool: &sqlx::SqlitePool, track: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT e.event FROM event_log e JOIN payment_intent i ON i.id = e.entity_id
+         WHERE e.entity_type = 'payment_intent' AND i.track_id = ?
+         ORDER BY e.seq DESC LIMIT 1",
+    )
+    .bind(track)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn premature_callback_then_real_payment_credits_exactly_once() {
+    let t = setup().await;
+    let start = t
+        .payments
+        .request(&ctx_at(owner(), t0()), 100_000)
+        .await
+        .unwrap();
+    let ctx = system_at(t0());
+    // A callback before payment (forged, or the payer's early click):
+    // the gateway says not paid, the intent closes as failed.
+    assert_eq!(
+        t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+        Settlement::NotPaid
+    );
+    assert_eq!(state_of(&t.pool, &start.track_id).await, "failed");
+    // Asked again while still unpaid: still not paid, nothing new logged.
+    assert_eq!(
+        t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+        Settlement::NotPaid
+    );
+    assert_eq!(
+        last_event(&t.pool, &start.track_id).await,
+        "payment_intent.not_paid"
+    );
+    // The payer then really pays: the next callback credits it.
+    t.gateway.pay(&start.track_id);
+    assert_eq!(
+        t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+        Settlement::Credited
+    );
+    assert_eq!(state_of(&t.pool, &start.track_id).await, "verified");
+    assert_eq!(t.wallet.balance().await, 100_000);
+    // Replays, and a reconcile pass, change nothing.
+    for _ in 0..3 {
+        assert_eq!(
+            t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+            Settlement::AlreadySettled
+        );
+    }
+    let r = t
+        .payments
+        .reconcile(
+            &system_at(t0() + Duration::minutes(30)),
+            Duration::minutes(15),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r, Default::default());
+    assert_eq!(t.wallet.balance().await, 100_000);
+    assert!(
+        karb_core::eventlog::verify(&t.pool)
+            .await
+            .unwrap()
+            .first_bad_seq
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_mismatch_stays_terminal() {
+    let t = setup().await;
+    let start = t
+        .payments
+        .request(&ctx_at(owner(), t0()), 100_000)
+        .await
+        .unwrap();
+    t.gateway.pay_amount(&start.track_id, 10_000);
+    let ctx = system_at(t0());
+    assert_eq!(
+        t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+        Settlement::AmountMismatch
+    );
+    // Even if the gateway later reports the right amount, nothing is granted.
+    t.gateway.pay(&start.track_id);
+    assert_eq!(
+        t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+        Settlement::AlreadySettled
+    );
+    let r = t
+        .payments
+        .reconcile(
+            &system_at(t0() + Duration::minutes(30)),
+            Duration::minutes(15),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r, Default::default());
+    assert_eq!(t.wallet.balance().await, 0);
+    assert_eq!(state_of(&t.pool, &start.track_id).await, "failed");
+}
+
+#[tokio::test]
+async fn duplicate_callbacks_after_a_reopen_credit_once() {
+    let t = setup().await;
+    let start = t
+        .payments
+        .request(&ctx_at(owner(), t0()), 100_000)
+        .await
+        .unwrap();
+    let ctx = system_at(t0());
+    assert_eq!(
+        t.payments.settle(&ctx, &start.track_id).await.unwrap(),
+        Settlement::NotPaid
+    );
+    t.gateway.pay(&start.track_id);
+    let (a, b, c) = tokio::join!(
+        t.payments.settle(&ctx, &start.track_id),
+        t.payments.settle(&ctx, &start.track_id),
+        t.payments.settle(&ctx, &start.track_id),
+    );
+    let outcomes = [a.unwrap(), b.unwrap(), c.unwrap()];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|s| **s == Settlement::Credited)
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert_eq!(t.wallet.balance().await, 100_000);
+}
+
+#[tokio::test]
+async fn reconcile_picks_up_a_not_paid_intent_that_became_paid() {
+    let t = setup().await;
+    let owner_ctx = ctx_at(owner(), t0());
+    let paid_later = t.payments.request(&owner_ctx, 100_000).await.unwrap();
+    let cancelled = t.payments.request(&owner_ctx, 200_000).await.unwrap();
+    let waiting = t.payments.request(&owner_ctx, 300_000).await.unwrap();
+    let ctx = system_at(t0());
+    for s in [&paid_later, &cancelled, &waiting] {
+        assert_eq!(
+            t.payments.settle(&ctx, &s.track_id).await.unwrap(),
+            Settlement::NotPaid
+        );
+    }
+    t.gateway.pay(&paid_later.track_id);
+    t.gateway.cancel(&cancelled.track_id);
+
+    // Not before the stale cutoff.
+    let early = t
+        .payments
+        .reconcile(
+            &system_at(t0() + Duration::minutes(5)),
+            Duration::minutes(15),
+        )
+        .await
+        .unwrap();
+    assert_eq!(early, Default::default());
+
+    let later = system_at(t0() + Duration::minutes(16));
+    let r = t
+        .payments
+        .reconcile(&later, Duration::minutes(15))
+        .await
+        .unwrap();
+    assert_eq!(r.credited, 1, "{r:?}");
+    assert_eq!(state_of(&t.pool, &paid_later.track_id).await, "verified");
+    assert_eq!(t.wallet.balance().await, 100_000);
+    // Cancelled on the gateway: closed for good, never asked again.
+    assert_eq!(
+        last_event(&t.pool, &cancelled.track_id).await,
+        "payment_intent.not_paid_final"
+    );
+    t.gateway.pay(&cancelled.track_id);
+    assert_eq!(
+        t.payments
+            .settle(&later, &cancelled.track_id)
+            .await
+            .unwrap(),
+        Settlement::AlreadySettled
+    );
+    // Still waiting on the gateway: left reopenable for the next pass.
+    assert_eq!(
+        last_event(&t.pool, &waiting.track_id).await,
+        "payment_intent.not_paid"
+    );
+    // After the re-check window, it is closed for good.
+    let r = t
+        .payments
+        .reconcile(
+            &system_at(t0() + Duration::hours(25)),
+            Duration::minutes(15),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.credited, 0);
+    assert_eq!(
+        last_event(&t.pool, &waiting.track_id).await,
+        "payment_intent.not_paid_final"
+    );
+    assert_eq!(t.wallet.balance().await, 100_000);
+}

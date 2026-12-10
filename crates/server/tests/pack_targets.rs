@@ -64,7 +64,48 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
         "+ page about",
         "+ page contact",
         "+ post karbaft-goes-live",
+        "+ page terms",
+        "+ page refund",
+        "+ page services",
+        "+ chrome chrome",
+        "+ plan consult-session",
+        "+ plan basic-site-deposit",
     ] {
         assert!(added.iter().any(|a| a == want), "{want} not in {added:?}");
     }
+    // Draft legal text and placeholder prices: nothing goes public or on
+    // sale until the owner reviews it.
+    for slug in ["terms", "refund", "services"] {
+        let published: bool = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.published') FROM site_page WHERE json_extract(data, '$.slug') = ?",
+        )
+        .bind(slug)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        assert!(!published, "{slug} must be seeded as a draft");
+    }
+    let all = karb_core::plans::list_plans(&state.pool, true)
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|p| !p.active), "seeded plans are archived");
+    assert!(
+        all.iter()
+            .all(|p| p.description.contains("نیازمند تأیید بنیان‌گذار"))
+    );
+    assert!(
+        karb_core::plans::list_plans(&state.pool, false)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // Applying again keeps the plans as they are (the owner owns them).
+    let again = pack::apply(&state, &kb, false).await.unwrap();
+    let again: Vec<String> = again.iter().map(|c| c.to_string()).collect();
+    assert!(
+        again.iter().any(|a| a == "= plan consult-session"),
+        "{again:?}"
+    );
+    assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
 }
