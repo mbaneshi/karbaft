@@ -14,6 +14,7 @@ export { default as LineChart } from './LineChart.svelte';
 export { default as RevealCell } from './RevealCell.svelte';
 export { default as Sparkline } from './Sparkline.svelte';
 export { default as StackedBarChart } from './StackedBarChart.svelte';
+export { default as WorldMap } from './WorldMap.svelte';
 export { default as StatCard } from './StatCard.svelte';
 export { diffCells, type Change } from './diff';
 export { formatValue, type ValueFormat } from './format';

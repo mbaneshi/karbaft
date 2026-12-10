@@ -7,8 +7,9 @@
 
 	/**
 	 * Values over time (or ordered categories), one to six series. Time runs
-	 * with the reading direction: the first day is at the inline start (right
-	 * in RTL). Hand-written SVG; colours from `--color-data-series-*` only.
+	 * left to right even in RTL (oldest left, newest right); the value axis
+	 * sits on the right, beside the newest values. Hand-written SVG; colours
+	 * from `--color-data-series-*` only.
 	 */
 	let {
 		title,
@@ -38,11 +39,11 @@
 	const PAD = { top: 12, bottom: 28, axis: 52, end: 12 };
 	const ticks = $derived(niceTicks(0, Math.max(0, ...shown.flatMap((s) => s.points.map((p) => p.y))), 4));
 	const y = $derived(linear([ticks[0], ticks[ticks.length - 1]], [height - PAD.bottom, PAD.top]));
-	// RTL: the value axis is on the right, x runs from right (first) to left (last).
-	const x0 = $derived(w - PAD.axis);
-	const x1 = $derived(PAD.end);
+	// Time runs left (first) to right (last); the value axis is on the right.
+	const x0 = $derived(PAD.end);
+	const x1 = $derived(w - PAD.axis);
 	const x = $derived((i: number) => (n <= 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1)));
-	const labels = $derived(thin(n, Math.floor((x0 - x1) / 72)));
+	const labels = $derived(thin(n, Math.floor((x1 - x0) / 72)));
 
 	function path(s: Series): string {
 		return s.points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.y).toFixed(1)}`).join('');
@@ -76,6 +77,7 @@
 	{head}
 	{rows}
 	count={n}
+	timeline
 	{announce}
 	{tip}
 	bind:active
@@ -87,14 +89,13 @@
 			{height}
 			viewBox="0 0 {w} {height}"
 			role="img"
-			aria-labelledby="{uid}-t {uid}-d"
+			aria-label={title} aria-describedby="{uid}-d"
 			onpointermove={nearest}
 		>
-			<title id="{uid}-t">{title}</title>
 			<desc id="{uid}-d">{n ? `${axisLabel(xs[0])} تا ${axisLabel(xs[n - 1])}` : ''}</desc>
 			{#each ticks as t (t)}
-				<line class="grid" x1={x1} x2={x0} y1={y(t)} y2={y(t)} />
-				<text x={x0 + 8} y={y(t)} dy="0.32em" text-anchor="end">{formatValue(t, 'compact')}</text>
+				<line class="grid" x1={x0} x2={x1} y1={y(t)} y2={y(t)} />
+				<text x={x1 + 8} y={y(t)} dy="0.32em" text-anchor="end">{formatValue(t, 'compact')}</text>
 			{/each}
 			{#each xs as d, i (d)}
 				{#if labels.has(i)}<text x={x(i)} y={height - 8} text-anchor="middle">{axisLabel(d)}</text>{/if}

@@ -36,7 +36,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::net::IpAddr;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use tokio::time::MissedTickBehavior;
 
 /// A session ends after this much inactivity.
@@ -157,6 +157,9 @@ pub struct Bazdid {
     hasher: RandomState,
     inner: Mutex<Inner>,
     dropped: AtomicU64,
+    /// Unix seconds of the latest counted view (0: none since start). A
+    /// site-wide time only, never tied to a visitor.
+    last_view: AtomicI64,
     orphans_closed: AtomicBool,
     /// Beacons per client address.
     pub limiter: crate::forms::RateLimiter,
@@ -215,6 +218,7 @@ impl Bazdid {
                 live: HashMap::new(),
             }),
             dropped: AtomicU64::new(0),
+            last_view: AtomicI64::new(0),
             orphans_closed: AtomicBool::new(false),
             limiter: beacon::limiter(),
             flushing: tokio::sync::Mutex::new(()),
@@ -291,6 +295,7 @@ impl Bazdid {
         if device == "bot" {
             return;
         }
+        self.last_view.fetch_max(now.timestamp(), Ordering::Relaxed);
         let place = v.ip.map(geo::lookup).unwrap_or_default();
         let mut g = self.lock();
         self.rotate(&mut g, now);
@@ -503,6 +508,14 @@ impl Bazdid {
             pages.into_iter().map(|(p, n)| (p.to_owned(), n)).collect();
         pages.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         (g.live.len() as i64, pages)
+    }
+
+    /// When the latest view was counted since this process started, if any.
+    pub fn last_view(&self) -> Option<DateTime<Utc>> {
+        match self.last_view.load(Ordering::Relaxed) {
+            0 => None,
+            t => DateTime::from_timestamp(t, 0),
+        }
     }
 
     /// Counts dropped because a bound was reached (a gauge).

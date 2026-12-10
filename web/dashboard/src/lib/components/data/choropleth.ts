@@ -18,3 +18,15 @@ export function byProvince(rows: Rank[]): Map<string, number> {
 	for (const r of rows) m.set(r.key, (m.get(r.key) ?? 0) + r.value);
 	return m;
 }
+
+let regions: Intl.DisplayNames | null = null;
+/** A country's Persian name from its ISO 3166-1 alpha-2 code; the code itself when unknown. */
+export function countryName(code: string): string {
+	if (!code) return code;
+	try {
+		regions ??= new Intl.DisplayNames(['fa'], { type: 'region' });
+		return regions.of(code) ?? code;
+	} catch {
+		return code;
+	}
+}

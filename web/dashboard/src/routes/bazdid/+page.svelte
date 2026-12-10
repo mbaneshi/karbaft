@@ -3,6 +3,7 @@
 	import { overview, type Overview } from '$lib/api/bazdid';
 	import { EmptyState, ErrorPanel, Skeleton } from '$lib/components';
 	import { StatCard } from '$lib/components/data';
+	import { axisLabel } from '$lib/components/data/format';
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import { BAZDID } from '$lib/messages/bazdid';
@@ -21,6 +22,10 @@
 	const o = $derived(r.data);
 	const prev = (k: keyof Overview['totals']) => (range.compare && o?.previous ? o.previous[k] : null);
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
+	/** The trend's first and last day, under the stat cards' trend strips. */
+	const ends = $derived<[string, string] | undefined>(
+		o && o.trend.length > 1 ? [axisLabel(o.trend[0].day), axisLabel(o.trend[o.trend.length - 1].day)] : undefined
+	);
 </script>
 
 <section aria-labelledby="bz-totals" class="totals-wrap" aria-busy={r.status === 'loading'}>
@@ -34,8 +39,8 @@
 		<EmptyState title={BAZDID.emptyTitle} text={BAZDID.emptyWhy} />
 	{:else if o}
 		<div class="totals" data-testid="totals">
-			<StatCard label={BAZDID.visitorsTitle} value={o.totals.visitors} previous={prev('visitors')} series={o.trend.map((d) => d.visitors)} />
-			<StatCard label={BAZDID.views} value={o.totals.views} previous={prev('views')} series={o.trend.map((d) => d.views)} />
+			<StatCard label={BAZDID.visitorsTitle} value={o.totals.visitors} previous={prev('visitors')} series={o.trend.map((d) => d.visitors)} {ends} />
+			<StatCard label={BAZDID.views} value={o.totals.views} previous={prev('views')} series={o.trend.map((d) => d.views)} {ends} />
 			<StatCard label={BAZDID.avgTime} value={o.totals.avg_seconds} previous={prev('avg_seconds')} format="duration" />
 			<StatCard label={BAZDID.bounce} value={o.totals.bounce_rate} previous={prev('bounce_rate')} format="percent" better="down" />
 		</div>
@@ -65,7 +70,8 @@
 <style>
 	.totals {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+		/* two per row on a phone, four on a wide screen */
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
 		gap: var(--space-gap-stack);
 	}
 </style>

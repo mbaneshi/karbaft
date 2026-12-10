@@ -49,14 +49,14 @@ async function walk(page: Page, b: Business) {
 	trace.order = order;
 
 	// 2. filter: «شامل 00» on the first column, from the keyboard
-	await section.getByRole('button', { name: 'افزودن پالایه' }).focus();
+	await section.getByRole('button', { name: 'افزودن فیلتر' }).focus();
 	await page.keyboard.press('Enter');
 	const value = section.getByLabel('مقدار');
 	await value.focus();
 	await page.keyboard.type('00');
 	await page.keyboard.press('Enter');
-	await expect(section.getByRole('list', { name: 'پالایه‌ها' }).getByRole('listitem')).toHaveCount(1);
-	trace.chip = (await section.getByRole('list', { name: 'پالایه‌ها' }).textContent())?.replace(b.first, '‹C›').trim();
+	await expect(section.getByRole('list', { name: 'فیلترها' }).getByRole('listitem')).toHaveCount(1);
+	trace.chip = (await section.getByRole('list', { name: 'فیلترها' }).textContent())?.replace(b.first, '‹C›').trim();
 	await expect(grid.getByRole('row')).toHaveCount(6);
 
 	// 3. page: the next page holds the other four matches
@@ -114,7 +114,7 @@ test('one pattern, two businesses: the same keyboard path gives the same result'
 		order: [
 			'input:جست‌وجو',
 			'button:افزودن ‹L›',
-			'button:افزودن پالایه',
+			'button:افزودن فیلتر',
 			'button:ستون‌ها',
 			'button@grid',
 			'button:صفحهٔ بعد'

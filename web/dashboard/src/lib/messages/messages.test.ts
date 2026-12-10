@@ -11,7 +11,7 @@ const problem = (code?: string) =>
 describe('problemMessage', () => {
 	const expected: Record<string, string> = {
 		'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
-		'auth.invalid_credentials': 'نام کاربری یا گذرواژه درست نیست.',
+		'auth.invalid_credentials': 'نام کاربری یا رمز عبور درست نیست.',
 		'auth.forbidden': 'اجازه‌ی این کار را ندارید.',
 		'command.needs_approval': 'این کار به تأیید نیاز دارد.',
 		'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',

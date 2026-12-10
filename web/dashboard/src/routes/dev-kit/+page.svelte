@@ -100,7 +100,7 @@
 	</section>
 
 	<section class="kit-demo" aria-labelledby="g-tabs">
-		<h2 id="g-tabs">زبانه‌ها</h2>
+		<h2 id="g-tabs">تب‌ها</h2>
 		<Tabs
 			label="بخش‌های گزارش"
 			bind:value={tab}
@@ -110,7 +110,7 @@
 				{ value: 'sources', label: 'منبع‌ها' }
 			]}
 		>
-			{#snippet panel(v)}<p>محتوای زبانهٔ «{v}».</p>{/snippet}
+			{#snippet panel(v)}<p>محتوای تب «{v}».</p>{/snippet}
 		</Tabs>
 	</section>
 
@@ -132,7 +132,7 @@
 				<Button variant="danger" onclick={() => (dialogOpen = false)}>حذف</Button>
 			{/snippet}
 		</Dialog>
-		<Sheet bind:open={sheetOpen} title="پالایه‌ها">
+		<Sheet bind:open={sheetOpen} title="فیلترها">
 			<Select id="k-sheet-city" label="شهر" options={cities} bind:value={city} />
 			{#snippet actions()}<Button variant="primary" onclick={() => (sheetOpen = false)}>اعمال</Button>{/snippet}
 		</Sheet>

@@ -57,7 +57,10 @@ const BAZDID: Record<string, unknown> = {
 			{ province: 'IR-07', city: null, country: 'IR', views: 900, visitors: 600 },
 			{ province: 'IR-09', city: null, country: 'IR', views: 700, visitors: 450 },
 			{ province: 'IR-03', city: null, country: 'IR', views: 300, visitors: 200 },
+			{ province: '', city: null, country: 'US', views: 490, visitors: 350 },
+			{ province: '', city: null, country: 'NL', views: 270, visitors: 70 },
 			{ province: '', city: null, country: 'DE', views: 120, visitors: 80 },
+			{ province: '', city: null, country: 'AU', views: 90, visitors: 30 },
 			{ province: '', city: null, country: '', views: 60, visitors: 50 }
 		]
 	},
@@ -80,7 +83,12 @@ const BAZDID: Record<string, unknown> = {
 			{ steps: ['/', '/contact'], sessions: 90 }
 		]
 	},
-	'/v1/bazdid/live': { at: '2026-12-08T05:30:00Z', visitors: 4, pages: [{ path: '/', visitors: 3 }, { path: '/contact', visitors: 1 }] }
+	'/v1/bazdid/live': {
+		at: '2026-12-08T05:30:00Z',
+		visitors: 4,
+		pages: [{ path: '/', visitors: 3 }, { path: '/contact', visitors: 1 }],
+		last_seen: '2026-12-08T05:30:00Z'
+	}
 };
 
 async function mock(page: Page) {
@@ -99,6 +107,7 @@ async function settle(page: Page) {
 
 for (const [name, path] of [
 	['overview', '?compare=1'],
+	['sources', '/sources'],
 	['places', '/places']
 ] as const) {
 	for (const size of SIZES) {
@@ -170,10 +179,21 @@ test('charts and map are keyboard explorable', async ({ page, external }) => {
 	await plot.focus();
 	await page.keyboard.press('End');
 	await expect(page.locator('[aria-live="polite"]').filter({ hasText: /۱۷ آذر/ })).toHaveCount(1);
+	// time runs left to right even in RTL: the newest day is the rightmost
+	await page.keyboard.press('ArrowLeft');
+	await expect(page.locator('[aria-live="polite"]').filter({ hasText: /۱۶ آذر/ })).toHaveCount(1);
 
 	await page.goto('/admin/bazdid/places');
 	await settle(page);
-	const map = page.locator('[data-code]').first().locator('xpath=ancestor::*[@role="group"][1]');
+	// the world view first: countries, Iran's provinces summed
+	const world = page.locator('[data-code="IR"]').locator('xpath=ancestor::*[@role="group"][1]');
+	await world.focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'ایران: ۶٬۲۰۰' })).toHaveCount(1);
+	await page.locator('[data-code="US"]').hover();
+	await expect(page.locator('.tip')).toContainText('۴۹۰');
+	await page.getByRole('tab', { name: 'ایران' }).click();
+	const map = page.locator('[data-code="IR-23"]').locator('xpath=ancestor::*[@role="group"][1]');
 	await map.focus();
 	await page.keyboard.press('ArrowDown');
 	await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'تهران: ۳٬۲۰۰' })).toHaveCount(1);
@@ -195,3 +215,20 @@ test('live polls every 15 s while visible', async ({ page, external }) => {
 	await page.clock.runFor(15_000);
 	await expect.poll(() => calls).toBe(2);
 });
+
+for (const size of SIZES) {
+	test(`bazdid live empty ${size.width} light`, async ({ page, external }) => {
+		void external;
+		await page.clock.install({ time: new Date('2026-12-08T09:00:00+03:30') });
+		await mock(page);
+		await page.route('**/v1/bazdid/live', (route) =>
+			route.fulfill({ json: { at: '2026-12-08T05:30:00Z', visitors: 0, pages: [], last_seen: '2026-12-08T05:18:00Z' } })
+		);
+		await page.setViewportSize(size);
+		await open(page, '/bazdid/live', 'light');
+		await settle(page);
+		await expect(page.getByText(/آخرین بازدید: ۱۲ دقیقه پیش/).first()).toBeVisible();
+		await expect(page.getByText('زنده', { exact: true })).toBeVisible();
+		await expect(page).toHaveScreenshot(`bazdid-live-empty-${size.width}-light.png`, { fullPage: true });
+	});
+}

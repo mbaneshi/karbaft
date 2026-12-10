@@ -9,7 +9,7 @@
 	 * One measure per category. `horizontal` (the default) is a ranking: bars
 	 * grow from the inline start (right in RTL) with their label beside and the
 	 * value at the bar's end. `vertical` is for ordered categories such as
-	 * days, first at the inline start.
+	 * days: time runs left to right even in RTL (first on the left).
 	 */
 	let {
 		title,
@@ -51,8 +51,8 @@
 	const vy = $derived(linear([0, ticks[ticks.length - 1]], [height - PAD.bottom, PAD.top]));
 	const slot = $derived((w - PAD.axis - PAD.end) / Math.max(1, n));
 	const bw = $derived(Math.max(2, Math.min(40, slot * 0.68)));
-	/** Centre of category i; the first is at the inline start (right). */
-	const vx = $derived((i: number) => w - PAD.axis - slot * (i + 0.5));
+	/** Centre of category i; the first is on the left. */
+	const vx = $derived((i: number) => PAD.end + slot * (i + 0.5));
 	const labels = $derived(thin(n, Math.floor((w - PAD.axis) / 64)));
 
 	function pick(e: PointerEvent) {
@@ -61,7 +61,7 @@
 			const i = Math.floor((e.clientY - box.top) / ROW);
 			active = i >= 0 && i < n ? i : -1;
 		} else {
-			const i = Math.floor((w - PAD.axis - (e.clientX - box.left)) / slot);
+			const i = Math.floor((e.clientX - box.left - PAD.end) / slot);
 			active = i >= 0 && i < n ? i : -1;
 		}
 	}
@@ -80,6 +80,7 @@
 	head={[KIT_DATA.category, title]}
 	rows={data.map((d) => [name(d), fmt(d.value)])}
 	count={n}
+	timeline={orientation === 'vertical'}
 	{announce}
 	{tip}
 	bind:active
@@ -87,8 +88,7 @@
 >
 	{#snippet plot()}
 		{#if orientation === 'horizontal'}
-			<svg width={w} height={hHeight} viewBox="0 0 {w} {hHeight}" role="img" aria-labelledby="{uid}-t" onpointermove={pick}>
-				<title id="{uid}-t">{title}</title>
+			<svg width={w} height={hHeight} viewBox="0 0 {w} {hHeight}" role="img" aria-label={title} onpointermove={pick}>
 				{#each data as d, i (d.key)}
 					{@const len = hx(d.value)}
 					<g class:on={active === i}>
@@ -99,8 +99,7 @@
 				{/each}
 			</svg>
 		{:else}
-			<svg width={w} {height} viewBox="0 0 {w} {height}" role="img" aria-labelledby="{uid}-t" onpointermove={pick}>
-				<title id="{uid}-t">{title}</title>
+			<svg width={w} {height} viewBox="0 0 {w} {height}" role="img" aria-label={title} onpointermove={pick}>
 				{#each ticks as t (t)}
 					<line class="grid" x1={PAD.end} x2={w - PAD.axis} y1={vy(t)} y2={vy(t)} />
 					<text x={w - PAD.axis + 8} y={vy(t)} dy="0.32em" text-anchor="end">{formatValue(t, 'compact')}</text>

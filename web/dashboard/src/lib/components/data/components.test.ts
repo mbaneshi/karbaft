@@ -104,7 +104,7 @@ describe('DataTable', () => {
 		const calls = setup({ filters: [{ column: 'amount', op: 'gt', value: 50000000 }] });
 		await waitFor(() => expect(calls).toHaveLength(1));
 		expect(calls[0].filters).toEqual([{ column: 'amount', op: 'gt', value: 50000000 }]);
-		const remove = screen.getByRole('button', { name: 'حذف پالایهٔ مبلغ (ریال) بیشتر از ۵۰٬۰۰۰٬۰۰۰' });
+		const remove = screen.getByRole('button', { name: 'حذف فیلتر مبلغ (ریال) بیشتر از ۵۰٬۰۰۰٬۰۰۰' });
 		await fireEvent.click(remove);
 		await waitFor(() => expect(calls.at(-1)?.filters).toEqual([]));
 	});

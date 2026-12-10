@@ -10,12 +10,12 @@ export const KIT_DATA = {
 	pagination: 'صفحه‌بندی',
 	columns: 'ستون‌ها',
 	columnsHint: 'ستون‌هایی که دیده می‌شوند',
-	filters: 'پالایه‌ها',
-	addFilter: 'افزودن پالایه',
+	filters: 'فیلترها',
+	addFilter: 'افزودن فیلتر',
 	applyFilter: 'افزودن',
 	cancel: 'انصراف',
-	removeFilter: (text: string) => `حذف پالایهٔ ${text}`,
-	clearFilters: 'حذف همهٔ پالایه‌ها',
+	removeFilter: (text: string) => `حذف فیلتر ${text}`,
+	clearFilters: 'حذف همهٔ فیلترها',
 	filterColumn: 'ستون',
 	filterOp: 'شرط',
 	filterValue: 'مقدار',
@@ -31,7 +31,7 @@ export const KIT_DATA = {
 	no: 'خیر',
 	binary: 'دادهٔ دودویی',
 	noRows: 'ردیفی پیدا نشد',
-	noRowsText: 'پالایه‌ها را تغییر دهید یا بعداً سر بزنید.',
+	noRowsText: 'فیلترها را تغییر دهید یا بعداً سر بزنید.',
 	loadFailed: 'ردیف‌ها بارگذاری نشدند.',
 	loadingRows: 'در حال بارگذاری ردیف‌ها',
 	ops: {
@@ -67,6 +67,7 @@ export const KIT_DATA = {
 
 	// map
 	province: 'استان',
+	country: 'کشور',
 	noValue: 'بدون داده',
 	mapTop: (list: string) => `بیشترین: ${list}.`,
 	unknownPlace: 'نامعلوم',

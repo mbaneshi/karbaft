@@ -20,6 +20,14 @@ web/dashboard/src/lib/components/data/iranProvinces.ts
   Rebuild with `node web/dashboard/scripts/iran-map.mjs
   <ne_10m_admin_1_states_provinces.geojson>`.
 
+web/dashboard/src/lib/components/data/worldCountries.ts
+  Country outlines derived from Natural Earth 1:110m Cultural Vectors,
+  "Admin 0 – Countries" (https://www.naturalearthdata.com), which is in the
+  public domain. Modified: Antarctica dropped; countries projected (Equal
+  Earth), simplified and keyed by ISO 3166-1 alpha-2. Made with Natural
+  Earth. Rebuild with `node web/dashboard/scripts/world-map.mjs
+  <ne_110m_admin_0_countries.geojson>`.
+
 themes/default/static/icons.svg (and the dashboard's icons, which use it)
   A subset of Phosphor Icons (https://phosphoricons.com), version 2.1.1 of
   @phosphor-icons/core, regular, fill and duotone weights; only the icons

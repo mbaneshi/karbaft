@@ -3,6 +3,6 @@ export const LOGIN = {
 	title: 'ورود',
 	intro: 'برای مدیریت سایت وارد پیشخوان شوید.',
 	username: 'نام کاربری',
-	password: 'گذرواژه',
+	password: 'رمز عبور',
 	submit: 'ورود'
 };

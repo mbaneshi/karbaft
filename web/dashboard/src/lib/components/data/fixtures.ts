@@ -60,6 +60,19 @@ export const DEVICE_DAYS: { categories: string[]; series: StackSeries[] } = {
 };
 
 /** Bazdid `PlaceRow`s summed per province; one row abroad, one unknown. */
+/** Views by country (ISO 3166-1 alpha-2), for the world map. */
+export const COUNTRY_VISITS: Rank[] = [
+	{ key: 'IR', value: 1980 },
+	{ key: 'US', value: 49 },
+	{ key: 'NL', value: 27 },
+	{ key: 'DE', value: 16 },
+	{ key: 'AU', value: 9 },
+	{ key: 'GB', value: 8 },
+	{ key: 'TR', value: 8 },
+	{ key: 'AE', value: 6 },
+	{ key: '', value: 12 }
+];
+
 export const PLACES: Rank[] = [
 	{ key: 'IR-23', value: 1450 },
 	{ key: 'IR-10', value: 610 },

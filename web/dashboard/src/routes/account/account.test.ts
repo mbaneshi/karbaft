@@ -52,7 +52,7 @@ describe('account page', () => {
 		render(Page);
 		await fill('bad-pass-1', 'new-pass-1', 'new-pass-1');
 		await waitFor(() =>
-			expect(screen.getByRole('alert')).toHaveTextContent('گذرواژه‌ی فعلی درست نیست.')
+			expect(screen.getByRole('alert')).toHaveTextContent('رمز عبور فعلی درست نیست.')
 		);
 	});
 

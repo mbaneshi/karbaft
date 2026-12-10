@@ -5,8 +5,9 @@
 	/**
 	 * The shared frame of every chart: title and description, legend, the
 	 * data-table fallback toggle, keyboard exploration (arrow keys walk the
-	 * marks in reading order, RTL aware) with a live announcement, and the
-	 * hover tooltip. Charts draw only the plot.
+	 * marks in reading order, RTL aware; on a time axis, which always runs
+	 * left to right, ArrowRight goes forward in time) with a live
+	 * announcement, and the hover tooltip. Charts draw only the plot.
 	 */
 	export interface Tip {
 		x: number;
@@ -26,6 +27,8 @@
 		tip,
 		active = $bindable(-1),
 		width = $bindable(0),
+		timeline = false,
+		reach,
 		plot
 	}: {
 		uid: string;
@@ -41,15 +44,19 @@
 		tip?: (i: number) => Tip;
 		active?: number;
 		width?: number;
+		/** The marks are in time order, drawn left to right (oldest left) even in RTL. */
+		timeline?: boolean;
+		/** Marks the pointer can show a tooltip for, when more than the keyboard walks (a map's empty regions). */
+		reach?: number;
 		plot: Snippet;
 	} = $props();
 
 	let showTable = $state(false);
-	const t = $derived(active >= 0 && active < count && tip ? tip(active) : null);
+	const t = $derived(active >= 0 && active < (reach ?? count) && tip ? tip(active) : null);
 
 	function key(e: KeyboardEvent) {
 		if (count === 0) return;
-		const rtl = getComputedStyle(e.currentTarget as Element).direction !== 'ltr';
+		const rtl = !timeline && getComputedStyle(e.currentTarget as Element).direction !== 'ltr';
 		const fwd = rtl ? 'ArrowLeft' : 'ArrowRight';
 		const back = rtl ? 'ArrowRight' : 'ArrowLeft';
 		let next = active;

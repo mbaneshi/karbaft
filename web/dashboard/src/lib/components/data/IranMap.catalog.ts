@@ -6,7 +6,7 @@ export const entry: CatalogEntry = {
 	id: 'iran-map',
 	kind: 'component',
 	surface: 'dashboard',
-	version: '1.0.0',
+	version: '1.1.0',
 	title: 'نقشهٔ ایران',
 	summary: 'Province-level choropleth from a ranking keyed by ISO 3166-2 code; five steps of one hue; vendored Natural Earth paths.',
 	component: IranMap,
@@ -23,7 +23,7 @@ export const entry: CatalogEntry = {
 	phone: 'Scales to the container width (max 560 px); the step legend wraps.',
 	motion: { none: 'Static.', full: 'Static.' },
 	permissions: [],
-	keyboard: 'One tab stop; arrows walk the provinces with data, largest first, and announce name and value.',
+	keyboard: 'One tab stop; arrows walk the provinces with data, largest first, and announce name and value. Hover shows any province with its number or «بدون داده» (no native SVG title tooltip).',
 	fixtures: [
 		{ id: 'visitors', label: 'بازدیدکنندگان بر پایهٔ استان', props: { title: 'بازدیدکنندگان', description: 'بر پایهٔ استان، ۳۰ روز گذشته', data: PLACES } },
 		{ id: 'empty', label: 'بدون داده', props: { title: 'بازدیدکنندگان', data: [] } }

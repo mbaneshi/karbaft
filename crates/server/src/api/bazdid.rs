@@ -31,7 +31,7 @@ use axum::{
     extract::{Query, State},
     routing::get,
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
@@ -273,6 +273,10 @@ pub struct Live {
     /// Visitors seen within [`LIVE_WINDOW_SECS`].
     pub visitors: i64,
     pub pages: Vec<LivePage>,
+    /// RFC 3339 time of the latest counted view (any visitor, to the
+    /// minute), for "last visit 12 minutes ago"; `None` when there was none.
+    #[serde(default)]
+    pub last_seen: Option<String>,
 }
 
 // ------------------------------------------------------------- handlers
@@ -724,7 +728,23 @@ async fn paths(
 async fn live(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<Live> {
     let now = state.clock.now();
     let (visitors, pages) = state.bazdid.live(now);
+    let last_seen = match state.bazdid.last_view() {
+        Some(t) => Some(t),
+        // after a restart: the newest stored session (views of private
+        // visitors have none, so this can be a little older than the truth)
+        None => sqlx::query_scalar::<_, Option<String>>("SELECT MAX(last_at) FROM visit_session")
+            .fetch_one(&state.pool)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
+            .map(|t| t.with_timezone(&Utc)),
+    };
     Json(Live {
+        last_seen: last_seen.map(|t| {
+            let t = t - chrono::Duration::seconds(i64::from(t.second()));
+            t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        }),
         at: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         visitors,
         pages: pages
