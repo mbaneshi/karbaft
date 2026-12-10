@@ -95,7 +95,39 @@ async fn list(
         )
         .await
         .map_err(|e| Problem::internal(&e))?;
+    let out = with_ref_titles(&state, &user, &def, out).await?;
     Ok(Json(out))
+}
+
+/// Adds `ref_titles: {id: title}` for the rows the listed items' `x-ref`
+/// fields point at (only target types the caller may read).
+async fn with_ref_titles(
+    state: &AppState,
+    user: &karb_core::auth::Actor,
+    def: &EntityDef,
+    mut out: Value,
+) -> Result<Value, Problem> {
+    if def.refs.is_empty() {
+        return Ok(out);
+    }
+    let items = out["items"].as_array().cloned().unwrap_or_default();
+    let titles = state
+        .entities
+        .ref_titles(
+            def,
+            &|t| state.modules.entity(t),
+            &|t| {
+                matches!(
+                    state.policy.check(user, &format!("{t}:read")),
+                    Decision::Allow
+                )
+            },
+            &items,
+        )
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    out["ref_titles"] = Value::Object(titles);
+    Ok(out)
 }
 
 async fn read(

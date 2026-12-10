@@ -18,6 +18,7 @@
 	import Image from './widgets/Image.svelte';
 	import Link from './widgets/Link.svelte';
 	import ImageFile from './widgets/ImageFile.svelte';
+	import Ref from './widgets/Ref.svelte';
 	import { fillDefaults } from './entityPayload';
 	import { under } from './pointers';
 
@@ -66,11 +67,13 @@
 		| 'bale_link'
 		| 'blocks'
 		| 'items'
-		| 'image_file';
+		| 'image_file'
+		| 'ref';
 	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
 	/** A string allowed this long is prose: it gets several lines. */
 	const LONG_TEXT = 300;
 	function widgetFor(field: FieldSchema): Widget {
+		if (field['x-ref']) return 'ref';
 		const w = field['x-widget'];
 		if (WIDGETS.includes(w as Widget)) return w as Widget;
 		if (w === undefined) {
@@ -132,6 +135,8 @@
 			<DateTime {id} {label} {field} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'markdown'}
 			<Markdown {id} {label} {field} {error} bind:value={value[name] as string} />
+		{:else if widget === 'ref'}
+			<Ref {id} {label} {field} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'image_file'}
 			<ImageFile {id} {label} {field} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'bale_link'}

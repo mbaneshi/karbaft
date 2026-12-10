@@ -221,6 +221,14 @@ impl From<CommandError> for Problem {
                 "record not found",
             ),
             CommandError::EntityConflict { current } => Problem::entity_conflict(current),
+            CommandError::EntityReferenced { by, field, count } => Problem::new(
+                StatusCode::CONFLICT,
+                "entity.referenced",
+                format!(
+                    "this record is still used by {count} {by} record(s) (field {field}); \
+                     change or delete those first"
+                ),
+            ),
             CommandError::ModuleDisabled => Problem::new(
                 StatusCode::NOT_FOUND,
                 "module.disabled",

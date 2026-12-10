@@ -1,0 +1,85 @@
+//! The module SDK boundary: a module crate (`crates/modules/*`) may use the
+//! engine only through `karb_core::sdk`. Anything else it names from
+//! `karb_core` fails this test, so the surface a Karb is built against stays
+//! one reviewed list (`crates/core/src/sdk.rs`).
+
+use std::path::{Path, PathBuf};
+
+fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|n| n == "target") {
+                continue;
+            }
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// Every `karb_core` path in `src` that does not go through `sdk`, as
+/// `line: text`. Comments are skipped.
+fn violations(src: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (n, line) in src.lines().enumerate() {
+        let code = line.split("//").next().unwrap_or("");
+        let mut rest = code;
+        while let Some(i) = rest.find("karb_core") {
+            let after = rest[i + "karb_core".len()..].trim_start();
+            let ok = after.strip_prefix("::").is_some_and(|p| {
+                p.trim_start().starts_with("sdk")
+                    && !p.trim_start()[3..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            });
+            if !ok {
+                out.push(format!("{}: {}", n + 1, line.trim()));
+                break;
+            }
+            rest = &rest[i + "karb_core".len()..];
+        }
+    }
+    out
+}
+
+#[test]
+fn modules_use_only_the_sdk() {
+    let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
+    let mut files = Vec::new();
+    rust_files(&modules, &mut files);
+    // `all` is the binary's module list, not a module: it only names them.
+    files.retain(|f| !f.starts_with(modules.join("all")));
+    assert!(
+        files.len() >= 2,
+        "found only {} module source files: the scan is broken",
+        files.len()
+    );
+    let mut bad = Vec::new();
+    for f in &files {
+        let src = std::fs::read_to_string(f).unwrap();
+        for v in violations(&src) {
+            bad.push(format!("{}:{v}", f.display()));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "module code must import the engine only through `karb_core::sdk` \
+         (add what is missing to crates/core/src/sdk.rs, in review):\n{}",
+        bad.join("\n")
+    );
+}
+
+#[test]
+fn the_scanner_catches_what_it_should() {
+    assert!(violations("use karb_core::sdk::{Entity, Module};").is_empty());
+    assert!(violations("use karb_core :: sdk::Ctx;").is_empty());
+    assert!(violations("// karb_core::entity in a comment").is_empty());
+    assert_eq!(violations("use karb_core::entity::Entity;").len(), 1);
+    assert_eq!(violations("use karb_core::{sdk::Ctx, notify};").len(), 1);
+    assert_eq!(violations("use karb_core::sdkx::Ctx;").len(), 1);
+    assert_eq!(violations("use karb_core;").len(), 1);
+    assert_eq!(
+        violations("x(karb_core::sdk::json!({}), karb_core::db::open)").len(),
+        1
+    );
+}

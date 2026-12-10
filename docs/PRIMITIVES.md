@@ -24,7 +24,7 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 | 3 | Identity: user, membership, role, Policy, **phone OTP login** | partial: password, session, deny-by-default Policy, one `admin` role; OTP in row 1b | dashboard login; OTP login over the outbox | everything |
 | 4 | Revision / changeset + approval (for the agent) | partial: settings revisions; agent changesets with preview and approve (S2); atomic changesets in H1 | agent drafts (row 2); content revisions UI | every app with an agent |
 | 5 | Content: Markdown document, page, slug, SEO meta | partial: pages with typed blocks and blog posts (S1); no SEO fields, menus or sitemap | project site; surveying office site | sites, blogs, catalogs |
-| 6 | Media / blob: storage and image resizing | planned (row 1a) | post images; page images | everything |
+| 6 | Media / blob: storage and image resizing | done: file storage with quotas, share links, retention and image variants, local disk or an S3-compatible bucket (#90) | post images; page images | everything |
 | 7 | **Party + activity timeline** | planned: Party in row 1a, timeline in row 1b | leads from intake; messages sent by the outbox | CRM, clinics, sales, support |
 | 8 | **Intake**: public form → record + source + spam protection | partial: thin intake with rate limit and per-entity retention (S1); no ALTCHA; retention sweep in H0-4 | surveying office request form; project site contact form | every business that wants customers |
 | 9 | **Outbox**: messages (SMS, Bale, email) with templates, retry and consent | partial: outbox with retry and backoff, Bale only (S1); failure visibility in H0-9 | OTP codes; lead auto-reply | follow-up, OTP, appointment reminders |
@@ -33,9 +33,9 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 | 12 | Agent runtime: tools = Commands, business brain, MCP | partial: business brain, chat panel, tools from Commands (S2); no MCP; engine-level `Ask` default in H0-1 | lead replies; content drafts | the product's core |
 | 13 | Metrics / reports: metric definitions and read models | planned (row 2) | analytics plugin (replaces Umami); lead funnel | every dashboard |
 | 14 | Search: Persian full-text (SQLite FTS5 + normalization) | partial: `search_key` normalization only | content search; party search | everything |
-| 15 | Payment intent | planned (row 3) | paid appointments; store checkout | stores, paid bookings, invoices |
+| 15 | Payment intent | done: wallet top-up and plan purchase through a gateway, verified server-side, with a reconcile pass (C4, #92) | paid appointments; store checkout | stores, paid bookings, invoices |
 | 16 | Module registry + feature flags | partial: module registry with per-site enablement (Phase E); module-qualified names in H1 (ADR 0022) | turning modules on per site | enabling modules on demand |
-| 17 | Export / backup | — export in H1; backup in H0-6 ([ADR 0017](adr/0017-export.md), amended) | site backup; data export on request | everything |
+| 17 | Export / backup | partial: consistent backups with 30-day rotation (H0-6); export in H1 ([ADR 0017](adr/0017-export.md), amended) | site backup; data export on request | everything |
 | 18 | **Connections + metering**: per-site provider accounts (ours by default, bring-your-own optional), secrets, usage caps | planned (row 1b, with SMS) ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)) | OTP over our SMS account; demo sites with capped use | every site that sends, pays or calls AI |
 
 ## Layer 2: Iranian adapters (each behind a trait)
@@ -44,11 +44,11 @@ Only capabilities, where a site could swap one provider for another, get a trait
 
 | Seam | Providers | Status |
 |---|---|---|
-| SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | capability trait and contract suite only; adapters moved to Phase W (FD-16) |
+| SMS | Kavenegar + `smsgate` (a phone-based gateway with a daily cap, already running on our servers) | Kavenegar adapter built, behind the capability trait and its contract suite; the second gateway is not built yet |
 | Messengers | Bale, Eitaa | Bale adapter with outbox delivery and chat linking (S1); Eitaa —. Telegram rejected (FD-17a) |
-| Payments | Zibal, Sepal, Zarinpal | planned (row 3) |
+| Payments | Zibal, Sepal, Zarinpal | Zibal adapter built (payment intents, wallet top-up); Sepal and Zarinpal — |
 | AI | AvalAI, local model | AvalAI through the OpenAI-compatible adapter (S2); local model untested (H1) |
-| File storage and CDN | Arvan Object Storage (S3-compatible), local disk | planned (row 1a, for media) |
+| File storage and CDN | Arvan Object Storage (S3-compatible), local disk | both adapters built (#90); CDN — |
 | Tax | Moadian (national e-invoicing) | later |
 
 ## Platform services
@@ -58,14 +58,14 @@ What a client gets from us instead of buying Supabase, an SMS panel or an AI acc
 | Service | Built from | When |
 |---|---|---|
 | Data and login (our "Supabase") | the kernel: 1, 3 and the `/v1` API | partly done |
-| File storage | 6, then the Arvan Object Storage adapter | row 1a, then later |
+| File storage | 6 and the Arvan Object Storage adapter | built |
 | SMS | 9 + the SMS adapters + 18 | row 1b |
 | Bale bot | new-lead message in 1a; conversations on 9 in 1b | 1a, 1b |
 | AI (AvalAI, local model) | 12 + the AI adapter; personal data redacted before every call | row 2 |
-| Payments (Zibal) | 15 + the payment adapters | row 3 |
+| Payments (Zibal) | 15 + the payment adapters | built for wallet top-up and plan purchase |
 | Social publishing | 9 + 10 (scheduled posts) | after row 1b, when a consumer asks |
 | Demo provisioning: pick an industry, get a code by SMS, get your own demo site that expires | 3 (OTP) + 16 + a supervisor that creates and removes sites | after row 1b |
-| Backup, managed database, local inference | platform services | later |
+| Backup, managed database, local inference | platform services | backup built (H0-6); the rest later |
 
 **Scrapers and lead engines** are not platform services. They are userland tools that use the `/v1` API.
 

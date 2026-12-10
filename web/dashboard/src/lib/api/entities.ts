@@ -17,7 +17,7 @@ export const listEntities = (
 		if (opts.desc) qs.set('desc', 'true');
 	}
 	const s = qs.toString();
-	return request<{ items: EntityRow[]; next: string | null }>('GET', s ? `${ent(type)}?${s}` : ent(type));
+	return request<{ items: EntityRow[]; next: string | null; ref_titles?: Record<string, string> }>('GET', s ? `${ent(type)}?${s}` : ent(type));
 };
 export const getEntity = (type: string, id: string) =>
 	request<EntityRow>('GET', `${ent(type)}/${encodeURIComponent(id)}`);

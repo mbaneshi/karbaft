@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'static {
     /// e.g. "faq_item"; the table is `<module>_<TYPE>`, built by the registry.
@@ -90,6 +91,12 @@ pub struct EntityDef {
     pub audit_values: Vec<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
     phone_fields: Vec<String>,
+    /// Top-level properties with `x-ref: <type>`: each holds the id of a row
+    /// of that type. The registry resolves the target tables at boot.
+    pub refs: Vec<RefField>,
+    /// The fields of other entities (or this one) that point at this type;
+    /// filled by the registry. A row they point at cannot be deleted.
+    pub referenced_by: Vec<Backref>,
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -121,6 +128,14 @@ impl EntityDef {
         let schema = serde_json::to_value(schemars::schema_for!(E)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
+        let refs = fields_with(&schema, "x-ref")
+            .into_iter()
+            .map(|(field, target)| RefField {
+                field,
+                target,
+                target_table: String::new(),
+            })
+            .collect();
         EntityDef {
             module: module.to_owned(),
             type_: E::TYPE.to_owned(),
@@ -133,6 +148,8 @@ impl EntityDef {
             retention_days: E::RETENTION_DAYS,
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
             phone_fields,
+            refs,
+            referenced_by: Vec::new(),
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
@@ -199,6 +216,99 @@ impl EntityDef {
                 .unwrap_or(""),
         )
     }
+}
+
+/// One `x-ref` field: `field` holds the id of a `target` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefField {
+    pub field: String,
+    /// The target entity type.
+    pub target: String,
+    /// Resolved by the registry at boot.
+    pub target_table: String,
+}
+
+/// A field elsewhere that points at an entity type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Backref {
+    /// The referring entity type and its table.
+    pub type_: String,
+    pub table: String,
+    pub field: String,
+}
+
+/// The id a reference field holds, if any (`null` or absent = no reference).
+fn ref_value<'a>(data: &'a Value, field: &str) -> Option<&'a str> {
+    data.get(field).and_then(Value::as_str)
+}
+
+/// Every changed, non-null reference must name an existing row (checked in
+/// the write transaction, so a concurrent delete cannot slip in between).
+async fn check_refs(
+    tx: &mut SqliteConnection,
+    def: &EntityDef,
+    data: &Value,
+    before: Option<&Value>,
+) -> Result<(), CommandError> {
+    let mut errors = FieldErrors::default();
+    for r in &def.refs {
+        let Some(id) = ref_value(data, &r.field) else {
+            continue;
+        };
+        if before.and_then(|b| ref_value(b, &r.field)) == Some(id) {
+            continue;
+        }
+        let found: Option<i64> = if id.is_empty() {
+            None
+        } else {
+            sqlx::query_scalar(AssertSqlSafe(format!(
+                "SELECT 1 FROM {} WHERE id = ?",
+                r.target_table
+            )))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(anyhow::Error::from)?
+        };
+        if found.is_none() {
+            errors.insert(
+                format!("/data/{}", r.field),
+                "ref".to_owned(),
+                format!("no {} with id {id:?}", r.target),
+            );
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::Invalid(errors))
+    }
+}
+
+/// Refuses to delete a row that another row still points at.
+async fn check_unreferenced(
+    tx: &mut SqliteConnection,
+    def: &EntityDef,
+    id: &str,
+) -> Result<(), CommandError> {
+    for b in &def.referenced_by {
+        let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {} WHERE json_extract(data, '$.{}') = ?",
+            b.table, b.field
+        )))
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if count > 0 {
+            return Err(CommandError::EntityReferenced {
+                by: b.type_.clone(),
+                field: b.field.clone(),
+                count,
+            });
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -335,7 +445,63 @@ impl EntityStore {
         )))
         .execute(&self.pool)
         .await?;
+        // Reference lookups (delete guard, titles) go through an expression index.
+        for r in &def.refs {
+            let f = &r.field;
+            sqlx::query(AssertSqlSafe(format!(
+                "CREATE INDEX IF NOT EXISTS {t}_{f}_ref ON {t} (json_extract(data, '$.{f}'))"
+            )))
+            .execute(&self.pool)
+            .await?;
+        }
         Ok(())
+    }
+
+    /// `{id: title}` of the rows that `items`' reference fields point at,
+    /// for lists to show a name instead of an id. `can_read(type)` says
+    /// whether the caller may see that type; unreadable targets, missing
+    /// rows and non-string titles are left out.
+    pub async fn ref_titles(
+        &self,
+        def: &EntityDef,
+        targets: &(dyn Fn(&str) -> Option<Arc<EntityDef>> + Sync),
+        can_read: &(dyn Fn(&str) -> bool + Sync),
+        items: &[Value],
+    ) -> anyhow::Result<serde_json::Map<String, Value>> {
+        let mut out = serde_json::Map::new();
+        for r in &def.refs {
+            if !can_read(&r.target) {
+                continue;
+            }
+            let Some(target) = targets(&r.target) else {
+                continue;
+            };
+            let mut ids: Vec<&str> = items
+                .iter()
+                .filter_map(|i| ref_value(&i["data"], &r.field))
+                .filter(|id| !id.is_empty() && !out.contains_key(*id))
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            if ids.is_empty() {
+                continue;
+            }
+            let marks = vec!["?"; ids.len()].join(",");
+            let sql = format!(
+                "SELECT id, json_extract(data, '$.{}') FROM {} WHERE id IN ({marks})",
+                target.title_field, target.table
+            );
+            let mut q = sqlx::query_as::<_, (String, Option<String>)>(AssertSqlSafe(sql));
+            for id in &ids {
+                q = q.bind(*id);
+            }
+            for (id, title) in q.fetch_all(&self.pool).await? {
+                if let Some(t) = title {
+                    out.insert(id, Value::String(t));
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Newest first (ids are time-ordered); `next` is the cursor for the following page.
@@ -445,6 +611,7 @@ impl EntityStore {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(anyhow::Error::from)?;
+        check_refs(&mut tx, def, &data, None).await?;
         sqlx::query(AssertSqlSafe(format!(
             "INSERT INTO {} (id, data, version, search_key, created_at, updated_at, created_by, updated_by)
              VALUES (?, ?, 1, ?, ?, ?, ?, ?)",
@@ -497,6 +664,7 @@ impl EntityStore {
             .await
             .map_err(anyhow::Error::from)?;
         let before = fetch_data(&mut tx, def, id).await?;
+        check_refs(&mut tx, def, &data, before.as_ref()).await?;
         let affected = sqlx::query(AssertSqlSafe(format!(
             "UPDATE {} SET data = ?, version = ?, search_key = ?, updated_at = ?, updated_by = ?
              WHERE id = ? AND version = ?",
@@ -589,6 +757,9 @@ impl EntityStore {
             .await
             .map_err(anyhow::Error::from)?;
         let before = fetch_data(&mut tx, def, id).await?;
+        if before.is_some() {
+            check_unreferenced(&mut tx, def, id).await?;
+        }
         let affected = sqlx::query(AssertSqlSafe(format!(
             "DELETE FROM {} WHERE id = ? AND version = ?",
             def.table
@@ -720,5 +891,28 @@ fn fields_of_type(schema: &Value, ty: &str) -> Vec<String> {
                 })
         })
         .map(|(k, _)| k.clone())
+        .collect()
+}
+
+/// `(name, value)` of the schema's top-level properties carrying the string
+/// annotation `key` (e.g. `x-ref`), looking through `Option` wrappers.
+fn fields_with(schema: &Value, key: &str) -> Vec<(String, String)> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    props
+        .iter()
+        .filter_map(|(k, p)| {
+            let direct = p.get(key).and_then(Value::as_str);
+            let wrapped = || {
+                ["anyOf", "oneOf"].iter().find_map(|w| {
+                    p.get(*w)
+                        .and_then(Value::as_array)?
+                        .iter()
+                        .find_map(|a| a.get(key).and_then(Value::as_str))
+                })
+            };
+            direct.or_else(wrapped).map(|v| (k.clone(), v.to_owned()))
+        })
         .collect()
 }

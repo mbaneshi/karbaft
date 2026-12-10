@@ -15,7 +15,8 @@
 		hint,
 		error,
 		required = false,
-		disabled = false
+		disabled = false,
+		onsearch
 	}: {
 		id: string;
 		label: string;
@@ -26,12 +27,14 @@
 		error?: string;
 		required?: boolean;
 		disabled?: boolean;
+		/** Search elsewhere (e.g. on the server): called with the typed text, and `options` are shown as given. */
+		onsearch?: (q: string) => void;
 	} = $props();
 
 	let search = $state('');
 	let open = $state(false);
 	const filtered = $derived(
-		search === '' ? options : options.filter((o) => o.label.toLowerCase().includes(search.trim().toLowerCase()))
+		search === '' || onsearch ? options : options.filter((o) => o.label.toLowerCase().includes(search.trim().toLowerCase()))
 	);
 	const selectedLabel = $derived(options.find((o) => o.value === value)?.label ?? '');
 </script>
@@ -45,7 +48,10 @@
 			items={filtered}
 			{disabled}
 			onOpenChange={(o) => {
-				if (!o) search = '';
+				if (!o && search !== '') {
+					search = '';
+					onsearch?.('');
+				}
 			}}
 		>
 			<div class="combo">
@@ -56,6 +62,7 @@
 					defaultValue={selectedLabel}
 					oninput={(e) => {
 						search = e.currentTarget.value;
+						onsearch?.(search.trim());
 						open = true; // typing (or pasting) always shows the matches
 					}}
 					aria-describedby={c.describedby}

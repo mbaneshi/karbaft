@@ -1,0 +1,113 @@
+<script lang="ts">
+	import Button from '$lib/components/Button.svelte';
+	import Combobox from '$lib/components/Combobox.svelte';
+	import type { Option } from '$lib/components/types';
+	import { getEntity, listEntities } from '$lib/api/entities';
+	import { modules } from '$lib/api/modules';
+	import { UI } from '$lib/messages/ui';
+	import type { EntityInfo, EntityRow, FieldSchema } from '$lib/types';
+
+	/**
+	 * An `x-ref` field: the id of a row of another entity type, picked by its
+	 * title from a list searched on the server. An optional reference (the
+	 * schema allows null) can be cleared.
+	 */
+	let {
+		id,
+		label,
+		field,
+		value = $bindable(null),
+		error
+	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string } = $props();
+
+	const target = $derived(field['x-ref'] ?? '');
+	const optional = $derived(
+		(Array.isArray(field.type) && field.type.includes('null')) || (field.anyOf ?? []).some((a) => a.type === 'null')
+	);
+
+	let info = $state<EntityInfo | null>(null);
+	let options = $state<Option[]>([]);
+	/** The picked row, kept so its title shows even when a search left it out. */
+	let current = $state<Option | null>(null);
+	let seq = 0;
+
+	function titleOf(r: EntityRow): string {
+		const v = info ? r.data[info.title_field] : undefined;
+		return typeof v === 'string' && v !== '' ? v : r.id;
+	}
+
+	async function search(q: string) {
+		if (!info) return;
+		const mine = ++seq;
+		const res = await listEntities(target, { q: q || undefined, limit: 20 });
+		if (mine === seq) options = res.items.map((r) => ({ value: r.id, label: titleOf(r) }));
+	}
+
+	$effect(() => {
+		const t = target;
+		modules().then((mods) => {
+			info = mods.flatMap((m) => m.entities).find((e) => e.type === t) ?? null;
+			void search('');
+		});
+	});
+
+	$effect(() => {
+		const v = value;
+		if (!info || !v || current?.value === v) return;
+		const known = options.find((o) => o.value === v);
+		if (known) {
+			current = known;
+			return;
+		}
+		getEntity(target, v).then(
+			(r) => (current = { value: v, label: titleOf(r) }),
+			() => (current = { value: v, label: UI.refRemoved })
+		);
+	});
+
+	const shown = $derived(current && !options.some((o) => o.value === current!.value) ? [current, ...options] : options);
+
+	function pick(v: string) {
+		const o = shown.find((x) => x.value === v);
+		if (o) current = o;
+		value = v === '' ? (optional ? null : '') : v;
+	}
+</script>
+
+<div class="ref">
+	{#key current?.value ?? ''}
+		<Combobox
+			{id}
+			{label}
+			options={shown}
+			hint={field['x-hint'] ?? UI.refHint}
+			{error}
+			bind:value={() => value ?? '', pick}
+			onsearch={(q) => void search(q)}
+		/>
+	{/key}
+	{#if optional && value}
+		<Button
+			variant="quiet"
+			icon="close"
+			aria-label={`${UI.refClear}: ${label}`}
+			title={UI.refClear}
+			onclick={() => {
+				current = null;
+				value = null;
+			}}
+		/>
+	{/if}
+</div>
+
+<style>
+	.ref {
+		display: flex;
+		align-items: end;
+		gap: var(--space-gap-inline);
+	}
+	.ref > :global(:first-child) {
+		flex: 1;
+		min-inline-size: 0;
+	}
+</style>
