@@ -34,6 +34,15 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     const INTAKE_FIELDS: &'static [&'static str] = &[];
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
+    /// Narrows the retention rule: an SQL condition the sweep ANDs onto
+    /// `t.created_at < ?1`, where `t` is this entity's row and `?1` the
+    /// cutoff (now minus `RETENTION_DAYS`, same text format as
+    /// `created_at`/`updated_at`). E.g. keep a contact while it has recent
+    /// activity:
+    /// `Some("t.updated_at < ?1 AND NOT EXISTS (SELECT 1 FROM crm_deal d
+    /// WHERE json_extract(d.data, '$.contact') = t.id AND d.updated_at >= ?1)")`.
+    /// Needs `RETENTION_DAYS`; checked against the schema at boot.
+    const RETENTION_WHERE: Option<&'static str> = None;
     /// Top-level fields whose *values* may be copied into the event log
     /// (K6). Safe by default: an entity that lists nothing logs no values,
     /// only that an event happened. List only non-personal fields; an
@@ -87,6 +96,8 @@ pub struct EntityDef {
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
     pub retention_days: Option<u32>,
+    /// See [`Entity::RETENTION_WHERE`].
+    pub retention_where: Option<String>,
     /// See [`Entity::AUDIT_VALUES`].
     pub audit_values: Vec<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
@@ -146,6 +157,7 @@ impl EntityDef {
             schema,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
             retention_days: E::RETENTION_DAYS,
+            retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
             phone_fields,
             refs,

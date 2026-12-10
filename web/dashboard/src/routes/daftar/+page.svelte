@@ -7,7 +7,7 @@
 	import { latinDigits } from '$lib/components/digits';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
-	import { BUSINESS_TABLES, DAFTAR, ENTITY_TEXT, TABLES, tableTitle } from '$lib/messages/daftar';
+	import { BUSINESS_TABLES, DAFTAR, TABLES, tableTitle } from '$lib/messages/daftar';
 
 	/**
 	 * Daftar's front page: the business data first, as a compact list with
@@ -36,7 +36,7 @@
 
 	const isBusiness = (t: Table) => t.class === 'entity' || BUSINESS_TABLES.includes(t.name);
 	const titleOf = (t: Table) => tableTitle(t) ?? t.name;
-	const textOf = (t: Table) => (t.entity_type ? ENTITY_TEXT[t.entity_type] : undefined) ?? TABLES[t.name]?.text ?? '';
+	const textOf = (t: Table) => t.text ?? TABLES[t.name]?.text ?? '';
 	const byTitle = (a: Table, b: Table) => titleOf(a).localeCompare(titleOf(b), 'fa');
 	/** Content (the entities) first, then customers, sales and files. */
 	const businessOrder = (a: Table, b: Table) =>

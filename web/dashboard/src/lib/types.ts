@@ -60,6 +60,12 @@ export interface ObjectSchema {
 	properties?: Record<string, FieldSchema>;
 	/** The visible fields in form order. */
 	'x-order'?: string[];
+	/** On an entity: its menu icon (`design/icons`), else a folder. */
+	'x-icon'?: string;
+	/** On an entity: its menu section id, else «محتوا». */
+	'x-section'?: string;
+	/** On an entity: one plain Persian line on what it holds (Daftar). */
+	'x-description'?: string;
 }
 
 export interface Group {

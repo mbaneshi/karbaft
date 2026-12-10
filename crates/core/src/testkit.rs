@@ -1,0 +1,194 @@
+//! Test kit for modules (feature `testkit`): one call builds a throwaway
+//! site, a fresh SQLite database in a temp folder with every migration, the
+//! given modules registered and enabled, and an owner user, and returns a
+//! [`TestSite`] that runs commands and reads entities.
+//!
+//! ```ignore
+//! let site = TestSite::new(vec![Box::new(Leads)]).await;
+//! let id = site.create("lead", json!({"name": "مریم", "phone": "09123456789", "page": "home"})).await?;
+//! assert_eq!(site.get("lead", &id).await.unwrap()["data"]["status"], "new");
+//! ```
+//!
+//! A module's dev-dependency enables it:
+//! `karb-core = { path = "../../core", features = ["testkit"] }`.
+
+use crate::auth::{Actor, create_user};
+use crate::capability::Capabilities;
+use crate::command::{CommandError, Commands};
+use crate::ctx::Ctx;
+use crate::entity::{EntityDef, EntityStore};
+use crate::events::Bus;
+use crate::module::{Module, ModuleRegistry};
+use crate::policy::RolePolicy;
+use crate::settings::Registry;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+pub use sqlx::SqlitePool as Pool;
+
+/// A throwaway site; the database is deleted when it drops.
+pub struct TestSite {
+    _dir: tempfile::TempDir,
+    pool: SqlitePool,
+    commands: Commands,
+    registry: ModuleRegistry,
+    store: EntityStore,
+    owner: Actor,
+}
+
+impl TestSite {
+    /// Panics on any setup failure (a broken module fails its tests loudly).
+    pub async fn new(modules: Vec<Box<dyn Module>>) -> TestSite {
+        TestSite::try_new(modules).await.expect("test site builds")
+    }
+
+    /// Like [`TestSite::new`], returning the error instead (e.g. to test
+    /// that a bad declaration stops the boot).
+    pub async fn try_new(modules: Vec<Box<dyn Module>>) -> anyhow::Result<TestSite> {
+        let dir = tempfile::tempdir()?;
+        let pool = crate::db::open(dir.path()).await?;
+        let owner = create_user(&pool, "owner", "owner-password", "admin").await?;
+        let bus = Bus::new();
+        let mut commands = Commands::new(Arc::new(RolePolicy));
+        let registry = ModuleRegistry::build(
+            modules,
+            pool.clone(),
+            &mut Registry::new(),
+            &mut commands,
+            &Capabilities::default(),
+            Arc::new(crate::clock::SystemClock),
+            Arc::new(crate::ids::UuidV7),
+            bus.clone(),
+        )
+        .await?;
+        Ok(TestSite {
+            _dir: dir,
+            store: EntityStore::new(pool.clone(), bus),
+            pool,
+            commands,
+            registry,
+            owner,
+        })
+    }
+
+    /// The site owner (role `admin`: every permission).
+    pub fn owner(&self) -> &Actor {
+        &self.owner
+    }
+
+    /// An anonymous visitor holding the intake permissions of the enabled
+    /// modules, as the public form route does.
+    pub fn visitor(&self) -> Actor {
+        Actor::visitor(self.registry.intake_perms())
+    }
+
+    /// The owner's AI agent (writes need approval: `Ask` commands fail with
+    /// `NeedsApproval`).
+    pub fn agent(&self) -> Actor {
+        Actor::agent_for(&self.owner)
+    }
+
+    /// Runs a command as the owner.
+    pub async fn run(&self, command: &str, input: Value) -> Result<Value, CommandError> {
+        self.run_as(&self.owner, command, input).await
+    }
+
+    /// Runs a command as `actor`, through the full pipeline (policy,
+    /// autonomy, module enablement, validation).
+    pub async fn run_as(
+        &self,
+        actor: &Actor,
+        command: &str,
+        input: Value,
+    ) -> Result<Value, CommandError> {
+        self.commands
+            .run(&Ctx::system(actor.clone()), command, input)
+            .await
+    }
+
+    /// `<type>.create` as the owner; returns the new id.
+    pub async fn create(&self, type_: &str, data: Value) -> Result<String, CommandError> {
+        let out = self
+            .run(&format!("{type_}.create"), json!({ "data": data }))
+            .await?;
+        Ok(out["id"].as_str().unwrap_or_default().to_owned())
+    }
+
+    /// `{id, version, data, updated_at}`, or `None`.
+    pub async fn get(&self, type_: &str, id: &str) -> Option<Value> {
+        self.store
+            .get(&self.def(type_), id)
+            .await
+            .expect("entity read")
+    }
+
+    /// Every row of a type, newest first (up to 200).
+    pub async fn list(&self, type_: &str) -> Vec<Value> {
+        let out = self
+            .store
+            .list(&self.def(type_), None, None, 200)
+            .await
+            .expect("entity list");
+        out["items"].as_array().cloned().unwrap_or_default()
+    }
+
+    /// The registered declaration of an entity type; panics if unknown.
+    pub fn def(&self, type_: &str) -> Arc<EntityDef> {
+        self.registry
+            .entity(type_)
+            .unwrap_or_else(|| panic!("no entity type {type_:?} registered"))
+    }
+
+    /// `[{name, permission, autonomy, ...}]` of every registered command.
+    pub fn commands(&self) -> Value {
+        self.commands.list()
+    }
+
+    /// Turns a module on or off, as the owner would.
+    pub async fn set_enabled(&self, module: &str, enabled: bool) {
+        self.run(
+            "modules.set_enabled",
+            json!({"module": module, "enabled": enabled}),
+        )
+        .await
+        .expect("modules.set_enabled");
+    }
+
+    /// Links the owner's Bale chat, so `notify::owner` queues messages.
+    pub async fn link_owner_chat(&self, chat_id: &str) {
+        let value = json!({ "bale_chat_id": chat_id }).to_string();
+        sqlx::query(
+            r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+               VALUES ('notify', ?, 1, 'system', '2026-01-01T00:00:00.000Z')
+               ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
+        )
+        .bind(value)
+        .execute(&self.pool)
+        .await
+        .expect("link owner chat");
+    }
+
+    /// The `(channel, recipient, text)` of every queued outbox message, oldest first.
+    pub async fn outbox(&self) -> Vec<(String, String, String)> {
+        sqlx::query_as("SELECT channel, recipient, body FROM outbox ORDER BY rowid")
+            .fetch_all(&self.pool)
+            .await
+            .expect("outbox read")
+    }
+
+    /// `(event, after)` logged for one entity row, oldest first: the event
+    /// name (`<type>.<verb>`) and the logged payload as JSON text, if any.
+    pub async fn events(&self, id: &str) -> Vec<(String, Option<String>)> {
+        sqlx::query_as("SELECT event, after FROM event_log WHERE entity_id = ? ORDER BY seq")
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .expect("event log read")
+    }
+
+    /// The database, for reads the helpers above do not cover.
+    pub fn pool(&self) -> &SqlitePool {
+        &self.pool
+    }
+}

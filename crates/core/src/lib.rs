@@ -27,6 +27,8 @@ pub mod sdk;
 pub mod settings;
 pub mod site;
 pub mod storage;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 pub mod text;
 pub mod theme;
 pub mod types;

@@ -104,14 +104,6 @@ export const TABLES: Record<string, { title: string; text: string }> = {
 	chat_link_code: { title: 'کدهای وصل کردن بله', text: 'کدهای یک‌بارمصرف برای وصل کردن حساب بله.' }
 };
 
-/** One-line descriptions of the entities (their names come from the entity itself). */
-export const ENTITY_TEXT: Record<string, string> = {
-	page: 'صفحه‌های ثابت سایت، مثل «دربارهٔ ما» و «تماس».',
-	post: 'نوشته‌ها و خبرهای سایت.',
-	faq_item: 'پرسش‌های متداول و پاسخ‌هایشان.',
-	lead: 'درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.'
-};
-
 /**
  * Tables shown with the business data although they are not entities:
  * the rest of the non-entity tables sit under «جزئیات فنی».

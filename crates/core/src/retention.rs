@@ -47,6 +47,19 @@ pub struct Report {
     pub chat_links: crate::bot_link::Swept,
 }
 
+/// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
+pub(crate) fn candidates_sql(def: &EntityDef) -> String {
+    let extra = def
+        .retention_where
+        .as_deref()
+        .map(|w| format!(" AND ({w})"))
+        .unwrap_or_default();
+    format!(
+        "SELECT t.id FROM {} t WHERE t.created_at < ?1{extra} ORDER BY t.created_at",
+        def.table
+    )
+}
+
 /// Runs one sweep over `defs` (entities without a retention rule are
 /// skipped) and the kernel's own tables, then truncates the WAL.
 pub async fn sweep(
@@ -71,13 +84,10 @@ pub async fn sweep(
             continue;
         };
         let cutoff = to_db(now - Duration::days(i64::from(days)));
-        let ids: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT id FROM {} WHERE created_at < ? ORDER BY created_at",
-            def.table
-        )))
-        .bind(&cutoff)
-        .fetch_all(pool)
-        .await?;
+        let ids: Vec<String> = sqlx::query_scalar(AssertSqlSafe(candidates_sql(def)))
+            .bind(&cutoff)
+            .fetch_all(pool)
+            .await?;
         for id in ids {
             if store
                 .remove(&ctx, def, &id, "purged", "retention.sweep")

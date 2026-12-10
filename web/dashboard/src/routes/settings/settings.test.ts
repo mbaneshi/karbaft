@@ -7,7 +7,8 @@ import { cssName, frameDoc, themeVars } from './preview';
 describe('menu icons (#107)', () => {
 	it('every entry has its own icon', () => {
 		const groups = fixture.schema.groups as unknown as Group[];
-		const entities = ['page', 'post', 'faq_item', 'lead'].map((type) => ({ type, label: type, label_plural: type })) as EntityInfo[];
+		const schemas = { page: { 'x-icon': 'file' }, post: { 'x-icon': 'article' }, faq_item: { 'x-icon': 'question' }, lead: { 'x-icon': 'address-book', 'x-section': 'audience' } } as Record<string, object>;
+		const entities = Object.entries(schemas).map(([type, schema]) => ({ type, label: type, label_plural: type, schema })) as EntityInfo[];
 		const menu = buildMenu(routeMenus, { groups, entities, perms: ['*:*'] }).filter((e) => !e.href.startsWith('/dev-kit'));
 		const icons = menu.map((e) => e.icon);
 		expect(icons.every(Boolean)).toBe(true);
