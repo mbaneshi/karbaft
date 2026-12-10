@@ -1,0 +1,245 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { updateEntity } from '$lib/api/entities';
+	import { Badge, Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
+	import { faDigits } from '$lib/components/digits';
+	import { jalali } from '$lib/jalali';
+	import { problemMessage } from '$lib/messages';
+	import type { EntityInfo, EntityRow } from '$lib/types';
+	import ActivityDialog from './ActivityDialog.svelte';
+	import { crmInfo, enumLabels, listAll, siteTz } from './data';
+	import { byStage, isOverdue, STAGES, type Stage } from './logic';
+	import { CRM } from './messages';
+
+	/**
+	 * The pipeline: one column per stage. A move is a plain update of the
+	 * opportunity through its command, so the audit log has every step.
+	 */
+	let info = $state<Record<string, EntityInfo> | null>(null);
+	let off = $state(false);
+	let failure = $state('');
+	let opps = $state<EntityRow[] | null>(null);
+	let titles = $state<Record<string, string>>({});
+	let attempt = $state(0);
+	let busy = $state<string | null>(null);
+
+	let lostFor = $state<EntityRow | null>(null);
+	let lostOpen = $state(false);
+	let lostReason = $state('');
+	let activityFor = $state<{ id: string; title: string } | null>(null);
+	let activityOpen = $state(false);
+
+	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+
+	async function load() {
+		failure = '';
+		try {
+			const i = await crmInfo();
+			if (!i) {
+				off = true;
+				return;
+			}
+			info = i;
+			const res = await listAll('crm_opportunity');
+			opps = res.items;
+			titles = res.refTitles;
+		} catch (e) {
+			failure = message(e);
+		}
+	}
+
+	$effect(() => {
+		void attempt;
+		void load();
+	});
+
+	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
+	const kindLabels = $derived(enumLabels(info?.crm_activity, 'kind'));
+	const tz = $derived(siteTz(info?.crm_opportunity));
+	const options = $derived(STAGES.map((s) => ({ value: s, label: stageLabels[s] ?? s })));
+	const columns = $derived(opps ? byStage(opps) : null);
+	const now = new Date();
+
+	async function move(o: EntityRow, stage: Stage, extra: Record<string, unknown> = {}) {
+		if (stage === o.data.stage) return;
+		if (stage === 'lost' && !extra.lost_reason) {
+			lostFor = o;
+			lostReason = '';
+			lostOpen = true;
+			return;
+		}
+		busy = o.id;
+		try {
+			const data = { ...o.data, stage, ...extra };
+			const res = await updateEntity('crm_opportunity', o.id, data, o.version);
+			o.data = data;
+			o.version = res.version;
+			toasts.show(CRM.moved(String(o.data.title), stageLabels[stage] ?? stage), 'success');
+		} catch (e) {
+			toasts.show(message(e), 'danger');
+			attempt++;
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function confirmLost(e: SubmitEvent) {
+		e.preventDefault();
+		if (!lostFor || !lostReason.trim()) return;
+		lostOpen = false;
+		await move(lostFor, 'lost', { lost_reason: lostReason.trim() });
+		lostFor = null;
+	}
+
+	const money = (v: unknown) => (typeof v === 'number' ? CRM.toman(faDigits(v.toLocaleString('en-US').replace(/,/g, '٬'))) : '');
+</script>
+
+<PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
+	{#snippet actions()}
+		<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>
+		<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button>
+	{/snippet}
+</PageHeader>
+
+{#if off}
+	<p class="note">{CRM.off}</p>
+{:else if failure}
+	<ErrorPanel message={failure} onretry={() => void attempt++} />
+{:else if !columns}
+	<Skeleton lines={6} />
+{:else if opps?.length === 0}
+	<EmptyState title={CRM.empty} text={CRM.emptyText} icon="columns">
+		{#snippet action()}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/snippet}
+	</EmptyState>
+{:else}
+	<div class="board" data-testid="pipeline">
+		{#each STAGES as stage (stage)}
+			<section class="column" aria-labelledby="crm-col-{stage}" data-stage={stage}>
+				<h2 id="crm-col-{stage}">
+					{stageLabels[stage] ?? stage}
+					<span class="count">{faDigits(columns[stage].length)}</span>
+				</h2>
+				<ul>
+					{#each columns[stage] as o (o.id)}
+						{@const title = String(o.data.title ?? '')}
+						{@const at = typeof o.data.next_follow_up === 'string' ? o.data.next_follow_up : ''}
+						<li class="card" data-testid="opportunity">
+							<a class="title" href="{base}/e/crm_opportunity/{encodeURIComponent(o.id)}">{title}</a>
+							{#if typeof o.data.business === 'string'}
+								<span class="sub">{titles[o.data.business] ?? ''}</span>
+							{/if}
+							{#if money(o.data.estimated_value_toman)}<span class="sub">{money(o.data.estimated_value_toman)}</span>{/if}
+							{#if at}
+								<span class="sub">
+									{CRM.followUp}: {jalali(at)}
+									{#if !['won', 'lost'].includes(stage) && isOverdue(at, now, tz)}<Badge tone="warning">{CRM.overdue}</Badge>{/if}
+								</span>
+							{/if}
+							<Select
+								id="crm-stage-{o.id}"
+								label={CRM.stage}
+								{options}
+								value={stage}
+								disabled={busy === o.id}
+								onchange={(v) => void move(o, v as Stage)}
+							/>
+							<Button
+								variant="quiet"
+								icon="pencil"
+								onclick={() => {
+									activityFor = { id: o.id, title };
+									activityOpen = true;
+								}}>{CRM.logActivity}</Button
+							>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+	</div>
+{/if}
+
+<Dialog bind:open={lostOpen} title={CRM.lostTitle}>
+	<form id="crm-lost" onsubmit={confirmLost}>
+		<TextField id="crm-lost-reason" label={CRM.lostReason} bind:value={lostReason} required />
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (lostOpen = false)}>{CRM.cancel}</Button>
+		<Button type="submit" form="crm-lost" variant="primary" disabled={!lostReason.trim()}>{CRM.save}</Button>
+	{/snippet}
+</Dialog>
+
+{#if activityFor}
+	<ActivityDialog
+		bind:open={activityOpen}
+		opportunity={activityFor}
+		kinds={kindLabels}
+		{tz}
+		ondone={() => {
+			toasts.show(CRM.logged, 'success');
+			attempt++;
+		}}
+	/>
+{/if}
+
+<style>
+	.note {
+		color: var(--color-text-muted);
+	}
+	.board {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(15rem, 1fr);
+		gap: var(--space-gap-stack);
+		overflow-x: auto;
+		padding-block-end: 0.5rem;
+	}
+	.column {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		min-inline-size: 0;
+		padding: 0.75rem;
+		background: var(--color-surface-sunken);
+		border-radius: var(--radius-card);
+	}
+	h2 {
+		display: flex;
+		justify-content: space-between;
+		margin: 0;
+		font-size: var(--font-size-md);
+	}
+	.count {
+		color: var(--color-text-muted);
+		font-weight: 400;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.card {
+		display: grid;
+		gap: 0.35rem;
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.title {
+		font-weight: 600;
+		color: inherit;
+	}
+	.sub {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
+	}
+</style>

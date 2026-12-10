@@ -1,0 +1,175 @@
+import { render, screen, waitFor } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => {
+	const real = await orig<typeof import('$lib/api/entities')>();
+	return { ...real, listEntities: vi.fn() };
+});
+
+import * as entities from '$lib/api/entities';
+import * as mods from '$lib/api/modules';
+import type { ModuleInfo } from '$lib/types';
+import FollowUps from './FollowUps.svelte';
+import { menu } from './menu';
+import {
+	BUSINESS_COLUMNS,
+	businessData,
+	byStage,
+	classify,
+	contactData,
+	CSV_COLUMNS,
+	domainOf,
+	dueFollowUps,
+	foldPhone,
+	keysOf,
+	readImport,
+	summarize
+} from './logic';
+
+const header = CSV_COLUMNS.join(',');
+const line = (cells: Partial<Record<(typeof CSV_COLUMNS)[number], string>>) =>
+	CSV_COLUMNS.map((c) => {
+		const v = cells[c] ?? '';
+		return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+	}).join(',');
+
+/** A synthetic 20-row file in lead-scout's shape, with planted duplicates. */
+function fixture(): string {
+	const rows = [];
+	for (let i = 1; i <= 16; i++) {
+		rows.push(
+			line({
+				name: `کلینیک نمونه ${i}`,
+				category: 'dental clinic',
+				city: 'شیراز',
+				phone: i <= 3 ? `+98713600000${i}` : '',
+				website: i === 4 ? 'https://www.clinic4.example' : '',
+				source: 'osm',
+				source_ref: `osm:node/${i}`,
+				collected_at: '2026-12-10T03:44:52.000Z',
+				verification: 'unverified',
+				usage_restrictions: 'ODbL: attribution required (© OpenStreetMap contributors)'
+			})
+		);
+	}
+	// 17: same OSM id as row 2 → certain
+	rows.push(line({ name: 'کلینیک تکراری', city: 'شیراز', source: 'osm', source_ref: 'osm:node/2' }));
+	// 18: same landline as row 1, written differently → possible
+	rows.push(line({ name: 'مطب دیگر', city: 'شیراز', phone: '071-36000001', source: 'osm', source_ref: 'osm:node/918' }));
+	// 19: same domain as row 4 → possible
+	rows.push(line({ name: 'سایت دیگر', city: 'شیراز', website: 'clinic4.example/about', source: 'osm', source_ref: 'osm:node/919' }));
+	// 20: same name and city as row 5, spaced differently (ZWNJ, «دکتر») → possible; a formula-escaped cell
+	rows.push(line({ name: 'کلینیک  دکتر نمونه\u200c5', city: 'شیراز', notes: "'=HYPERLINK(1)", source: 'osm', source_ref: 'osm:node/920' }));
+	return `﻿${header}\r\n${rows.join('\r\n')}\r\n`;
+}
+
+describe('import CSV contract', () => {
+	it('accepts exactly the header, with or without the contact columns', () => {
+		expect(readImport(`${header}\n`).ok).toBe(true);
+		expect(readImport(`${BUSINESS_COLUMNS.join(',')}\n`).ok).toBe(true);
+		const swapped = readImport(`city,name,${CSV_COLUMNS.slice(2).join(',')}\n`);
+		expect(swapped).toMatchObject({ ok: false, error: 'header' });
+		expect(readImport(`${header},extra\n`)).toMatchObject({ ok: false, error: 'header' });
+		expect(readImport('')).toMatchObject({ ok: false, error: 'empty' });
+	});
+
+	it('strips one leading formula-escape quote, once', () => {
+		const r = readImport(`${header}\n${line({ name: "'=1+1", notes: "''x" })}\n`);
+		expect(r.ok && r.rows[0].name).toBe('=1+1');
+		expect(r.ok && r.rows[0].notes).toBe("'x");
+	});
+
+	it('a 20-row dry run: certain skipped, possible listed, nothing merged', () => {
+		const r = readImport(fixture());
+		if (!r.ok) throw new Error('fixture rejected');
+		expect(r.rows).toHaveLength(20);
+		expect(r.rows[19].notes).toBe('=HYPERLINK(1)');
+		const v = classify(r.rows, []);
+		expect(summarize(v)).toEqual({ total: 20, new: 16, certain: 1, possible: 3, invalid: 0 });
+		expect(v[16]).toMatchObject({ kind: 'certain' });
+		expect(v[17]).toMatchObject({ kind: 'possible', matches: [{ reasons: ['phone'] }] });
+		expect(v[18]).toMatchObject({ kind: 'possible', matches: [{ reasons: ['domain'] }] });
+		expect(v[19]).toMatchObject({ kind: 'possible', matches: [{ reasons: ['name_city'] }] });
+		// a second import of the same file: every row is a certain duplicate
+		const again = classify(r.rows, r.rows.map((x) => keysOf(x)));
+		expect(summarize(again).certain).toBe(20);
+	});
+
+	it('maps rows onto entity data', () => {
+		const r = readImport(`${header}\n${line({ name: 'الف', source: 'weird', verification: 'x', collected_at: 'nope', contact_name: 'ب', contact_phone: '09121234567' })}\n`);
+		if (!r.ok) throw new Error();
+		expect(businessData(r.rows[0])).toMatchObject({ name: 'الف', source: 'import', verification: 'unverified', collected_at: null });
+		expect(contactData(r.rows[0])).toMatchObject({ name: 'ب', phone: '09121234567', email: null });
+		expect(contactData({ ...r.rows[0], contact_name: '' })).toBeNull();
+	});
+
+	it('folds phones and domains', () => {
+		expect(foldPhone('+98 71 3628 2628')).toBe(foldPhone('۰۷۱-۳۶۲۸۲۶۲۸'));
+		expect(domainOf('https://instagram.com/clinic')).toBe('');
+		expect(domainOf('www.Clinic.ir/x')).toBe('clinic.ir');
+	});
+});
+
+describe('pipeline and follow-ups', () => {
+	const now = new Date('2026-12-10T08:00:00.000Z'); // 11:30 in Tehran
+	const opp = (id: string, stage: string, at?: string) => ({ id, version: 1, data: { title: id, stage, next_follow_up: at ?? null } });
+
+	it('today or overdue, open only, oldest first', () => {
+		const due = dueFollowUps(
+			[
+				opp('late', 'contacted', '2026-12-08T05:30:00.000Z'),
+				opp('today', 'demo', '2026-12-10T19:00:00.000Z'), // still the 10th in Tehran (22:30)
+				opp('tomorrow', 'demo', '2026-12-10T21:00:00.000Z'), // 00:30 on the 11th in Tehran
+				opp('lost', 'lost', '2026-12-01T05:30:00.000Z'),
+				opp('none', 'meeting')
+			],
+			now,
+			'Asia/Tehran'
+		);
+		expect(due.map((o) => o.id)).toEqual(['late', 'today']);
+	});
+
+	it('groups by stage in order', () => {
+		const g = byStage([opp('a', 'demo'), opp('b', 'proposal'), opp('c', '??')]);
+		expect(Object.keys(g)).toEqual(['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding']);
+		expect(g.demo.map((o) => o.id)).toEqual(['a']);
+		expect(g.discovered.map((o) => o.id)).toEqual(['c']);
+	});
+
+	it('the pipeline is in the menu only with the CRM on', () => {
+		const ctx = (types: string[]) => ({ groups: [], perms: [], entities: types.map((type) => ({ type, label: '', label_plural: '', title_field: '', schema: {} })) });
+		expect(typeof menu === 'function' && menu(ctx(['crm_opportunity']))).toMatchObject([{ href: '/crm', section: 'audience' }]);
+		expect(typeof menu === 'function' && menu(ctx(['lead']))).toEqual([]);
+	});
+
+	it('«پیگیری‌های امروز» lists what is due, linked to its record', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(now);
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
+		]);
+		vi.mocked(entities.listEntities).mockResolvedValue({
+			items: [
+				{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', business: 'b1', stage: 'demo', next_follow_up: '2026-12-09T06:00:00.000Z' } },
+				{ id: 'o2', version: 1, data: { title: 'بعداً', business: 'b1', stage: 'demo', next_follow_up: '2026-12-20T06:00:00.000Z' } }
+			],
+			next: null,
+			ref_titles: { b1: 'کلینیک الف' }
+		});
+		render(FollowUps);
+		await waitFor(() => expect(screen.getByTestId('followups')).toBeInTheDocument());
+		const link = screen.getByRole('link', { name: 'سایت کلینیک' });
+		expect(link.getAttribute('href')).toContain('/e/crm_opportunity/o1');
+		expect(screen.queryByText('بعداً')).toBeNull();
+		expect(screen.getByText('کلینیک الف')).toBeInTheDocument();
+		vi.useRealTimers();
+	});
+
+	it('shows nothing when the CRM is off', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([]);
+		const { container } = render(FollowUps);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(container.querySelector('[data-testid="followups"]')).toBeNull();
+	});
+});

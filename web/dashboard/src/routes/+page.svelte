@@ -9,6 +9,7 @@
 	import { BarChart, StatCard } from '$lib/components/data';
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
+	import FollowUps from './crm/FollowUps.svelte';
 	import { today } from '$lib/components/jalaliCalendar';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -195,6 +196,8 @@
 		</div>
 	{/if}
 </section>
+
+<FollowUps />
 
 {#if ov}
 	<section aria-labelledby="ov-services" class="block">
