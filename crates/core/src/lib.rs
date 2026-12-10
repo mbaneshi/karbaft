@@ -16,6 +16,7 @@ pub mod eventlog;
 pub mod events;
 pub mod ids;
 pub mod module;
+pub mod module_db;
 pub mod notify;
 pub mod outbox;
 pub mod payment;
@@ -27,6 +28,8 @@ pub mod sdk;
 pub mod settings;
 pub mod site;
 pub mod storage;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 pub mod text;
 pub mod theme;
 pub mod types;

@@ -28,6 +28,7 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "
 tracing = "0.1.44"
 hmac = "0.13.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+tempfile = { version = "3.27.0", optional = true }
 toml = "1.2.3"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v7"] }
@@ -35,6 +36,8 @@ uuid = { version = "1.29.3", features = ["v7"] }
 [features]
 # Exposes the provider contract suites to provider crates' tests.
 contract = []
+# `karb_core::sdk::testkit`: a throwaway site for module tests.
+testkit = ["dep:tempfile"]
 
 [dev-dependencies]
 tempfile = "3.27.0"

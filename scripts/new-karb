@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Scaffolds a new Karb (module crate) and wires it into the binary's module
+# list. Usage: scripts/new-karb <name>   (or: just new-karb <name>)
+#
+# <name> is the module id: ^[a-z][a-z0-9_]*$. It becomes the crate
+# crates/modules/<name> (package karb-module-<name>), one entity type
+# `<name>_item` with a title, and a test on the SDK test kit. Then:
+#   cargo test -p karb-module-<name>
+# Guide: docs/guides/new-karb.md
+set -euo pipefail
+
+name="${1:-}"
+if [[ ! "$name" =~ ^[a-z][a-z0-9_]*$ ]]; then
+  echo "usage: scripts/new-karb <name>   (name: lowercase letters, digits, _; starts with a letter)" >&2
+  exit 2
+fi
+case "$name" in
+  site|all|core|server|hub|karb|sdk)
+    echo "new-karb: \"$name\" is taken by the engine; pick another name" >&2
+    exit 2 ;;
+esac
+
+root="$(cd "$(dirname "$0")/.." >/dev/null && pwd)"
+dir="$root/crates/modules/$name"
+pkg="karb-module-${name//_/-}"
+lib="karb_module_${name}"
+# snake_case -> CamelCase for the Rust type names.
+camel="$(echo "$name" | awk -F_ '{for (i = 1; i <= NF; i++) printf "%s", toupper(substr($i, 1, 1)) substr($i, 2)}')"
+
+if [ -e "$dir" ]; then
+  echo "new-karb: $dir already exists" >&2
+  exit 1
+fi
+if grep -q "\"$name\"" "$root"/crates/modules/*/module.toml 2>/dev/null; then
+  echo "new-karb: a module with id \"$name\" already exists" >&2
+  exit 1
+fi
+
+mkdir -p "$dir/src" "$dir/tests"
+
+cat > "$dir/Cargo.toml" <<EOF
+[package]
+name = "$pkg"
+edition.workspace = true
+license = "Apache-2.0"
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+karb-core = { path = "../../core" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+karb-core = { path = "../../core", features = ["testkit"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+EOF
+
+cat > "$dir/module.toml" <<EOF
+id = "$name"
+version = "0.1.0"
+label = "$name"
+kernel = ">=0.0.1"
+requires = []
+provides = ["$name"]
+EOF
+
+cat > "$dir/src/lib.rs" <<EOF
+//! $camel: TODO say in one line what this Karb is for.
+//!
+//! Uses the engine only through \`karb_core::sdk\` (the boundary test
+//! enforces it). Guide: docs/guides/new-karb.md.
+
+use karb_core::sdk::{Entity, Module, ModuleBuilder};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// One row of this Karb. Rename it, and add fields with Persian labels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["title"],
+    "x-icon" = "folder",
+    "x-description" = "TODO: یک خط دربارهٔ این‌که این بخش چه نگه می‌دارد."
+))]
+pub struct ${camel}Item {
+    #[schemars(length(min = 1, max = 200), extend("x-label" = "عنوان", "x-widget" = "text"))]
+    pub title: String,
+}
+
+impl Entity for ${camel}Item {
+    const TYPE: &'static str = "${name}_item";
+    const LABEL: &'static str = "مورد";
+    const LABEL_PLURAL: &'static str = "$name";
+    const TITLE_FIELD: &'static str = "title";
+    /// Not personal data, so values may be logged (K6). Empty it otherwise.
+    const AUDIT_VALUES: &'static [&'static str] = &["title"];
+}
+
+pub struct $camel;
+
+impl Module for $camel {
+    fn manifest(&self) -> &'static str {
+        include_str!("../module.toml")
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<${camel}Item>();
+    }
+}
+EOF
+
+cat > "$dir/tests/$name.rs" <<EOF
+//! $camel end to end, on the SDK test kit.
+
+use karb_core::sdk::json;
+use karb_core::sdk::testkit::TestSite;
+use $lib::$camel;
+
+#[tokio::test]
+async fn the_owner_creates_and_lists_an_item() {
+    let site = TestSite::new(vec![Box::new($camel)]).await;
+    let id = site
+        .create("${name}_item", json!({"title": "نخستین"}))
+        .await
+        .unwrap();
+    let rows = site.list("${name}_item").await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], id.as_str());
+    assert_eq!(rows[0]["data"]["title"], "نخستین");
+}
+
+#[tokio::test]
+async fn an_empty_title_is_refused() {
+    let site = TestSite::new(vec![Box::new($camel)]).await;
+    let err = site
+        .create("${name}_item", json!({"title": ""}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "validation.failed");
+}
+EOF
+
+# Wire it into the binary's module list (crates/modules/all).
+all="$root/crates/modules/all"
+python3 -I - "$all" "$pkg" "$name" "$lib" "$camel" <<'PY'
+import sys
+all_dir, pkg, name, lib, camel = sys.argv[1:]
+p = f"{all_dir}/Cargo.toml"
+s = open(p).read()
+dep = f'{pkg} = {{ path = "../{name}" }}\n'
+anchor = "[features]"
+assert anchor in s, "crates/modules/all/Cargo.toml: no [features] section"
+before, after = s.split(anchor, 1)
+s = before.rstrip("\n") + "\n" + dep + "\n" + anchor + after
+open(p, "w").write(s)
+p = f"{all_dir}/src/lib.rs"
+s = open(p).read()
+anchor = "    modules\n}"
+assert anchor in s, "crates/modules/all/src/lib.rs: module list end not found"
+s = s.replace(anchor, f"    modules.push(Box::new({lib}::{camel}));\n" + anchor, 1)
+open(p, "w").write(s)
+PY
+
+echo "Created $dir and added it to crates/modules/all."
+echo "Next: cargo test -p $pkg   (then: just serve, and open the dashboard)"

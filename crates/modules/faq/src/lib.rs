@@ -6,7 +6,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("x-order" = ["question", "answer", "published"]))]
+#[schemars(extend(
+    "x-order" = ["question", "answer", "published"],
+    "x-icon" = "question",
+    "x-description" = "پرسش‌های متداول و پاسخ‌هایشان."
+))]
 pub struct FaqItem {
     #[schemars(
         length(min = 1, max = 300),

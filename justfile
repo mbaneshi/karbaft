@@ -31,3 +31,7 @@ release: dashboard
 # Container image for this machine's architecture.
 image:
     docker build -f deploy/Dockerfile -t karb .
+
+# Scaffold a new Karb (module crate) and add it to the binary: just new-karb crm
+new-karb name:
+    scripts/new-karb {{name}}

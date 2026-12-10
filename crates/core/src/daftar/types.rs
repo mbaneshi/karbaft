@@ -94,6 +94,10 @@ pub struct Table {
     pub class: TableClass,
     /// The entity type, for [`TableClass::Entity`].
     pub entity_type: Option<String>,
+    /// One plain Persian line on what the table holds: an entity's
+    /// `x-description`, when it declares one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// True only for entity tables whose commands the caller may run.
     pub editable: bool,
     /// The dashboard path that owns this data (settings, wallet, …), shown
