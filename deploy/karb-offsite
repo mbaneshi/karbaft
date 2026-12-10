@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# karb-offsite: sends each site's newest nightly backup off the host,
+# encrypted, as a document in a private messenger group (#93 step 10).
+#
+#   karb-offsite            send every site in $KARB_ETC/instances
+#   karb-offsite <site>...  send only these sites
+#   karb-offsite --alert <text>   post one line to the group (OnFailure=)
+#
+# It dumps nothing itself: it takes the newest karb-<UTC>.db that the
+# site's own karb-backup@ unit wrote, refuses one older than MAX_AGE_HOURS
+# (that means the nightly backup did not run), compresses it with zstd and
+# encrypts it to an OpenPGP public key. Only the public key lives on the
+# host; the private key stays with the operator, off every server, so a
+# leaked group, bot or host gives nobody the data.
+#
+# Targets come from $KARB_ETC/offsite.env (root-only, 0600):
+#   BALE_BOT_TOKEN, BALE_CHAT_ID           required: a private Bale group
+#   TG_BOT_TOKEN, TG_CHAT_ID, TG_PROXY     optional mirror to Telegram,
+#                                          reached only through TG_PROXY
+#   OFFSITE_PUBKEY                         default $KARB_ETC/offsite.pub.asc
+# Bale is domestic and is always reached directly (no proxy). Tokens are
+# passed to curl through a config on stdin, never on its command line, so
+# they do not show up in `ps`.
+#
+# Every upload must come back with ok=true; then the caption (site, file,
+# sha256 of the plaintext database and of the ciphertext) is the record a
+# restore checks against. The last good run is written to
+# $KARB_STATE_DIR/offsite-status.json. Any failure exits non-zero, so the
+# unit's OnFailure= posts the reason to the group.
+set -euo pipefail
+umask 077
+
+KARB_ETC=${KARB_ETC:-/etc/karb}
+BACKUP_ROOT=${BACKUP_ROOT:-/var/lib/private/karb-backups}
+KARB_STATE_DIR=${KARB_STATE_DIR:-/var/lib/karb-offsite}
+MAX_AGE_HOURS=${MAX_AGE_HOURS:-26}
+CURL=${CURL:-curl}
+GPG=${GPG:-gpg}
+BALE_API=${BALE_API:-https://tapi.bale.ai}
+TG_API=${TG_API:-https://api.telegram.org}
+HOSTNAME_SHOWN=${HOSTNAME_SHOWN:-$(hostname)}
+
+die() { echo "karb-offsite: $*" >&2; exit 1; }
+say() { echo "== $*"; }
+
+[[ -f $KARB_ETC/offsite.env ]] || die "missing $KARB_ETC/offsite.env"
+# shellcheck source=/dev/null
+source "$KARB_ETC/offsite.env"
+: "${BALE_BOT_TOKEN:?set in offsite.env}" "${BALE_CHAT_ID:?set in offsite.env}"
+OFFSITE_PUBKEY=${OFFSITE_PUBKEY:-$KARB_ETC/offsite.pub.asc}
+# Checked here, not in targets(): that runs in a subshell, where die would
+# not stop the run.
+if [[ -n ${TG_BOT_TOKEN:-} && -z ${TG_PROXY:-} ]]; then
+	die "TG_BOT_TOKEN is set but TG_PROXY is not: Telegram is reached only through the proxy"
+fi
+
+# post <api> <token> <method> [proxy] -- curl form args...
+# Prints the JSON reply; fails unless it says ok=true.
+post() {
+	local api=$1 token=$2 method=$3 proxy=$4 reply
+	shift 5
+	local net=(--noproxy '*')
+	[[ -n $proxy ]] && net=(--proxy "$proxy")
+	reply=$(printf 'url = "%s/bot%s/%s"\n' "$api" "$token" "$method" |
+		"$CURL" -sS -m 120 --retry 2 "${net[@]}" --config - "$@") || return 1
+	[[ $(jq -r '.ok' <<<"$reply" 2>/dev/null) == true ]] || {
+		echo "karb-offsite: $method refused: $(jq -c '{error_code,description}' <<<"$reply" 2>/dev/null || echo "$reply")" >&2
+		return 1
+	}
+	printf '%s\n' "$reply"
+}
+
+targets() { # name api token chat proxy, one per line
+	printf 'bale\t%s\t%s\t%s\t\n' "$BALE_API" "$BALE_BOT_TOKEN" "$BALE_CHAT_ID"
+	if [[ -n ${TG_BOT_TOKEN:-} && -n ${TG_CHAT_ID:-} ]]; then
+		printf 'telegram\t%s\t%s\t%s\t%s\n' "$TG_API" "$TG_BOT_TOKEN" "$TG_CHAT_ID" "$TG_PROXY"
+	fi
+}
+
+if [[ ${1:-} == --alert ]]; then
+	shift
+	text="⚠️ $HOSTNAME_SHOWN: ${*:-karb-offsite failed} ($(date -u +%FT%TZ))"
+	rc=0
+	while IFS=$'\t' read -r name api token chat proxy; do
+		post "$api" "$token" sendMessage "$proxy" -- --data-urlencode "chat_id=$chat" --data-urlencode "text=${text:0:3900}" >/dev/null || rc=1
+	done < <(targets)
+	exit $rc
+fi
+
+[[ -f $OFFSITE_PUBKEY ]] || die "missing public key $OFFSITE_PUBKEY"
+command -v zstd >/dev/null || die "zstd is not installed"
+
+if (($#)); then
+	sites=("$@")
+else
+	mapfile -t sites < <(sed -e 's/#.*//' "$KARB_ETC/instances" | awk 'NF {print $1}')
+fi
+((${#sites[@]})) || { say "no sites listed: nothing to send"; exit 0; }
+
+work=$(mktemp -d)
+GNUPGHOME=$work/gnupg
+export GNUPGHOME
+mkdir -m 700 "$GNUPGHOME"
+trap 'rm -rf "$work"' EXIT
+"$GPG" --batch --quiet --import "$OFFSITE_PUBKEY" 2>/dev/null || die "cannot import $OFFSITE_PUBKEY"
+
+newest() { # newest backup of a site, refused when stale
+	local dir=$BACKUP_ROOT/$1 f age
+	f=$(find "$dir" -maxdepth 1 -type f -name 'karb-*.db' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)
+	[[ -n $f ]] || die "$1: no karb-*.db in $dir"
+	age=$((($(date +%s) - $(stat -c %Y "$f")) / 3600))
+	((age < MAX_AGE_HOURS)) || die "$1: newest backup $(basename "$f") is ${age}h old: karb-backup@$1 did not run"
+	printf '%s' "$f"
+}
+
+status=()
+for site in "${sites[@]}"; do
+	[[ $site =~ ^[a-z0-9-]+$ ]] || die "bad site name: $site"
+	src=$(newest "$site")
+	base=$(basename "$src" .db)
+	out=$work/$site-$base.db.zst.gpg
+	zstd -q -19 -c "$src" | "$GPG" --batch --quiet --yes --trust-model always \
+		--recipient-file "$OFFSITE_PUBKEY" --output "$out" --encrypt
+	plain=$(sha256sum <"$src" | cut -d' ' -f1)
+	cipher=$(sha256sum <"$out" | cut -d' ' -f1)
+	caption="karb backup · $HOSTNAME_SHOWN · $site · $base.db · db sha256 $plain · gpg sha256 $cipher"
+	while IFS=$'\t' read -r name api token chat proxy; do
+		post "$api" "$token" sendDocument "$proxy" -- -F "chat_id=$chat" \
+			--form-string "caption=$caption" -F "document=@$out" >/dev/null ||
+			die "$site: upload to $name failed"
+		say "$site: $base.db -> $name ($(stat -c %s "$out") bytes encrypted)"
+	done < <(targets)
+	status+=("$(jq -nc --arg s "$site" --arg f "$base.db" --arg p "$plain" --arg c "$cipher" '{site:$s,file:$f,db_sha256:$p,gpg_sha256:$c}')")
+done
+
+mkdir -p "$KARB_STATE_DIR"
+printf '%s\n' "${status[@]}" | jq -s --arg t "$(date -u +%FT%TZ)" '{sent_at:$t,sites:.}' >"$KARB_STATE_DIR/offsite-status.json.tmp"
+mv "$KARB_STATE_DIR/offsite-status.json.tmp" "$KARB_STATE_DIR/offsite-status.json"
+say "sent ${#sites[@]} site(s) off-host"

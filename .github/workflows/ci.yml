@@ -53,11 +53,13 @@ jobs:
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: shellcheck deploy scripts
-        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops
+        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
       - name: karbaft-ops
         run: bash deploy/test-ops.sh
+      - name: karb-offsite
+        run: bash deploy/test-offsite.sh
       # The default-feature binary (the no-leads test above replaced the one
       # `cargo test` built; this relinks from cache), for the conformance job.
       - name: build karb binary
