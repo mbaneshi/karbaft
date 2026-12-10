@@ -43,7 +43,11 @@ pub enum Verification {
 #[schemars(extend("x-order" = [
     "name", "category", "city", "district", "address", "website", "phone",
     "source", "source_ref", "collected_at", "verification", "usage_restrictions", "notes"
-]))]
+],
+    "x-icon" = "map-pin",
+    "x-section" = "audience",
+    "x-description" = "کسب‌وکارهایی که می‌خواهیم مشتری‌مان شوند، با منبع و شناسهٔ هر کدام."
+))]
 pub struct Business {
     #[schemars(length(min = 1, max = 200), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
@@ -125,7 +129,12 @@ impl Entity for Business {
 
 /// A person at a business. Name, phone and email are personal data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("x-order" = ["business", "name", "role", "phone", "email", "how_obtained", "consent_note"]))]
+#[schemars(extend(
+    "x-order" = ["business", "name", "role", "phone", "email", "how_obtained", "consent_note"],
+    "x-icon" = "users",
+    "x-section" = "audience",
+    "x-description" = "آدم‌های هر کسب‌وکار؛ موبایل و ایمیل دادهٔ شخصی‌اند و در فهرست‌ها پوشیده می‌مانند."
+))]
 pub struct Contact {
     #[schemars(extend("x-label" = "کسب‌وکار", "x-ref" = "crm_business"))]
     pub business: String,
@@ -160,8 +169,8 @@ pub struct Contact {
 /// A contact is kept while anything about its business moves: erased when
 /// the contact, every opportunity of its business and every activity on
 /// those opportunities have been unchanged since the cutoff (lost or idle
-/// for 24 months). Row alias `t`, `?1` = the cutoff. Wired into the
-/// retention sweep once the SDK carries a retention condition (SDK PR 2).
+/// for 24 months). Row alias `t`, `?1` = the cutoff; the sweep ANDs it
+/// with `t.created_at < ?1`.
 pub const CONTACT_RETENTION_WHERE: &str = "t.updated_at < ?1
   AND NOT EXISTS (SELECT 1 FROM crm_crm_opportunity o
       WHERE json_extract(o.data, '$.business') = json_extract(t.data, '$.business')
@@ -179,6 +188,8 @@ impl Entity for Contact {
     const LABEL: &'static str = "مخاطب";
     const LABEL_PLURAL: &'static str = "مخاطبان";
     const TITLE_FIELD: &'static str = "name";
+    const RETENTION_DAYS: Option<u32> = Some(CONTACT_RETENTION_DAYS);
+    const RETENTION_WHERE: Option<&'static str> = Some(CONTACT_RETENTION_WHERE);
     /// Name, phone, email and the consent note are personal: masked.
     const AUDIT_VALUES: &'static [&'static str] = &["business", "role", "how_obtained"];
 }
@@ -210,7 +221,11 @@ pub enum Stage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
     "business", "title", "stage", "estimated_value_toman", "next_follow_up", "lost_reason", "notes"
-]))]
+],
+    "x-icon" = "chart",
+    "x-section" = "audience",
+    "x-description" = "هر فرصت فروش، مرحله‌اش و تاریخ پیگیری بعدی."
+))]
 pub struct Opportunity {
     #[schemars(extend("x-label" = "کسب‌وکار", "x-ref" = "crm_business"))]
     pub business: String,
@@ -285,7 +300,12 @@ pub enum ActivityKind {
 /// Something that happened on an opportunity. A set `next_follow_up` moves
 /// the opportunity's own (the dashboard writes both, each audited).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(extend("x-order" = ["opportunity", "kind", "occurred_at", "summary", "next_follow_up"]))]
+#[schemars(extend(
+    "x-order" = ["opportunity", "kind", "occurred_at", "summary", "next_follow_up"],
+    "x-icon" = "list-checks",
+    "x-section" = "audience",
+    "x-description" = "تماس‌ها، جلسه‌ها و یادداشت‌های هر فرصت فروش."
+))]
 pub struct Activity {
     #[schemars(extend("x-label" = "فرصت فروش", "x-ref" = "crm_opportunity"))]
     pub opportunity: String,

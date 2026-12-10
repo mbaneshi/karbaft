@@ -1,0 +1,205 @@
+//! CRM v1 end to end on the SDK test kit: the audited pipeline, references
+//! and the contact retention rule.
+
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{CommandError, Value, json};
+use karb_module_crm::{CONTACT_RETENTION_WHERE, Crm};
+
+async fn site() -> Site {
+    Site::new(vec![Box::new(Crm)]).await
+}
+
+async fn business(s: &Site, n: u32) -> String {
+    s.create(
+        "crm_business",
+        json!({"name": format!("کلینیک {n}"), "city": "شیراز", "source": "osm",
+               "source_ref": format!("osm:node/{n}")}),
+    )
+    .await
+    .unwrap()
+}
+
+async fn opportunity(s: &Site, biz: &str) -> String {
+    s.create("crm_opportunity", json!({"business": biz, "title": "سایت"}))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn discovered_to_proposal_is_one_audited_update_per_move() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let mut row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["stage"], "discovered");
+    for stage in ["qualified", "contacted", "meeting", "demo", "proposal"] {
+        let mut data = row["data"].clone();
+        data["stage"] = json!(stage);
+        s.run(
+            "crm_opportunity.update",
+            json!({"id": opp, "data": data, "version": row["version"]}),
+        )
+        .await
+        .unwrap();
+        row = s.get("crm_opportunity", &opp).await.unwrap();
+    }
+    let events = s.events(&opp).await;
+    let stages: Vec<String> = events
+        .iter()
+        .map(|(_, after)| {
+            let v: Value = serde_json::from_str(after.as_deref().unwrap()).unwrap();
+            v["stage"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(
+        stages,
+        [
+            "discovered",
+            "qualified",
+            "contacted",
+            "meeting",
+            "demo",
+            "proposal"
+        ]
+    );
+    assert_eq!(events[0].0, "crm_opportunity.created");
+    assert!(
+        events[1..]
+            .iter()
+            .all(|(e, _)| e == "crm_opportunity.updated")
+    );
+}
+
+#[tokio::test]
+async fn references_must_exist_and_hold_their_target() {
+    let s = site().await;
+    match s
+        .create("crm_contact", json!({"business": "nope", "name": "الف"}))
+        .await
+    {
+        Err(CommandError::Invalid(e)) => assert_eq!(e.codes["/data/business"], "ref"),
+        other => panic!("expected a ref error, got {other:?}"),
+    }
+    let biz = business(&s, 1).await;
+    opportunity(&s, &biz).await;
+    let err = s
+        .run("crm_business.delete", json!({"id": biz, "version": 1}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.referenced");
+}
+
+#[tokio::test]
+async fn contact_events_carry_no_personal_values() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let c = s
+        .create(
+            "crm_contact",
+            json!({"business": biz, "name": "دکتر الف", "phone": "۰۹۱۲۱۲۳۴۵۶۷",
+                   "email": "a@example.test", "role": "پزشک"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        s.get("crm_contact", &c).await.unwrap()["data"]["phone"],
+        "09121234567"
+    );
+    let logged = format!("{:?}", s.events(&c).await);
+    for secret in ["09121234567", "a@example.test", "دکتر الف"] {
+        assert!(!logged.contains(secret), "{secret} leaked: {logged}");
+    }
+    assert!(logged.contains("پزشک"));
+}
+
+/// Backdates a row's timestamps (both to `at`).
+async fn age(s: &Site, table: &str, id: &str, at: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE {table} SET created_at = ?1, updated_at = ?1 WHERE id = ?2"
+    )))
+    .bind(at)
+    .bind(id)
+    .execute(s.pool())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn contacts_of_lost_or_idle_opportunities_go_after_24_months() {
+    let s = site().await;
+    let def = s.def("crm_contact");
+    assert_eq!(def.retention_days, Some(730));
+    assert!(s.commands().to_string().contains("crm_contact.erase"));
+
+    let old = "2024-06-01T00:00:00.000Z";
+    let recent = "2026-11-20T00:00:00.000Z";
+    let cutoff = "2024-12-10T00:00:00.000Z"; // 2026-12-10 minus 730 days
+
+    let contact = |biz: String| {
+        let s = &s;
+        async move {
+            s.create("crm_contact", json!({"business": biz, "name": "الف"}))
+                .await
+                .unwrap()
+        }
+    };
+    // A: lost long ago → erased.
+    let a = business(&s, 1).await;
+    let oa = opportunity(&s, &a).await;
+    let ca = contact(a.clone()).await;
+    // B: an open deal changed last month → kept.
+    let b = business(&s, 2).await;
+    let ob = opportunity(&s, &b).await;
+    let cb = contact(b.clone()).await;
+    // C: an idle deal, but an activity last month → kept.
+    let c = business(&s, 3).await;
+    let oc = opportunity(&s, &c).await;
+    let ac = s
+        .create(
+            "crm_activity",
+            json!({"opportunity": oc, "occurred_at": recent, "summary": "تماس"}),
+        )
+        .await
+        .unwrap();
+    let cc = contact(c.clone()).await;
+    // D: no opportunity, idle 24 months → erased.
+    let d = business(&s, 4).await;
+    let cd = contact(d.clone()).await;
+    // E: no opportunity, but the contact itself is recent → kept.
+    let e = business(&s, 5).await;
+    let ce = contact(e.clone()).await;
+
+    for (t, id) in [
+        ("crm_crm_opportunity", &oa),
+        ("crm_crm_opportunity", &oc),
+        ("crm_crm_contact", &ca),
+        ("crm_crm_contact", &cb),
+        ("crm_crm_contact", &cc),
+        ("crm_crm_contact", &cd),
+    ] {
+        age(&s, t, id, old).await;
+    }
+    age(&s, "crm_crm_opportunity", &ob, recent).await;
+    age(&s, "crm_crm_activity", &ac, recent).await;
+    age(&s, "crm_crm_contact", &ce, old).await;
+    sqlx::query("UPDATE crm_crm_contact SET updated_at = ? WHERE id = ?")
+        .bind(recent)
+        .bind(&ce)
+        .execute(s.pool())
+        .await
+        .unwrap();
+
+    // The sweep's own selection (karb_core::retention): age AND the condition.
+    let mut due: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT t.id FROM {} t WHERE t.created_at < ?1 AND ({CONTACT_RETENTION_WHERE})",
+        def.table
+    )))
+    .bind(cutoff)
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    due.sort();
+    let mut want = vec![ca, cd];
+    want.sort();
+    assert_eq!(due, want);
+}

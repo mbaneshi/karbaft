@@ -328,3 +328,68 @@ async fn contact_data_is_masked_and_the_export_is_audited() {
     assert!(after.contains("crm_crm_contact"), "{after}");
     assert!(!after.contains("09121234567"), "{after}");
 }
+
+/// The real retention sweep erases a contact whose business went quiet 24
+/// months ago, keeps one with a live deal, and logs the purge without values.
+#[tokio::test]
+async fn retention_sweep_erases_contacts_of_idle_businesses() {
+    use std::sync::Arc;
+    let (app, state, _dir) = setup().await;
+    let c = login(&app).await;
+    let idle = create(&app, &c, "crm_business", clinic()).await;
+    let mut live_biz = clinic();
+    live_biz["source_ref"] = json!("osm:node/2");
+    let live = create(&app, &c, "crm_business", live_biz).await;
+    let lost = create(
+        &app,
+        &c,
+        "crm_opportunity",
+        json!({"business": idle, "title": "قدیمی"}),
+    )
+    .await;
+    create(
+        &app,
+        &c,
+        "crm_opportunity",
+        json!({"business": live, "title": "در جریان"}),
+    )
+    .await;
+    let person = |b: &str| json!({"business": b, "name": "دکتر نمونه", "phone": "09121234567"});
+    let gone = create(&app, &c, "crm_contact", person(&idle)).await;
+    let kept = create(&app, &c, "crm_contact", person(&live)).await;
+    for (table, id) in [
+        ("crm_crm_opportunity", &lost),
+        ("crm_crm_contact", &gone),
+        ("crm_crm_contact", &kept),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET created_at = '2024-01-01T00:00:00.000Z',
+             updated_at = '2024-01-01T00:00:00.000Z' WHERE id = ?"
+        )))
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
+    let report = karb_core::retention::sweep(
+        &state.pool,
+        &state.modules.retained_entities(),
+        Arc::new(karb_core::clock::SystemClock),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.purged, 1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM crm_crm_contact")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, vec![kept]);
+    let (event, after): (String, Option<String>) =
+        sqlx::query_as("SELECT event, after FROM event_log WHERE entity_id = ? ORDER BY seq DESC")
+            .bind(&gone)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(event, "crm_contact.purged");
+    assert!(after.is_none_or(|a| !a.contains("0912")));
+}

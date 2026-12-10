@@ -363,7 +363,9 @@ fn sample(type_: &str, n: u32) -> Value {
         "lead" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home"}),
         // `k1-biz` and `k1-opp` are made by `crm_parents` (x-ref targets).
-        "crm_business" => json!({"name": format!("کلینیک {n}"), "source_ref": format!("osm:node/{n}")}),
+        "crm_business" => {
+            json!({"name": format!("کلینیک {n}"), "source_ref": format!("osm:node/{n}")})
+        }
         "crm_contact" => json!({"business": "k1-biz", "name": format!("دکتر {n}"),
             "phone": "09121234567"}),
         "crm_opportunity" => json!({"business": "k1-biz", "title": format!("فرصت {n}")}),
@@ -380,7 +382,11 @@ fn sample(type_: &str, n: u32) -> Value {
 async fn crm_parents(w: &World) {
     for (table, id, data) in [
         ("crm_crm_business", "k1-biz", r#"{"name":"k1"}"#),
-        ("crm_crm_opportunity", "k1-opp", r#"{"business":"k1-biz","title":"k1"}"#),
+        (
+            "crm_crm_opportunity",
+            "k1-opp",
+            r#"{"business":"k1-biz","title":"k1"}"#,
+        ),
     ] {
         sqlx::query(AssertSqlSafe(format!(
             "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
