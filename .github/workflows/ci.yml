@@ -47,24 +47,24 @@ jobs:
       - name: test
         run: cargo test --workspace --locked
       - name: clippy (build without leads)
-        run: cargo clippy -p ground-server --all-targets --locked --no-default-features -- -D warnings
+        run: cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
       - name: test (build without leads)
-        run: cargo test -p ground-server --locked --no-default-features
+        run: cargo test -p karb-server --locked --no-default-features
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: shellcheck deploy scripts
-        run: shellcheck deploy/*.sh deploy/ground-ctl
-      - name: ground-ctl
+        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb
+      - name: karb-ctl
         run: bash deploy/test-ctl.sh
       # The default-feature binary (the no-leads test above replaced the one
       # `cargo test` built; this relinks from cache), for the conformance job.
-      - name: build ground binary
-        run: cargo build -p ground-server --locked
-      - name: upload ground binary
+      - name: build karb binary
+        run: cargo build -p karb-server --locked
+      - name: upload karb binary
         uses: actions/upload-artifact@v4
         with:
-          name: ground-debug
-          path: target/debug/ground
+          name: karb-debug
+          path: target/debug/karb
           retention-days: 3
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
@@ -129,14 +129,14 @@ jobs:
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - uses: actions/download-artifact@v4
         with:
-          name: ground-debug
-          path: ground-bin
+          name: karb-debug
+          path: karb-bin
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: playwright (chromium, offline, real server)
         run: |
-          chmod +x ground-bin/ground
-          GROUND_BIN="$GITHUB_WORKSPACE/ground-bin/ground" pnpm -C web/dashboard e2e:site
+          chmod +x karb-bin/karb
+          KARB_BIN="$GITHUB_WORKSPACE/karb-bin/karb" pnpm -C web/dashboard e2e:site
         env:
           CI: '1'
       - name: upload screenshots and report

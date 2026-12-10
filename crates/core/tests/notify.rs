@@ -1,15 +1,15 @@
 use chrono::{DateTime, Duration, TimeZone, Utc};
-use ground_core::auth::Actor;
-use ground_core::capability::{Capabilities, FakeMessenger, Update};
-use ground_core::clock::Clock;
-use ground_core::command::{Command, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::events::Bus;
-use ground_core::ids::UuidV7;
-use ground_core::notify::{self, LinkCode, NotifySettings};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::{Registry, SettingsStore, site::SiteSettings};
+use karb_core::auth::Actor;
+use karb_core::capability::{Capabilities, FakeMessenger, Update};
+use karb_core::clock::Clock;
+use karb_core::command::{Command, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::events::Bus;
+use karb_core::ids::UuidV7;
+use karb_core::notify::{self, LinkCode, NotifySettings};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::{Registry, SettingsStore, site::SiteSettings};
 use serde_json::json;
 use sqlx::SqlitePool;
 use std::sync::{Arc, Mutex};
@@ -71,15 +71,15 @@ fn human_ctx(t: &T) -> Ctx {
             sub: "u".into(),
             username: "u".into(),
             perms: vec!["notify:write".into()],
-            kind: ground_core::auth::ActorKind::Human,
+            kind: karb_core::auth::ActorKind::Human,
         },
         ..t.ctx.clone()
     }
 }
 
 async fn insert_code(t: &T, code: &str, expires_in: Duration, used: bool) {
-    let exp = ground_core::clock::to_db(t.clock.now() + expires_in);
-    let used_at = used.then(|| ground_core::clock::to_db(t.clock.now()));
+    let exp = karb_core::clock::to_db(t.clock.now() + expires_in);
+    let used_at = used.then(|| karb_core::clock::to_db(t.clock.now()));
     sqlx::query("INSERT INTO notify_link_codes (code, expires_at, used_at) VALUES (?, ?, ?)")
         .bind(code)
         .bind(exp)
@@ -199,7 +199,7 @@ async fn poll_links_matches_code_and_stores_chat() {
     assert_eq!(off, 7);
     assert_eq!(linked(&t).await.as_deref(), Some("777"));
     assert_eq!(
-        ground_core::eventlog::verify(&t.pool)
+        karb_core::eventlog::verify(&t.pool)
             .await
             .unwrap()
             .first_bad_seq,
@@ -353,7 +353,7 @@ async fn link_emits_settings_changed() {
         .unwrap();
     assert_eq!(
         rx.try_recv().unwrap(),
-        ground_core::events::Event::SettingsChanged {
+        karb_core::events::Event::SettingsChanged {
             group: "notify".into()
         }
     );

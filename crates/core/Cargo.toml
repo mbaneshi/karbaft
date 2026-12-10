@@ -1,5 +1,5 @@
 [package]
-name = "ground-core"
+name = "karb-core"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

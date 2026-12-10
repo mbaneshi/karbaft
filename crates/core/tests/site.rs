@@ -1,15 +1,15 @@
-use ground_core::agent::Brain;
-use ground_core::auth::create_user;
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::events::Bus;
-use ground_core::module::{Capabilities, ModuleRegistry};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::commands::UpdateSettings;
-use ground_core::settings::{Registry, SettingsStore};
-use ground_core::site::theme::ThemeSettings;
-use ground_core::site::{SiteModule, builtin_blocks};
+use karb_core::agent::Brain;
+use karb_core::auth::create_user;
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::events::Bus;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::commands::UpdateSettings;
+use karb_core::settings::{Registry, SettingsStore};
+use karb_core::site::theme::ThemeSettings;
+use karb_core::site::{SiteModule, builtin_blocks};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -37,8 +37,8 @@ async fn setup() -> T {
         &mut settings,
         &mut commands,
         &Capabilities::default(),
-        Arc::new(ground_core::clock::SystemClock),
-        Arc::new(ground_core::ids::UuidV7),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
         Bus::new(),
     )
     .await
@@ -329,7 +329,7 @@ async fn theme_rejects_bad_color() {
     assert_eq!(got.primary, "#445566");
     assert_eq!(
         got.roundness,
-        ground_core::site::theme::RoundnessChoice::Sharp
+        karb_core::site::theme::RoundnessChoice::Sharp
     );
 }
 
@@ -370,7 +370,7 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
             .iter()
             .any(|c| c["name"] == "page.create")
     );
-    let def = ground_core::entity::EntityDef::of::<ground_core::site::Page>("site");
+    let def = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site");
     let doc = &def.schema["properties"]["doc"];
     assert_eq!(doc["x-widget"], "blocks");
     let types: Vec<_> = doc["x-blocks"]

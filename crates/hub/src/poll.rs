@@ -7,7 +7,7 @@ use crate::handler::{UserLimiter, handle, is_allowed, send_kind};
 use crate::site::SiteApi;
 use crate::store::{Fresh, Store};
 use crate::texts;
-use ground_core::capability::MessengerSender;
+use karb_core::capability::MessengerSender;
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;

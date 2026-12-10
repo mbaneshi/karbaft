@@ -6,10 +6,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use ground_core::auth::{self, User};
+use karb_core::auth::{self, User};
 use serde::Deserialize;
 
-const COOKIE_NAME: &str = "ground_session";
+const COOKIE_NAME: &str = "karb_session";
 
 pub fn routes() -> Router<AppState> {
     Router::new()

@@ -1,4 +1,4 @@
-use ground_core::config::Config;
+use karb_core::config::Config;
 use std::path::Path;
 
 fn write(dir: &Path, extra: &str) -> std::path::PathBuf {

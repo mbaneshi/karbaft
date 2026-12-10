@@ -1,12 +1,12 @@
-use ground_core::auth::{Actor, create_user};
-use ground_core::command::{Autonomy, CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::entity::Entity;
-use ground_core::events::{Bus, Event};
-use ground_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::Registry;
+use karb_core::auth::{Actor, create_user};
+use karb_core::command::{Autonomy, CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::entity::Entity;
+use karb_core::events::{Bus, Event};
+use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -103,8 +103,8 @@ async fn setup() -> T {
         &mut settings,
         &mut commands,
         &Capabilities::default(),
-        Arc::new(ground_core::clock::SystemClock),
-        Arc::new(ground_core::ids::UuidV7),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
         bus.clone(),
     )
     .await
@@ -342,7 +342,7 @@ async fn revisions_newest_first() {
             .unwrap();
     }
     let def = t.registry.entity("ticket").unwrap();
-    let store = ground_core::entity::EntityStore::new(t.pool.clone(), Bus::new());
+    let store = karb_core::entity::EntityStore::new(t.pool.clone(), Bus::new());
     let revs = store.revisions(&def, &id).await.unwrap();
     assert_eq!(
         revs.iter().map(|r| r.version).collect::<Vec<_>>(),

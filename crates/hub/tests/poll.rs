@@ -1,12 +1,12 @@
 use async_trait::async_trait;
-use ground_core::capability::{
+use karb_core::capability::{
     CapabilityError, FakeMessenger, MessengerProvider, MessengerSender, Update,
 };
-use ground_hub::check::{self, CheckError, TOKEN_PLACEHOLDER};
-use ground_hub::poll::{PollCfg, run_until};
-use ground_hub::site::FakeSite;
-use ground_hub::store::{State, Store};
-use ground_hub::texts;
+use karb_hub::check::{self, CheckError, TOKEN_PLACEHOLDER};
+use karb_hub::poll::{PollCfg, run_until};
+use karb_hub::site::FakeSite;
+use karb_hub::store::{State, Store};
+use karb_hub::texts;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -326,13 +326,13 @@ struct StopOnChat {
 }
 
 #[async_trait]
-impl ground_hub::site::SiteApi for StopOnChat {
+impl karb_hub::site::SiteApi for StopOnChat {
     async fn redeem(
         &self,
         site_id: &str,
         code: &str,
         external_ref: &str,
-    ) -> Result<ground_hub::site::Redeemed, ground_hub::site::SiteError> {
+    ) -> Result<karb_hub::site::Redeemed, karb_hub::site::SiteError> {
         self.inner.redeem(site_id, code, external_ref).await
     }
     async fn chat(
@@ -342,7 +342,7 @@ impl ground_hub::site::SiteApi for StopOnChat {
         turn_ref: &str,
         conversation_id: Option<&str>,
         text: &str,
-    ) -> Result<ground_hub::site::Chat, ground_hub::site::SiteError> {
+    ) -> Result<karb_hub::site::Chat, karb_hub::site::SiteError> {
         self.stop.notify_one();
         self.inner
             .chat(site_id, token, turn_ref, conversation_id, text)
@@ -398,7 +398,7 @@ async fn shutdown_stops_after_current_update_and_rest_get_one_resend() {
 #[test]
 fn mode_rule_is_strict_outside_the_credentials_directory() {
     use std::path::Path;
-    let creds = Path::new("/run/credentials/ground-hub.service");
+    let creds = Path::new("/run/credentials/karb-hub.service");
     let own = Path::new("/etc/bale-hub/hub.toml");
     assert!(check::mode_ok(own, 0o600, Some(creds)));
     assert!(check::mode_ok(own, 0o400, None));
@@ -410,7 +410,7 @@ fn mode_rule_is_strict_outside_the_credentials_directory() {
 #[test]
 fn mode_rule_allows_group_read_for_systemd_credentials_only() {
     use std::path::Path;
-    let creds = Path::new("/run/credentials/ground-hub.service");
+    let creds = Path::new("/run/credentials/karb-hub.service");
     let cred = creds.join("hub_config");
     // systemd hands credentials to the unit as 0400 or 0440: both pass.
     assert!(check::mode_ok(&cred, 0o400, Some(creds)));
@@ -421,6 +421,6 @@ fn mode_rule_allows_group_read_for_systemd_credentials_only() {
     // Without the unit's credentials directory the strict rule applies.
     assert!(!check::mode_ok(&cred, 0o440, None));
     // A look-alike sibling path is not inside the directory.
-    let sibling = Path::new("/run/credentials/ground-hub.service-evil/hub_config");
+    let sibling = Path::new("/run/credentials/karb-hub.service-evil/hub_config");
     assert!(!check::mode_ok(sibling, 0o440, Some(creds)));
 }

@@ -6,7 +6,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
-use ground_core::{
+use karb_core::{
     agent::{self, tools::command_tools},
     auth::Actor,
     ctx::Ctx,
@@ -110,7 +110,7 @@ async fn conversation(
         .ok_or_else(Problem::conversation_not_found)?;
     let messages: Vec<Value> = messages
         .into_iter()
-        .filter(|m| m.role != ground_core::capability::Role::Tool)
+        .filter(|m| m.role != karb_core::capability::Role::Tool)
         .map(|m| json!({"role": m.role, "content": m.content}))
         .collect();
     Ok(Json(json!({ "messages": messages })))

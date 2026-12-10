@@ -12,13 +12,13 @@ use axum::{
     http::{HeaderMap, Request, Response, StatusCode, header},
     routing::post,
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user, capability::Capabilities, config::Config, module::Module, site::SiteModule,
 };
-use ground_provider_zibal::{SANDBOX_MERCHANT, Zibal};
-use ground_server::app::{AppState, build_app_with};
-use ground_server::plans::SubjectSource;
-use http_body_util::BodyExt;
+use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
+use karb_server::app::{AppState, build_app_with};
+use karb_server::plans::SubjectSource;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -337,7 +337,7 @@ async fn an_end_user_buys_a_plan_and_replays_grant_once() {
         .state
         .payments
         .reconcile(
-            &ground_core::ctx::Ctx::system(ground_core::auth::Actor::system()),
+            &karb_core::ctx::Ctx::system(karb_core::auth::Actor::system()),
             chrono::Duration::minutes(-1),
         )
         .await
@@ -358,11 +358,11 @@ async fn an_end_user_buys_a_plan_and_replays_grant_once() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // What other capabilities read.
-    let held = ground_core::plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
+    let held = karb_core::plans::entitlements_for(&t.state.pool, "s-1", t.state.clock.now())
         .await
         .unwrap();
     assert_eq!(
-        held.quota(ground_core::plans::quota::STORAGE_BYTES),
+        held.quota(karb_core::plans::quota::STORAGE_BYTES),
         Some(10_000_000_000)
     );
 }

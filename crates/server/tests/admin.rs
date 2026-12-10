@@ -3,9 +3,9 @@ use axum::{
     body::Body,
     http::{Request, Response, StatusCode, header},
 };
-use ground_core::config::Config;
-use ground_server::app::build_app;
 use http_body_util::BodyExt;
+use karb_core::config::Config;
+use karb_server::app::build_app;
 use tower::ServiceExt;
 
 async fn setup() -> (Router, tempfile::TempDir) {

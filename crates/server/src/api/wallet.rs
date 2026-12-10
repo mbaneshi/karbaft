@@ -1,7 +1,7 @@
 //! The site's wallet over HTTP (#59): balance, open holds, per-capability
 //! totals, the ledger and the price list. Read-only: credit is added by a
-//! verified payment or the `ground wallet topup` CLI, and prices are the
-//! operator's (config file or `ground wallet prices set`), never set here.
+//! verified payment or the `karb wallet topup` CLI, and prices are the
+//! operator's (config file or `karb wallet prices set`), never set here.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
@@ -9,7 +9,7 @@ use axum::{
     extract::{Query, State},
     routing::get,
 };
-use ground_core::{auth::Actor, policy::Decision, wallet};
+use karb_core::{auth::Actor, policy::Decision, wallet};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

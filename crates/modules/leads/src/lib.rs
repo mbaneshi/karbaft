@@ -5,10 +5,10 @@
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
 //! `lead:read`, and never logged.
 
-use ground_core::ctx::Ctx;
-use ground_core::entity::Entity;
-use ground_core::module::{Module, ModuleBuilder};
-use ground_core::notify;
+use karb_core::ctx::Ctx;
+use karb_core::entity::Entity;
+use karb_core::module::{Module, ModuleBuilder};
+use karb_core::notify;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -21,7 +21,7 @@ use axum::{
     routing::{delete, get, post},
 };
 use chrono::Duration;
-use ground_core::{
+use karb_core::{
     agent,
     auth::{Actor, User},
     bot_link::{self, LinkError},
@@ -345,7 +345,7 @@ async fn unlink(
 #[cfg(test)]
 mod tests {
     use super::{review_url, valid_turn_ref};
-    use ground_core::config::Config;
+    use karb_core::config::Config;
 
     #[test]
     fn review_url_ignores_a_missing_trailing_slash() {

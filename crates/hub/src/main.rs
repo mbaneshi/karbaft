@@ -1,10 +1,10 @@
 use clap::{Parser, Subcommand};
-use ground_core::capability::MessengerSender;
-use ground_hub::check;
-use ground_hub::poll::{PollCfg, run};
-use ground_hub::site::HttpSite;
-use ground_hub::store::Store;
-use ground_provider_bale::Bale;
+use karb_core::capability::MessengerSender;
+use karb_hub::check;
+use karb_hub::poll::{PollCfg, run};
+use karb_hub::site::HttpSite;
+use karb_hub::store::Store;
+use karb_provider_bale::Bale;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -13,9 +13,9 @@ use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
 #[command(
-    name = "ground-hub",
-    version = env!("GROUND_VERSION"),
-    about = "Bale hub for ground sites"
+    name = "karb-hub",
+    version = env!("KARB_VERSION"),
+    about = "Bale hub for karb sites"
 )]
 struct Cli {
     /// Path of the hub config file (TOML, mode 0600).
@@ -44,7 +44,7 @@ fn main() -> ExitCode {
     match rt {
         Ok(rt) => rt.block_on(run_cli()),
         Err(e) => {
-            eprintln!("ground-hub: cannot start the runtime: {e}");
+            eprintln!("karb-hub: cannot start the runtime: {e}");
             ExitCode::FAILURE
         }
     }
@@ -53,7 +53,7 @@ fn main() -> ExitCode {
 async fn run_cli() -> ExitCode {
     let cli = Cli::parse();
     let Some(config) = cli.config else {
-        eprintln!("ground-hub: --config <path> is required");
+        eprintln!("karb-hub: --config <path> is required");
         return ExitCode::from(2);
     };
     match cli.command {
@@ -63,7 +63,7 @@ async fn run_cli() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("ground-hub check: {e}");
+                eprintln!("karb-hub check: {e}");
                 ExitCode::from(2)
             }
         },

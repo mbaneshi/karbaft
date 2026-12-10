@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Exercises every ground-ctl command in a temporary root, with stub
-# systemctl, systemd-run and curl and stub `ground` binaries. Touches no
+# Exercises every karb-ctl command in a temporary root, with stub
+# systemctl, systemd-run and curl and stub `karb` binaries. Touches no
 # real unit, port or host. Run: bash deploy/test-ctl.sh
 set -euo pipefail
 root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
-ctl=$root/deploy/ground-ctl
+ctl=$root/deploy/karb-ctl
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-export GROUND_ETC=$T/etc/ground GROUND_LIB=$T/lib/ground GROUND_STATE=$T/var/lib/private
+export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/var/lib/private
 export SYSTEMD_DIR=$T/etc/systemd/system SYSTEMCTL=$T/bin/systemctl SYSTEMD_RUN=$T/bin/systemd-run
 export CURL=$T/bin/curl READY_TIMEOUT=3 READY_INTERVAL=0 REQUIRE_ROOT=0 STUB=$T
-export HUB_LEGACY_BIN=$T/legacy/ground-hub HUB_SETTLE=0
-mkdir -p "$T/bin" "$T/ready" "$GROUND_ETC" "$T/traefik" "$GROUND_LIB/units"
-cp "$root/deploy/ground.service" "$GROUND_LIB/units/ground@.service"
-cp "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$GROUND_LIB/units/"
+export HUB_LEGACY_BIN=$T/legacy/karb-hub HUB_SETTLE=0
+mkdir -p "$T/bin" "$T/ready" "$KARB_ETC" "$T/traefik" "$KARB_LIB/units"
+cp "$root/deploy/karb.service" "$KARB_LIB/units/karb@.service"
+cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$KARB_LIB/units/"
 
-printf '# site host port\nalpha alpha.example 18081\nbeta beta.example 18082\n' >"$GROUND_ETC/instances"
-echo "TRAEFIK_DYNAMIC=$T/traefik" >"$GROUND_ETC/ctl.env"
+printf '# site host port\nalpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
+echo "TRAEFIK_DYNAMIC=$T/traefik" >"$KARB_ETC/ctl.env"
 
-# A stub `ground` per build: mkbin <name> [reported version] [broken|badaudit].
+# A stub `karb` per build: mkbin <name> [reported version] [broken|badaudit].
 # `serve` "migrates" by appending a line to the database, then reports ready
 # unless the build is broken; `audit verify` fails for a badaudit build.
 mkbin() {
@@ -29,16 +29,16 @@ mkbin() {
 site_of() { local b; b=$(basename "$1" .toml); [[ $b != config ]] || b=$(basename "$(dirname "$1")"); echo "$b"; }
 case $1 in
 serve)
-	db=$GROUND_STATE/ground/$2/ground.db
+	db=$KARB_STATE/karb/$2/karb.db
 	mkdir -p "$(dirname "$db")"
 	[[ -f $db ]] || echo "SQLite format 3" >"$db"
 	echo "migrated by $name" >>"$db"
 	[[ $mode == broken ]] || touch "$STUB/ready/$2" ;;
---version) echo "ground ${version#v}" ;;
+--version) echo "karb ${version#v}" ;;
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
 audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
 keycheck) [[ $(cat "$CREDENTIALS_DIRECTORY/keys_kavenegar.key") == KEY ]] ;;
-*) echo "ground $name $*" ;;
+*) echo "karb $name $*" ;;
 esac
 EOF
 	chmod +x "$T/$1.bin"
@@ -51,7 +51,7 @@ mkbin t030 v0.3.0 broken
 mkbin t040 v0.4.0 badaudit
 
 # systemctl: logs every call; start/restart runs the site's pinned binary;
-# the backup unit copies the database like `ground backup --dir` would.
+# the backup unit copies the database like `karb backup --dir` would.
 cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -60,22 +60,22 @@ unit=${2:-}
 case $1 in
 start | restart)
 	case $unit in
-	ground-backup@*.service)
-		s=${unit#ground-backup@}; s=${s%.service}
+	karb-backup@*.service)
+		s=${unit#karb-backup@}; s=${s%.service}
 		n=$(($(cat "$STUB/backups" 2>/dev/null || echo 0) + 1)); echo "$n" >"$STUB/backups"
-		d=$GROUND_STATE/ground-backups/$s; mkdir -p "$d"
-		cp "$GROUND_STATE/ground/$s/ground.db" "$d/ground-20261208T$(printf %06d "$n")Z.db" ;;
-	ground@*.service)
-		s=${unit#ground@}; s=${s%.service}
+		d=$KARB_STATE/karb-backups/$s; mkdir -p "$d"
+		cp "$KARB_STATE/karb/$s/karb.db" "$d/karb-20261208T$(printf %06d "$n")Z.db" ;;
+	karb@*.service)
+		s=${unit#karb@}; s=${s%.service}
 		rm -f "$STUB/ready/$s"; touch "$STUB/running-$s"
-		"$GROUND_LIB/sites/$s" serve "$s" ;;
-	ground-hub.service)
+		"$KARB_LIB/sites/$s" serve "$s" ;;
+	karb-hub.service)
 		# Like the unit: ExecStartPre `check`, then the hub through the
 		# symlink. A manual restart resets NRestarts, as systemd does.
-		rm -f "$STUB/running-ground-hub"; echo 0 >"$STUB/hub-nrestarts"
-		"$GROUND_LIB/hub/current" check || exit 1
-		"$GROUND_LIB/hub/current" mode >"$STUB/hub-mode"
-		touch "$STUB/running-ground-hub" ;;
+		rm -f "$STUB/running-karb-hub"; echo 0 >"$STUB/hub-nrestarts"
+		"$KARB_LIB/hub/current" check || exit 1
+		"$KARB_LIB/hub/current" mode >"$STUB/hub-mode"
+		touch "$STUB/running-karb-hub" ;;
 	esac ;;
 show)
 	# A crash-looping hub is restarted by systemd between two reads.
@@ -83,11 +83,11 @@ show)
 	if [[ $(cat "$STUB/hub-mode" 2>/dev/null) == crashloop ]]; then n=$((n + 1)); echo "$n" >"$STUB/hub-nrestarts"; fi
 	echo "$n" ;;
 stop)
-	s=${unit#ground@}; s=${s%.service}; rm -f "$STUB/ready/$s" "$STUB/running-$s" ;;
+	s=${unit#karb@}; s=${s%.service}; rm -f "$STUB/ready/$s" "$STUB/running-$s" ;;
 disable)
-	unit=${3:-}; s=${unit#ground@}; s=${s%.service}; rm -f "$STUB/ready/$s" "$STUB/running-$s" ;;
+	unit=${3:-}; s=${unit#karb@}; s=${s%.service}; rm -f "$STUB/ready/$s" "$STUB/running-$s" ;;
 is-active)
-	s=${unit#ground@}; s=${s%.service}
+	s=${unit#karb@}; s=${s%.service}
 	if [[ -f $STUB/running-$s ]]; then echo active; else echo inactive; exit 3; fi ;;
 list-units) cat "$STUB/units-listed" 2>/dev/null || true ;;
 esac
@@ -125,7 +125,7 @@ EOF
 cat >"$T/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 url=${*: -1}; port=${url#http://127.0.0.1:}; path=/${port#*/}; port=${port%%/*}
-s=$(awk -v p="$port" '$3 == p { print $1 }' "$GROUND_ETC/instances")
+s=$(awk -v p="$port" '$3 == p { print $1 }' "$KARB_ETC/instances")
 if [[ $path == /readyz ]]; then
 	if [[ -f $STUB/ready/$s ]]; then printf 200; else printf 503; fi
 else
@@ -141,58 +141,58 @@ bad() { echo "FAIL $*" >&2; fails=$((fails + 1)); }
 check() { local what=$1; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
 not() { ! "$@"; }
 run() { bash "$ctl" "$@" >"$T/out" 2>&1; }
-link() { readlink "$GROUND_LIB/sites/$1" 2>/dev/null || true; }
-db() { cat "$GROUND_STATE/ground/$1/ground.db"; }
+link() { readlink "$KARB_LIB/sites/$1" 2>/dev/null || true; }
+db() { cat "$KARB_STATE/karb/$1/karb.db"; }
 
 # --- provision ---------------------------------------------------------------
 check "provision alpha" run provision alpha "$T/v1.bin" v1
-check "alpha pinned to v1" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v1" ]
+check "alpha pinned to v1" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v1" ]
 check "alpha ready" [ -f "$T/ready/alpha" ]
-check "config written" grep -q 'bind = "127.0.0.1:18081"' "$GROUND_ETC/alpha.toml"
-check "config is root-only 0600" [ "$(stat -c %a "$GROUND_ETC/alpha.toml" 2>/dev/null || stat -f %Lp "$GROUND_ETC/alpha.toml")" = 600 ]
-check "service unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/ground/%i.toml' "$SYSTEMD_DIR/ground@.service"
+check "config written" grep -q 'bind = "127.0.0.1:18081"' "$KARB_ETC/alpha.toml"
+check "config is root-only 0600" [ "$(stat -c %a "$KARB_ETC/alpha.toml" 2>/dev/null || stat -f %Lp "$KARB_ETC/alpha.toml")" = 600 ]
+check "service unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/karb/%i.toml' "$SYSTEMD_DIR/karb@.service"
 # shellcheck disable=SC2016 # the literal unit text, not an expansion
-check "service reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/ground@.service"
-check "backup unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/ground/%i.toml' "$SYSTEMD_DIR/ground-backup@.service"
+check "service reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/karb@.service"
+check "backup unit loads the config as a credential" grep -q '^LoadCredential=config:/etc/karb/%i.toml' "$SYSTEMD_DIR/karb-backup@.service"
 # shellcheck disable=SC2016
-check "backup reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/ground-backup@.service"
-check "service unit loads the key directory as a credential" grep -q '^LoadCredential=keys:/etc/ground/%i.d$' "$SYSTEMD_DIR/ground@.service"
-check "provision creates the key directory" [ -d "$GROUND_ETC/alpha.d" ]
-check "key directory is root-only 0700" [ "$(stat -c %a "$GROUND_ETC/alpha.d" 2>/dev/null || stat -f %Lp "$GROUND_ETC/alpha.d")" = 700 ]
-check "provision creates every listed site's key directory" [ -d "$GROUND_ETC/beta.d" ]
-check "units installed" cmp -s "$GROUND_LIB/units/ground@.service" "$SYSTEMD_DIR/ground@.service"
-check "unit runs the site's symlink" grep -q '^ExecStart=/usr/local/lib/ground/sites/%i serve' "$SYSTEMD_DIR/ground@.service"
-check "backup timer enabled" grep -q 'enable --now ground-backup@alpha.timer' "$T/log"
+check "backup reads the credential" grep -q -- '--config ${CREDENTIALS_DIRECTORY}/config' "$SYSTEMD_DIR/karb-backup@.service"
+check "service unit loads the key directory as a credential" grep -q '^LoadCredential=keys:/etc/karb/%i.d$' "$SYSTEMD_DIR/karb@.service"
+check "provision creates the key directory" [ -d "$KARB_ETC/alpha.d" ]
+check "key directory is root-only 0700" [ "$(stat -c %a "$KARB_ETC/alpha.d" 2>/dev/null || stat -f %Lp "$KARB_ETC/alpha.d")" = 700 ]
+check "provision creates every listed site's key directory" [ -d "$KARB_ETC/beta.d" ]
+check "units installed" cmp -s "$KARB_LIB/units/karb@.service" "$SYSTEMD_DIR/karb@.service"
+check "unit runs the site's symlink" grep -q '^ExecStart=/usr/local/lib/karb/sites/%i serve' "$SYSTEMD_DIR/karb@.service"
+check "backup timer enabled" grep -q 'enable --now karb-backup@alpha.timer' "$T/log"
 # The generated route equals the documented template with the values filled in.
 sed -e '/^#/d' -e '/regex:/s/HOST/alpha\\\\.example/' -e 's/SITE/alpha/g' -e 's/HOST/alpha.example/g' -e 's/PORT/18081/g' \
-	"$root/deploy/traefik/ground-instance.yml.example" >"$T/want.yml"
-check "traefik route matches the template" diff <(sed 1d "$T/traefik/ground-alpha.yml") "$T/want.yml"
+	"$root/deploy/traefik/karb-instance.yml.example" >"$T/want.yml"
+check "traefik route matches the template" diff <(sed 1d "$T/traefik/karb-alpha.yml") "$T/want.yml"
 check "provision twice refused" not run provision alpha "$T/v1.bin" v1
-echo 'custom = 1' >>"$GROUND_ETC/alpha.toml"
+echo 'custom = 1' >>"$KARB_ETC/alpha.toml"
 
 check "provision beta" run provision beta "$T/v1.bin" v1
-check "beta shares the v1 file" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v1" ]
+check "beta shares the v1 file" [ "$(link beta)" = "$KARB_LIB/versions/karb-v1" ]
 
-echo "# hand-written" >"$T/traefik/ground-gamma.yml"
-printf 'gamma gamma.example 18083\n' >>"$GROUND_ETC/instances"
+echo "# hand-written" >"$T/traefik/karb-gamma.yml"
+printf 'gamma gamma.example 18083\n' >>"$KARB_ETC/instances"
 check "foreign route blocks provision" not run provision gamma "$T/v1.bin" v1
-check "foreign route kept" grep -q 'hand-written' "$T/traefik/ground-gamma.yml"
+check "foreign route kept" grep -q 'hand-written' "$T/traefik/karb-gamma.yml"
 
 # --- inventory -----------------------------------------------------------------
 check "unknown site refused" not run backup nope
 check "bad site name refused" not run backup 'Bad_Name'
-printf 'delta delta.example 18081\n' >>"$GROUND_ETC/instances"
+printf 'delta delta.example 18081\n' >>"$KARB_ETC/instances"
 check "duplicate port refused" not run backup alpha
-sed -i.bak '/^delta /d' "$GROUND_ETC/instances"
+sed -i.bak '/^delta /d' "$KARB_ETC/instances"
 
 # --- status --------------------------------------------------------------------
 check "status" run status
-check "status shows alpha on v1, ready" grep -Eq '^alpha +alpha.example +active +ground-v1 +200' "$T/out"
+check "status shows alpha on v1, ready" grep -Eq '^alpha +alpha.example +active +karb-v1 +200' "$T/out"
 
 # --- upgrade keeps keys, recreates a missing key directory -------------------------
-printf 'KEY\n' >"$GROUND_ETC/alpha.d/kavenegar.key"
-chmod 0600 "$GROUND_ETC/alpha.d/kavenegar.key"
-rm -r "$GROUND_ETC/beta.d"
+printf 'KEY\n' >"$KARB_ETC/alpha.d/kavenegar.key"
+chmod 0600 "$KARB_ETC/alpha.d/kavenegar.key"
+rm -r "$KARB_ETC/beta.d"
 
 # --- backup --------------------------------------------------------------------
 check "backup" run backup alpha
@@ -201,12 +201,12 @@ check "backup prints the new file" [ -f "$first" ]
 
 # --- upgrade -------------------------------------------------------------------
 check "upgrade alpha to v2" run upgrade alpha "$T/v2.bin" v2
-check "alpha on v2" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v2" ]
-check "beta still on v1" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v1" ]
-check "alpha database migrated by v2" grep -q 'migrated by v2' "$GROUND_STATE/ground/alpha/ground.db"
-check "config never overwritten" grep -q 'custom = 1' "$GROUND_ETC/alpha.toml"
-check "upgrade keeps the keys" [ "$(cat "$GROUND_ETC/alpha.d/kavenegar.key")" = KEY ]
-check "upgrade recreates a missing key directory" [ -d "$GROUND_ETC/beta.d" ]
+check "alpha on v2" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v2" ]
+check "beta still on v1" [ "$(link beta)" = "$KARB_LIB/versions/karb-v1" ]
+check "alpha database migrated by v2" grep -q 'migrated by v2' "$KARB_STATE/karb/alpha/karb.db"
+check "config never overwritten" grep -q 'custom = 1' "$KARB_ETC/alpha.toml"
+check "upgrade keeps the keys" [ "$(cat "$KARB_ETC/alpha.d/kavenegar.key")" = KEY ]
+check "upgrade recreates a missing key directory" [ -d "$KARB_ETC/beta.d" ]
 check "keys never printed" not grep -q KEY "$T/out"
 check "versions are immutable" not run upgrade alpha "$T/v1.bin" v2
 check "same version is a no-op" run upgrade alpha "$T/v2.bin" v2
@@ -215,36 +215,36 @@ check "same version is a no-op" run upgrade alpha "$T/v2.bin" v2
 before=$(db alpha)
 check "upgrade to a broken build fails" not run upgrade alpha "$T/v3-broken.bin" v3-broken
 check "it says it rolled back" grep -q 'rolled back' "$T/out"
-check "alpha back on v2" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v2" ]
+check "alpha back on v2" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v2" ]
 check "alpha ready again" [ -f "$T/ready/alpha" ]
 # The pre-upgrade database came back; v2 restarting on it adds one line.
 check "pre-upgrade database restored" [ "$(db alpha)" = "$(printf '%s\nmigrated by v2' "$before")" ]
-check "broken database kept aside" grep -lq 'migrated by v3-broken' "$GROUND_STATE/ground/alpha/"ground.db.before-*
-check "beta untouched" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v1" ]
+check "broken database kept aside" grep -lq 'migrated by v3-broken' "$KARB_STATE/karb/alpha/"karb.db.before-*
+check "beta untouched" [ "$(link beta)" = "$KARB_LIB/versions/karb-v1" ]
 
 # --- restore -------------------------------------------------------------------
-check "restore refuses a non-database" not run restore alpha "$GROUND_ETC/instances"
+check "restore refuses a non-database" not run restore alpha "$KARB_ETC/instances"
 check "restore alpha" run restore alpha "$first"
 check "restored database is the backup" [ "$(db alpha)" = "$(printf '%s\nmigrated by v2' "$(cat "$first")")" ]
 check "restore took a safety backup first" grep -q 'safety backup' "$T/out"
 
 # --- exec ----------------------------------------------------------------------
-check "exec" run exec alpha -- audit verify --config /etc/ground/alpha.toml
-check "exec runs as the site's user" grep -q 'systemd-run .*User=ground-alpha ' "$T/log"
-check "exec runs the site's pinned binary" grep -q '/sites/alpha audit verify --config /etc/ground/alpha.toml$' "$T/log"
+check "exec" run exec alpha -- audit verify --config /etc/karb/alpha.toml
+check "exec runs as the site's user" grep -q 'systemd-run .*User=karb-alpha ' "$T/log"
+check "exec runs the site's pinned binary" grep -q '/sites/alpha audit verify --config /etc/karb/alpha.toml$' "$T/log"
 check "exec passes the config as a credential" grep -q 'systemd-run .*-p LoadCredential=config:.*/alpha.toml' "$T/log"
 check "exec passes the command's output" grep -q '^ok: 1 events' "$T/out"
 check "exec passes the key directory as a credential" grep -q 'systemd-run .*-p LoadCredential=keys:.*/alpha.d' "$T/log"
 check "exec sees the key as keys_<file>" run exec alpha -- keycheck
 
 # --- units guard ---------------------------------------------------------------
-echo "# changed" >>"$GROUND_LIB/units/ground@.service"
-printf 'ground@legacy.service loaded active running ground site legacy\n' >"$T/units-listed"
+echo "# changed" >>"$KARB_LIB/units/karb@.service"
+printf 'karb@legacy.service loaded active running karb site legacy\n' >"$T/units-listed"
 check "new units refused while a site has no pinned binary" not run upgrade beta "$T/v2.bin" v2
-check "beta still on v1 after the refusal" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v1" ]
+check "beta still on v1 after the refusal" [ "$(link beta)" = "$KARB_LIB/versions/karb-v1" ]
 rm "$T/units-listed"
 check "new units installed once every site is pinned" run upgrade beta "$T/v2.bin" v2
-check "changed unit installed" grep -q '# changed' "$SYSTEMD_DIR/ground@.service"
+check "changed unit installed" grep -q '# changed' "$SYSTEMD_DIR/karb@.service"
 
 # --- H0-14: deploy by tag, smoke, rollback -------------------------------------
 check "upgrade beta to tag v0.2.0" run upgrade beta "$T/t020.bin" v0.2.0
@@ -253,39 +253,39 @@ check "smoke checked the home page" grep -q 'curl .*Host: beta.example.*http://1
 check "smoke fails on a wrong version" not run smoke beta v0.1.9
 before=$(db beta)
 check "upgrade to a broken tag fails" not run upgrade beta "$T/t030.bin" v0.3.0
-check "broken tag rolled back to v0.2.0" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v0.2.0" ]
+check "broken tag rolled back to v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 check "broken tag: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
 check "deploy of a broken tag fails" not run deploy beta "$T/t030.bin" v0.3.0 v0.3.0
-check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v0.2.0" ]
+check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 before=$(db beta)
 check "deploy that fails its smoke" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
 check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
-check "smoke failure: back on v0.2.0" [ "$(link beta)" = "$GROUND_LIB/versions/ground-v0.2.0" ]
+check "smoke failure: back on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 check "smoke failure: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
-check "smoke failure: the newer database kept aside" grep -lq 'migrated by t040' "$GROUND_STATE/ground/beta/"ground.db.before-*
+check "smoke failure: the newer database kept aside" grep -lq 'migrated by t040' "$KARB_STATE/karb/beta/"karb.db.before-*
 check "beta ready after the rollback" [ -f "$T/ready/beta" ]
 check "rollback is used once" not run rollback beta
 check "deploy of a good tag" run deploy beta "$T/t020.bin" v0.2.0 v0.2.0
-check "alpha untouched by beta's deploys" [ "$(link alpha)" = "$GROUND_LIB/versions/ground-v2" ]
+check "alpha untouched by beta's deploys" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v2" ]
 
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
-check "alpha unit disabled" grep -q 'disable --now ground@alpha.service' "$T/log"
-check "alpha timer disabled" grep -q 'disable --now ground-backup@alpha.timer' "$T/log"
-check "alpha route gone" [ ! -e "$T/traefik/ground-alpha.yml" ]
-check "alpha data kept" [ -f "$GROUND_STATE/ground/alpha/ground.db" ]
+check "alpha unit disabled" grep -q 'disable --now karb@alpha.service' "$T/log"
+check "alpha timer disabled" grep -q 'disable --now karb-backup@alpha.timer' "$T/log"
+check "alpha route gone" [ ! -e "$T/traefik/karb-alpha.yml" ]
+check "alpha data kept" [ -f "$KARB_STATE/karb/alpha/karb.db" ]
 check "alpha backups kept" [ -f "$first" ]
-check "alpha config kept" [ -f "$GROUND_ETC/alpha.toml" ]
-check "alpha keys kept" [ -f "$GROUND_ETC/alpha.d/kavenegar.key" ]
-check "beta route kept" [ -f "$T/traefik/ground-beta.yml" ]
+check "alpha config kept" [ -f "$KARB_ETC/alpha.toml" ]
+check "alpha keys kept" [ -f "$KARB_ETC/alpha.d/kavenegar.key" ]
+check "beta route kept" [ -f "$T/traefik/karb-beta.yml" ]
 
 # --- the Bale hub ----------------------------------------------------------------
-# A stub `ground-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].
+# A stub `karb-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].
 mkhub() {
 	printf '#!/usr/bin/env bash\nversion=%s mode=%s\n' "$2" "${3:-ok}" >"$T/$1.bin"
 	cat >>"$T/$1.bin" <<'EOF'
 case $1 in
---version) echo "ground-hub ${version#v}" ;;
+--version) echo "karb-hub ${version#v}" ;;
 check) [[ $mode != badcheck ]] ;;
 mode) echo "$mode" ;;
 esac
@@ -296,59 +296,59 @@ mkhub h0 v0.8.0
 mkhub h1 v0.9.0
 mkhub h2 v0.9.1 badcheck
 mkhub h3 v0.9.2 crashloop
-hub() { readlink "$GROUND_LIB/hub/current" 2>/dev/null || true; }
+hub() { readlink "$KARB_LIB/hub/current" 2>/dev/null || true; }
 sum12() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12; }
-restarts() { grep -c 'restart ground-hub.service' "$T/log" || true; }
-hubunit=$SYSTEMD_DIR/ground-hub.service
+restarts() { grep -c 'restart karb-hub.service' "$T/log" || true; }
+hubunit=$SYSTEMD_DIR/karb-hub.service
 
 check "hub-upgrade without the hub installed is a no-op" run hub-upgrade "$T/h1.bin" v0.9.0
 check "it says there is nothing to do" grep -q 'not installed here; nothing to do' "$T/out"
-check "nothing installed for an absent hub" [ ! -e "$GROUND_LIB/hub" ]
+check "nothing installed for an absent hub" [ ! -e "$KARB_LIB/hub" ]
 check "hub-status without the hub" run hub-status
 check "hub-status says not installed" grep -q 'hub: not installed' "$T/out"
 
-# A host from before hub-upgrade: the unit runs /usr/local/bin/ground-hub.
+# A host from before hub-upgrade: the unit runs /usr/local/bin/karb-hub.
 mkdir -p "$T/legacy"
 cp "$T/h0.bin" "$HUB_LEGACY_BIN"
-sed '/^Exec/s#=/usr/local/lib/ground/hub/current #=/usr/local/bin/ground-hub #' "$root/deploy/ground-hub.service" >"$hubunit"
-check "legacy unit runs /usr/local/bin/ground-hub" grep -q '^ExecStart=/usr/local/bin/ground-hub ' "$hubunit"
-touch "$T/running-ground-hub"
+sed '/^Exec/s#=/usr/local/lib/karb/hub/current #=/usr/local/bin/karb-hub #' "$root/deploy/karb-hub.service" >"$hubunit"
+check "legacy unit runs /usr/local/bin/karb-hub" grep -q '^ExecStart=/usr/local/bin/karb-hub ' "$hubunit"
+touch "$T/running-karb-hub"
 check "hub-status on a legacy unit" run hub-status
-check "hub-status names the legacy binary" grep -q '/usr/local/bin/ground-hub (before hub-upgrade)' "$T/out"
+check "hub-status names the legacy binary" grep -q '/usr/local/bin/karb-hub (before hub-upgrade)' "$T/out"
 check "hub-upgrade refuses a binary reporting another version" not run hub-upgrade "$T/h1.bin" v0.9.9
-check "version mismatch: unit not touched" grep -q '^ExecStart=/usr/local/bin/ground-hub ' "$hubunit"
+check "version mismatch: unit not touched" grep -q '^ExecStart=/usr/local/bin/karb-hub ' "$hubunit"
 check "version mismatch: no restart" [ "$(restarts)" = 0 ]
 check "hub-upgrade a legacy host to v0.9.0" run hub-upgrade "$T/h1.bin" v0.9.0
-check "hub on v0.9.0" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.9.0" ]
-check "unit migrated to the repo's unit" cmp -s "$hubunit" "$root/deploy/ground-hub.service"
-check "migrated unit runs the symlink, check included" [ "$(grep -c '^Exec[A-Za-z]*=/usr/local/lib/ground/hub/current ' "$hubunit")" = 2 ]
+check "hub on v0.9.0" [ "$(hub)" = "$KARB_LIB/hub/versions/karb-hub-v0.9.0" ]
+check "unit migrated to the repo's unit" cmp -s "$hubunit" "$root/deploy/karb-hub.service"
+check "migrated unit runs the symlink, check included" [ "$(grep -c '^Exec[A-Za-z]*=/usr/local/lib/karb/hub/current ' "$hubunit")" = 2 ]
 check "daemon-reload after the unit change" grep -q 'daemon-reload' "$T/log"
 check "legacy binary left alone" cmp -s "$HUB_LEGACY_BIN" "$T/h0.bin"
-check "legacy binary adopted as a version" cmp -s "$GROUND_LIB/hub/versions/ground-hub-adopted-$(sum12 "$T/h0.bin")" "$T/h0.bin"
-check "the version was checked without privileges" grep -q 'systemd-run .*DynamicUser=yes .*ground-hub-v0.9.0 --version' "$T/log"
+check "legacy binary adopted as a version" cmp -s "$KARB_LIB/hub/versions/karb-hub-adopted-$(sum12 "$T/h0.bin")" "$T/h0.bin"
+check "the version was checked without privileges" grep -q 'systemd-run .*DynamicUser=yes .*karb-hub-v0.9.0 --version' "$T/log"
 check "hub restarted once" [ "$(restarts)" = 1 ]
-check "hub running" [ -f "$T/running-ground-hub" ]
+check "hub running" [ -f "$T/running-karb-hub" ]
 check "hub-upgrade again is a no-op" run hub-upgrade "$T/h1.bin" v0.9.0
 check "no-op: no restart" [ "$(restarts)" = 1 ]
-check "no-op: says so" grep -q 'hub already runs ground-hub-v0.9.0' "$T/out"
-check "no-op: unit unchanged" cmp -s "$hubunit" "$root/deploy/ground-hub.service"
+check "no-op: says so" grep -q 'hub already runs karb-hub-v0.9.0' "$T/out"
+check "no-op: unit unchanged" cmp -s "$hubunit" "$root/deploy/karb-hub.service"
 check "hub-status" run hub-status
-check "hub-status shows v0.9.0, active, no restarts" grep -Eq '^active +ground-hub-v0.9.0 +0$' "$T/out"
+check "hub-status shows v0.9.0, active, no restarts" grep -Eq '^active +karb-hub-v0.9.0 +0$' "$T/out"
 check "hub versions are immutable" not run hub-upgrade "$T/h2.bin" v0.9.0
 
 check "hub whose check fails is refused" not run hub-upgrade "$T/h2.bin" v0.9.1
-check "it says it rolled back (check)" grep -q 'rolled back; the hub runs ground-hub-v0.9.0 again' "$T/out"
-check "failed check: back on v0.9.0" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.9.0" ]
-check "failed check: hub running again" [ -f "$T/running-ground-hub" ]
+check "it says it rolled back (check)" grep -q 'rolled back; the hub runs karb-hub-v0.9.0 again' "$T/out"
+check "failed check: back on v0.9.0" [ "$(hub)" = "$KARB_LIB/hub/versions/karb-hub-v0.9.0" ]
+check "failed check: hub running again" [ -f "$T/running-karb-hub" ]
 check "crash-looping hub is refused" not run hub-upgrade "$T/h3.bin" v0.9.2
-check "it says it rolled back (crash loop)" grep -q 'rolled back; the hub runs ground-hub-v0.9.0 again' "$T/out"
-check "crash loop: back on v0.9.0" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.9.0" ]
-check "crash loop: hub running again" [ -f "$T/running-ground-hub" ]
+check "it says it rolled back (crash loop)" grep -q 'rolled back; the hub runs karb-hub-v0.9.0 again' "$T/out"
+check "crash loop: back on v0.9.0" [ "$(hub)" = "$KARB_LIB/hub/versions/karb-hub-v0.9.0" ]
+check "crash loop: hub running again" [ -f "$T/running-karb-hub" ]
 
-rm "$T/running-ground-hub"
+rm "$T/running-karb-hub"
 n=$(restarts)
 check "hub-upgrade of a stopped hub" run hub-upgrade "$T/h0.bin" v0.8.0
-check "stopped hub: switched" [ "$(hub)" = "$GROUND_LIB/hub/versions/ground-hub-v0.8.0" ]
+check "stopped hub: switched" [ "$(hub)" = "$KARB_LIB/hub/versions/karb-hub-v0.8.0" ]
 check "stopped hub: left stopped" [ "$(restarts)" = "$n" ]
 check "hub-upgrade needs two arguments" not run hub-upgrade "$T/h1.bin"
 
@@ -365,12 +365,12 @@ printf 'DEPLOY_HOST=nobody@example-host\nPORT=18090\nFEATURES=\n' >"$R/deploy/dt
 for tool in pnpm scp; do printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB/dlog"\n' "$tool" >"$T/dbin/$tool"; done
 cat >"$T/dbin/cargo" <<'EOF'
 #!/usr/bin/env bash
-echo "cargo GROUND_VERSION=${GROUND_VERSION-unset} $*" >>"$STUB/dlog"
+echo "cargo KARB_VERSION=${KARB_VERSION-unset} $*" >>"$STUB/dlog"
 EOF
 cat >"$T/dbin/ssh" <<'EOF'
 #!/usr/bin/env bash
 shift
-if [[ $1 == mktemp ]]; then echo /tmp/ground-deploy.stub; exit 0; fi
+if [[ $1 == mktemp ]]; then echo /tmp/karb-deploy.stub; exit 0; fi
 echo "ssh $*" >>"$STUB/dlog"
 cat >/dev/null
 EOF
@@ -387,14 +387,155 @@ echo change >"$R/README"
 check "dirty tree refused (exit 4)" [ "$(dep)" = 4 ]
 rm "$R/README"
 check "tagged clean tree deploys" [ "$(dep)" = 0 ]
-check "binary built with the tag as its version" grep -q 'cargo GROUND_VERSION=v0.9.0 build' "$T/dlog"
-check "host runs ground-ctl deploy with label and version" grep -q 'ssh bash -s -- dt /tmp/ground-deploy.stub v0.9.0-f.min v0.9.0' "$T/dlog"
+check "binary built with the tag as its version" grep -q 'cargo KARB_VERSION=v0.9.0 build' "$T/dlog"
+check "host runs karb-ctl deploy with label and version" grep -q 'ssh bash -s -- dt /tmp/karb-deploy.stub v0.9.0-f.min v0.9.0' "$T/dlog"
 echo 'PRODUCTION=0' >>"$R/deploy/dt.env"
 echo change >"$R/README"
 check "lab site (PRODUCTION=0) deploys a dirty tree" [ "$(dep)" = 0 ]
-check "dirty lab build: no label, no version" grep -q 'ssh bash -s -- dt /tmp/ground-deploy.stub  $' "$T/dlog"
+check "dirty lab build: no label, no version" grep -q 'ssh bash -s -- dt /tmp/karb-deploy.stub  $' "$T/dlog"
+# --- migrate-ground-to-karb (FD-33, #130) ---------------------------------------
+# A fresh host on the ground layout in its own root; the same stubs serve both.
+mig=$root/deploy/migrate-ground-to-karb
+M=$T/mig
+mkbin k100 v1.0.0
+mkbin k100-broken v1.0.0 broken
+printf '#!/usr/bin/env bash\necho "ground 0.8.0"\n' >"$T/old.bin"
+chmod +x "$T/old.bin"
+# mkhost: the layout ground-ctl left behind, sites m1 and m2.
+mkhost() {
+	rm -rf "$M"
+	local e=$M/etc/ground l=$M/lib/ground p=$M/var/lib/private s
+	mkdir -p "$e" "$l/versions" "$l/sites" "$l/units" "$p/ground" "$p/ground-backups" "$M/systemd" "$M/sbin"
+	printf '# site host port\nm1 m1.example 18091\nm2 m2.example 18092\n' >"$e/instances"
+	cp "$T/old.bin" "$l/versions/ground-v0.8.0"
+	for s in m1 m2; do
+		printf 'data_dir = "/var/lib/ground/%s"\nbind = "127.0.0.1:1809x"\n' "$s" >"$e/$s.toml"
+		chmod 0600 "$e/$s.toml"
+		mkdir -p "$e/$s.d" "$p/ground/$s" "$p/ground-backups/$s"
+		printf 'KEY\n' >"$e/$s.d/kavenegar.key"
+		printf 'SQLite format 3\nold data of %s\n' "$s" >"$p/ground/$s/ground.db"
+		printf 'old backup of %s\n' "$s" >"$p/ground-backups/$s/ground-20261201T000000Z.db"
+		ln -s "$l/versions/ground-v0.8.0" "$l/sites/$s"
+	done
+	printf 'a\nb\nc\n' >"$l/sites/m1.previous"
+	ln -s "$p/ground" "$M/var/lib/ground"
+	rm -f "$T/running-karb-hub"
+	# mkhost hub: a Bale hub as #138 left it.
+	if [[ ${1:-} == hub ]]; then
+		mkdir -p "$M/etc/bale-hub" "$p/ground-hub" "$l/hub/versions"
+		printf 'db_path = "/var/lib/ground-hub/hub.db"\nbale_token_file = "/run/credentials/ground-hub.service/bale_token"\nallowed_users = ["1"]\n' >"$M/etc/bale-hub/hub.toml"
+		chmod 0600 "$M/etc/bale-hub/hub.toml"
+		printf 'TOKEN\n' >"$M/etc/bale-hub/bale.token"
+		printf 'SQLite format 3\nthe founder link\n' >"$p/ground-hub/hub.db"
+		printf '#!/usr/bin/env bash\necho "ground-hub 0.8.0"\n' >"$l/hub/versions/ground-hub-v0.8.0"
+		ln -s "$l/hub/versions/ground-hub-v0.8.0" "$l/hub/current"
+		echo '[Service]' >"$M/systemd/ground-hub.service"
+		ln -s "$p/ground-hub" "$M/var/lib/ground-hub"
+	fi
+	: >"$T/log"
+}
+mrun() {
+	GROUND_ETC=$M/etc/ground KARB_ETC=$M/etc/karb GROUND_LIB=$M/lib/ground KARB_LIB=$M/lib/karb \
+		KARB_STATE=$M/var/lib/private VAR_LIB=$M/var/lib SYSTEMD_DIR=$M/systemd SBIN_DIR=$M/sbin HUB_ETC=$M/etc/bale-hub \
+		bash "$mig" "$@" >"$T/out" 2>&1
+}
+mdb() { cat "$M/var/lib/private/karb/$1/karb.db"; }
+
+mkhost
+check "migrate: dry run" mrun "$T/k100.bin" v1.0.0
+check "migrate: dry run prints the plan" grep -q 'move .*/etc/ground -> .*/etc/karb' "$T/out"
+check "migrate: dry run changes nothing" [ -d "$M/etc/ground" -a ! -e "$M/etc/karb" ]
+check "migrate: dry run touches no unit" [ ! -s "$T/log" ]
+check "migrate: refuses a binary that is not karb" not mrun --apply "$T/old.bin" v0.8.0
+check "migrate: refused before stopping anything" [ ! -s "$T/log" ]
+check "migrate: apply" mrun --apply "$T/k100.bin" v1.0.0
+check "migrate: config moved, data_dir rewritten" grep -q '^data_dir = "/var/lib/karb/m1"' "$M/etc/karb/m1.toml"
+check "migrate: config stays 0600" [ "$(stat -c %a "$M/etc/karb/m1.toml" 2>/dev/null || stat -f %Lp "$M/etc/karb/m1.toml")" = 600 ]
+check "migrate: keys moved" [ "$(cat "$M/etc/karb/m2.d/kavenegar.key")" = KEY ]
+check "migrate: old layout gone" [ ! -e "$M/etc/ground" -a ! -e "$M/lib/ground" -a ! -e "$M/var/lib/private/ground" ]
+check "migrate: database renamed, data kept" grep -q 'old data of m1' "$M/var/lib/private/karb/m1/karb.db"
+check "migrate: no ground.db left" [ ! -e "$M/var/lib/private/karb/m1/ground.db" ]
+check "migrate: karb served it" grep -q 'migrated by k100' "$M/var/lib/private/karb/m2/karb.db"
+check "migrate: backups renamed" [ -f "$M/var/lib/private/karb-backups/m1/karb-20261201T000000Z.db" ]
+check "migrate: pre-migration copy kept" grep -q 'old data of m2' "$M/var/lib/private/"ground-to-karb-*/m2/ground.db
+check "migrate: pre-migration config kept" grep -q '/var/lib/ground/m1' "$M/var/lib/private/"ground-to-karb-*/etc/m1.toml
+check "migrate: sites point at the karb binary" [ "$(readlink "$M/lib/karb/sites/m1")" = "$M/lib/karb/versions/karb-v1.0.0" ]
+check "migrate: ground-era rollback file set aside" [ -f "$M/lib/karb/sites/m1.previous.ground" -a ! -e "$M/lib/karb/sites/m1.previous" ]
+check "migrate: units installed" cmp -s "$root/deploy/karb.service" "$M/systemd/karb@.service"
+check "migrate: units staged for karb-ctl" [ -f "$M/lib/karb/units/karb-backup@.timer" ]
+check "migrate: karb-ctl installed" [ -x "$M/sbin/karb-ctl" ]
+check "migrate: dangling ground link removed" [ ! -L "$M/var/lib/ground" ]
+check "migrate: ground stopped before karb started" awk '/stop ground@m1.service/ { s = NR } /start karb@m1.service/ { k = NR } END { exit !(s && k && s < k) }' "$T/log"
+check "migrate: ground timer disabled" grep -q 'disable --now ground-backup@m1.timer' "$T/log"
+check "migrate: karb timer enabled" grep -q 'enable --now karb-backup@m2.timer' "$T/log"
+check "migrate: checked /healthz" grep -q 'curl .*http://127.0.0.1:18092/healthz' "$T/log"
+check "migrate: prints the rollback" grep -q 'mv .*/etc/karb .*/etc/ground' "$T/out"
+check "migrate: rollback restores the pre-migration database" grep -q 'cp -p .*ground-to-karb-.*/m1/ground.db\*' "$T/out"
+check "migrate: rollback repoints the old binary" grep -q "ln -sfn $M/lib/ground/versions/ground-v0.8.0 $M/lib/ground/sites/m1" "$T/out"
+check "migrate: names the backup-send follow-up" grep -q 'karbaft-backup-send' "$T/out"
+before=$(mdb m1)
+check "migrate: second run is a no-op" mrun --apply "$T/k100.bin" v1.0.0
+check "migrate: second run says so" grep -q 'already on the karb layout' "$T/out"
+check "migrate: second run leaves the data" [ "$(mdb m1)" = "$before" ]
+check "migrate: karb-ctl reads the new layout" env KARB_ETC="$M/etc/karb" KARB_LIB="$M/lib/karb" KARB_STATE="$M/var/lib/private" \
+	bash "$root/deploy/karb-ctl" status m1
+mkdir -p "$M/etc/ground"
+check "migrate: both layouts refused" not mrun --apply "$T/k100.bin" v1.0.0
+check "migrate: says both exist" grep -q 'both layouts exist' "$T/out"
+mkhost
+sed -i.bak 's#/var/lib/ground/m2#/srv/m2#' "$M/etc/ground/m2.toml"
+check "migrate: unknown data_dir refused" not mrun --apply "$T/k100.bin" v1.0.0
+check "migrate: unknown data_dir: nothing moved" [ -d "$M/etc/ground" -a ! -s "$T/log" ]
+mkhost
+check "migrate: a karb that never gets healthy fails" not mrun --apply "$T/k100-broken.bin" v1.0.0
+check "migrate: failure prints the rollback" grep -q 'Rollback' "$T/out"
+check "migrate: failure keeps the data" grep -q 'old data of m1' "$M/var/lib/private/karb/m1/karb.db"
+check "migrate: no arguments is usage" not mrun
+
+# The Bale hub moves too: its hub.db (the founder's link) must survive.
+mkhost hub
+check "migrate hub: needs the hub binary" not mrun --apply "$T/k100.bin" v1.0.0
+check "migrate hub: refused before stopping anything" [ ! -s "$T/log" -a -d "$M/etc/ground" ]
+check "migrate hub: refuses a hub reporting another version" not mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v9.9.9
+check "migrate hub: dry run" mrun "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: dry run plans the hub" grep -q 'move .*/ground-hub -> .*/karb-hub' "$T/out"
+check "migrate hub: dry run touches nothing" [ ! -s "$T/log" -a -d "$M/var/lib/private/ground-hub" ]
+check "migrate hub: apply" mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: hub.db survives" grep -q 'the founder link' "$M/var/lib/private/karb-hub/hub.db"
+check "migrate hub: old state gone" [ ! -e "$M/var/lib/private/ground-hub" -a ! -L "$M/var/lib/ground-hub" ]
+check "migrate hub: db_path rewritten" grep -q '^db_path = "/var/lib/karb-hub/hub.db"' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: token path rewritten" grep -q '^bale_token_file = "/run/credentials/karb-hub.service/bale_token"' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: rest of hub.toml kept" grep -q '^allowed_users = \["1"\]' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: hub.toml stays 0600" [ "$(stat -c %a "$M/etc/bale-hub/hub.toml" 2>/dev/null || stat -f %Lp "$M/etc/bale-hub/hub.toml")" = 600 ]
+check "migrate hub: token untouched" [ "$(cat "$M/etc/bale-hub/bale.token")" = TOKEN ]
+check "migrate hub: pre-migration hub.db kept" grep -q 'the founder link' "$M/var/lib/private/"ground-to-karb-*/hub/hub.db
+check "migrate hub: pre-migration hub.toml kept" grep -q 'ground-hub' "$M/var/lib/private/"ground-to-karb-*/hub/hub.toml
+check "migrate hub: current is the karb hub" [ "$(readlink "$M/lib/karb/hub/current")" = "$M/lib/karb/hub/versions/karb-hub-v0.9.0" ]
+check "migrate hub: old hub binary kept" [ -f "$M/lib/karb/hub/versions/ground-hub-v0.8.0" ]
+check "migrate hub: unit installed" cmp -s "$root/deploy/karb-hub.service" "$M/systemd/karb-hub.service"
+check "migrate hub: ground-hub stopped first" awk '/stop ground-hub.service/ { h = NR } /stop ground@m1.service/ { s = NR } END { exit !(h && s && h < s) }' "$T/log"
+check "migrate hub: ground-hub disabled" grep -q 'disable ground-hub.service' "$T/log"
+check "migrate hub: karb-hub started after the sites" awk '/start karb@m2.service/ { s = NR } /start karb-hub.service/ { h = NR } END { exit !(h && s && s < h) }' "$T/log"
+check "migrate hub: karb-hub running" [ -f "$T/running-karb-hub" ]
+check "migrate hub: rollback moves the hub state back" grep -q 'mv .*/karb-hub .*/ground-hub$' "$T/out"
+check "migrate hub: rollback restores hub.toml" grep -q 'cp -p .*/hub/hub.toml .*/etc/bale-hub/hub.toml' "$T/out"
+check "migrate hub: rollback repoints the old hub" grep -q "ln -sfn $M/lib/ground/hub/versions/ground-hub-v0.8.0 $M/lib/ground/hub/current" "$T/out"
+check "migrate hub: rollback starts ground-hub" grep -q 'enable --now ground-hub.service' "$T/out"
+check "migrate hub: karb-ctl hub-status reads it" env KARB_ETC="$M/etc/karb" KARB_LIB="$M/lib/karb" KARB_STATE="$M/var/lib/private" SYSTEMD_DIR="$M/systemd" \
+	bash "$root/deploy/karb-ctl" hub-status
+check "migrate hub: second run is a no-op" mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: still there after the no-op" grep -q 'the founder link' "$M/var/lib/private/karb-hub/hub.db"
+mkhost hub
+check "migrate hub: a hub that fails its check fails the run" not mrun --apply "$T/k100.bin" v1.0.0 "$T/h2.bin" v0.9.1
+check "migrate hub: that failure prints the hub rollback" grep -q 'enable --now ground-hub.service' "$T/out"
+check "migrate hub: that failure keeps hub.db" grep -q 'the founder link' "$M/var/lib/private/karb-hub/hub.db"
+mkhost hub
+sed -i.bak 's#/var/lib/ground-hub/hub.db#/srv/hub.db#' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: unknown db_path refused" not mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: unknown db_path: nothing moved" [ ! -s "$T/log" -a -d "$M/var/lib/private/ground-hub" ]
+
 if ((fails)); then
-	echo "$fails ground-ctl test(s) failed" >&2
+	echo "$fails karb-ctl test(s) failed" >&2
 	exit 1
 fi
-echo "ground-ctl ok"
+echo "karb-ctl ok"

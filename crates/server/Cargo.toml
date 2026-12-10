@@ -1,5 +1,5 @@
 [package]
-name = "ground-server"
+name = "karb-server"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -8,14 +8,14 @@ homepage.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "ground"
+name = "karb"
 path = "src/main.rs"
 
 [features]
 default = ["leads"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface (deploy gate, H0-0).
-leads = ["ground-modules/leads"]
+leads = ["karb-modules/leads"]
 
 [dependencies]
 anyhow = "1.0.105"
@@ -24,13 +24,13 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
-ground-core = { path = "../core" }
-ground-modules = { path = "../modules/all", default-features = false }
-ground-provider-bale = { path = "../providers/bale" }
-ground-provider-kavenegar = { path = "../providers/kavenegar" }
-ground-provider-s3 = { path = "../providers/s3" }
-ground-provider-openai-compat = { path = "../providers/openai_compat" }
-ground-provider-zibal = { path = "../providers/zibal" }
+karb-core = { path = "../core" }
+karb-modules = { path = "../modules/all", default-features = false }
+karb-provider-bale = { path = "../providers/bale" }
+karb-provider-kavenegar = { path = "../providers/kavenegar" }
+karb-provider-s3 = { path = "../providers/s3" }
+karb-provider-openai-compat = { path = "../providers/openai_compat" }
+karb-provider-zibal = { path = "../providers/zibal" }
 futures-util = { version = "0.3.34", default-features = false }
 hmac = "0.13.0"
 mime_guess = "2.0.5"

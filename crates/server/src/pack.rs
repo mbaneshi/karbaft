@@ -9,7 +9,7 @@
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
-use ground_core::{
+use karb_core::{
     agent::Brain,
     auth::Actor,
     clock::to_db,

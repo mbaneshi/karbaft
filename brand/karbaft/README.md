@@ -1,6 +1,6 @@
 # Karbaft brand identity v1.0
 
-The approved logo set for Karbaft's own surfaces (its dashboard look, karbaft.ir and the Bale bot). Spec: `docs/superpowers/specs/2026-12-09-brand-identity-v1-design.md`. This folder sits outside every engine crate: `ground` never names the brand.
+The approved logo set for Karbaft's own surfaces (its dashboard look, karbaft.ir and the Bale bot). Spec: `docs/superpowers/specs/2026-12-09-brand-identity-v1-design.md`. This folder sits outside every engine crate. The engine `karb` is Karbaft-branded since FD-33, but these assets stay here, applied as configuration, not built into a crate.
 
 ## Palette (final)
 

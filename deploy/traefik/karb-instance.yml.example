@@ -1,32 +1,32 @@
-# Traefik v3 file-provider route for one ground instance (ADR 0020, amended:
+# Traefik v3 file-provider route for one karb instance (ADR 0020, amended:
 # on a host whose existing proxy is Traefik). Replace SITE, HOST and PORT.
 # The instance binds 127.0.0.1:PORT; Traefik must run with host networking.
 # `priority` keeps the route above any longer catch-all rule on the host.
 http:
   routers:
-    ground-SITE:
+    karb-SITE:
       rule: "Host(`HOST`)"
       priority: 1000
       entryPoints: [websecure]
-      service: ground-SITE
+      service: karb-SITE
       tls:
         certResolver: letsencrypt
-    ground-SITE-www:
+    karb-SITE-www:
       rule: "Host(`www.HOST`)"
       priority: 1000
       entryPoints: [websecure]
-      middlewares: [ground-SITE-to-apex]
-      service: ground-SITE
+      middlewares: [karb-SITE-to-apex]
+      service: karb-SITE
       tls:
         certResolver: letsencrypt
   middlewares:
-    ground-SITE-to-apex:
+    karb-SITE-to-apex:
       redirectRegex:
         regex: "^https://www\\.HOST/(.*)"
         replacement: "https://HOST/${1}"
         permanent: true
   services:
-    ground-SITE:
+    karb-SITE:
       loadBalancer:
         servers:
           - url: "http://127.0.0.1:PORT"

@@ -10,7 +10,7 @@ chain, outbox, wallet ledger, analytics) and a first line
 `crates/core/tests/upgrade_fixture.rs` builds a database with only the
 migrations up to `N`, loads the seed, runs every later migration, then checks
 `PRAGMA integrity_check`, foreign keys, the event-log chain (the same check as
-`ground audit verify`) and row counts. It also fails if any table that existed
+`karb audit verify`) and row counts. It also fails if any table that existed
 at version `N` has no seed rows. CI runs it with `cargo test --workspace`.
 
 ## When to refresh
@@ -22,11 +22,11 @@ upgrades from the newest shape:
 1. Add a row for any new table to `ROWS` in `upgrade_fixture.rs` (fake data
    only: no real names, numbers, addresses or hashes).
 2. Regenerate against the current schema:
-   `cargo test -p ground-core --test upgrade_fixture -- --ignored regenerate`.
+   `cargo test -p karb-core --test upgrade_fixture -- --ignored regenerate`.
    This rewrites the seed, including the new `schema_version` and a fresh hash
    chain.
 3. Update the expected counts in the test (`EVENTS` and the `count(...)` lines)
-   if you changed the data, and run `cargo test -p ground-core`.
+   if you changed the data, and run `cargo test -p karb-core`.
 4. Commit the seed with the migration's PR or the release PR.
 
 Never hand-edit event rows in the seed: the chain would break. Regenerate.

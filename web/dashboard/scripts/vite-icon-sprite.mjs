@@ -15,7 +15,7 @@ export function iconSprite() {
 		res.end(readFileSync(FILE));
 	};
 	return {
-		name: 'ground-icon-sprite',
+		name: 'karb-icon-sprite',
 		configureServer: (server) => void server.middlewares.use(serve),
 		configurePreviewServer: (server) => void server.middlewares.use(serve)
 	};

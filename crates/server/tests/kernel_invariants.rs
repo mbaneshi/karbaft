@@ -14,7 +14,7 @@
 //! covered automatically, or fails here until it has a fixture.
 
 use async_trait::async_trait;
-use ground_core::{
+use karb_core::{
     auth::{self, Actor, ActorKind},
     capability::{
         AiProvider, AiRequest, AiResponse, Capabilities, CapabilityError, FakeAi, FakeMessenger,
@@ -28,8 +28,8 @@ use ground_core::{
     notify, outbox,
     site::SiteModule,
 };
-use ground_server::analytics::Visit;
-use ground_server::app::{AppState, build_state};
+use karb_server::analytics::Visit;
+use karb_server::app::{AppState, build_state};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet};
@@ -228,7 +228,7 @@ async fn world() -> World {
         .with_ai(Arc::new(RecAi(calls.clone(), FakeAi::default())))
         .with_payments(payments.clone());
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(ground_modules::all());
+    modules.extend(karb_modules::all());
     let state = build_state(Config::minimal(dir.path()), modules, caps.clone())
         .await
         .unwrap();
@@ -425,7 +425,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .await
                 .unwrap();
             let ctx = Ctx::system(Actor::visitor(vec![]));
-            let start = ground_core::plans::checkout(
+            let start = karb_core::plans::checkout(
                 &w.state.payments,
                 &w.state.pool,
                 &ctx,
@@ -467,8 +467,8 @@ async fn prepare(w: &World, name: &str) -> Value {
                                      created_at)
                  VALUES ('k1-failed', 'bale', '777', 'پیام', 'failed', 6, ?, ?)",
             )
-            .bind(ground_core::clock::to_db(w.state.clock.now()))
-            .bind(ground_core::clock::to_db(w.state.clock.now()))
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
             .execute(&w.state.pool)
             .await
             .unwrap();
@@ -754,7 +754,7 @@ async fn k2_outbox_delivery_never_changes_business_state() {
 async fn k2_heartbeat_and_analytics_never_change_business_state() {
     let w = world().await;
     let changed = infra_changes(&w, || async {
-        assert!(ground_server::health::write_probe(&w.state).await);
+        assert!(karb_server::health::write_probe(&w.state).await);
     })
     .await;
     assert_infrastructure_only("write probe", &changed, "heartbeat");
@@ -779,7 +779,7 @@ async fn k2_heartbeat_and_analytics_never_change_business_state() {
 
     let now = w.state.clock.now();
     w.state.bazdid.view(
-        &ground_server::bazdid::View {
+        &karb_server::bazdid::View {
             path: "/",
             source: None,
             user_agent: Some("Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"),
@@ -831,7 +831,7 @@ async fn every_entity_schema_orders_its_visible_fields() {
         }
     }
     // page, post and faq_item; lead too when the build accepts leads.
-    let want = 3 + usize::from(ground_modules::ACCEPTS_LEADS);
+    let want = 3 + usize::from(karb_modules::ACCEPTS_LEADS);
     assert!(
         checked >= want,
         "checked {checked} entity forms, want {want}"

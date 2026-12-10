@@ -2,18 +2,18 @@
 //! view carries the draft theme for the preview, the group's version is the
 //! staleness base, and approval saves it.
 
-use ground_core::auth::{Actor, ActorKind, create_user};
-use ground_core::changeset::{Changesets, Op};
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::events::Bus;
-use ground_core::module::{Capabilities, ModuleRegistry};
-use ground_core::policy::RolePolicy;
-use ground_core::settings::commands::UpdateSettings;
-use ground_core::settings::{Registry, SettingsStore};
-use ground_core::site::SiteModule;
-use ground_core::site::theme::ThemeSettings;
+use karb_core::auth::{Actor, ActorKind, create_user};
+use karb_core::changeset::{Changesets, Op};
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::events::Bus;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::commands::UpdateSettings;
+use karb_core::settings::{Registry, SettingsStore};
+use karb_core::site::SiteModule;
+use karb_core::site::theme::ThemeSettings;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -41,8 +41,8 @@ async fn setup() -> T {
         &mut registry,
         &mut commands,
         &Capabilities::default(),
-        Arc::new(ground_core::clock::SystemClock),
-        Arc::new(ground_core::ids::UuidV7),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
         Bus::new(),
     )
     .await
@@ -101,7 +101,7 @@ async fn a_theme_draft_is_simulated_previewed_and_applied() {
     assert!(!view.stale);
     // Live is unchanged until approval.
     let live: ThemeSettings = t.store.get_typed().await.unwrap();
-    assert_eq!(live.preset, ground_core::site::theme::BrandPreset::Orosi);
+    assert_eq!(live.preset, karb_core::site::theme::BrandPreset::Orosi);
 
     let out = t
         .commands

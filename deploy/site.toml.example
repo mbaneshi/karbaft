@@ -2,13 +2,13 @@
 # Secrets (tokens, merchant ids) are plaintext in this file, which is mode 0600
 # and reaches the service as a systemd credential (deploy/README.md). There is no
 # key_file option (FD-15): a config that still has one is refused at startup.
-data_dir = "/var/lib/ground/example"   # Docker: "/data"
+data_dir = "/var/lib/karb/example"   # Docker: "/data"
 bind = "127.0.0.1:8081"                # Docker: "0.0.0.0:8081"
 base_url = "https://example.ir/"
 timezone = "Asia/Tehran"             # IANA name; times are stored in UTC, shown in this zone
 # Behind Caddy (both deploy targets): rate limits must key on the visitor, not on
 # Caddy. Caddy v2 replaces any incoming X-Forwarded-For with the real client
-# address, so the last entry is trustworthy. Set to false only when ground is
+# address, so the last entry is trustworthy. Set to false only when karb is
 # reached directly, with no proxy in front: then the header is client-controlled.
 trust_proxy = true
 

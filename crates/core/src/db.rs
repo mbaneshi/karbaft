@@ -6,7 +6,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use std::path::Path;
 use std::time::Duration;
 
-pub const DB_FILE: &str = "ground.db";
+pub const DB_FILE: &str = "karb.db";
 
 /// The migrations this binary carries.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
@@ -22,7 +22,7 @@ pub async fn migration_status(pool: &SqlitePool) -> anyhow::Result<(i64, i64)> {
 }
 
 /// Opens an existing site database read-only: no migrations, no create.
-/// For inspection commands (`ground status`, #58).
+/// For inspection commands (`karb status`, #58).
 pub async fn open_read_only(data_dir: &Path) -> anyhow::Result<SqlitePool> {
     let file = data_dir.join(DB_FILE);
     anyhow::ensure!(file.exists(), "no database at {}", file.display());

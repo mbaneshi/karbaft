@@ -1,12 +1,12 @@
-//! `ground status` (#58): full detail from the database, read-only, with
+//! `karb status` (#58): full detail from the database, read-only, with
 //! an overall level and exit codes 0 healthy / 1 degraded / 2 critical.
 
 use assert_cmd::Command;
-use ground_core::{
+use karb_core::{
     capability::Capabilities, clock, config::Config, module::Module, site::SiteModule,
 };
-use ground_server::app::{AppState, build_state};
-use ground_server::health;
+use karb_server::app::{AppState, build_state};
+use karb_server::health;
 use std::path::{Path, PathBuf};
 
 fn write_config(dir: &Path) -> PathBuf {
@@ -38,7 +38,7 @@ async fn site(dir: &Path) -> (PathBuf, AppState) {
 }
 
 fn status(cfg: &Path) -> (i32, String) {
-    let out = Command::cargo_bin("ground")
+    let out = Command::cargo_bin("karb")
         .unwrap()
         .args(["status", "--config"])
         .arg(cfg)
@@ -124,7 +124,7 @@ fn a_missing_database_is_critical_and_not_created() {
     let cfg = write_config(dir.path());
     let (code, out) = status(&cfg);
     assert_eq!(code, 2, "{out}");
-    assert!(!dir.path().join("data/ground.db").exists());
+    assert!(!dir.path().join("data/karb.db").exists());
 }
 
 #[tokio::test]
@@ -134,7 +134,7 @@ async fn backup_age_is_reported_when_the_dir_is_given() {
     let backups = dir.path().join("backups");
     std::fs::create_dir_all(&backups).unwrap();
     let run = || {
-        let out = Command::cargo_bin("ground")
+        let out = Command::cargo_bin("karb")
             .unwrap()
             .args(["status", "--config"])
             .arg(&cfg)
@@ -151,7 +151,7 @@ async fn backup_age_is_reported_when_the_dir_is_given() {
     assert_eq!(code, 1, "no backup yet: {out}");
     assert!(out.contains("no backup found"), "{out}");
 
-    let name = format!("ground-{}.db", chrono::Utc::now().format("%Y%m%dT%H%M%SZ"));
+    let name = format!("karb-{}.db", chrono::Utc::now().format("%Y%m%dT%H%M%SZ"));
     std::fs::write(backups.join(name), b"").unwrap();
     let (code, out) = run();
     assert_eq!(code, 0, "{out}");
@@ -159,7 +159,7 @@ async fn backup_age_is_reported_when_the_dir_is_given() {
 }
 
 fn status_env(cfg: &Path, creds: Option<&Path>) -> (i32, String) {
-    let mut cmd = Command::cargo_bin("ground").unwrap();
+    let mut cmd = Command::cargo_bin("karb").unwrap();
     cmd.args(["status", "--config"]).arg(cfg);
     match creds {
         Some(d) => cmd.env("CREDENTIALS_DIRECTORY", d),

@@ -1,6 +1,6 @@
 //! The blob seam: where file bytes live. Two adapters implement it, the
 //! local disk ([`super::local::LocalDisk`], on-prem) and any S3-compatible
-//! bucket (`ground-provider-s3`, ArvanCloud in the cloud).
+//! bucket (`karb-provider-s3`, ArvanCloud in the cloud).
 //!
 //! Keys are always minted by the kernel ([`BlobKey::object`]), never taken
 //! from a file name, and [`BlobKey::parse`] refuses anything that could

@@ -7,9 +7,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use ground_core::capability::contract::sms_contract;
-use ground_core::capability::{CapabilityError, SmsProvider};
-use ground_provider_kavenegar::Kavenegar;
+use karb_core::capability::contract::sms_contract;
+use karb_core::capability::{CapabilityError, SmsProvider};
+use karb_provider_kavenegar::Kavenegar;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -242,6 +242,6 @@ async fn real_api_smoke() {
     let key = std::env::var("KAVENEGAR_API_KEY").expect("KAVENEGAR_API_KEY");
     let to = std::env::var("KAVENEGAR_TEST_RECEPTOR").expect("KAVENEGAR_TEST_RECEPTOR");
     let k = Kavenegar::new(key, Kavenegar::default_api_base(), None, None).unwrap();
-    let id = k.send(&to, "ground smoke test").await.unwrap();
+    let id = k.send(&to, "karb smoke test").await.unwrap();
     assert!(!id.is_empty());
 }

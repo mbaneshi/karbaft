@@ -3,7 +3,7 @@
 //! `VACUUM INTO` copies a single transaction snapshot, so a backup is
 //! consistent while the site keeps serving, and it carries no free pages
 //! (nothing deleted lingers in it). Files are named
-//! `ground-<UTC YYYYMMDDTHHMMSSZ>.db`; rotation only ever touches names of
+//! `karb-<UTC YYYYMMDDTHHMMSSZ>.db`; rotation only ever touches names of
 //! exactly that shape.
 
 use anyhow::{Context, bail};
@@ -11,7 +11,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
 
-const PREFIX: &str = "ground-";
+const PREFIX: &str = "karb-";
 const SUFFIX: &str = ".db";
 const STAMP: &str = "%Y%m%dT%H%M%SZ";
 

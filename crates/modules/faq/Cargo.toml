@@ -1,5 +1,5 @@
 [package]
-name = "ground-module-faq"
+name = "karb-module-faq"
 edition.workspace = true
 license = "Apache-2.0"
 version.workspace = true
@@ -8,6 +8,6 @@ homepage.workspace = true
 repository.workspace = true
 
 [dependencies]
-ground-core = { path = "../../core" }
+karb-core = { path = "../../core" }
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }

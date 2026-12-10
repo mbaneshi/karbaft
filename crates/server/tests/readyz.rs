@@ -2,7 +2,7 @@
 //! that writes nothing; `/readyz` is a loopback-only verdict built from a
 //! background write probe, migrations, the audit status and the critical
 //! tasks. Outbox and provider state are not readiness inputs: they belong
-//! to `ground status`.
+//! to `karb status`.
 
 use axum::{
     Router,
@@ -10,12 +10,12 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     capability::Capabilities, clock, config::Config, module::Module, site::SiteModule,
 };
-use ground_server::app::{AppState, build_state};
-use ground_server::health::{self, AuditState};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_state};
+use karb_server::health::{self, AuditState};
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -217,12 +217,12 @@ async fn a_stale_or_failed_audit_is_not_ready() {
 #[tokio::test]
 async fn a_tampered_audit_chain_is_not_ready() {
     let (app, state, _dir) = setup().await;
-    ground_core::auth::create_user(&state.pool, "admin", "pw-123456", "admin")
+    karb_core::auth::create_user(&state.pool, "admin", "pw-123456", "admin")
         .await
         .unwrap();
-    let admin = ground_core::auth::session_user(
+    let admin = karb_core::auth::session_user(
         &state.pool,
-        &ground_core::auth::login(&state.pool, "admin", "pw-123456")
+        &karb_core::auth::login(&state.pool, "admin", "pw-123456")
             .await
             .unwrap(),
     )
@@ -232,7 +232,7 @@ async fn a_tampered_audit_chain_is_not_ready() {
     state
         .commands
         .run(
-            &ground_core::ctx::Ctx::system(admin),
+            &karb_core::ctx::Ctx::system(admin),
             "page.create",
             serde_json::json!({"data": {"slug": "x", "title": "x", "published": false, "doc": {"sections": []}}}),
         )
@@ -297,7 +297,7 @@ async fn outbox_trouble_keeps_the_site_ready() {
 #[tokio::test]
 async fn the_running_app_probes_in_the_background() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, _state) = ground_server::app::build_app(config(dir.path()))
+    let (app, _state) = karb_server::app::build_app(config(dir.path()))
         .await
         .unwrap();
     // The probe and the audit run at start-up; give them a moment.
@@ -316,7 +316,7 @@ async fn the_running_app_probes_in_the_background() {
 #[tokio::test]
 async fn the_cli_probe_passes_over_loopback() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, _state) = ground_server::app::build_app(config(dir.path()))
+    let (app, _state) = karb_server::app::build_app(config(dir.path()))
         .await
         .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -342,5 +342,5 @@ async fn the_cli_probe_passes_over_loopback() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("`ground health --ready` probe never passed: {last}");
+    panic!("`karb health --ready` probe never passed: {last}");
 }

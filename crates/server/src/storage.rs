@@ -7,7 +7,7 @@
 //! - `GET /s/{token}`: a share link; spends one download, then redirects to
 //!   a short-lived download URL;
 //! - `GET /media/{id}?w=640`: site media, redirected to the closest variant
-//!   (WebP, or JPEG for photos; see `ground_core::storage::media`).
+//!   (WebP, or JPEG for photos; see `karb_core::storage::media`).
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
 //! [`SubjectResolver`] is the seam it plugs into; until it lands the
@@ -24,11 +24,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, put},
 };
-use ground_core::config::Config;
-use ground_core::storage::{
+use karb_core::config::Config;
+use karb_core::storage::{
     Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
 };
-use ground_provider_s3::S3Store;
+use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;
 use std::collections::HashMap;
@@ -100,7 +100,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
     let c = &config.storage;
     c.validate()?;
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
-    let (blob, local): (Arc<dyn ground_core::storage::BlobStore>, _) = match c.backend {
+    let (blob, local): (Arc<dyn karb_core::storage::BlobStore>, _) = match c.backend {
         Backend::Local => {
             let dir = c
                 .local_dir
@@ -320,7 +320,7 @@ async fn local_get(
         }
     });
     let mut r = Body::from_stream(stream).into_response();
-    let inline = g.disposition == ground_core::storage::Disposition::Inline
+    let inline = g.disposition == karb_core::storage::Disposition::Inline
         && content::inline_safe(&g.content_type);
     safe_headers(
         r.headers_mut(),

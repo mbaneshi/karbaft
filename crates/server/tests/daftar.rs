@@ -8,14 +8,14 @@ use axum::{
     body::Body,
     http::{Request, Response, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     config::Config,
     entity::Entity,
     module::{Capabilities, Module, ModuleBuilder},
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -421,7 +421,7 @@ async fn hidden_columns_never_leave_the_server() {
 
 #[tokio::test]
 async fn query_box_reads_chat_link_secrets_as_null() {
-    use ground_core::{bot_link, clock::SystemClock};
+    use karb_core::{bot_link, clock::SystemClock};
     let (app, state, _d) = setup().await;
     let c = login(&app, "admin").await;
     let sub: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
@@ -699,7 +699,7 @@ async fn query_events_hold_no_literals() {
     for leaked in ["admin", "42", "0912", "00000000-0000-7000"] {
         assert!(!text.contains(leaked), "{leaked} in {text}");
     }
-    let ok = ground_core::eventlog::verify(&state.pool).await.unwrap();
+    let ok = karb_core::eventlog::verify(&state.pool).await.unwrap();
     assert_eq!(ok.first_bad_seq, None);
 }
 
@@ -1028,14 +1028,14 @@ async fn cli_put_backs_up_first_and_records_the_event() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     let backups = dir.path().join("backups");
-    Command::cargo_bin("ground")
+    Command::cargo_bin("karb")
         .unwrap()
         .args(["migrate", "--config"])
         .arg(&cfg)
         .assert()
         .success();
     let role_id = "00000000-0000-7000-8000-000000000001";
-    let out = Command::cargo_bin("ground")
+    let out = Command::cargo_bin("karb")
         .unwrap()
         .args(["data", "put", "--config"])
         .arg(&cfg)
@@ -1073,7 +1073,7 @@ async fn cli_put_backs_up_first_and_records_the_event() {
     // The backup holds the state before the write.
     let (old, _) = read(backup).await;
     assert_eq!(old, "admin");
-    let (new, (event, after)) = read(dir.path().join("data").join("ground.db")).await;
+    let (new, (event, after)) = read(dir.path().join("data").join("karb.db")).await;
     assert_eq!(new, "owner");
     assert_eq!(event, "data.put");
     assert!(
@@ -1082,7 +1082,7 @@ async fn cli_put_backs_up_first_and_records_the_event() {
     );
 
     // A hidden column cannot be set, and nothing is written.
-    Command::cargo_bin("ground")
+    Command::cargo_bin("karb")
         .unwrap()
         .args(["data", "put", "--config"])
         .arg(&cfg)

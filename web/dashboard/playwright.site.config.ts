@@ -3,7 +3,7 @@ import brands from './e2e-site/brands.json' with { type: 'json' };
 
 /**
  * Public-site conformance (FD-27, first run "two brands, one page"): the real
- * `ground` binary (`GROUND_BIN`) serves the professional pack's home page
+ * `karb` binary (`KARB_BIN`) serves the professional pack's home page
  * under three deliberately different brands, plus a fourth site for the
  * draft → preview → publish flow. Chromium only and offline: any request
  * that leaves the site fails the test.

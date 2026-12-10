@@ -4,7 +4,7 @@
  * to `<html data-mode>`, which the generated tokens (`$lib/tokens/tokens.css`) read.
  */
 export type Mode = 'light' | 'dark';
-export const MODE_KEY = 'ground.dashboard.mode';
+export const MODE_KEY = 'karb.dashboard.mode';
 
 function stored(): Mode | null {
 	try {

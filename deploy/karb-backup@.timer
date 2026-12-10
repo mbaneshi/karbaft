@@ -1,6 +1,6 @@
-# systemctl enable --now ground-backup@<site>.timer
+# systemctl enable --now karb-backup@<site>.timer
 [Unit]
-Description=daily ground backup %i
+Description=daily karb backup %i
 
 [Timer]
 OnCalendar=*-*-* 03:30:00

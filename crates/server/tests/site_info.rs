@@ -1,5 +1,5 @@
 //! S2 and S4 (FD-24): `/v1/site/info` names the operator from the config,
-//! never a fixed brand; `/v1/version` reports what `ground --version` does.
+//! never a fixed brand; `/v1/version` reports what `karb --version` does.
 //! Both need a session.
 
 use axum::{
@@ -7,12 +7,12 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     config::{Config, DEFAULT_OPERATOR_NAME, OperatorConfig},
 };
-use ground_server::app::build_app;
-use http_body_util::BodyExt;
+use karb_server::app::build_app;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -107,15 +107,15 @@ async fn version_reports_the_binary_version_and_build() {
     let cookie = login(&app).await;
     let (status, v, _) = call(&app, "GET", "/v1/version", Some(&cookie), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(v["version"], ground_server::api::site::VERSION);
-    assert_eq!(v["build"], ground_server::api::site::BUILD);
+    assert_eq!(v["version"], karb_server::api::site::VERSION);
+    assert_eq!(v["build"], karb_server::api::site::BUILD);
     assert!(v["build"].as_str().is_some_and(|b| !b.is_empty()));
 }
 
-/// The same string `ground --version` prints.
+/// The same string `karb --version` prints.
 #[test]
 fn version_matches_the_cli() {
-    let out = assert_cmd::Command::cargo_bin("ground")
+    let out = assert_cmd::Command::cargo_bin("karb")
         .unwrap()
         .arg("--version")
         .output()
@@ -123,6 +123,6 @@ fn version_matches_the_cli() {
     let printed = String::from_utf8(out.stdout).unwrap();
     assert_eq!(
         printed.trim(),
-        format!("ground {}", ground_server::api::site::VERSION)
+        format!("karb {}", karb_server::api::site::VERSION)
     );
 }

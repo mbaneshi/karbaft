@@ -20,7 +20,7 @@ use axum::{
     extract::{Path, Query, State},
     routing::{get, post},
 };
-use ground_core::{
+use karb_core::{
     auth::{Actor, ActorKind},
     end_user,
     policy::Decision,

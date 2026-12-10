@@ -9,7 +9,7 @@
 //! For tests, Zibal's shared sandbox merchant is `zibal`.
 
 use async_trait::async_trait;
-use ground_core::capability::{Inquiry, PaymentError, PaymentProvider, PaymentStart, Verified};
+use karb_core::capability::{Inquiry, PaymentError, PaymentProvider, PaymentStart, Verified};
 use serde_json::{Value, json};
 use std::time::Duration;
 

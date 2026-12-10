@@ -1,14 +1,14 @@
 //! The engine exit test: `faq` arrives as a crate plus one line in
-//! `ground-modules`, and this test drives it through the real module list.
+//! `karb-modules`, and this test drives it through the real module list.
 
 use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode, header},
 };
-use ground_core::{auth::create_user, config::Config};
-use ground_server::app::{AppState, build_app};
 use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config};
+use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

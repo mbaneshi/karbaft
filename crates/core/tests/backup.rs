@@ -2,7 +2,7 @@
 //! tool's own files past the keep window (D3: 30 days).
 
 use chrono::{Duration, TimeZone, Utc};
-use ground_core::{backup, db};
+use karb_core::{backup, db};
 
 #[tokio::test]
 async fn backup_writes_a_named_copy_and_rotation_keeps_recent_ones() {
@@ -14,7 +14,7 @@ async fn backup_writes_a_named_copy_and_rotation_keeps_recent_ones() {
     let file = backup::backup_into(&pool, &out, now).await.unwrap();
     assert_eq!(
         file.file_name().unwrap().to_str().unwrap(),
-        "ground-20261207T120000Z.db"
+        "karb-20261207T120000Z.db"
     );
     assert!(std::fs::metadata(&file).unwrap().len() > 0);
     // The time is recorded for the dashboard overview.
@@ -23,10 +23,10 @@ async fn backup_writes_a_named_copy_and_rotation_keeps_recent_ones() {
     assert!(backup::backup_into(&pool, &out, now).await.is_err());
 
     for name in [
-        "ground-20261101T000000Z.db", // 36 days old: removed
-        "ground-20261110T000000Z.db", // 27 days old: kept
-        "notes.txt",                  // not ours: kept
-        "ground-latest.db",           // not our name pattern: kept
+        "karb-20261101T000000Z.db", // 36 days old: removed
+        "karb-20261110T000000Z.db", // 27 days old: kept
+        "notes.txt",                // not ours: kept
+        "karb-latest.db",           // not our name pattern: kept
     ] {
         std::fs::write(out.join(name), b"x").unwrap();
     }
@@ -40,9 +40,9 @@ async fn backup_writes_a_named_copy_and_rotation_keeps_recent_ones() {
     assert_eq!(
         left,
         [
-            "ground-20261110T000000Z.db",
-            "ground-20261207T120000Z.db",
-            "ground-latest.db",
+            "karb-20261110T000000Z.db",
+            "karb-20261207T120000Z.db",
+            "karb-latest.db",
             "notes.txt"
         ]
     );

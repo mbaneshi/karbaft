@@ -6,7 +6,7 @@
 //! token before it leaves this crate.
 
 use async_trait::async_trait;
-use ground_core::capability::{CapabilityError, MessengerProvider, Update};
+use karb_core::capability::{CapabilityError, MessengerProvider, Update};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::time::Duration;

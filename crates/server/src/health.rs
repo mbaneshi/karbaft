@@ -1,16 +1,16 @@
 //! Liveness, readiness and their background inputs (H0-12, corrected by
 //! #58 / decision D2).
 //!
-//! - `GET /healthz` (and `ground health`): public. The process answers and
+//! - `GET /healthz` (and `karb health`): public. The process answers and
 //!   the database reads; `ok` or 503, no details, no writes.
-//! - `GET /readyz` (and `ground health --ready`): loopback only, never
+//! - `GET /readyz` (and `karb health --ready`): loopback only, never
 //!   through the proxy (a request carrying a forwarding header gets 404).
 //!   Ready when the background write probe succeeded within 90 s, every
 //!   migration the binary carries is applied, the audit chain verified
 //!   within 26 h, and no critical task is crash-looping. The body names
 //!   each check and its state, nothing else. Outbox and provider state are
 //!   deliberately not inputs: a provider outage must not take the site out
-//!   of rotation. They are reported by `ground status` (see `status.rs`).
+//!   of rotation. They are reported by `karb status` (see `status.rs`).
 
 use crate::app::AppState;
 use crate::supervise::supervise_on;
@@ -22,7 +22,7 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use ground_core::{clock, db, eventlog};
+use karb_core::{clock, db, eventlog};
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};

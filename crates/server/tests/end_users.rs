@@ -10,15 +10,15 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     module::Module,
     site::SiteModule,
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -169,7 +169,7 @@ async fn verify(t: &T, from: &str, phone: &str, code: &str) -> Res {
     .await
 }
 
-/// A full sign-in; returns the `ground_member=...` cookie pair.
+/// A full sign-in; returns the `karb_member=...` cookie pair.
 async fn sign_in(t: &T, from: &str, phone: &str) -> String {
     let r = ask_code(t, from, phone).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
@@ -177,7 +177,7 @@ async fn sign_in(t: &T, from: &str, phone: &str) -> String {
     assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
     assert_eq!(r.location(), Some("/files/x"));
     let c = r.cookie().unwrap();
-    assert!(c.starts_with("ground_member="));
+    assert!(c.starts_with("karb_member="));
     c
 }
 
@@ -298,7 +298,7 @@ async fn an_end_user_session_never_opens_the_dashboard_or_the_admin_api() {
     let member = sign_in(&t, "198.51.100.1", PHONE).await;
     let token = member.split_once('=').unwrap().1.to_owned();
     // Neither the member cookie nor its token under the admin cookie name.
-    for cookie in [member.clone(), format!("ground_session={token}")] {
+    for cookie in [member.clone(), format!("karb_session={token}")] {
         for uri in [
             "/v1/auth/me",
             "/v1/end-users",
@@ -319,7 +319,7 @@ async fn an_end_user_session_never_opens_the_dashboard_or_the_admin_api() {
         "GET",
         "/u/me",
         "198.51.100.1",
-        Some(&format!("ground_member={admin_token}")),
+        Some(&format!("karb_member={admin_token}")),
         &[],
     )
     .await;

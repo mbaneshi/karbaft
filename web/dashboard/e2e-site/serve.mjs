@@ -1,8 +1,8 @@
 // @ts-nocheck -- a Node test helper; the dashboard tsconfig has no Node types.
-// Starts one `ground serve` for a conformance brand: a fresh data dir, the
+// Starts one `karb serve` for a conformance brand: a fresh data dir, the
 // professional pack with the brand's theme, an admin user, then serve.
-// Usage: GROUND_BIN=<path to ground> node e2e-site/serve.mjs <brand-id>
-// The data dir is `$TMPDIR/ground-site-e2e/<brand>` (the publish test opens
+// Usage: KARB_BIN=<path to karb> node e2e-site/serve.mjs <brand-id>
+// The data dir is `$TMPDIR/karb-site-e2e/<brand>` (the publish test opens
 // its SQLite file to queue a changeset).
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -13,14 +13,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const id = process.argv[2];
-const bin = process.env.GROUND_BIN;
-if (!bin) throw new Error('set GROUND_BIN to the ground binary');
+const bin = process.env.KARB_BIN;
+if (!bin) throw new Error('set KARB_BIN to the karb binary');
 
 const BRANDS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'brands.json'), 'utf8'));
 if (!(id in BRANDS) || id.startsWith('$')) throw new Error(`unknown brand ${id}`);
 const { port, theme } = BRANDS[id];
 
-const dataDir = (brand) => join(tmpdir(), 'ground-site-e2e', brand);
+const dataDir = (brand) => join(tmpdir(), 'karb-site-e2e', brand);
 const dir = dataDir(id);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(join(dir, 'data'), { recursive: true });
@@ -45,7 +45,7 @@ writeFileSync(join(dir, 'pack', 'pack.json'), JSON.stringify(pack));
 
 const run = (args, input) => {
 	const r = spawnSync(bin, args, { input, encoding: 'utf8' });
-	if (r.status !== 0) throw new Error(`ground ${args[0]} failed: ${r.stderr}`);
+	if (r.status !== 0) throw new Error(`karb ${args[0]} failed: ${r.stderr}`);
 };
 run(['migrate', '--config', config]);
 run(['pack', 'apply', '--config', config, '--pack', join(dir, 'pack')]);

@@ -1,4 +1,4 @@
-use ground_core::events::{Bus, Event};
+use karb_core::events::{Bus, Event};
 
 #[tokio::test]
 async fn subscriber_receives_event() {

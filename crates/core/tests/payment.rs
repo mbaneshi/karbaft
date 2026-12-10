@@ -2,15 +2,15 @@
 //! and a fake wallet.
 
 use chrono::{DateTime, Duration, Utc};
-use ground_core::auth::{Actor, ActorKind};
-use ground_core::capability::{FakePayments, PaymentProvider};
-use ground_core::clock::FixedClock;
-use ground_core::command::{CommandError, Commands};
-use ground_core::ctx::Ctx;
-use ground_core::db;
-use ground_core::ids::UuidV7;
-use ground_core::payment::{FakeWallet, Payments, Settlement, TopupRequest};
-use ground_core::policy::RolePolicy;
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::capability::{FakePayments, PaymentProvider};
+use karb_core::clock::FixedClock;
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::db;
+use karb_core::ids::UuidV7;
+use karb_core::payment::{FakeWallet, Payments, Settlement, TopupRequest};
+use karb_core::policy::RolePolicy;
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -114,7 +114,7 @@ async fn full_flow_request_pay_callback_credits_once() {
     .unwrap();
     assert!(logged.iter().all(|a| !a.contains("****")), "{logged:?}");
     assert!(
-        ground_core::eventlog::verify(&t.pool)
+        karb_core::eventlog::verify(&t.pool)
             .await
             .unwrap()
             .first_bad_seq
@@ -418,7 +418,7 @@ async fn agent_actor_is_denied_topup() {
 struct CreditsThenFails(FakeWallet);
 
 #[async_trait::async_trait]
-impl ground_core::payment::WalletSink for CreditsThenFails {
+impl karb_core::payment::WalletSink for CreditsThenFails {
     async fn topup_tx(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,

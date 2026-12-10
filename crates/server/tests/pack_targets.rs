@@ -2,12 +2,12 @@
 //! in a build without the leads module, the professional pack's contact
 //! forms would render but never store anything.
 
-use ground_core::{
+use karb_core::{
     config::Config,
     module::{Capabilities, Module},
     site::SiteModule,
 };
-use ground_server::{
+use karb_server::{
     app::{AppState, build_app_with},
     pack,
 };
@@ -43,7 +43,7 @@ async fn pack_with_a_form_for_a_missing_entity_is_refused_before_writing() {
 #[tokio::test]
 async fn pack_with_forms_applies_when_the_target_exists() {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(ground_modules::all());
+    modules.extend(karb_modules::all());
     let (state, _d) = site_with(modules).await;
     let pro = pack::by_name("professional").unwrap();
     pack::apply(&state, &pro, false).await.unwrap();

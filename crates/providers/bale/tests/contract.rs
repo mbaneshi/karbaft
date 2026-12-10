@@ -6,9 +6,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use ground_core::capability::contract::messenger_suite;
-use ground_core::capability::{CapabilityError, MessengerProvider};
-use ground_provider_bale::Bale;
+use karb_core::capability::contract::messenger_suite;
+use karb_core::capability::{CapabilityError, MessengerProvider};
+use karb_provider_bale::Bale;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -205,7 +205,7 @@ fn debug_hides_token() {
 
 #[tokio::test]
 async fn outbox_last_error_never_contains_token() {
-    use ground_core::{auth::Actor, capability::Capabilities, ctx::Ctx, db, outbox};
+    use karb_core::{auth::Actor, capability::Capabilities, ctx::Ctx, db, outbox};
     use std::sync::Arc;
 
     let dir = tempfile::tempdir().unwrap();

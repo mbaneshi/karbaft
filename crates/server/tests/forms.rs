@@ -6,15 +6,15 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     capability::{Capabilities, FakeMessenger},
     config::Config,
     module::Module,
     site::SiteModule,
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -64,7 +64,7 @@ async fn setup_with(link: bool, trust_proxy: bool) -> T {
         ..Config::minimal(dir.path())
     };
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(ground_modules::all());
+    modules.extend(karb_modules::all());
     let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
     create_user(&state.pool, "admin", "pw-123456", "admin")
@@ -553,12 +553,12 @@ async fn an_admin_erases_a_lead_and_agents_cannot() {
     .unwrap();
     assert_eq!((before, after), (None, None));
 
-    let admin = ground_core::auth::Actor {
+    let admin = karb_core::auth::Actor {
         perms: vec!["*:*".into()],
-        ..ground_core::auth::Actor::system()
+        ..karb_core::auth::Actor::system()
     };
-    let agent = ground_core::auth::Actor {
-        kind: ground_core::auth::ActorKind::Agent,
+    let agent = karb_core::auth::Actor {
+        kind: karb_core::auth::ActorKind::Agent,
         ..admin.clone()
     };
     let names = |v: Value| -> Vec<String> {

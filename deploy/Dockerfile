@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Build: docker build -f deploy/Dockerfile -t ground .
-# The image holds two static binaries, /ground (a site) and /ground-hub (the
+# Build: docker build -f deploy/Dockerfile -t karb .
+# The image holds two static binaries, /karb (a site) and /karb-hub (the
 # Bale hub, #137), built together with the same features and version; config
 # and data are mounted at run time. `--output type=local` exports both.
 
@@ -12,7 +12,7 @@ RUN npm install -g pnpm@9.15.4
 COPY web/dashboard/package.json web/dashboard/pnpm-lock.yaml ./
 # The pnpm store survives in a BuildKit cache, so a lockfile change only
 # downloads what changed; node_modules itself stays in the layer.
-RUN --mount=type=cache,id=ground-pnpm-store,target=/pnpm-store \
+RUN --mount=type=cache,id=karb-pnpm-store,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store --package-import-method copy
 COPY web/dashboard/ ./
 RUN pnpm build
@@ -63,35 +63,35 @@ COPY themes ./themes
 COPY packs ./packs
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads
-# The release tag (`ground --version`, `ground-hub --version`, H0-14); .git
+# The release tag (`karb --version`, `karb-hub --version`, H0-14); .git
 # is not in the build context. Only the two binary crates read it (build.rs),
 # so a new tag recompiles those two, not the dependency graph.
-ARG GROUND_VERSION=
+ARG KARB_VERSION=
 # Incremental release build: the cargo registry and the build folder live in
 # BuildKit caches that outlast this layer. Sources are mirrored into the cache
 # with --checksum, so only files whose content changed get a new mtime; cargo's
 # mtime check then rebuilds exactly what changed, even when the build context
 # comes from a different checkout. The binaries are copied out of the cache,
 # which is not part of the image.
-RUN --mount=type=cache,id=ground-cargo-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=ground-cargo-git,target=/usr/local/cargo/git \
-    --mount=type=cache,id=ground-release-build,target=/work,sharing=locked \
+RUN --mount=type=cache,id=karb-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=karb-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=karb-release-build,target=/work,sharing=locked \
     set -eu; t=$(cat /target); v=$(echo "$t" | tr a-z- A-Z_); \
     mkdir -p /work/src; \
     rsync -rl --checksum --delete /src/ /work/src/; \
     cd /work/src; \
     env "CC_$t=target-cc" "AR_$t=target-ar" "CARGO_TARGET_${v}_LINKER=rust-lld" \
-      GROUND_VERSION="$GROUND_VERSION" CARGO_TARGET_DIR=/work/target cargo build --release --locked \
-      --bin ground --bin ground-hub --target "$t" \
+      KARB_VERSION="$KARB_VERSION" CARGO_TARGET_DIR=/work/target cargo build --release --locked \
+      --bin karb --bin karb-hub --target "$t" \
       --no-default-features --features "$FEATURES"; \
-    cp "/work/target/$t/release/ground" /ground; \
-    cp "/work/target/$t/release/ground-hub" /ground-hub
+    cp "/work/target/$t/release/karb" /karb; \
+    cp "/work/target/$t/release/karb-hub" /karb-hub
 
 FROM scratch
-COPY --from=server /ground /ground
-COPY --from=server /ground-hub /ground-hub
+COPY --from=server /karb /karb
+COPY --from=server /karb-hub /karb-hub
 USER 65532:65532
 VOLUME ["/data"]
 EXPOSE 8080
-ENTRYPOINT ["/ground"]
-CMD ["serve", "--config", "/etc/ground/site.toml"]
+ENTRYPOINT ["/karb"]
+CMD ["serve", "--config", "/etc/karb/site.toml"]

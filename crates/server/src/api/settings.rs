@@ -4,7 +4,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     routing::get,
 };
-use ground_core::{ctx::Ctx, policy::Decision};
+use karb_core::{ctx::Ctx, policy::Decision};
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
@@ -31,7 +31,7 @@ async fn get_group(
     Ok(Json(json!({ "value": value, "version": version })))
 }
 
-fn require_read(state: &AppState, user: &ground_core::auth::Actor) -> Result<(), Problem> {
+fn require_read(state: &AppState, user: &karb_core::auth::Actor) -> Result<(), Problem> {
     match state.policy.check(user, "settings:read") {
         Decision::Allow => Ok(()),
         Decision::Deny { .. } => Err(Problem::forbidden()),

@@ -3,8 +3,8 @@
 //! By default the stand-in is an in-process fake (below) that checks every
 //! request's SigV4 presigned signature independently, enforces S3's 5 MiB
 //! minimum part size and keeps multipart state like a bucket. Set
-//! `GROUND_TEST_S3_ENDPOINT`, `GROUND_TEST_S3_BUCKET`,
-//! `GROUND_TEST_S3_ACCESS_KEY` and `GROUND_TEST_S3_SECRET_KEY` to run the
+//! `KARB_TEST_S3_ENDPOINT`, `KARB_TEST_S3_BUCKET`,
+//! `KARB_TEST_S3_ACCESS_KEY` and `KARB_TEST_S3_SECRET_KEY` to run the
 //! same tests against a real S3-compatible server (e.g. MinIO in a
 //! container); the bucket must exist.
 
@@ -16,13 +16,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{NaiveDateTime, Utc};
-use ground_core::auth::{Actor, ActorKind};
-use ground_core::clock::FixedClock;
-use ground_core::ctx::Ctx;
-use ground_core::storage::blob::{BlobKey, BlobStore, CompletedPart};
-use ground_core::storage::{Kind, Limits, Scope, StartUpload, Storage, StorageError};
-use ground_provider_s3::S3Store;
 use hmac::{Hmac, KeyInit, Mac};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::clock::FixedClock;
+use karb_core::ctx::Ctx;
+use karb_core::storage::blob::{BlobKey, BlobStore, CompletedPart};
+use karb_core::storage::{Kind, Limits, Scope, StartUpload, Storage, StorageError};
+use karb_provider_s3::S3Store;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -243,10 +243,10 @@ async fn handle(
 /// The store under test: a real server from the env, else the fake.
 async fn store() -> (S3Store, Option<Fake>) {
     if let (Ok(e), Ok(b), Ok(a), Ok(s)) = (
-        std::env::var("GROUND_TEST_S3_ENDPOINT"),
-        std::env::var("GROUND_TEST_S3_BUCKET"),
-        std::env::var("GROUND_TEST_S3_ACCESS_KEY"),
-        std::env::var("GROUND_TEST_S3_SECRET_KEY"),
+        std::env::var("KARB_TEST_S3_ENDPOINT"),
+        std::env::var("KARB_TEST_S3_BUCKET"),
+        std::env::var("KARB_TEST_S3_ACCESS_KEY"),
+        std::env::var("KARB_TEST_S3_SECRET_KEY"),
     ) {
         return (
             S3Store::new(e.parse().unwrap(), b, "us-east-1", a, s, true, None).unwrap(),
@@ -290,7 +290,7 @@ async fn a_large_multipart_upload_goes_straight_to_the_bucket() {
     let (s3, fake) = store().await;
     let s3 = Arc::new(s3);
     let dir = tempfile::tempdir().unwrap();
-    let pool = ground_core::db::open(dir.path()).await.unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
     let st = Storage::new(
         pool,
         s3.clone(),

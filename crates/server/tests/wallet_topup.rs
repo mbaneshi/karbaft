@@ -6,15 +6,15 @@ use axum::{
     body::Body,
     http::{Request, Response, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::create_user,
     capability::{Capabilities, FakePayments},
     config::Config,
     module::Module,
     site::SiteModule,
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -50,7 +50,7 @@ async fn setup(with_gateway: bool) -> T {
 
 /// The real wallet's balance: the callback credits the wallet primitive.
 async fn balance(t: &T) -> i64 {
-    ground_core::wallet::status(&t.state.pool)
+    karb_core::wallet::status(&t.state.pool)
         .await
         .unwrap()
         .balance_rial
@@ -210,13 +210,13 @@ async fn topup_without_a_gateway_is_refused() {
 #[tokio::test]
 async fn agents_never_see_the_topup_command() {
     let t = setup(true).await;
-    let owner = ground_core::auth::Actor {
+    let owner = karb_core::auth::Actor {
         sub: "u".into(),
         username: "owner".into(),
         perms: vec!["*:*".into()],
-        kind: ground_core::auth::ActorKind::Human,
+        kind: karb_core::auth::ActorKind::Human,
     };
-    let agent = ground_core::auth::Actor::agent_for(&owner);
+    let agent = karb_core::auth::Actor::agent_for(&owner);
     let listed = t.state.commands.list_for(&agent);
     assert!(
         !listed
@@ -225,7 +225,7 @@ async fn agents_never_see_the_topup_command() {
             .iter()
             .any(|c| c["name"] == "wallet.topup_request")
     );
-    let ctx = ground_core::ctx::Ctx::system(agent);
+    let ctx = karb_core::ctx::Ctx::system(agent);
     let r = t
         .state
         .commands
@@ -237,6 +237,6 @@ async fn agents_never_see_the_topup_command() {
         .await;
     assert!(matches!(
         r,
-        Err(ground_core::command::CommandError::Forbidden { .. })
+        Err(karb_core::command::CommandError::Forbidden { .. })
     ));
 }

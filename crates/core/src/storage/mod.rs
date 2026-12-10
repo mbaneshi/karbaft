@@ -4,7 +4,7 @@
 //! site and site media.
 //!
 //! - [`blob`]: the seam ([`BlobStore`]) and safe object keys;
-//!   [`local::LocalDisk`] is the on-prem adapter, `ground-provider-s3` the
+//!   [`local::LocalDisk`] is the on-prem adapter, `karb-provider-s3` the
 //!   bucket one.
 //! - [`Storage`]: the kernel's side. Owners are an opaque `subject_id` (an
 //!   end-user id issued by the sign-in capability, or [`SITE_SUBJECT`]);

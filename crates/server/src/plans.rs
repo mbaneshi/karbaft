@@ -23,7 +23,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Datelike};
-use ground_core::{
+use karb_core::{
     auth::Actor,
     command::CommandError,
     ctx::Ctx,

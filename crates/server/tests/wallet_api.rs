@@ -5,7 +5,8 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use ground_core::{
+use http_body_util::BodyExt;
+use karb_core::{
     auth::{Actor, create_user},
     capability::FakeAi,
     config::Config,
@@ -14,8 +15,7 @@ use ground_core::{
     site::SiteModule,
     wallet::{self, WalletCtx},
 };
-use ground_server::app::{AppState, build_app_with};
-use http_body_util::BodyExt;
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;

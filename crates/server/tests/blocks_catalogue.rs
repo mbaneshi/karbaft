@@ -7,9 +7,9 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use ground_core::{auth::create_user, config::Config, site::all_blocks};
-use ground_server::app::build_app;
 use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config, site::all_blocks};
+use karb_server::app::build_app;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -93,7 +93,7 @@ async fn set_chrome(app: &Router, cookie: &str, value: Value) -> (StatusCode, St
 fn catalogue_page() -> Value {
     let sections: Vec<Value> = all_blocks()
         .iter()
-        .filter(|b| b.slot == ground_core::site::Slot::Page)
+        .filter(|b| b.slot == karb_core::site::Slot::Page)
         .map(|b| {
             let blocks: Vec<Value> = b
                 .variants

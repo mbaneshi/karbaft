@@ -36,5 +36,5 @@ export const KIT = {
 	rangeFrom: 'از',
 	rangeTo: 'تا',
 	required: 'الزامی',
-	footer: 'ساخته‌شده با ground، نرم‌افزار آزاد'
+	footer: 'ساخته‌شده با karb، نرم‌افزار آزاد'
 } as const;

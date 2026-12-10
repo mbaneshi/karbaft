@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # deploy.sh cloud <site>   build + push the image, restart the container on the VM, smoke it
-# deploy.sh onprem <site>  build the static binary, ship it with ground-ctl and the units,
-#                          then `ground-ctl deploy` on the host: upgrade, smoke, and
+# deploy.sh onprem <site>  build the static binary, ship it with karb-ctl and the units,
+#                          then `karb-ctl deploy` on the host: upgrade, smoke, and
 #                          roll back to the previous version on failure (H0-13, H0-14)
 # Reads DEPLOY_HOST, PORT, IMAGE, ARCH, FEATURES, PRODUCTION from deploy/<site>.env
 # (see site.env.example). Production (the default) deploys only a clean tree
@@ -62,7 +62,7 @@ release() {
   # A build without the default features is a different binary.
   if [[ -n $label && $features != leads ]]; then label="$label-f.${features:-min}"; label=${label//,/.}; fi
   # Empty: build.rs falls back to `git describe`.
-  export GROUND_VERSION=$version
+  export KARB_VERSION=$version
 }
 
 case $mode in
@@ -70,7 +70,7 @@ cloud)
   : "${IMAGE:?set IMAGE in $envfile}"
   release
   tag="$IMAGE:${label:-$(git -C "$root" rev-parse --short HEAD)-dirty}"
-  docker build --platform linux/amd64 --build-arg "FEATURES=$features" --build-arg "GROUND_VERSION=$version" \
+  docker build --platform linux/amd64 --build-arg "FEATURES=$features" --build-arg "KARB_VERSION=$version" \
     -f "$root/deploy/Dockerfile" -t "$tag" "$root"
   docker push "$tag"
   # Smoke after the switch: readiness, the home page, the audit chain and the
@@ -79,7 +79,7 @@ cloud)
   ssh "$DEPLOY_HOST" bash -s -- "$site" "$tag" "$PORT" "$version" <<'REMOTE'
 set -euo pipefail
 site=$1 tag=$2 port=$3 version=$4
-c=ground-$site
+c=karb-$site
 docker pull "$tag"
 prev=$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null || true)
 docker stop "$c" 2>/dev/null || true
@@ -87,22 +87,22 @@ docker container rm "$c" 2>/dev/null || true
 docker run -d --name "$c" --restart unless-stopped \
   --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m \
   -p "127.0.0.1:$port:$port" \
-  -v "/etc/ground/$site.toml:/etc/ground/site.toml:ro" \
-  -v "/var/lib/ground/$site:/data" \
+  -v "/etc/karb/$site.toml:/etc/karb/site.toml:ro" \
+  -v "/var/lib/karb/$site:/data" \
   "$tag"
 fail() { echo "SMOKE FAILED on $site: $*; previous image: ${prev:-none}" >&2; exit 5; }
 ok=
 for _ in $(seq 60); do
-  if docker exec "$c" /ground health --config /etc/ground/site.toml --ready >/dev/null 2>&1; then ok=1; break; fi
+  if docker exec "$c" /karb health --config /etc/karb/site.toml --ready >/dev/null 2>&1; then ok=1; break; fi
   sleep 1
 done
 [[ -n $ok ]] || fail "not ready after 60 s"
 if [[ -n $version ]]; then
-  got=$(docker exec "$c" /ground --version)
-  [[ $got == "ground ${version#v}" ]] || fail "reports '$got', expected 'ground ${version#v}'"
+  got=$(docker exec "$c" /karb --version)
+  [[ $got == "karb ${version#v}" ]] || fail "reports '$got', expected 'karb ${version#v}'"
 fi
 curl -fsS -o /dev/null -m 10 "http://127.0.0.1:$port/" || fail "home page"
-docker exec "$c" /ground audit verify --config /etc/ground/site.toml || fail "audit verify"
+docker exec "$c" /karb audit verify --config /etc/karb/site.toml || fail "audit verify"
 echo "smoke ok: $site on $tag"
 REMOTE
   ;;
@@ -111,21 +111,21 @@ onprem)
   target="$arch-unknown-linux-musl"
   release
   (cd "$root/web/dashboard" && pnpm install --frozen-lockfile && pnpm build)
-  (cd "$root" && cargo build --release --locked --bin ground --target "$target" --no-default-features --features "$features")
-  stage=$(ssh "$DEPLOY_HOST" mktemp -d /tmp/ground-deploy.XXXXXX)
-  scp "$root/target/$target/release/ground" "$root/deploy/ground-ctl" \
-    "$root/deploy/ground-backup@.service" "$root/deploy/ground-backup@.timer" "$DEPLOY_HOST:$stage/"
-  scp "$root/deploy/ground.service" "$DEPLOY_HOST:$stage/ground@.service"
-  # ground-ctl deploy: upgrade (rolled back if not ready), then smoke; a
+  (cd "$root" && cargo build --release --locked --bin karb --target "$target" --no-default-features --features "$features")
+  stage=$(ssh "$DEPLOY_HOST" mktemp -d /tmp/karb-deploy.XXXXXX)
+  scp "$root/target/$target/release/karb" "$root/deploy/karb-ctl" \
+    "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$DEPLOY_HOST:$stage/"
+  scp "$root/deploy/karb.service" "$DEPLOY_HOST:$stage/karb@.service"
+  # karb-ctl deploy: upgrade (rolled back if not ready), then smoke; a
   # failed smoke redeploys the previous version and its database.
   ssh "$DEPLOY_HOST" bash -s -- "$site" "$stage" "$label" "$version" <<'REMOTE'
 set -euo pipefail
 site=$1 stage=$2 label=$3 version=$4
 trap 'rm -rf "$stage"' EXIT
-sudo install -m 0755 "$stage/ground-ctl" /usr/local/sbin/ground-ctl
-sudo install -d -m 0755 /usr/local/lib/ground/units
-sudo install -m 0644 "$stage/ground@.service" "$stage/ground-backup@.service" "$stage/ground-backup@.timer" /usr/local/lib/ground/units/
-sudo /usr/local/sbin/ground-ctl deploy "$site" "$stage/ground" "$label" "$version"
+sudo install -m 0755 "$stage/karb-ctl" /usr/local/sbin/karb-ctl
+sudo install -d -m 0755 /usr/local/lib/karb/units
+sudo install -m 0644 "$stage/karb@.service" "$stage/karb-backup@.service" "$stage/karb-backup@.timer" /usr/local/lib/karb/units/
+sudo /usr/local/sbin/karb-ctl deploy "$site" "$stage/karb" "$label" "$version"
 REMOTE
   ;;
 *) usage ;;

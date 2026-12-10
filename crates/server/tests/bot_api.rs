@@ -5,7 +5,7 @@ mod bot_common;
 
 use axum::http::StatusCode;
 use bot_common::*;
-use ground_core::auth::create_user;
+use karb_core::auth::create_user;
 use serde_json::{Value, json};
 
 #[tokio::test]

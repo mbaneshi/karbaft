@@ -1,5 +1,5 @@
 use assert_cmd::Command;
-use ground_core::{
+use karb_core::{
     auth::{self, Actor, ActorKind},
     clock::SystemClock,
     config::Config,
@@ -8,7 +8,7 @@ use ground_core::{
     eventlog::{self, NewEvent},
     ids::UuidV7,
 };
-use ground_server::app::build_app;
+use karb_server::app::build_app;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,8 +26,8 @@ fn write_config(dir: &Path) -> PathBuf {
     path
 }
 
-fn ground() -> Command {
-    Command::cargo_bin("ground").unwrap()
+fn karb() -> Command {
+    Command::cargo_bin("karb").unwrap()
 }
 
 #[tokio::test]
@@ -35,13 +35,13 @@ async fn migrate_then_user_add_then_login() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
 
-    ground()
+    karb()
         .args(["migrate", "--config"])
         .arg(&cfg)
         .assert()
         .success();
 
-    ground()
+    karb()
         .args(["user", "add", "--config"])
         .arg(&cfg)
         .args(["--username", "admin", "--role", "admin"])
@@ -58,7 +58,7 @@ async fn migrate_then_user_add_then_login() {
 fn user_add_rejects_empty_password() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    ground()
+    karb()
         .args(["user", "add", "--config"])
         .arg(&cfg)
         .args(["--username", "admin", "--role", "admin"])
@@ -71,7 +71,7 @@ fn user_add_rejects_empty_password() {
 fn serve_refuses_missing_config() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("nope.toml");
-    let out = ground()
+    let out = karb()
         .args(["serve", "--config"])
         .arg(&missing)
         .assert()
@@ -89,12 +89,12 @@ fn serve_refuses_missing_config() {
 fn audit_verify_reports_ok() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    ground()
+    karb()
         .args(["migrate", "--config"])
         .arg(&cfg)
         .assert()
         .success();
-    ground()
+    karb()
         .args(["audit", "verify", "--config"])
         .arg(&cfg)
         .assert()
@@ -148,7 +148,7 @@ async fn audit_verify_prints_the_head_hash() {
             .unwrap();
     pool.close().await;
 
-    ground()
+    karb()
         .args(["audit", "verify", "--config"])
         .arg(&cfg)
         .assert()
@@ -158,7 +158,7 @@ async fn audit_verify_prints_the_head_hash() {
 
 #[test]
 fn probe_addr_maps_unspecified_bind_to_loopback() {
-    use ground_server::health::probe_addr;
+    use karb_server::health::probe_addr;
     assert_eq!(
         probe_addr("0.0.0.0:18190".parse().unwrap()),
         "127.0.0.1:18190".parse().unwrap()
@@ -188,7 +188,7 @@ async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
 
     let cfg2 = cfg.clone();
     let ok = tokio::task::spawn_blocking(move || {
-        ground()
+        karb()
             .args(["health", "--config"])
             .arg(&cfg2)
             .output()
@@ -206,7 +206,7 @@ async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
     server.abort();
     let _ = server.await;
     let down = tokio::task::spawn_blocking(move || {
-        ground()
+        karb()
             .args(["health", "--config"])
             .arg(&cfg)
             .output()
@@ -223,7 +223,7 @@ fn pack_apply_seeds_then_keeps() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     let run = |extra: &[&str]| {
-        let out = ground()
+        let out = karb()
             .args(["pack", "apply", "--config"])
             .arg(&cfg)
             .args(["--pack", "professional"])
@@ -251,7 +251,7 @@ fn pack_apply_accepts_a_directory_and_dry_runs() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     let site = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
-    let out = ground()
+    let out = karb()
         .args(["pack", "apply", "--config"])
         .arg(&cfg)
         .args(["--pack", site, "--dry-run"])
@@ -265,7 +265,7 @@ fn pack_apply_accepts_a_directory_and_dry_runs() {
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("dry run"), "{stderr}");
     // Nothing was written: a second dry run still plans the same additions.
-    let again = ground()
+    let again = karb()
         .args(["pack", "apply", "--config"])
         .arg(&cfg)
         .args(["--pack", site, "--dry-run"])
@@ -280,7 +280,7 @@ fn pack_apply_accepts_a_directory_and_dry_runs() {
 fn pack_apply_rejects_unknown_pack() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    let out = ground()
+    let out = karb()
         .args(["pack", "apply", "--config"])
         .arg(&cfg)
         .args(["--pack", "nope"])
@@ -298,7 +298,7 @@ fn pack_apply_rejects_unknown_pack() {
 fn pack_with_lead_forms_is_refused_without_the_leads_module() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    let out = ground()
+    let out = karb()
         .args(["pack", "apply", "--config"])
         .arg(&cfg)
         .args(["--pack", "professional"])
@@ -310,7 +310,7 @@ fn pack_with_lead_forms_is_refused_without_the_leads_module() {
     assert!(err.contains("targets `lead`"), "{err}");
 }
 
-/// H0-6 acceptance: data → `ground backup` → a fresh directory → the site
+/// H0-6 acceptance: data → `karb backup` → a fresh directory → the site
 /// serves the same pages and leads, and the audit chain verifies.
 #[tokio::test]
 async fn backup_restores_into_a_fresh_directory() {
@@ -346,7 +346,7 @@ async fn backup_restores_into_a_fresh_directory() {
     }
 
     let backups = dir.path().join("backups");
-    let out = ground()
+    let out = karb()
         .args(["backup", "--config"])
         .arg(&cfg)
         .arg("--dir")
@@ -359,17 +359,14 @@ async fn backup_restores_into_a_fresh_directory() {
     let file = PathBuf::from(String::from_utf8(out).unwrap().trim());
     assert!(file.starts_with(&backups), "{}", file.display());
     let name = file.file_name().unwrap().to_str().unwrap();
-    assert!(
-        name.starts_with("ground-") && name.ends_with(".db"),
-        "{name}"
-    );
+    assert!(name.starts_with("karb-") && name.ends_with(".db"), "{name}");
 
-    // Restore: the backup becomes ground.db in an empty data directory.
+    // Restore: the backup becomes karb.db in an empty data directory.
     let fresh = tempfile::tempdir().unwrap();
     let fresh_cfg = write_config(fresh.path());
     std::fs::create_dir_all(fresh.path().join("data")).unwrap();
     std::fs::copy(&file, fresh.path().join("data").join(db::DB_FILE)).unwrap();
-    ground()
+    karb()
         .args(["audit", "verify", "--config"])
         .arg(&fresh_cfg)
         .assert()
@@ -410,7 +407,7 @@ async fn backup_restores_into_a_fresh_directory() {
 fn backup_refuses_a_missing_database() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    ground()
+    karb()
         .args(["backup", "--config"])
         .arg(&cfg)
         .arg("--dir")
@@ -428,12 +425,12 @@ fn backup_refuses_a_missing_database() {
 async fn user_set_password_resets_and_signs_everyone_out() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    ground()
+    karb()
         .args(["migrate", "--config"])
         .arg(&cfg)
         .assert()
         .success();
-    ground()
+    karb()
         .args(["user", "add", "--config"])
         .arg(&cfg)
         .args(["--username", "admin"])
@@ -447,7 +444,7 @@ async fn user_set_password_resets_and_signs_everyone_out() {
         t
     };
     for (pw, ok) in [("short\n", false), ("fresh-pass-1\n", true)] {
-        let a = ground()
+        let a = karb()
             .args(["user", "set-password", "--config"])
             .arg(&cfg)
             .args(["--username", "admin"])
@@ -459,7 +456,7 @@ async fn user_set_password_resets_and_signs_everyone_out() {
             a.failure();
         }
     }
-    ground()
+    karb()
         .args(["user", "set-password", "--config"])
         .arg(&cfg)
         .args(["--username", "nobody"])
@@ -476,13 +473,13 @@ async fn user_set_password_resets_and_signs_everyone_out() {
 fn wallet_topup_is_idempotent_and_show_prints_the_balance() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
-    ground()
+    karb()
         .args(["migrate", "--config"])
         .arg(&cfg)
         .assert()
         .success();
     let show = |expect: &str| {
-        let out = ground()
+        let out = karb()
             .args(["wallet", "show", "--config"])
             .arg(&cfg)
             .assert()
@@ -495,7 +492,7 @@ fn wallet_topup_is_idempotent_and_show_prints_the_balance() {
     };
     show("mode: free");
     for _ in 0..2 {
-        ground()
+        karb()
             .args(["wallet", "topup", "--config"])
             .arg(&cfg)
             .args(["250000", "--ref", "bank-1"])
@@ -504,7 +501,7 @@ fn wallet_topup_is_idempotent_and_show_prints_the_balance() {
     }
     show("balance_rial: 250000");
     show("mode: prepaid");
-    ground()
+    karb()
         .args(["wallet", "topup", "--config"])
         .arg(&cfg)
         .args(["0", "--ref", "bank-2"])
@@ -518,19 +515,19 @@ fn wallet_prices_are_set_and_shown_by_the_operator() {
     let cfg = write_config(dir.path());
     let prices = dir.path().join("prices.toml");
     std::fs::write(&prices, "min_charge_rial = 700\nai_markup_percent = 20\n").unwrap();
-    ground()
+    karb()
         .args(["migrate", "--config"])
         .arg(&cfg)
         .assert()
         .success();
-    ground()
+    karb()
         .args(["wallet", "prices", "set", "--config"])
         .arg(&cfg)
         .arg("--file")
         .arg(&prices)
         .assert()
         .success();
-    let out = ground()
+    let out = karb()
         .args(["wallet", "prices", "show", "--config"])
         .arg(&cfg)
         .assert()
@@ -542,7 +539,7 @@ fn wallet_prices_are_set_and_shown_by_the_operator() {
     assert!(out.contains("# source: operator"), "{out}");
     assert!(out.contains("min_charge_rial = 700"), "{out}");
     std::fs::write(&prices, "ai_markup_percent = 5000\n").unwrap();
-    ground()
+    karb()
         .args(["wallet", "prices", "set", "--config"])
         .arg(&cfg)
         .arg("--file")

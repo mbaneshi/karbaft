@@ -1,12 +1,12 @@
 //! The single list of modules compiled into the binary.
 
-use ground_core::module::Module;
+use karb_core::module::Module;
 
 pub fn all() -> Vec<Box<dyn Module>> {
     #[allow(unused_mut)]
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(ground_module_faq::Faq)];
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(karb_module_faq::Faq)];
     #[cfg(feature = "leads")]
-    modules.push(Box::new(ground_module_leads::Leads));
+    modules.push(Box::new(karb_module_leads::Leads));
     modules
 }
 

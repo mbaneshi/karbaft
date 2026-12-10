@@ -2,7 +2,7 @@
 
 use anyhow::Context;
 use chrono::{DateTime, SecondsFormat, Utc};
-use ground_core::capability::Update;
+use karb_core::capability::Update;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
 use std::fmt;

@@ -1,4 +1,4 @@
-# ground — Architecture Baseline v1.0
+# karb — Architecture Baseline v1.0
 
 > **Status: v1.0, approved by the founder on 2026-12-07** (FD-1). Tagged `arch-baseline-v1.0` when this file merges. It is frozen: changes need a concrete requirement, implementation evidence or a new ADR.
 > **Verified against commit `1ef5c169`** (review tag `arch-review-v1.0-rc.1`). Items that landed later are tagged by their state at that commit; the deploy gate (H0-0, PR #14) is therefore [T].
@@ -29,17 +29,17 @@
 
 They sit alongside `PRINCIPLES.md` and the `CLAUDE.md` hard constraints (Iranian providers only, no foreign runtime assets, Persian-first, one binary with two targets, licences). Those constraints remain in force unchanged.
 
-### Three boxes and the data rule (FD-24)
+### Three boxes and the data rule (FD-24, FD-33)
 
 Every feature, issue and PR names the box it lives in.
 
 | Box | What | Who uses it | Brand | Data |
 |---|---|---|---|---|
-| **1. Engine (`ground`)** | The open-source program | Anyone who runs it | Neutral: never names Karbaft | None of its own |
+| **1. Engine (`karb`)** | The open-source program | Anyone who runs it | Karbaft-branded (FD-33, 2026-12-10; it was the neutral `ground` under FD-24) | None of its own |
 | **2. Control room (Karbaft operator)** | All customer sites, versions and updates, prices, manual credit, provider accounts, health across sites | Karbaft staff only | Karbaft, internal | Central; **Postgres** when built, with **row-level security** once staff or resellers need partial views |
 | **3. Customer space** | Each business's public site and its dashboard. karbaft.ir is one of these | The business and its visitors | Site: the customer's brand. Dashboard: Karbaft | **Its own SQLite file**, as today (FD-6) |
 
-**The rule:** box 2 never opens a customer's database. It talks to each site through that site's API (version, health, usage, credit). In the engine, the operator is configuration (`[operator]`), and a customer's own pack is applied by path (`ground pack apply --pack <dir>`), never built in. Spec: `docs/superpowers/specs/2026-12-08-three-boxes-dashboard-kit-design.md`, Part 0.
+**The rule:** box 2 never opens a customer's database. It talks to each site through that site's API (version, health, usage, credit). In the engine, the operator is configuration (`[operator]`), and a customer's own pack is applied by path (`karb pack apply --pack <dir>`), never built in. Spec: `docs/superpowers/specs/2026-12-08-three-boxes-dashboard-kit-design.md`, Part 0.
 
 ---
 
@@ -53,7 +53,7 @@ Every feature, issue and PR names the box it lives in.
 | K4 | Agents cannot write without approval unless a command opts into `Auto`; the rule lives in the engine, not in one call site | [I] in the engine (H0-1, #20): generated create/update/delete and `page.*` are `Ask`; only `*.intake` is `Auto` | F1 (`crates/server/tests/h0_safety.rs`) |
 | K5 | Commands never call external providers; effects go through the outbox | [I] **H0-7**, one reviewed exception: `wallet.topup_request` calls the gateway after its intent commits | F4 (`crates/server/tests/kernel_invariants.rs`) |
 | K6 | Audit payloads carry no personal values (allowlist) | [I] **H0-2/H0-3** (`Entity::AUDIT_VALUES`, `SettingsGroup::AUDIT_VALUES`, `changed` names, `cause`; test `crates/core/tests/event_privacy.rs`); physical cleanup [I] **H0-4** (`retention::sweep` daily, `<type>.erase`, `secure_delete`, WAL truncate; test `crates/core/tests/retention.rs`); backup rotation [T] **H0-6** | F2; deploy gate [T] H0-0 (PR #14) |
-| K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [I] **H0-9**: `GET /v1/outbox/failures` (metadata only, recipient masked, error redacted), dashboard «پیام‌های ناموفق», `outbox.retry` (audited, owner only, `Never` for agents), count in `ground status`; failed text kept `outbox::RETRY_DAYS` (7) for retry | Outbox test + F19; `crates/server/tests/outbox_failures.rs` |
+| K7 | A failed side effect never reverses a committed business operation; terminal failures are visible and retryable | [I] first half · [I] **H0-9**: `GET /v1/outbox/failures` (metadata only, recipient masked, error redacted), dashboard «پیام‌های ناموفق», `outbox.retry` (audited, owner only, `Never` for agents), count in `karb status`; failed text kept `outbox::RETRY_DAYS` (7) for retry | Outbox test + F19; `crates/server/tests/outbox_failures.rs` |
 | K8 | Only the owning module mutates its entities; others use its operations or approved extension points | [I] trivially (no cross-module writes exist) · [T] rule | F9 |
 | K9 | Configuration binds only registered names, validated at activation and re-checked at execution (R1–R7) | [I] capabilities, blocks · [T] form target, widgets | F10 |
 | K10 | Kernel migrations are forward-only and additive; breaking changes follow §8 | [I] practice · [T] tests | F8, F17 |
@@ -110,14 +110,14 @@ The metamodel is static; extensions are runtime documents validated against it. 
 ## 7. Core and SDK boundary
 - **Matrix:** `ARCHITECTURE_BLUEPRINT.md` §3.1.
 - **[I]:** modules use about ten core symbols.
-- **[T] H1:** a logical `ground_core::sdk` boundary, enforced in CI, closing three leaks: hooks receive a raw database connection, command registration needs `EntityStore`, and `leads` calls `notify::owner` directly.
+- **[T] H1:** a logical `karb_core::sdk` boundary, enforced in CI, closing three leaks: hooks receive a raw database connection, command registration needs `EntityStore`, and `leads` calls `notify::owner` directly.
 - **[T] H1, after the first paying customer (FD-3):** the built-in `site` module moves to `crates/modules/site` through the SDK boundary, as the SDK's reference implementation (`faq` remains the minimal example). Five steps, each with an exit test in `reviews/2026-12-07-fable/IMPLEMENTATION_HANDOFF.md`:
   1. public reads go through `EntityStore` or the generated read operation, not SQL;
   2. module-contributed public routes (`pattern → read operation → template`), templates embedded in the module crate, with the existing override directory;
   3. module-contributed block types, with `faq` contributing an FAQ block;
   4. commands declare how they apply to a draft document (`simulatable`), replacing `SIMULATED_COMMANDS`;
   5. the crate move, with `theme` as the first module-owned settings group.
-- **[D]:** a separate Apache-2.0 `ground-sdk` crate, at the first outside contribution, together with the CLA (ADR 0013).
+- **[D]:** a separate Apache-2.0 `karb-sdk` crate, at the first outside contribution, together with the CLA (ADR 0013).
 
 ## 8. Public API contracts and compatibility
 - **[I]:** `/v1` generic entity and command surfaces, RFC-7807-style problems with stable codes, optimistic versions, cursor pagination.
@@ -139,7 +139,7 @@ The metamodel is static; extensions are runtime documents validated against it. 
   3. **resolved configuration**: derived, validated, cached; never authoritative.
 
   Today packs only add what's missing [I], so customer changes are never overwritten. A three-way upgrade (original pack, customized instance, new pack) with conflict reporting via the changeset preview is [D], at pack v2. Per-key overrides replacing whole-group settings is [D], before pack v2.
-- **Export [T] H1:** `ground export`, definition + configuration first, then data and assets. Secrets are excluded. Export → apply must round-trip (F18). Replaces `export manifest` (ADR 0017, amended).
+- **Export [T] H1:** `karb export`, definition + configuration first, then data and assets. Secrets are excluded. Export → apply must round-trip (F18). Replaces `export manifest` (ADR 0017, amended).
 
 ## 10. Security, privacy and trust
 - **[I]:**
@@ -156,7 +156,7 @@ The metamodel is static; extensions are runtime documents validated against it. 
   - privacy allowlist + phone type (H0-2);
   - safe event payloads + `cause` (H0-3);
   - retention sweep, `secure_delete`, WAL checkpoint, outbox body nulling, **erasure on request** (H0-4); retention: agent chats 90 days, changesets 365 days, backups 30 days (FD-11);
-  - password change, session revocation, CLI reset: **[I] H0-10** (`/v1/auth/password`, `/v1/auth/sessions/revoke`, `ground user set-password`, dashboard Account page; minimum 8 characters);
+  - password change, session revocation, CLI reset: **[I] H0-10** (`/v1/auth/password`, `/v1/auth/sessions/revoke`, `karb user set-password`, dashboard Account page; minimum 8 characters);
   - deploy gate (H0-0, PR #14): no lead-accepting build reaches a public host before H0-3;
   - Persian privacy notice (H0-8);
   - `key_file` removed; secrets are plaintext on disk with mode 0600 and OS protection (H0-16, FD-15).
@@ -169,21 +169,21 @@ The metamodel is static; extensions are runtime documents validated against it. 
 
 ## 11. Engineering and operational standards
 - **Tests [I]:** 317 cargo tests and 138 vitest; provider contract suites; CI (fmt, clippy `-D warnings`, tests, dashboard check).
-- **Release [T] H0-14:** tagged immutable artifact; deploy by tag, `deploy.sh` refusing dirty or untagged trees for production; post-deploy smoke (`ground health`, one public page, `audit verify`); redeploy the previous tag on failure.
+- **Release [T] H0-14:** tagged immutable artifact; deploy by tag, `deploy.sh` refusing dirty or untagged trees for production; post-deploy smoke (`karb health`, one public page, `audit verify`); redeploy the previous tag on failure.
 - **Backup and recovery [I/T] H0-6** (FD-8):
-  - **[I] (H0-6):** `ground backup --dir` via `VACUUM INTO`, 30-day rotation, daily `ground-backup@<site>.timer` running as the site's named dynamic user (`User=ground-%i`), restore runbook in `deploy/README.md`; round-trip test `backup_restores_into_a_fresh_directory` (fresh directory → same pages, leads, users, green `audit verify`). **Still [T]:** encryption and the off-host copy (destination unresolved, FD-8).
-  - `ground backup` / `ground restore` via `VACUUM INTO` (or the SQLite backup API), **encrypted, copied off the server, inside Iran**, with an automated restore test. Copying a live WAL-mode data directory is not a backup (ADR 0017, amended).
+  - **[I] (H0-6):** `karb backup --dir` via `VACUUM INTO`, 30-day rotation, daily `karb-backup@<site>.timer` running as the site's named dynamic user (`User=karb-%i`), restore runbook in `deploy/README.md`; round-trip test `backup_restores_into_a_fresh_directory` (fresh directory → same pages, leads, users, green `audit verify`). **Still [T]:** encryption and the off-host copy (destination unresolved, FD-8).
+  - `karb backup` / `karb restore` via `VACUUM INTO` (or the SQLite backup API), **encrypted, copied off the server, inside Iran**, with an automated restore test. Copying a live WAL-mode data directory is not a backup (ADR 0017, amended).
   - **Frequency:** nightly at launch (RPO 24 h); hourly once a customer with daily leads arrives. RTO target 4 h, proposed until the restore test measures it.
   - **Encryption key:** held off-host by the founder. **Off-host destination: unresolved** (FD-8); the command takes a pluggable target.
   - **Evidence [I]:** `VACUUM INTO` produced a consistent copy passing `integrity_check` and `audit verify` while eight writers ran (13 ms on a 3 MB database; independent review, 2026-12-07).
   - **Before H0-6 [I]:** the only backup was a nightly pull of staging to a developer machine.
 - **Upgrades of real customer databases [T]:** forbidden without a migration fixture test (F8; first fixture at the first customer's release, H0-15) and a verified pre-upgrade backup.
-- **Operating model [T] H0-13** (FD-6, ADR 0020): one process and one SQLite database per business instance. Several instances per Iranian VPS run as systemd template units (`ground@<instance>.service`) with `DynamicUser`, `StateDirectory`, `MemoryMax=96M`, `MemoryHigh=64M`, `CPUQuota=50%`, `TasksMax=64` (FD-7). Binaries are immutable per tag at `/usr/local/bin/ground-<tag>` with a per-instance symlink. Caddy terminates TLS from a Caddyfile generated from an inventory file (`deploy/instances.toml`) (FD-5). One script: `provision`, `upgrade` (backup → switch symlink → restart → `/readyz` → roll back on failure), `backup`, `restore`, `move`, `remove`, `status`. The container image remains for customer-owned hosts. Until K15 lands, each customer gets its own domain rather than a shared `*.karbaft.ir` subdomain.
+- **Operating model [T] H0-13** (FD-6, ADR 0020): one process and one SQLite database per business instance. Several instances per Iranian VPS run as systemd template units (`karb@<instance>.service`) with `DynamicUser`, `StateDirectory`, `MemoryMax=96M`, `MemoryHigh=64M`, `CPUQuota=50%`, `TasksMax=64` (FD-7). Binaries are immutable per tag at `/usr/local/bin/karb-<tag>` with a per-instance symlink. Caddy terminates TLS from a Caddyfile generated from an inventory file (`deploy/instances.toml`) (FD-5). One script: `provision`, `upgrade` (backup → switch symlink → restart → `/readyz` → roll back on failure), `backup`, `restore`, `move`, `remove`, `status`. The container image remains for customer-owned hosts. Until K15 lands, each customer gets its own domain rather than a shared `*.karbaft.ir` subdomain.
 - **Capacity [T]:** initial ceiling 40 instances per 4-core/8 GB VPS until measured on the target VPS with the protocol in `reviews/2026-12-07-fable/PASS_B.md` §E.6. **Measured [I]** at the verified commit (glibc release build, 4 shared cores): 17.5 MB idle RSS per instance; 367 MB for 20 warm instances; ~850 writes/s per instance at 32 clients with p99 ≈ 150 ms; a neighbour writing at 32 clients cuts another instance's reads by ~45 %. CPU and write-tail latency, not memory, are the limits.
 - **Observability [I/T]:**
   - [I]: `tracing` logs, `/healthz` (`select 1`);
-  - [I] **H0-12**: `/readyz` (database writable via a heartbeat write, migrations current, oldest due outbox message < 15 min and no terminal failure in 24 h, audit chain verified at start-up and daily); `ground health --ready`; corrected by #58 (D2): `/readyz` is loopback-only with a background write probe and no outbox input; outbox detail moved to `ground status`;
-  - [I] **H0-9**: terminal failures listed (`GET /v1/outbox/failures`, dashboard, `ground status`) and retryable (`outbox.retry`);
+  - [I] **H0-12**: `/readyz` (database writable via a heartbeat write, migrations current, oldest due outbox message < 15 min and no terminal failure in 24 h, audit chain verified at start-up and daily); `karb health --ready`; corrected by #58 (D2): `/readyz` is loopback-only with a background write probe and no outbox input; outbox detail moved to `karb status`;
+  - [I] **H0-9**: terminal failures listed (`GET /v1/outbox/failures`, dashboard, `karb status`) and retryable (`outbox.retry`);
   - [T] H1: per-operation spans + `request_id`;
   - [D]: `/metrics`, OTel export, inventory-driven rolling upgrades, on-demand TLS with `ask` (fleet tooling, after five customers).
 - **Measurement [T]:** RAM, latency and disk per instance re-measured at each release and phase end (`docs/metrics.md`), including the release tag of the first customer.
@@ -216,7 +216,7 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
 | **Design system** (after the first customer; §20) | Token source, Orosi manifest, contrast script → renderer registry, list columns, responsive shell → headless primitives after the RTL and Persian-calendar check, component lab → public theme consumes the manifest → Simple shell → Workspace shell → charts with the lead funnel | Contrast, axe and screenshot gates green; Lighthouse budget met |
 | **H2: configurable CRM** | Configuration documents (fields, views, automations) under R1–R7, `x-ref`, filters, saved views, due jobs, per-key overrides | First CRM-type customer runs on configuration only |
 | **H3: composable business runtime** | Kernel nouns (Party, Item, Document), extension slots, state machines, money in documents, Zibal with payment intent rows, Kavenegar + second SMS gateway, storage adapter | Second real business type; every adapter's contract suite green |
-| **H4: module ecosystem** | `ground-sdk` crate + CLA, third-party modules after review, private registry if needed | First outside module merged |
+| **H4: module ecosystem** | `karb-sdk` crate + CLA, third-party modules after review, private registry if needed | First outside module merged |
 
 **Local AI [T] H1:**
 - **Contract:** a provider-neutral OpenAI-compatible client [I].
@@ -238,7 +238,7 @@ Customer requirements set engineering priority. C0 needs H0, not H4. Whether a b
 
 ## 15. Deferred and rejected
 - **Deferred until evidence:**
-  - control plane as a `ground` instance, host agent, self-service demos and SMS-code sign-up: until five paying customers (FD-4);
+  - control plane as a `karb` instance, host agent, self-service demos and SMS-code sign-up: until five paying customers (FD-4);
   - Connections page, metering and billing: until the first customer uses our provider accounts;
   - fleet tooling: rolling upgrades, `/metrics`, on-demand TLS with `ask` (past ~50 domains);
   - Workspace shell until the editor needs it; data-visualisation primitives until the lead funnel;
@@ -273,7 +273,7 @@ This list governs over the reject lists in `FINAL_REVIEW.md` E13/Part D and `rev
 ## 17. ADR changes in this baseline
 - **ADR 0008** amended: one generic store; a repository trait only with a second backend.
 - **ADR 0009** amended: no hard module→module dependencies; cross-module mutations via the owner's operations; namespaced, append-only extensions; `sdk` range in the manifest.
-- **ADR 0017** amended: backup is a consistent, encrypted, off-host copy with a restore test; `ground export` replaces `export manifest`.
+- **ADR 0017** amended: backup is a consistent, encrypted, off-host copy with a restore test; `karb export` replaces `export manifest`.
 - **ADR 0020** (new): deployment model.
 - **ADR 0021** (new): design system (Rangnameh).
 - **ADR 0022** (new): module-qualified identifiers.
@@ -285,7 +285,7 @@ All sixteen items were decided on 2026-12-07 (`reviews/2026-12-07-fable/FOUNDER_
 3. **Not decidable from the repository:** pricing; whether Bale-only notifications are acceptable before SMS; which local model and machine serve on-premises AI during cutoffs; whether brochure sites need media uploads first; the candidate primitive library's RTL keyboard behaviour, Persian-calendar support and licence.
 
 ## 19. Corrections applied with this baseline
-- **Brand (FD-12):** Karbaft (`karbaft.ir`) replaces Houshkar **as the product brand** in the platform spec. The Houshkar lead engine, the existing `houshkar.ir` app and the ADR 0018/0019 mentions of them are unchanged. Ground remains the engine name.
+- **Brand (FD-12):** Karbaft (`karbaft.ir`) replaces Houshkar **as the product brand** in the platform spec. The Houshkar lead engine, the existing `houshkar.ir` app and the ADR 0018/0019 mentions of them are unchanged. The engine was named `ground` until FD-33 (2026-12-10) renamed it `karb`.
 - **Phase S timebox (FD-16):** platform spec Phase S items 4–7 (SMS-code login, provisioning host agent, demos, Connections and metering, wildcard certificate, smsgate failover) are recorded as moved to Phase W.
 - **`KERNEL.md`:** primitives with two real consumers move from Candidates to Proposed, with review dates.
 - **`docs/PRIMITIVES.md`:** statuses refreshed to the verified commit.
