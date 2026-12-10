@@ -60,7 +60,7 @@ echo "journalctl \$*" >>"$T/log"
 env >"$T/env.journalctl"
 case " \$* " in *" --no-pager "*) ;; *) touch "$T/pager-possible" ;; esac
 [ "\${PAGER-}" = cat ] && [ "\${SYSTEMD_PAGER-}" = cat ] || touch "$T/pager-possible"
-if [ -f "$T/journal-big" ]; then yes 'Dec 10 karb[1]: a log line' | head -c 1000000; exit 0; fi
+if [ -f "$T/journal-big" ]; then yes 'Dec 10 karb[1]: a log line' 2>/dev/null | head -c 1000000; exit 0; fi
 echo "2026-12-10T10:00:00+0330 karb[1]: ready"
 EOF
 cat >"$R/usr/bin/systemctl" <<EOF
@@ -151,8 +151,8 @@ check "logs: journalctl gets SYSTEMD_PAGER=cat" grep -qx 'SYSTEMD_PAGER=cat' "$T
 check "logs: journalctl gets SYSTEMD_PAGERSECURE=1" grep -qx 'SYSTEMD_PAGERSECURE=1' "$T/env.journalctl"
 reset
 touch "$T/journal-big"
-check "logs: a huge journal still succeeds" run logs karb 60
-check "logs: output capped at 256 KiB" [ "$(wc -c <"$T/out" | tr -d ' ')" -le 262144 ]
+check "logs: a huge journal still succeeds" "$ops" logs karb 60 >"$T/out" 2>"$T/err"
+check "logs: stdout capped at exactly 256 KiB" [ "$(wc -c <"$T/out" | tr -d ' ')" = 262144 ]
 reset
 check "metrics" run metrics
 check "metrics: site unit pid, rss, cpu, uptime, restarts" grep -Eq '^karb@karbaft\.service +active +4242 +17500 +12 +4000 +1$' "$T/out"
