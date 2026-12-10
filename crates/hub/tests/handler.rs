@@ -1,8 +1,8 @@
-use ground_core::capability::{FakeMessenger, MessengerSender, Update};
-use ground_hub::handler::{UserLimiter, Verdict, handle};
-use ground_hub::site::{Chat, FakeSite, RedeemCall, Redeemed, SiteError};
-use ground_hub::store::{State, Store};
-use ground_hub::texts;
+use karb_core::capability::{FakeMessenger, MessengerSender, Update};
+use karb_hub::handler::{UserLimiter, Verdict, handle};
+use karb_hub::site::{Chat, FakeSite, RedeemCall, Redeemed, SiteError};
+use karb_hub::store::{State, Store};
+use karb_hub::texts;
 use std::io::Write;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -168,7 +168,7 @@ async fn invalid_code_message_and_no_link() {
 
     // a redeem that answers with a malformed expiry links nothing
     h.clear();
-    h.site.push_redeem(Ok(ground_hub::site::Redeemed {
+    h.site.push_redeem(Ok(karb_hub::site::Redeemed {
         token: "t".into(),
         link_id: "l".into(),
         expires_at: "tomorrow".into(),

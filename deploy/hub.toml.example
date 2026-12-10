@@ -2,13 +2,13 @@
 # Unknown keys are rejected. Errors never echo values.
 
 # SQLite file for the offset, update log and links (the unit's StateDirectory).
-db_path = "/var/lib/ground-hub/hub.db"
+db_path = "/var/lib/karb-hub/hub.db"
 
 # A FILE that holds the bot token; never the token itself. Under the unit this
 # is the credential copied from /etc/bale-hub/bale.token. The token file
 # contains only the token (one line). In the example the placeholder value is
-# REPLACE_WITH_BOT_TOKEN, which `ground-hub check` refuses.
-bale_token_file = "/run/credentials/ground-hub.service/bale_token"
+# REPLACE_WITH_BOT_TOKEN, which `karb-hub check` refuses.
+bale_token_file = "/run/credentials/karb-hub.service/bale_token"
 
 # Optional: override the Bale API base (tests, mirrors). Leave unset in production.
 # bale_api_base = "https://tapi.bale.ai/"

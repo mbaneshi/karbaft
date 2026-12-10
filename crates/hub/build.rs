@@ -1,14 +1,14 @@
 use std::path::Path;
 use std::process::Command;
 
-/// `GROUND_VERSION` for `ground-hub --version` (#137), so `ground-ctl
+/// `KARB_VERSION` for `karb-hub --version` (#137), so `karb-ctl
 /// hub-upgrade` can check the binary it installs. The same rule as the
-/// `ground` binary (crates/server/build.rs): from the environment (the
+/// `karb` binary (crates/server/build.rs): from the environment (the
 /// Dockerfile passes the release tag), else `git describe` over `v*` tags,
 /// else the Cargo version; a leading `v` is dropped.
 fn main() {
-    println!("cargo:rerun-if-env-changed=GROUND_VERSION");
-    let from_env = std::env::var("GROUND_VERSION")
+    println!("cargo:rerun-if-env-changed=KARB_VERSION");
+    let from_env = std::env::var("KARB_VERSION")
         .ok()
         .filter(|v| !v.trim().is_empty());
     let version = from_env
@@ -16,7 +16,7 @@ fn main() {
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
     let version = version.trim();
     let version = version.strip_prefix('v').unwrap_or(version);
-    println!("cargo:rustc-env=GROUND_VERSION={version}");
+    println!("cargo:rustc-env=KARB_VERSION={version}");
 }
 
 fn git(args: &[&str]) -> Option<String> {

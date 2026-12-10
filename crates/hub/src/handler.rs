@@ -9,7 +9,7 @@
 use crate::site::{SiteApi, SiteError};
 use crate::store::{Link, State, Store};
 use crate::texts;
-use ground_core::capability::{CapabilityError, MessengerSender, Update};
+use karb_core::capability::{CapabilityError, MessengerSender, Update};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Duration;

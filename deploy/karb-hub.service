@@ -2,23 +2,23 @@
 #   /etc/bale-hub/               directory (root-only, 0700)
 #   /etc/bale-hub/hub.toml       config (root-only, 0600)
 #   /etc/bale-hub/bale.token     the bot token alone (root-only, 0600)
-#   /usr/local/lib/ground/hub/current  the binary: a symlink into hub/versions,
-#                                moved by `ground-ctl hub-upgrade` (#137)
-#   systemctl enable --now ground-hub
+#   /usr/local/lib/karb/hub/current  the binary: a symlink into hub/versions,
+#                                moved by `karb-ctl hub-upgrade` (#137)
+#   systemctl enable --now karb-hub
 # The hub is the ONLY poller of the shared bot token.
 [Unit]
-Description=ground Bale hub
+Description=karb Bale hub
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 # Both files are root-only. A dynamic user cannot read them directly, so
 # systemd copies them into a private credentials directory (0400, owned by
-# the service user), exposed as /run/credentials/ground-hub.service/.
+# the service user), exposed as /run/credentials/karb-hub.service/.
 LoadCredential=bale_token:/etc/bale-hub/bale.token
 LoadCredential=hub_config:/etc/bale-hub/hub.toml
-ExecStartPre=/usr/local/lib/ground/hub/current check --config ${CREDENTIALS_DIRECTORY}/hub_config
-ExecStart=/usr/local/lib/ground/hub/current --config ${CREDENTIALS_DIRECTORY}/hub_config
+ExecStartPre=/usr/local/lib/karb/hub/current check --config ${CREDENTIALS_DIRECTORY}/hub_config
+ExecStart=/usr/local/lib/karb/hub/current --config ${CREDENTIALS_DIRECTORY}/hub_config
 Restart=on-failure
 RestartSec=5
 # On SIGTERM the hub finishes only the update in hand (one chat turn is at
@@ -26,8 +26,8 @@ RestartSec=5
 # (the user is asked to resend). 300 s leaves ample room before SIGKILL.
 TimeoutStopSec=300
 DynamicUser=yes
-# db_path = "/var/lib/ground-hub/hub.db"
-StateDirectory=ground-hub
+# db_path = "/var/lib/karb-hub/hub.db"
+StateDirectory=karb-hub
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -92,7 +92,7 @@ the user get the "resend" message on restart, and is the site NOT called again?
    - `POST /v1/bot/chat`: sleep about 60 s, then answer 200 with
      `{"reply": "ok", "conversation_id": "c1", "changeset_id": null,
      "review_url": null}`.
-2. `ground-hub check --config <file>`, then start the hub.
+2. `karb-hub check --config <file>`, then start the hub.
 3. Link the test account to the fake site, send a normal text message, and
    wait until the fake site logs the request.
 4. `kill -9 <hub pid>` while the fake site is still sleeping.
