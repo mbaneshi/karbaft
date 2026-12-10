@@ -9,43 +9,36 @@
 
 use crate::chunk::chunk;
 use crate::normalise::{index_form, normalise};
-use karb_core::sdk::{SqliteConnection, Value, anyhow};
+use karb_core::sdk::{SqliteConnection, Value, anyhow, sqlx};
 use serde::Serialize;
 
 /// The source entity's table (`<module>_<type>`).
 pub const SOURCE_TABLE: &str = "knowledge_kb_source";
 
-/// Module-owned DDL, idempotent. `unicode61 remove_diacritics 2` is a second
-/// net under [`normalise`], which already strips harakat.
-pub const SETUP: &[&str] = &[
-    "CREATE TABLE IF NOT EXISTS knowledge_chunk (
-        id INTEGER PRIMARY KEY,
-        source_id TEXT NOT NULL,
-        ord INTEGER NOT NULL,
-        start_byte INTEGER NOT NULL,
-        end_byte INTEGER NOT NULL,
-        text TEXT NOT NULL,
-        tags TEXT NOT NULL
-    )",
-    "CREATE INDEX IF NOT EXISTS knowledge_chunk_source ON knowledge_chunk (source_id, ord)",
-    // Contentless: the normalised copy lives only in the index, so a chunk's
-    // text is stored once (verbatim, in knowledge_chunk).
-    "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts USING fts5(
-        norm, content='', contentless_delete=1,
-        tokenize='unicode61 remove_diacritics 2'
-    )",
-    "CREATE TRIGGER IF NOT EXISTS knowledge_chunk_ad AFTER DELETE ON knowledge_chunk BEGIN
-        DELETE FROM knowledge_chunk_fts WHERE rowid = old.id;
-    END",
-];
-
-/// Runs [`SETUP`] on `conn`.
-pub async fn setup(conn: &mut SqliteConnection) -> anyhow::Result<()> {
-    for sql in SETUP {
-        sqlx::query(*sql).execute(&mut *conn).await?;
-    }
-    Ok(())
-}
+/// Module-owned DDL, idempotent, run by the engine at every boot
+/// (`ModuleBuilder::setup`). `unicode61 remove_diacritics 2` is a second net
+/// under [`normalise`], which already strips harakat. The index is
+/// contentless: the normalised copy lives only in it, so a chunk's text is
+/// stored once (verbatim, in `knowledge_chunk`).
+pub const SETUP: &str = "
+CREATE TABLE IF NOT EXISTS knowledge_chunk (
+    id INTEGER PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    ord INTEGER NOT NULL,
+    start_byte INTEGER NOT NULL,
+    end_byte INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    tags TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS knowledge_chunk_source ON knowledge_chunk (source_id, ord);
+CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts USING fts5(
+    norm, content='', contentless_delete=1,
+    tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS knowledge_chunk_ad AFTER DELETE ON knowledge_chunk BEGIN
+    DELETE FROM knowledge_chunk_fts WHERE rowid = old.id;
+END;
+";
 
 /// `,tag1,tag2,` with each tag normalised (split on `,` and `،`).
 pub fn tag_key(tags: &str) -> String {
@@ -247,7 +240,7 @@ pub async fn retrieve(
             text
         };
         left = left.saturating_sub(n);
-        let data: Value = serde_json::from_str(&data)?;
+        let data: Value = data.parse()?;
         let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
         hits.push(Hit {
             chunk_id,

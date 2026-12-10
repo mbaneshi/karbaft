@@ -3,8 +3,9 @@
 //! `cargo test -p karb-module-knowledge --release --test bench -- --ignored --nocapture`
 
 use karb_core::sdk::json;
+use karb_core::sdk::sqlx;
 use karb_core::sdk::testkit::TestSite;
-use karb_module_knowledge::{Filters, Knowledge, retrieve, store};
+use karb_module_knowledge::{Filters, Knowledge, retrieve};
 use std::time::{Duration, Instant};
 
 const WORDS: &[&str] = &[
@@ -103,9 +104,6 @@ fn pct(sorted: &[Duration], p: f64) -> Duration {
 #[ignore = "bench: run in release with --ignored --nocapture"]
 async fn bench_1000_chunks() {
     let site = TestSite::new(vec![Box::new(Knowledge)]).await;
-    let mut conn = site.pool().acquire().await.unwrap();
-    store::setup(&mut conn).await.unwrap();
-    drop(conn);
     let before = db_bytes(&site).await;
 
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);

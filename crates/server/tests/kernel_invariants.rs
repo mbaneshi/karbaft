@@ -475,6 +475,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "lead" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home"}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
+        "kb_source" => json!({"title": format!("منبع {n}"), "content": "متن نمونه"}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -574,6 +575,11 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "changeset.approve" | "changeset.reject" => json!({"id": proposal(w).await}),
         "probe.pin" => json!({"note": create(w, "probe_note").await}),
+        // Knowledge Karb: a read that logs only that it searched.
+        "knowledge.search" => {
+            create(w, "kb_source").await;
+            json!({"query": "متن"})
+        }
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {
             sqlx::query(
