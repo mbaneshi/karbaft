@@ -1,8 +1,14 @@
 //! #92 over HTTP, with the real Zibal adapter against an in-process gateway
 //! that answers like Zibal's sandbox: an end user buys a plan, the gateway
 //! calls back, the entitlement is granted once; receipts, refunds and the
-//! dashboard API. The end user's subject comes from a stub source (the real
-//! one is end-user sign-in, #91).
+//! dashboard API. Most tests take the end user's subject from a stub
+//! source; `a_signed_in_member_buys_end_to_end` uses the real end-user
+//! sign-in (#91, a code by a recording SMS stand-in) and covers success,
+//! failure, cancel, duplicate callbacks and tampered amounts.
+//!
+//! Every test runs an isolated throwaway site in a temp dir against the
+//! in-process gateway with the sandbox merchant: no real gateway, no real
+//! money, no real balances.
 
 use async_trait::async_trait;
 use axum::{
@@ -14,7 +20,11 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{
-    auth::create_user, capability::Capabilities, config::Config, module::Module, site::SiteModule,
+    auth::create_user,
+    capability::{Capabilities, CapabilityError, SmsProvider},
+    config::{Config, EndUsersConfig},
+    module::Module,
+    site::SiteModule,
 };
 use karb_provider_zibal::{SANDBOX_MERCHANT, Zibal};
 use karb_server::app::{AppState, build_app_with};
@@ -158,16 +168,48 @@ struct T {
     _dir: tempfile::TempDir,
 }
 
+/// Records sign-in codes instead of sending them.
+#[derive(Default)]
+struct Sms {
+    sent: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl SmsProvider for Sms {
+    fn id(&self) -> &'static str {
+        "test"
+    }
+    async fn send(&self, _to: &str, text: &str) -> Result<String, CapabilityError> {
+        let mut s = self.sent.lock().unwrap();
+        s.push(text.to_owned());
+        Ok(format!("m{}", s.len()))
+    }
+}
+
 async fn setup() -> T {
+    setup_with(None).await
+}
+
+/// With `sms`, `[end_users]` is on and the buyer is whoever signs in;
+/// without it, the stub header source stands in for sign-in.
+async fn setup_with(sms: Option<Arc<Sms>>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let (base, gateway) = sandbox().await;
     let zibal = Zibal::new(SANDBOX_MERCHANT.into(), base, Duration::from_secs(5)).unwrap();
-    let caps = Capabilities::default().with_payments(Arc::new(zibal));
+    let mut caps = Capabilities::default().with_payments(Arc::new(zibal));
+    let mut config = Config::minimal(dir.path());
+    if let Some(sms) = &sms {
+        caps = caps.with_sms(sms.clone());
+        config.end_users = Some(EndUsersConfig::default());
+    }
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
-        .await
-        .unwrap();
-    assert!(state.plans.set_subjects(Arc::new(HeaderSubject)));
+    let (app, state) = build_app_with(config, modules, caps).await.unwrap();
+    if sms.is_none() {
+        assert!(state.plans.set_subjects(Arc::new(HeaderSubject)));
+    } else {
+        // Sign-in is attached already; a second source is refused.
+        assert!(!state.plans.set_subjects(Arc::new(HeaderSubject)));
+    }
     create_user(&state.pool, "admin", "pw-123456", "admin")
         .await
         .unwrap();
@@ -523,6 +565,194 @@ async fn a_page_cannot_take_the_plans_path() {
     .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{out}");
     assert_eq!(out["error_codes"]["/data/slug"], "slug");
+}
+
+// ------------------------------------------------- real sign-in, end to end
+
+async fn form(t: &T, uri: &str, cookie: Option<&str>, body: &str) -> Response<Body> {
+    let mut b = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("sec-fetch-site", "same-origin");
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    t.app
+        .clone()
+        .oneshot(b.body(Body::from(body.to_owned())).unwrap())
+        .await
+        .unwrap()
+}
+
+/// Signs in with a code by SMS; returns the `karb_member=...` cookie.
+async fn member_sign_in(t: &T, sms: &Sms, phone: &str) -> String {
+    let res = form(
+        t,
+        "/u/sign-in",
+        None,
+        &format!("phone={phone}&next=%2Fplans"),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let code: String = sms
+        .sent
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    let res = form(
+        t,
+        "/u/verify",
+        None,
+        &format!("phone={phone}&code={code}&next=%2Fplans"),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    // Back to the plans page after signing in.
+    assert_eq!(location(&res), "/plans");
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// Buys `pro` as the member (with a forged amount in the form, which the
+/// server ignores); returns the gateway track id.
+async fn member_buy(t: &T, cookie: &str) -> String {
+    let res = form(
+        t,
+        "/plans/pro/buy",
+        Some(cookie),
+        "amount=1000&price_rial=1000",
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    let to = location(&res);
+    let track = to.rsplit('/').next().unwrap().to_owned();
+    // The amount asked of the gateway is the plan's, from the server.
+    let asked = t.gateway.payments.lock().unwrap()[&track.parse::<i64>().unwrap()].amount;
+    assert_eq!(asked, 1_500_000);
+    track
+}
+
+async fn callback_with(t: &T, query: &str) -> String {
+    let res = send(t, "GET", &format!("/pay/callback?{query}"), &[], None).await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    location(&res)
+}
+
+async fn intent_states(t: &T) -> Vec<String> {
+    sqlx::query_scalar("SELECT state FROM payment_intent ORDER BY rowid")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_signed_in_member_buys_end_to_end() {
+    let sms = Arc::new(Sms::default());
+    let t = setup_with(Some(sms.clone())).await;
+    create_plan(&t).await;
+    // Published policy pages are linked from the plans page and receipts.
+    for (slug, title) in [("terms", "شرایط خرید"), ("refund", "بازگشت وجه")] {
+        let (s, out) = owner(
+            &t,
+            "POST",
+            "/v1/commands/page.create",
+            Some(
+                json!({"data": {"slug": slug, "title": title, "published": true,
+                                 "doc": {"sections": []}}}),
+            ),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{out}");
+    }
+
+    // Signed out: the page links to sign-in (back to /plans), no buy button.
+    let page = text(send(&t, "GET", "/plans", &[], None).await).await;
+    assert!(page.contains(r#"href="/u/sign-in?next=/plans""#), "{page}");
+    assert!(page.contains(r#"href="/terms""#) && page.contains(r#"href="/refund""#));
+    assert!(!page.contains("/plans/pro/buy"));
+    assert!(!page.contains("بی‌درنگ فعال"), "no instant-delivery promise");
+    // The stub header means nothing once real sign-in is on.
+    let page = text(send(&t, "GET", "/plans", &[("x-test-subject", "s-1")], None).await).await;
+    assert!(!page.contains("/plans/pro/buy"));
+    let res = form(&t, "/plans/pro/buy", None, "").await;
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    let me = member_sign_in(&t, &sms, "09121234567").await;
+    let page = text(send(&t, "GET", "/plans", &[("cookie", &me)], None).await).await;
+    assert!(page.contains(r#"action="/plans/pro/buy""#), "{page}");
+    assert!(!page.contains("/u/sign-in?next"));
+
+    // 1. Success: pay, call back, receipt, activation.
+    let ok = member_buy(&t, &me).await;
+    t.gateway.pay(&ok);
+    let receipt = callback_with(&t, &format!("trackId={ok}&success=1&status=2")).await;
+    assert!(receipt.ends_with("?pay=ok"), "{receipt}");
+    let res = send(&t, "GET", &receipt, &[("cookie", &me)], None).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let html = text(res).await;
+    assert!(html.contains(r#"data-status="paid""#), "{html}");
+    assert!(html.contains("شمارهٔ رسید") && html.contains("شمارهٔ پیگیری بانک"));
+    assert!(html.contains(r#"href="/refund""#));
+    assert_eq!(entitlements(&t).await, 1);
+
+    // 2. Duplicate callbacks: same receipt, no second verify, no second grant.
+    for _ in 0..3 {
+        assert_eq!(
+            callback_with(&t, &format!("trackId={ok}&success=1&status=2")).await,
+            receipt
+        );
+    }
+    assert_eq!(entitlements(&t).await, 1);
+    assert_eq!(t.gateway.verifies.load(Ordering::SeqCst), 1);
+
+    // 3. Cancelled on the gateway page (status 3).
+    let cancel = member_buy(&t, &me).await;
+    t.gateway.with(&cancel, |p| p.status = 3);
+    let to = callback_with(&t, &format!("trackId={cancel}&success=0&status=3")).await;
+    assert!(to.ends_with("?pay=failed"), "{to}");
+    let html = text(send(&t, "GET", &to, &[("cookie", &me)], None).await).await;
+    assert!(html.contains("مبلغی کسر نشده"), "{html}");
+
+    // 4. Failed at the bank (status 5, not enough balance), with a forged
+    //    "success" callback: the gateway's verify decides, nothing is granted.
+    let failed = member_buy(&t, &me).await;
+    t.gateway.with(&failed, |p| p.status = 5);
+    let to = callback_with(&t, &format!("trackId={failed}&success=1&status=2")).await;
+    assert!(to.ends_with("?pay=failed"), "{to}");
+
+    // 5. Tampered amount: the gateway reports a different paid amount.
+    let tamper = member_buy(&t, &me).await;
+    t.gateway.with(&tamper, |p| {
+        p.status = 2;
+        p.paid = 1_000;
+    });
+    let to = callback_with(&t, &format!("trackId={tamper}&success=1&status=2")).await;
+    assert!(to.ends_with("?pay=mismatch"), "{to}");
+    // A replayed callback for that closed order never says "ok": nothing
+    // was granted.
+    let to = callback_with(&t, &format!("trackId={tamper}&success=1&status=2")).await;
+    assert!(to.ends_with("?pay=failed"), "{to}");
+
+    // Only the one paid purchase is held; the rest are closed as failed.
+    assert_eq!(entitlements(&t).await, 1);
+    assert_eq!(
+        intent_states(&t).await,
+        ["verified", "failed", "failed", "failed"]
+    );
+    // Another member cannot see the first member's receipt.
+    let other = member_sign_in(&t, &sms, "09351234567").await;
+    let res = send(&t, "GET", &receipt, &[("cookie", &other)], None).await;
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
 
 fn urlencode(s: &str) -> String {

@@ -1,10 +1,12 @@
-//! Starter packs: a theme, pages and posts that seed a new site.
+//! Starter packs: a theme, pages, posts and plans that seed a new site.
 //!
 //! Packs seed, the dashboard owns. `apply` only adds what is missing: a page
 //! or post whose slug already exists is kept as the owner left it, and the
 //! pack theme is applied only while the `theme` settings group has never
 //! been saved (version 0); once anyone saves a theme, even one equal to the
-//! defaults, it is the owner's and is kept. Every write goes through
+//! defaults, it is the owner's and is kept. Plans are seeded **archived**
+//! (not for sale), whatever the pack says: a price is money, so the owner
+//! reviews it and puts the plan on sale in the dashboard. Every write goes through
 //! `Commands::run` as the system actor, so it lands in the event log.
 
 use crate::app::AppState;
@@ -39,6 +41,26 @@ pub struct Pack {
     pub chrome: Option<ChromeSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
+    /// Plans for `/plans`, added by slug when missing, always archived.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plans: Vec<PackPlan>,
+}
+
+/// A plan in a pack: what `plans.save` takes, minus `active` (seeded plans
+/// are never on sale until the owner says so) and the edit fields.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackPlan {
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub price_rial: i64,
+    pub duration_days: i64,
+    #[serde(default)]
+    pub quotas: std::collections::BTreeMap<String, i64>,
+    #[serde(default)]
+    pub position: i64,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -46,7 +68,8 @@ fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSett
     serde_json::from_value(ThemeSettings::upgrade_value(v)).map_err(serde::de::Error::custom)
 }
 
-/// One line of the plan: `kind` is `theme`, `brain`, `page` or `post`.
+/// One line of the plan: `kind` is `theme`, a settings group, `page`,
+/// `post` or `plan`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackChange {
     Added { kind: String, slug: String },
@@ -83,7 +106,7 @@ pub fn by_name(name: &str) -> Option<Pack> {
 /// The system actor with a one-off grant of exactly what seeding needs.
 fn seeder(state: &AppState) -> Ctx {
     let mut actor = Actor::system();
-    actor.perms = ["page:write", "post:write", "settings:write"]
+    actor.perms = ["page:write", "post:write", "settings:write", "plans:write"]
         .map(String::from)
         .to_vec();
     Ctx {
@@ -266,6 +289,30 @@ pub async fn apply(
             PackChange::Added {
                 kind: "post".into(),
                 slug: post.slug.clone(),
+            }
+        };
+        out.push(change);
+    }
+
+    for plan in &pack.plans {
+        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plan WHERE slug = ?")
+            .bind(&plan.slug)
+            .fetch_one(&state.pool)
+            .await?;
+        let change = if exists > 0 {
+            PackChange::Kept {
+                kind: "plan".into(),
+                slug: plan.slug.clone(),
+            }
+        } else {
+            if !dry_run {
+                let mut input = serde_json::to_value(plan)?;
+                input["active"] = json!(false);
+                run(state, &ctx, "plans.save", input).await?;
+            }
+            PackChange::Added {
+                kind: "plan".into(),
+                slug: plan.slug.clone(),
             }
         };
         out.push(change);

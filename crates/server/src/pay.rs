@@ -14,7 +14,7 @@ use karb_core::command::Command;
 use karb_core::{
     auth::Actor,
     ctx::Ctx,
-    payment::{Payments, Purpose, TopupRequest},
+    payment::{Payments, Purpose, Settlement, TopupRequest},
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -74,6 +74,12 @@ async fn callback(
     let intent = state.payments.lookup(track).await.ok().flatten();
     let ctx = system_ctx(&state, "payment:callback");
     let status = match state.payments.settle(&ctx, track).await {
+        // Settled before (a replay, or a late callback): report what that
+        // settlement was, not "ok" for an order that was closed unpaid.
+        Ok(Settlement::AlreadySettled) => match &intent {
+            Some(i) => settled_status(&state, &i.id).await,
+            None => Settlement::AlreadySettled.status(),
+        },
         Ok(s) => s.status(),
         Err(e) => {
             tracing::warn!(error = %e, "payment callback could not settle");
@@ -86,6 +92,26 @@ async fn callback(
         return Redirect::to(&crate::plans::receipt_path(&purchase, status));
     }
     Redirect::to(&format!("{RETURN_PATH}?topup={status}"))
+}
+
+/// The payer-facing status of an intent that was already settled: `ok` only
+/// when it was verified; a closed unpaid, mismatched or expired one is
+/// `failed`; one still open (another request is settling it) is `pending`.
+async fn settled_status(state: &AppState, intent_id: &str) -> &'static str {
+    let row: Result<Option<String>, _> =
+        sqlx::query_scalar("SELECT state FROM payment_intent WHERE id = ?")
+            .bind(intent_id)
+            .fetch_optional(&state.pool)
+            .await;
+    match row {
+        Ok(Some(s)) if s == "verified" => "ok",
+        Ok(Some(s)) if s == "failed" || s == "expired" => "failed",
+        Ok(_) => "pending",
+        Err(e) => {
+            tracing::warn!(error = %e, "reading a settled intent failed");
+            "pending"
+        }
+    }
 }
 
 /// How often stale intents are reconciled, and how old "stale" is.
