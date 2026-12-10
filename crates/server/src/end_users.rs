@@ -78,6 +78,11 @@ impl EndUsers {
     pub fn enabled(&self) -> bool {
         self.config.is_some()
     }
+
+    /// Whether sign-in codes can actually go out: an SMS provider is set.
+    pub fn sms_ready(&self) -> bool {
+        self.sms.configured()
+    }
 }
 
 pub fn routes() -> Router<AppState> {

@@ -366,8 +366,11 @@ pub async fn get(
 }
 
 /// Accounts newest first, `limit` per page, after the keyset `after` (an
-/// id from the previous page). `phone` narrows to one exact number (it is
-/// normalized; an invalid one matches nothing).
+/// id from the previous page). `phone` narrows the list: a whole number
+/// finds that one account (it is normalized), exactly four digits find the
+/// accounts whose number ends in them, anything else matches nothing.
+/// Callers still never show the stored number: a last-4 search tells the
+/// operator only that these accounts end in the digits they typed (K6).
 pub async fn list(
     pool: &SqlitePool,
     after: Option<&str>,
@@ -375,12 +378,13 @@ pub async fn list(
     phone: Option<&str>,
     now: DateTime<Utc>,
 ) -> anyhow::Result<Vec<EndUser>> {
-    let phone = match phone {
-        Some(p) => match normalize_ir_mobile(p) {
-            Some(p) => Some(p),
-            None => return Ok(Vec::new()),
+    let (phone, last4) = match phone {
+        Some(p) => match (last_four(p), normalize_ir_mobile(p)) {
+            (Some(l), _) => (None, Some(l)),
+            (None, Some(p)) => (Some(p), None),
+            (None, None) => return Ok(Vec::new()),
         },
-        None => None,
+        None => (None, None),
     };
     let rows: Vec<(String, String, String, String, i64)> = sqlx::query_as(
         "SELECT u.id, u.phone, u.created_at, u.last_seen_at,
@@ -388,6 +392,7 @@ pub async fn list(
                   WHERE s.end_user_id = u.id AND s.expires_at > ?)
            FROM end_user u
           WHERE (? IS NULL OR u.id < ?) AND (? IS NULL OR u.phone = ?)
+            AND (? IS NULL OR substr(u.phone, -4) = ?)
           ORDER BY u.id DESC LIMIT ?",
     )
     .bind(to_db(now))
@@ -395,6 +400,8 @@ pub async fn list(
     .bind(after)
     .bind(&phone)
     .bind(&phone)
+    .bind(&last4)
+    .bind(&last4)
     .bind(limit)
     .fetch_all(pool)
     .await?;
@@ -408,6 +415,21 @@ pub async fn list(
             sessions,
         })
         .collect())
+}
+
+/// Exactly four digits (ASCII, Persian or Arabic-Indic), as ASCII: a
+/// last-4 search. No other characters are allowed, spaces aside.
+fn last_four(s: &str) -> Option<String> {
+    let mut d = String::new();
+    for c in s.trim().chars() {
+        match c {
+            '0'..='9' => d.push(c),
+            '۰'..='۹' => d.push(char::from(b'0' + (c as u32 - '۰' as u32) as u8)),
+            '٠'..='٩' => d.push(char::from(b'0' + (c as u32 - '٠' as u32) as u8)),
+            _ => return None,
+        }
+    }
+    (d.len() == 4).then_some(d)
 }
 
 /// Number of accounts.

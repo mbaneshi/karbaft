@@ -39,6 +39,11 @@ impl SmsSender {
         SmsSender { providers }
     }
 
+    /// At least one provider is configured: without one no SMS can go out.
+    pub fn configured(&self) -> bool {
+        !self.providers.is_empty()
+    }
+
     /// Normalizes first. `Unavailable`, `Quota` and `Auth` fall through to the
     /// next provider; `InvalidRecipient` stops; the first Ok id wins.
     pub async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
@@ -172,5 +177,16 @@ mod tests {
         let r = caps.sms().send("09121234567", "hi").await;
         assert!(matches!(r, Err(CapabilityError::Unavailable(m)) if m == "down"));
         assert!(!Capabilities::new(["sms"]).has("sms"));
+    }
+
+    #[test]
+    fn configured_means_a_provider_is_set() {
+        assert!(!Capabilities::default().sms().configured());
+        assert!(
+            Capabilities::default()
+                .with_sms(Arc::new(Down))
+                .sms()
+                .configured()
+        );
     }
 }

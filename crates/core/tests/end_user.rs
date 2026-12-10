@@ -340,3 +340,37 @@ async fn the_list_pages_newest_first_and_finds_one_number() {
     );
     assert_eq!(end_user::count(&pool).await.unwrap(), 3);
 }
+
+#[tokio::test]
+async fn the_list_finds_accounts_by_the_last_four_digits() {
+    let (_d, pool) = pool().await;
+    let a = sign_in(&pool, "09121234567", t0()).await.subject_id;
+    let b = sign_in(&pool, "09354564567", t0() + Duration::minutes(1))
+        .await
+        .subject_id;
+    sign_in(&pool, "09120000001", t0() + Duration::minutes(2)).await;
+    let ids = |v: Vec<end_user::EndUser>| v.into_iter().map(|u| u.id).collect::<Vec<_>>();
+    // Newest first; Persian digits too.
+    for q in ["4567", "۴۵۶۷", " 4567 "] {
+        let found = end_user::list(&pool, None, 10, Some(q), t0())
+            .await
+            .unwrap();
+        assert_eq!(ids(found), [b.clone(), a.clone()], "{q:?}");
+    }
+    assert!(
+        end_user::list(&pool, None, 10, Some("9999"), t0())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // Three or five digits are neither a whole number nor a last-4 search.
+    for q in ["567", "34567", "45a7"] {
+        assert!(
+            end_user::list(&pool, None, 10, Some(q), t0())
+                .await
+                .unwrap()
+                .is_empty(),
+            "{q:?}"
+        );
+    }
+}

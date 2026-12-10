@@ -2,14 +2,15 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { me } from '$lib/api/auth';
 	import type { Row } from '$lib/api/daftar';
-	import { endUsers, eraseEndUser, PERM_ERASE } from '$lib/api/endUsers';
-	import { Button, Dialog, EmptyState, Ltr, PageHeader, TextField, toasts } from '$lib/components';
+	import { endUsers, eraseEndUser, lastFour, maskedLast4, PERM_ERASE, type SignInState } from '$lib/api/endUsers';
+	import { siteInfo } from '$lib/api/site';
+	import { Button, Dialog, EmptyState, Field, Link, Ltr, PageHeader, toasts } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { END_USERS } from '$lib/messages/end-users';
 
-	/** The site's own members (#91): masked phones, exact-number search, erase on request. */
+	/** The site's own members (#91): masked phones, whole-number or last-4 search, erase on request. */
 	const columns: TableColumn[] = [
 		{ key: 'id', label: END_USERS.columns.id, kind: 'text', mask: 'visible' },
 		{ key: 'phone', label: END_USERS.columns.phone, kind: 'text', mask: 'masked' },
@@ -23,6 +24,10 @@
 	let phone = $state('');
 	let generation = $state(0);
 	let perms = $state<string[]>([]);
+	let signIn = $state<SignInState | null>(null);
+	let operator = $state(END_USERS.operatorFallback);
+	/** Rows a last-4 search found (it shows the count, not the site total). */
+	let matched = $state(0);
 	let target = $state<Row | null>(null);
 	/** The one account an exact-number search found: the erase-on-request path. */
 	let found = $state<Row | null>(null);
@@ -36,12 +41,31 @@
 	});
 
 	const canErase = $derived(allowed(perms, PERM_ERASE));
+	/** The four digits of a last-4 search, or null for a whole number (or none). */
+	const last4 = $derived(phone ? lastFour(phone) : null);
+	const ready = $derived(!signIn || (signIn.enabled && signIn.sms));
+
+	$effect(() => {
+		if (ready) return;
+		siteInfo()
+			.then((i) => (operator = i.operator_name || END_USERS.operatorFallback))
+			.catch(() => {});
+	});
 
 	async function load(q: TableQuery) {
 		const r = await endUsers({ after: q.after, limit: q.limit, phone: phone || undefined });
 		total = r.total;
-		found = phone && r.rows.length === 1 ? r.rows[0] : null;
-		return { rows: r.rows, next: r.next };
+		if (r.sign_in) signIn = r.sign_in;
+		// Erase on request needs the whole number: four digits never prove who asks.
+		found = phone && !last4 && r.rows.length === 1 ? r.rows[0] : null;
+		if (!last4) return { rows: r.rows, next: r.next };
+		matched = q.after ? matched + r.rows.length : r.rows.length;
+		const shown = maskedLast4(last4);
+		const rows = r.rows.map((row) => ({
+			...row,
+			cells: { ...row.cells, phone: { state: 'value' as const, value: shown } }
+		}));
+		return { rows, next: r.next };
 	}
 
 	function find(e: SubmitEvent) {
@@ -86,21 +110,47 @@
 <PageHeader title={END_USERS.title} description={END_USERS.intro} />
 
 <form class="search" onsubmit={find}>
-	<TextField id="end-user-phone" type="tel" label={END_USERS.search} hint={END_USERS.searchHint} bind:value={typed} dir="ltr" inputmode="tel" />
-	<Button type="submit" variant="primary" icon="search">{END_USERS.find}</Button>
-	{#if phone}<Button variant="quiet" onclick={clear}>{END_USERS.clear}</Button>{/if}
+	<Field id="end-user-phone" label={END_USERS.search} hint={END_USERS.searchHint}>
+		{#snippet control(c)}
+			<div class="row">
+				<input
+					id={c.id}
+					class="kit-input"
+					type="tel"
+					inputmode="tel"
+					dir="ltr"
+					autocomplete="off"
+					bind:value={typed}
+					aria-describedby={c.describedby}
+				/>
+				<Button type="submit" variant="primary" icon="search">{END_USERS.find}</Button>
+				{#if phone}<Button variant="quiet" onclick={clear}>{END_USERS.clear}</Button>{/if}
+			</div>
+		{/snippet}
+	</Field>
 </form>
 
 {#if total !== null && !phone}<p class="total" data-testid="total">{END_USERS.total(total)}</p>{/if}
+{#if last4 && matched > 0}<p class="total" data-testid="last4-note">{END_USERS.last4Note(matched)}</p>{/if}
 
 {#key generation}
 	<DataTable label={END_USERS.table} {columns} {load} tools={false} onrowopen={canErase ? open : undefined}>
 		{#snippet empty()}
 			<div data-testid="empty">
 				{#if phone}
-					<EmptyState title={END_USERS.notFound} icon="search" />
+					<EmptyState title={last4 ? END_USERS.notFoundLast4 : END_USERS.notFound} icon="search" />
+				{:else if signIn && !signIn.enabled}
+					<EmptyState title={END_USERS.offTitle} text={END_USERS.offText} icon="address-book">
+						{#snippet action()}<p class="how" data-testid="how">{END_USERS.howToConnect(operator)}</p>{/snippet}
+					</EmptyState>
+				{:else if signIn && !signIn.sms}
+					<EmptyState title={END_USERS.noSmsTitle} text={END_USERS.noSmsText} icon="address-book">
+						{#snippet action()}<p class="how" data-testid="how">{END_USERS.howToConnect(operator)}</p>{/snippet}
+					</EmptyState>
 				{:else}
-					<EmptyState title={END_USERS.empty} text={END_USERS.emptyText} icon="address-book" />
+					<EmptyState title={END_USERS.empty} text={END_USERS.emptyText} icon="address-book">
+						{#snippet action()}<Link href="/u/sign-in" external>{END_USERS.signInLink}</Link>{/snippet}
+					</EmptyState>
 				{/if}
 			</div>
 		{/snippet}
@@ -121,11 +171,26 @@
 
 <style>
 	.search {
+		max-inline-size: 36rem;
+	}
+	/* Input and buttons on one line at every width; the hint sits below. */
+	.row {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
+		align-items: stretch;
 		gap: var(--space-gap-inline);
-		margin: 0 0 var(--space-gap-stack);
+	}
+	.row input {
+		flex: 1 1 auto;
+		min-inline-size: 0;
+	}
+	.row :global(.btn) {
+		flex: none;
+	}
+	.how {
+		margin: 0;
+		max-inline-size: 32rem;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.found {
 		margin: var(--space-gap-stack) 0 0;

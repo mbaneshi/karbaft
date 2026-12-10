@@ -235,6 +235,18 @@ async fn sign_in_page_is_rtl_on_the_theme_and_absent_unless_configured() {
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{m} {uri}");
     }
     assert!(off.sms.sent.lock().unwrap().is_empty());
+    // The operator's list says why it is empty: sign-in is off.
+    let admin = admin_cookie(&off).await;
+    let r = call(
+        &off,
+        "GET",
+        "/v1/end-users",
+        "198.51.100.1",
+        Some(&admin),
+        &[],
+    )
+    .await;
+    assert_eq!(json_of(&r)["sign_in"]["enabled"], false);
 }
 
 #[tokio::test]
@@ -606,6 +618,26 @@ async fn the_operator_list_masks_phones_and_refuses_agents() {
     let page = json_of(&r);
     assert_eq!(page["rows"].as_array().unwrap().len(), 1);
     let id = page["rows"][0]["key"].as_str().unwrap().to_owned();
+    assert_eq!(page["sign_in"], json!({"enabled": true, "sms": true}));
+
+    // The last four digits find the account; the phone stays masked.
+    let r = call(
+        &t,
+        "GET",
+        "/v1/end-users?phone=2233",
+        "198.51.100.1",
+        Some(&admin),
+        &[],
+    )
+    .await;
+    let page = json_of(&r);
+    assert_eq!(page["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(page["rows"][0]["key"], id.as_str());
+    assert_eq!(
+        page["rows"][0]["cells"]["phone"],
+        json!({"state": "masked"})
+    );
+    assert!(!r.body.contains("0935") && !r.body.contains("1112233"));
 
     // Paging.
     let r = call(

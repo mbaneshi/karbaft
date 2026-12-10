@@ -3,7 +3,11 @@
 //! - `GET  /v1/end-users?after=&limit=&phone=` → Daftar-shaped page
 //!   `{columns, rows, next, total}` — `end_user:read`. The phone cell is
 //!   always `{"state":"masked"}` (masked cells never carry a value, as in
-//!   Daftar); `phone` finds one exact number without showing any other.
+//!   Daftar); `phone` finds one exact number without showing any other, or,
+//!   given exactly four digits, the accounts whose number ends in them.
+//!   `sign_in` says whether visitors can sign up at all: `enabled` (the
+//!   `[end_users]` section is present, so `/u/sign-in` exists) and `sms` (an
+//!   SMS provider is configured, so codes can go out). Read-only, no values.
 //! - `POST /v1/end-users/{id}/erase` → `{erased}` — `end_user:erase`;
 //!   records `end_user.erased` with the operator as actor.
 //!
@@ -91,6 +95,10 @@ async fn list(
         "rows": rows,
         "next": next,
         "total": total,
+        "sign_in": {
+            "enabled": state.end_users.enabled(),
+            "sms": state.end_users.sms_ready(),
+        },
     })))
 }
 

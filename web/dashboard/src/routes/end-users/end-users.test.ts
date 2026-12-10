@@ -5,6 +5,10 @@ vi.mock('$lib/api/endUsers', async (orig) => {
 	const real = await orig<typeof import('$lib/api/endUsers')>();
 	return { ...real, endUsers: vi.fn(), eraseEndUser: vi.fn() };
 });
+vi.mock('$lib/api/site', async (orig) => {
+	const real = await orig<typeof import('$lib/api/site')>();
+	return { ...real, siteInfo: vi.fn() };
+});
 vi.mock('$lib/api/auth', async (orig) => {
 	const real = await orig<typeof import('$lib/api/auth')>();
 	return { ...real, me: vi.fn() };
@@ -12,6 +16,7 @@ vi.mock('$lib/api/auth', async (orig) => {
 
 import * as api from '$lib/api/endUsers';
 import * as auth from '$lib/api/auth';
+import * as site from '$lib/api/site';
 import type { Row } from '$lib/api/daftar';
 import { END_USERS } from '$lib/messages/end-users';
 import Page from './+page.svelte';
@@ -30,16 +35,18 @@ function row(id: string): Row {
 	};
 }
 
-const page = (rows: Row[], total = rows.length) => ({
+const page = (rows: Row[], total = rows.length, sign_in = { enabled: true, sms: true }) => ({
 	columns: ['id', 'phone', 'created_at', 'last_seen_at', 'sessions'],
 	rows,
 	next: null,
-	total
+	total,
+	sign_in
 });
 
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'owner', perms: ['*:*'] } as auth.Me);
+	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'سایت', operator_name: 'گردانندهٔ آزمایشی' });
 });
 
 describe('end users page', () => {
@@ -52,10 +59,40 @@ describe('end users page', () => {
 		expect(document.body.textContent).toContain('۱۴۰۵');
 	});
 
-	it('shows an empty state', async () => {
+	it('shows an empty state that links to the sign-in page', async () => {
 		vi.mocked(api.endUsers).mockResolvedValue(page([]));
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('empty')).toHaveTextContent(END_USERS.empty));
+		expect(screen.getByRole('link', { name: END_USERS.signInLink })).toHaveAttribute('href', '/u/sign-in');
+	});
+
+	it('says sign-in is off, and who switches it on', async () => {
+		vi.mocked(api.endUsers).mockResolvedValue(page([], 0, { enabled: false, sms: false }));
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('empty')).toHaveTextContent(END_USERS.offTitle));
+		await waitFor(() => expect(screen.getByTestId('how')).toHaveTextContent('گردانندهٔ آزمایشی'));
+		expect(screen.queryByRole('link', { name: END_USERS.signInLink })).not.toBeInTheDocument();
+	});
+
+	it('says no SMS provider is connected', async () => {
+		vi.mocked(api.endUsers).mockResolvedValue(page([], 0, { enabled: true, sms: false }));
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('empty')).toHaveTextContent(END_USERS.noSmsTitle));
+		expect(screen.getByTestId('how')).toHaveTextContent(END_USERS.howToConnect(END_USERS.operatorFallback).slice(0, 20));
+	});
+
+	it('finds by the last four digits, shows them masked and offers no erase', async () => {
+		vi.mocked(api.endUsers)
+			.mockResolvedValueOnce(page([row('a'), row('b')]))
+			.mockResolvedValueOnce(page([row('b')], 2));
+		render(Page);
+		await screen.findByText('a');
+		await fireEvent.input(screen.getByLabelText(END_USERS.search), { target: { value: '۴۵۶۷' } });
+		await fireEvent.click(screen.getByRole('button', { name: END_USERS.find }));
+		await waitFor(() => expect(api.endUsers).toHaveBeenLastCalledWith(expect.objectContaining({ phone: '۴۵۶۷' })));
+		await waitFor(() => expect(screen.getByTestId('last4-note')).toHaveTextContent(END_USERS.last4Note(1)));
+		expect(document.body.textContent).toContain('۰۹*****۴۵۶۷');
+		expect(screen.queryByRole('button', { name: END_USERS.erase })).not.toBeInTheDocument();
 	});
 
 	it('finds one number and erases that account after confirming', async () => {
