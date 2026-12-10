@@ -106,6 +106,60 @@ impl ModuleBuilder {
     }
 }
 
+/// Points every `x-ref` field at its target table and records, on each
+/// target, who points at it. An unknown target type or a field name that
+/// is not an identifier stops the boot.
+fn resolve_refs(builders: &mut [&mut ModuleBuilder]) -> anyhow::Result<()> {
+    let tables: HashMap<String, String> = builders
+        .iter()
+        .flat_map(|b| b.entities.iter())
+        .map(|d| (d.type_.clone(), d.table.clone()))
+        .collect();
+    let mut backrefs: Vec<(String, crate::entity::Backref)> = Vec::new();
+    for b in builders.iter_mut() {
+        for def in &mut b.entities {
+            for r in &mut def.refs {
+                if !is_identifier(&r.field) {
+                    bail!(
+                        "entity {}.{}: x-ref field {:?} must match ^[a-z][a-z0-9_]*$",
+                        def.module,
+                        def.type_,
+                        r.field
+                    );
+                }
+                let Some(table) = tables.get(&r.target) else {
+                    bail!(
+                        "entity {}.{}: field {} refers to unknown entity type {:?}",
+                        def.module,
+                        def.type_,
+                        r.field,
+                        r.target
+                    );
+                };
+                r.target_table = table.clone();
+                backrefs.push((
+                    r.target.clone(),
+                    crate::entity::Backref {
+                        type_: def.type_.clone(),
+                        table: def.table.clone(),
+                        field: r.field.clone(),
+                    },
+                ));
+            }
+        }
+    }
+    for (target, backref) in backrefs {
+        for b in builders.iter_mut() {
+            for def in &mut b.entities {
+                if def.type_ == target {
+                    def.referenced_by.push(backref.clone());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
@@ -271,6 +325,13 @@ impl ModuleRegistry {
                 }
             }
         }
+
+        resolve_refs(
+            &mut collected
+                .iter_mut()
+                .map(|c| &mut c.builder)
+                .collect::<Vec<_>>(),
+        )?;
 
         // Phase 2: tables and enablement.
         let store = EntityStore::new(pool.clone(), bus);

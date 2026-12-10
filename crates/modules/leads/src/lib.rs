@@ -5,14 +5,9 @@
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
 //! `lead:read`, and never logged.
 
-use karb_core::ctx::Ctx;
-use karb_core::entity::Entity;
-use karb_core::module::{Module, ModuleBuilder};
-use karb_core::notify;
+use karb_core::sdk::{Ctx, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, notify};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use sqlx::SqliteConnection;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -89,7 +84,7 @@ impl Module for Leads {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use karb_core::sdk::json;
 
     #[test]
     fn owner_text_layout() {

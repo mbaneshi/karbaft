@@ -11,6 +11,8 @@
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { Row } from '$lib/api/daftar';
 	import type { EntityInfo, EntityRow } from '$lib/types';
+	import { orderedFields } from '$lib/schemaFields';
+	import { UI } from '$lib/messages/ui';
 
 	/**
 	 * The list of one entity type (pages, posts, FAQ, module entities) on the
@@ -45,9 +47,14 @@
 	});
 
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
+	/** Visible `x-ref` fields: each gets a column showing the target's title. */
+	const refFields = $derived(orderedFields(info?.schema ?? {}).filter(([, f]) => f['x-ref']));
+	/** `{id: title}` of the referenced rows on the current page (from the list response). */
+	let refTitles: Record<string, string> = {};
 
 	const columns = $derived<TableColumn[]>([
 		{ key: 'title', label: ENTITIES.colTitle, kind: 'text' },
+		...refFields.map(([name, f]) => ({ key: `ref:${name}`, label: f['x-label'] ?? name, kind: 'text' as const })),
 		...(hasPublished ? [{ key: 'status', label: ENTITIES.colStatus, kind: 'text' as const }] : []),
 		{ key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true }
 	]);
@@ -57,6 +64,11 @@
 		return typeof v === 'string' && v !== '' ? v : String(v ?? r.id);
 	}
 
+	function refTitle(v: unknown): string | null {
+		if (typeof v !== 'string' || v === '') return null;
+		return refTitles[v] ?? UI.refRemoved;
+	}
+
 	function toRow(r: EntityRow): Row {
 		return {
 			key: r.id,
@@ -64,6 +76,7 @@
 			cells: {
 				title: { state: 'value', value: titleOf(r) },
 				status: { state: 'value', value: r.data.published === true ? ENTITIES.published : ENTITIES.draft },
+				...Object.fromEntries(refFields.map(([name]) => [`ref:${name}`, { state: 'value' as const, value: refTitle(r.data[name]) }])),
 				updated_at: { state: 'value', value: r.updated_at ?? null }
 			}
 		};
@@ -80,6 +93,7 @@
 					limit: tq.limit,
 					...(tq.sort === 'updated_at' ? { sort: 'updated_at' as const, desc: !!tq.desc } : {})
 				});
+				refTitles = res.ref_titles ?? {};
 				const rows = res.items.map(toRow);
 				shown = rows;
 				return { rows, next: res.next };

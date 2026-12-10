@@ -1,8 +1,7 @@
 //! Frequently asked questions: the module that proves the engine, a whole
 //! content type declared with no change to kernel, server or dashboard.
 
-use karb_core::entity::Entity;
-use karb_core::module::{Module, ModuleBuilder};
+use karb_core::sdk::{Entity, Module, ModuleBuilder};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

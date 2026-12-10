@@ -20,6 +20,9 @@ export interface FieldSchema {
 	'x-hidden'?: boolean;
 	/** Shown only while every named field holds the given value. */
 	'x-show-when'?: Record<string, unknown>;
+	/** The id of a row of this entity type (`x-ref`): a searchable picker, the title in lists. */
+	'x-ref'?: string;
+	anyOf?: FieldSchema[];
 	/** On a `datetime` field: the site's IANA timezone (added by the server from config). */
 	'x-timezone'?: string;
 	/** On a `blocks` field: the block types the editor may add. */

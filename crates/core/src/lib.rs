@@ -23,6 +23,7 @@ pub mod plans;
 pub mod policy;
 pub mod reserved;
 pub mod retention;
+pub mod sdk;
 pub mod settings;
 pub mod site;
 pub mod storage;

@@ -435,3 +435,95 @@ async fn revisions_route() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["code"], "entity.not_found");
 }
+
+/// A task points at a note (`x-ref`).
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Task {
+    title: String,
+    #[serde(default)]
+    #[schemars(extend("x-ref" = "note"))]
+    note: Option<String>,
+}
+
+impl Entity for Task {
+    const TYPE: &'static str = "task";
+    const LABEL: &'static str = "کار";
+    const LABEL_PLURAL: &'static str = "کارها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+struct NotesAndTasks;
+
+impl Module for NotesAndTasks {
+    fn manifest(&self) -> &'static str {
+        "id = \"notes\"\nversion = \"0.1.0\"\nlabel = \"-\"\nkernel = \">=0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Note>();
+        m.entity::<Task>();
+    }
+}
+
+#[tokio::test]
+async fn references_over_http() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        vec![Box::new(NotesAndTasks)],
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let c = login(&app).await;
+    let (_, n) = call(
+        &app,
+        "POST",
+        "/v1/entities/note",
+        &c,
+        Some(json!({"data": note("خرید")})),
+    )
+    .await;
+    let note_id = n["id"].as_str().unwrap().to_owned();
+
+    // An unknown target is a field error with code `ref`.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/entities/task",
+        &c,
+        Some(json!({"data": {"title": "t", "note": "missing"}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error_codes"]["/data/note"], "ref", "{body}");
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/entities/task",
+        &c,
+        Some(json!({"data": {"title": "t", "note": note_id}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The list carries the target's title.
+    let (status, list) = call(&app, "GET", "/v1/entities/task", &c, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["ref_titles"][&note_id], "خرید", "{list}");
+
+    // The note cannot go while the task points at it.
+    let (status, body) = call(
+        &app,
+        "DELETE",
+        &format!("/v1/entities/note/{note_id}?version=1"),
+        &c,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "entity.referenced", "{body}");
+}

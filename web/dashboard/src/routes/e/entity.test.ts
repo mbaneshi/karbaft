@@ -26,6 +26,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 import * as api from '$lib/api/entities';
 import * as modulesApi from '$lib/api/modules';
 import { Problem } from '$lib/api';
+import { UI } from '$lib/messages/ui';
 import ListPage from './[type]/+page.svelte';
 import EditPage from './[type]/[id]/+page.svelte';
 
@@ -71,6 +72,28 @@ describe('entity list', () => {
 		expect(await screen.findByRole('heading', { name: 'یادداشت‌ها' })).toBeInTheDocument();
 		expect(await screen.findByText('کتاب اول')).toBeInTheDocument();
 		expect(screen.getByText('کتاب دوم')).toBeInTheDocument();
+	});
+
+	it('shows an x-ref field by the target title', async () => {
+		const withRef = structuredClone(mods);
+		withRef[0].entities[0].schema.properties = {
+			title: { type: 'string', 'x-label': 'عنوان' },
+			contact: { type: 'string', 'x-label': 'مخاطب', 'x-ref': 'contact' }
+		} as never;
+		vi.mocked(modulesApi.modules).mockResolvedValue(withRef as never);
+		vi.mocked(api.listEntities).mockResolvedValue({
+			items: [
+				{ id: '1', version: 1, data: { title: 'تماس اول', contact: 'c1' }, updated_at: '2026-12-06T10:00:00Z' },
+				{ id: '2', version: 1, data: { title: 'تماس دوم', contact: 'gone' }, updated_at: '2026-12-06T10:00:00Z' }
+			],
+			next: null,
+			ref_titles: { c1: 'علی رضایی' }
+		});
+		render(ListPage);
+		expect(await screen.findByRole('columnheader', { name: /مخاطب/ })).toBeInTheDocument();
+		expect(await screen.findByText('علی رضایی')).toBeInTheDocument();
+		expect(screen.getByText(UI.refRemoved)).toBeInTheDocument();
+		expect(screen.queryByText('c1')).toBeNull();
 	});
 
 	it('pages with the cursor', async () => {

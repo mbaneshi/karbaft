@@ -1,5 +1,7 @@
 //! The single path for every action, by a person or an AI agent:
-//! typed Command -> Policy -> autonomy gate -> execute (which writes the event log and emits events).
+//! typed Command -> Policy -> autonomy gate -> execute. The pipeline itself
+//! writes no event: each command writes its own event-log rows inside its
+//! transaction, and the kernel-invariant test K1 checks that every command does.
 
 use crate::auth::{Actor, ActorKind};
 use crate::ctx::Ctx;
@@ -71,6 +73,13 @@ pub enum CommandError {
     EntityNotFound,
     #[error("entity version conflict (current {current})")]
     EntityConflict { current: i64 },
+    /// A delete of a row that `count` rows of `by` still point at (`x-ref`).
+    #[error("referenced by {count} {by} row(s) through {field}")]
+    EntityReferenced {
+        by: String,
+        field: String,
+        count: i64,
+    },
     #[error("module is disabled")]
     ModuleDisabled,
     #[error("unknown module")]
@@ -102,6 +111,7 @@ impl CommandError {
             CommandError::UnknownGroup => "settings.unknown_group",
             CommandError::EntityNotFound => "entity.not_found",
             CommandError::EntityConflict { .. } => "entity.conflict",
+            CommandError::EntityReferenced { .. } => "entity.referenced",
             CommandError::ModuleDisabled => "module.disabled",
             CommandError::ModuleUnknown => "module.unknown",
             CommandError::CapabilityMissing(_) => "capability.missing",
