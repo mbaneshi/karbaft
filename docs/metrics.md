@@ -13,6 +13,7 @@ Resident memory (`ps -o rss=`) of one `karb serve` process with one site. Idle =
 | 2026-12-07 | karbaft.ir, static musl binary without leads `94ec704` (26.6 MB), karbaft pack | Arvan VM (production), systemd `ground@karbaft`, `MemoryMax=96M` | 16.3 | 17.0 | — |
 | 2026-12-10 | CRM v1 (W1-A2), release build `0d919b5` (34.7 MB), 123 businesses + 123 opportunities imported from the lead-scout CSV | macOS arm64 (dev laptop) | 26.9 (fresh DB: 25.0) | — | — |
 | 2026-12-10 | karbaft.ir v0.12.0 (karb, after the ground → karb cutover), static musl binary `karb-v0.12.0-f.min` (40.9 MB), live data | dedicated server `karbaft` (Ubuntu 26.04, x86_64), systemd `karb@karbaft`, `MemoryMax=96M` | 32.1 (hub `karb-hub`: 8.9) | — | — |
+| 2026-12-11 | H0 drill site `h0-b` (v0.13.0, `karb-v0.13.0-f.min`, 43.1 MB, same binary as production), fresh DB | arvan-box (Ubuntu 24.04, x86_64), systemd `karb@h0-b`, `MemoryMax=96M` | 27.7 | — | — |
 
 Load runs: macOS, 1,201 requests, 100% HTTP 200, average 0.56 ms, p99 2.88 ms. Staging, 1,200 requests from another machine over the tailnet, 100% HTTP 200, average 14.2 ms, p99 91.5 ms (mostly network).
 
@@ -20,6 +21,7 @@ Image size: 17.7 MB arm64, 19.1 MB amd64 (`FROM scratch`, static musl binary; am
 
 ## Notes
 
+- 2026-12-11, arvan-box (customer-site host) during the H0 exit drills: cgroup `karb@h0-b` `MemoryCurrent` ≈ 8.9 MB, `MemoryPeak` ≈ 10.2 MB; a second drill site with a few requests and one rollback peaked at 29.5 MB. Two sites plus the box's other services left 11 GB of 12 GB available.
 - 2026-12-10, v0.12.0 on the dedicated server: cgroup `karb@karbaft` `MemoryCurrent` ≈ 10.3 MB, `MemoryPeak` ≈ 30.2 MB (`MemoryHigh=64M`, `MemoryMax=96M`); `karb-hub` ≈ 1.5 MB current, 2.5 MB peak (`MemoryMax=64M`). Cutover downtime measured at about 1–2 s.
 - The Arvan row is the one that counts; macOS RSS accounting differs from Linux. Production runs as a systemd instance (ADR 0020), so the cgroup view is also recorded: on 2026-12-07 `ground@karbaft` showed `MemoryCurrent` ≈ 3.4 MB and `MemoryPeak` ≈ 6.0 MB under load, well inside `MemoryHigh=64M`. RSS above counts shared pages of the static binary; the cgroup figure is what the limit enforces.
 - Measure again at the end of each milestone. A jump of more than ~2× without a new feature to explain it is a regression to investigate.
