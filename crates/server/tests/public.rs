@@ -258,3 +258,34 @@ async fn healthz_is_ok_when_db_answers() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "ok");
 }
+
+#[tokio::test]
+async fn public_chrome_icon_switch_and_script_budget() {
+    let (app, _state, _d) = setup().await;
+    let (status, body) = get_page(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    // The site icon is a same-origin file (never a data: placeholder).
+    assert!(body.contains("<link rel=\"icon\" href=\"/admin/favicon.svg\""));
+    assert!(!body.contains("href=\"data:"));
+    // Logo and name link home, in the header and the footer.
+    let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\"";
+    assert!(body.matches(brand).count() >= 2);
+    // The light/dark switch is hidden until the script shows it (no JS:
+    // the OS decides).
+    assert!(body.contains("data-mode-switch aria-label=\"حالت تیره\" hidden>"));
+    // The footer repeats the menu.
+    let footer = &body[body.find("<footer").unwrap()..];
+    assert!(footer.contains("href=\"/blog\""));
+    // Decorative script (everything but the analytics beacon) stays far
+    // below the 2 KiB gzipped budget: even uncompressed it is under 2 KiB.
+    let decorative: usize = body
+        .split("<script")
+        .skip(1)
+        .filter(|s| !s.starts_with(" data-bazdid"))
+        .map(|s| s.find("</script>").unwrap())
+        .sum();
+    assert!(decorative < 2048, "decorative script is {decorative} bytes");
+    // One tab-title separator for the site and the dashboard: «·».
+    let (_, blog) = get_page(&app, "/blog").await;
+    assert!(blog.contains("<title>وبلاگ · "));
+}

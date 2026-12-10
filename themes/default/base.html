@@ -2,9 +2,13 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+{#- The site icon is the dashboard's icon (served under /admin/) until a site has its own upload. -#}
+<link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png">
+{#- The visitor's light/dark choice, if they made one, before first paint; without it (or without JS) the OS decides. -#}
+<script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 {#- Every colour, radius, space, type and motion value is a semantic token derived from the site's theme (Rangnameh, FD-27); nothing below names a raw colour. -#}
 <link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,7 +23,10 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  min-height: 100vh;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
   font-family: var(--font-body);
   font-size: var(--font-size-md);
   line-height: 1.8;
@@ -32,11 +39,24 @@ a { color: var(--color-text-brand); }
   outline-offset: 2px;
 }
 [data-band] { background: var(--color-surface-page); color: var(--color-text-default); }
-.site-nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); align-items: center; padding: 0 var(--space-inset-card); background: var(--color-surface-raised); border-bottom: 1px solid var(--color-border-default); }
-.site-nav a { display: inline-flex; align-items: center; min-block-size: var(--size-touch); }
-.site-nav .brand { font-family: var(--font-heading); font-weight: var(--font-heading-weight); text-decoration: none; color: var(--color-text-brand); }
-main { max-width: 56rem; margin: 0 auto; padding: var(--space-inset-page) var(--space-inset-card); }
-main.centered { min-height: 70vh; display: grid; place-items: center; text-align: center; }
+.site-nav { position: relative; display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); align-items: center; padding: 0 var(--space-inset-card) 3px; background: var(--color-surface-raised); box-shadow: 0 0.5rem 1.5rem -1rem var(--color-overlay-scrim); }
+/* The brand edge: a decorative accent line that drifts slowly; it stands still when motion is off (site setting or the OS). */
+.site-nav::after { content: ""; position: absolute; inset: auto 0 0; block-size: 3px; background: linear-gradient(90deg, var(--color-accent-default), var(--color-text-brand), var(--color-accent-edge), var(--color-accent-default)); background-size: 300% 100%; animation: site-edge calc(var(--motion-base) * 40) linear infinite; pointer-events: none; }
+@keyframes site-edge { to { background-position: 300% 0; } }
+.site-nav a { position: relative; display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); color: var(--color-text-default); text-decoration: none; }
+.site-nav a:not(.brand, .btn)::before { content: ""; position: absolute; inset-inline: 0; inset-block-end: 0.55rem; block-size: 2px; border-radius: var(--radius-pill); background: var(--color-text-brand); transform: scaleX(0); transition: transform var(--motion-fast) ease-out; }
+.site-nav a:not(.brand, .btn):hover, .site-nav a[aria-current="page"] { color: var(--color-text-brand); }
+.site-nav a:not(.brand, .btn):hover::before, .site-nav a[aria-current="page"]::before { transform: scaleX(1); }
+.site-nav a[aria-current="page"] { font-weight: 700; }
+.site-nav .brand { font-family: var(--font-heading); font-weight: var(--font-heading-weight); color: var(--color-text-brand); }
+.brand-mark { flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-control); }
+.mode-switch[hidden] { display: none; }
+.site-nav .mode-switch, .site-nav .mode-switch:hover { inline-size: var(--size-touch); block-size: var(--size-touch); margin-block: 0.25rem; padding: 0; border-radius: var(--radius-pill); margin-inline-start: auto; background: transparent; color: var(--color-text-default); border-color: var(--color-border-strong); box-shadow: none; transform: none; }
+.site-nav .nav-cta + .mode-switch, .site-nav-centered .mode-switch { margin-inline-start: 0; }
+.mode-switch > span { display: inline-flex; }
+.mode-switch[aria-pressed="true"] .to-dark, .mode-switch:not([aria-pressed="true"]) .to-light { display: none; }
+main { flex: 1 0 auto; inline-size: 100%; max-width: 56rem; margin: 0 auto; padding: var(--space-inset-page) var(--space-inset-card); }
+main.centered { display: grid; place-items: center; text-align: center; }
 h1, h2, h3 { font-family: var(--font-heading); color: var(--color-text-brand); line-height: 1.4; }
 h1 { margin: 0 0 var(--space-gap-inline); font-size: clamp(2rem, 6vw, 3.5rem); font-weight: var(--font-heading-weight); }
 h2 { font-size: var(--font-size-xl); }
@@ -89,8 +109,14 @@ form.lead button { justify-self: start; }
 .receipt dl div { display: contents; }
 .receipt dt { color: var(--color-text-muted); }
 .receipt dd { margin: 0; }
-.site-footer { display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--space-inset-card); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); }
-.site-footer a { display: inline-flex; align-items: center; min-block-size: var(--size-touch); color: inherit; }
+.site-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--space-inset-card); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); background: var(--color-surface-raised); }
+.site-footer a { display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); color: inherit; }
+.footer-links a, .site-footer .brand { text-decoration: none; }
+.site-footer a:hover { color: var(--color-text-brand); text-decoration: underline; }
+.site-footer .brand:hover { text-decoration: none; }
+.site-footer .brand { font-family: var(--font-heading); font-weight: var(--font-heading-weight); color: var(--color-text-brand); text-decoration: none; }
+/* eNamad's seal (its own markup, unchanged): a small badge, not a banner. */
+.site-footer img[src*="trustseal.enamad"] { display: block; block-size: 3.5rem; inline-size: auto; }
 /* Block catalogue v1 (R2). Shipped variants keep their look: change a rule below only to fix a bug or an accessibility, performance or security problem. */
 .muted { color: var(--color-text-muted); }
 .note { font-size: var(--font-size-sm); }
@@ -184,6 +210,8 @@ section.band > .block:last-child { margin-block-end: 0; }
   .ba-pair { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .site-nav::after { animation: none; }
+  .site-nav a::before { transition: none; }
   .btn:hover, button:hover, .card:hover { transform: none; }
   .faq summary .icon { transition: none; }
 }
@@ -191,9 +219,11 @@ section.band > .block:last-child { margin-block-end: 0; }
 </head>
 <body>
 {#- Header and footer are site slots (chrome settings); the markup after `else` is the fallback when a slot cannot render. -#}
-{% if site.header %}{{ site.header }}{% else %}<nav class="site-nav" aria-label="اصلی"><a class="brand" href="/">{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/blog">وبلاگ</a></nav>{% endif %}
+{% if site.header %}{{ site.header }}{% else %}<nav class="site-nav" aria-label="اصلی"><a class="brand" href="/"><img class="brand-mark" src="/admin/favicon.svg" alt="" width="28" height="28">{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/blog">وبلاگ</a><button type="button" class="mode-switch" data-mode-switch aria-label="حالت تیره" hidden><span class="to-dark">{{ icon("moon") }}</span><span class="to-light">{{ icon("sun") }}</span></button></nav>{% endif %}
 {% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}
-{% if site.footer %}{{ site.footer }}{% else %}<footer class="site-footer"><a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></footer>{% endif %}
+{% if site.footer %}{{ site.footer }}{% else %}<footer class="site-footer"><a class="brand" href="/"><img class="brand-mark" src="/admin/favicon.svg" alt="" width="28" height="28">{{ site.name }}</a><a href="/privacy">حریم خصوصی</a><a href="/admin/">ورود مدیر</a></footer>{% endif %}
+{#- Marks the current page in the menu and wires the light/dark switch (decorative; without JS the switch stays hidden and the OS decides). -#}
+<script data-site-chrome>(function(){var d=document,r=d.documentElement,b=d.querySelector("[data-mode-switch]"),p=location.pathname;d.querySelectorAll(".site-nav a:not(.brand)").forEach(function(a){if(a.pathname==p)a.setAttribute("aria-current","page")});if(!b)return;function dark(){var m=r.dataset.colorMode;return m?m=="dark":matchMedia("(prefers-color-scheme: dark)").matches}function show(){b.setAttribute("aria-pressed",dark())}b.hidden=false;show();b.addEventListener("click",function(){var m=dark()?"light":"dark";r.dataset.colorMode=m;try{localStorage.setItem("site.mode",m)}catch(e){}show()})})()</script>
 {% include "bazdid.html" ignore missing %}
 </body>
 </html>

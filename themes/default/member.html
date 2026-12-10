@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {#- End-user sign-in and account (#91): no JavaScript, theme tokens only. `step` is phone, code, account or erased. -#}
-{% block title %}{% if step == "account" or step == "erased" %}حساب کاربری{% else %}ورود{% endif %} | {{ site.name }}{% endblock %}
+{% block title %}{% if step == "account" or step == "erased" %}حساب کاربری{% else %}ورود{% endif %} · {{ site.name }}{% endblock %}
 {% block content %}
 <style>
 .member { max-inline-size: 28rem; margin: 0 auto; display: grid; gap: var(--space-gap-stack); }
