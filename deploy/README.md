@@ -259,24 +259,31 @@ that fail `karb-hub check` or crash-loop and roll back.
 
 The engine was called `ground` until FD-33. A host set up by `ground-ctl`
 keeps that layout (`/etc/ground`, `/usr/local/lib/ground`,
-`/var/lib/private/ground[-backups]`, `ground@<site>` units) until it is moved
-once, together with the first release built as `karb`. A `ground-ctl` host
-cannot take a `karb` binary through `karb-ctl deploy` before that move.
+`/var/lib/private/ground[-backups]`, `ground@<site>` units, and
+`ground-hub.service` with `/var/lib/private/ground-hub` when it runs the Bale
+hub) until it is moved once, together with the first release built as
+`karb`. A `ground-ctl` host cannot take a `karb` binary through
+`karb-ctl deploy` before that move.
 
 ```sh
-# on the host, with the release binary and deploy/ staged in one directory
-sudo ./migrate-ground-to-karb ./karb v0.9.0           # dry run: prints the plan
-sudo ./migrate-ground-to-karb --apply ./karb v0.9.0   # does it
+# on the host, with the release binaries and deploy/ (karb-ctl, the units,
+# karb-hub.service, this script) in one directory
+sudo ./migrate-ground-to-karb ./karb <label> ./karb-hub <version>           # dry run: prints the plan
+sudo ./migrate-ground-to-karb --apply ./karb <label> ./karb-hub <version>   # does it
 ```
 
-`--apply` stops every `ground@<site>` and its backup timer, copies each
-database and `/etc/ground` to `/var/lib/private/ground-to-karb-<time>`, moves
-the three trees to their `karb` names (`ground.db` becomes `karb.db`,
-`ground-*.db` backups become `karb-*.db`, each config's `data_dir` becomes
-`/var/lib/karb/<site>`), installs the binary as `versions/karb-<label>`,
-`karb-ctl` and the units, then starts `karb@<site>` and checks `/healthz`. It
-prints the exact rollback and the follow-ups (anything reading the old backup
-directory, such as an off-host copy script, must read
+`--apply` stops the hub and every `ground@<site>` with its backup timer,
+copies each database, `hub.db`, `/etc/ground` and `/etc/bale-hub/hub.toml` to
+`/var/lib/private/ground-to-karb-<time>`, moves the trees to their `karb`
+names (`ground.db` becomes `karb.db`, `ground-*.db` backups become
+`karb-*.db`, each config's `data_dir` becomes `/var/lib/karb/<site>`; the
+hub's state directory becomes `/var/lib/private/karb-hub` with `hub.db` and
+its links unchanged, and `db_path` and `bale_token_file` in `hub.toml` follow;
+`/etc/bale-hub` keeps its name), installs the binaries (`versions/karb-<label>`,
+`hub/versions/karb-hub-<version>`), `karb-ctl` and the units, then starts
+`karb@<site>` (checked on `/healthz`) and then `karb-hub` (it must stay
+active). It prints the exact rollback and the follow-ups (anything reading
+the old backup directory, such as an off-host copy script, must read
 `/var/lib/private/karb-backups/<site>` and `karb-*.db`). The ground units,
 `ground-ctl` and old binaries stay until the rollback window ends. It refuses
 when both layouts exist and does nothing when the host is already moved.

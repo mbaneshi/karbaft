@@ -419,11 +419,24 @@ mkhost() {
 	done
 	printf 'a\nb\nc\n' >"$l/sites/m1.previous"
 	ln -s "$p/ground" "$M/var/lib/ground"
+	rm -f "$T/running-karb-hub"
+	# mkhost hub: a Bale hub as #138 left it.
+	if [[ ${1:-} == hub ]]; then
+		mkdir -p "$M/etc/bale-hub" "$p/ground-hub" "$l/hub/versions"
+		printf 'db_path = "/var/lib/ground-hub/hub.db"\nbale_token_file = "/run/credentials/ground-hub.service/bale_token"\nallowed_users = ["1"]\n' >"$M/etc/bale-hub/hub.toml"
+		chmod 0600 "$M/etc/bale-hub/hub.toml"
+		printf 'TOKEN\n' >"$M/etc/bale-hub/bale.token"
+		printf 'SQLite format 3\nthe founder link\n' >"$p/ground-hub/hub.db"
+		printf '#!/usr/bin/env bash\necho "ground-hub 0.8.0"\n' >"$l/hub/versions/ground-hub-v0.8.0"
+		ln -s "$l/hub/versions/ground-hub-v0.8.0" "$l/hub/current"
+		echo '[Service]' >"$M/systemd/ground-hub.service"
+		ln -s "$p/ground-hub" "$M/var/lib/ground-hub"
+	fi
 	: >"$T/log"
 }
 mrun() {
 	GROUND_ETC=$M/etc/ground KARB_ETC=$M/etc/karb GROUND_LIB=$M/lib/ground KARB_LIB=$M/lib/karb \
-		KARB_STATE=$M/var/lib/private VAR_LIB=$M/var/lib SYSTEMD_DIR=$M/systemd SBIN_DIR=$M/sbin \
+		KARB_STATE=$M/var/lib/private VAR_LIB=$M/var/lib SYSTEMD_DIR=$M/systemd SBIN_DIR=$M/sbin HUB_ETC=$M/etc/bale-hub \
 		bash "$mig" "$@" >"$T/out" 2>&1
 }
 mdb() { cat "$M/var/lib/private/karb/$1/karb.db"; }
@@ -478,6 +491,48 @@ check "migrate: a karb that never gets healthy fails" not mrun --apply "$T/k100-
 check "migrate: failure prints the rollback" grep -q 'Rollback' "$T/out"
 check "migrate: failure keeps the data" grep -q 'old data of m1' "$M/var/lib/private/karb/m1/karb.db"
 check "migrate: no arguments is usage" not mrun
+
+# The Bale hub moves too: its hub.db (the founder's link) must survive.
+mkhost hub
+check "migrate hub: needs the hub binary" not mrun --apply "$T/k100.bin" v1.0.0
+check "migrate hub: refused before stopping anything" [ ! -s "$T/log" -a -d "$M/etc/ground" ]
+check "migrate hub: refuses a hub reporting another version" not mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v9.9.9
+check "migrate hub: dry run" mrun "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: dry run plans the hub" grep -q 'move .*/ground-hub -> .*/karb-hub' "$T/out"
+check "migrate hub: dry run touches nothing" [ ! -s "$T/log" -a -d "$M/var/lib/private/ground-hub" ]
+check "migrate hub: apply" mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: hub.db survives" grep -q 'the founder link' "$M/var/lib/private/karb-hub/hub.db"
+check "migrate hub: old state gone" [ ! -e "$M/var/lib/private/ground-hub" -a ! -L "$M/var/lib/ground-hub" ]
+check "migrate hub: db_path rewritten" grep -q '^db_path = "/var/lib/karb-hub/hub.db"' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: token path rewritten" grep -q '^bale_token_file = "/run/credentials/karb-hub.service/bale_token"' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: rest of hub.toml kept" grep -q '^allowed_users = \["1"\]' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: hub.toml stays 0600" [ "$(stat -c %a "$M/etc/bale-hub/hub.toml" 2>/dev/null || stat -f %Lp "$M/etc/bale-hub/hub.toml")" = 600 ]
+check "migrate hub: token untouched" [ "$(cat "$M/etc/bale-hub/bale.token")" = TOKEN ]
+check "migrate hub: pre-migration hub.db kept" grep -q 'the founder link' "$M/var/lib/private/"ground-to-karb-*/hub/hub.db
+check "migrate hub: pre-migration hub.toml kept" grep -q 'ground-hub' "$M/var/lib/private/"ground-to-karb-*/hub/hub.toml
+check "migrate hub: current is the karb hub" [ "$(readlink "$M/lib/karb/hub/current")" = "$M/lib/karb/hub/versions/karb-hub-v0.9.0" ]
+check "migrate hub: old hub binary kept" [ -f "$M/lib/karb/hub/versions/ground-hub-v0.8.0" ]
+check "migrate hub: unit installed" cmp -s "$root/deploy/karb-hub.service" "$M/systemd/karb-hub.service"
+check "migrate hub: ground-hub stopped first" awk '/stop ground-hub.service/ { h = NR } /stop ground@m1.service/ { s = NR } END { exit !(h && s && h < s) }' "$T/log"
+check "migrate hub: ground-hub disabled" grep -q 'disable ground-hub.service' "$T/log"
+check "migrate hub: karb-hub started after the sites" awk '/start karb@m2.service/ { s = NR } /start karb-hub.service/ { h = NR } END { exit !(h && s && s < h) }' "$T/log"
+check "migrate hub: karb-hub running" [ -f "$T/running-karb-hub" ]
+check "migrate hub: rollback moves the hub state back" grep -q 'mv .*/karb-hub .*/ground-hub$' "$T/out"
+check "migrate hub: rollback restores hub.toml" grep -q 'cp -p .*/hub/hub.toml .*/etc/bale-hub/hub.toml' "$T/out"
+check "migrate hub: rollback repoints the old hub" grep -q "ln -sfn $M/lib/ground/hub/versions/ground-hub-v0.8.0 $M/lib/ground/hub/current" "$T/out"
+check "migrate hub: rollback starts ground-hub" grep -q 'enable --now ground-hub.service' "$T/out"
+check "migrate hub: karb-ctl hub-status reads it" env KARB_ETC="$M/etc/karb" KARB_LIB="$M/lib/karb" KARB_STATE="$M/var/lib/private" SYSTEMD_DIR="$M/systemd" \
+	bash "$root/deploy/karb-ctl" hub-status
+check "migrate hub: second run is a no-op" mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: still there after the no-op" grep -q 'the founder link' "$M/var/lib/private/karb-hub/hub.db"
+mkhost hub
+check "migrate hub: a hub that fails its check fails the run" not mrun --apply "$T/k100.bin" v1.0.0 "$T/h2.bin" v0.9.1
+check "migrate hub: that failure prints the hub rollback" grep -q 'enable --now ground-hub.service' "$T/out"
+check "migrate hub: that failure keeps hub.db" grep -q 'the founder link' "$M/var/lib/private/karb-hub/hub.db"
+mkhost hub
+sed -i.bak 's#/var/lib/ground-hub/hub.db#/srv/hub.db#' "$M/etc/bale-hub/hub.toml"
+check "migrate hub: unknown db_path refused" not mrun --apply "$T/k100.bin" v1.0.0 "$T/h1.bin" v0.9.0
+check "migrate hub: unknown db_path: nothing moved" [ ! -s "$T/log" -a -d "$M/var/lib/private/ground-hub" ]
 
 if ((fails)); then
 	echo "$fails karb-ctl test(s) failed" >&2
