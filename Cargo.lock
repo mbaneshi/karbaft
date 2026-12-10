@@ -1293,6 +1293,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-fleet-proto"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "http",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "karb-hub"
 version = "0.1.0"
 dependencies = [
