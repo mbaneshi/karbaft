@@ -192,11 +192,13 @@ const col = (name: string, kind = 'text') => ({
 	sortable: true,
 	foreign_key: null
 });
-const table = (name: string, cls: string, rows: number, label: string | null = null, editable = false) => ({
+const table = (name: string, cls: string, rows: number, label: string | null = null, editable = false, text?: string) => ({
 	name,
 	label,
 	class: cls,
 	entity_type: label ? name : null,
+	// An entity's `x-description`, as the server sends it.
+	...(text ? { text } : {}),
 	editable,
 	owner_screen: null,
 	rows,
@@ -267,7 +269,7 @@ const API: Record<string, unknown> = {
 	'GET /v1/daftar/tables': {
 		tables: [
 			table('site_post', 'entity', 3, 'وبلاگ', true),
-			table('faq_item', 'entity', 0, 'پرسش‌های متداول', true),
+			table('faq_item', 'entity', 0, 'پرسش‌های متداول', true, 'پرسش‌های متداول و پاسخ‌هایشان.'),
 			table('users', 'personal', 2),
 			table('_sqlx_migrations', 'infrastructure', 15),
 			table('event_log', 'infrastructure', 1240),
