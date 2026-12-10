@@ -51,6 +51,8 @@
 		reveal,
 		empty,
 		tools = true,
+		rowAction,
+		rowActionLabel = '',
 		onrowopen
 	}: {
 		/** Accessible name of the grid. */
@@ -73,6 +75,10 @@
 		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
 		tools?: boolean;
 		onrowopen?: (row: Row) => void;
+		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
+		rowAction?: Snippet<[{ row: Row; name: string }]>;
+		/** The action column's header, read by screen readers only. */
+		rowActionLabel?: string;
 	} = $props();
 
 	const uid = $props.id();
@@ -233,7 +239,7 @@
 	let grid = $state<HTMLTableElement>();
 	let ar = $state(0); // 0 = header row
 	let ac = $state(0);
-	const colCount = $derived(shown.length + (selectable ? 1 : 0));
+	const colCount = $derived(shown.length + (selectable ? 1 : 0) + (rowAction ? 1 : 0));
 	const rowCount = $derived(rows.length + 1);
 
 	function cellAt(r: number, c: number): HTMLElement | null {
@@ -460,6 +466,11 @@
 								{/if}
 							</th>
 						{/each}
+						{#if rowAction}
+							<th role="columnheader" class="act" data-r="0" data-c={shown.length + firstData}>
+								<span class="kit-visually-hidden">{rowActionLabel}</span>
+							</th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -506,6 +517,11 @@
 										{/if}
 									</td>
 								{/each}
+								{#if rowAction}
+									<td role="gridcell" class="act" data-r={ri + 1} data-c={shown.length + firstData}>
+										{@render rowAction({ row, name: rowName(row) })}
+									</td>
+								{/if}
 							</tr>
 						{/each}
 					{/if}
@@ -698,6 +714,16 @@
 	td.num {
 		font-variant-numeric: tabular-nums;
 	}
+	/* the row action: as narrow as its button, at the row's end */
+	.act {
+		inline-size: 1%;
+		padding-inline: 0.25rem;
+		text-align: end;
+		overflow: visible;
+	}
+	.act :global(.btn) {
+		padding-inline: 0;
+	}
 	th:focus-visible,
 	td:focus-visible,
 	th :focus-visible,
@@ -841,6 +867,24 @@
 			inline-size: var(--size-touch);
 			block-size: var(--size-touch);
 			border: 0;
+		}
+		tbody td.act {
+			position: absolute;
+			inset-block-start: 0.25rem;
+			inset-inline-start: auto;
+			inset-inline-end: 0.25rem;
+			display: grid;
+			place-items: center;
+			inline-size: auto;
+			min-block-size: var(--size-touch);
+			padding: 0;
+			border: 0;
+		}
+		tbody tr:has(td.act) td.first {
+			padding-inline-end: calc(var(--size-touch) + 0.75rem);
+		}
+		tbody td.sel ~ td.act {
+			inset-inline-end: calc(0.25rem + var(--size-touch));
 		}
 		tr.selected,
 		tbody tr:hover {

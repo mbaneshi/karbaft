@@ -22,6 +22,8 @@ use std::sync::OnceLock;
 pub struct Variant {
     pub id: &'static str,
     pub label: &'static str,
+    /// One plain Persian line on what it looks like, for the editor.
+    pub hint: &'static str,
     /// What it looks like and when to choose it (read by the agent).
     pub description: &'static str,
     /// Theme file that renders it. Variants of one type may share a file;
@@ -45,6 +47,8 @@ pub enum Slot {
 pub struct BlockDef {
     pub type_: &'static str,
     pub label: &'static str,
+    /// One plain Persian line on what the block is for, for the editor's picker.
+    pub hint: &'static str,
     /// An icon name of the shared sprite (`design/icons/icons.json`).
     pub icon: &'static str,
     /// Purpose group for the catalogue sheet (see [`GROUPS`]).
@@ -79,11 +83,12 @@ impl BlockDef {
             .variants
             .iter()
             .filter(|v| !v.deprecated)
-            .map(|v| json!({"id": v.id, "label": v.label, "description": v.description}))
+            .map(|v| json!({"id": v.id, "label": v.label, "hint": v.hint, "description": v.description}))
             .collect();
         json!({
             "type": self.type_,
             "label": self.label,
+            "hint": self.hint,
             "icon": self.icon,
             "group": self.group,
             "description": self.description,
@@ -129,9 +134,9 @@ struct HeroProps {
     subtitle: Option<String>,
     #[schemars(extend("x-label" = "متن دکمه"))]
     cta_label: Option<String>,
-    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه"))]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
     cta_href: Option<String>,
-    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: Option<String>,
     #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: Option<String>,
@@ -146,15 +151,17 @@ struct TextProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "body"]))]
 struct CardItem {
     #[schemars(extend("x-label" = "عنوان"))]
     title: String,
-    #[schemars(extend("x-label" = "توضیح"))]
+    #[schemars(extend("x-label" = "توضیح", "x-widget" = "textarea"))]
     body: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "items"]))]
 struct CardsProps {
     #[schemars(extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -164,6 +171,7 @@ struct CardsProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "target", "submit_label"]))]
 struct FormProps {
     #[schemars(extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -187,13 +195,13 @@ struct ImageTextProps {
     title: Option<String>,
     #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
     markdown: String,
-    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
     #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
     #[schemars(extend("x-label" = "متن دکمه"))]
     cta_label: Option<String>,
-    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه"))]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
     cta_href: Option<String>,
 }
 
@@ -201,7 +209,7 @@ struct ImageTextProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["image_src", "image_alt", "caption"]))]
 struct ImageProps {
-    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
     #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
@@ -213,7 +221,7 @@ struct ImageProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["image_src", "image_alt", "caption"]))]
 struct GalleryItem {
-    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
     #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
@@ -223,6 +231,7 @@ struct GalleryItem {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "items"]))]
 struct GalleryProps {
     #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -265,7 +274,7 @@ struct TeamMember {
     name: String,
     #[schemars(length(max = 120), extend("x-label" = "سمت یا تخصص"))]
     role: Option<String>,
-    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی عکس"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی عکس", "x-widget" = "image"))]
     photo_src: Option<String>,
     #[schemars(length(max = 200), extend("x-label" = "توضیح عکس برای نابینایان"))]
     photo_alt: Option<String>,
@@ -275,6 +284,7 @@ struct TeamMember {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "items"]))]
 struct TeamProps {
     #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -296,6 +306,7 @@ struct Testimonial {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "items"]))]
 struct TestimonialsProps {
     #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -305,8 +316,9 @@ struct TestimonialsProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["question", "answer"]))]
 struct FaqEntry {
-    #[schemars(length(min = 1, max = 300), extend("x-label" = "پرسش"))]
+    #[schemars(length(min = 1, max = 300), extend("x-label" = "پرسش", "x-widget" = "text"))]
     question: String,
     #[schemars(length(min = 1, max = 4000), extend("x-label" = "پاسخ", "x-widget" = "markdown"))]
     answer: String,
@@ -314,6 +326,7 @@ struct FaqEntry {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "items"]))]
 struct FaqProps {
     #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -389,7 +402,7 @@ struct ActionButton {
     label: String,
     #[schemars(extend("x-label" = "نوع"))]
     kind: ActionKind,
-    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند (tel:، sms:، ble.ir و …)"))]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند (tel:، sms:، ble.ir و …)", "x-widget" = "link"))]
     href: String,
 }
 
@@ -409,11 +422,11 @@ struct ActionsProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["before_src", "before_alt", "after_src", "after_alt", "caption"]))]
 struct BeforeAfterPair {
-    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر قبل"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر قبل", "x-widget" = "image"))]
     before_src: String,
     #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر قبل"))]
     before_alt: String,
-    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر بعد"))]
+    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر بعد", "x-widget" = "image"))]
     after_src: String,
     #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر بعد"))]
     after_alt: String,
@@ -451,7 +464,7 @@ pub(crate) struct HeaderProps {
     #[schemars(length(max = 40), extend("x-label" = "متن دکمهٔ سربرگ"))]
     pub(crate) cta_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمهٔ سربرگ"))]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمهٔ سربرگ", "x-widget" = "link"))]
     pub(crate) cta_href: Option<String>,
 }
 
@@ -480,8 +493,8 @@ fn schema_of<T: JsonSchema>() -> Value {
 }
 
 macro_rules! variants {
-    ($($id:literal, $label:literal, $tpl:literal, $desc:literal);+ $(;)?) => {
-        &[$(Variant { id: $id, label: $label, template: $tpl, description: $desc, deprecated: false }),+]
+    ($($id:literal, $label:literal, $tpl:literal, $hint:literal, $desc:literal);+ $(;)?) => {
+        &[$(Variant { id: $id, label: $label, template: $tpl, hint: $hint, description: $desc, deprecated: false }),+]
     };
 }
 
@@ -493,235 +506,253 @@ pub fn all_blocks() -> &'static [BlockDef] {
         vec![
             BlockDef {
                 type_: "hero",
-                label: "سربرگ",
+                label: "بنر بالای صفحه",
+                hint: "عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.",
                 icon: "megaphone",
                 group: "intro",
                 description: "The opening of a page: one big heading (the page's h1), a short subtitle and an optional call-to-action button. Use once, first on the page.",
                 schema: schema_of::<HeroProps>(),
                 variants: variants![
-                    "centered", "وسط‌چین", "blocks/hero.html", "Heading and button centred on a raised panel; the classic opening.";
-                    "split", "با تصویر", "blocks/hero.html", "Text on the start side, an image on the end side (stacked on phones). Needs an image.";
-                    "plain", "ساده", "blocks/hero.html", "Start-aligned text with no panel, for quiet, text-led sites.";
+                    "centered", "وسط‌چین", "blocks/hero.html", "عنوان و دکمه وسط، روی کادر.", "Heading and button centred on a raised panel; the classic opening.";
+                    "split", "با تصویر", "blocks/hero.html", "متن یک طرف، تصویر طرف دیگر.", "Text on the start side, an image on the end side (stacked on phones). Needs an image.";
+                    "plain", "ساده", "blocks/hero.html", "متن ساده از راست، بدون کادر.", "Start-aligned text with no panel, for quiet, text-led sites.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "text",
                 label: "متن",
+                hint: "چند بند نوشته، با تیتر و فهرست.",
                 icon: "article",
                 group: "content",
                 description: "Free text in Markdown: paragraphs, subheadings, lists, links and tables.",
                 schema: schema_of::<TextProps>(),
                 variants: variants![
-                    "default", "معمولی", "blocks/text.html", "Body text at the normal size.";
-                    "lead", "درشت", "blocks/text.html", "Larger, narrower text for an introduction or a key statement.";
+                    "default", "معمولی", "blocks/text.html", "اندازهٔ معمولی متن.", "Body text at the normal size.";
+                    "lead", "درشت", "blocks/text.html", "متن درشت‌تر، برای مقدمه یا جملهٔ مهم.", "Larger, narrower text for an introduction or a key statement.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "cards",
                 label: "کارت‌ها",
+                hint: "چند کارت کوتاه، مثل ویژگی‌ها یا مراحل کار.",
                 icon: "squares",
                 group: "content",
                 description: "A set of short items, each a title and a sentence: features, reasons to choose you, steps.",
                 schema: schema_of::<CardsProps>(),
                 variants: variants![
-                    "grid", "شبکه", "blocks/cards.html", "Cards in a responsive grid.";
-                    "list", "فهرست", "blocks/cards.html", "One card per row, numbered; suits steps in order.";
+                    "grid", "شبکه", "blocks/cards.html", "کارت‌ها کنار هم در چند ستون.", "Cards in a responsive grid.";
+                    "list", "فهرست", "blocks/cards.html", "هر کارت در یک ردیف، شماره‌دار.", "One card per row, numbered; suits steps in order.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "image_text",
                 label: "تصویر و متن",
+                hint: "یک تصویر کنار یک متن.",
                 icon: "image",
                 group: "content",
                 description: "An image beside a block of text with an optional button: introduce the practice, a service or the space.",
                 schema: schema_of::<ImageTextProps>(),
                 variants: variants![
-                    "image-start", "تصویر در آغاز", "blocks/image_text.html", "Image on the start (right) side, text on the end side.";
-                    "image-end", "تصویر در پایان", "blocks/image_text.html", "Text on the start side, image on the end (left) side.";
+                    "image-start", "تصویر در آغاز", "blocks/image_text.html", "تصویر سمت راست، متن سمت چپ.", "Image on the start (right) side, text on the end side.";
+                    "image-end", "تصویر در پایان", "blocks/image_text.html", "متن سمت راست، تصویر سمت چپ.", "Text on the start side, image on the end (left) side.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "image",
                 label: "تصویر",
+                hint: "یک تصویر تنها، با زیرنویس.",
                 icon: "image",
                 group: "media",
                 description: "One image with an optional caption.",
                 schema: schema_of::<ImageProps>(),
                 variants: variants![
-                    "contained", "در کادر", "blocks/image.html", "Within the text column, rounded.";
-                    "wide", "پهن", "blocks/image.html", "Full width of the content area, for a striking photo.";
+                    "contained", "در کادر", "blocks/image.html", "در عرض متن، با گوشه‌های گرد.", "Within the text column, rounded.";
+                    "wide", "پهن", "blocks/image.html", "تمام‌عرض، برای عکسی چشمگیر.", "Full width of the content area, for a striking photo.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "gallery",
                 label: "گالری",
+                hint: "چند تصویر کنار هم.",
                 icon: "images",
                 group: "media",
                 description: "Several images: the clinic, the work, the team at work.",
                 schema: schema_of::<GalleryProps>(),
                 variants: variants![
-                    "grid", "شبکه", "blocks/gallery.html", "All images in a grid.";
-                    "scroll", "نوار لغزان", "blocks/gallery.html", "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).";
+                    "grid", "شبکه", "blocks/gallery.html", "همهٔ تصویرها در چند ستون.", "All images in a grid.";
+                    "scroll", "نوار لغزان", "blocks/gallery.html", "یک ردیف که با کشیدن جابه‌جا می‌شود.", "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "services",
                 label: "خدمات و تعرفه‌ها",
+                hint: "فهرست خدمات با توضیح و قیمت.",
                 icon: "list-checks",
                 group: "content",
                 description: "The services offered, each with an optional short description and price (free text). Use for a price list or a menu of treatments.",
                 schema: schema_of::<ServicesProps>(),
                 variants: variants![
-                    "list", "فهرست قیمت", "blocks/services.html", "A price list: name and description on the start side, price on the end side.";
-                    "cards", "کارت‌ها", "blocks/services.html", "One card per service with the price at the bottom.";
+                    "list", "فهرست قیمت", "blocks/services.html", "نام و توضیح در راست، قیمت در چپ.", "A price list: name and description on the start side, price on the end side.";
+                    "cards", "کارت‌ها", "blocks/services.html", "هر خدمت در یک کارت، قیمت پایین آن.", "One card per service with the price at the bottom.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "team",
                 label: "کارکنان",
+                hint: "معرفی افراد با عکس و سمت.",
                 icon: "users",
                 group: "trust",
                 description: "The people: name, role or speciality, an optional photo and a short bio.",
                 schema: schema_of::<TeamProps>(),
                 variants: variants![
-                    "grid", "شبکه", "blocks/team.html", "Portrait cards in a grid.";
-                    "list", "فهرست", "blocks/team.html", "One person per row with the bio beside the photo.";
+                    "grid", "شبکه", "blocks/team.html", "کارت‌های عکس‌دار در چند ستون.", "Portrait cards in a grid.";
+                    "list", "فهرست", "blocks/team.html", "هر نفر در یک ردیف، معرفی کنار عکس.", "One person per row with the bio beside the photo.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "testimonials",
                 label: "نظر مراجعان",
+                hint: "جمله‌هایی از مشتریان راضی.",
                 icon: "quotes",
                 group: "trust",
                 description: "Quotes from clients or patients with their name. Only publish real quotes with permission.",
                 schema: schema_of::<TestimonialsProps>(),
                 variants: variants![
-                    "cards", "کارت‌ها", "blocks/testimonials.html", "Quotes in a grid of cards.";
-                    "quote", "نقل‌قول بزرگ", "blocks/testimonials.html", "Large quotes stacked, for one to three strong ones.";
+                    "cards", "کارت‌ها", "blocks/testimonials.html", "نظرها در کارت‌های کنار هم.", "Quotes in a grid of cards.";
+                    "quote", "نقل‌قول بزرگ", "blocks/testimonials.html", "نقل‌قول‌های بزرگ زیر هم؛ برای یک تا سه نظر.", "Large quotes stacked, for one to three strong ones.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "faq",
                 label: "پرسش‌های متداول",
+                hint: "پرسش‌ها و پاسخ‌هایشان.",
                 icon: "question",
                 group: "content",
                 description: "Questions and answers (answers in Markdown). Works without script.",
                 schema: schema_of::<FaqProps>(),
                 variants: variants![
-                    "accordion", "بازشونده", "blocks/faq.html", "Each answer opens under its question.";
-                    "open", "همه باز", "blocks/faq.html", "Every answer shown; for a short list.";
+                    "accordion", "بازشونده", "blocks/faq.html", "پاسخ با زدن روی پرسش باز می‌شود.", "Each answer opens under its question.";
+                    "open", "همه باز", "blocks/faq.html", "همهٔ پاسخ‌ها پیدا؛ برای فهرست کوتاه.", "Every answer shown; for a short list.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "hours",
                 label: "ساعت کاری",
+                hint: "روزها و ساعت‌های کاری.",
                 icon: "clock",
                 group: "contact",
                 description: "Opening hours as rows of days and hours (free text), with an optional note on holidays.",
                 schema: schema_of::<HoursProps>(),
                 variants: variants![
-                    "table", "جدول", "blocks/hours.html", "A two-column table on a card.";
-                    "compact", "فشرده", "blocks/hours.html", "Plain rows, for a sidebar-like spot or a short schedule.";
+                    "table", "جدول", "blocks/hours.html", "جدول دوستونه روی کارت.", "A two-column table on a card.";
+                    "compact", "فشرده", "blocks/hours.html", "ردیف‌های ساده، برای برنامهٔ کوتاه.", "Plain rows, for a sidebar-like spot or a short schedule.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "contact",
                 label: "نشانی و تماس",
+                hint: "نشانی، تلفن و راه‌های تماس.",
                 icon: "map-pin",
                 group: "contact",
                 description: "Address, phone numbers, e-mail, Bale and a link out to a map service (no embedded map). Phone numbers are tap-to-call.",
                 schema: schema_of::<ContactProps>(),
                 variants: variants![
-                    "card", "کارت", "blocks/contact.html", "Everything on one card.";
-                    "split", "دو ستون", "blocks/contact.html", "Address and map link on the start side, ways to reach you on the end side.";
+                    "card", "کارت", "blocks/contact.html", "همه‌چیز روی یک کارت.", "Everything on one card.";
+                    "split", "دو ستون", "blocks/contact.html", "نشانی در راست، راه‌های تماس در چپ.", "Address and map link on the start side, ways to reach you on the end side.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "actions",
                 label: "دکمه‌های اقدام",
+                hint: "چند دکمه برای تماس، پیامک یا بله.",
                 icon: "phone",
                 group: "contact",
                 description: "A short prompt and one to four buttons: call, SMS, Bale, e-mail or a link. Use to end a page with a clear next step.",
                 schema: schema_of::<ActionsProps>(),
                 variants: variants![
-                    "band", "نوار برجسته", "blocks/actions.html", "Centred on a raised panel; a call-to-action band.";
-                    "inline", "در متن", "blocks/actions.html", "Start-aligned buttons without a panel.";
+                    "band", "نوار برجسته", "blocks/actions.html", "دکمه‌ها وسط، روی نوار برجسته.", "Centred on a raised panel; a call-to-action band.";
+                    "inline", "در متن", "blocks/actions.html", "دکمه‌ها از راست، بدون کادر.", "Start-aligned buttons without a panel.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "before_after",
                 label: "قبل و بعد",
+                hint: "دو تصویر قبل و بعد از کار شما.",
                 icon: "columns",
                 group: "media",
                 description: "Pairs of images showing a result, each labelled before and after. Only with the client's consent.",
                 schema: schema_of::<BeforeAfterProps>(),
                 variants: variants![
-                    "side-by-side", "کنار هم", "blocks/before_after.html", "Before and after side by side (stacked on narrow phones).";
-                    "stacked", "زیر هم", "blocks/before_after.html", "Before above after, full width.";
+                    "side-by-side", "کنار هم", "blocks/before_after.html", "قبل و بعد کنار هم.", "Before and after side by side (stacked on narrow phones).";
+                    "stacked", "زیر هم", "blocks/before_after.html", "قبل بالا، بعد پایین، تمام‌عرض.", "Before above after, full width.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "posts",
                 label: "آخرین نوشته‌ها",
+                hint: "آخرین نوشته‌های وبلاگ سایت.",
                 icon: "article",
                 group: "content",
                 description: "The newest published blog posts with links, newest first.",
                 schema: schema_of::<PostsProps>(),
                 variants: variants![
-                    "list", "فهرست", "blocks/posts.html", "Titles with their dates.";
-                    "cards", "کارت‌ها", "blocks/posts.html", "One card per post.";
+                    "list", "فهرست", "blocks/posts.html", "عنوان نوشته‌ها با تاریخ.", "Titles with their dates.";
+                    "cards", "کارت‌ها", "blocks/posts.html", "هر نوشته در یک کارت.", "One card per post.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "form",
                 label: "فرم",
+                hint: "فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.",
                 icon: "file",
                 group: "contact",
                 description: "The contact form: name, phone and message, saved as a lead. Needs the leads module.",
                 schema: schema_of::<FormProps>(),
                 variants: variants![
-                    "default", "معمولی", "blocks/form.html", "Fields stacked on a raised panel.";
+                    "default", "معمولی", "blocks/form.html", "خانه‌های فرم زیر هم، روی کادر.", "Fields stacked on a raised panel.";
                 ],
                 slot: Slot::Page,
             },
             BlockDef {
                 type_: "header",
                 label: "سربرگ سایت",
+                hint: "نام سایت و منو، بالای همهٔ صفحه‌ها.",
                 icon: "menu",
                 group: "chrome",
                 description: "The site header on every page: the site name, the menu and an optional button.",
                 schema: schema_of::<HeaderProps>(),
                 variants: variants![
-                    "bar", "نوار", "blocks/header.html", "Name and menu in one bar that wraps on phones.";
-                    "centered", "وسط‌چین", "blocks/header.html", "Name centred above a centred menu.";
+                    "bar", "نوار", "blocks/header.html", "نام و منو در یک نوار.", "Name and menu in one bar that wraps on phones.";
+                    "centered", "وسط‌چین", "blocks/header.html", "نام وسط، منو زیر آن.", "Name centred above a centred menu.";
                 ],
                 slot: Slot::Header,
             },
             BlockDef {
                 type_: "footer",
                 label: "پانویس سایت",
+                hint: "پایین همهٔ صفحه‌ها: یادداشت و پیوندها.",
                 icon: "menu",
                 group: "chrome",
                 description: "The site footer on every page: optional note and links, then the privacy notice and the sign-in link, and the developer credit unless hidden.",
                 schema: schema_of::<FooterProps>(),
                 variants: variants![
-                    "simple", "ساده", "blocks/footer.html", "One row of links.";
-                    "columns", "ستونی", "blocks/footer.html", "The site name and note on one side, the links on the other.";
+                    "simple", "ساده", "blocks/footer.html", "یک ردیف پیوند.", "One row of links.";
+                    "columns", "ستونی", "blocks/footer.html", "نام و یادداشت یک طرف، پیوندها طرف دیگر.", "The site name and note on one side, the links on the other.";
                 ],
                 slot: Slot::Footer,
             },
@@ -838,6 +869,17 @@ mod tests {
             all_blocks().len(),
             "one fixture per block type"
         );
+    }
+
+    #[test]
+    fn every_block_and_layout_has_a_persian_hint() {
+        let persian = |h: &str| !h.is_empty() && !h.chars().any(|c| c.is_ascii_alphabetic());
+        for b in all_blocks() {
+            assert!(persian(b.hint), "{}: hint", b.type_);
+            for v in b.variants {
+                assert!(persian(v.hint), "{}/{}: hint", b.type_, v.id);
+            }
+        }
     }
 
     #[test]

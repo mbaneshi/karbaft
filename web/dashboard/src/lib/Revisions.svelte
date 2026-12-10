@@ -11,6 +11,21 @@
 		onrestore,
 		idPrefix = 'rev-'
 	}: { revisions: Revision[]; onrestore: (data: Record<string, unknown>) => void; idPrefix?: string } = $props();
+
+	/**
+	 * Who saved a version: the person's username, or a Persian label for the
+	 * system, the assistant and visitors; never the raw `sub`. Servers before
+	 * `actor_kind` only send `actor`, read the same way.
+	 */
+	function who(r: Revision): { name?: string; label?: string } {
+		const kind = r.actor_kind ?? (r.actor === 'system' ? 'system' : r.actor.startsWith('agent:') ? 'agent' : r.actor === 'visitor' ? 'visitor' : 'human');
+		const name = r.actor_name ?? (r.actor_kind ? undefined : kind === 'human' ? r.actor : undefined);
+		if (kind === 'human') return name ? { name } : { label: ENTITIES.actors.unknown };
+		if (kind === 'agent') return name ? { label: ENTITIES.agentFor, name } : { label: ENTITIES.actors.agent };
+		if (kind === 'system') return { label: ENTITIES.actors.system };
+		if (kind === 'visitor') return { label: ENTITIES.actors.visitor };
+		return { label: ENTITIES.actors.unknown };
+	}
 </script>
 
 <section class="revisions" aria-labelledby="{idPrefix}title">
@@ -21,11 +36,15 @@
 	{:else}
 		<ol>
 			{#each revisions as r, i (r.version + r.event + r.at)}
+				{@const by = who(r)}
 				<li>
 					<div class="what" id="{idPrefix}{i}">
 						<span class="version">{ENTITIES.version(faDigits(String(r.version)))}</span>
 						<span>{ENTITIES.events[r.event] ?? r.event}</span>
-						<span class="muted"><time datetime={r.at}>{jalali(r.at)}</time> · <Ltr text={r.actor} /></span>
+						<span class="muted"
+							><time datetime={r.at}>{jalali(r.at)}</time> ·
+							{#if by.label}{by.label}{/if}{#if by.label && by.name}{' '}{/if}{#if by.name}<Ltr text={by.name} />{/if}</span
+						>
 					</div>
 					{#if r.data && r.event !== 'deleted'}
 						<Button variant="quiet" aria-describedby="{idPrefix}{i}" onclick={() => onrestore(r.data)}>{ENTITIES.restore}</Button>

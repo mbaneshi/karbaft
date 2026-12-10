@@ -213,6 +213,12 @@ pub struct Revision {
     pub at: String,
     /// The actor's `sub`.
     pub actor: String,
+    /// `human`, `agent`, `system` or `visitor`; `None` on events logged
+    /// without one.
+    pub actor_kind: Option<String>,
+    /// The person's username: the human who saved, or the one an agent
+    /// acted for. `None` when no user matches (system, removed user).
+    pub actor_name: Option<String>,
     /// `created`, `updated` or `deleted`.
     pub event: String,
     /// The row's version after this event (a delete keeps the deleted version).
@@ -264,9 +270,21 @@ impl EntityStore {
     /// update + 1), matching the optimistic version the row carried.
     pub async fn revisions(&self, def: &EntityDef, id: &str) -> anyhow::Result<Vec<Revision>> {
         let prefix = format!("{}.", def.type_);
-        let rows: Vec<(String, Option<String>, String, Option<String>)> = sqlx::query_as(
-            "SELECT at, actor, event, after FROM event_log
-             WHERE entity_type = ? AND entity_id = ? ORDER BY seq",
+        type Row = (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+            Option<String>,
+        );
+        // An agent's sub is `agent:<user sub>`: name the person it acted for.
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT e.at, e.actor, e.actor_kind, u.username, e.event, e.after
+             FROM event_log e
+             LEFT JOIN users u ON u.id = CASE WHEN e.actor LIKE 'agent:%'
+                 THEN substr(e.actor, 7) ELSE e.actor END
+             WHERE e.entity_type = ? AND e.entity_id = ? ORDER BY e.seq",
         )
         .bind(&def.type_)
         .bind(id)
@@ -274,7 +292,7 @@ impl EntityStore {
         .await?;
         let mut version = 0;
         let mut out = Vec::new();
-        for (at, actor, event, after) in rows {
+        for (at, actor, actor_kind, actor_name, event, after) in rows {
             let Some(verb) = event.strip_prefix(&prefix) else {
                 continue;
             };
@@ -291,6 +309,8 @@ impl EntityStore {
             out.push(Revision {
                 at,
                 actor: actor.unwrap_or_default(),
+                actor_kind,
+                actor_name,
                 event: verb.to_owned(),
                 version,
                 data,

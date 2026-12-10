@@ -18,7 +18,10 @@ export const ENTITIES = {
 	searchHint: 'در همهٔ متن‌ها؛ با اینتر یا پس از مکثی کوتاه.',
 	create: (label: string) => `${linked(label)} تازه`,
 	newTitle: (label: string) => `${linked(label)} تازه`,
-	intro: (plural: string) => `همهٔ ${plural} این سایت. برای ویرایش روی هر ردیف بزنید یا اینتر را فشار دهید.`,
+	intro: (plural: string) => `همهٔ ${plural} این سایت.`,
+	/** The row's edit button: «ویرایش «راهنمای مالیات»». */
+	edit: (name: string) => `ویرایش «${name}»`,
+	colActions: 'کارها',
 	emptyTitle: (label: string) => `هنوز ${indefinite(label)} نساخته‌اید`,
 	emptyText: 'اولین مورد را بسازید؛ پس از ذخیره، این‌جا فهرست می‌شود.',
 	noMatch: (q: string) => `نتیجه‌ای برای «${q}» پیدا نشد`,
@@ -40,6 +43,10 @@ export const ENTITIES = {
 	restoreVersion: (n: string, at: string) => `بازگردانی نسخهٔ ${n} از ${at}`,
 	restoredNotice: 'این نسخه بازگردانده شد، اما هنوز ذخیره نشده است.',
 	version: (n: string) => `نسخهٔ ${n}`,
+	/** Who saved a version, when it was not a named person. */
+	actors: { system: 'سیستم (خودکار)', agent: 'دستیار', visitor: 'بازدیدکننده', unknown: 'نامشخص' },
+	/** «دستیار برای admin»: the assistant acting for a person. */
+	agentFor: 'دستیار برای',
 	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' } as Record<string, string>,
 	notFound: 'این بخش پیدا نشد.'
 };

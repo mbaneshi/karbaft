@@ -311,6 +311,30 @@
       "weights": [
         "regular"
       ]
+    },
+    "pencil": {
+      "ph": "pencil-simple",
+      "weights": [
+        "regular"
+      ]
+    },
+    "arrow-up": {
+      "ph": "arrow-up",
+      "weights": [
+        "regular"
+      ]
+    },
+    "arrow-down": {
+      "ph": "arrow-down",
+      "weights": [
+        "regular"
+      ]
+    },
+    "trash": {
+      "ph": "trash",
+      "weights": [
+        "regular"
+      ]
     }
   }
 }

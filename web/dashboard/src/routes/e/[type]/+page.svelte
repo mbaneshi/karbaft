@@ -16,7 +16,7 @@
 	 * The list of one entity type (pages, posts, FAQ, module entities) on the
 	 * kit: search, a data table with Jalali "last changed" (sortable on the
 	 * server), keyset pages, and an empty state with a "new" action. A row
-	 * opens the editor.
+	 * opens the editor, and so does its edit (pencil) button.
 	 */
 	let info = $state<EntityInfo | null>(null);
 	let failure = $state('');
@@ -146,10 +146,24 @@
 		{/if}
 	{/snippet}
 
+	{#snippet rowAction({ row, name }: { row: Row; name: string })}
+		<Button variant="quiet" icon="pencil" aria-label={ENTITIES.edit(name)} title={ENTITIES.edit(name)} onclick={() => open(row)} />
+	{/snippet}
+
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
 		{#key `${type}|${q}`}
-			<DataTable label={info.label_plural} {columns} {load} pageSize={25} tools={false} {empty} onrowopen={open} />
+			<DataTable
+				label={info.label_plural}
+				{columns}
+				{load}
+				pageSize={25}
+				tools={false}
+				{empty}
+				{rowAction}
+				rowActionLabel={ENTITIES.colActions}
+				onrowopen={open}
+			/>
 		{/key}
 	</div>
 {/if}

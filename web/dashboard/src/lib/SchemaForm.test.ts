@@ -124,3 +124,19 @@ describe('SchemaForm annotations (#107)', () => {
 		expect(sent?.derivation_version).toBe(1);
 	});
 });
+
+describe('SchemaForm long text', () => {
+	it('renders textarea for x-widget textarea and for long strings; short strings stay one line', () => {
+		const schema = {
+			properties: {
+				a: { type: 'string', 'x-label': 'توضیح', 'x-widget': 'textarea' },
+				b: { type: 'string', 'x-label': 'یادداشت', maxLength: 300 },
+				c: { type: 'string', 'x-label': 'عنوان', maxLength: 120 }
+			}
+		};
+		render(SchemaForm, { schema, value: { a: '', b: '', c: '' } });
+		expect(screen.getByLabelText('توضیح').tagName).toBe('TEXTAREA');
+		expect(screen.getByLabelText('یادداشت').tagName).toBe('TEXTAREA');
+		expect(screen.getByLabelText('عنوان').tagName).toBe('INPUT');
+	});
+});

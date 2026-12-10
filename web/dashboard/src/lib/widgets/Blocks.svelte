@@ -1,8 +1,11 @@
 <script lang="ts">
+	import Button from '$lib/components/Button.svelte';
+	import { faDigits } from '$lib/components/digits';
 	import { fieldMessage } from '$lib/messages';
 	import { UI } from '$lib/messages/ui';
 	import { under } from '$lib/pointers';
 	import SchemaForm from '$lib/SchemaForm.svelte';
+	import BlockPicker from './BlockPicker.svelte';
 	import type { BlockDef, Errors, FieldSchema } from '$lib/types';
 
 	interface Block {
@@ -17,7 +20,9 @@
 	interface Doc {
 		sections: { band?: Band; spacing?: string; blocks: Block[] }[];
 	}
-	const BANDS = Object.keys(BAND_LABELS) as Band[];
+	/** Section backgrounds, «همرنگ صفحه» (none) first; each shown with a colour chip. */
+	const BANDS: ('' | Band)[] = ['', ...(Object.keys(BAND_LABELS) as Band[])];
+	const bandLabel = (b: '' | Band) => (b ? BAND_LABELS[b] : UI.bandNone);
 
 	function setBand(i: number, band: string) {
 		if (band) value.sections[i].band = band as Band;
@@ -38,9 +43,15 @@
 		errorCodes = {}
 	}: { id: string; label: string; field: FieldSchema; value: Doc; errorCodes?: Errors } = $props();
 
-	const defs = $derived(field['x-blocks'] ?? []);
-	let chosen = $state<Record<number, string>>({});
-
+	/** Every type the page sections may hold (chrome blocks fill the site's slots, never a section). */
+	const defs = $derived((field['x-blocks'] ?? []).filter((d) => d.group !== 'chrome'));
+	/** The picker's options by purpose group, in catalogue order; ungrouped types last. */
+	const grouped = $derived.by(() => {
+		const groups = (field['x-block-groups'] ?? []).filter((g) => g.id !== 'chrome');
+		const out = groups.map((g) => ({ label: g.label, defs: defs.filter((d) => d.group === g.id) })).filter((g) => g.defs.length);
+		const rest = defs.filter((d) => !groups.some((g) => g.id === d.group));
+		return rest.length ? [...out, { label: '', defs: rest }] : out;
+	});
 	function newId() {
 		const bytes = crypto.getRandomValues(new Uint8Array(8));
 		const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -53,9 +64,8 @@
 	function removeSection(i: number) {
 		value.sections.splice(i, 1);
 	}
-	function addBlock(i: number) {
-		const type = chosen[i] ?? defs[0]?.type;
-		if (!type) return;
+	function addBlock(i: number, type: string) {
+		if (!defs.some((d) => d.type === type)) return;
 		value.sections[i].blocks.push({ id: newId(), type, props: {} });
 	}
 	function removeBlock(i: number, j: number) {
@@ -74,31 +84,74 @@
 </script>
 
 <div class="blocks" role="group" aria-labelledby="{id}-l">
-	<span id="{id}-l">{label}</span>
+	<span id="{id}-l" class="title">{label}</span>
 	{#each value.sections as section, i (i)}
-		<div class="section" role="group" aria-label="{UI.section} {i + 1}">
-			<h3>{UI.section} {i + 1}</h3>
-			<label for="{id}-band{i}">{UI.sectionBand}</label>
-			<select id="{id}-band{i}" value={section.band ?? ''} onchange={(e) => setBand(i, e.currentTarget.value)}>
-				<option value="">{UI.bandNone}</option>
-				{#each BANDS as b (b)}<option value={b}>{BAND_LABELS[b]}</option>{/each}
-			</select>
+		{@const name = `${UI.section} ${faDigits(i + 1)}`}
+		<div class="section" role="group" aria-label={name}>
+			<div class="head">
+				<h2>{name}</h2>
+				<Button variant="quiet" icon="trash" onclick={() => removeSection(i)}>{UI.removeSection}</Button>
+			</div>
+			<fieldset class="choice">
+				<legend>{UI.sectionBand}</legend>
+				<div class="chips">
+					{#each BANDS as b (b)}
+						<label class="chip">
+							<input
+								type="radio"
+								name="{id}-band{i}"
+								value={b}
+								checked={(section.band ?? '') === b}
+								onchange={() => setBand(i, b)}
+							/>
+							<span class="swatch band-{b || 'none'}" aria-hidden="true"></span>
+							<span>{bandLabel(b)}</span>
+						</label>
+					{/each}
+				</div>
+			</fieldset>
 			{#each section.blocks as block, j (block.id)}
 				{@const def = defs.find((d) => d.type === block.type)}
 				<div class="block" role="group" aria-label={def?.label ?? block.type}>
-					<h4>{def?.label ?? block.type}</h4>
+					<div class="head">
+						<h3>{def?.label ?? block.type}</h3>
+						<div class="tools">
+							<Button variant="quiet" icon="arrow-up" aria-label={UI.moveUp} title={UI.moveUp} onclick={() => move(i, j, -1)} disabled={j === 0} />
+							<Button
+								variant="quiet"
+								icon="arrow-down"
+								aria-label={UI.moveDown}
+								title={UI.moveDown}
+								onclick={() => move(i, j, 1)}
+								disabled={j === section.blocks.length - 1}
+							/>
+							<Button variant="quiet" icon="trash" onclick={() => removeBlock(i, j)}>{UI.removeBlock}</Button>
+						</div>
+					</div>
 					{#each [blockError(i, j, 'type'), blockError(i, j, 'id'), blockError(i, j, 'variant')] as msg}
 						{#if msg}<p class="error" role="alert">{msg}</p>{/if}
 					{/each}
 					{#if def && (def.variants?.length ?? 0) > 1}
-						<label for="{id}-{i}-{j}-variant">{UI.blockVariant}</label>
-						<select
-							id="{id}-{i}-{j}-variant"
-							value={block.variant ?? def.variants?.[0]?.id}
-							onchange={(e) => setVariant(block, def, e.currentTarget.value)}
-						>
-							{#each def.variants ?? [] as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
-						</select>
+						<fieldset class="choice">
+							<legend>{UI.blockVariant}</legend>
+							<div class="layouts">
+								{#each def.variants ?? [] as v (v.id)}
+									<label class="layout">
+										<input
+											type="radio"
+											name="{id}-{i}-{j}-variant"
+											value={v.id}
+											checked={(block.variant ?? def.variants?.[0]?.id) === v.id}
+											onchange={() => setVariant(block, def, v.id)}
+										/>
+										<span class="layout-text">
+											<span class="layout-name">{v.label}</span>
+											{#if v.hint}<span class="layout-hint">{v.hint}</span>{/if}
+										</span>
+									</label>
+								{/each}
+							</div>
+						</fieldset>
 					{/if}
 					{#if def}
 						<SchemaForm
@@ -109,26 +162,157 @@
 							errorCodes={under(errorCodes, `/sections/${i}/blocks/${j}/props`)}
 						/>
 					{/if}
-					<button type="button" onclick={() => move(i, j, -1)} disabled={j === 0}>{UI.moveUp}</button>
-					<button
-						type="button"
-						onclick={() => move(i, j, 1)}
-						disabled={j === section.blocks.length - 1}>{UI.moveDown}</button
-					>
-					<button type="button" onclick={() => removeBlock(i, j)}>{UI.removeBlock}</button>
 				</div>
 			{/each}
-			<label for="{id}-t{i}">{UI.blockType}</label>
-			<select
-				id="{id}-t{i}"
-				value={chosen[i] ?? defs[0]?.type}
-				onchange={(e) => (chosen[i] = e.currentTarget.value)}
-			>
-				{#each defs as d (d.type)}<option value={d.type}>{d.label}</option>{/each}
-			</select>
-			<button type="button" onclick={() => addBlock(i)}>{UI.addBlock}</button>
-			<button type="button" onclick={() => removeSection(i)}>{UI.removeSection}</button>
+			<BlockPicker groups={grouped} where={name} onpick={(t) => addBlock(i, t)} />
 		</div>
 	{/each}
-	<button type="button" onclick={addSection}>{UI.addSection}</button>
+	<div><Button icon="plus" onclick={addSection}>{UI.addSection}</Button></div>
 </div>
+
+<style>
+	.blocks {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-stack);
+		margin-block-end: var(--space-gap-stack);
+		min-inline-size: 0;
+	}
+	.title {
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	.section,
+	.block {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.section {
+		background: var(--color-surface-sunken);
+		gap: var(--space-gap-inline);
+	}
+	.block {
+		background: var(--color-surface-raised);
+		margin-block-end: var(--space-gap-inline);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-inline);
+	}
+	h2,
+	h3 {
+		margin: 0;
+	}
+	h2 {
+		font-size: var(--font-size-lg);
+	}
+	h3 {
+		font-size: var(--font-size-md);
+	}
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+	.choice {
+		margin: 0 0 var(--space-gap-inline);
+		padding: 0;
+		border: 0;
+		min-inline-size: 0;
+	}
+	legend {
+		padding: 0;
+		margin-block-end: 0.35rem;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	.chips,
+	.layouts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.chip,
+	.layout {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-block-size: var(--size-touch);
+		padding: 0.35rem 0.75rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		background: var(--color-surface-raised);
+		cursor: pointer;
+	}
+	.layout {
+		flex: 1 1 12rem;
+		align-items: flex-start;
+	}
+	.chip:has(input:checked),
+	.layout:has(input:checked) {
+		border-color: var(--color-surface-inverse);
+		box-shadow: inset 0 0 0 1px var(--color-surface-inverse);
+		background: var(--color-surface-selected);
+	}
+	.chip:has(input:focus-visible),
+	.layout:has(input:focus-visible) {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.chip input,
+	.layout input {
+		position: absolute;
+		opacity: 0;
+		inline-size: 1px;
+		block-size: 1px;
+	}
+	.swatch {
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--color-border-strong);
+	}
+	/* approximate chips: the public theme draws the real colours */
+	.band-none {
+		background: var(--color-surface-page);
+		border-style: dashed;
+	}
+	.band-light {
+		background: var(--color-surface-raised);
+	}
+	.band-muted {
+		background: var(--color-surface-sunken);
+	}
+	.band-brand {
+		background: var(--color-surface-inverse);
+	}
+	.band-inverse {
+		background: var(--color-text-default);
+	}
+	.layout-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.layout-name {
+		font-weight: 600;
+	}
+	.layout-hint {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.error {
+		margin: 0 0 var(--space-gap-inline);
+		color: var(--color-state-danger);
+		font-size: var(--font-size-sm);
+	}
+</style>

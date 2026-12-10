@@ -9,14 +9,15 @@ const xBlocks: BlockDef[] = [
 	{
 		type: 'hero',
 		label: 'بنر',
+		hint: 'عنوان بزرگ در آغاز صفحه.',
 		schema: {
 			type: 'object',
 			required: ['title'],
 			properties: { title: { type: 'string', 'x-label': 'عنوان' } }
 		},
 		variants: [
-			{ id: 'centered', label: 'وسط‌چین', description: '' },
-			{ id: 'split', label: 'با تصویر', description: '' }
+			{ id: 'centered', label: 'وسط‌چین', hint: 'وسط، روی کادر.', description: '' },
+			{ id: 'split', label: 'با تصویر', hint: 'متن یک طرف، تصویر طرف دیگر.', description: '' }
 		]
 	},
 	{
@@ -25,21 +26,45 @@ const xBlocks: BlockDef[] = [
 		schema: { type: 'object', properties: { markdown: { type: 'string', 'x-label': 'متن' } } }
 	}
 ];
-const field = { 'x-widget': 'blocks', 'x-blocks': xBlocks };
+const chrome: BlockDef = { type: 'header', label: 'سربرگ سایت', group: 'chrome', schema: { type: 'object', properties: {} } };
+const field = {
+	'x-widget': 'blocks',
+	'x-blocks': [{ ...xBlocks[0], group: 'intro' }, { ...xBlocks[1], group: 'content' }, chrome],
+	'x-block-groups': [
+		{ id: 'intro', label: 'معرفی' },
+		{ id: 'content', label: 'محتوا' },
+		{ id: 'chrome', label: 'سربرگ و پانویس' }
+	]
+};
 const block = (id: string, type: string, props = {}) => ({ id, type, props });
 
 describe('Blocks', () => {
-	it('adds a hero block, which shows its title field', async () => {
+	it('adds a hero block from the picker, which shows its title field', async () => {
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: reactive({ sections: [{ blocks: [] }] }) });
-		await fireEvent.change(screen.getByLabelText(UI.blockType), { target: { value: 'hero' } });
-		await fireEvent.click(screen.getByRole('button', { name: UI.addBlock }));
+		await fireEvent.click(screen.getByRole('button', { name: new RegExp(UI.addBlockHere) }));
+		await fireEvent.click(await screen.findByRole('button', { name: /بنر/ }));
 		expect(screen.getByLabelText('عنوان')).toBeInTheDocument();
+	});
+
+	it('the picker offers page blocks only, grouped, with their hints', async () => {
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: reactive({ sections: [{ blocks: [] }] }) });
+		await fireEvent.click(screen.getByRole('button', { name: new RegExp(UI.addBlockHere) }));
+		const dialog = await screen.findByRole('dialog');
+		expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['معرفی', 'محتوا']);
+		expect(within(dialog).queryByText('سربرگ سایت')).toBeNull();
+		expect(within(dialog).getByText('عنوان بزرگ در آغاز صفحه.')).toBeInTheDocument();
+	});
+
+	it('numbers sections in Persian digits', () => {
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: reactive({ sections: [{ blocks: [] }, { blocks: [] }, { blocks: [] }] }) });
+		expect(screen.getByRole('heading', { name: 'بخش ۳' })).toBeInTheDocument();
+		expect(screen.queryByText(/بخش 3/)).toBeNull();
 	});
 
 	it('adds a section', async () => {
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: reactive({ sections: [] }) });
 		await fireEvent.click(screen.getByRole('button', { name: UI.addSection }));
-		expect(screen.getByRole('button', { name: UI.addBlock })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: new RegExp(UI.addBlockHere) })).toBeInTheDocument();
 	});
 
 	it('moves a block down, swapping the order', async () => {
@@ -104,27 +129,29 @@ describe('Blocks', () => {
 	it('picks a layout; the default layout is stored as no variant', async () => {
 		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'hero', { title: 'x' })] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
-		const pick = screen.getByLabelText(UI.blockVariant) as HTMLSelectElement;
-		expect(pick.value).toBe('centered');
-		await fireEvent.change(pick, { target: { value: 'split' } });
+		const layouts = screen.getByRole('group', { name: UI.blockVariant });
+		expect(within(layouts).getByRole('radio', { name: /وسط‌چین/ })).toBeChecked();
+		expect(within(layouts).getByText('متن یک طرف، تصویر طرف دیگر.')).toBeInTheDocument();
+		await fireEvent.click(within(layouts).getByRole('radio', { name: /با تصویر/ }));
 		expect((value.sections[0].blocks[0] as { variant?: string }).variant).toBe('split');
-		await fireEvent.change(pick, { target: { value: 'centered' } });
+		await fireEvent.click(within(layouts).getByRole('radio', { name: /وسط‌چین/ }));
 		expect('variant' in value.sections[0].blocks[0]).toBe(false);
 	});
 
 	it('sets and clears a section band', async () => {
 		const value = reactive({ sections: [{ blocks: [] }] as { band?: 'muted'; blocks: never[] }[] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
-		const band = screen.getByLabelText(UI.sectionBand) as HTMLSelectElement;
-		await fireEvent.change(band, { target: { value: 'muted' } });
+		const band = screen.getByRole('group', { name: UI.sectionBand });
+		expect(within(band).getByRole('radio', { name: UI.bandNone })).toBeChecked();
+		await fireEvent.click(within(band).getByRole('radio', { name: UI.bandMuted }));
 		expect(value.sections[0].band).toBe('muted');
-		await fireEvent.change(band, { target: { value: '' } });
+		await fireEvent.click(within(band).getByRole('radio', { name: UI.bandNone }));
 		expect('band' in value.sections[0]).toBe(false);
 	});
 
 	it('has no layout picker for a one-layout block', () => {
 		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
-		expect(screen.queryByLabelText(UI.blockVariant)).toBeNull();
+		expect(screen.queryByRole('group', { name: UI.blockVariant })).toBeNull();
 	});
 });

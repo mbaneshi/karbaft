@@ -13,6 +13,10 @@
 	import BaleLink from './widgets/BaleLink.svelte';
 	import Blocks from './widgets/Blocks.svelte';
 	import Items from './widgets/Items.svelte';
+	import DateTime from './widgets/DateTime.svelte';
+	import Textarea from './widgets/Textarea.svelte';
+	import Image from './widgets/Image.svelte';
+	import Link from './widgets/Link.svelte';
 	import { fillDefaults } from './entityPayload';
 	import { under } from './pointers';
 
@@ -47,8 +51,23 @@
 	const fields = $derived(orderedFields(schema));
 
 	/** Widget from `x-widget`; otherwise inferred from the JSON type. Unknown falls back to text. */
-	type Widget = 'text' | 'color' | 'number' | 'boolean' | 'select' | 'markdown' | 'bale_link' | 'blocks' | 'items';
-	const WIDGETS: Widget[] = ['text', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks'];
+	type Widget =
+		| 'text'
+		| 'textarea'
+		| 'datetime'
+		| 'image'
+		| 'link'
+		| 'color'
+		| 'number'
+		| 'boolean'
+		| 'select'
+		| 'markdown'
+		| 'bale_link'
+		| 'blocks'
+		| 'items';
+	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks'];
+	/** A string allowed this long is prose: it gets several lines. */
+	const LONG_TEXT = 300;
 	function widgetFor(field: FieldSchema): Widget {
 		const w = field['x-widget'];
 		if (WIDGETS.includes(w as Widget)) return w as Widget;
@@ -57,6 +76,7 @@
 			if (field.enum) return 'select';
 			if (field.type === 'boolean') return 'boolean';
 			if (field.type === 'number' || field.type === 'integer') return 'number';
+			if ((field.maxLength ?? 0) >= LONG_TEXT) return 'textarea';
 		}
 		return 'text';
 	}
@@ -100,6 +120,14 @@
 				errorCodes={under(errorCodes, `/${name}`)}
 				{error}
 			/>
+		{:else if widget === 'textarea'}
+			<Textarea {id} {label} {field} {error} bind:value={value[name] as string} />
+		{:else if widget === 'image'}
+			<Image {id} {label} {field} {error} bind:value={value[name] as string} />
+		{:else if widget === 'link'}
+			<Link {id} {label} {field} {error} bind:value={value[name] as string} />
+		{:else if widget === 'datetime'}
+			<DateTime {id} {label} {field} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'markdown'}
 			<Markdown {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else if widget === 'bale_link'}

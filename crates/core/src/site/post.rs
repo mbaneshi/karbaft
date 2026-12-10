@@ -17,7 +17,9 @@ pub struct Post {
     pub body: String,
     #[schemars(extend("x-label" = "منتشر شود"))]
     pub published: bool,
-    #[schemars(extend("x-label" = "زمان انتشار"))]
+    /// UTC ISO-8601 (`2026-12-07T12:22:55.569Z`); the dashboard picks it on
+    /// the Jalali calendar in the site's timezone (`x-widget: datetime`).
+    #[schemars(extend("x-label" = "زمان انتشار", "x-widget" = "datetime"))]
     pub published_at: Option<String>,
 }
 
