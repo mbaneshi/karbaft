@@ -42,7 +42,36 @@ pub async fn backup_into(
         .await
         .context("VACUUM INTO")?;
     std::fs::rename(&partial, &file)?;
+    // The dashboard shows the newest backup's age from this row (the
+    // server cannot read the backup folder). A failed mark never fails a
+    // backup that landed.
+    if let Err(e) = record(pool, now).await {
+        tracing::warn!(error = %e, "backup taken, but its time was not recorded");
+    }
     Ok(file)
+}
+
+/// Records `at` as the newest backup's time (`backup_mark`).
+pub async fn record(pool: &SqlitePool, at: DateTime<Utc>) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO backup_mark (id, at) VALUES (1, ?) \
+         ON CONFLICT(id) DO UPDATE SET at = excluded.at WHERE excluded.at > backup_mark.at",
+    )
+    .bind(crate::clock::to_db(at))
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// When the newest recorded backup was taken, if one was.
+pub async fn last_recorded(pool: &SqlitePool) -> anyhow::Result<Option<DateTime<Utc>>> {
+    let at: Option<String> = sqlx::query_scalar("SELECT at FROM backup_mark WHERE id = 1")
+        .fetch_optional(pool)
+        .await?;
+    Ok(at
+        .as_deref()
+        .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+        .map(|t| t.with_timezone(&Utc)))
 }
 
 /// Deletes this tool's backups in `dir` taken before `older_than`; returns
