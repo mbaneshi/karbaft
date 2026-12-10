@@ -151,7 +151,8 @@ check "logs: journalctl gets SYSTEMD_PAGER=cat" grep -qx 'SYSTEMD_PAGER=cat' "$T
 check "logs: journalctl gets SYSTEMD_PAGERSECURE=1" grep -qx 'SYSTEMD_PAGERSECURE=1' "$T/env.journalctl"
 reset
 touch "$T/journal-big"
-check "logs: a huge journal still succeeds" "$ops" logs karb 60 >"$T/out" 2>"$T/err"
+big_logs() { "$ops" logs karb 60 >"$T/out" 2>"$T/err"; }
+check "logs: a huge journal still succeeds" big_logs
 check "logs: stdout capped at exactly 256 KiB" [ "$(wc -c <"$T/out" | tr -d ' ')" = 262144 ]
 reset
 check "metrics" run metrics
