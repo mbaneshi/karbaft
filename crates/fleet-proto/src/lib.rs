@@ -24,6 +24,4 @@ pub enum ProtoError {
     UnknownKey,
     #[error("signature verification failed")]
     BadSignature,
-    #[error("random number generator failure")]
-    Rng,
 }

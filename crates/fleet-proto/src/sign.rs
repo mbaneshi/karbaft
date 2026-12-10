@@ -35,8 +35,8 @@ pub fn string_to_sign(
 /// 16 random bytes as 32 lowercase hex chars.
 pub fn new_nonce() -> String {
     let mut b = [0u8; 16];
-    // SystemRandom failure is effectively impossible; fall back to a panic-free
-    // zero nonce would be unsafe, so we treat it as unrecoverable.
+    // A failing system RNG is unrecoverable: a predictable nonce would be unsafe,
+    // so we panic instead of returning a weak value.
     SystemRandom::new()
         .fill(&mut b)
         .expect("system random source unavailable");

@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct StatusReport {
     pub protocol: String,
     pub agent_version: String,
@@ -13,7 +12,6 @@ pub struct StatusReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct SiteStatus {
     pub site: String,
     pub domain: String,
@@ -24,7 +22,6 @@ pub struct SiteStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct OffsiteStatus {
     pub sent_at: String,
     pub sites: Vec<String>,

@@ -106,10 +106,18 @@ fn status_report_roundtrips_json() {
     };
     let j = serde_json::to_string(&r).unwrap();
     assert_eq!(serde_json::from_str::<StatusReport>(&j).unwrap(), r);
-    let bad = j.replacen('{', "{\"extra\":1,", 1);
-    assert!(serde_json::from_str::<StatusReport>(&bad).is_err());
     assert_eq!(
         serde_json::to_string(&SideEffect::Lifecycle).unwrap(),
         "\"lifecycle\""
     );
+}
+
+#[test]
+fn status_report_tolerates_unknown_fields() {
+    let j = r#"{"protocol":"v1","agent_version":"0.2.0","host_id":"h","generated_at":"t",
+      "disk_free_bytes":1,"future_top":true,
+      "sites":[{"site":"a","domain":"d","unit":"u","version":null,"ready":false,
+        "newest_backup_at":null,"future_site_field":42}],"offsite":null}"#;
+    let r: StatusReport = serde_json::from_str(j).unwrap();
+    assert_eq!(r.sites.len(), 1);
 }
