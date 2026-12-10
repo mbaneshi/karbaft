@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = ["title", "slug", "body", "published", "published_at"]))]
 pub struct Post {
     #[schemars(extend("x-label" = "نشانی", "x-widget" = "text"))]
     pub slug: String,

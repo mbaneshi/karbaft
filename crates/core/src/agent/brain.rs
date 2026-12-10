@@ -15,7 +15,7 @@ pub struct Service {
     #[schemars(extend("x-label" = "قیمت"))]
     pub price: Option<String>,
     #[serde(default)]
-    #[schemars(extend("x-label" = "توضیح"))]
+    #[schemars(extend("x-label" = "توضیح", "x-widget" = "textarea"))]
     pub note: Option<String>,
 }
 
@@ -25,7 +25,7 @@ pub struct Service {
 pub struct Faq {
     #[schemars(extend("x-label" = "پرسش"))]
     pub q: String,
-    #[schemars(extend("x-label" = "پاسخ"))]
+    #[schemars(extend("x-label" = "پاسخ", "x-widget" = "textarea"))]
     pub a: String,
 }
 

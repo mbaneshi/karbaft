@@ -1,7 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, MODES, NOW, open, SIZES, test } from './fixtures';
+import { fileURLToPath } from 'node:url';
 import FIXTURE from './fixtures/settings.json' with { type: 'json' };
+import PREVIEW from './fixtures/preview.json' with { type: 'json' };
 
 /**
  * Settings on the kit (#107): every kernel settings group screenshotted at
@@ -9,7 +11,9 @@ import FIXTURE from './fixtures/settings.json' with { type: 'json' };
  * with its live preview following; no English enum value on screen. The
  * schema and the derivation answers are the server's own
  * (`e2e/fixtures/settings.json`, written by `cargo test -p ground-core
- * --test settings_form`).
+ * --test settings_form`), and so is the preview frame's page
+ * (`e2e/fixtures/preview.json`, written by `cargo test -p ground-server
+ * --test theme_preview`), drawn with the theme's own font and icons.
  */
 const GROUPS = ['site', 'theme', 'brain', 'notify'] as const;
 
@@ -42,8 +46,12 @@ const VALUES: Record<string, Record<string, unknown>> = {
 };
 
 type Derive = (typeof FIXTURE.derive)['orosi'];
+type Preview = (typeof PREVIEW)['orosi'];
 
-async function mock(page: Page, derived: Record<string, unknown>[] = []) {
+/** The public theme's static files, served where the preview page asks for them. */
+const THEME_STATIC = fileURLToPath(new URL('../../../themes/default/static/', import.meta.url));
+
+async function mock(page: Page, derived: Record<string, unknown>[] = [], previewed: Record<string, unknown>[] = []) {
 	await page.route('**/v1/schema', (route) => route.fulfill({ json: FIXTURE.schema }));
 	await page.route('**/v1/settings/*', (route) => {
 		const g = new URL(route.request().url()).pathname.split('/').pop()!;
@@ -56,6 +64,18 @@ async function mock(page: Page, derived: Record<string, unknown>[] = []) {
 		const d = (FIXTURE.derive as Record<string, Derive>)[String(body.preset)];
 		return route.fulfill({ json: d });
 	});
+	await page.route('**/v1/theme/preview', (route) => {
+		const body = route.request().postDataJSON() as { theme?: { preset?: string }; site?: { name?: string } };
+		previewed.push(body);
+		const p = (PREVIEW as Record<string, Preview>)[body.theme?.preset ?? 'orosi'] ?? PREVIEW.orosi;
+		// The site screen previews its unsaved name: the fixture page carries the default one.
+		const html = body.site?.name ? p.html.replaceAll('سایت من', body.site.name) : p.html;
+		return route.fulfill({ json: { ...p, html } });
+	});
+	await page.route(
+		(url) => url.hostname === 'localhost' && url.pathname.startsWith('/static/'),
+		(route) => route.fulfill({ path: THEME_STATIC + new URL(route.request().url()).pathname.slice('/static/'.length) })
+	);
 	await page.route('**/v1/commands/notify.link_code', (route) =>
 		route.fulfill({ json: { code: '482913', expires_at: new Date(NOW.getTime() + 600_000).toISOString() } })
 	);
@@ -75,10 +95,17 @@ async function choose(page: Page, id: string, label: string) {
 	await expect(page.locator(`#${id}`)).toContainText(label);
 }
 
-/** Wait until the screen (and on the theme screen, its preview) has settled. */
+/** The preview frame's page (theme and site screens). */
+const frame = (page: Page) => page.frameLocator('iframe[data-preview-mode]').locator('html');
+
+/** Wait until the screen (and on the theme and site screens, the preview page with its font) has settled. */
 async function settle(page: Page, group: string) {
 	await page.waitForSelector('form.schema-form');
-	if (group === 'theme') await page.waitForSelector('[data-preview-mode="dark"]');
+	if (group === 'theme' || group === 'site') {
+		await page.waitForSelector('iframe[data-preview-mode]');
+		await frame(page).locator('nav').first().waitFor();
+		await frame(page).evaluate(() => document.fonts.ready);
+	}
 	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
 }
 
@@ -198,12 +225,13 @@ test('no English enum value is shown on any settings screen', async ({ page, ext
 test('theme form by keyboard: the preview follows each change; custom shows the colours', async ({ page, external }) => {
 	void external;
 	const derived: Record<string, unknown>[] = [];
-	await mock(page, derived);
+	const previewed: Record<string, unknown>[] = [];
+	await mock(page, derived, previewed);
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await open(page, '/settings/theme', 'light');
 	await settle(page, 'theme');
-	const light = page.locator('[data-preview-mode="light"]');
-	const brand = () => light.evaluate((el) => getComputedStyle(el).getPropertyValue('--color-text-brand').trim());
+	// The brand colour the site's own page is drawn with, in the frame.
+	const brand = () => frame(page).evaluate((el) => getComputedStyle(el).getPropertyValue('--color-text-brand').trim().toLowerCase());
 	await expect.poll(brand).toBe(FIXTURE.derive.orosi.modes.light['color.text.brand']);
 	await expect(page.getByLabel('رنگ اصلی', { exact: true })).toHaveCount(0);
 
@@ -212,6 +240,12 @@ test('theme form by keyboard: the preview follows each change; custom shows the 
 	await choose(page, 'f-preset', 'فیروزه (سبزآبی)');
 	await expect.poll(brand).toBe(FIXTURE.derive.firouzeh.modes.light['color.text.brand']);
 	expect(derived.at(-1)).toMatchObject({ preset: 'firouzeh', derivation_version: 1 });
+	expect(previewed.at(-1)).toMatchObject({ theme: { preset: 'firouzeh' }, page: 'home' });
+
+	// The dark switch redraws the same page in dark mode.
+	await page.getByRole('button', { name: 'تیره', exact: true }).click();
+	await expect(page.locator('iframe[data-preview-mode="dark"]')).toHaveCount(1);
+	await page.getByRole('button', { name: 'روشن', exact: true }).click();
 
 	// Tab moves on to the type pair (the colour fields are not there)
 	await preset.focus();
@@ -221,6 +255,7 @@ test('theme form by keyboard: the preview follows each change; custom shows the 
 	// density → جمع‌وجور: the draft sent to the derivation follows
 	await choose(page, 'f-density', 'جمع‌وجور');
 	await expect.poll(() => derived.at(-1)?.density).toBe('compact');
+	await expect.poll(() => (previewed.at(-1)?.theme as Record<string, unknown>)?.density).toBe('compact');
 
 	// custom → the main colour, then the accent, follow the preset
 	await choose(page, 'f-preset', 'رنگ‌های خودم');
@@ -258,4 +293,20 @@ test('notifications: get a connection code, see it with copy and the time left',
 	await expect(page.getByRole('button', { name: 'کپی کد' })).toBeVisible();
 	await expect(page.getByText('۱۰:۰۰')).toBeVisible();
 	await expect(page).toHaveScreenshot('settings-notify-code-1280-light.png', { fullPage: true });
+});
+
+test('notifications without the site\'s own Bale bot: say where alerts come from, no code, no save', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await page.route('**/v1/site/info', (route) =>
+		route.fulfill({ json: { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: false } })
+	);
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/settings/notify', 'light');
+	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+	await expect(page.getByRole('button', { name: 'دریافت کد اتصال' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'ذخیره' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'رفتن به «حساب»' })).toBeVisible();
+	await expect(page).toHaveScreenshot('settings-notify-official-1280-light.png', { fullPage: true });
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

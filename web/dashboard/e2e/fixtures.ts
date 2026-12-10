@@ -16,7 +16,7 @@ const API: Record<string, unknown> = {
 			entities: [{ type: 'post', label: 'نوشته', label_plural: 'وبلاگ' }]
 		}
 	],
-	'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس' },
+	'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true },
 	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' }
 };
 

@@ -4,8 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-{#- The site icon is the dashboard's icon (served under /admin/) until a site has its own upload. -#}
+{#- The site's own uploaded icon (site.favicon_file); until there is one, the dashboard's icon (served under /admin/). -#}
+{%- if site.favicon_file %}
+<link rel="icon" href="/media/{{ site.favicon_file }}?w=64">
+{%- else %}
 <link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
+{%- endif %}
 <link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png">
 {#- The visitor's light/dark choice, if they made one, before first paint; without it (or without JS) the OS decides. -#}
 <script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>

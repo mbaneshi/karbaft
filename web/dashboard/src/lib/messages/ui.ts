@@ -33,8 +33,6 @@ export const UI = {
 	removeItem: 'حذف مورد',
 	markdownWrite: 'نوشتن',
 	markdownPreview: 'پیش‌نمایش',
-	yes: 'بله',
-	no: 'خیر',
 	pickImage: 'انتخاب از فایل‌ها',
 	uploadImage: 'بارگذاری تصویر تازه',
 	imageDialog: 'انتخاب تصویر',

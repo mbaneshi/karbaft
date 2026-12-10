@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildMenu, routeMenus } from '$lib/menu';
 import fixture from '../../../e2e/fixtures/settings.json';
 import type { EntityInfo, Group } from '$lib/types';
-import { cssName, themeVars } from './preview';
+import { cssName, frameDoc, themeVars } from './preview';
 
 describe('menu icons (#107)', () => {
 	it('every entry has its own icon', () => {
@@ -29,5 +29,20 @@ describe('theme preview tokens', () => {
 		expect(css).toContain(`--color-surface-page: ${d.modes.dark['color.surface.page']}`);
 		expect(css).toContain(`--radius-control: ${d.statics['radius.control']}`);
 		expect(css.startsWith('color-scheme: dark')).toBe(true);
+	});
+});
+
+describe('preview frame document (note 31)', () => {
+	const page = '<!doctype html>\n<html lang="fa" dir="rtl">\n<head>\n<meta charset="utf-8"></head><body><a href="/x">x</a></body></html>';
+
+	it('forces the colour mode on <html> and aims links at a refused new tab', () => {
+		const doc = frameDoc(page, 'dark');
+		expect(doc).toContain('<html data-color-mode="dark" lang="fa" dir="rtl">');
+		expect(doc).toContain('<head><base target="_blank">');
+		expect(doc.indexOf('<base')).toBeLessThan(doc.indexOf('<meta'));
+	});
+
+	it('copes with a document without a head', () => {
+		expect(frameDoc('<p>x</p>', 'light')).toBe('<base target="_blank"><p>x</p>');
 	});
 });

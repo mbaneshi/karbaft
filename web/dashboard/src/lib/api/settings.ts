@@ -31,3 +31,19 @@ export interface ThemeRefusal {
 /** The live verdict for an unsaved theme; writes nothing (needs `settings:write`). */
 export const deriveTheme = (value: Record<string, unknown>, signal?: AbortSignal) =>
 	request<DerivedTheme | ThemeRefusal>('POST', '/v1/theme/derive', value, signal);
+
+/** `POST /v1/theme/preview`: one of the site's own pages drawn with draft values (FD-27). */
+export interface SitePreview {
+	/** The page as the public renderer draws it. */
+	html: string;
+	/** Pages that can be previewed, the home page first. */
+	pages: { slug: string; title: string }[];
+	/** The brand colours in effect for the drafted theme. */
+	colors: { primary: string; accent: string } | null;
+}
+
+/** Draws `page` (default the home page) with a draft `theme` and/or `site`; writes nothing. */
+export const previewSite = (
+	draft: { theme?: Record<string, unknown>; site?: Record<string, unknown>; page?: string },
+	signal?: AbortSignal
+) => request<SitePreview>('POST', '/v1/theme/preview', draft, signal);

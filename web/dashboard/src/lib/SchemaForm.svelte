@@ -17,6 +17,7 @@
 	import Textarea from './widgets/Textarea.svelte';
 	import Image from './widgets/Image.svelte';
 	import Link from './widgets/Link.svelte';
+	import ImageFile from './widgets/ImageFile.svelte';
 	import { fillDefaults } from './entityPayload';
 	import { under } from './pointers';
 
@@ -64,8 +65,9 @@
 		| 'markdown'
 		| 'bale_link'
 		| 'blocks'
-		| 'items';
-	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks'];
+		| 'items'
+		| 'image_file';
+	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
 	/** A string allowed this long is prose: it gets several lines. */
 	const LONG_TEXT = 300;
 	function widgetFor(field: FieldSchema): Widget {
@@ -130,6 +132,8 @@
 			<DateTime {id} {label} {field} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'markdown'}
 			<Markdown {id} {label} {field} {error} bind:value={value[name] as string} />
+		{:else if widget === 'image_file'}
+			<ImageFile {id} {label} {field} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'bale_link'}
 			<BaleLink {id} {label} {error} bind:value={value[name] as string | null} />
 		{:else if widget === 'color'}
@@ -137,7 +141,7 @@
 		{:else if widget === 'number'}
 			<Number {id} {label} {field} {error} bind:value={value[name] as number} />
 		{:else if widget === 'boolean'}
-			<Boolean {id} {label} {error} bind:value={value[name] as boolean} />
+			<Boolean {id} {label} hint={field['x-hint']} {error} bind:value={value[name] as boolean} />
 		{:else if widget === 'select'}
 			<Select {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else}

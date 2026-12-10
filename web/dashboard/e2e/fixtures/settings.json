@@ -26,6 +26,8 @@
       "bale_chat_id": null
     },
     "site": {
+      "favicon_file": null,
+      "logo_file": null,
       "name": "سایت من",
       "primary_color": "#16235A",
       "show_tagline": true,
@@ -509,6 +511,30 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
           "properties": {
+            "favicon_file": {
+              "default": null,
+              "description": "The browser-tab icon: the id of a stored `media` file. Templates\nread it as `site.favicon_file`.",
+              "pattern": "^[0-9A-Za-z-]{1,64}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "تصویر کوچک مربعی که کنار عنوان سایت در زبانهٔ مرورگر دیده می‌شود.",
+              "x-label": "آیکون زبانهٔ مرورگر",
+              "x-widget": "image_file"
+            },
+            "logo_file": {
+              "default": null,
+              "description": "The site's logo: the id of a stored `media` file (public at\n`/media/{id}?w=<px>`). Templates read it as `site.logo_file`.",
+              "pattern": "^[0-9A-Za-z-]{1,64}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "کنار نام سایت در سربرگ و پانویس دیده می‌شود. تصویر مربعی یا افقی، PNG یا WebP.",
+              "x-label": "نشان (لوگو)",
+              "x-widget": "image_file"
+            },
             "name": {
               "maxLength": 120,
               "minLength": 1,
@@ -519,11 +545,13 @@
             "primary_color": {
               "pattern": "^#[0-9a-fA-F]{6}$",
               "type": "string",
+              "x-hidden": true,
               "x-label": "رنگ اصلی",
               "x-widget": "color"
             },
             "show_tagline": {
               "type": "boolean",
+              "x-hint": "شعار زیر نام سایت در صفحهٔ اول نشان داده شود یا نه.",
               "x-label": "نمایش شعار",
               "x-widget": "boolean"
             },
@@ -546,7 +574,8 @@
             "name",
             "tagline",
             "show_tagline",
-            "primary_color"
+            "logo_file",
+            "favicon_file"
           ]
         }
       },
@@ -573,7 +602,8 @@
                 "comfortable"
               ],
               "type": "string",
-              "x-label": "تراکم",
+              "x-hint": "فاصلهٔ میان بخش‌ها و کادرهای صفحه: کم یا دلباز.",
+              "x-label": "فاصله‌ها",
               "x-labels": [
                 "جمع‌وجور",
                 "راحت"
@@ -594,7 +624,8 @@
                 "expressive"
               ],
               "type": "string",
-              "x-label": "حرکت",
+              "x-hint": "جلوه‌های حرکتی کوچک، مثل نرم باز شدن منو و دکمه‌ها.",
+              "x-label": "پویانمایی",
               "x-labels": [
                 "بدون حرکت",
                 "ملایم",
@@ -612,6 +643,7 @@
                 "custom"
               ],
               "type": "string",
+              "x-hint": "رنگ دکمه‌ها، پیوندها و عنوان‌های سایت. «رنگ‌های خودم» را بزنید تا دو رنگ دلخواه بدهید.",
               "x-label": "رنگ‌های برند",
               "x-labels": [
                 "ارسی (سرمه‌ای و آجری)",
@@ -639,6 +671,7 @@
                 "round"
               ],
               "type": "string",
+              "x-hint": "گوشهٔ دکمه‌ها و کادرها تیز باشد یا گرد.",
               "x-label": "گردی گوشه‌ها",
               "x-labels": [
                 "تیز",
@@ -653,11 +686,12 @@
                 "vazirmatn-system"
               ],
               "type": "string",
-              "x-label": "جفت قلم",
+              "x-hint": "فونت عنوان‌ها و متن سایت.",
+              "x-label": "فونت",
               "x-labels": [
                 "وزیرمتن",
                 "وزیرمتن با تیتر پررنگ",
-                "وزیرمتن با قلم دستگاه"
+                "وزیرمتن با فونت دستگاه"
               ]
             }
           },
@@ -843,7 +877,8 @@
               "properties": {
                 "a": {
                   "type": "string",
-                  "x-label": "پاسخ"
+                  "x-label": "پاسخ",
+                  "x-widget": "textarea"
                 },
                 "q": {
                   "type": "string",
@@ -873,7 +908,8 @@
                     "string",
                     "null"
                   ],
-                  "x-label": "توضیح"
+                  "x-label": "توضیح",
+                  "x-widget": "textarea"
                 },
                 "price": {
                   "default": null,

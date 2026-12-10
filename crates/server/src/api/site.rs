@@ -22,6 +22,10 @@ pub struct SiteInfo {
     pub site_name: String,
     /// `[operator] name` from the site config (a neutral default if unset).
     pub operator_name: String,
+    /// True when the site config has its own Bale bot (`[bale]`): only then
+    /// can the owner link a chat for site notifications from this site.
+    #[serde(default)]
+    pub bale_bot: bool,
 }
 
 /// `GET /v1/version`.
@@ -42,6 +46,7 @@ async fn info(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Jso
     Json(SiteInfo {
         site_name: state.live.site().name.clone(),
         operator_name: state.config.operator.name.clone(),
+        bale_bot: state.config.bale.is_some(),
     })
 }
 

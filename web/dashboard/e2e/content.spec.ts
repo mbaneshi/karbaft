@@ -13,6 +13,7 @@ const text = (label: string, extra: Record<string, unknown> = {}) => ({ type: 's
 
 const POST_SCHEMA = {
 	type: 'object',
+	'x-order': ['title', 'slug', 'body', 'published', 'published_at'],
 	properties: {
 		slug: text('نشانی'),
 		title: text('عنوان', { minLength: 1, maxLength: 200 }),
@@ -24,6 +25,7 @@ const POST_SCHEMA = {
 };
 const PAGE_SCHEMA = {
 	type: 'object',
+	'x-order': ['title', 'slug', 'doc', 'published'],
 	properties: {
 		slug: text('نشانی'),
 		title: text('عنوان', { minLength: 1, maxLength: 200 }),
@@ -108,14 +110,17 @@ const ABOUT = {
 		]
 	}
 };
+/** As the FAQ module sends it (notes 48–50): keys sorted, `x-order`, the answer multi-line, the order field hidden. */
 const FAQ_SCHEMA = {
 	type: 'object',
+	'x-order': ['question', 'answer', 'published'],
 	properties: {
-		question: text('پرسش', { minLength: 1, maxLength: 300 }),
-		answer: text('پاسخ'),
-		position: { type: 'integer', 'x-label': 'ترتیب' },
-		published: { type: 'boolean', 'x-label': 'منتشر شود' }
-	}
+		answer: text('پاسخ', { 'x-widget': 'textarea' }),
+		position: { type: 'integer', 'x-label': 'ترتیب', 'x-hidden': true },
+		published: { type: 'boolean', 'x-label': 'منتشر شود' },
+		question: text('پرسش', { minLength: 1, maxLength: 300 })
+	},
+	required: ['question', 'answer', 'position', 'published']
 };
 
 const MODULES = [
@@ -365,6 +370,7 @@ async function settle(page: Page) {
 
 const SCREENS: { name: string; path: string; setup?: (page: Page) => Promise<void> }[] = [
 	{ name: 'faq-empty', path: '/e/faq_item' },
+	{ name: 'faq-new', path: '/e/faq_item/new' },
 	{ name: 'posts', path: '/e/post' },
 	{ name: 'post-editor', path: '/e/post/tax-1405' },
 	{ name: 'page-editor', path: '/e/page/about' },

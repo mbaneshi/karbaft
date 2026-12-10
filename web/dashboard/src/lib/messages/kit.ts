@@ -24,6 +24,8 @@ export const KIT = {
 	min: (n: string) => `کمترین مقدار ${n} است.`,
 	max: (n: string) => `بیشترین مقدار ${n} است.`,
 	choose: 'انتخاب کنید',
+	on: 'روشن',
+	off: 'خاموش',
 	noMatches: 'موردی پیدا نشد.',
 	pickDate: 'انتخاب تاریخ',
 	pickRange: 'انتخاب بازهٔ تاریخ',
