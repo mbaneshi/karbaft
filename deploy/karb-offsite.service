@@ -1,0 +1,18 @@
+# Sends every site's newest nightly backup off the host, encrypted, to a
+# private messenger group (deploy/karb-offsite). Runs after the 03:30
+# karb-backup@ timers (they may be delayed up to 30 min).
+[Unit]
+Description=karb off-site backup copy
+Wants=network-online.target
+After=network-online.target
+OnFailure=karb-offsite-alert.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/karb-offsite
+StateDirectory=karb-offsite
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/lib/private/karb-backups /etc/karb
+NoNewPrivileges=true

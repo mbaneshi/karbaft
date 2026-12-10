@@ -549,6 +549,32 @@ Copy backups off the machine too: a disk failure takes the backup
 directory with it. Backups hold personal data: keep them private, and know
 that a lead erased today stays in older backups until they rotate out.
 
+### Off-site copy (`karb-offsite`)
+
+`deploy/karb-offsite` sends each site's newest nightly backup off the host
+as a document in a private Bale group, encrypted (zstd, then OpenPGP to a
+public key; the private key stays with the operator, on no server). An
+optional mirror goes to Telegram, only through `TG_PROXY`. Bale is always
+reached directly. A backup older than 26 h is refused (its timer did not
+run), every upload must come back `ok`, and the caption records the sha256
+of the database and of the ciphertext. A failure posts one line to the same
+group (`karb-offsite-alert.service`).
+
+```sh
+sudo install -m 0755 deploy/karb-offsite /usr/local/sbin/karb-offsite
+sudo install -m 0644 deploy/karb-offsite.service deploy/karb-offsite.timer \
+  deploy/karb-offsite-alert.service /etc/systemd/system/
+sudo install -m 0644 offsite.pub.asc /etc/karb/offsite.pub.asc   # the public key only
+sudoedit /etc/karb/offsite.env    # 0600 root: BALE_BOT_TOKEN, BALE_CHAT_ID
+                                  # optional: TG_BOT_TOKEN, TG_CHAT_ID, TG_PROXY
+sudo systemctl daemon-reload && sudo systemctl start karb-offsite   # one now
+sudo systemctl enable --now karb-offsite.timer                      # 04:30 daily
+```
+
+Restore from a copy: download the document, then on the operator's machine
+`gpg --decrypt <file> | zstd -d > karb-<time>.db`, compare its sha256 with
+the caption, copy it to the host and run `karb-ctl restore` as below.
+
 ### Restore
 
 ```sh

@@ -1,0 +1,8 @@
+# OnFailure= handler of karb-offsite.service: one line to the same group,
+# so a failed or skipped off-site copy is never silent.
+[Unit]
+Description=karb off-site backup failure alert
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '/usr/local/sbin/karb-offsite --alert "karb-offsite.service FAILED: $(journalctl -u karb-offsite.service -n 3 --no-pager -o cat | tail -2 | tr "\n" " ")"'
