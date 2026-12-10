@@ -136,20 +136,27 @@ describe('Daftar problem messages', () => {
 });
 
 describe('Daftar table list', () => {
-	it('groups tables by class and filters by name; the query box link needs data:query', async () => {
+	it('lists business data first; system tables sit closed under technical details; search filters both', async () => {
 		signedIn(['note:read']);
-		render(ListPage);
-		const business = await screen.findByRole('region', { name: DAFTAR.classes.entity });
+		const { container } = render(ListPage);
+		const business = await screen.findByRole('region', { name: DAFTAR.business });
 		expect(within(business).getByRole('link', { name: 'یادداشت‌ها' })).toHaveAttribute('href', '/daftar/t/note');
-		expect(screen.getByRole('region', { name: DAFTAR.classes.personal })).toHaveTextContent('users');
-		expect(screen.getByRole('region', { name: DAFTAR.classes.infrastructure })).toHaveTextContent('event_log');
+		// No raw table name next to business data.
+		expect(within(business).queryByText('note')).not.toBeInTheDocument();
+		const technical = container.querySelector('details.technical') as HTMLDetailsElement;
+		expect(technical.open).toBe(false);
+		expect(technical).toHaveTextContent(DAFTAR.technical);
+		expect(technical).toHaveTextContent('users');
+		expect(technical).toHaveTextContent('event_log');
 		expect(screen.queryByRole('link', { name: DAFTAR.query.title })).not.toBeInTheDocument();
+		// A search that only finds system tables opens the technical list.
 		await fireEvent.input(screen.getByLabelText(DAFTAR.findTable), { target: { value: 'event' } });
-		expect(screen.queryByRole('region', { name: DAFTAR.classes.entity })).not.toBeInTheDocument();
-		expect(screen.getByRole('region', { name: DAFTAR.classes.infrastructure })).toBeInTheDocument();
+		await waitFor(() => expect(technical.open).toBe(true));
+		expect(within(business).queryByRole('link')).not.toBeInTheDocument();
+		expect(technical).not.toHaveTextContent('users');
 	});
 
-	it('engine tables get a Persian title and description; the name stays as an LTR-isolated label, underscore first', async () => {
+	it('engine tables get a Persian title and description; the name shows only in the technical list, LTR-isolated, underscore first', async () => {
 		signedIn(['*:*']);
 		vi.mocked(daftar.catalogue).mockResolvedValue({
 			tables: [
@@ -161,8 +168,9 @@ describe('Daftar table list', () => {
 		const { container } = render(ListPage);
 		const card = await screen.findByRole('link', { name: TABLES._sqlx_migrations.title });
 		expect(card).toHaveAttribute('href', '/daftar/t/_sqlx_migrations');
+		expect(card.closest('details')).not.toBeNull();
 		expect(container.querySelector('[data-table="_sqlx_migrations"]')).toHaveTextContent(TABLES._sqlx_migrations.text);
-		const label = container.querySelector('[data-table="_sqlx_migrations"] bdi[dir="ltr"]')!;
+		const label = container.querySelector('[data-table="_sqlx_migrations"] .name bdi[dir="ltr"]')!;
 		expect(label.textContent).toBe('_sqlx_migrations');
 		expect(label.textContent!.startsWith('_')).toBe(true);
 		// An unknown table: its name is the title, still isolated left-to-right.

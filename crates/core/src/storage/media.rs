@@ -1,28 +1,56 @@
-//! Image variants for site media: decode, check, resize, re-encode.
+//! Image variants: decode, check, shrink, re-encode, metadata dropped.
 //!
-//! **Ruling (#90): WebP only, lossless.** The only pure-Rust AVIF encoder
-//! (`ravif` on `rav1e`) adds a heavy build and minutes of CPU per large
-//! image on a mini PC; `image-webp` is small and pure Rust but encodes
-//! lossless only. AVIF (and lossy WebP) wait for a consumer that needs the
-//! bytes saved; the variant table already carries a content type per row.
+//! **Ruling (#90, revised in the files polish): the variant format follows
+//! the source.** The only pure-Rust WebP encoder (`image-webp`) is lossless,
+//! which suits screenshots, logos and drawings (PNG, GIF, WebP sources) but
+//! makes photos larger than the JPEG they came from. So PNG, GIF and WebP
+//! sources get lossless WebP variants and JPEG sources (photos) get JPEG
+//! variants at quality [`JPEG_QUALITY`]. AVIF and lossy WebP wait for a
+//! pure-Rust encoder that is fast on a mini PC; the variant table carries a
+//! content type per row, so the switch needs no migration.
 //!
-//! Re-encoding drops every metadata block (EXIF GPS included) after the
-//! EXIF orientation has been applied, so a phone photo published on a site
-//! leaks no location. Decoding is bounded ([`MAX_PIXELS`]) against
-//! decompression bombs, and the bytes must decode as the type declared.
+//! **Ruling: the original is kept, never served as site media.** The owner's
+//! download and share links give back the exact bytes they uploaded (a file
+//! transfer must not alter files); the public site and the dashboard's
+//! previews only ever get variants, which carry no metadata (EXIF GPS
+//! included) and are at most [`MAX_EDGE`] pixels on the long edge.
+//!
+//! **Memory (the site runs under `MemoryMax=96M`):** sources over
+//! [`MAX_SOURCE_BYTES`] or [`MAX_PIXELS`] are refused before decoding (no
+//! decompression bombs), the source bytes are dropped once decoded, sizes
+//! are made with the area-averaging `thumbnail` resampler (no full-size
+//! float buffer, unlike `resize`), and one image is processed at a time
+//! across the process ([`GATE`]).
 
 use super::content::IMAGE_TYPES;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, imageops::FilterType};
+use image::{
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader,
+};
 use std::io::Cursor;
+use std::sync::Mutex;
 
-/// Widths a public page may ask for; none is larger than the original.
+/// Widths a page may ask for; none is larger than the original.
 pub const WIDTHS: &[u32] = &[320, 640, 1280, 1920];
 
-/// 40 megapixels: larger images are refused before they are decoded.
-pub const MAX_PIXELS: u64 = 40_000_000;
+/// The longest edge any variant has: larger originals are scaled down.
+pub const MAX_EDGE: u32 = 2560;
+
+/// 16 megapixels: larger images are refused before they are decoded
+/// (16 MP is 48 MB as RGB, the most one decode may take under the limit).
+pub const MAX_PIXELS: u64 = 16_000_000;
 
 /// The largest original the helpers read into memory.
-pub const MAX_SOURCE_BYTES: u64 = 30 * 1024 * 1024;
+pub const MAX_SOURCE_BYTES: u64 = 20 * 1024 * 1024;
+
+/// JPEG variants' quality.
+pub const JPEG_QUALITY: u8 = 82;
+
+/// One image decoded at a time in the whole process (memory budget).
+static GATE: Mutex<()> = Mutex::new(());
+
+fn gate() -> std::sync::MutexGuard<'static, ()> {
+    GATE.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum MediaError {
@@ -39,7 +67,7 @@ pub enum MediaError {
 /// One derived image.
 #[derive(Debug, Clone)]
 pub struct Variant {
-    /// `w640.webp`; the original-size one is `full.webp`.
+    /// `w640.webp` / `w640.jpg`; the largest one is `full.webp` / `full.jpg`.
     pub name: String,
     pub width: u32,
     pub height: u32,
@@ -69,7 +97,7 @@ pub fn decode(bytes: &[u8], content_type: &str) -> Result<DynamicImage, MediaErr
     }
     let mut reader = ImageReader::with_format(Cursor::new(bytes), declared);
     let mut limits = image::Limits::default();
-    limits.max_alloc = Some(MAX_PIXELS * 4 + 64 * 1024 * 1024);
+    limits.max_alloc = Some(MAX_PIXELS * 4 + 8 * 1024 * 1024);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(|_| MediaError::Corrupt)?;
     let (w, h) = decoder.dimensions();
@@ -87,16 +115,49 @@ pub fn decode(bytes: &[u8], content_type: &str) -> Result<DynamicImage, MediaErr
     Ok(img)
 }
 
+/// 8-bit RGB or RGBA, converted only when the image is in another layout.
+fn with_8bit<T>(img: &DynamicImage, f: impl FnOnce(&[u8], u32, u32, ExtendedColorType) -> T) -> T {
+    let (w, h) = (img.width(), img.height());
+    match img {
+        DynamicImage::ImageRgb8(b) => f(b.as_raw(), w, h, ExtendedColorType::Rgb8),
+        DynamicImage::ImageRgba8(b) => f(b.as_raw(), w, h, ExtendedColorType::Rgba8),
+        other if other.color().has_alpha() => {
+            f(other.to_rgba8().as_raw(), w, h, ExtendedColorType::Rgba8)
+        }
+        other => f(other.to_rgb8().as_raw(), w, h, ExtendedColorType::Rgb8),
+    }
+}
+
 fn encode_webp(img: &DynamicImage) -> Result<Vec<u8>, MediaError> {
-    // Lossless WebP takes 8-bit RGB(A).
-    let img = if img.color().has_alpha() {
-        DynamicImage::ImageRgba8(img.to_rgba8())
-    } else {
-        DynamicImage::ImageRgb8(img.to_rgb8())
-    };
     let mut out = Vec::new();
-    img.write_with_encoder(image::codecs::webp::WebPEncoder::new_lossless(&mut out))
-        .map_err(|_| MediaError::Corrupt)?;
+    with_8bit(img, |buf, w, h, t| {
+        image::codecs::webp::WebPEncoder::new_lossless(&mut out).write_image(buf, w, h, t)
+    })
+    .map_err(|_| MediaError::Corrupt)?;
+    Ok(out)
+}
+
+fn encode_jpeg(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, MediaError> {
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
+    match img {
+        DynamicImage::ImageRgb8(b) => enc.write_image(
+            b.as_raw(),
+            img.width(),
+            img.height(),
+            ExtendedColorType::Rgb8,
+        ),
+        other => {
+            let rgb = other.to_rgb8();
+            enc.write_image(
+                rgb.as_raw(),
+                rgb.width(),
+                rgb.height(),
+                ExtendedColorType::Rgb8,
+            )
+        }
+    }
+    .map_err(|_| MediaError::Corrupt)?;
     Ok(out)
 }
 
@@ -108,16 +169,11 @@ pub fn strip_metadata(bytes: &[u8], content_type: &str) -> Result<Vec<u8>, Media
     if bytes.len() as u64 > MAX_SOURCE_BYTES {
         return Err(MediaError::TooLarge);
     }
+    let _one = gate();
     let img = decode(bytes, content_type)?;
     let mut out = Vec::new();
     match content_type {
-        "image/jpeg" => {
-            let rgb = DynamicImage::ImageRgb8(img.to_rgb8());
-            rgb.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
-                &mut out, 90,
-            ))
-            .map_err(|_| MediaError::Corrupt)?;
-        }
+        "image/jpeg" => out = encode_jpeg(&img, 90)?,
         "image/webp" => out = encode_webp(&img)?,
         "image/png" => img
             .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
@@ -130,31 +186,72 @@ pub fn strip_metadata(bytes: &[u8], content_type: &str) -> Result<Vec<u8>, Media
     Ok(out)
 }
 
+/// `(w, h)` scaled so neither edge exceeds `edge`, aspect kept.
+fn fit(w: u32, h: u32, edge: u32) -> (u32, u32) {
+    if w <= edge && h <= edge {
+        return (w, h);
+    }
+    if w >= h {
+        (
+            edge,
+            ((u64::from(h) * u64::from(edge)) / u64::from(w)).max(1) as u32,
+        )
+    } else {
+        (
+            ((u64::from(w) * u64::from(edge)) / u64::from(h)).max(1) as u32,
+            edge,
+        )
+    }
+}
+
 /// The variants for one original: each width in [`WIDTHS`] narrower than
-/// the original, plus `full.webp` at the original size.
-pub fn variants(bytes: &[u8], content_type: &str) -> Result<Vec<Variant>, MediaError> {
+/// the (capped) original, plus `full` at the original size up to
+/// [`MAX_EDGE`]. WebP for PNG, GIF and WebP sources; JPEG for JPEG ones.
+/// Takes the bytes by value so they are freed as soon as they are decoded.
+pub fn variants(bytes: Vec<u8>, content_type: &str) -> Result<Vec<Variant>, MediaError> {
     if bytes.len() as u64 > MAX_SOURCE_BYTES {
         return Err(MediaError::TooLarge);
     }
-    let img = decode(bytes, content_type)?;
+    let _one = gate();
+    let img = decode(&bytes, content_type)?;
+    drop(bytes);
+    let (fw, fh) = fit(img.width(), img.height(), MAX_EDGE);
+    let base = if (fw, fh) == (img.width(), img.height()) {
+        img
+    } else {
+        img.thumbnail_exact(fw, fh)
+    };
+    let jpeg = content_type == "image/jpeg";
+    let (ext, ct) = if jpeg {
+        ("jpg", "image/jpeg")
+    } else {
+        ("webp", "image/webp")
+    };
+    let encode = |i: &DynamicImage| {
+        if jpeg {
+            encode_jpeg(i, JPEG_QUALITY)
+        } else {
+            encode_webp(i)
+        }
+    };
     let mut out = Vec::new();
-    for &w in WIDTHS.iter().filter(|&&w| w < img.width()) {
-        let h = ((u64::from(img.height()) * u64::from(w)) / u64::from(img.width())).max(1) as u32;
-        let resized = img.resize_exact(w, h, FilterType::Lanczos3);
+    for &w in WIDTHS.iter().filter(|&&w| w < base.width()) {
+        let h = ((u64::from(base.height()) * u64::from(w)) / u64::from(base.width())).max(1) as u32;
+        let small = base.thumbnail_exact(w, h);
         out.push(Variant {
-            name: format!("w{w}.webp"),
+            name: format!("w{w}.{ext}"),
             width: w,
             height: h,
-            content_type: "image/webp",
-            bytes: encode_webp(&resized)?,
+            content_type: ct,
+            bytes: encode(&small)?,
         });
     }
     out.push(Variant {
-        name: "full.webp".into(),
-        width: img.width(),
-        height: img.height(),
-        content_type: "image/webp",
-        bytes: encode_webp(&img)?,
+        name: format!("full.{ext}"),
+        width: base.width(),
+        height: base.height(),
+        content_type: ct,
+        bytes: encode(&base)?,
     });
     Ok(out)
 }
@@ -188,7 +285,7 @@ mod tests {
 
     #[test]
     fn variants_are_webp_and_never_upscaled() {
-        let v = variants(&png(700, 350), "image/png").unwrap();
+        let v = variants(png(700, 350), "image/png").unwrap();
         let names: Vec<_> = v
             .iter()
             .map(|v| (v.name.as_str(), v.width, v.height))
@@ -209,20 +306,20 @@ mod tests {
     #[test]
     fn declared_type_must_match_the_bytes() {
         assert!(matches!(
-            variants(&png(10, 10), "image/jpeg"),
+            variants(png(10, 10), "image/jpeg"),
             Err(MediaError::Mismatch)
         ));
         assert!(matches!(
-            variants(b"<svg onload=alert(1)>", "image/png"),
+            variants(b"<svg onload=alert(1)>".to_vec(), "image/png"),
             Err(MediaError::Mismatch)
         ));
         assert!(matches!(
-            variants(b"<html>", "text/html"),
+            variants(b"<html>".to_vec(), "text/html"),
             Err(MediaError::Unsupported)
         ));
         let mut cut = png(50, 50);
         cut.truncate(60);
-        assert!(variants(&cut, "image/png").is_err());
+        assert!(variants(cut, "image/png").is_err());
     }
 
     #[test]
@@ -232,7 +329,7 @@ mod tests {
         bomb[16..20].copy_from_slice(&50_000u32.to_be_bytes());
         bomb[20..24].copy_from_slice(&50_000u32.to_be_bytes());
         assert!(matches!(
-            variants(&bomb, "image/png"),
+            variants(bomb, "image/png"),
             Err(MediaError::TooLarge | MediaError::Corrupt)
         ));
     }
@@ -260,6 +357,73 @@ mod tests {
         let p = strip_metadata(&png(4, 4), "image/png").unwrap();
         assert_eq!(image::guess_format(&p).unwrap(), ImageFormat::Png);
         assert!(strip_metadata(b"%PDF-1.4", "application/pdf").is_err());
+    }
+
+    fn tagged_jpeg(w: u32, h: u32) -> Vec<u8> {
+        let img =
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([20, 90, 160])));
+        let mut jpeg = Vec::new();
+        img.write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+            .unwrap();
+        let mut exif = b"Exif\0\0MM\0*\0\0\0\x08\0\0GPS-SECRET-LOCATION".to_vec();
+        let len = (exif.len() + 2) as u16;
+        let mut tagged = jpeg[..2].to_vec();
+        tagged.extend_from_slice(&[0xFF, 0xE1]);
+        tagged.extend_from_slice(&len.to_be_bytes());
+        tagged.append(&mut exif);
+        tagged.extend_from_slice(&jpeg[2..]);
+        tagged
+    }
+
+    #[test]
+    fn photos_get_jpeg_variants_without_metadata() {
+        let src = tagged_jpeg(700, 400);
+        assert!(src.windows(10).any(|w| w == b"GPS-SECRET"));
+        let v = variants(src, "image/jpeg").unwrap();
+        let names: Vec<_> = v
+            .iter()
+            .map(|v| (v.name.as_str(), v.content_type))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("w320.jpg", "image/jpeg"),
+                ("w640.jpg", "image/jpeg"),
+                ("full.jpg", "image/jpeg")
+            ]
+        );
+        for x in &v {
+            assert_eq!(image::guess_format(&x.bytes).unwrap(), ImageFormat::Jpeg);
+            assert!(!x.bytes.windows(10).any(|w| w == b"GPS-SECRET"));
+        }
+    }
+
+    #[test]
+    fn large_originals_are_capped_at_the_max_edge() {
+        let v = variants(png(3000, 1000), "image/png").unwrap();
+        let full = v.iter().find(|v| v.name == "full.webp").unwrap();
+        assert_eq!((full.width, full.height), (MAX_EDGE, 853));
+        assert!(
+            v.iter()
+                .all(|v| v.width <= MAX_EDGE && v.height <= MAX_EDGE)
+        );
+        // Portrait: the height is the long edge.
+        let v = variants(png(600, 3000), "image/png").unwrap();
+        let full = v.iter().find(|v| v.name == "full.webp").unwrap();
+        assert_eq!((full.width, full.height), (512, MAX_EDGE));
+        assert_eq!(fit(100, 50, MAX_EDGE), (100, 50));
+    }
+
+    #[test]
+    fn too_many_pixels_are_refused() {
+        // 4100 × 4100 is over 16 MP; refused without decoding the pixels.
+        let mut big = png(1, 1);
+        big[16..20].copy_from_slice(&4100u32.to_be_bytes());
+        big[20..24].copy_from_slice(&4100u32.to_be_bytes());
+        assert!(matches!(
+            variants(big, "image/png"),
+            Err(MediaError::TooLarge | MediaError::Corrupt)
+        ));
     }
 
     #[test]

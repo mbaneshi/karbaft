@@ -10,13 +10,20 @@ export const FILES = {
 	quotaLabel: 'فضای استفاده‌شده',
 	empty: 'هنوز فایلی نیست.',
 	emptyText: 'فایلی را بارگذاری کنید تا این‌جا نشان داده شود.',
-	owner: 'مالک',
-	siteOwner: 'سایت',
+	owner: 'متعلق به',
+	siteOwner: 'خود سایت (بارگذاری از پیشخوان)',
+	userOwner: (id: string) => `یکی از کاربران سایت (${id})`,
+	userFile: 'فایل کاربر',
+	actions: (name: string) => `کارهای «${name}»`,
+	preview: 'پیش‌نمایش',
+	previewOf: (name: string) => `پیش‌نمایش «${name}»`,
+	noPreview: 'برای این نوع فایل پیش‌نمایشی نیست؛ برای دیدنش آن را دانلود کنید.',
 	size: 'اندازه',
 	type: 'نوع',
 	created: 'بارگذاری',
 	expires: 'حذف خودکار',
 	media: 'تصویر سایت',
+	mediaHint: 'روی سایت نشان داده می‌شود (مثلاً نشان یا تصویر صفحه).',
 	download: 'دانلود',
 	share: 'پیوند اشتراک',
 	delete: 'حذف',
@@ -47,6 +54,49 @@ export const FILES = {
 	more: 'بیشتر',
 	uploadFailed: 'بارگذاری کامل نشد. دوباره امتحان کنید.'
 };
+
+/** Plain Persian names for common file types. */
+const TYPE_NAMES: Record<string, string> = {
+	'image/png': 'تصویر PNG',
+	'image/jpeg': 'تصویر JPEG',
+	'image/webp': 'تصویر WebP',
+	'image/gif': 'تصویر GIF',
+	'image/svg+xml': 'تصویر SVG',
+	'image/avif': 'تصویر AVIF',
+	'image/heic': 'تصویر HEIC',
+	'application/pdf': 'سند PDF',
+	'text/plain': 'متن ساده',
+	'text/csv': 'جدول CSV',
+	'text/html': 'صفحهٔ HTML',
+	'application/json': 'دادهٔ JSON',
+	'application/zip': 'فایل فشردهٔ ZIP',
+	'application/x-zip-compressed': 'فایل فشردهٔ ZIP',
+	'application/x-rar-compressed': 'فایل فشردهٔ RAR',
+	'application/vnd.rar': 'فایل فشردهٔ RAR',
+	'application/x-7z-compressed': 'فایل فشردهٔ 7Z',
+	'application/msword': 'سند Word',
+	'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'سند Word',
+	'application/vnd.ms-excel': 'جدول Excel',
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'جدول Excel',
+	'application/vnd.ms-powerpoint': 'ارائهٔ PowerPoint',
+	'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'ارائهٔ PowerPoint',
+	'application/octet-stream': 'فایل'
+};
+
+const FAMILY: Record<string, string> = { image: 'تصویر', video: 'ویدیو', audio: 'صدا', text: 'متن' };
+
+/** A content type in plain words: «image/png» → «تصویر PNG», «video/mp4» → «ویدیو MP4». */
+export function typeName(contentType: string): string {
+	const ct = contentType.split(';')[0].trim().toLowerCase();
+	if (TYPE_NAMES[ct]) return TYPE_NAMES[ct];
+	const [family, sub = ''] = ct.split('/');
+	const short = sub.replace(/^(x-|vnd\.)/, '').split(/[.+-]/)[0].toUpperCase();
+	if (FAMILY[family]) return short ? `${FAMILY[family]} ${short}` : FAMILY[family];
+	return short ? `فایل ${short}` : 'فایل';
+}
+
+/** Raster images the server can preview (the same list as the storage capability). */
+export const PREVIEWABLE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 /** Persian copy for storage problem codes. */
 export const PROBLEMS: Record<string, string> = {

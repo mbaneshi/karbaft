@@ -5,7 +5,7 @@
 	import { me } from '$lib/api/auth';
 	import { catalogue, exportCsv, PERM_EXPORT, PERM_REVEAL, type Filter, type Table } from '$lib/api/daftar';
 	import { modules } from '$lib/api/modules';
-	import { Badge, Button, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { Button, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { ListDetail } from '$lib/components/patterns';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
@@ -97,10 +97,12 @@
 		{/snippet}
 	</PageHeader>
 	<p class="meta">
-		<Ltr code text={table.name} />
-		<Badge tone={table.class === 'entity' ? 'info' : table.class === 'personal' ? 'warning' : 'neutral'}>{DAFTAR.classes[table.class]}</Badge>
-		{#if canEdit}<Badge tone="success">{DAFTAR.editable}</Badge>{:else}<Badge>{DAFTAR.readOnly}</Badge>{/if}
 		<span>{DAFTAR.rows(table.rows)}</span>
+		<span aria-hidden="true">·</span>
+		<span>{DAFTAR.classes[table.class]}</span>
+		<span aria-hidden="true">·</span>
+		<span class="mode" class:edit={canEdit}>{canEdit ? DAFTAR.editable : DAFTAR.readOnly}</span>
+		<span class="tech">{DAFTAR.technicalName}: <Ltr code text={table.name} /></span>
 	</p>
 	{#key table.name}
 		<ListDetail
@@ -136,5 +138,17 @@
 		margin: 0 0 var(--space-gap-stack);
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
+	}
+	.mode {
+		padding: 0 0.5rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+	}
+	.mode.edit {
+		color: var(--color-text-default);
+		border-color: var(--color-state-success);
+	}
+	.tech {
+		margin-inline-start: auto;
 	}
 </style>

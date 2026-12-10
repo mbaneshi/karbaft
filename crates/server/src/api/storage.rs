@@ -8,6 +8,7 @@
 //! | `DELETE /storage/uploads/{id}` | abort |
 //! | `POST /storage/small?filename=&kind=&subject=` | raw body: the server-side path |
 //! | `GET /storage/files/{id}/download` | `{url}`, short-lived |
+//! | `GET /storage/files/{id}/preview?w=320` | `302` to a short-lived preview of an image (any kind); `404` when there is none |
 //! | `DELETE /storage/files/{id}` | |
 //! | `GET /storage/files/{id}/shares` · `POST` `{expires_in_hours, max_downloads?}` | `POST` answers the link once |
 //! | `DELETE /storage/shares/{id}` | revoke |
@@ -23,7 +24,8 @@ use axum::{
     Json, Router,
     body::Body,
     extract::{FromRequestParts, Path, Query, State},
-    http::{HeaderMap, StatusCode, header, request::Parts},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
+    response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
 use ground_core::{
@@ -46,6 +48,7 @@ pub fn routes() -> Router<AppState> {
             post(small).layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .route("/storage/files/{id}/download", get(download))
+        .route("/storage/files/{id}/preview", get(preview))
         .route("/storage/files/{id}", delete(remove))
         .route("/storage/files/{id}/shares", get(shares).post(share))
         .route("/storage/shares/{id}", delete(unshare))
@@ -296,6 +299,48 @@ async fn download(
         .await
         .map_err(problem)?;
     Ok(Json(json!({ "url": r.url, "expires_at": r.expires_at })))
+}
+
+#[derive(Deserialize)]
+struct PreviewQuery {
+    w: Option<u32>,
+}
+
+/// An image's preview for the Files screen: a redirect, so an `<img>` can
+/// point here (signed in by cookie). Private: never cached by a proxy.
+async fn preview(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Query(q): Query<PreviewQuery>,
+) -> Result<Response, Problem> {
+    caller.require(&state, "storage:read")?;
+    let r = state
+        .files
+        .storage
+        .preview_url(
+            &id,
+            caller.scope(),
+            q.w.unwrap_or(320).min(4096),
+            ground_core::clock::Clock::now(state.clock.as_ref()),
+        )
+        .await
+        .map_err(problem)?;
+    let mut res = StatusCode::FOUND.into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::LOCATION,
+        HeaderValue::from_str(&r.url).map_err(|e| Problem::internal(&e.into()))?,
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=300"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    Ok(res)
 }
 
 async fn remove(
