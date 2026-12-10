@@ -11,10 +11,10 @@ export { rial } from './format';
 /** Persian copy for API problem codes. The server's English `detail` is for developers only. */
 const BASE_PROBLEMS: Record<string, string> = {
 	'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
-	'auth.invalid_credentials': 'نام کاربری یا گذرواژه درست نیست.',
-	'auth.wrong_password': 'گذرواژه‌ی فعلی درست نیست.',
+	'auth.invalid_credentials': 'نام کاربری یا رمز عبور درست نیست.',
+	'auth.wrong_password': 'رمز عبور فعلی درست نیست.',
 	'auth.too_many_attempts': 'تلاش‌های ناموفق زیاد بود؛ چند دقیقهٔ دیگر دوباره امتحان کنید.',
-	'auth.weak_password': 'گذرواژه‌ی تازه باید دست‌کم ۸ نویسه باشد و با گذرواژه‌ی فعلی فرق کند.',
+	'auth.weak_password': 'رمز عبور تازه باید دست‌کم ۸ حرف باشد و با رمز عبور فعلی فرق کند.',
 	'auth.forbidden': 'اجازه‌ی این کار را ندارید.',
 	'command.not_found': 'این دستور وجود ندارد.',
 	'command.needs_approval': 'این کار به تأیید نیاز دارد.',

@@ -26,6 +26,7 @@
 		onretry,
 		emptyTitle = KIT.emptyTitle,
 		emptyText,
+		emptyIcon,
 		note,
 		level = 2
 	}: {
@@ -39,6 +40,8 @@
 		emptyTitle?: string;
 		/** Why this report may be empty. */
 		emptyText?: string;
+		/** The empty state's icon (default: the kit's empty box). */
+		emptyIcon?: string;
 		/** One line under the view, e.g. rows left out. */
 		note?: string;
 		/** Heading level of the title. */
@@ -63,7 +66,7 @@
 	{:else if status === 'error'}
 		<ErrorPanel message={error} {onretry} />
 	{:else if !data || empty}
-		<EmptyState title={emptyTitle} text={emptyText} />
+		<EmptyState title={emptyTitle} text={emptyText} icon={emptyIcon} />
 	{:else if data.shape === 'scalar'}
 		<StatCard
 			label={data.label}
@@ -77,22 +80,26 @@
 		<LineChart title={data.label ?? title} series={data.series} format={data.format} area={data.series.length === 1} />
 	{:else}
 		{@const m = data.measures[0]}
-		{#if views.includes('bar-chart')}
-			<BarChart title={m?.label ?? title} data={chartRanks(data)} format={m?.format} />
-		{:else if views.includes('donut-chart')}
-			<DonutChart title={m?.label ?? title} data={chartRanks(data)} format={m?.format} />
-		{/if}
-		{#if table}
-			{#key table}
-				<DataTable label={title} columns={table.columns} load={table.load} pageSize={10} />
-			{/key}
-		{/if}
+		{@const donut = views.includes('donut-chart')}
+		<div class="body" class:pair={donut && !!table}>
+			{#if views.includes('bar-chart')}
+				<BarChart title={m?.label ?? title} data={chartRanks(data)} format={m?.format} />
+			{:else if donut}
+				<div class="donut"><DonutChart title={m?.label ?? title} data={chartRanks(data)} format={m?.format} /></div>
+			{/if}
+			{#if table}
+				{#key table}
+					<div class="table"><DataTable label={title} columns={table.columns} load={table.load} pageSize={10} /></div>
+				{/key}
+			{/if}
+		</div>
 	{/if}
 	{#if note && status === 'ready' && !empty}<p class="note">{note}</p>{/if}
 </section>
 
 <style>
 	.report {
+		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-gap-stack);
@@ -108,6 +115,28 @@
 	.title {
 		margin: 0;
 		font-size: var(--font-size-lg);
+	}
+	.body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-stack);
+		min-inline-size: 0;
+	}
+	.table {
+		min-inline-size: 0;
+	}
+	/*
+	 * A donut and its table sit side by side when the table still gets its
+	 * full-table width (the data table turns into cards under 40rem): the
+	 * donut with its shares in a narrow column, the numbers beside it.
+	 */
+	@container (min-width: 58rem) {
+		.body.pair {
+			display: grid;
+			grid-template-columns: 16rem minmax(0, 1fr);
+			column-gap: 2rem;
+			align-items: start;
+		}
 	}
 	.caption,
 	.note {

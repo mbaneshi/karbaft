@@ -32,7 +32,7 @@ import Devices from './devices/+page.svelte';
 import Places from './places/+page.svelte';
 import Clicks from './clicks/+page.svelte';
 import Paths from './paths/+page.svelte';
-import Live from './live/+page.svelte';
+import Live, { ago } from './live/+page.svelte';
 
 globalThis.ResizeObserver ??= class {
 	observe() {}
@@ -202,14 +202,19 @@ describe('bazdid reports', () => {
 			])
 		);
 		const { container } = render(Places);
-		await waitFor(() => expect(container.querySelectorAll('path[data-code]').length).toBe(31));
+		// the world view first: countries shaded from the country totals (Iran's provinces summed)
+		await waitFor(() => expect(container.querySelector('path[data-code="IR"]')).toHaveAttribute('data-step', '4'));
+		expect(container.querySelector('path[data-code="DE"]')).toHaveAttribute('data-step', '0');
+		expect(container.querySelector('path[data-code="BR"]')).toHaveAttribute('data-step', '-1');
+		await fireEvent.click(screen.getByRole('tab', { name: BAZDID.mapIran }));
+		await waitFor(() => expect(container.querySelectorAll('path[data-code^="IR-"]').length).toBe(31));
 		expect(container.querySelector('path[data-code="IR-23"]')).toHaveAttribute('data-step', '4');
 		expect(container.querySelector('path[data-code="IR-07"]')).toHaveAttribute('data-step', '1');
 		const rows = await bodyRows(BAZDID.placeList);
 		expect(rows).toHaveLength(5);
-		expect(rows[0]).toHaveTextContent('استان تهران');
-		expect(rows[1]).toHaveTextContent('تهران');
-		expect(rows[1]).not.toHaveTextContent('استان تهران');
+		expect(rows[0]).toHaveTextContent('کل استان تهران');
+		expect(rows[1]).toHaveTextContent('شهر تهران');
+		expect(rows[1]).not.toHaveTextContent('کل استان');
 		expect(rows[3]).toHaveTextContent('آلمان');
 		expect(rows[4]).toHaveTextContent(BAZDID.unknownPlace);
 		expect(screen.getByText(BAZDID.attribution)).toHaveTextContent('DB-IP');
@@ -291,10 +296,33 @@ describe('bazdid live', () => {
 		expect(api.live).toHaveBeenCalledTimes(4);
 	});
 
-	it('says when nobody is here, and why some visitors never appear', async () => {
-		vi.mocked(api.live).mockResolvedValue({ ...LIVE, visitors: 0, pages: [] });
+	it('says when nobody is here, when the last visit was, and why some visitors never appear', async () => {
+		vi.mocked(api.live).mockResolvedValue({ ...LIVE, visitors: 0, pages: [], last_seen: '2026-12-08T05:18:00Z' });
 		render(Live);
 		expect(await screen.findByText(BAZDID.liveNone)).toBeInTheDocument();
-		expect(screen.getByText(BAZDID.liveWhy)).toBeInTheDocument();
+		const why = screen.getByText(new RegExp(BAZDID.liveWhy));
+		expect(why).toHaveTextContent('آخرین بازدید: ۱۲ دقیقه پیش');
+		expect(screen.getByRole('article', { name: BAZDID.liveTitle })).toHaveTextContent('۱۲ دقیقه پیش');
+		expect(screen.getByText(BAZDID.liveOn)).toBeInTheDocument();
+	});
+
+	it('shows that it is live, and paused while hidden', async () => {
+		vi.mocked(api.live).mockResolvedValue(LIVE);
+		const { container } = render(Live);
+		await screen.findByRole('article', { name: BAZDID.liveTitle });
+		expect(container.querySelector('.status')).toHaveAttribute('data-state', 'on');
+		expect(screen.getByText(BAZDID.noVisitYet)).toBeInTheDocument();
+		await setVisibility('hidden');
+		expect(container.querySelector('.status')).toHaveAttribute('data-state', 'off');
+		expect(screen.getByText(BAZDID.liveOff)).toBeInTheDocument();
+	});
+
+	it('reads elapsed time in plain words', () => {
+		const now = '2026-12-08T10:00:00Z';
+		expect(ago('2026-12-08T09:59:40Z', now)).toBe(BAZDID.ago.now);
+		expect(ago('2026-12-08T09:48:00Z', now)).toBe('۱۲ دقیقه پیش');
+		expect(ago('2026-12-08T07:00:00Z', now)).toBe('۳ ساعت پیش');
+		expect(ago('2026-12-05T10:00:00Z', now)).toBe('۳ روز پیش');
+		expect(ago(null, now)).toBe('');
 	});
 });

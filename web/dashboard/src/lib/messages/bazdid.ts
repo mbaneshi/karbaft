@@ -62,8 +62,16 @@ export const BAZDID = {
 	os: 'سیستم‌عامل',
 	browsers: 'مرورگر',
 	screens: 'عرض صفحه‌نمایش',
-	map: 'بازدید بر پایهٔ استان',
-	mapDesc: 'فقط بازدیدهای داخل ایران روی نقشه است؛ بقیه در فهرست می‌آیند.',
+	map: 'نقشهٔ بازدید',
+	mapView: 'نمای نقشه',
+	mapWorld: 'جهان',
+	mapIran: 'ایران',
+	mapWorldDesc: 'بازدید از هر کشور؛ نشانگر را روی کشور ببرید تا عددش را ببینید.',
+	mapDesc: 'بازدیدهای داخل ایران به تفکیک استان؛ بازدیدهای خارج از ایران در نمای «جهان» و فهرست می‌آیند.',
+	mapIranNone: 'در این بازه بازدیدی از داخل ایران ثبت نشده است.',
+	placeNote: 'ردیف «کل استان» همهٔ بازدیدهای آن استان است و شهرهای آن استان هم جزو همین عدد هستند.',
+	botNote:
+		'ربات‌ها و خزنده‌های شناخته‌شده (مانند موتورهای جست‌وجو و پیش‌نمایش پیوندها) از روی نام مرورگرشان شناخته و از آمار کنار گذاشته می‌شوند؛ ربات‌هایی که خود را مرورگر معمولی جا می‌زنند ممکن است هنوز شمرده شوند.',
 	placeList: 'فهرست مکان‌ها',
 	clickList: 'کلیک‌ها',
 	entryPages: 'صفحه‌های ورود',
@@ -73,7 +81,7 @@ export const BAZDID = {
 	more: (n: string) => `${n} ردیف دیگر نمایش داده نشده است.`,
 
 	// labels for keys
-	device: { phone: 'گوشی', tablet: 'تبلت', desktop: 'رایانه', bot: 'ربات', unknown: 'نامشخص' } as Record<string, string>,
+	device: { phone: 'گوشی', tablet: 'تبلت', desktop: 'کامپیوتر', bot: 'ربات', unknown: 'نامشخص' } as Record<string, string>,
 	osName: {
 		android: 'اندروید',
 		ios: 'آی‌اواس',
@@ -101,16 +109,17 @@ export const BAZDID = {
 		referral: 'پیوند از سایت دیگر',
 		internal: 'درون سایت'
 	} satisfies Record<SourceKind, string>,
-	clickKind: { link: 'پیوند', button: 'دکمه', tracked: 'نشان‌دار' } satisfies Record<ClickKind, string>,
+	clickKind: { link: 'پیوند', button: 'دکمه', tracked: 'علامت‌دار' } satisfies Record<ClickKind, string>,
 	unknownPlace: 'نامشخص',
-	provinceTotal: (name: string) => `استان ${name}`,
+	provinceTotal: (name: string) => `کل استان ${name}`,
+	city: (name: string) => `شهر ${name}`,
 	direct: 'ورود مستقیم',
 
 	// empty states: why a report may be empty
 	emptyTitle: 'در این بازه داده‌ای نیست',
 	emptyWhy:
 		'آمار از روزی که بازدید روی این سایت راه افتاد جمع می‌شود. بازدیدکنندگانی که «ردیابی نکن» (GPC یا DNT) را روشن کرده‌اند فقط در شمار بازدیدها می‌آیند؛ بازدیدکننده، مسیر و زمانشان ثبت نمی‌شود.',
-	emptyClicks: 'کلیک روی پیوندها، دکمه‌ها و اجزای نشان‌دار (data-track) شمرده می‌شود؛ هنوز کلیکی ثبت نشده است.',
+	emptyClicks: 'کلیک روی پیوندها، دکمه‌ها و اجزای علامت‌دار (data-track) شمرده می‌شود؛ هنوز کلیکی ثبت نشده است.',
 	emptyPaths: 'مسیرها از نشست‌های بسته‌شده ساخته می‌شوند: یک نشست پس از ۳۰ دقیقه بی‌کاری بسته می‌شود.',
 	privacy: 'بدون کوکی؛ نشانی IP یا مشخصات مرورگر ذخیره نمی‌شود و مسیرهای روزانه پس از ۳۰ روز پاک می‌شوند.',
 	attribution: 'دادهٔ مکان: DB-IP (IP to City Lite)، با مجوز CC BY 4.0.',
@@ -120,7 +129,18 @@ export const BAZDID = {
 	liveDesc: 'بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند؛ هر ۱۵ ثانیه تازه می‌شود.',
 	livePages: 'صفحه‌های باز',
 	liveAt: (t: string) => `به‌روز شده: ${t}`,
-	livePaused: 'تازه‌سازی تا بازگشت به این زبانه متوقف است.',
+	liveOn: 'زنده',
+	liveOnHint: 'هر ۱۵ ثانیه خودکار تازه می‌شود',
+	liveOff: 'متوقف',
+	lastVisit: (ago: string) => `آخرین بازدید: ${ago}`,
+	noVisitYet: 'هنوز بازدیدی ثبت نشده است.',
+	ago: {
+		now: 'همین الان',
+		minutes: (n: string) => `${n} دقیقه پیش`,
+		hours: (n: string) => `${n} ساعت پیش`,
+		days: (n: string) => `${n} روز پیش`
+	},
+	livePaused: 'تازه‌سازی تا بازگشت به این تب متوقف است.',
 	liveNone: 'در ۵ دقیقهٔ گذشته بازدیدکننده‌ای دیده نشده است.',
 	liveWhy: 'بازدیدکنندگانی که «ردیابی نکن» را روشن کرده‌اند در این فهرست نمی‌آیند.'
 };

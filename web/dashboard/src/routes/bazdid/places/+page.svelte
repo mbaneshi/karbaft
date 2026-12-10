@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { places, type PlaceRow, type Report } from '$lib/api/bazdid';
-	import { EmptyState, ErrorPanel, Skeleton } from '$lib/components';
-	import { IranMap } from '$lib/components/data';
+	import { EmptyState, ErrorPanel, Skeleton, Tabs } from '$lib/components';
+	import { IranMap, WorldMap } from '$lib/components/data';
 	import { provinceName } from '$lib/components/data/choropleth';
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { KIT } from '$lib/messages/kit';
@@ -22,6 +22,11 @@
 	const provinces = $derived(
 		(r.data?.rows ?? []).filter((p) => p.country === 'IR' && p.province && p.city === null).map((p) => ({ key: p.province, value: p.views }))
 	);
+	/** Country totals (rows without a city; Iran's provinces sum up), for the world map. */
+	const countries = $derived(
+		(r.data?.rows ?? []).filter((p) => p.city === null).map((p) => ({ key: p.country, value: p.views }))
+	);
+	let view = $state('world');
 </script>
 
 <section class="map" aria-labelledby="bz-map" aria-busy={r.status === 'loading'}>
@@ -31,10 +36,27 @@
 		<Skeleton lines={6} />
 	{:else if r.status === 'error'}
 		<ErrorPanel message={r.error} onretry={r.retry} />
-	{:else if provinces.length === 0}
+	{:else if countries.length === 0}
 		<EmptyState title={BAZDID.emptyTitle} text={BAZDID.emptyWhy} />
 	{:else}
-		<IranMap title={BAZDID.views} description={BAZDID.mapDesc} data={provinces} />
+		<Tabs
+			label={BAZDID.mapView}
+			bind:value={view}
+			items={[
+				{ value: 'world', label: BAZDID.mapWorld },
+				{ value: 'iran', label: BAZDID.mapIran }
+			]}
+		>
+			{#snippet panel(v)}
+				{#if v === 'world'}
+					<WorldMap title={BAZDID.views} description={BAZDID.mapWorldDesc} data={countries} />
+				{:else if provinces.length === 0}
+					<EmptyState title={BAZDID.emptyTitle} text={BAZDID.mapIranNone} />
+				{:else}
+					<IranMap title={BAZDID.views} description={BAZDID.mapDesc} data={provinces} />
+				{/if}
+			{/snippet}
+		</Tabs>
 	{/if}
 </section>
 
@@ -68,6 +90,8 @@
 	}}
 />
 
+<p class="attribution">{BAZDID.placeNote}</p>
+<p class="attribution">{BAZDID.botNote}</p>
 <p class="attribution">{BAZDID.attribution}</p>
 
 <style>

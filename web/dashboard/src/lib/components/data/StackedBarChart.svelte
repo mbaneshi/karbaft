@@ -41,7 +41,8 @@
 	const y = $derived(linear([0, ticks[ticks.length - 1]], [height - PAD.bottom, PAD.top]));
 	const slot = $derived((w - PAD.axis - PAD.end) / Math.max(1, n));
 	const bw = $derived(Math.max(2, Math.min(40, slot * 0.68)));
-	const cx = $derived((i: number) => w - PAD.axis - slot * (i + 0.5));
+	/** Centre of category i: time runs left to right even in RTL. */
+	const cx = $derived((i: number) => PAD.end + slot * (i + 0.5));
 	const labels = $derived(thin(n, Math.floor((w - PAD.axis) / 64)));
 
 	/** Segments of category i, bottom up, with a 2 px gap between them. */
@@ -62,7 +63,7 @@
 
 	function pick(e: PointerEvent) {
 		const box = (e.currentTarget as SVGElement).getBoundingClientRect();
-		const i = Math.floor((w - PAD.axis - (e.clientX - box.left)) / slot);
+		const i = Math.floor((e.clientX - box.left - PAD.end) / slot);
 		active = i >= 0 && i < n ? i : -1;
 	}
 
@@ -87,14 +88,14 @@
 	head={[KIT_DATA.category, ...shown.map((s) => s.label), KIT_DATA.total]}
 	rows={categories.map((c, i) => [axisLabel(c), ...shown.map((s) => fmt(s.values[i] ?? 0)), fmt(totals[i])])}
 	count={n}
+	timeline
 	{announce}
 	{tip}
 	bind:active
 	bind:width
 >
 	{#snippet plot()}
-		<svg width={w} {height} viewBox="0 0 {w} {height}" role="img" aria-labelledby="{uid}-t" onpointermove={pick}>
-			<title id="{uid}-t">{title}</title>
+		<svg width={w} {height} viewBox="0 0 {w} {height}" role="img" aria-label={title} onpointermove={pick}>
 			{#each ticks as t (t)}
 				<line class="grid" x1={PAD.end} x2={w - PAD.axis} y1={y(t)} y2={y(t)} />
 				<text x={w - PAD.axis + 8} y={y(t)} dy="0.32em" text-anchor="end">{formatValue(t, 'compact')}</text>

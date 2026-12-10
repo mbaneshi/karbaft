@@ -149,6 +149,8 @@ export interface Live {
 	at: string;
 	visitors: number;
 	pages: LivePage[];
+	/** The latest counted view (any visitor), to the minute; absent when none. */
+	last_seen?: string | null;
 }
 
 // ---- calls (lane C2) ----

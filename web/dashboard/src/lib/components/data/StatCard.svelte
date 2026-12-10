@@ -18,20 +18,24 @@
 		better = 'up',
 		series,
 		hint,
-		compare = true
+		compare = true,
+		ends
 	}: {
 		label: string;
 		value: number;
 		previous?: number | null;
 		format?: ValueFormat;
 		better?: 'up' | 'down';
-		/** Optional daily values for a sparkline. */
+		/** Optional daily values, oldest first: a trend strip under the number. */
 		series?: number[];
+		/** What the first and last points are (e.g. their Jalali days), printed under the strip's ends. */
+		ends?: [string, string];
 		hint?: string;
 		/** The change against the previous period; off for figures that have none (a balance). */
 		compare?: boolean;
 	} = $props();
 
+	let stripW = $state(0);
 	const t = $derived(trend(value, previous));
 	const moved = $derived(t.direction === 'up' || t.direction === 'down');
 	const tone = $derived(moved ? (t.direction === better ? 'success' : 'danger') : 'neutral');
@@ -49,10 +53,7 @@
 
 <article class="stat" aria-label={label}>
 	<p class="label" aria-hidden="true">{label}</p>
-	<div class="main">
-		<p class="value">{formatValue(value, format)}</p>
-		{#if series && series.length > 1}<Sparkline values={series} {label} {format} />{/if}
-	</div>
+	<p class="value">{formatValue(value, format)}</p>
 	{#if compare}
 	<p class="trend" data-direction={t.direction}>
 		{#if moved}
@@ -70,6 +71,15 @@
 	</p>
 	{/if}
 	{#if hint}<p class="hint">{hint}</p>{/if}
+	{#if series && series.length > 1}
+		<div class="strip" bind:clientWidth={stripW}>
+			<Sparkline values={series} {label} {format} width={stripW || 200} height={36} axis />
+			<p class="ends" aria-hidden="true">
+				<span dir="rtl">{ends?.[0] ?? ''}</span>
+				<span dir="rtl" class="last">{ends ? `${ends[1]}: ` : ''}<b>{formatValue(series[series.length - 1], format)}</b></span>
+			</p>
+		</div>
+	{/if}
 </article>
 
 <style>
@@ -89,12 +99,6 @@
 		margin: 0;
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
-	}
-	.main {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
 	}
 	.value {
 		margin: 0;
@@ -128,10 +132,29 @@
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
 	}
-	@container (max-width: 14rem) {
-		.main {
-			flex-direction: column;
-			align-items: flex-start;
-		}
+	.strip {
+		margin-block-start: 0.25rem;
+		min-inline-size: 0;
+	}
+	.strip :global(svg) {
+		display: block;
+	}
+	/* time runs left to right: the oldest day under the left end, the newest (with its value) under the right */
+	.ends {
+		direction: ltr;
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin: 0.2rem 0 0;
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
+	}
+	.ends span {
+		unicode-bidi: isolate;
+	}
+	.ends b {
+		color: var(--color-text-default);
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 </style>

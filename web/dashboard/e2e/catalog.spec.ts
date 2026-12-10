@@ -24,7 +24,8 @@ const ENTRIES = [
 	'skeleton',
 	'sparkline',
 	'stacked-bar-chart',
-	'stat-card'
+	'stat-card',
+	'world-map'
 ];
 
 test('the catalog index lists every entry', async ({ page, external }) => {
@@ -141,14 +142,14 @@ test('data table: sort, keyset paging and filter chips', async ({ page, external
 	await expect(page.getByText('صفحهٔ ۱').first()).toBeVisible();
 	// a typed filter: city contains «شیراز»
 	const fixture = page.locator('[data-fixture="leads"]');
-	await fixture.getByRole('button', { name: 'افزودن پالایه' }).click();
+	await fixture.getByRole('button', { name: 'افزودن فیلتر' }).click();
 	await fixture.getByRole('combobox', { name: 'ستون' }).click();
 	await page.getByRole('option', { name: 'شهر' }).click();
 	await fixture.getByRole('textbox', { name: 'مقدار' }).fill('شیراز');
 	await fixture.getByRole('button', { name: 'افزودن', exact: true }).click();
-	await expect(fixture.getByRole('button', { name: 'حذف پالایهٔ شهر شامل شیراز' })).toBeVisible();
+	await expect(fixture.getByRole('button', { name: 'حذف فیلتر شهر شامل شیراز' })).toBeVisible();
 	await expect(g.locator('[data-label="شهر"]')).toHaveText(['شیراز', 'شیراز', 'شیراز', 'شیراز']);
-	await fixture.getByRole('button', { name: 'حذف پالایهٔ شهر شامل شیراز' }).click();
+	await fixture.getByRole('button', { name: 'حذف فیلتر شهر شامل شیراز' }).click();
 	await expect(g.getByRole('row')).toHaveCount(9);
 });
 
@@ -180,8 +181,8 @@ test('charts: keyboard exploration announces values; data table toggle', async (
 	await open(page, '/dev-kit/catalog/line-chart', 'light');
 	const plot = page.getByRole('group', { name: /^بازدید روزانه/ });
 	await plot.focus();
-	await page.keyboard.press('ArrowLeft'); // RTL: first day is at the right; Left moves forward
-	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('ArrowRight'); // time runs left to right even in RTL; Right moves forward
+	await page.keyboard.press('ArrowRight');
 	await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'بازدیدکننده ۹۸' })).toHaveCount(1);
 	await page.keyboard.press('End');
 	await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'بازدیدکننده ۲۱۴' })).toHaveCount(1);
@@ -201,4 +202,16 @@ test('iran map: provinces are shaded from the ranking', async ({ page, external 
 	await map.getByRole('group').focus();
 	await page.keyboard.press('ArrowDown');
 	await expect(map.locator('[aria-live="polite"]')).toHaveText('تهران: ۱٬۴۵۰');
+});
+
+test('world map: countries are shaded and the tooltip shows the number', async ({ page, external }) => {
+	void external;
+	await open(page, '/dev-kit/catalog/world-map', 'light');
+	const map = page.locator('[data-fixture="visits"]');
+	await expect(map.locator('path[data-code="IR"]')).toHaveAttribute('data-step', '4');
+	await expect(map.locator('path[data-code="BR"]')).toHaveAttribute('data-step', '-1');
+	await map.locator('path[data-code="IR"]').hover();
+	await expect(map.locator('.tip')).toContainText('۱٬۹۸۰');
+	await map.locator('path[data-code="BR"]').hover();
+	await expect(map.locator('.tip')).toContainText('بدون داده');
 });

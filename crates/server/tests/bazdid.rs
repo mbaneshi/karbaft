@@ -476,6 +476,12 @@ async fn the_read_apis_return_the_contract_shapes() {
     let live: Live = get(&app, &cookie, "/v1/bazdid/live").await;
     assert_eq!(live.visitors, 2);
     assert_eq!(live.pages.len(), 2);
+    // the latest view, to the minute only
+    assert!(
+        live.last_seen
+            .as_deref()
+            .is_some_and(|t| t.ends_with(":00Z"))
+    );
 
     // Close the sessions so entries, exits and flows are counted.
     flush(&state).await;

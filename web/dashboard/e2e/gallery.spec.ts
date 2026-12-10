@@ -130,7 +130,7 @@ test('sheet is a bottom sheet on phones', async ({ page, external }) => {
 	await page.setViewportSize({ width: 360, height: 780 });
 	await open(page, '/dev-kit', 'light');
 	await page.getByRole('button', { name: 'باز کردن برگه' }).click();
-	const sheet = page.getByRole('dialog', { name: 'پالایه‌ها' });
+	const sheet = page.getByRole('dialog', { name: 'فیلترها' });
 	await expect(sheet).toBeVisible();
 	const box = (await sheet.boundingBox())!;
 	expect(Math.round(box.y + box.height)).toBe(780);

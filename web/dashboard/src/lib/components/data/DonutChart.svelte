@@ -95,8 +95,7 @@
 >
 	{#snippet plot()}
 		<div class="donut">
-			<svg width={size} height={size} viewBox="0 0 {size} {size}" role="img" aria-labelledby="{uid}-t" onpointermove={pick}>
-				<title id="{uid}-t">{title}</title>
+			<svg width={size} height={size} viewBox="0 0 {size} {size}" role="img" aria-label={title} onpointermove={pick}>
 				{#if total === 0}
 					<circle cx={cx} cy={R} r={(R + r) / 2} class="empty" stroke-width={R - r} />
 				{/if}
@@ -150,7 +149,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.35rem;
-		flex: 1 1 10rem;
+		flex: 0 1 14rem;
+		min-inline-size: 9rem;
 		font-size: var(--font-size-sm);
 	}
 	.parts li {
@@ -169,5 +169,8 @@
 	}
 	.name {
 		flex: 1;
+	}
+	.num {
+		font-variant-numeric: tabular-nums;
 	}
 </style>
