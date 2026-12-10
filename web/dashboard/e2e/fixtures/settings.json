@@ -686,7 +686,7 @@
       },
       {
         "group": "chrome",
-        "label": "سربرگ، منو و پانویس",
+        "label": "بالا و پایین صفحه",
         "schema": {
           "$defs": {
             "MenuItem": {
