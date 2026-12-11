@@ -271,3 +271,13 @@ These amend §7. Where they conflict, §8 wins.
 5. Docs: deploy README section; the runbook gets "register a host".
 
 `dial-out`, `ssh-forward` and `https-mtls` are later transports: designed now, built when a host needs them (the first on-prem customer for `dial-out`).
+
+## §9 — Amendments from the step-0 final review (2026-12-11)
+
+Made before any agent was deployed, so no compatibility cost:
+- **The signed string is host-bound and signs the logical path:** `KARB-FLEET-V1\n{host_id}\n{METHOD}\n{path_and_query}\n{hex(sha256(body))}\n{timestamp}\n{nonce}`. The control room signs with the configured host id; the agent verifies with its own `host_id`. A request captured for one host is refused by every other host. A host `base_url` must have path `/` (no prefix, query or fragment).
+- **`disk_free_bytes` is `Option<u64>`:** `None` means unknown (the disk check failed); a real `0` means full.
+- **Transport name:** `http` everywhere (WireGuard stays outside the agent).
+- **Timeouts:** the control room's transport timeout (30 s) is longer than the agent's ops timeout (20 s), so a slow `karb-ctl` is not misread as an unreachable host.
+- **The fleet page and `/v1/fleet/status` exist only on the control room** (`[control_room]` configured). Elsewhere the API answers 404 and the menu hides the entry.
+- **The offsite status file is world-readable** (`0644`, names and hashes only), so the unprivileged agent can report it.
