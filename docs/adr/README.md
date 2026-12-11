@@ -29,3 +29,4 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0021](0021-design-system.md) | One token structure, separate theme manifests; headless primitives after an RTL check | two-way | accepted; built after H0-4 (FD-18) |
 | [0022](0022-module-qualified-identifiers.md) | Module-qualified entity and operation names, short aliases while unambiguous | one-way | accepted, H1 |
 | [0023](0023-integration-taxonomy.md) | Five kinds of external integration (capability, channel, source, display, userland), each with one home; vendor registry in `docs/roadmap/integrations.csv` | two-way | accepted (FD-19) |
+| [0024](0024-architecture-guardrails.md) | Fitness ratchets F20–F22, a generated system map, the one-way-door list, *organization* defined | two-way | accepted; F23 awaits approval |
