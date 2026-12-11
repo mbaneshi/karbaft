@@ -588,6 +588,141 @@ waits for `/readyz`. Then check: `sudo karb-ctl exec <site> -- audit verify
 --config /etc/karb/<site>.toml` prints `ok`, the site and the dashboard
 load, and the head hash matches the one you recorded.
 
+## Host agent (#191)
+
+`karb-agent` is a small signed-request API on a host, for the control room.
+Version 1 answers `ping`, `status` and `capabilities`; the only thing it does
+as root is `karb-agent-ops status` (read-only), through one sudo rule. It
+listens on the tunnel address only and trusts only the control room's public
+keys.
+
+Install (as root; the binary comes from the release image, `/karb-agent`):
+
+```sh
+install -o root -g root -m 0755 karb-agent /usr/local/bin/karb-agent
+install -m 0755 -o root -g root deploy/karb-agent-ops /usr/local/sbin/karb-agent-ops
+install -m 0644 deploy/karb-agent.service /etc/systemd/system/
+useradd --system --no-create-home --shell /usr/sbin/nologin karb-agent
+install -d -m 0750 -o root -g karb-agent /etc/karb-agent
+install -m 0640 -o root -g karb-agent deploy/agent.toml.example /etc/karb-agent/agent.toml
+$EDITOR /etc/karb-agent/agent.toml   # host_id, listen, trusted_keys
+```
+
+The sudo rule. The target file name must contain **no dot**: sudo's
+`#includedir` skips names with a `.` (or ending in `~`), so
+`karb-agent.sudoers` would be silently ignored.
+
+```sh
+install -m 0440 deploy/karb-agent.sudoers /etc/sudoers.d/92-karb-agent \
+  && visudo -cf /etc/sudoers.d/92-karb-agent
+```
+
+A host may run sudo-rs instead of classic sudo (`sudo --version` says which).
+The rule has no `Defaults` lines, so it reads the same under both.
+
+Keys. The control room signs with an Ed25519 key; each host trusts the public
+half. On the control room's machine:
+
+```sh
+# the private key, PKCS#8 DER (keep it secret; this is the signing key)
+openssl genpkey -algorithm ed25519 -outform DER -out control.key
+# the public key as base64 of the raw 32 bytes: the last 32 bytes of the
+# SPKI DER; paste this into trusted_keys on every host
+openssl pkey -inform DER -in control.key -pubout -outform DER | tail -c 32 | base64
+```
+
+`crates/fleet-proto/tests/openssl_keys.rs` runs these exact commands and
+checks the result against `SigningKey::from_pkcs8` and
+`PublicKey::from_base64` (it skips if `openssl` is missing). To rotate, list
+the old and new public keys together, switch the control room, then drop the
+old one.
+
+Check the setup before starting (the unit also runs it before every start):
+
+```sh
+sudo -u karb-agent /usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml self-test
+```
+
+`self-test` checks the config, decodes the keys, refuses a wildcard `listen`,
+and runs `ops_command status` once (read-only, 20 s timeout), requiring the
+karb-ctl JSON array; a failure prints one line and exits non-zero. Because the
+unit runs it as `ExecStartPre` inside its own sandbox, a broken sudo path
+stops the unit from starting. Then `systemctl enable --now karb-agent`.
+
+Firewall. Bind the tunnel address only (for example `listen =
+"10.77.0.2:7700"`, never `0.0.0.0`), and let only the control room in:
+
+```sh
+ufw allow in on <tunnel-iface> from <control-room-tunnel-ip> to any port 7700 proto tcp
+```
+
+ufw must be active with default deny for incoming traffic (check with
+`ufw status verbose`: `Default: deny (incoming)`).
+
+Then, from a third machine (not the control room, not the host), check that
+the port is closed on the public address: `nc -vz -w3 <public-ip> 7700` must
+time out or be refused.
+
+Offsite. `status` reads `/var/lib/karb-offsite/offsite-status.json` (the last
+good `karb-offsite` run), so that file must be readable by the `karb-agent`
+user: `karb-offsite` writes it `0644` in a `0755` directory
+(`StateDirectoryMode=0755`); it holds only site names, backup file names and
+hashes. A missing file is reported as no offsite; an unreadable or malformed
+one is logged by kind and also reported as no offsite.
+
+### Control room
+
+The control room is the one karb site with a `[control_room]` section in its
+config (`/etc/karb/<site>.toml`). It polls every listed host agent with
+signed `GET /v1/status` requests and shows the results on the «سایت‌های
+مشتری» dashboard page; on every other site that page and
+`/v1/fleet/status` do not exist.
+
+- `signing_key_file`: the control room's private key, PKCS#8 DER (the
+  `openssl genpkey` command above). Keep it root-only in the site's key
+  directory `/etc/karb/<site>.d/` and name it by its bare file name: it
+  resolves through the systemd credential directory like any provider key
+  (see "Provider keys"). It is read once at start; a missing or bad key
+  stops the site from starting.
+- `poll_secs`: seconds between polls; default 300, at least 30.
+- `stale_after_secs`: a host with no good report for this long is shown as
+  «بی‌خبر»; default 900, and it must be at least `poll_secs`.
+- `[[control_room.hosts]]`, one per host:
+  - `id`: must equal that agent's `host_id`. Requests are signed for this id
+    and the agent verifies them with its own `host_id`, so a wrong id is
+    refused (`auth`); a report naming another host is stored as `mismatch`.
+  - `base_url`: `http://<tunnel ip>:<port>/`, path `/` only, no user or
+    password (the agent's routes are signed as `/v1/...`).
+  - `transport = "http"` (the default and the only one; WireGuard is the
+    tunnel underneath, outside the agent).
+
+```toml
+[control_room]
+signing_key_file = "fleet.key"   # /etc/karb/<site>.d/fleet.key
+poll_secs = 300
+stale_after_secs = 900
+
+[[control_room.hosts]]
+id = "arvan-box"                 # = host_id in that host's agent.toml
+base_url = "http://10.77.0.2:7700/"
+transport = "http"
+```
+
+Register a host:
+
+1. Make the control room's key once (see "Keys" above): install the private
+   key with `sudo install -m 600 /dev/stdin /etc/karb/<site>.d/fleet.key`
+   (from the DER file: `sudo install -m 600 control.key
+   /etc/karb/<site>.d/fleet.key`), and derive its public key.
+2. On the host, put that public key in `trusted_keys` in
+   `/etc/karb-agent/agent.toml`, set `host_id`, and restart `karb-agent`.
+3. In the control room's config add a `[[control_room.hosts]]` entry whose
+   `id` is the agent's `host_id` and whose `base_url` is its tunnel address.
+4. `sudo systemctl restart karb@<site>` for the control room.
+5. Open the «سایت‌های مشتری» page: the host appears at once as «بی‌خبر»
+   («هنوز گزارشی نرسیده است.») and shows its sites after the first poll. An
+   `auth` badge means a key or `id` mismatch or a skewed clock.
+
 ## Health, readiness and status (H0-12, #58)
 
 - `GET /healthz` is public and cheap: `ok` when the process answers and the

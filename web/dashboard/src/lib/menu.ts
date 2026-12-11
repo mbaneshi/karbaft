@@ -33,7 +33,8 @@ export interface MenuEntry {
 	href: string;
 	/**
 	 * Lower comes first; ties keep declaration order. Taken: settings 10,
-	 * entities 20, agent 30, bazdid 40, outbox 50, usage 60, wallet 70,
+	 * entities 20, crm 21, agent 30, bazdid 40, outbox 50, files 52,
+	 * daftar 55, end-users 57, fleet 59, usage 60, wallet 70, plans 72,
 	 * account 80. Leave gaps; pick a free number.
 	 */
 	order: number;
@@ -50,6 +51,8 @@ export interface MenuContext {
 	groups: Group[];
 	entities: EntityInfo[];
 	perms: string[];
+	/** True on the control room (`/v1/site/info` `control_room`); unknown counts as false. */
+	controlRoom?: boolean;
 }
 
 export type MenuDecl = MenuEntry | ((ctx: MenuContext) => MenuEntry[]);

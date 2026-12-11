@@ -61,7 +61,10 @@
 				username = user.username;
 				ready = true;
 				siteInfo().then(
-					(s) => (siteName = s.site_name || KIT.home),
+					(s) => {
+						siteName = s.site_name || KIT.home;
+						ctx = { ...ctx, controlRoom: s.control_room === true };
+					},
 					() => {} // the frame works without it
 				);
 			} catch (e) {

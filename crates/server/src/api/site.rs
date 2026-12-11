@@ -26,6 +26,10 @@ pub struct SiteInfo {
     /// can the owner link a chat for site notifications from this site.
     #[serde(default)]
     pub bale_bot: bool,
+    /// True when this site is the control room (`[control_room]` in its
+    /// config): only then does the dashboard show the fleet page.
+    #[serde(default)]
+    pub control_room: bool,
 }
 
 /// `GET /v1/version`.
@@ -47,6 +51,7 @@ async fn info(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Jso
         site_name: state.live.site().name.clone(),
         operator_name: state.config.operator.name.clone(),
         bale_bot: state.config.bale.is_some(),
+        control_room: state.config.control_room.is_some(),
     })
 }
 

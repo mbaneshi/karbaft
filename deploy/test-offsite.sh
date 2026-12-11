@@ -66,6 +66,9 @@ ok "tokens stay off the command line; Bale goes direct"
 
 jq -e '.sites | length == 2 and .[0].site == "alpha"' "$KARB_STATE_DIR/offsite-status.json" >/dev/null || fail "status file"
 ok "status file records the run"
+[[ $(stat -c %a "$KARB_STATE_DIR/offsite-status.json") == 644 ]] || fail "status file mode $(stat -c %a "$KARB_STATE_DIR/offsite-status.json"), want 644"
+[[ $(stat -c %a "$KARB_STATE_DIR") == 755 ]] || fail "state dir mode $(stat -c %a "$KARB_STATE_DIR"), want 755"
+ok "status file is 0644 in a 0755 dir (readable by karb-agent) despite umask 077"
 
 # 2. One named site only.
 : >"$T/curl.log"

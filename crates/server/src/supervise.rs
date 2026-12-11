@@ -35,14 +35,31 @@ impl Backoff {
 pub const CRASH_LOOP_PANICS: usize = 3;
 pub const CRASH_LOOP_WINDOW: Duration = Duration::from_secs(10 * 60);
 
-/// Recent panics per supervised task, for `/readyz` (#58). In memory
-/// only: one board per running site.
+/// Recent panics per supervised task, for `/readyz` (#58), and the names
+/// of the tasks started on it. In memory only: one board per running site.
 #[derive(Debug, Default)]
 pub struct TaskBoard {
     panics: Mutex<HashMap<&'static str, Vec<std::time::Instant>>>,
+    started: Mutex<Vec<&'static str>>,
 }
 
 impl TaskBoard {
+    /// Records that task `name` was started on this board.
+    pub fn record_started(&self, name: &'static str) {
+        let mut started = self.started.lock().expect("task board lock");
+        if !started.contains(&name) {
+            started.push(name);
+        }
+    }
+
+    /// Whether a task named `name` was started on this board.
+    pub fn is_started(&self, name: &str) -> bool {
+        self.started
+            .lock()
+            .expect("task board lock")
+            .contains(&name)
+    }
+
     /// Records a panic of task `name` now.
     pub fn record_panic(&self, name: &'static str) {
         let now = std::time::Instant::now();
@@ -84,6 +101,7 @@ where
     F: Fn() -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
+    board.record_started(name);
     supervise_with(name, Backoff::DEFAULT, Some(board.clone()), make)
 }
 

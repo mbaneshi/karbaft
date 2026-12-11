@@ -1,0 +1,27 @@
+# /etc/karb-agent/agent.toml  (root:karb-agent 0640)
+# Every field is shown with its default where it has one.
+
+# Required. ^[a-z0-9-]{1,32}$: this host's name in the control room.
+host_id = "arvan-box"
+
+# Required. The tunnel address only; a wildcard (0.0.0.0, [::]) is refused.
+listen = "10.77.0.2:7700"
+
+# Required, at least one. Base64 of the RAW 32-byte Ed25519 public key of the
+# control room (see deploy/README.md, "Host agent (#191)", for the command).
+trusted_keys = [
+  "REPLACE_WITH_BASE64_PUBLIC_KEY_OF_THE_CONTROL_ROOM",
+]
+
+# Default: every v1 verb. Anything not listed answers 404.
+allowed_verbs = ["ping", "status", "capabilities"]
+
+# Default: the root wrapper through sudo. The verb is appended to this argv.
+ops_command = ["sudo", "-n", "/usr/local/sbin/karb-agent-ops"]
+
+# Default: the file karb-offsite writes (0644, so this user can read it).
+# A missing file means "no offsite".
+offsite_status = "/var/lib/karb-offsite/offsite-status.json"
+
+# Default: the filesystem whose free space `status` reports.
+disk_path = "/var/lib"
