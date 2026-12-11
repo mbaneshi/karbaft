@@ -78,7 +78,11 @@ pub struct HttpTransport {
 }
 
 impl HttpTransport {
-    pub const TIMEOUT: Duration = Duration::from_secs(10);
+    /// Whole-request timeout. The agent gives its ops wrapper up to 20 s
+    /// (`karb_agent::CommandOps::TIMEOUT`) before it answers 502; 30 s leaves
+    /// a margin for the tunnel, so a slow wrapper reads as `http 502` and
+    /// not as `unreachable`.
+    pub const TIMEOUT: Duration = Duration::from_secs(30);
 
     pub fn new(key: SigningKey) -> anyhow::Result<HttpTransport> {
         let client = reqwest::Client::builder()
@@ -92,14 +96,14 @@ impl HttpTransport {
     }
 }
 
-/// `base_url` + `path`, keeping any path prefix in `base_url`.
+/// The agent's origin (`base_url`, whose path config validation pins to
+/// `/`) with `path` as the whole path: what is sent is exactly the route
+/// path that is signed.
 fn target(base: &url::Url, path: &str) -> Result<url::Url, TransportError> {
-    let mut base = base.clone();
-    if !base.path().ends_with('/') {
-        let p = format!("{}/", base.path());
-        base.set_path(&p);
+    if !path.starts_with('/') {
+        return Err(TransportError::Unreachable("bad path".into()));
     }
-    base.join(path.trim_start_matches('/'))
+    base.join(path)
         .map_err(|e| TransportError::Unreachable(format!("bad url: {e}")))
 }
 
@@ -107,12 +111,14 @@ fn target(base: &url::Url, path: &str) -> Result<url::Url, TransportError> {
 impl Transport for HttpTransport {
     async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
         let url = target(&host.base_url, path)?;
-        // The agent verifies over the path and query exactly as sent.
+        // Sign the agent's route path (and query) as sent, bound to this
+        // host's id: the agent verifies with its own `host_id`.
         let signed_path = match url.query() {
             Some(q) => format!("{}?{q}", url.path()),
             None => url.path().to_owned(),
         };
         let headers = self.key.sign_request(
+            &host.id,
             "GET",
             &signed_path,
             b"",
@@ -156,7 +162,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn target_keeps_a_base_prefix() {
+    fn target_is_the_origin_plus_the_route_path() {
         let u = |s: &str| url::Url::parse(s).unwrap();
         assert_eq!(
             target(&u("http://10.0.0.2:7700/"), "/v1/status")
@@ -165,11 +171,17 @@ mod tests {
             "http://10.0.0.2:7700/v1/status"
         );
         assert_eq!(
-            target(&u("http://10.0.0.2:7700/agent"), "/v1/status")
+            target(&u("http://10.0.0.2:7700/"), "/v1/status?x=1")
                 .unwrap()
                 .as_str(),
-            "http://10.0.0.2:7700/agent/v1/status"
+            "http://10.0.0.2:7700/v1/status?x=1"
         );
+        assert!(target(&u("http://10.0.0.2:7700/"), "v1/status").is_err());
+    }
+
+    #[test]
+    fn timeout_outlasts_the_agent_ops_timeout() {
+        assert_eq!(HttpTransport::TIMEOUT, Duration::from_secs(30));
     }
 
     #[test]

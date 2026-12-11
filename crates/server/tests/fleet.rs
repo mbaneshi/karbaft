@@ -235,6 +235,47 @@ fn config_control_room_defaults_and_limits() {
 }
 
 #[test]
+fn config_refuses_stale_after_below_poll_secs() {
+    let e = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\npoll_secs = 600\nstale_after_secs = 300\n",
+    )
+    .unwrap_err();
+    assert!(format!("{e:#}").contains("stale_after_secs"), "{e:#}");
+    load("[control_room]\nsigning_key_file = \"/k/fleet.key\"\npoll_secs = 600\nstale_after_secs = 600\n")
+        .unwrap();
+}
+
+#[test]
+fn config_refuses_base_url_with_a_path() {
+    for u in [
+        "http://10.0.0.2:7700/agent",
+        "http://10.0.0.2:7700/agent/",
+        "http://10.0.0.2:7700/?x=1",
+    ] {
+        let e = load(&format!(
+            "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+             [[control_room.hosts]]\nid = \"host-p\"\nbase_url = \"{u}\"\n"
+        ))
+        .unwrap_err();
+        let shown = format!("{e:#}");
+        assert!(
+            shown.contains("host-p") && shown.contains("base_url"),
+            "{shown}"
+        );
+        assert!(
+            !shown.contains("10.0.0.2") && !shown.contains("agent"),
+            "{shown}"
+        );
+    }
+    // No path at all parses as "/".
+    load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host-p\"\nbase_url = \"http://10.0.0.2:7700\"\n",
+    )
+    .unwrap();
+}
+
+#[test]
 fn config_signing_key_resolves_against_credentials_directory() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("karbaft.toml");
@@ -349,6 +390,24 @@ async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
     (app, state, dir)
 }
 
+/// The API as a control room serving `hosts` would: the same state with a
+/// `[control_room]` section, but no poller writing behind the test's back.
+fn control_room_api(state: &AppState, hosts: &[&str]) -> Router {
+    let cr = ControlRoomConfig {
+        hosts: hosts.iter().map(|h| host(h)).collect(),
+        ..control_room(PathBuf::from("/unused/fleet.key"))
+    };
+    let config = Config {
+        control_room: Some(cr),
+        ..(*state.config).clone()
+    };
+    let state = AppState {
+        config: Arc::new(config),
+        ..state.clone()
+    };
+    karb_server::api::api_router().with_state(state)
+}
+
 async fn login(app: &Router, username: &str) -> String {
     let res = app
         .clone()
@@ -392,7 +451,8 @@ async fn fleet_status(app: &Router, cookie: Option<&str>) -> (StatusCode, Value)
 
 #[tokio::test]
 async fn fleet_status_requires_login() {
-    let (app, _state, _d) = app_with_admin().await;
+    let (_app, state, _d) = app_with_admin().await;
+    let app = control_room_api(&state, &["h1"]);
     let (status, _) = fleet_status(&app, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let editor = login(&app, "editor").await;
@@ -401,14 +461,33 @@ async fn fleet_status_requires_login() {
 }
 
 #[tokio::test]
-async fn fleet_status_lists_hosts_for_admin() {
+async fn fleet_status_is_404_off_the_control_room() {
     let (app, state, _d) = app_with_admin().await;
+    SqliteFleetStore::new(state.pool.clone())
+        .record_ok("h1", T1, &report("h1", &["alpha"]))
+        .await
+        .unwrap();
+    // Signed out it needs a session like every API route; signed in it
+    // is not there.
+    let (status, _) = fleet_status(&app, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let owner = login(&app, "owner").await;
+    let (status, body) = fleet_status(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["status"], 404, "{body}");
+    assert!(!body.to_string().contains("alpha"), "{body}");
+}
+
+#[tokio::test]
+async fn fleet_status_lists_hosts_for_admin() {
+    let (_app, state, _d) = app_with_admin().await;
     let store = SqliteFleetStore::new(state.pool.clone());
     store
         .record_ok("h1", T1, &report("h1", &["alpha", "beta"]))
         .await
         .unwrap();
     store.record_err("h1", T2, "unreachable").await.unwrap();
+    let app = control_room_api(&state, &["h1"]);
     let owner = login(&app, "owner").await;
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -420,6 +499,62 @@ async fn fleet_status_lists_hosts_for_admin() {
     assert_eq!(h["received_at"], T2);
     assert_eq!(h["last_ok_at"], T1);
     assert_eq!(h["report"]["sites"][1]["site"], "beta");
+}
+
+#[tokio::test]
+async fn fleet_status_follows_the_configured_hosts() {
+    let (_app, state, _d) = app_with_admin().await;
+    let store = SqliteFleetStore::new(state.pool.clone());
+    for h in ["h1", "retired"] {
+        store
+            .record_ok(h, T1, &report(h, &["alpha"]))
+            .await
+            .unwrap();
+    }
+    // Config order: a host never polled yet, then h1. `retired` is gone.
+    let app = control_room_api(&state, &["new-box", "h1"]);
+    let owner = login(&app, "owner").await;
+    let (status, body) = fleet_status(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let hosts = body["hosts"].as_array().unwrap();
+    let ids: Vec<_> = hosts.iter().map(|h| h["host_id"].clone()).collect();
+    assert_eq!(ids, [json!("new-box"), json!("h1")]);
+    assert_eq!(
+        hosts[0],
+        json!({"host_id": "new-box", "received_at": null, "ok": false,
+               "error": null, "report": null, "last_ok_at": null})
+    );
+    assert_eq!(hosts[1]["ok"], true);
+}
+
+async fn site_info(app: &Router, cookie: &str) -> Value {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/v1/site/info")
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn site_info_says_whether_this_is_the_control_room() {
+    let (app, state, _d) = app_with_admin().await;
+    let owner = login(&app, "owner").await;
+    assert_eq!(site_info(&app, &owner).await["control_room"], false);
+    let cr = control_room_api(&state, &["h1"]);
+    assert_eq!(site_info(&cr, &owner).await["control_room"], true);
+}
+
+#[test]
+fn transport_timeout_outlasts_the_agent_ops_timeout() {
+    assert!(HttpTransport::TIMEOUT > karb_agent::CommandOps::TIMEOUT);
 }
 
 struct FakeOps;
@@ -478,6 +613,17 @@ async fn http_transport_against_real_agent() {
     let rows = store.latest().await.unwrap();
     assert_eq!(rows[0].error.as_deref(), Some("auth"));
 
+    // Signatures are host-bound: the same trusted key, signed for another
+    // host id, is refused by this agent (`auth`, before any mismatch check).
+    let other_id = FleetHost {
+        id: "h9".into(),
+        ..h.clone()
+    };
+    poll_once(&t, &store, std::slice::from_ref(&other_id), T2).await;
+    let rows = store.latest().await.unwrap();
+    let h9 = rows.iter().find(|r| r.host_id == "h9").unwrap();
+    assert_eq!(h9.error.as_deref(), Some("auth"));
+
     // Nothing listening: `unreachable`.
     let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let gone = closed.local_addr().unwrap();
@@ -489,7 +635,8 @@ async fn http_transport_against_real_agent() {
     };
     poll_once(&t, &store, &[h_gone], T2).await;
     let rows = store.latest().await.unwrap();
-    assert_eq!(rows[1].error.as_deref(), Some("unreachable"));
+    let h2 = rows.iter().find(|r| r.host_id == "h2").unwrap();
+    assert_eq!(h2.error.as_deref(), Some("unreachable"));
 }
 
 fn ok_with(host: &str, sites: &[&str], edit: impl FnOnce(&mut StatusReport)) -> Answer {

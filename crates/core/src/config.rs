@@ -73,7 +73,8 @@ pub struct ControlRoomConfig {
     /// Seconds between polls; at least [`ControlRoomConfig::MIN_POLL_SECS`].
     #[serde(default = "default_poll_secs")]
     pub poll_secs: u64,
-    /// A host whose last good report is older than this is stale.
+    /// A host whose last good report is older than this is stale; at least
+    /// `poll_secs`.
     #[serde(default = "default_stale_after_secs")]
     pub stale_after_secs: u64,
     /// `[[control_room.hosts]]`.
@@ -87,7 +88,8 @@ pub struct ControlRoomConfig {
 pub struct FleetHost {
     /// The agent's `host_id`.
     pub id: String,
-    /// The agent's tunnel address, e.g. `http://10.77.0.2:7700/`.
+    /// The agent's tunnel address, e.g. `http://10.77.0.2:7700/`: path `/`
+    /// only, no user or password.
     pub base_url: url::Url,
     /// Only `"http"` in v1 (the default).
     #[serde(default = "default_transport")]
@@ -126,6 +128,11 @@ impl ControlRoomConfig {
         if self.stale_after_secs == 0 {
             anyhow::bail!("[control_room] stale_after_secs must be positive");
         }
+        if self.stale_after_secs < self.poll_secs {
+            anyhow::bail!(
+                "[control_room] stale_after_secs must be at least poll_secs (a host would go stale between polls)"
+            );
+        }
         let mut seen = std::collections::HashSet::new();
         for h in &self.hosts {
             if h.id.trim().is_empty() || h.id.len() > 100 {
@@ -143,6 +150,17 @@ impl ControlRoomConfig {
             if !h.base_url.username().is_empty() || h.base_url.password().is_some() {
                 anyhow::bail!(
                     "[[control_room.hosts]] host `{}`: base_url must not carry a user or password",
+                    h.id
+                );
+            }
+            // The transport signs the agent's own route path (`/v1/status`),
+            // so a path prefix in base_url would break every signature.
+            if h.base_url.path() != "/"
+                || h.base_url.query().is_some()
+                || h.base_url.fragment().is_some()
+            {
+                anyhow::bail!(
+                    "[[control_room.hosts]] host `{}`: base_url must have the path \"/\" only (http://<tunnel ip>:<port>/)",
                     h.id
                 );
             }
