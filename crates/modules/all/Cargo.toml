@@ -11,6 +11,7 @@ repository.workspace = true
 karb-core = { path = "../../core" }
 karb-module-faq = { path = "../faq" }
 karb-module-crm = { path = "../crm" }
+karb-module-fleet = { path = "../fleet" }
 karb-module-leads = { path = "../leads", optional = true }
 karb-module-knowledge = { path = "../knowledge" }
 

@@ -1,0 +1,6 @@
+id = "fleet"
+version = "0.1.0"
+label = "ناوگان"
+kernel = ">=0.0.1"
+requires = []
+provides = ["fleet"]

@@ -1375,6 +1375,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-fleet"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-fleet-proto",
+ "karb-module-crm",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-knowledge"
 version = "0.1.0"
 dependencies = [
@@ -1403,6 +1416,7 @@ dependencies = [
  "karb-core",
  "karb-module-crm",
  "karb-module-faq",
+ "karb-module-fleet",
  "karb-module-knowledge",
  "karb-module-leads",
 ]
