@@ -355,17 +355,57 @@ fn self_test_refuses_wildcard_listen() {
     }
 }
 
-#[test]
-fn self_test_passes_on_a_good_config() {
+/// A fake ops wrapper: prints `body` and exits with `code`.
+fn fake_ops(dir: &tempfile::TempDir, body: &str, code: i32) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.path().join("ops.sh");
+    std::fs::write(
+        &path,
+        format!("#!/bin/sh\nprintf '%s' '{body}'\nexit {code}\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path.display().to_string()
+}
+
+fn self_test_with_ops(ops: &str) -> (anyhow::Result<Config>, String) {
     let k = key();
     let f = write_config(&format!(
-        "host_id = \"host-1\"\nlisten = \"10.77.0.2:7700\"\ntrusted_keys = [\"{}\"]\nops_command = [\"/bin/sh\"]\n",
+        "host_id = \"host-1\"\nlisten = \"10.77.0.2:7700\"\ntrusted_keys = [\"{}\"]\nops_command = [\"{ops}\"]\n",
         k.public_key().to_base64()
     ));
     let mut out = Vec::new();
-    self_test(f.path(), &mut out).unwrap();
-    let text = String::from_utf8(out).unwrap();
-    assert_eq!(text.lines().count(), 4, "{text}");
+    let r = self_test(f.path(), &mut out);
+    (r, String::from_utf8(out).unwrap())
+}
+
+#[test]
+fn self_test_passes_on_a_good_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, text) = self_test_with_ops(&fake_ops(&dir, "[]", 0));
+    r.unwrap();
+    assert_eq!(text.lines().count(), 5, "{text}");
+    assert!(text.contains("ok    ops command runs status"), "{text}");
+}
+
+#[test]
+fn self_test_fails_when_ops_exits_nonzero() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, text) = self_test_with_ops(&fake_ops(&dir, "[]", 3));
+    assert!(r.is_err());
+    assert!(text.contains("FAIL  ops command runs status"), "{text}");
+}
+
+#[test]
+fn self_test_fails_when_ops_prints_non_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, text) = self_test_with_ops(&fake_ops(&dir, "SECRET-not-json", 0));
+    assert!(r.is_err());
+    assert!(text.contains("FAIL  ops command runs status"), "{text}");
+    assert!(
+        !text.contains("SECRET"),
+        "output must not be echoed: {text}"
+    );
 }
 
 #[test]

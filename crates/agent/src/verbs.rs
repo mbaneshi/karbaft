@@ -84,7 +84,7 @@ pub async fn capabilities(State(st): State<AgentState>) -> Json<Capabilities> {
 
 /// One site as `karb-ctl status --json` prints it. Unknown fields are ignored.
 #[derive(Deserialize)]
-struct CtlSite {
+pub(crate) struct CtlSite {
     site: String,
     domain: String,
     unit: String,

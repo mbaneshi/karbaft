@@ -54,7 +54,8 @@ impl std::fmt::Debug for SigningKey {
 impl SigningKey {
     /// Parse PKCS#8: v2 (as produced by `Ed25519KeyPair::generate_pkcs8`) or
     /// v1 (as produced by `openssl genpkey -algorithm ed25519`, which carries
-    /// no embedded public key; ring derives it from the seed).
+    /// no embedded public key; ring derives it from the seed). A v2 input is still
+    /// checked for consistency between its seed and its embedded public key.
     pub fn from_pkcs8(bytes: &[u8]) -> Result<Self, ProtoError> {
         Ed25519KeyPair::from_pkcs8_maybe_unchecked(bytes)
             .map(Self)

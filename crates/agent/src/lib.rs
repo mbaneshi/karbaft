@@ -157,5 +157,54 @@ pub fn self_test(path: &Path, out: &mut dyn Write) -> anyhow::Result<Config> {
         "listen is a tunnel address",
         config::check_listen(&cfg.listen),
     )?;
+    step(
+        out,
+        "ops command runs status",
+        run_ops_status(&cfg.ops_command, CommandOps::TIMEOUT),
+    )?;
     Ok(cfg)
+}
+
+/// Run `ops_command` + `status` (read-only) once, with the same timeout as
+/// the `status` verb, and require the karb-ctl JSON array. Errors are one
+/// short line each; the command's output and stderr are never echoed.
+fn run_ops_status(argv: &[String], timeout: Duration) -> anyhow::Result<()> {
+    use std::io::Read;
+    let (program, args) = argv.split_first().context("ops_command is empty")?;
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .arg("status")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| anyhow::anyhow!("cannot run the ops command"))?;
+    let mut stdout = child.stdout.take().context("no stdout")?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                anyhow::bail!("ops command timed out");
+            }
+            Err(_) => anyhow::bail!("cannot wait for the ops command"),
+        }
+    };
+    let raw = reader.join().unwrap_or_default();
+    if !status.success() {
+        anyhow::bail!("ops command exited with {status}");
+    }
+    serde_json::from_slice::<Vec<verbs::CtlSite>>(&raw)
+        .map(|_| ())
+        .map_err(|_| anyhow::anyhow!("ops command output is not the expected JSON"))
 }

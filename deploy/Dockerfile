@@ -2,7 +2,8 @@
 # Build: docker build -f deploy/Dockerfile -t karb .
 # The image holds three static binaries, /karb (a site), /karb-hub (the
 # Bale hub, #137) and /karb-agent (the host agent, #191), built together
-# with the same features and version; config and data are mounted at run time. `--output type=local` exports all three.
+# with the same features and version; config and data are mounted at run
+# time. `--output type=local` exports all three.
 
 # The dashboard build is CPU-independent, so it always runs natively (no emulation).
 FROM --platform=$BUILDPLATFORM node:26-slim AS dashboard

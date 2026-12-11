@@ -599,7 +599,7 @@ keys.
 Install (as root; the binary comes from the release image, `/karb-agent`):
 
 ```sh
-install -m 0755 karb-agent /usr/local/bin/karb-agent
+install -o root -g root -m 0755 karb-agent /usr/local/bin/karb-agent
 install -m 0755 -o root -g root deploy/karb-agent-ops /usr/local/sbin/karb-agent-ops
 install -m 0644 deploy/karb-agent.service /etc/systemd/system/
 useradd --system --no-create-home --shell /usr/sbin/nologin karb-agent
@@ -643,8 +643,11 @@ Check the setup before starting (the unit also runs it before every start):
 sudo -u karb-agent /usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml self-test
 ```
 
-`self-test` checks the config, decodes the keys, runs the ops command, and
-refuses a wildcard `listen`. Then `systemctl enable --now karb-agent`.
+`self-test` checks the config, decodes the keys, refuses a wildcard `listen`,
+and runs `ops_command status` once (read-only, 20 s timeout), requiring the
+karb-ctl JSON array; a failure prints one line and exits non-zero. Because the
+unit runs it as `ExecStartPre` inside its own sandbox, a broken sudo path
+stops the unit from starting. Then `systemctl enable --now karb-agent`.
 
 Firewall. Bind the tunnel address only (for example `listen =
 "10.77.0.2:7700"`, never `0.0.0.0`), and let only the control room in:
@@ -652,6 +655,9 @@ Firewall. Bind the tunnel address only (for example `listen =
 ```sh
 ufw allow in on <tunnel-iface> from <control-room-tunnel-ip> to any port 7700 proto tcp
 ```
+
+ufw must be active with default deny for incoming traffic (check with
+`ufw status verbose`: `Default: deny (incoming)`).
 
 Then, from a third machine (not the control room, not the host), check that
 the port is closed on the public address: `nc -vz -w3 <public-ip> 7700` must

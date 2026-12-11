@@ -14,6 +14,9 @@ Wants=network-online.target
 
 [Service]
 User=karb-agent
+# self-test runs inside this unit's sandbox and calls `sudo -n karb-agent-ops
+# status` once, so a broken sudo path (missing rule, sandbox in the way) stops
+# the unit from starting instead of failing at the first request.
 ExecStartPre=/usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml self-test
 ExecStart=/usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml
 Restart=on-failure
@@ -31,7 +34,8 @@ PrivateTmp=true
 # ReadWritePaths= is needed. If a sudo build ever insists on /run/sudo, add
 # `ReadWritePaths=-/run/sudo` (the leading "-" tolerates a missing directory).
 # The offsite status file is only read.
-ReadOnlyPaths=/var/lib/karb-offsite
+# The leading "-" lets a host without offsite copies start the unit.
+ReadOnlyPaths=-/var/lib/karb-offsite
 PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true

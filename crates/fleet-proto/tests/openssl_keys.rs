@@ -19,6 +19,15 @@ fn openssl_generated_key_roundtrips() {
         eprintln!("note: openssl not on PATH; skipping openssl_generated_key_roundtrips");
         return;
     }
+    if Command::new("base64").arg("--version").output().is_err()
+        && Command::new("sh")
+            .args(["-c", "command -v base64"])
+            .output()
+            .map_or(true, |o| !o.status.success())
+    {
+        eprintln!("note: base64 not on PATH; skipping openssl_generated_key_roundtrips");
+        return;
+    }
     let dir = std::env::temp_dir().join(format!("karb-openssl-key-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let key = dir.join("control.key");
