@@ -5,7 +5,8 @@
 //! 1. body cap (64 KiB, 413) and `..` in the path (404);
 //! 2. parse the signed headers;
 //! 3. timestamp within ±60 s of the agent clock;
-//! 4. Ed25519 signature over method, path (with query), body hash, timestamp, nonce;
+//! 4. Ed25519 signature over this agent's host id, method, path (with query),
+//!    body hash, timestamp, nonce (a request signed for another host fails here);
 //! 5. only then the nonce goes into the replay cache; a nonce seen before is refused.
 //!
 //! Every auth failure is a bare 401 with an empty body. Header values are
@@ -117,7 +118,16 @@ pub async fn layer(State(st): State<AgentState>, req: Request, next: Next) -> Re
         .path_and_query()
         .map(|p| p.as_str())
         .unwrap_or(&path);
-    if karb_fleet_proto::verify(&st.keys, parts.method.as_str(), signed_path, &body, &h).is_err() {
+    if karb_fleet_proto::verify(
+        &st.keys,
+        &st.cfg.host_id,
+        parts.method.as_str(),
+        signed_path,
+        &body,
+        &h,
+    )
+    .is_err()
+    {
         return unauthorized(&path, "signature");
     }
 

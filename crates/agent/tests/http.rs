@@ -63,7 +63,19 @@ fn signed_with_nonce(
     ts: i64,
     nonce: &str,
 ) -> Request<Body> {
-    let h = key.sign_request(method, path, &body, ts, nonce);
+    signed_for_host(key, "host-1", method, path, body, ts, nonce)
+}
+
+fn signed_for_host(
+    key: &SigningKey,
+    host: &str,
+    method: &str,
+    path: &str,
+    body: Vec<u8>,
+    ts: i64,
+    nonce: &str,
+) -> Request<Body> {
+    let h = key.sign_request(host, method, path, &body, ts, nonce);
     let mut req = Request::builder()
         .method(method)
         .uri(path)
@@ -118,6 +130,15 @@ async fn wrong_key_is_401() {
         signed(&other, "GET", "/v1/ping", vec![], NOW),
     )
     .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body.is_empty());
+}
+
+#[tokio::test]
+async fn request_signed_for_another_host_is_401() {
+    let k = key();
+    let req = signed_for_host(&k, "host-2", "GET", "/v1/ping", vec![], NOW, &new_nonce());
+    let (status, _, body) = send(&app(&k), req).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(body.is_empty());
 }
@@ -223,7 +244,7 @@ async fn status_merges_ops_and_offsite() {
     assert_eq!(r.protocol, "v1");
     assert_eq!(r.host_id, "host-1");
     assert_eq!(r.generated_at, "2025-12-10T20:53:20Z");
-    assert!(r.disk_free_bytes > 0);
+    assert!(r.disk_free_bytes.is_some_and(|n| n > 0));
     assert_eq!(r.sites.len(), 2);
     let alpha = &r.sites[0];
     assert_eq!(alpha.site, "alpha");
@@ -260,6 +281,44 @@ async fn status_without_offsite_file_is_none() {
     assert_eq!(status, StatusCode::OK);
     let r: StatusReport = serde_json::from_slice(&body).unwrap();
     assert!(r.offsite.is_none());
+}
+
+#[tokio::test]
+async fn status_with_unreadable_or_malformed_offsite_is_none_and_200() {
+    use std::os::unix::fs::PermissionsExt;
+    let k = key();
+    let dir = tempfile::tempdir().unwrap();
+    let malformed = dir.path().join("malformed.json");
+    std::fs::write(&malformed, "{not json").unwrap();
+    let unreadable = dir.path().join("unreadable.json");
+    std::fs::write(&unreadable, r#"{"sent_at":"t","sites":[]}"#).unwrap();
+    std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
+    for p in [&malformed, &unreadable] {
+        let extra = format!("offsite_status = \"{}\"\n", p.display());
+        let a = app_with(
+            config(&k, &extra),
+            FakeOps(Ok(CTL_JSON.as_bytes().to_vec())),
+        );
+        let (status, _, body) = send(&a, signed(&k, "GET", "/v1/status", vec![], NOW)).await;
+        assert_eq!(status, StatusCode::OK);
+        let r: StatusReport = serde_json::from_slice(&body).unwrap();
+        assert!(r.offsite.is_none());
+    }
+}
+
+#[tokio::test]
+async fn status_disk_free_is_none_when_unreadable() {
+    let k = key();
+    let a = app_with(
+        config(&k, "disk_path = \"/nonexistent/karb-agent-disk\"\n"),
+        FakeOps(Ok(CTL_JSON.as_bytes().to_vec())),
+    );
+    let (status, _, body) = send(&a, signed(&k, "GET", "/v1/status", vec![], NOW)).await;
+    assert_eq!(status, StatusCode::OK);
+    let r: StatusReport = serde_json::from_slice(&body).unwrap();
+    assert_eq!(r.disk_free_bytes, None);
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(v["disk_free_bytes"].is_null());
 }
 
 async fn assert_ops_failed(ops: FakeOps) {
@@ -304,7 +363,7 @@ async fn capabilities_lists_allowed_verbs_only() {
     let names: Vec<_> = c.verbs.iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names, vec!["ping", "capabilities"]);
     assert!(c.verbs.iter().all(|v| v.version == 1));
-    assert_eq!(c.transports, vec!["wireguard-http".to_string()]);
+    assert_eq!(c.transports, vec!["http".to_string()]);
 
     let (disallowed, _, _) = send(&a, signed(&k, "GET", "/v1/status", vec![], NOW)).await;
     let (unknown, _, _) = send(&a, signed(&k, "GET", "/v1/reboot", vec![], NOW)).await;

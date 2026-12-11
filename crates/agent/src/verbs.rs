@@ -44,8 +44,9 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
-/// Transports this build serves (the tunnel itself lives outside the agent).
-pub const TRANSPORTS: &[&str] = &["wireguard-http"];
+/// Transports this build serves. The agent speaks plain HTTP; the tunnel
+/// (WireGuard) lives outside the agent (spec §8).
+pub const TRANSPORTS: &[&str] = &["http"];
 
 pub fn find(name: &str) -> Option<&'static Verb> {
     VERBS.iter().find(|v| v.name == name)
@@ -154,10 +155,10 @@ pub async fn status(State(st): State<AgentState>) -> Response {
         None => None,
     };
     let disk_free_bytes = match disk_free_bytes(&st.cfg.disk_path) {
-        Ok(n) => n,
+        Ok(n) => Some(n),
         Err(e) => {
             tracing::warn!(error = %e, "status: cannot read free disk space");
-            0
+            None
         }
     };
     let now = (st.clock)();
@@ -183,23 +184,55 @@ pub fn backup_time(file: &str) -> Option<String> {
     Some(t.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
-/// The offsite status file, if present and well formed.
-async fn read_offsite(path: &Path) -> Option<OffsiteStatus> {
-    let bytes = match tokio::fs::read(path).await {
+/// What reading the offsite status file came to.
+#[derive(Debug, PartialEq)]
+pub(crate) enum OffsiteRead {
+    /// No file yet (no offsite run has finished): not worth a log line.
+    Absent,
+    /// The file exists but cannot be read (e.g. permission denied).
+    Unreadable(std::io::ErrorKind),
+    /// The file was read but is not the expected JSON.
+    Malformed,
+    Ok(OffsiteStatus),
+}
+
+/// Classify the result of reading the offsite status file. Pure, so the
+/// absent / unreadable / malformed split is unit-testable.
+pub(crate) fn classify_offsite(read: std::io::Result<Vec<u8>>) -> OffsiteRead {
+    let bytes = match read {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            tracing::warn!(error = %e, "status: cannot read the offsite status file");
-            return None;
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return OffsiteRead::Absent,
+        Err(e) => return OffsiteRead::Unreadable(e.kind()),
     };
     match serde_json::from_slice::<OffsiteFile>(&bytes) {
-        Ok(f) => Some(OffsiteStatus {
+        Ok(f) => OffsiteRead::Ok(OffsiteStatus {
             sent_at: f.sent_at,
             sites: f.sites.into_iter().map(|s| s.site).collect(),
         }),
-        Err(_) => {
-            tracing::warn!("status: the offsite status file is not the expected JSON");
+        Err(_) => OffsiteRead::Malformed,
+    }
+}
+
+/// The offsite status file, if present and well formed. An unreadable or
+/// malformed file is logged by kind only (never its contents); the report
+/// carries `None` either way.
+async fn read_offsite(path: &Path) -> Option<OffsiteStatus> {
+    match classify_offsite(tokio::fs::read(path).await) {
+        OffsiteRead::Ok(s) => Some(s),
+        OffsiteRead::Absent => None,
+        OffsiteRead::Unreadable(kind) => {
+            tracing::warn!(
+                kind = ?kind,
+                outcome = "offsite_unreadable",
+                "status: cannot read the offsite status file"
+            );
+            None
+        }
+        OffsiteRead::Malformed => {
+            tracing::warn!(
+                outcome = "offsite_malformed",
+                "status: the offsite status file is not the expected JSON"
+            );
             None
         }
     }
@@ -237,6 +270,41 @@ mod tests {
         assert_eq!(backup_time("karb-2026.db"), None);
         assert_eq!(backup_time("other-20261211T033000Z.db"), None);
         assert_eq!(backup_time("karb-20261311T033000Z.db"), None);
+    }
+
+    #[test]
+    fn offsite_read_is_classified() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(
+            classify_offsite(Err(Error::from(ErrorKind::NotFound))),
+            OffsiteRead::Absent
+        );
+        assert_eq!(
+            classify_offsite(Err(Error::from(ErrorKind::PermissionDenied))),
+            OffsiteRead::Unreadable(ErrorKind::PermissionDenied)
+        );
+        assert_eq!(
+            classify_offsite(Ok(b"{not json".to_vec())),
+            OffsiteRead::Malformed
+        );
+        assert_eq!(
+            classify_offsite(Ok(br#"{"sent_at":"t"}"#.to_vec())),
+            OffsiteRead::Malformed
+        );
+        assert_eq!(
+            classify_offsite(Ok(
+                br#"{"sent_at":"t","sites":[{"site":"a","file":"x","sha256":"y"}]}"#.to_vec()
+            )),
+            OffsiteRead::Ok(OffsiteStatus {
+                sent_at: "t".into(),
+                sites: vec!["a".into()],
+            })
+        );
+    }
+
+    #[test]
+    fn transports_are_http() {
+        assert_eq!(TRANSPORTS, &["http"]);
     }
 
     #[test]
