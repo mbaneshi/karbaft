@@ -198,6 +198,13 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
   - F4 no provider calls in commands;
   - F5 restore;
   - **F19:** a terminal outbox failure appears in the failures list and can be retried.
+- **Guardrails (ADR 0024):**
+  - **F20 [I]** kernel line budget, ratchet (`crates/core/tests/architecture.rs`);
+  - **F21 [I]** no industry terms in kernel code, ratchet;
+  - **F22 [I]** module-to-module dependencies only from an allow-list;
+  - **F23 [I]** kernel changes carry a founder-applied `core-change` label (`.github/workflows/core-change.yml`; limit while agents share the founder's account: ADR 0024);
+  - the generated system map `docs/architecture/SYSTEM_MAP.md` **[I]**, failing when stale;
+  - one-way doors and the definition of *organization*: ADR 0024.
 
 ## 13. Stress-test status
 `FINAL_REVIEW.md` Part C, corrected: **nothing counts as "supported" without an executable acceptance test.**
