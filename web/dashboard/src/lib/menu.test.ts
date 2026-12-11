@@ -23,6 +23,7 @@ describe('menu registry', () => {
 			'/files',
 			'/daftar',
 			'/end-users',
+			'/fleet',
 			'/usage',
 			'/wallet',
 			'/plans',
@@ -66,7 +67,7 @@ describe('menu registry', () => {
 			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
 			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
 			['assistant', ['/agent', '/settings/brain']],
-			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify']],
+			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet']],
 			['money', ['/usage', '/wallet', '/plans']],
 			['system', ['/outbox', '/daftar', '/account']]
 		]);
