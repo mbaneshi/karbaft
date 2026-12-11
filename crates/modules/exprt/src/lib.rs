@@ -64,7 +64,75 @@ async fn check_record(tx: &mut SqliteConnection, ctx: &Ctx, id: &str, data: &Val
     let r: RtRecord = serde_json::from_value(data.clone())?;
     let types = runtime_types(tx).await?;
     let def = types.get(&r.rtype).ok_or_else(|| anyhow::anyhow!("unknown runtime type {:?}", r.rtype))?;
-    let mut errors = validate(def, &r.data, &|p| ctx.actor.can(p));
+    // ---- E1 extension: prefetch what predicates may look at, then evaluate purely.
+    let today = ctx.clock.now().to_string()[..10].to_owned();
+    let mut env = model::Env { actor_id: Some(&ctx.actor.sub), today: Some(&today), ..Default::default() };
+    let (mut via, mut ex) = (Vec::new(), Vec::new());
+    for c in &def.constraints {
+        match c {
+            model::Constraint::RequiredWhen { when, .. } | model::Constraint::Deny { when, .. } => {
+                model::lookups(when, &mut via, &mut ex)
+            }
+            model::Constraint::MaxCount { when: Some(w), .. } => model::lookups(w, &mut via, &mut ex),
+            _ => {}
+        }
+    }
+    for field in via {
+        if let Some(rid) = r.data.get(field).and_then(Value::as_str) {
+            let row: Option<(String,)> = sqlx::query_as("SELECT data FROM rt_rt_record WHERE id = ?1")
+                .bind(rid)
+                .fetch_optional(&mut *tx)
+                .await?;
+            if let Some((d,)) = row {
+                let rec: RtRecord = serde_json::from_str(&d)?;
+                env.related.insert(field.to_owned(), rec.data);
+            }
+        }
+    }
+    for node in ex {
+        let model::Pred::Exists { rtype, link, equals, pred } = node else { continue };
+        let key = r.data.get(equals).cloned().unwrap_or(Value::Null);
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT data FROM rt_rt_record WHERE json_extract(data, '$.rtype') = ?1 \
+             AND json_extract(data, '$.data.' || ?2) = json_extract(?3, '$')",
+        )
+        .bind(rtype)
+        .bind(link)
+        .bind(key.to_string())
+        .fetch_all(&mut *tx)
+        .await?;
+        let hit = rows.iter().any(|(d,)| {
+            serde_json::from_str::<RtRecord>(d).is_ok_and(|rec| {
+                pred.as_ref().is_none_or(|q| model::eval_env(q, &rec.data, &model::Env { today: Some(&today), ..Default::default() }))
+            })
+        });
+        env.exists.insert(model::exists_key(node), hit);
+    }
+    let mut errors = model::validate_env(def, &r.data, &|p| ctx.actor.can(p), &env);
+    for c in &def.constraints {
+        match c {
+            model::Constraint::UniqueTogether { fields } => {
+                let others = same_group(tx, id, &r, fields).await?;
+                if !others.is_empty() {
+                    errors.push((fields.join("+"), "must be unique together".into()));
+                }
+            }
+            model::Constraint::MaxCount { group, when, max, message } => {
+                let mut n = same_group(tx, id, &r, group)
+                    .await?
+                    .iter()
+                    .filter(|d| when.as_ref().is_none_or(|w| model::eval_env(w, d, &model::Env { today: Some(&today), ..Default::default() })))
+                    .count() as i64;
+                if when.as_ref().is_none_or(|w| model::eval_env(w, &r.data, &env)) {
+                    n += 1;
+                }
+                if n > *max {
+                    errors.push(("".into(), message.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
     for f in &def.fields {
         let Some(v) = r.data.get(&f.name).filter(|v| !v.is_null()) else { continue };
         if f.unique {
@@ -120,6 +188,21 @@ async fn check_record(tx: &mut SqliteConnection, ctx: &Ctx, id: &str, data: &Val
         errors.iter().map(|(f, m)| format!("{f}: {m}")).collect::<Vec<_>>().join("; ")
     );
     Ok(())
+}
+
+/// Other records of the same runtime type whose `fields` equal this one's.
+async fn same_group(tx: &mut SqliteConnection, id: &str, r: &RtRecord, fields: &[String]) -> anyhow::Result<Vec<Value>> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, data FROM rt_rt_record WHERE json_extract(data, '$.rtype') = ?1")
+            .bind(&r.rtype)
+            .fetch_all(&mut *tx)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|(rid, _)| rid != id)
+        .filter_map(|(_, d)| serde_json::from_str::<RtRecord>(&d).ok().map(|x| x.data))
+        .filter(|d| fields.iter().all(|f| d.get(f) == r.data.get(f)))
+        .collect())
 }
 
 impl Entity for RtType {

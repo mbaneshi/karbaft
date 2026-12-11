@@ -76,6 +76,18 @@ pub enum Pred {
     Not { not: Box<Pred> },
     /// Row-level: the record's `field` holds the acting user's id.
     ActorIs { field: String },
+    // ---- E1 extension ----
+    /// Evaluate `pred` on the runtime record that `field` refers to.
+    Via { field: String, pred: Box<Pred> },
+    /// Some record of `rtype` has `link` equal to this record's `equals`
+    /// (and matches `pred`, when given).
+    Exists {
+        rtype: String,
+        link: String,
+        equals: String,
+        #[serde(default)]
+        pred: Option<Box<Pred>>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -83,6 +95,17 @@ pub enum Pred {
 pub enum Constraint {
     RequiredWhen { field: String, when: Pred },
     Deny { when: Pred, message: String },
+    // ---- E1 extension ----
+    UniqueTogether { fields: Vec<String> },
+    /// At most `max` records of this type share the values of `group`
+    /// (counting only those matching `when`).
+    MaxCount {
+        group: Vec<String>,
+        #[serde(default)]
+        when: Option<Pred>,
+        max: i64,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -127,6 +150,9 @@ impl TypeDef {
 /// Every error in a type definition, or empty.
 pub fn typecheck_type(def: &TypeDef, known: &Known) -> Vec<String> {
     let mut e = Vec::new();
+    let mut types = known.runtime_types.clone();
+    types.insert(def.name.clone(), def.clone());
+    let types = &types;
     if !is_ident(&def.name) {
         e.push(format!("type name {:?} is not an identifier", def.name));
     }
@@ -162,18 +188,28 @@ pub fn typecheck_type(def: &TypeDef, known: &Known) -> Vec<String> {
                 if def.field(field).is_none() {
                     e.push(format!("constraint names unknown field {field:?}"));
                 }
-                typecheck_pred(def, when, &mut e);
+                typecheck_pred(def, when, types, &mut e);
             }
             Constraint::Deny { when, message } => {
                 if message.trim().is_empty() {
                     e.push("deny constraint needs a message".into());
                 }
-                typecheck_pred(def, when, &mut e);
+                typecheck_pred(def, when, types, &mut e);
+            }
+            Constraint::UniqueTogether { fields } | Constraint::MaxCount { group: fields, .. } => {
+                for f in fields {
+                    if def.field(f).is_none() {
+                        e.push(format!("constraint names unknown field {f:?}"));
+                    }
+                }
+                if let Constraint::MaxCount { when: Some(w), .. } = c {
+                    typecheck_pred(def, w, types, &mut e);
+                }
             }
         }
     }
     if let Some(p) = &def.visible_when {
-        typecheck_pred(def, p, &mut e);
+        typecheck_pred(def, p, types, &mut e);
     }
     for v in def.views.form.iter().chain(&def.views.list) {
         if def.field(v).is_none() {
@@ -184,6 +220,9 @@ pub fn typecheck_type(def: &TypeDef, known: &Known) -> Vec<String> {
 }
 
 fn value_fits(kind: &Kind, v: &Value) -> bool {
+    if let (Kind::Date, Some(n)) = (kind, v.get("today_plus_days")) {
+        return n.is_i64();
+    }
     match (kind, v) {
         (Kind::Text { .. } | Kind::Phone | Kind::Date | Kind::Ref { .. }, Value::String(_)) => true,
         (Kind::Int { .. } | Kind::Money, Value::Number(n)) => n.is_i64(),
@@ -193,7 +232,7 @@ fn value_fits(kind: &Kind, v: &Value) -> bool {
     }
 }
 
-fn typecheck_pred(def: &TypeDef, p: &Pred, e: &mut Vec<String>) {
+fn typecheck_pred(def: &TypeDef, p: &Pred, types: &BTreeMap<String, TypeDef>, e: &mut Vec<String>) {
     match p {
         Pred::Cmp { field, op, value } => match def.field(field) {
             None => e.push(format!("predicate names unknown field {field:?}")),
@@ -217,9 +256,32 @@ fn typecheck_pred(def: &TypeDef, p: &Pred, e: &mut Vec<String>) {
                 e.push(format!("predicate names unknown field {field:?}"));
             }
         }
-        Pred::And { all } => all.iter().for_each(|q| typecheck_pred(def, q, e)),
-        Pred::Or { any } => any.iter().for_each(|q| typecheck_pred(def, q, e)),
-        Pred::Not { not } => typecheck_pred(def, not, e),
+        Pred::And { all } => all.iter().for_each(|q| typecheck_pred(def, q, types, e)),
+        Pred::Or { any } => any.iter().for_each(|q| typecheck_pred(def, q, types, e)),
+        Pred::Not { not } => typecheck_pred(def, not, types, e),
+        Pred::Via { field, pred } => match def.field(field).map(|f| &f.kind) {
+            Some(Kind::Ref { target }) => match types.get(target) {
+                Some(t) => typecheck_pred(t, pred, types, e),
+                None => e.push(format!("via {field:?}: only runtime targets can be inspected")),
+            },
+            _ => e.push(format!("via {field:?}: not a reference field")),
+        },
+        Pred::Exists { rtype, link, equals, pred } => {
+            if def.field(equals).is_none() {
+                e.push(format!("exists: unknown field {equals:?}"));
+            }
+            match types.get(rtype) {
+                None => e.push(format!("exists: unknown runtime type {rtype:?}")),
+                Some(t) => {
+                    if t.field(link).is_none() {
+                        e.push(format!("exists: {rtype} has no field {link:?}"));
+                    }
+                    if let Some(q) = pred {
+                        typecheck_pred(t, q, types, e);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -232,10 +294,43 @@ fn cmp(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     }
 }
 
+/// What a predicate may see beyond its own record; filled by the caller,
+/// which fetches related records before evaluating (evaluation stays pure).
+#[derive(Default)]
+pub struct Env<'a> {
+    pub actor_id: Option<&'a str>,
+    pub today: Option<&'a str>,
+    /// Referenced runtime records, by the referring field's name.
+    pub related: BTreeMap<String, Value>,
+    /// `Exists` results, keyed by `exists_key`.
+    pub exists: BTreeMap<String, bool>,
+}
+
+pub fn exists_key(p: &Pred) -> String {
+    serde_json::to_string(p).unwrap_or_default()
+}
+
 pub fn eval(p: &Pred, data: &Value, actor_id: Option<&str>) -> bool {
+    eval_env(p, data, &Env { actor_id, ..Env::default() })
+}
+
+fn resolve(value: &Value, env: &Env) -> Option<Value> {
+    match value.get("today_plus_days").and_then(Value::as_i64) {
+        None => Some(value.clone()),
+        Some(n) => {
+            let today = env.today?;
+            let d = if n >= 0 { days_after(today, n as u32) } else { days_before(today, (-n) as u32) };
+            Some(Value::String(d))
+        }
+    }
+}
+
+pub fn eval_env(p: &Pred, data: &Value, env: &Env) -> bool {
     use std::cmp::Ordering::*;
     match p {
         Pred::Cmp { field, op, value } => {
+            let Some(value) = resolve(value, env) else { return false };
+            let value = &value;
             let Some(v) = data.get(field).filter(|v| !v.is_null()) else {
                 return false;
             };
@@ -253,18 +348,39 @@ pub fn eval(p: &Pred, data: &Value, actor_id: Option<&str>) -> bool {
             }
         }
         Pred::IsSet { field } => data.get(field).is_some_and(|v| !v.is_null() && v != ""),
-        Pred::And { all } => all.iter().all(|q| eval(q, data, actor_id)),
-        Pred::Or { any } => any.iter().any(|q| eval(q, data, actor_id)),
-        Pred::Not { not } => !eval(not, data, actor_id),
+        Pred::And { all } => all.iter().all(|q| eval_env(q, data, env)),
+        Pred::Or { any } => any.iter().any(|q| eval_env(q, data, env)),
+        Pred::Not { not } => !eval_env(not, data, env),
         Pred::ActorIs { field } => {
-            actor_id.is_some_and(|a| data.get(field).and_then(Value::as_str) == Some(a))
+            env.actor_id.is_some_and(|a| data.get(field).and_then(Value::as_str) == Some(a))
         }
+        Pred::Via { field, pred } => env
+            .related
+            .get(field)
+            .is_some_and(|r| eval_env(pred, r, &Env { actor_id: env.actor_id, today: env.today, ..Env::default() })),
+        Pred::Exists { .. } => env.exists.get(&exists_key(p)).copied().unwrap_or(false),
+    }
+}
+
+/// Every `Via` field and `Exists` node in a predicate, for prefetching.
+pub fn lookups<'a>(p: &'a Pred, via: &mut Vec<&'a str>, ex: &mut Vec<&'a Pred>) {
+    match p {
+        Pred::And { all } => all.iter().for_each(|q| lookups(q, via, ex)),
+        Pred::Or { any } => any.iter().for_each(|q| lookups(q, via, ex)),
+        Pred::Not { not } => lookups(not, via, ex),
+        Pred::Via { field, .. } => via.push(field),
+        Pred::Exists { .. } => ex.push(p),
+        _ => {}
     }
 }
 
 /// Field errors for one record against its type (DB-free checks).
 /// `may` answers whether the actor holds a permission.
 pub fn validate(def: &TypeDef, data: &Value, may: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
+    validate_env(def, data, may, &Env::default())
+}
+
+pub fn validate_env(def: &TypeDef, data: &Value, may: &dyn Fn(&str) -> bool, env: &Env) -> Vec<(String, String)> {
     let mut e = Vec::new();
     let Some(obj) = data.as_object() else {
         return vec![("".into(), "record data must be an object".into())];
@@ -310,15 +426,17 @@ pub fn validate(def: &TypeDef, data: &Value, may: &dyn Fn(&str) -> bool) -> Vec<
     for c in &def.constraints {
         match c {
             Constraint::RequiredWhen { field, when } => {
-                if eval(when, data, None) && !eval(&Pred::IsSet { field: field.clone() }, data, None) {
+                if eval_env(when, data, env) && !eval(&Pred::IsSet { field: field.clone() }, data, None) {
                     e.push((field.clone(), "required in this case".into()));
                 }
             }
             Constraint::Deny { when, message } => {
-                if eval(when, data, None) {
+                if eval_env(when, data, env) {
                     e.push(("".into(), message.clone()));
                 }
             }
+            // Need the database; checked by the write hook.
+            Constraint::UniqueTogether { .. } | Constraint::MaxCount { .. } => {}
         }
     }
     e
@@ -404,10 +522,10 @@ pub fn typecheck_metric(m: &MetricDef, types: &BTreeMap<String, TypeDef>) -> Vec
     match &m.agg {
         Agg::Count => {}
         Agg::Sum { field } | Agg::Avg { field } => numeric(field, &mut e),
-        Agg::Ratio { num } => typecheck_pred(def, num, &mut e),
+        Agg::Ratio { num } => typecheck_pred(def, num, types, &mut e),
     }
     if let Some(p) = &m.filter {
-        typecheck_pred(def, p, &mut e);
+        typecheck_pred(def, p, types, &mut e);
     }
     if let Some(w) = &m.window
         && !matches!(def.field(&w.date_field).map(|f| &f.kind), Some(Kind::Date))
@@ -458,6 +576,12 @@ pub fn eval_metric(m: &MetricDef, rows: &[Value], today: &str) -> BTreeMap<Strin
             (k, v)
         })
         .collect()
+}
+
+pub fn days_after(date: &str, days: u32) -> String {
+    let p: Vec<i64> = date.split('-').filter_map(|s| s.parse().ok()).collect();
+    let (y, m, d) = civil_from_days(days_from_civil(p[0], p[1], p[2]) + days as i64);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// `YYYY-MM-DD` minus `days` (civil-from-days; no date library needed).
