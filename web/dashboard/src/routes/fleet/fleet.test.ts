@@ -13,7 +13,7 @@ import Page from './+page.svelte';
 const NOW = new Date('2026-12-11T12:00:00.000Z');
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 
-function host(over: Partial<api.HostRow> = {}, diskFree = 50 * 1024 ** 3): api.HostRow {
+function host(over: Partial<api.HostRow> = {}, diskFree: number | null = 50 * 1024 ** 3): api.HostRow {
 	return {
 		host_id: 'arvan-1',
 		received_at: ago(1),
@@ -21,7 +21,7 @@ function host(over: Partial<api.HostRow> = {}, diskFree = 50 * 1024 ** 3): api.H
 		error: null,
 		last_ok_at: ago(1),
 		report: {
-			protocol: 1,
+			protocol: 'v1',
 			agent_version: '0.1.0',
 			host_id: 'arvan-1',
 			generated_at: ago(1),
@@ -68,6 +68,17 @@ describe('customer sites page', () => {
 		expect(el).toHaveTextContent('۲۰ دقیقه پیش');
 	});
 
+	it('a stale host dims its last-ok sites and keeps ready badges neutral', async () => {
+		set([host({ last_ok_at: ago(20) })]);
+		render(Page);
+		await screen.findByTestId('host-stale');
+		const table = screen.getByTestId('sites-dimmed');
+		expect(table.classList.contains('dimmed')).toBe(true);
+		expect(table.querySelector('.badge.success')).toBeNull();
+		expect(table.querySelector('.badge.danger')).toBeNull();
+		expect(screen.queryByTestId('sites')).not.toBeInTheDocument();
+	});
+
 	it('host error shows badge not red sites', async () => {
 		set([host({ ok: false, error: 'auth', received_at: ago(1), last_ok_at: ago(2) })]);
 		render(Page);
@@ -92,10 +103,37 @@ describe('customer sites page', () => {
 		expect(screen.getByTestId('host-stale')).toHaveTextContent(FLEET.silent);
 	});
 
-	it('shows zero free disk as unknown, never an alarm', async () => {
-		set([host({}, 0)]);
+	it('shows an unreadable disk (null) as unknown, without a warning', async () => {
+		set([host({}, null)]);
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('disk')).toHaveTextContent(FLEET.diskUnknown));
+		expect(screen.getByTestId('disk').querySelector('.badge')).toBeNull();
+	});
+
+	it('shows a real zero free disk as 0 with the warning tone (a full disk)', async () => {
+		set([host({}, 0)]);
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('disk')).toHaveTextContent('۰'));
+		expect(screen.getByTestId('disk')).not.toHaveTextContent(FLEET.diskUnknown);
+		expect(screen.getByTestId('disk').querySelector('.badge.warning')).not.toBeNull();
+	});
+
+	it('a configured host with no report yet is silent, with the no-report message and no error badge', async () => {
+		set([{ host_id: 'new-box', received_at: null, ok: false, error: null, report: null, last_ok_at: null }]);
+		render(Page);
+		const el = await screen.findByTestId('host-stale');
+		expect(el.textContent?.trim()).toBe(FLEET.silent);
+		expect(screen.getByTestId('last-healthy')).toHaveTextContent(FLEET.noReportYet);
+		expect(screen.queryByTestId('host-error')).not.toBeInTheDocument();
+		expect(screen.queryByText(`${FLEET.lastReport}:`, { exact: false })).not.toBeInTheDocument();
+		expect(document.querySelector('table')).toBeNull();
+	});
+
+	it('an ok host whose stored report is unreadable still shows the error badge', async () => {
+		set([host({ ok: true, error: 'stored report unreadable: missing field', report: null })]);
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('host-error')).toHaveTextContent(FLEET.errorLabel('stored')!));
+		expect(document.querySelector('table')).toBeNull();
 	});
 
 	it('shows a dash for offsite when the agent reports none', async () => {

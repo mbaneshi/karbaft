@@ -7,6 +7,8 @@ export interface SiteInfo {
 	operator_name: string;
 	/** True when the site config has its own Bale bot (`[bale]`); without one the code flow can't run. */
 	bale_bot: boolean;
+	/** True when this site is the control room (`[control_room]`): the fleet page is shown only then. */
+	control_room?: boolean;
 }
 export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
 

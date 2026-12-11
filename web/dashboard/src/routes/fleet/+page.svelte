@@ -27,6 +27,9 @@
 
 	const ageOf = (iso: string) => ageText((now - new Date(iso).getTime()) / 1000);
 
+	/** Last-ok sites are only a memory when the host is failing or silent: dim them, no green or red. */
+	const isCurrent = (h: HostRow, stale: boolean) => h.ok && !stale;
+
 	/** Silent: no healthy report within the window (or never one). Distinct from a poll error. */
 	function silence(h: HostRow, afterSecs: number): { stale: boolean; age: string } {
 		if (!h.last_ok_at) return { stale: true, age: '' };
@@ -51,9 +54,9 @@
 			<li class="card" aria-labelledby="fh-{h.host_id}">
 				<div class="head">
 					<strong id="fh-{h.host_id}"><Ltr text={h.host_id} /></strong>
-					<span class="muted">{FLEET.lastReport}: {ageOf(h.received_at)}</span>
-					{#if !h.ok}
-						{@const kind = errorKind(h.error ?? '')}
+					{#if h.received_at}<span class="muted">{FLEET.lastReport}: {ageOf(h.received_at)}</span>{/if}
+					{#if h.error}
+						{@const kind = errorKind(h.error)}
 						<span data-testid="host-error"
 							><Badge tone="danger">{#if FLEET.errorLabel(kind)}{FLEET.errorLabel(kind)}{:else}<Ltr text={kind || '?'} />{/if}</Badge></span
 						>
@@ -64,20 +67,26 @@
 						>
 					{/if}
 				</div>
-				{#if !h.ok}
+				{#if !h.received_at}
+					<p class="muted" data-testid="last-healthy">{FLEET.noReportYet}</p>
+				{:else if !h.ok}
 					<p class="muted" data-testid="last-healthy">
 						{#if h.last_ok_at}{FLEET.lastHealthy}: {jalali(h.last_ok_at)} ({ageOf(h.last_ok_at)}){:else}{FLEET.neverHealthy}{/if}
 					</p>
 				{/if}
 				{#if r}
 					<p class="muted">
-						{FLEET.disk}: <span data-testid="disk">{diskText(r.disk_free_bytes)}</span>
+						{FLEET.disk}:
+						<span data-testid="disk"
+							>{#if r.disk_free_bytes === 0}<Badge tone="warning">{diskText(0)}</Badge>{:else}{diskText(r.disk_free_bytes)}{/if}</span
+						>
 						{#if r.offsite}· {FLEET.offsiteSent}: {jalali(r.offsite.sent_at)}{/if}
 					</p>
 					{#if r.sites.length === 0}
 						<p class="muted">{FLEET.noSites}</p>
 					{:else}
-						<div class="scroll" class:dimmed={!h.ok} data-testid={h.ok ? 'sites' : 'sites-dimmed'}>
+						{@const current = isCurrent(h, s.stale)}
+						<div class="scroll" class:dimmed={!current} data-testid={current ? 'sites' : 'sites-dimmed'}>
 							<table>
 								<thead>
 									<tr>
@@ -96,7 +105,7 @@
 											<td><Ltr text={site.domain} /></td>
 											<td>{#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</td>
 											<td>
-												<Badge tone={!h.ok ? 'neutral' : site.ready ? 'success' : 'danger'}
+												<Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
 													>{site.ready ? FLEET.ready : FLEET.notReady}</Badge
 												>
 											</td>

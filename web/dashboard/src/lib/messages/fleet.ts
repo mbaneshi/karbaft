@@ -11,6 +11,7 @@ export const FLEET = {
 	lastHealthy: 'آخرین گزارش سالم',
 	silent: 'بی‌خبر',
 	neverHealthy: 'هیچ گزارش سالمی نرسیده است.',
+	noReportYet: 'هنوز گزارشی نرسیده است.',
 	disk: 'فضای آزاد دیسک',
 	diskUnknown: 'نامعلوم',
 	offsiteSent: 'آخرین ارسال بیرون از سرور',
@@ -37,7 +38,8 @@ export const FLEET = {
 				unreachable: 'دسترس‌ناپذیر',
 				auth: 'امضا پذیرفته نشد (ساعت سرور را بررسی کنید)',
 				decode: 'پاسخ نامعتبر',
-				mismatch: 'سرور دیگری پاسخ داد'
+				mismatch: 'سرور دیگری پاسخ داد',
+				stored: 'گزارش ذخیره‌شده خوانده نشد'
 			} as Record<string, string>
 		)[kind] ?? null;
 	}
@@ -63,9 +65,9 @@ export function errorKind(error: string): string {
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
-/** Free disk in Persian digits; exactly 0 means unknown, never "full". */
-export function diskText(bytes: number): string {
-	if (bytes === 0) return FLEET.diskUnknown;
+/** Free disk in Persian digits; `null` (the agent could not read it) is unknown. A real 0 is a full disk. */
+export function diskText(bytes: number | null): string {
+	if (bytes === null) return FLEET.diskUnknown;
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, 'گیگابایت'] : [bytes / MIB, 'مگابایت'];
 	return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }

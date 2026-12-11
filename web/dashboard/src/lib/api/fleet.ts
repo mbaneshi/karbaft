@@ -12,20 +12,24 @@ export interface SiteStatus {
 
 /** What a host's agent reported (crates/fleet-proto `StatusReport`). */
 export interface StatusReport {
-	protocol: number;
+	/** The wire protocol, e.g. `"v1"`. */
+	protocol: string;
 	agent_version: string;
 	host_id: string;
 	generated_at: string;
-	/** 0 also means "the disk check failed" (a known engine limitation). */
-	disk_free_bytes: number;
+	/** `null` when the agent could not read it; a real 0 means a full disk. */
+	disk_free_bytes: number | null;
 	sites: SiteStatus[];
 	offsite: { sent_at: string; sites: string[] } | null;
 }
 
-/** One polled host: the latest poll outcome plus the last healthy report. */
+/**
+ * One configured host: the latest poll outcome plus the last healthy report.
+ * A host the poller has not reached yet has `received_at: null` and nothing else.
+ */
 export interface HostRow {
 	host_id: string;
-	received_at: string;
+	received_at: string | null;
 	ok: boolean;
 	/** `unreachable`, `auth`, `http <code>`, `decode` or `mismatch` (a parse note may follow). */
 	error: string | null;

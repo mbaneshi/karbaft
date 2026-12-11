@@ -8,7 +8,8 @@ const SCHEMAS = { page: { 'x-icon': 'file' }, post: { 'x-icon': 'article' }, faq
 const ctx: MenuContext = {
 	groups: [{ group: 'site', label: 'نام و شعار سایت' } as Group],
 	entities: [{ type: 'note', label: 'یادداشت', label_plural: 'یادداشت‌ها' } as EntityInfo],
-	perms: ['*:*']
+	perms: ['*:*'],
+	controlRoom: true
 };
 
 describe('menu registry', () => {
@@ -43,6 +44,22 @@ describe('menu registry', () => {
 		const demo: MenuDecl = { label: 'نمونه', href: '/demo', order: 45 };
 		const hrefs = buildMenu({ ...routeMenus, '../routes/demo/menu.ts': demo }, ctx).map((e) => e.href);
 		expect(hrefs.indexOf('/demo')).toBe(hrefs.indexOf('/bazdid') + 1);
+	});
+
+	it('shows the fleet page only on the control room, and only with fleet:read', () => {
+		const hrefs = (c: MenuContext) => buildMenu(routeMenus, c).map((e) => e.href);
+		expect(hrefs(ctx)).toContain('/fleet');
+		expect(hrefs({ ...ctx, controlRoom: false })).not.toContain('/fleet');
+		expect(hrefs({ ...ctx, controlRoom: undefined })).not.toContain('/fleet');
+		expect(hrefs({ ...ctx, perms: ['page:*'] })).not.toContain('/fleet');
+		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).toContain('/fleet');
+	});
+
+	it('no two static or control-room entries share an order', () => {
+		const orders = buildMenu(routeMenus, { ...ctx, groups: [], entities: [] })
+			.filter((e) => e.href !== '/')
+			.map((e) => e.order);
+		expect(new Set(orders).size).toBe(orders.length);
 	});
 
 	it('hides entries the user lacks the permission for', () => {
