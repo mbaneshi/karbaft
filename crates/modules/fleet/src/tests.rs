@@ -5,11 +5,11 @@ use karb_fleet_proto::{SiteStatus, StatusReport};
 
 fn report(host: &str, sites: &[&str]) -> StatusReport {
     StatusReport {
-        protocol: "1".into(),
+        protocol: "v1".into(),
         agent_version: "0.1.0".into(),
         host_id: host.into(),
         generated_at: "2026-12-11T10:00:00Z".into(),
-        disk_free_bytes: 1000,
+        disk_free_bytes: Some(1000),
         sites: sites
             .iter()
             .map(|s| SiteStatus {

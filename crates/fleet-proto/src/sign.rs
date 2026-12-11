@@ -20,8 +20,10 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// The exact byte string that is signed for a request.
+/// The exact byte string that is signed for a request. It is bound to the
+/// target host: a request signed for host B never verifies on host A.
 pub fn string_to_sign(
+    host_id: &str,
     method: &str,
     path: &str,
     body: &[u8],
@@ -29,7 +31,7 @@ pub fn string_to_sign(
     nonce: &str,
 ) -> String {
     let body_hash = hex(digest(&SHA256, body).as_ref());
-    format!("KARB-FLEET-V1\n{method}\n{path}\n{body_hash}\n{timestamp}\n{nonce}")
+    format!("KARB-FLEET-V1\n{host_id}\n{method}\n{path}\n{body_hash}\n{timestamp}\n{nonce}")
 }
 
 /// 16 random bytes as 32 lowercase hex chars.
@@ -70,13 +72,14 @@ impl SigningKey {
 
     pub fn sign_request(
         &self,
+        host_id: &str,
         method: &str,
         path: &str,
         body: &[u8],
         timestamp: i64,
         nonce: &str,
     ) -> SignedHeaders {
-        let s = string_to_sign(method, path, body, timestamp, nonce);
+        let s = string_to_sign(host_id, method, path, body, timestamp, nonce);
         SignedHeaders {
             key_id: self.public_key().key_id(),
             timestamp,
@@ -156,10 +159,11 @@ impl SignedHeaders {
     }
 }
 
-/// Checks key id and signature only. Time window and nonce replay are the
-/// caller's job.
+/// Checks key id and signature only, for a request addressed to `host_id`.
+/// Time window and nonce replay are the caller's job.
 pub fn verify(
     keys: &[PublicKey],
+    host_id: &str,
     method: &str,
     path: &str,
     body: &[u8],
@@ -172,7 +176,7 @@ pub fn verify(
     let sig = STANDARD
         .decode(&h.signature)
         .map_err(|_| ProtoError::BadSignature)?;
-    let msg = string_to_sign(method, path, body, h.timestamp, &h.nonce);
+    let msg = string_to_sign(host_id, method, path, body, h.timestamp, &h.nonce);
     UnparsedPublicKey::new(&ED25519, key.0)
         .verify(msg.as_bytes(), &sig)
         .map_err(|_| ProtoError::BadSignature)

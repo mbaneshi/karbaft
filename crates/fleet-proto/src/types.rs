@@ -6,7 +6,10 @@ pub struct StatusReport {
     pub agent_version: String,
     pub host_id: String,
     pub generated_at: String,
-    pub disk_free_bytes: u64,
+    /// Free bytes on the data filesystem; `None` when it could not be read
+    /// (a real 0 means a full disk).
+    #[serde(default)]
+    pub disk_free_bytes: Option<u64>,
     pub sites: Vec<SiteStatus>,
     pub offsite: Option<OffsiteStatus>,
 }
