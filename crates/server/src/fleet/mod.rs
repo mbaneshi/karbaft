@@ -6,5 +6,5 @@ mod poller;
 mod transport;
 
 pub use karb_core::config::{ControlRoomConfig, FleetHost};
-pub use poller::{POLLER_TASK, STATUS_PATH, poll_once, spawn_poller};
-pub use transport::{HttpTransport, Transport, TransportError, load_signing_key};
+pub use poller::{MISMATCH, POLLER_TASK, STATUS_PATH, poll_once, spawn_poller};
+pub use transport::{BODY_LIMIT, HttpTransport, Transport, TransportError, load_signing_key};

@@ -17,12 +17,14 @@ pub enum TransportError {
     Auth,
     /// Any other non-2xx status.
     Status(u16),
-    /// The answer was not what the verb promises.
+    /// The answer was not what the verb promises (including a body over
+    /// [`BODY_LIMIT`]).
     Decode(String),
 }
 
 impl TransportError {
-    /// The kind string stored per host: never a response body.
+    /// The kind string stored per host: never a response body. The poller
+    /// adds one more kind, `mismatch` (see `poll_once`).
     pub fn kind(&self) -> String {
         match self {
             TransportError::Unreachable(_) => "unreachable".to_owned(),
@@ -35,7 +37,8 @@ impl TransportError {
 
 #[async_trait]
 pub trait Transport: Send + Sync {
-    /// A signed `GET` of `path` (no query) on `host`; the body of a 2xx.
+    /// A signed `GET` of `path` on `host`: the path and any query are signed
+    /// exactly as sent. Returns the body of a 2xx, at most [`BODY_LIMIT`].
     async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError>;
 }
 
@@ -55,6 +58,18 @@ pub fn load_signing_key(path: &Path) -> anyhow::Result<SigningKey> {
             path.display()
         )
     })
+}
+
+/// The largest agent answer read; a longer body is `Decode`.
+pub const BODY_LIMIT: usize = 1024 * 1024;
+
+/// Appends `chunk` to `buf` unless that would pass `cap`.
+fn push_capped(buf: &mut Vec<u8>, chunk: &[u8], cap: usize) -> Result<(), TransportError> {
+    if buf.len() + chunk.len() > cap {
+        return Err(TransportError::Decode("body too large".into()));
+    }
+    buf.extend_from_slice(chunk);
+    Ok(())
 }
 
 pub struct HttpTransport {
@@ -120,11 +135,19 @@ impl Transport for HttpTransport {
         if !status.is_success() {
             return Err(TransportError::Status(status.as_u16()));
         }
-        let body = resp
-            .bytes()
+        if resp.content_length().is_some_and(|n| n > BODY_LIMIT as u64) {
+            return Err(TransportError::Decode("body too large".into()));
+        }
+        let mut body = Vec::new();
+        let mut resp = resp;
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| TransportError::Unreachable(e.without_url().to_string()))?;
-        Ok(body.to_vec())
+            .map_err(|e| TransportError::Unreachable(e.without_url().to_string()))?
+        {
+            push_capped(&mut body, &chunk, BODY_LIMIT)?;
+        }
+        Ok(body)
     }
 }
 
@@ -146,6 +169,18 @@ mod tests {
                 .unwrap()
                 .as_str(),
             "http://10.0.0.2:7700/agent/v1/status"
+        );
+    }
+
+    #[test]
+    fn body_cap() {
+        let mut buf = Vec::new();
+        push_capped(&mut buf, &[0; 6], 10).unwrap();
+        push_capped(&mut buf, &[0; 4], 10).unwrap();
+        assert_eq!(buf.len(), 10);
+        assert_eq!(
+            push_capped(&mut buf, &[0; 1], 10).unwrap_err().kind(),
+            "decode"
         );
     }
 

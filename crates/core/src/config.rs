@@ -134,6 +134,18 @@ impl ControlRoomConfig {
             if !seen.insert(h.id.as_str()) {
                 anyhow::bail!("[[control_room.hosts]] host `{}` is listed twice", h.id);
             }
+            if h.base_url.scheme() != "http" {
+                anyhow::bail!(
+                    "[[control_room.hosts]] host `{}`: base_url must be an http:// url",
+                    h.id
+                );
+            }
+            if !h.base_url.username().is_empty() || h.base_url.password().is_some() {
+                anyhow::bail!(
+                    "[[control_room.hosts]] host `{}`: base_url must not carry a user or password",
+                    h.id
+                );
+            }
             if h.transport != "http" {
                 anyhow::bail!(
                     "[[control_room.hosts]] host `{}`: unsupported transport (v1 supports only \"http\")",

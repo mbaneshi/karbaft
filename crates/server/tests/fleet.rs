@@ -491,3 +491,108 @@ async fn http_transport_against_real_agent() {
     let rows = store.latest().await.unwrap();
     assert_eq!(rows[1].error.as_deref(), Some("unreachable"));
 }
+
+fn ok_with(host: &str, sites: &[&str], edit: impl FnOnce(&mut StatusReport)) -> Answer {
+    let mut r = report(host, sites);
+    edit(&mut r);
+    Ok(serde_json::to_vec(&r).unwrap())
+}
+
+#[tokio::test]
+async fn wrong_protocol_is_mismatch_and_keeps_last_ok() {
+    let (store, _d) = store().await;
+    let t = FakeTransport::default();
+    t.set("h1", ok_json("h1", &["alpha"]));
+    poll_once(&t, &store, &[host("h1")], T1).await;
+    t.set(
+        "h1",
+        ok_with("h1", &["intruder"], |r| r.protocol = "v2".into()),
+    );
+    poll_once(&t, &store, &[host("h1")], T2).await;
+    let rows = store.latest().await.unwrap();
+    assert!(!rows[0].ok);
+    assert_eq!(rows[0].error.as_deref(), Some("mismatch"));
+    assert_eq!(rows[0].last_ok_at.as_deref(), Some(T1));
+    assert_eq!(rows[0].report.as_ref().unwrap().sites[0].site, "alpha");
+}
+
+#[tokio::test]
+async fn wrong_host_id_is_mismatch_and_keeps_last_ok() {
+    let (store, _d) = store().await;
+    let t = FakeTransport::default();
+    t.set("h1", ok_json("h1", &["alpha"]));
+    poll_once(&t, &store, &[host("h1")], T1).await;
+    // A mistyped tunnel address reaches h2's agent, which trusts our key.
+    t.set("h1", ok_json("h2", &["gamma"]));
+    poll_once(&t, &store, &[host("h1")], T2).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(!rows[0].ok);
+    assert_eq!(rows[0].error.as_deref(), Some("mismatch"));
+    assert_eq!(rows[0].report.as_ref().unwrap().host_id, "h1");
+    assert_eq!(rows[0].report.as_ref().unwrap().sites[0].site, "alpha");
+}
+
+#[test]
+fn config_refuses_non_http_base_url() {
+    let e = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host-s\"\nbase_url = \"https://10.0.0.2:7700/\"\n",
+    )
+    .unwrap_err();
+    let shown = format!("{e:#}");
+    assert!(
+        shown.contains("host-s") && shown.contains("base_url"),
+        "{shown}"
+    );
+    assert!(!shown.contains("10.0.0.2"), "{shown}");
+}
+
+#[test]
+fn config_refuses_base_url_with_userinfo() {
+    for u in [
+        "http://ops:hunter2@10.0.0.2:7700/",
+        "http://ops@10.0.0.2:7700/",
+    ] {
+        let e = load(&format!(
+            "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+             [[control_room.hosts]]\nid = \"host-u\"\nbase_url = \"{u}\"\n"
+        ))
+        .unwrap_err();
+        let shown = format!("{e:#}");
+        assert!(shown.contains("host-u"), "{shown}");
+        assert!(
+            !shown.contains("hunter2") && !shown.contains("ops"),
+            "{shown}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn http_transport_caps_the_body() {
+    use axum::routing::get;
+    let big = vec![b' '; karb_server::fleet::BODY_LIMIT + 1];
+    let app = Router::new()
+        .route("/v1/status", get(move || async move { big.clone() }))
+        .route(
+            "/v1/chunked",
+            get(|| async {
+                let chunks = (0..17).map(|_| Ok::<_, std::io::Error>(vec![b' '; 64 * 1024]));
+                Body::from_stream(futures_util::stream::iter(chunks))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let h = FleetHost {
+        id: "h1".into(),
+        base_url: url::Url::parse(&format!("http://{addr}/")).unwrap(),
+        transport: "http".into(),
+    };
+    let t = HttpTransport::new(SigningKey::from_pkcs8(&pkcs8()).unwrap()).unwrap();
+    // Declared length over the cap, and a chunked body with no length.
+    for path in ["/v1/status", "/v1/chunked"] {
+        let e = t.get(&h, path).await.unwrap_err();
+        assert_eq!(e.kind(), "decode", "{path}: {e:?}");
+    }
+}
