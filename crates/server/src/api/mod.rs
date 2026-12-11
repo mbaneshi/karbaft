@@ -18,6 +18,7 @@ pub mod commands;
 pub mod daftar;
 pub mod end_users;
 pub mod entities;
+pub mod fleet;
 pub mod modules;
 pub mod outbox;
 pub mod overview;
@@ -54,6 +55,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     bot::routes,
     ai_usage::routes,
     overview::routes,
+    fleet::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

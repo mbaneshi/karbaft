@@ -1,0 +1,493 @@
+//! The control room's fleet poller (#190): signed GETs to each host agent,
+//! results stored per host, `GET /v1/fleet/status` for the dashboard.
+
+use async_trait::async_trait;
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::create_user,
+    capability::Capabilities,
+    config::{Config, ControlRoomConfig, FleetHost},
+    module::Module,
+    site::SiteModule,
+};
+use karb_fleet_proto::{SigningKey, StatusReport};
+use karb_module_fleet::{FleetStore, SqliteFleetStore};
+use karb_server::app::{AppState, build_app_with};
+use karb_server::fleet::{HttpTransport, Transport, TransportError, poll_once};
+use ring::rand::SystemRandom;
+use ring::signature::Ed25519KeyPair;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use tower::ServiceExt;
+
+const T1: &str = "2026-12-11T10:00:00.000Z";
+const T2: &str = "2026-12-11T10:05:00.000Z";
+
+fn report(host: &str, sites: &[&str]) -> StatusReport {
+    serde_json::from_value(json!({
+        "protocol": "v1",
+        "agent_version": "0.0.0-test",
+        "host_id": host,
+        "generated_at": T1,
+        "disk_free_bytes": 1000,
+        "sites": sites.iter().map(|s| json!({
+            "site": s, "domain": format!("{s}.example"), "unit": "active",
+            "version": "0.12.0", "ready": true, "newest_backup_at": null
+        })).collect::<Vec<_>>(),
+        "offsite": null
+    }))
+    .unwrap()
+}
+
+fn host(id: &str) -> FleetHost {
+    FleetHost {
+        id: id.to_owned(),
+        base_url: url::Url::parse(&format!("http://{id}.tunnel:7700/")).unwrap(),
+        transport: "http".to_owned(),
+    }
+}
+
+type Answer = Result<Vec<u8>, TransportError>;
+
+/// Answers per host id; records the paths it was asked for.
+#[derive(Default)]
+struct FakeTransport {
+    answers: Mutex<HashMap<String, Answer>>,
+    asked: Mutex<Vec<(String, String)>>,
+}
+
+impl FakeTransport {
+    fn set(&self, host: &str, a: Answer) {
+        self.answers.lock().unwrap().insert(host.to_owned(), a);
+    }
+}
+
+#[async_trait]
+impl Transport for FakeTransport {
+    async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((host.id.clone(), path.to_owned()));
+        self.answers
+            .lock()
+            .unwrap()
+            .get(&host.id)
+            .cloned()
+            .unwrap_or_else(|| Err(TransportError::Unreachable("no answer".into())))
+    }
+}
+
+async fn store() -> (SqliteFleetStore, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(karb_module_fleet::SETUP)
+        .execute(&pool)
+        .await
+        .unwrap();
+    (SqliteFleetStore::new(pool), dir)
+}
+
+fn ok_json(host: &str, sites: &[&str]) -> Answer {
+    Ok(serde_json::to_vec(&report(host, sites)).unwrap())
+}
+
+#[tokio::test]
+async fn poll_records_ok() {
+    let (store, _d) = store().await;
+    let t = FakeTransport::default();
+    t.set("h1", ok_json("h1", &["alpha", "beta"]));
+    t.set("h2", ok_json("h2", &["gamma"]));
+    poll_once(&t, &store, &[host("h1"), host("h2")], T1).await;
+
+    let asked = t.asked.lock().unwrap().clone();
+    assert_eq!(
+        asked,
+        [
+            ("h1".into(), "/v1/status".into()),
+            ("h2".into(), "/v1/status".into())
+        ]
+    );
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r.ok && r.error.is_none()));
+    assert_eq!(rows[0].host_id, "h1");
+    assert_eq!(rows[0].received_at, T1);
+    assert_eq!(rows[0].last_ok_at.as_deref(), Some(T1));
+    assert_eq!(rows[0].report.as_ref().unwrap().sites.len(), 2);
+    assert_eq!(rows[1].report.as_ref().unwrap().sites.len(), 1);
+}
+
+#[tokio::test]
+async fn unreachable_host_records_error_keeps_last_ok() {
+    let (store, _d) = store().await;
+    let t = FakeTransport::default();
+    t.set("h1", ok_json("h1", &["alpha"]));
+    t.set("h2", ok_json("h2", &["gamma"]));
+    poll_once(&t, &store, &[host("h1"), host("h2")], T1).await;
+
+    // h1 goes away; h2 keeps answering. One failure never stops the rest.
+    t.set(
+        "h1",
+        Err(TransportError::Unreachable("connection refused".into())),
+    );
+    poll_once(&t, &store, &[host("h1"), host("h2")], T2).await;
+
+    let rows = store.latest().await.unwrap();
+    let h1 = &rows[0];
+    assert!(!h1.ok);
+    assert_eq!(h1.error.as_deref(), Some("unreachable"));
+    assert_eq!(h1.received_at, T2);
+    assert_eq!(h1.last_ok_at.as_deref(), Some(T1));
+    assert_eq!(h1.report.as_ref().unwrap().sites[0].site, "alpha");
+    let h2 = &rows[1];
+    assert!(h2.ok);
+    assert_eq!(h2.received_at, T2);
+}
+
+#[tokio::test]
+async fn skewed_agent_is_host_error() {
+    let (store, _d) = store().await;
+    let t = FakeTransport::default();
+    t.set("h1", ok_json("h1", &["alpha", "beta"]));
+    poll_once(&t, &store, &[host("h1")], T1).await;
+
+    // A clock-skewed agent refuses the signature: 401.
+    t.set("h1", Err(TransportError::Auth));
+    poll_once(&t, &store, &[host("h1")], T2).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows[0].error.as_deref(), Some("auth"));
+    assert!(!rows[0].ok);
+    let sites: Vec<_> = rows[0]
+        .report
+        .as_ref()
+        .unwrap()
+        .sites
+        .iter()
+        .map(|s| s.site.as_str())
+        .collect();
+    assert_eq!(
+        sites,
+        ["alpha", "beta"],
+        "the last good sites are untouched"
+    );
+}
+
+#[tokio::test]
+async fn other_errors_store_their_kind_only() {
+    let (store, _d) = store().await;
+    let t = FakeTransport::default();
+    let hosts = [host("h1"), host("h2"), host("h3")];
+    t.set("h1", Err(TransportError::Status(503)));
+    t.set("h2", Ok(b"<html>secret body</html>".to_vec()));
+    t.set("h3", Err(TransportError::Decode("bad".into())));
+    poll_once(&t, &store, &hosts, T1).await;
+    let rows = store.latest().await.unwrap();
+    let errs: Vec<_> = rows.iter().map(|r| r.error.clone().unwrap()).collect();
+    assert_eq!(errs, ["http 503", "decode", "decode"]);
+}
+
+const HEAD: &str = "data_dir = \"/d\"\nbind = \"127.0.0.1:1\"\nbase_url = \"http://x/\"\n";
+
+fn load(extra: &str) -> anyhow::Result<Config> {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("site.toml");
+    std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
+    Config::load_with_credentials(&p, None)
+}
+
+#[test]
+fn config_refuses_unknown_transport() {
+    let e = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host-a\"\nbase_url = \"http://10.0.0.2:7700/\"\n\
+         [[control_room.hosts]]\nid = \"host-b\"\nbase_url = \"http://10.0.0.3:7700/\"\ntransport = \"wireguard-magic\"\n",
+    )
+    .unwrap_err();
+    let shown = format!("{e:#}");
+    assert!(shown.contains("host-b"), "{shown}");
+    assert!(!shown.contains("wireguard-magic"), "{shown}");
+}
+
+#[test]
+fn config_control_room_defaults_and_limits() {
+    let c = load(
+        "[control_room]\nsigning_key_file = \"/k/fleet.key\"\n\
+         [[control_room.hosts]]\nid = \"host-a\"\nbase_url = \"http://10.0.0.2:7700/\"\n",
+    )
+    .unwrap();
+    let cr = c.control_room.unwrap();
+    assert_eq!(cr.poll_secs, 300);
+    assert_eq!(cr.stale_after_secs, 900);
+    assert_eq!(cr.hosts[0].transport, "http");
+    assert_eq!(cr.signing_key_file, Path::new("/k/fleet.key"));
+
+    let e =
+        load("[control_room]\nsigning_key_file = \"/k/fleet.key\"\npoll_secs = 29\n").unwrap_err();
+    assert!(format!("{e:#}").contains("poll_secs"), "{e:#}");
+}
+
+#[test]
+fn config_signing_key_resolves_against_credentials_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("karbaft.toml");
+    std::fs::write(
+        &p,
+        format!("{HEAD}[control_room]\nsigning_key_file = \"fleet.key\"\n"),
+    )
+    .unwrap();
+    let creds = dir.path().join("creds");
+    let c = Config::load_with_credentials(&p, Some(&creds)).unwrap();
+    assert_eq!(
+        c.control_room.unwrap().signing_key_file,
+        creds.join("keys_fleet.key")
+    );
+}
+
+fn modules() -> Vec<Box<dyn Module>> {
+    let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    m.extend(karb_modules::all());
+    m
+}
+
+fn pkcs8() -> Vec<u8> {
+    Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .unwrap()
+        .as_ref()
+        .to_vec()
+}
+
+fn control_room(key_file: PathBuf) -> ControlRoomConfig {
+    ControlRoomConfig {
+        signing_key_file: key_file,
+        poll_secs: 300,
+        stale_after_secs: 900,
+        hosts: vec![host("h1")],
+    }
+}
+
+#[tokio::test]
+async fn config_without_control_room_spawns_no_poller() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules(),
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    assert!(
+        state.tasks.is_started("retention-sweep"),
+        "the board lists tasks"
+    );
+    assert!(!state.tasks.is_started("fleet-poller"));
+}
+
+#[tokio::test]
+async fn control_room_spawns_the_poller() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("fleet.key");
+    std::fs::write(&key, pkcs8()).unwrap();
+    let config = Config {
+        control_room: Some(control_room(key)),
+        ..Config::minimal(dir.path())
+    };
+    let (_app, state) = build_app_with(config, modules(), Capabilities::default())
+        .await
+        .unwrap();
+    assert!(state.tasks.is_started("fleet-poller"));
+}
+
+#[tokio::test]
+async fn unreadable_signing_key_refuses_to_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = dir.path().join("fleet.key");
+    std::fs::write(&bad, b"not-a-key SECRETBYTES").unwrap();
+    for key in [bad, dir.path().join("missing.key")] {
+        let config = Config {
+            control_room: Some(control_room(key)),
+            ..Config::minimal(dir.path())
+        };
+        let e = build_app_with(config, modules(), Capabilities::default())
+            .await
+            .err()
+            .expect("refuses to start");
+        let shown = format!("{e:#}");
+        assert!(shown.contains("signing_key_file"), "{shown}");
+        assert!(!shown.contains("SECRETBYTES"), "{shown}");
+    }
+}
+
+async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules(),
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-editor', 'editor', '[\"page:*\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    create_user(&state.pool, "editor", "pw-123456", "editor")
+        .await
+        .unwrap();
+    (app, state, dir)
+}
+
+async fn login(app: &Router, username: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn fleet_status(app: &Router, cookie: Option<&str>) -> (StatusCode, Value) {
+    let mut b = Request::get("/v1/fleet/status");
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    let res = app
+        .clone()
+        .oneshot(b.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn fleet_status_requires_login() {
+    let (app, _state, _d) = app_with_admin().await;
+    let (status, _) = fleet_status(&app, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let editor = login(&app, "editor").await;
+    let (status, _) = fleet_status(&app, Some(&editor)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn fleet_status_lists_hosts_for_admin() {
+    let (app, state, _d) = app_with_admin().await;
+    let store = SqliteFleetStore::new(state.pool.clone());
+    store
+        .record_ok("h1", T1, &report("h1", &["alpha", "beta"]))
+        .await
+        .unwrap();
+    store.record_err("h1", T2, "unreachable").await.unwrap();
+    let owner = login(&app, "owner").await;
+    let (status, body) = fleet_status(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["stale_after_secs"], 900);
+    let h = &body["hosts"][0];
+    assert_eq!(h["host_id"], "h1");
+    assert_eq!(h["ok"], false);
+    assert_eq!(h["error"], "unreachable");
+    assert_eq!(h["received_at"], T2);
+    assert_eq!(h["last_ok_at"], T1);
+    assert_eq!(h["report"]["sites"][1]["site"], "beta");
+}
+
+struct FakeOps;
+
+#[async_trait]
+impl karb_agent::Ops for FakeOps {
+    async fn status_json(&self) -> anyhow::Result<Vec<u8>> {
+        Ok(br#"[
+          {"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":null},
+          {"site":"beta","domain":"beta.example","unit":"failed","version":null,"ready":false,"newest_backup":null}
+        ]"#
+        .to_vec())
+    }
+}
+
+#[tokio::test]
+async fn http_transport_against_real_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = pkcs8();
+    let key = SigningKey::from_pkcs8(&raw).unwrap();
+    let cfg = karb_agent::Config::parse(&format!(
+        "host_id = \"h1\"\nlisten = \"127.0.0.1:7700\"\ntrusted_keys = [\"{}\"]\n\
+         offsite_status = \"{}\"\ndisk_path = \"{}\"\n",
+        key.public_key().to_base64(),
+        dir.path().join("none.json").display(),
+        dir.path().display(),
+    ))
+    .unwrap();
+    let state =
+        karb_agent::AgentState::new(cfg, Arc::new(FakeOps), karb_agent::system_clock()).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, karb_agent::router(state))
+            .await
+            .unwrap();
+    });
+
+    let h = FleetHost {
+        id: "h1".into(),
+        base_url: url::Url::parse(&format!("http://{addr}/")).unwrap(),
+        transport: "http".into(),
+    };
+    let (store, _d) = store().await;
+    let t = HttpTransport::new(SigningKey::from_pkcs8(&raw).unwrap()).unwrap();
+    poll_once(&t, &store, std::slice::from_ref(&h), T1).await;
+    let rows = store.latest().await.unwrap();
+    assert!(rows[0].ok, "{:?}", rows[0].error);
+    let r = rows[0].report.as_ref().unwrap();
+    assert_eq!(r.host_id, "h1");
+    assert_eq!(r.sites.len(), 2);
+
+    // A key the agent does not trust is `auth`.
+    let stranger = HttpTransport::new(SigningKey::from_pkcs8(&pkcs8()).unwrap()).unwrap();
+    poll_once(&stranger, &store, std::slice::from_ref(&h), T2).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows[0].error.as_deref(), Some("auth"));
+
+    // Nothing listening: `unreachable`.
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gone = closed.local_addr().unwrap();
+    drop(closed);
+    let h_gone = FleetHost {
+        id: "h2".into(),
+        base_url: url::Url::parse(&format!("http://{gone}/")).unwrap(),
+        transport: "http".into(),
+    };
+    poll_once(&t, &store, &[h_gone], T2).await;
+    let rows = store.latest().await.unwrap();
+    assert_eq!(rows[1].error.as_deref(), Some("unreachable"));
+}

@@ -1,0 +1,10 @@
+//! The control room's side of the fleet (#190): a signed transport to each
+//! host agent and the poller that stores what they report. Only a site with
+//! `[control_room]` in its config runs any of this.
+
+mod poller;
+mod transport;
+
+pub use karb_core::config::{ControlRoomConfig, FleetHost};
+pub use poller::{POLLER_TASK, STATUS_PATH, poll_once, spawn_poller};
+pub use transport::{HttpTransport, Transport, TransportError, load_signing_key};

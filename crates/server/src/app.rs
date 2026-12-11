@@ -314,7 +314,25 @@ pub async fn build_app_with(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<(Router, AppState)> {
+    // The control room's signing key is read once, before anything starts:
+    // a missing or bad key refuses to start.
+    let fleet_transport: Option<Arc<dyn crate::fleet::Transport>> = match &config.control_room {
+        Some(cr) => {
+            let key = crate::fleet::load_signing_key(&cr.signing_key_file)?;
+            Some(Arc::new(crate::fleet::HttpTransport::new(key)?))
+        }
+        None => None,
+    };
     let state = build_state(config, modules, caps.clone()).await?;
+    if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
+        crate::fleet::spawn_poller(
+            &state.tasks,
+            cr,
+            transport,
+            Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
+            state.clock.clone(),
+        );
+    }
     crate::pay::spawn_reconciler(state.clone());
     spawn_reloader(
         &state.tasks,

@@ -25,6 +25,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
 karb-core = { path = "../core" }
+karb-fleet-proto = { path = "../fleet-proto" }
+karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-provider-bale = { path = "../providers/bale" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
@@ -35,6 +37,7 @@ futures-util = { version = "0.3.34", default-features = false }
 hmac = "0.13.0"
 mime_guess = "2.0.5"
 rand = "0.10.4"
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 minijinja = { version = "3.1.0", features = ["fuel", "serde"] }
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
@@ -45,10 +48,13 @@ sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
 async-trait = "0.1.92"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
 toml = "1.2.3"
+url = "2.5.9"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [dev-dependencies]
+karb-agent = { path = "../agent" }
+ring = "0.17.14"
 assert_cmd = "2.2.2"
 http-body-util = "0.1.3"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
@@ -56,4 +62,3 @@ schemars = "1"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["test-util"] }
 tower = { version = "0.5.3", features = ["util"] }
-url = "2.5.9"

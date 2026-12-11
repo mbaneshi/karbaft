@@ -55,6 +55,94 @@ pub struct Config {
     /// defaults (wallet required, prefix from `base_url`).
     #[serde(default)]
     pub bot: BotConfig,
+    /// `[control_room]`: this site is the control room and polls the host
+    /// agents listed here (#190). Absent on every other site: no poller.
+    #[serde(default)]
+    pub control_room: Option<ControlRoomConfig>,
+}
+
+/// `[control_room]`: the host agents this site polls over a private tunnel
+/// with Ed25519-signed requests. No secret lives here: the private key is in
+/// `signing_key_file`, read once at startup.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ControlRoomConfig {
+    /// PKCS#8 DER Ed25519 private key. A bare file name resolves like
+    /// `[[sms]] key_file` (see [`resolve_key_file`]).
+    pub signing_key_file: PathBuf,
+    /// Seconds between polls; at least [`ControlRoomConfig::MIN_POLL_SECS`].
+    #[serde(default = "default_poll_secs")]
+    pub poll_secs: u64,
+    /// A host whose last good report is older than this is stale.
+    #[serde(default = "default_stale_after_secs")]
+    pub stale_after_secs: u64,
+    /// `[[control_room.hosts]]`.
+    #[serde(default)]
+    pub hosts: Vec<FleetHost>,
+}
+
+/// One `[[control_room.hosts]]` entry.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FleetHost {
+    /// The agent's `host_id`.
+    pub id: String,
+    /// The agent's tunnel address, e.g. `http://10.77.0.2:7700/`.
+    pub base_url: url::Url,
+    /// Only `"http"` in v1 (the default).
+    #[serde(default = "default_transport")]
+    pub transport: String,
+}
+
+fn default_poll_secs() -> u64 {
+    300
+}
+
+fn default_stale_after_secs() -> u64 {
+    900
+}
+
+fn default_transport() -> String {
+    "http".to_owned()
+}
+
+impl ControlRoomConfig {
+    pub const MIN_POLL_SECS: u64 = 30;
+
+    /// `stale_after_secs` when the section leaves it out.
+    pub fn default_stale_after_secs() -> u64 {
+        default_stale_after_secs()
+    }
+
+    /// Checks limits and transports. Errors name the setting or the host id,
+    /// never a value written for it.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        if self.poll_secs < Self::MIN_POLL_SECS {
+            anyhow::bail!(
+                "[control_room] poll_secs must be at least {}",
+                Self::MIN_POLL_SECS
+            );
+        }
+        if self.stale_after_secs == 0 {
+            anyhow::bail!("[control_room] stale_after_secs must be positive");
+        }
+        let mut seen = std::collections::HashSet::new();
+        for h in &self.hosts {
+            if h.id.trim().is_empty() || h.id.len() > 100 {
+                anyhow::bail!("[[control_room.hosts]] id must be 1 to 100 characters");
+            }
+            if !seen.insert(h.id.as_str()) {
+                anyhow::bail!("[[control_room.hosts]] host `{}` is listed twice", h.id);
+            }
+            if h.transport != "http" {
+                anyhow::bail!(
+                    "[[control_room.hosts]] host `{}`: unsupported transport (v1 supports only \"http\")",
+                    h.id
+                );
+            }
+        }
+        Ok(())
+    }
 }
 
 /// `[bot]`. Hand-deserialized like `[zibal]`: no error quotes a value.
@@ -615,6 +703,12 @@ impl Config {
         if let Some(s3) = config.storage.s3.as_mut() {
             s3.secret_key_file = resolve_key_file(&s3.secret_key_file, path, credentials_dir)
                 .context("[storage.s3] secret_key_file")?;
+        }
+        if let Some(cr) = config.control_room.as_mut() {
+            cr.validate()
+                .with_context(|| format!("config {}", path.display()))?;
+            cr.signing_key_file = resolve_key_file(&cr.signing_key_file, path, credentials_dir)
+                .context("[control_room] signing_key_file")?;
         }
         Ok(config)
     }
