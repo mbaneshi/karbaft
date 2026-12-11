@@ -1,0 +1,2 @@
+# The host agent may run exactly this, nothing else, as root.
+karb-agent ALL=(root) NOPASSWD: /usr/local/sbin/karb-agent-ops status

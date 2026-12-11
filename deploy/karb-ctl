@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # karb-ctl: the lifecycle of karb sites on one host (H0-13, ADR 0020).
 #
-#   karb-ctl status    [site]
+#   karb-ctl status    [--json] [site]
 #   karb-ctl provision <site> <binary> [label]
 #   karb-ctl upgrade   <site> <binary> [label]
 #   karb-ctl backup    <site>
@@ -347,18 +347,34 @@ is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
 # --- commands --------------------------------------------------------------
 
 cmd_status() {
-	local list site hp host port
+	local list site hp host port json=0 objs='' unit ver ready nb
+	if [[ ${1:-} == --json ]]; then
+		json=1
+		shift
+		command -v jq >/dev/null || die "status --json needs jq (not installed)"
+	fi
 	if (($#)); then list=$1; else list=$(sites); fi
-	printf '%-14s %-24s %-10s %-22s %-6s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP"
+	((json)) || printf '%-14s %-24s %-10s %-22s %-6s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP"
 	for site in $list; do
 		hp=$(lookup "$site")
 		host=${hp% *} port=${hp#* }
-		printf '%-14s %-24s %-10s %-22s %-6s %s\n' "$site" "$host" \
-			"$("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true)" \
-			"$(base "$(current_version "$site")")" \
-			"$(ready_code "$port")" \
-			"$(base "$(newest_backup "$site")")"
+		unit=$("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true)
+		ver=$(current_version "$site")
+		ready=$(ready_code "$port")
+		nb=$(newest_backup "$site")
+		if ((json)); then
+			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
+				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" \
+				'{site: $site, domain: $domain, unit: $unit,
+				  version: (if $version == "-" then null else $version end),
+				  ready: ($code == "200"),
+				  newest_backup: (if $nb == "-" then null else $nb end)}')
+			objs+=$'\n'
+		else
+			printf '%-14s %-24s %-10s %-22s %-6s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")"
+		fi
 	done
+	if ((json)); then printf '%s' "$objs" | jq -s .; fi
 }
 
 cmd_provision() {
@@ -660,7 +676,7 @@ if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != hub-status ]] &
 fi
 
 case $cmd in
-status) (($# <= 1)) || usage; cmd_status "$@" ;;
+status) (($# <= 1)) || [[ $# -eq 2 && $1 == --json ]] || usage; cmd_status "$@" ;;
 provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
 upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
 backup) (($# == 1)) || usage; cmd_backup "$@" ;;

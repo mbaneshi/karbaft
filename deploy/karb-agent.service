@@ -1,0 +1,51 @@
+# systemd unit for the host agent (install steps: deploy/README.md, "Host agent (#191)").
+#   /usr/local/bin/karb-agent            the binary
+#   /etc/karb-agent/agent.toml           config (root:karb-agent 0640)
+#   /usr/local/sbin/karb-agent-ops       root wrapper, status only (root 0755)
+#   /etc/sudoers.d/92-karb-agent         the one NOPASSWD rule (no dot in the name)
+#   systemctl enable --now karb-agent
+# The agent answers signed requests from the control room, on the tunnel
+# address only. It runs as an unprivileged user; its only root path is
+# `sudo -n /usr/local/sbin/karb-agent-ops status`.
+[Unit]
+Description=karb host agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=karb-agent
+# self-test runs inside this unit's sandbox and calls `sudo -n karb-agent-ops
+# status` once, so a broken sudo path (missing rule, sandbox in the way) stops
+# the unit from starting instead of failing at the first request.
+ExecStartPre=/usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml self-test
+ExecStart=/usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml
+Restart=on-failure
+RestartSec=5
+# sudo is a setuid binary, and NoNewPrivileges=true would stop the setuid bit
+# from working. So this stays false; the sudoers rule is what limits root.
+# Do not add RestrictSUIDSGID=yes for the same reason.
+NoNewPrivileges=false
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# Under ProtectSystem=strict /run and /var are read-only. sudo -n with a
+# NOPASSWD rule never needs its timestamp file (no password is asked), and
+# logs through syslog (a socket connect, which a read-only mount allows), so no
+# ReadWritePaths= is needed. If a sudo build ever insists on /run/sudo, add
+# `ReadWritePaths=-/run/sudo` (the leading "-" tolerates a missing directory).
+# The offsite status file is only read.
+# The leading "-" lets a host without offsite copies start the unit.
+ReadOnlyPaths=-/var/lib/karb-offsite
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+# Inbound/outbound IP on the tunnel; AF_UNIX for syslog.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryMax=64M
+TasksMax=32
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=multi-user.target

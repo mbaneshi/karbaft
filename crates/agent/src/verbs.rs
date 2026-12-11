@@ -1,0 +1,256 @@
+//! The v1 verb registry and its handlers. All v1 verbs are reads.
+
+use crate::{AGENT_VERSION, AgentState};
+use axum::Json;
+use axum::extract::State;
+use axum::http::{Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, NaiveDateTime, SecondsFormat};
+use karb_fleet_proto::{
+    Capabilities, OffsiteStatus, PROTOCOL, Pong, SideEffect, SiteStatus, StatusReport, VerbInfo,
+};
+use serde::Deserialize;
+use std::path::Path;
+
+pub struct Verb {
+    pub name: &'static str,
+    pub version: u32,
+    pub class: SideEffect,
+    pub method: Method,
+    pub path: &'static str,
+}
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "ping",
+        version: 1,
+        class: SideEffect::Read,
+        method: Method::GET,
+        path: "/v1/ping",
+    },
+    Verb {
+        name: "status",
+        version: 1,
+        class: SideEffect::Read,
+        method: Method::GET,
+        path: "/v1/status",
+    },
+    Verb {
+        name: "capabilities",
+        version: 1,
+        class: SideEffect::Read,
+        method: Method::GET,
+        path: "/v1/capabilities",
+    },
+];
+
+/// Transports this build serves (the tunnel itself lives outside the agent).
+pub const TRANSPORTS: &[&str] = &["wireguard-http"];
+
+pub fn find(name: &str) -> Option<&'static Verb> {
+    VERBS.iter().find(|v| v.name == name)
+}
+
+/// Unknown and disallowed verbs get the same bare 404.
+pub async fn not_found() -> StatusCode {
+    StatusCode::NOT_FOUND
+}
+
+pub async fn ping(State(st): State<AgentState>) -> Json<Pong> {
+    Json(Pong {
+        host_id: st.cfg.host_id.clone(),
+        agent_version: AGENT_VERSION.to_string(),
+    })
+}
+
+pub async fn capabilities(State(st): State<AgentState>) -> Json<Capabilities> {
+    let verbs = VERBS
+        .iter()
+        .filter(|v| st.cfg.allowed_verbs.iter().any(|a| a == v.name))
+        .map(|v| VerbInfo {
+            name: v.name.to_string(),
+            version: v.version,
+            class: v.class,
+        })
+        .collect();
+    Json(Capabilities {
+        protocol: PROTOCOL.to_string(),
+        agent_version: AGENT_VERSION.to_string(),
+        host_id: st.cfg.host_id.clone(),
+        verbs,
+        transports: TRANSPORTS.iter().map(|t| t.to_string()).collect(),
+    })
+}
+
+/// One site as `karb-ctl status --json` prints it. Unknown fields are ignored.
+#[derive(Deserialize)]
+pub(crate) struct CtlSite {
+    site: String,
+    domain: String,
+    unit: String,
+    version: Option<String>,
+    ready: bool,
+    newest_backup: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OffsiteFile {
+    sent_at: String,
+    sites: Vec<OffsiteSite>,
+}
+
+#[derive(Deserialize)]
+struct OffsiteSite {
+    site: String,
+}
+
+/// 502 for any failure of the ops path. Never carries the cause: the
+/// wrapper's output stays on the host.
+fn ops_failed() -> Response {
+    let body = serde_json::json!({
+        "type": "urn:karb:agent:ops_failed",
+        "title": "host operations failed",
+        "status": 502,
+    });
+    (
+        StatusCode::BAD_GATEWAY,
+        [(header::CONTENT_TYPE, "application/problem+json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+pub async fn status(State(st): State<AgentState>) -> Response {
+    let raw = match st.ops.status_json().await {
+        Ok(raw) => raw,
+        Err(e) => {
+            tracing::warn!(error = %e, outcome = "ops_failed", "status: ops call failed");
+            return ops_failed();
+        }
+    };
+    let ctl: Vec<CtlSite> = match serde_json::from_slice(&raw) {
+        Ok(v) => v,
+        Err(_) => {
+            tracing::warn!(
+                outcome = "ops_failed",
+                "status: ops output is not the expected JSON"
+            );
+            return ops_failed();
+        }
+    };
+    let sites = ctl
+        .into_iter()
+        .map(|s| SiteStatus {
+            newest_backup_at: s.newest_backup.as_deref().and_then(backup_time),
+            site: s.site,
+            domain: s.domain,
+            unit: s.unit,
+            version: s.version,
+            ready: s.ready,
+        })
+        .collect();
+    let offsite = match &st.cfg.offsite_status {
+        Some(p) => read_offsite(p).await,
+        None => None,
+    };
+    let disk_free_bytes = match disk_free_bytes(&st.cfg.disk_path) {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!(error = %e, "status: cannot read free disk space");
+            0
+        }
+    };
+    let now = (st.clock)();
+    let generated_at = DateTime::from_timestamp(now, 0)
+        .map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true))
+        .unwrap_or_default();
+    Json(StatusReport {
+        protocol: PROTOCOL.to_string(),
+        agent_version: AGENT_VERSION.to_string(),
+        host_id: st.cfg.host_id.clone(),
+        generated_at,
+        disk_free_bytes,
+        sites,
+        offsite,
+    })
+    .into_response()
+}
+
+/// `karb-20261211T033000Z.db` → `2026-12-11T03:30:00Z`; anything else → None.
+pub fn backup_time(file: &str) -> Option<String> {
+    let stamp = file.strip_prefix("karb-")?.strip_suffix(".db")?;
+    let t = NaiveDateTime::parse_from_str(stamp, "%Y%m%dT%H%M%SZ").ok()?;
+    Some(t.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true))
+}
+
+/// The offsite status file, if present and well formed.
+async fn read_offsite(path: &Path) -> Option<OffsiteStatus> {
+    let bytes = match tokio::fs::read(path).await {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => {
+            tracing::warn!(error = %e, "status: cannot read the offsite status file");
+            return None;
+        }
+    };
+    match serde_json::from_slice::<OffsiteFile>(&bytes) {
+        Ok(f) => Some(OffsiteStatus {
+            sent_at: f.sent_at,
+            sites: f.sites.into_iter().map(|s| s.site).collect(),
+        }),
+        Err(_) => {
+            tracing::warn!("status: the offsite status file is not the expected JSON");
+            None
+        }
+    }
+}
+
+/// Bytes available to unprivileged users on the filesystem holding `path`.
+pub fn disk_free_bytes(path: &Path) -> std::io::Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let mut buf = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
+    // SAFETY: `c` is a NUL-terminated string that outlives the call, and
+    // `buf` is writable memory of exactly the type statvfs fills.
+    let rc = unsafe { libc::statvfs(c.as_ptr(), buf.as_mut_ptr()) };
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: statvfs returned 0, so it has filled the (already zeroed) struct.
+    let s = unsafe { buf.assume_init() };
+    // The field widths differ by platform (u32 on macOS, u64 on Linux).
+    #[allow(clippy::unnecessary_cast)]
+    let bytes = (s.f_bavail as u64).saturating_mul(s.f_frsize as u64);
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_time_maps_the_karb_ctl_name() {
+        assert_eq!(
+            backup_time("karb-20261211T033000Z.db").as_deref(),
+            Some("2026-12-11T03:30:00Z")
+        );
+        assert_eq!(backup_time("karb-2026.db"), None);
+        assert_eq!(backup_time("other-20261211T033000Z.db"), None);
+        assert_eq!(backup_time("karb-20261311T033000Z.db"), None);
+    }
+
+    #[test]
+    fn disk_free_reads_root() {
+        assert!(disk_free_bytes(Path::new("/")).unwrap() > 0);
+        assert!(disk_free_bytes(Path::new("/nonexistent/karb")).is_err());
+    }
+
+    #[test]
+    fn registry_paths_are_v1_and_unique() {
+        let mut names: Vec<_> = VERBS.iter().map(|v| v.name).collect();
+        names.dedup();
+        assert_eq!(names.len(), VERBS.len());
+        assert!(VERBS.iter().all(|v| v.path.starts_with("/v1/")));
+        assert!(VERBS.iter().all(|v| v.class == SideEffect::Read));
+    }
+}
