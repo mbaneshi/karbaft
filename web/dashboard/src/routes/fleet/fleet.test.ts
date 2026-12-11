@@ -76,7 +76,11 @@ describe('customer sites page', () => {
 		expect(table).toHaveTextContent('clinic.example.ir');
 		// Ready stays what the last healthy report said, and is never painted red.
 		expect(table).toHaveTextContent(FLEET.ready);
-		expect(table.querySelector('.danger')).toBeNull();
+		expect(table.querySelector('.badge.danger')).toBeNull();
+		expect(table).toHaveTextContent(FLEET.notReady); // shop, from the last healthy report, stays neutral
+		const notReady = [...table.querySelectorAll('.badge')].find((b) => b.textContent === FLEET.notReady);
+		expect(notReady).toBeDefined();
+		expect(notReady!.classList.contains('danger')).toBe(false);
 		expect(screen.getByTestId('last-healthy')).toHaveTextContent(FLEET.lastHealthy);
 		expect(screen.queryByTestId('host-stale')).not.toBeInTheDocument();
 	});
@@ -108,5 +112,70 @@ describe('customer sites page', () => {
 		set([]);
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('empty')).toHaveTextContent(FLEET.empty));
+	});
+});
+
+describe('badge tones and edge cases', () => {
+	const notReadyBadge = () => [...document.querySelectorAll('.badge')].find((b) => b.textContent === FLEET.notReady);
+
+	it('positive control: an ok host paints a not-ready site danger', async () => {
+		set([host()]);
+		render(Page);
+		await screen.findByText('shop.example.ir');
+		expect(notReadyBadge()!.classList.contains('danger')).toBe(true);
+	});
+
+	it('the same site under a failing host is not danger', async () => {
+		set([host({ ok: false, error: 'unreachable' })]);
+		render(Page);
+		await screen.findByText('shop.example.ir');
+		expect(notReadyBadge()!.classList.contains('danger')).toBe(false);
+	});
+
+	it('drops an appended note and shows the leading kind', async () => {
+		set([host({ ok: false, error: 'decode; stored report unreadable: x' })]);
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('host-error')).toHaveTextContent('پاسخ نامعتبر'));
+		expect(screen.getByTestId('host-error')).not.toHaveTextContent('stored');
+	});
+
+	it('labels each error kind, and falls back to the raw text', async () => {
+		const cases: [string, string][] = [
+			['unreachable', 'دسترس‌ناپذیر'],
+			['auth', 'امضا پذیرفته نشد (ساعت سرور را بررسی کنید)'],
+			['mismatch', 'سرور دیگری پاسخ داد'],
+			['http 502', 'خطای سرور ۵۰۲'],
+			['weird', 'weird']
+		];
+		for (const [error, label] of cases) {
+			set([host({ ok: false, error })]);
+			const { unmount } = render(Page);
+			await waitFor(() => expect(screen.getByTestId('host-error')).toHaveTextContent(label));
+			unmount();
+		}
+	});
+
+	it('a never-healthy host is silent without an age, with the never-healthy message', async () => {
+		set([host({ ok: false, error: 'unreachable', last_ok_at: null, report: null })]);
+		render(Page);
+		const el = await screen.findByTestId('host-stale');
+		expect(el.textContent?.trim()).toBe(FLEET.silent);
+		expect(screen.getByTestId('last-healthy')).toHaveTextContent(FLEET.neverHealthy);
+	});
+
+	it('ok=false with no report: error badge, no table, no crash', async () => {
+		set([host({ ok: false, error: 'auth', report: null })]);
+		render(Page);
+		await screen.findByTestId('host-error');
+		expect(document.querySelector('table')).toBeNull();
+	});
+
+	it('backup column shows the Jalali date and an age', async () => {
+		set([host()]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		const cell = screen.getByText('clinic.example.ir').closest('tr')!.children[4];
+		expect(cell.textContent).toContain('۱۴۰۵');
+		expect(cell.textContent).toContain('۱ ساعت پیش');
 	});
 });
