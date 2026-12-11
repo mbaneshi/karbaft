@@ -1,0 +1,18 @@
+[package]
+name = "karb-module-exprt"
+description = "E1 experiment only (exp/e1-boundary): runtime-defined types on the SDK. Never merged."
+edition.workspace = true
+license = "Apache-2.0"
+version.workspace = true
+publish = false
+
+[dependencies]
+karb-core = { path = "../../core" }
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+karb-core = { path = "../../core", features = ["testkit"] }
+karb-module-crm = { path = "../crm" }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
