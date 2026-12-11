@@ -663,6 +663,66 @@ Then, from a third machine (not the control room, not the host), check that
 the port is closed on the public address: `nc -vz -w3 <public-ip> 7700` must
 time out or be refused.
 
+Offsite. `status` reads `/var/lib/karb-offsite/offsite-status.json` (the last
+good `karb-offsite` run), so that file must be readable by the `karb-agent`
+user: `karb-offsite` writes it `0644` in a `0755` directory
+(`StateDirectoryMode=0755`); it holds only site names, backup file names and
+hashes. A missing file is reported as no offsite; an unreadable or malformed
+one is logged by kind and also reported as no offsite.
+
+### Control room
+
+The control room is the one karb site with a `[control_room]` section in its
+config (`/etc/karb/<site>.toml`). It polls every listed host agent with
+signed `GET /v1/status` requests and shows the results on the «سایت‌های
+مشتری» dashboard page; on every other site that page and
+`/v1/fleet/status` do not exist.
+
+- `signing_key_file`: the control room's private key, PKCS#8 DER (the
+  `openssl genpkey` command above). Keep it root-only in the site's key
+  directory `/etc/karb/<site>.d/` and name it by its bare file name: it
+  resolves through the systemd credential directory like any provider key
+  (see "Provider keys"). It is read once at start; a missing or bad key
+  stops the site from starting.
+- `poll_secs`: seconds between polls; default 300, at least 30.
+- `stale_after_secs`: a host with no good report for this long is shown as
+  «بی‌خبر»; default 900, and it must be at least `poll_secs`.
+- `[[control_room.hosts]]`, one per host:
+  - `id`: must equal that agent's `host_id`. Requests are signed for this id
+    and the agent verifies them with its own `host_id`, so a wrong id is
+    refused (`auth`); a report naming another host is stored as `mismatch`.
+  - `base_url`: `http://<tunnel ip>:<port>/`, path `/` only, no user or
+    password (the agent's routes are signed as `/v1/...`).
+  - `transport = "http"` (the default and the only one; WireGuard is the
+    tunnel underneath, outside the agent).
+
+```toml
+[control_room]
+signing_key_file = "fleet.key"   # /etc/karb/<site>.d/fleet.key
+poll_secs = 300
+stale_after_secs = 900
+
+[[control_room.hosts]]
+id = "arvan-box"                 # = host_id in that host's agent.toml
+base_url = "http://10.77.0.2:7700/"
+transport = "http"
+```
+
+Register a host:
+
+1. Make the control room's key once (see "Keys" above): install the private
+   key with `sudo install -m 600 /dev/stdin /etc/karb/<site>.d/fleet.key`
+   (from the DER file: `sudo install -m 600 control.key
+   /etc/karb/<site>.d/fleet.key`), and derive its public key.
+2. On the host, put that public key in `trusted_keys` in
+   `/etc/karb-agent/agent.toml`, set `host_id`, and restart `karb-agent`.
+3. In the control room's config add a `[[control_room.hosts]]` entry whose
+   `id` is the agent's `host_id` and whose `base_url` is its tunnel address.
+4. `sudo systemctl restart karb@<site>` for the control room.
+5. Open the «سایت‌های مشتری» page: the host appears at once as «بی‌خبر»
+   («هنوز گزارشی نرسیده است.») and shows its sites after the first poll. An
+   `auth` badge means a key or `id` mismatch or a skewed clock.
+
 ## Health, readiness and status (H0-12, #58)
 
 - `GET /healthz` is public and cheap: `ok` when the process answers and the

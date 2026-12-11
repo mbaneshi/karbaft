@@ -133,7 +133,12 @@ for site in "${sites[@]}"; do
 	status+=("$(jq -nc --arg s "$site" --arg f "$base.db" --arg p "$plain" --arg c "$cipher" '{site:$s,file:$f,db_sha256:$p,gpg_sha256:$c}')")
 done
 
+# The status file is world-readable on purpose: the host agent (an
+# unprivileged user) reads it, and it holds only site names, backup file
+# names and hashes. The umask above would make it 0600 root.
 mkdir -p "$KARB_STATE_DIR"
+chmod 0755 "$KARB_STATE_DIR"
 printf '%s\n' "${status[@]}" | jq -s --arg t "$(date -u +%FT%TZ)" '{sent_at:$t,sites:.}' >"$KARB_STATE_DIR/offsite-status.json.tmp"
+chmod 0644 "$KARB_STATE_DIR/offsite-status.json.tmp"
 mv "$KARB_STATE_DIR/offsite-status.json.tmp" "$KARB_STATE_DIR/offsite-status.json"
 say "sent ${#sites[@]} site(s) off-host"

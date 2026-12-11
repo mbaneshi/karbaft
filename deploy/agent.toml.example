@@ -19,7 +19,8 @@ allowed_verbs = ["ping", "status", "capabilities"]
 # Default: the root wrapper through sudo. The verb is appended to this argv.
 ops_command = ["sudo", "-n", "/usr/local/sbin/karb-agent-ops"]
 
-# Default: the file karb-offsite writes. A missing file means "no offsite".
+# Default: the file karb-offsite writes (0644, so this user can read it).
+# A missing file means "no offsite".
 offsite_status = "/var/lib/karb-offsite/offsite-status.json"
 
 # Default: the filesystem whose free space `status` reports.
