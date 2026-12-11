@@ -483,6 +483,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_opportunity" => json!({"business": "k1-biz", "title": format!("فرصت {n}")}),
         "crm_activity" => json!({"opportunity": "k1-opp", "occurred_at": "2026-12-10T08:00:00Z",
             "summary": format!("تماس {n}")}),
+        "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
+            "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
         "kb_source" => json!({"title": format!("منبع {n}"), "content": "متن نمونه"}),
         other => panic!(
