@@ -647,6 +647,9 @@ impl Entity for Booking {
                 chrono::DateTime::parse_from_rfc3339(b),
             ) {
                 (Ok(x), Ok(y)) if x >= y => out.push(err("/end_at", "order")),
+                (Ok(x), Ok(y)) if y - x > chrono::Duration::minutes(occupancy::MAX_SPAN_MIN) => {
+                    out.push(err("/end_at", "span"))
+                }
                 (Err(_), _) => out.push(err("/start_at", "datetime")),
                 (_, Err(_)) => out.push(err("/end_at", "datetime")),
                 _ => {}
@@ -654,6 +657,18 @@ impl Entity for Booking {
         }
         if s(data, "local_date").is_some_and(|d| !date_ok(d)) {
             out.push(err("/local_date", "date"));
+        }
+        if occupancy::buffers(data).is_err() {
+            out.push(err("/switches", "buffer"));
+        }
+        match s(data, "hold_expires_at") {
+            Some(t) if chrono::DateTime::parse_from_rfc3339(t).is_err() => {
+                out.push(err("/hold_expires_at", "datetime"))
+            }
+            None if s(data, "status") == Some("held") => {
+                out.push(err("/hold_expires_at", "required"))
+            }
+            _ => {}
         }
         out
     }

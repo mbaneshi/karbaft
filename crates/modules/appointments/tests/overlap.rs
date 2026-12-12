@@ -420,3 +420,89 @@ async fn is_free_sees_live_cells_and_ignores_lapsed_holds() {
             .unwrap()
     );
 }
+
+fn field_error(err: &CommandError, pointer: &str) -> bool {
+    matches!(err, CommandError::Invalid(_)) && format!("{err:?}").contains(pointer)
+}
+
+#[tokio::test]
+async fn booking_longer_than_a_day_is_refused() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let err = s
+        .create(
+            "booking",
+            booking(&c, &c.p1, "2026-12-20T06:00:00Z", "2030-12-20T06:00:00Z"),
+        )
+        .await
+        .unwrap_err();
+    assert!(field_error(&err, "/data/end_at"), "{err:?}");
+    // Exactly a day is allowed.
+    s.create(
+        "booking",
+        booking(&c, &c.p1, "2026-12-20T06:00:00Z", "2026-12-21T06:00:00Z"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        count(&s, "SELECT COUNT(*) FROM appointments_occupancy").await,
+        288
+    );
+}
+
+#[tokio::test]
+async fn buffer_over_240_minutes_is_refused() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    for (before, after) in [(241, 0), (0, 241), (0, u32::MAX)] {
+        let b = with_buffers(
+            booking(&c, &c.p1, "2026-12-20T06:00:00Z", "2026-12-20T06:30:00Z"),
+            before,
+            after,
+        );
+        let err = s.create("booking", b).await.unwrap_err();
+        assert!(field_error(&err, "/data/switches"), "{err:?}");
+    }
+    let ok = with_buffers(
+        booking(&c, &c.p1, "2026-12-20T06:00:00Z", "2026-12-20T06:30:00Z"),
+        240,
+        240,
+    );
+    s.create("booking", ok).await.unwrap();
+    assert_eq!(s.list("booking").await.len(), 1);
+}
+
+#[tokio::test]
+async fn held_without_expiry_is_refused() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let mut held = booking(&c, &c.p1, "2026-12-20T06:00:00Z", "2026-12-20T06:30:00Z");
+    held["status"] = json!("held");
+    let err = s.create("booking", held).await.unwrap_err();
+    assert!(field_error(&err, "/data/hold_expires_at"), "{err:?}");
+    assert_eq!(
+        count(&s, "SELECT COUNT(*) FROM appointments_occupancy").await,
+        0
+    );
+}
+
+#[tokio::test]
+async fn malformed_hold_expiry_is_refused() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let mut held = booking(&c, &c.p1, "2026-12-20T06:00:00Z", "2026-12-20T06:30:00Z");
+    held["status"] = json!("held");
+    held["hold_expires_at"] = json!("tomorrow");
+    let err = s.create("booking", held).await.unwrap_err();
+    assert!(field_error(&err, "/data/hold_expires_at"), "{err:?}");
+    assert!(s.list("booking").await.is_empty());
+}
+
+#[test]
+fn cells_refuse_oversize_input() {
+    use chrono::{TimeZone, Utc};
+    use karb_module_appointments::occupancy::cells;
+    let at = |y| Utc.with_ymd_and_hms(y, 1, 1, 0, 0, 0).unwrap();
+    assert!(cells(at(2026), at(2030), 0, 0).is_empty());
+    assert!(cells(at(2026), at(2026) + chrono::Duration::minutes(30), 0, 241).is_empty());
+}

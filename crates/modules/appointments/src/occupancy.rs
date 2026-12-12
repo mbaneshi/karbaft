@@ -46,6 +46,13 @@ pub const OCCUPYING: &[&str] = &[
 
 const CELL_MIN: i64 = 5;
 
+/// The longest booking (`end_at − start_at`), in minutes: one day. Bounds
+/// the rows one write inserts while it holds the site's write lock.
+pub const MAX_SPAN_MIN: i64 = 24 * 60;
+
+/// The longest buffer on either side, in minutes.
+pub const MAX_BUFFER_MIN: u32 = 240;
+
 fn cell() -> Duration {
     Duration::minutes(CELL_MIN)
 }
@@ -73,12 +80,22 @@ fn ceil(t: DateTime<Utc>) -> DateTime<Utc> {
 /// The 5-minute cells of `[start, end)` (`work`) and of the buffers
 /// `[start − before, start)` and `[end, end + after)` (`buffer`), in time
 /// order. The start is floored and the end ceiled to the grid.
+///
+/// Callers keep the span within [`MAX_SPAN_MIN`] and the buffers within
+/// [`MAX_BUFFER_MIN`] (`sync` refuses anything larger); a larger input
+/// yields an empty grid rather than millions of cells.
 pub fn cells(
     start: DateTime<Utc>,
     end: DateTime<Utc>,
     before_min: u32,
     after_min: u32,
 ) -> Vec<(DateTime<Utc>, &'static str)> {
+    if end - start > Duration::minutes(MAX_SPAN_MIN)
+        || before_min > MAX_BUFFER_MIN
+        || after_min > MAX_BUFFER_MIN
+    {
+        return vec![];
+    }
     let (work_start, work_end) = (floor(start), ceil(end));
     let first = floor(start - Duration::minutes(before_min.into()));
     let last = ceil(end + Duration::minutes(after_min.into()));
@@ -112,11 +129,20 @@ fn calendars(data: &Value) -> Vec<String> {
     out
 }
 
-fn buffer(data: &Value, key: &str) -> u32 {
-    data.get("switches")
-        .and_then(|s| s.get(key))
-        .and_then(Value::as_u64)
-        .map_or(0, |v| v.min(u32::MAX.into()) as u32)
+/// The `(before, after)` buffer minutes of `data.switches`: absent means
+/// 0; anything but an integer in `0..=MAX_BUFFER_MIN` is an error.
+pub fn buffers(data: &Value) -> anyhow::Result<(u32, u32)> {
+    let one = |key: &str| -> anyhow::Result<u32> {
+        match data.get("switches").and_then(|s| s.get(key)) {
+            None | Some(Value::Null) => Ok(0),
+            Some(v) => v
+                .as_u64()
+                .filter(|m| *m <= MAX_BUFFER_MIN.into())
+                .map(|m| m as u32)
+                .ok_or_else(|| anyhow::anyhow!("booking {key} out of range: {v}")),
+        }
+    };
+    Ok((one("buffer_before_min")?, one("buffer_after_min")?))
 }
 
 fn str_field<'a>(data: &'a Value, key: &str) -> anyhow::Result<&'a str> {
@@ -151,16 +177,16 @@ pub async fn sync(
     .await?;
     let start = parse(str_field(data, "start_at")?)?;
     let end = parse(str_field(data, "end_at")?)?;
+    if end <= start || end - start > Duration::minutes(MAX_SPAN_MIN) {
+        anyhow::bail!("booking span out of range: {start} – {end}");
+    }
+    let (before, after) = buffers(data)?;
     let expires_at = match (status, data.get("hold_expires_at").and_then(Value::as_str)) {
         ("held", Some(t)) => Some(db_time(parse(t)?)),
+        ("held", None) => anyhow::bail!("held booking without hold_expires_at"),
         _ => None,
     };
-    let grid = cells(
-        start,
-        end,
-        buffer(data, "buffer_before_min"),
-        buffer(data, "buffer_after_min"),
-    );
+    let grid = cells(start, end, before, after);
     for calendar in &targets {
         for (t, kind) in &grid {
             let r = sqlx::query(
@@ -207,6 +233,8 @@ pub async fn is_free(
     cells: &[(DateTime<Utc>, &str)],
     now: DateTime<Utc>,
 ) -> anyhow::Result<bool> {
+    // An empty probe (e.g. an oversize request `cells` refused) is never free.
+    anyhow::ensure!(!cells.is_empty(), "is_free: no cells to check");
     let starts: Vec<String> = cells.iter().map(|(t, _)| db_time(*t)).collect();
     let taken: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM appointments_occupancy
