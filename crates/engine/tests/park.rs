@@ -25,6 +25,9 @@ struct FakeApprovals(Mutex<HashMap<String, ApprovalStatus>>);
 #[async_trait]
 impl ApprovalLookup for FakeApprovals {
     async fn status(&self, id: &str) -> anyhow::Result<ApprovalStatus> {
+        if id == "boom" {
+            anyhow::bail!("lookup failed");
+        }
         Ok(self
             .0
             .lock()
@@ -186,4 +189,40 @@ async fn scheduler_never_touches_running_or_unrelated_parks() {
         t.runs.get(&odd).await.unwrap().unwrap().status,
         RunStatus::Parked
     );
+}
+
+#[tokio::test]
+async fn failing_lookup_does_not_block_other_parked_runs() {
+    let t = setup().await;
+    let bad = run_in(&t, RunStatus::Parked, None, Some("approval:boom")).await;
+    let good = run_in(&t, RunStatus::Parked, None, Some("approval:ok")).await;
+    t.approvals
+        .0
+        .lock()
+        .unwrap()
+        .insert("ok".into(), ApprovalStatus::Approved);
+    let r = t.sched.tick().await.unwrap();
+    assert_eq!((r.resumed, r.errors), (1, 1));
+    assert_eq!(
+        t.runs.get(&good).await.unwrap().unwrap().status,
+        RunStatus::Queued
+    );
+    assert_eq!(
+        t.runs.get(&bad).await.unwrap().unwrap().status,
+        RunStatus::Parked
+    );
+}
+
+#[tokio::test]
+async fn second_tick_after_resume_is_a_no_op() {
+    let t = setup().await;
+    run_in(&t, RunStatus::Parked, None, Some("approval:a3")).await;
+    t.approvals
+        .0
+        .lock()
+        .unwrap()
+        .insert("a3".into(), ApprovalStatus::Approved);
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    let r = t.sched.tick().await.unwrap();
+    assert_eq!((r.woken, r.resumed, r.errors), (0, 0, 0));
 }

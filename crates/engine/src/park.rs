@@ -16,6 +16,9 @@ pub enum ApprovalStatus {
     Rejected,
 }
 
+/// Looks up an approval's decision. An unknown id should be an `Err`.
+/// The scheduler queues a run on any decided status (Approved or Rejected);
+/// the runner reads the decision from the approval store.
 #[async_trait]
 pub trait ApprovalLookup: Send + Sync {
     async fn status(&self, id: &str) -> anyhow::Result<ApprovalStatus>;
@@ -25,6 +28,8 @@ pub trait ApprovalLookup: Send + Sync {
 pub struct TickReport {
     pub woken: usize,
     pub resumed: usize,
+    /// Parked runs whose approval lookup failed this tick (skipped, retried next tick).
+    pub errors: usize,
 }
 
 pub struct Scheduler {
@@ -47,7 +52,9 @@ impl Scheduler {
     }
 
     /// One pass: wake due timers, then resume runs whose approval is decided.
-    /// `parked_on` is kept so the runner can read the decision.
+    /// `parked_on` is kept so the runner can read the decision. Any decided
+    /// status (Approved or Rejected) queues the run. A failing lookup is
+    /// logged and counted in `errors`; it never aborts the tick.
     pub async fn tick(&self) -> anyhow::Result<TickReport> {
         let now = to_db(self.clock.now());
         let woken = sqlx::query(
@@ -65,15 +72,21 @@ impl Scheduler {
         )
         .fetch_all(&self.runs.pool)
         .await?;
-        let mut resumed = 0;
+        let (mut resumed, mut errors) = (0, 0);
         for row in parked {
             let id: String = row.try_get("id")?;
             let on: String = row.try_get("parked_on")?;
             let Some(approval_id) = on.strip_prefix("approval:") else {
                 continue;
             };
-            if self.approvals.status(approval_id).await? == ApprovalStatus::Pending {
-                continue;
+            match self.approvals.status(approval_id).await {
+                Ok(ApprovalStatus::Pending) => continue,
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(run_id = %id, error = %e, "approval lookup failed");
+                    errors += 1;
+                    continue;
+                }
             }
             let res = sqlx::query(
                 "UPDATE engine_run SET status = 'queued', updated_at = ?1
@@ -86,6 +99,10 @@ impl Scheduler {
             .await?;
             resumed += res.rows_affected() as usize;
         }
-        Ok(TickReport { woken, resumed })
+        Ok(TickReport {
+            woken,
+            resumed,
+            errors,
+        })
     }
 }
