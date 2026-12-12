@@ -132,8 +132,8 @@ fn row_of(r: &SqliteRow) -> anyhow::Result<RunRow> {
 
 #[derive(Clone)]
 pub struct RunStore {
-    pool: SqlitePool,
-    clock: Arc<dyn Clock>,
+    pub(crate) pool: SqlitePool,
+    pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl RunStore {
