@@ -94,6 +94,9 @@ pub mod notify {
     pub use crate::notify::owner;
 }
 
+/// The Jalali calendar and Persian digits.
+pub use crate::jalali;
+
 /// A throwaway site for module tests (feature `testkit`).
 #[cfg(feature = "testkit")]
 pub use crate::testkit;

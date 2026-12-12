@@ -15,6 +15,7 @@ pub mod entity;
 pub mod eventlog;
 pub mod events;
 pub mod ids;
+pub mod jalali;
 pub mod module;
 pub mod module_db;
 pub mod notify;
