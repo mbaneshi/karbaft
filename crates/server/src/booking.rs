@@ -579,18 +579,27 @@ pub async fn hold(
     }
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
 
-    // 2b. Code limits, before anything is written: the phone (shared with
-    // sign-in, normalized as hold does), then the site-wide hourly cap. An
-    // invalid number skips this and hold reports the field error.
+    // 2b. Code limits, before anything is written: one code is reserved
+    // atomically on the phone (shared with sign-in, normalized as hold
+    // does), then on the site-wide hourly cap, so concurrent holds cannot
+    // overshoot either. A reservation the hold does not use (no code, a
+    // replay, an error) is refunded. An invalid number reserves nothing and
+    // hold reports the field error.
     let now = state.clock.now();
     let phone = normalize_ir_mobile(&latin_digits(&values["mobile"]));
     if let Some(phone) = &phone {
-        let wait = state
-            .end_users
-            .codes_by_phone
-            .retry_after(phone, now)
-            .or_else(|| state.booking_limits.codes_site.retry_after("site", now));
-        if let Some(wait) = wait {
+        let by_phone = &state.end_users.codes_by_phone;
+        let site = &state.booking_limits.codes_site;
+        let refused = if !by_phone.allow(phone, now) {
+            Some(by_phone.retry_after(phone, now))
+        } else if !site.allow("site", now) {
+            by_phone.refund(phone);
+            Some(site.retry_after("site", now))
+        } else {
+            None
+        };
+        if let Some(wait) = refused {
+            let wait = wait.unwrap_or_else(|| Duration::hours(1));
             tracing::warn!(code = "booking.codes_limited", "booking hold refused");
             return limited(
                 &state,
@@ -613,11 +622,16 @@ pub async fn hold(
         "idempotency_key": key,
         "cancel_base": state.config.base_url.as_str(),
     });
-    let out = match state
+    let result = state
         .commands
         .run(&visitor(&state), "appointment.hold", input)
-        .await
-    {
+        .await;
+    let code_made = matches!(&result, Ok(out) if out["code"].as_str().is_some());
+    if !code_made && let Some(phone) = &phone {
+        state.end_users.codes_by_phone.refund(phone);
+        state.booking_limits.codes_site.refund("site");
+    }
+    let out = match result {
         Ok(out) => out,
         Err(CommandError::Invalid(e)) => {
             return match root_code(&e) {
@@ -662,13 +676,12 @@ pub async fn hold(
     let booking = out["booking"].as_str().unwrap_or_default();
     if let Some(code) = out["code"].as_str() {
         // A fresh code (an idempotent replay returns none, so a code is
-        // never sent twice): count it, then send it.
+        // never sent twice), already counted by the reservation above; a
+        // failed send keeps it counted.
         let Some(phone) = phone else {
             release_hold(&state, booking).await;
             return closed(&state).await;
         };
-        state.end_users.codes_by_phone.record(&phone, now);
-        state.booking_limits.codes_site.record("site", now);
         let text = code_text(&state.live.site().name, code);
         if let Err(e) = state.end_users.sms.send(&phone, &text).await {
             // Never the number, the code or the text in the log.

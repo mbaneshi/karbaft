@@ -667,4 +667,53 @@ mod flow {
         .await;
         assert_eq!(s, StatusCode::SEE_OTHER);
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_holds_cannot_overshoot_the_phone_limit() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let all = tokens(main_of(&html));
+        // Three of this phone's five codes an hour are spent: two are left.
+        for _ in 0..3 {
+            t.state.end_users.codes_by_phone.record(MOBILE, now());
+        }
+        let holds = all.iter().take(6).map(|token| hold(&t, token, MOBILE, &[]));
+        let results = futures_util::future::join_all(holds).await;
+        let refused = results
+            .iter()
+            .filter(|(s, _, _)| *s == StatusCode::TOO_MANY_REQUESTS)
+            .count();
+        assert!(t.sms.count() <= 2, "sent {} codes", t.sms.count());
+        assert!(refused >= 4, "{refused} refused");
+    }
+
+    #[tokio::test]
+    async fn no_code_hold_does_not_spend_the_phone_budget() {
+        // Code off: holds (booked outright, or refused) reserve and refund.
+        let t = setup(Setup::default()).await;
+        let html = day_page(&t).await;
+        for token in tokens(main_of(&html)).iter().take(6) {
+            hold(&t, token, MOBILE, &[]).await;
+        }
+        hold(&t, "forged", MOBILE, &[]).await;
+        assert_eq!(t.sms.count(), 0);
+        assert!(t.state.end_users.codes_by_phone.is_empty());
+        assert!(t.state.booking_limits.codes_site.is_empty());
+
+        // Code on: an idempotent replay sends nothing and spends nothing.
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        hold(&t, &token, MOBILE, &[("k", "key-1")]).await;
+        hold(&t, &token, MOBILE, &[("k", "key-1")]).await;
+        assert_eq!(t.sms.count(), 1);
+        // One hit spent: four more fit the phone's five an hour.
+        let l = &t.state.end_users.codes_by_phone;
+        for _ in 0..3 {
+            l.record(MOBILE, now());
+        }
+        assert!(l.retry_after(MOBILE, now()).is_none(), "only one spent");
+        l.record(MOBILE, now());
+        assert!(l.retry_after(MOBILE, now()).is_some());
+    }
 }

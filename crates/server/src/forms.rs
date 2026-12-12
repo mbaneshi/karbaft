@@ -144,6 +144,18 @@ impl RateLimiter {
         h.by_key.entry(key.to_owned()).or_default().push_back(now);
     }
 
+    /// Takes back the most recent hit for `key` (a reservation by
+    /// [`RateLimiter::allow`] that was not used). No-op when there is none.
+    pub fn refund(&self, key: &str) {
+        let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(q) = h.by_key.get_mut(key) {
+            q.pop_back();
+            if q.is_empty() {
+                h.by_key.remove(key);
+            }
+        }
+    }
+
     /// Number of keys held (for tests and metrics).
     pub fn len(&self) -> usize {
         self.inner
@@ -401,6 +413,25 @@ mod tests {
         assert!(!l.allow("a", t(599)));
         assert!(l.allow("a", t(600)));
         assert!(!l.allow("a", t(600)), "window full again");
+    }
+
+    #[test]
+    fn refund_takes_back_the_latest_hit() {
+        let l = RateLimiter::new(2, Duration::minutes(10), 10);
+        l.refund("a"); // nothing to take back
+        assert!(l.is_empty());
+        assert!(l.allow("a", t(0)));
+        assert!(l.allow("a", t(5)));
+        assert!(!l.allow("a", t(6)));
+        l.refund("a");
+        assert!(l.allow("a", t(7)), "the refunded slot is free again");
+        assert!(!l.allow("a", t(8)));
+        // The oldest hit stays: the window still slides from t=0.
+        l.refund("a");
+        assert!(l.retry_after("a", t(8)).is_none());
+        l.refund("a");
+        l.refund("a");
+        assert!(l.is_empty(), "an emptied key is dropped");
     }
 
     #[test]
