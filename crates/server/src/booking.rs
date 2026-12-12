@@ -95,14 +95,19 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The visitor's choices so far: `?s=` service, `?p=` provider or `any`,
-/// `?d=` day (`YYYY-MM-DD`). Only ever passed back to `find_slots` and into
-/// links; nothing trusts them.
+/// `?d=` day (`YYYY-MM-DD`), `?w=` the 14-day page of days. Only ever
+/// passed back to `find_slots` and into links; nothing trusts them.
 #[derive(Debug, Default, Clone)]
 pub struct BookingQuery {
     pub s: Option<String>,
     pub p: Option<String>,
     pub d: Option<String>,
+    pub w: Option<u32>,
 }
+
+/// The furthest page of days a link may ask for (the module clamps it to
+/// the horizon anyway).
+const MAX_PAGE: u32 = 30;
 
 fn non_empty(v: Option<&str>) -> Option<String> {
     v.map(str::trim)
@@ -116,7 +121,16 @@ impl BookingQuery {
             s: non_empty(s),
             p: non_empty(p),
             d: non_empty(d).filter(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()),
+            w: None,
         }
+    }
+
+    /// With `?w=`, the page of days; anything but a small number is dropped.
+    pub fn with_page(mut self, w: Option<&str>) -> BookingQuery {
+        self.w = w
+            .and_then(|w| w.trim().parse::<u32>().ok())
+            .filter(|w| *w <= MAX_PAGE);
+        self
     }
 
     /// The choices a block acts on: a fixed service replaces `s`, and each
@@ -125,7 +139,8 @@ impl BookingQuery {
         let s = fixed_service(block).or_else(|| self.s.clone());
         let p = s.as_ref().and(self.p.clone());
         let d = p.as_ref().and(self.d.clone());
-        BookingQuery { s, p, d }
+        let w = p.as_ref().and(self.w);
+        BookingQuery { s, p, d, w }
     }
 
     /// `?s=…&p=…&d=…` for a link back to the page (empty when nothing is chosen).
@@ -135,6 +150,9 @@ impl BookingQuery {
             if let Some(v) = v {
                 q.append_pair(k, v);
             }
+        }
+        if let Some(w) = self.w.filter(|w| *w > 0) {
+            q.append_pair("w", &w.to_string());
         }
         let q = q.finish();
         if q.is_empty() { q } else { format!("?{q}") }
@@ -192,6 +210,9 @@ async fn find_slots(state: &AppState, q: &BookingQuery) -> Result<serde_json::Va
             input.insert(k.to_owned(), json!(v));
         }
     }
+    if let Some(w) = q.w {
+        input.insert("page".to_owned(), json!(w));
+    }
     state
         .commands
         .run(
@@ -239,7 +260,23 @@ pub(crate) async fn block_view(
             .find(|x| x[key].as_str() == Some(id))
             .cloned()
     };
+    // Without an SMS provider a service that needs the code cannot be
+    // booked online: it is not offered, and a chosen one shows the closed
+    // note instead of a form that fails at the end.
+    let sms_ready = state.end_users.sms.configured();
+    let needs_sms = |s: &serde_json::Value| s["sms_code"].as_bool().unwrap_or(true);
+    let all_services = out["services"].as_array().cloned().unwrap_or_default();
+    let services: Vec<serde_json::Value> = all_services
+        .iter()
+        .filter(|s| sms_ready || !needs_sms(s))
+        .cloned()
+        .collect();
     let service = find("services", &q.s, "id");
+    let no_sms = !sms_ready
+        && match &service {
+            Some(s) => needs_sms(s),
+            None => q.s.is_none() && services.is_empty() && !all_services.is_empty(),
+        };
     let provider_name = match q.p.as_deref() {
         Some("any") => Some("هر کدام".to_owned()),
         _ => find("providers", &q.p, "id").and_then(|p| p["name"].as_str().map(str::to_owned)),
@@ -253,7 +290,8 @@ pub(crate) async fn block_view(
         s => &q.s,
         p => &q.p,
         d => &q.d,
-        services => Value::from(Serde(&out["services"])),
+        no_sms,
+        services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
         days => Value::from(Serde(&out["days"])),
@@ -265,7 +303,15 @@ pub(crate) async fn block_view(
         path => href(path.clone()),
         change_service => back(BookingQuery::default()),
         change_provider => back(BookingQuery { s: q.s.clone(), ..Default::default() }),
-        change_day => back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None }),
+        change_day => back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: q.w }),
+        earlier => out["more_before"].as_bool().unwrap_or(false).then(|| {
+            let page = out["page"].as_u64().unwrap_or(0) as u32;
+            back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: Some(page.saturating_sub(1)) })
+        }),
+        later => out["more_after"].as_bool().unwrap_or(false).then(|| {
+            let page = out["page"].as_u64().unwrap_or(0) as u32;
+            back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: Some(page + 1) })
+        }),
         action => href(format!("/b/{}/{}/hold", page.slug, block.id)),
         // A fresh key per render: a double submit of this form returns the
         // same booking instead of a second one.
@@ -750,6 +796,31 @@ async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
     row.and_then(|(d,)| serde_json::from_str(&d).ok())
 }
 
+/// What a booking is for, in words: service name, Jalali day and local
+/// time. Never the name or mobile.
+struct Summary {
+    service: Option<String>,
+    day: Option<String>,
+    time: Option<String>,
+}
+
+async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
+    let s = |k: &str| row[k].as_str().unwrap_or_default();
+    let service = row_field(state, "appointments_service", s("service"), "name").await;
+    let tz: chrono_tz::Tz = row_field(state, "appointments_location", s("location"), "timezone")
+        .await
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(chrono_tz::Asia::Tehran);
+    let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
+        .ok()
+        .map(day_label);
+    let time = DateTime::parse_from_rfc3339(s("start_at"))
+        .ok()
+        .map(|t| persian_digits(&t.with_timezone(&tz).format("%H:%M").to_string()));
+    Summary { service, day, time }
+}
+
+/// The code page, showing the held service, day and time.
 async fn render_code(
     state: &AppState,
     status: StatusCode,
@@ -758,6 +829,14 @@ async fn render_code(
     booking: &str,
     error: Option<String>,
 ) -> Response {
+    let held = match booking_row(state, booking).await {
+        Some(row) => summary(state, &row).await,
+        None => Summary {
+            service: None,
+            day: None,
+            time: None,
+        },
+    };
     page_ctx(
         state,
         status,
@@ -766,6 +845,9 @@ async fn render_code(
             action => href(format!("/b/{slug}/{block_id}/confirm")),
             booking,
             error,
+            service => held.service,
+            day => held.day,
+            time => held.time,
         },
     )
     .await
@@ -947,18 +1029,7 @@ pub async fn done_page(
     let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
         return not_found(&state).await;
     };
-    let s = |k: &str| row[k].as_str().unwrap_or_default();
-    let service = row_field(&state, "appointments_service", s("service"), "name").await;
-    let tz: chrono_tz::Tz = row_field(&state, "appointments_location", s("location"), "timezone")
-        .await
-        .and_then(|t| t.parse().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran);
-    let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
-        .ok()
-        .map(day_label);
-    let time = DateTime::parse_from_rfc3339(s("start_at"))
-        .ok()
-        .map(|t| persian_digits(&t.with_timezone(&tz).format("%H:%M").to_string()));
+    let Summary { service, day, time } = summary(&state, &row).await;
     page_ctx(
         &state,
         StatusCode::OK,

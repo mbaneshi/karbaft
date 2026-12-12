@@ -125,6 +125,8 @@ pub struct Setup {
     pub fixed: bool,
     /// `[appointments] codes_per_hour`; None: the default.
     pub codes_per_hour: Option<u32>,
+    /// No SMS provider at all.
+    pub no_sms: bool,
 }
 
 impl Default for Setup {
@@ -135,6 +137,7 @@ impl Default for Setup {
             link: true,
             fixed: false,
             codes_per_hour: None,
+            no_sms: false,
         }
     }
 }
@@ -154,7 +157,11 @@ pub async fn setup(o: Setup) -> T {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let sms = Arc::new(Sms::default());
-    let caps = Capabilities::default().with_sms(sms.clone());
+    let caps = if o.no_sms {
+        Capabilities::default()
+    } else {
+        Capabilities::default().with_sms(sms.clone())
+    };
     let (_app, state) = build_app_with(config, modules, caps).await.unwrap();
     let mut settings = json!({"key": "site", "sms_code": false});
     for (k, v) in o.settings.as_object().unwrap() {

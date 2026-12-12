@@ -56,13 +56,15 @@ struct PageQuery {
     s: Option<String>,
     p: Option<String>,
     d: Option<String>,
+    w: Option<String>,
 }
 
 impl PageQuery {
     fn form_state(&self) -> FormState {
         FormState {
             sent: self.sent.as_deref() == Some("1"),
-            booking: BookingQuery::new(self.s.as_deref(), self.p.as_deref(), self.d.as_deref()),
+            booking: BookingQuery::new(self.s.as_deref(), self.p.as_deref(), self.d.as_deref())
+                .with_page(self.w.as_deref()),
             ..Default::default()
         }
     }

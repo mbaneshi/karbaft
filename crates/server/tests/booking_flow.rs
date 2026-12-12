@@ -503,6 +503,103 @@ mod flow {
     }
 
     #[tokio::test]
+    async fn enter_in_the_details_form_books_nothing() {
+        let t = setup(Setup::default()).await;
+        let html = day_page(&t).await;
+        let main = main_of(&html);
+        let form = &main[main.find(r#"<form class="lead""#).expect("details form")..];
+        let first = &form[form.find("<button").unwrap()..];
+        let first = &first[..first.find('>').unwrap()];
+        // Implicit submission uses the first submit button: a disabled one
+        // blocks it, so Enter never books the earliest time.
+        assert!(first.contains("disabled"), "{first}");
+        assert!(!first.contains(r#"name="token""#), "{first}");
+        assert!(!tokens(main).is_empty(), "times still listed");
+    }
+
+    #[tokio::test]
+    async fn code_page_shows_the_held_time() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let all = tokens(main_of(&html));
+        let (_, to, _) = hold(&t, &all[2], MOBILE, &[]).await;
+        let (s, _, html) = get(&t, &to.unwrap()).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        assert!(main.contains("ویزیت دندان"), "{main}");
+        assert!(main.contains("چهارشنبه ۲۵ آذر"), "{main}");
+        assert!(main.contains("۱۰:۰۰"), "{main}");
+        assert!(!main.contains(NAME) && !main.contains(MOBILE));
+    }
+
+    #[tokio::test]
+    async fn without_an_sms_provider_code_services_are_closed() {
+        let t = setup(Setup {
+            no_sms: true,
+            ..sms_on()
+        })
+        .await;
+        let closed = "نوبت‌دهی آنلاین فعلاً در دسترس نیست؛ لطفاً تماس بگیرید";
+        let (_, _, html) = get(&t, "/book").await;
+        assert!(main_of(&html).contains(closed), "{html}");
+        let html = day_page(&t).await;
+        let main = main_of(&html);
+        assert!(main.contains(closed), "{main}");
+        assert!(
+            !main.contains("<form class=\"lead\""),
+            "no form that fails at the end"
+        );
+        assert!(tokens(main).is_empty());
+
+        // With the code off, booking works without SMS.
+        let t = setup(Setup {
+            no_sms: true,
+            ..Setup::default()
+        })
+        .await;
+        let html = day_page(&t).await;
+        assert!(!main_of(&html).contains(closed));
+        assert!(!tokens(main_of(&html)).is_empty());
+    }
+
+    #[tokio::test]
+    async fn later_days_page_within_the_horizon() {
+        let t = setup(Setup::default()).await;
+        // Closed from today through 2027-01-01 (day 20); Saturday
+        // 2027-01-02 (day 21) is free.
+        let loc: String = sqlx::query_scalar("SELECT id FROM appointments_location")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        create(
+            &t.state,
+            "availability_override",
+            json!({"location": loc, "from": "2026-12-12", "until": "2027-01-01", "kind": "closed"}),
+        )
+        .await;
+        let (_, _, html) = get(&t, &format!("/book?s={}&p={}", t.svc, t.p1)).await;
+        let main = main_of(&html);
+        assert!(!main.contains("فعلاً نوبت آزادی نیست"), "not empty: {main}");
+        assert!(!main.contains("روزهای قبل"));
+        let at = main.find("روزهای بعد").expect("a link to later days");
+        let href = &main[..at];
+        let href = &href[href.rfind("href=\"").unwrap() + 6..];
+        let href = href[..href.find('"').unwrap()].replace("&amp;", "&");
+        assert!(href.contains("w=1"), "{href}");
+        let (s, _, html) = get(&t, &href).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        let day = main.find(r#"value="2027-01-02""#).expect("day 21 listed");
+        let tag = &main[day..];
+        let tag = &tag[..tag.find('>').unwrap()];
+        assert!(!tag.contains("disabled"), "day 21 is free: {tag}");
+        assert!(main.contains("روزهای قبل"));
+        // Picking it lists its times.
+        let (_, _, html) = get(&t, &format!("/book?s={}&p={}&d=2027-01-02", t.svc, t.p1)).await;
+        assert!(!tokens(main_of(&html)).is_empty());
+    }
+
+    #[tokio::test]
     async fn hold_sends_one_code_sms_then_confirm_books() {
         let t = setup(sms_on()).await;
         let html = day_page(&t).await;
