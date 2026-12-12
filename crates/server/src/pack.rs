@@ -83,13 +83,20 @@ pub struct PackPlan {
 ///
 /// `key` names the row inside the pack. Any string in `data` that is exactly
 /// `"@<key>"` becomes the id of the row seeded (or found) under that key,
-/// which must come earlier in the list. A row is "already there" when an
-/// existing row of the same type has an equal value for every key present in
-/// `data` (after `@key` resolution; a `null` equals a missing field). That
-/// implies "same title and same references", and it also tells apart two
-/// rules of one doctor on the same weekday. Its id is reused and nothing is
-/// written, so a row the owner edited is added again; keep seed `data` to
-/// what identifies the row.
+/// which must come earlier in the list.
+///
+/// **Identity.** Each `(pack id, key)` is recorded in the `pack_seed` ledger
+/// with the row it made or found. A key in the ledger is "already there":
+/// its row is kept as the owner left it (edits included), and if the owner
+/// deleted it, it is not brought back (nor is a new row that refers to it).
+/// Only for a key the ledger does not know yet (a site seeded before the
+/// ledger existed) is a row "already there" when an existing row of the same
+/// type has an equal value for every key present in `data` (after `@key`
+/// resolution; a `null` equals a missing field); keep seed `data` to what
+/// identifies the row.
+///
+/// Types that hold personal data (a retention rule or intake fields, e.g.
+/// bookings and leads) cannot be seeded.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeedRow {
@@ -569,15 +576,41 @@ pub async fn apply(
     }
 
     let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    // Keys whose row the owner deleted: not re-made, nor what refers to them.
+    let mut gone: BTreeSet<String> = BTreeSet::new();
     for row in &pack.seed {
         let def = state
             .modules
             .entity(&row.type_)
             .ok_or_else(|| anyhow!("seed `{}`: unknown entity type", row.key))?;
+        let slug = format!("{} {}", row.type_, row.key);
+        let kept = PackChange::Kept {
+            kind: "seed".into(),
+            slug: slug.clone(),
+        };
+        if seed_keys_in(&row.data).iter().any(|k| gone.contains(*k)) {
+            gone.insert(row.key.clone());
+            out.push(kept);
+            continue;
+        }
+        if let Some(id) = ledger_get(state, &pack.id, &row.key).await? {
+            if row_exists(state, &def.table, &id).await? {
+                ids.insert(row.key.clone(), id);
+            } else {
+                gone.insert(row.key.clone());
+            }
+            out.push(kept);
+            continue;
+        }
         let mut data = row.data.clone();
         resolve_keys(&mut data, &ids, &row.key)?;
         let (id, change) = match find_seeded(state, &def.table, &data).await? {
-            Some(id) => (id, "="),
+            Some(id) => {
+                if !dry_run {
+                    ledger_put(state, &pack.id, &row.key, &row.type_, &id).await?;
+                }
+                (id, "=")
+            }
             None if dry_run => (format!("@new:{}", row.key), "+"),
             None => {
                 let name = format!("{}.create", row.type_);
@@ -590,24 +623,71 @@ pub async fn apply(
                     .as_str()
                     .ok_or_else(|| anyhow!("{name} returned no id"))?
                     .to_owned();
+                ledger_put(state, &pack.id, &row.key, &row.type_, &id).await?;
                 (id, "+")
             }
         };
         ids.insert(row.key.clone(), id);
-        let slug = format!("{} {}", row.type_, row.key);
         out.push(if change == "+" {
             PackChange::Added {
                 kind: "seed".into(),
                 slug,
             }
         } else {
-            PackChange::Kept {
-                kind: "seed".into(),
-                slug,
-            }
+            kept
         });
     }
     Ok(out)
+}
+
+/// The `@key` names a seed row's data refers to.
+fn seed_keys_in(v: &Value) -> Vec<&str> {
+    match v {
+        Value::String(s) => s.strip_prefix('@').into_iter().collect(),
+        Value::Array(a) => a.iter().flat_map(seed_keys_in).collect(),
+        Value::Object(o) => o.values().flat_map(seed_keys_in).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The row a pack's seed key made or found earlier (`pack_seed`).
+async fn ledger_get(state: &AppState, pack: &str, key: &str) -> anyhow::Result<Option<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT entity_id FROM pack_seed WHERE pack_id = ? AND key = ?")
+            .bind(pack)
+            .bind(key)
+            .fetch_optional(&state.pool)
+            .await?,
+    )
+}
+
+async fn ledger_put(
+    state: &AppState,
+    pack: &str,
+    key: &str,
+    type_: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT OR IGNORE INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, ?, ?)",
+    )
+    .bind(pack)
+    .bind(key)
+    .bind(type_)
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
+    Ok(())
+}
+
+async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<bool> {
+    // `table` comes from the module registry, never from the pack.
+    let sql = format!("SELECT COUNT(*) FROM {table} WHERE id = ?");
+    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(n > 0)
 }
 
 /// Every seed row names a known entity type of an enabled module, keys are
@@ -624,6 +704,9 @@ fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
         })?;
         if !state.modules.is_enabled(&def.module) {
             return Err(anyhow!("pack needs module {}", def.module));
+        }
+        if def.retention_days.is_some() || !def.intake_fields.is_empty() {
+            return Err(anyhow!("pack may not seed personal data: {}", row.type_));
         }
         if !row.data.is_object() {
             return Err(anyhow!("seed `{}`: data must be an object", row.key));

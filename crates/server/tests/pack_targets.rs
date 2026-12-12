@@ -326,6 +326,110 @@ mod seed {
         }
     }
 
+    fn owner() -> Ctx {
+        Ctx::system(Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: karb_core::auth::ActorKind::Human,
+        })
+    }
+
+    #[tokio::test]
+    async fn owner_edits_and_deletes_survive_reapply() {
+        let (state, _d) = clinic_site().await;
+        pack::apply(&state, &fixture(), false).await.unwrap();
+        // The owner renames the doctor and drops the Saturday morning rule.
+        let (id, data, version): (String, String, i64) =
+            sqlx::query_as("SELECT id, data, version FROM appointments_provider")
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        let mut data: Value = serde_json::from_str(&data).unwrap();
+        data["name"] = json!("دکتر تازه");
+        state
+            .commands
+            .run(
+                &owner(),
+                "provider.update",
+                json!({"id": id, "data": data, "version": version}),
+            )
+            .await
+            .unwrap();
+        let (am, am_version): (String, i64) = sqlx::query_as(
+            "SELECT id, version FROM appointments_availability_rule WHERE json_extract(data, '$.start') = '09:00'",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        state
+            .commands
+            .run(
+                &owner(),
+                "availability_rule.delete",
+                json!({"id": am, "version": am_version}),
+            )
+            .await
+            .unwrap();
+
+        for dry_run in [true, false] {
+            let again = lines(&pack::apply(&state, &fixture(), dry_run).await.unwrap());
+            assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
+        }
+        assert_eq!(
+            count(&state, "appointments_provider").await,
+            1,
+            "no duplicate"
+        );
+        let name: String =
+            sqlx::query_scalar("SELECT json_extract(data, '$.name') FROM appointments_provider")
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        assert_eq!(name, "دکتر تازه", "the owner's edit is kept");
+        assert_eq!(
+            count(&state, "appointments_availability_rule").await,
+            1,
+            "the deleted rule is not recreated"
+        );
+        assert_eq!(count(&state, "appointments_provider_service").await, 1);
+    }
+
+    #[tokio::test]
+    async fn sites_seeded_before_the_ledger_match_by_data() {
+        let (state, _d) = clinic_site().await;
+        pack::apply(&state, &fixture(), false).await.unwrap();
+        sqlx::query("DELETE FROM pack_seed")
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        let again = lines(&pack::apply(&state, &fixture(), false).await.unwrap());
+        assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
+        assert_eq!(count(&state, "appointments_provider").await, 1);
+        // The ledger is filled in on the way.
+        assert_eq!(count(&state, "pack_seed").await, 7);
+    }
+
+    #[tokio::test]
+    async fn personal_data_types_cannot_be_seeded() {
+        let (state, _d) = clinic_site().await;
+        for t in ["booking", "lead"] {
+            if state.modules.entity(t).is_none() {
+                continue;
+            }
+            let bad = with_seed(json!([{"type": t, "key": "x", "data": {"name": "الف"}}]));
+            for dry_run in [true, false] {
+                let err = pack::apply(&state, &bad, dry_run)
+                    .await
+                    .unwrap_err()
+                    .to_string();
+                assert_eq!(err, format!("pack may not seed personal data: {t}"));
+            }
+        }
+        let (_, version) = state.settings.get("theme").await.unwrap();
+        assert_eq!(version, 0, "nothing written");
+    }
+
     #[tokio::test]
     async fn seed_dry_run_writes_nothing() {
         let (state, _d) = clinic_site().await;
