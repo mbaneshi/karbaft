@@ -49,9 +49,26 @@ async fn pack_with_forms_applies_when_the_target_exists() {
     pack::apply(&state, &pro, false).await.unwrap();
 }
 
+/// karbaft.ir takes leads (the dental page's form), so its pack needs the
+/// leads module; without it the whole pack is refused before writing.
 #[tokio::test]
-async fn karbaft_pack_applies_by_path_without_the_leads_module() {
+async fn karbaft_pack_is_refused_without_the_leads_module() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
+    let kb = pack::load(dir).unwrap();
+    let err = pack::apply(&state, &kb, true)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("lead"), "{err}");
+}
+
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn karbaft_pack_applies_by_path() {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (state, _d) = site_with(modules).await;
     // Our own site is a customer (FD-24): its pack is not in the binary.
     assert!(pack::by_name("karbaft").is_none());
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
@@ -67,6 +84,7 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
         "+ page terms",
         "+ page refund",
         "+ page services",
+        "+ page dandanpezeshki",
         "+ chrome chrome",
         "+ plan consult-session",
         "+ plan basic-site-deposit",
@@ -75,7 +93,7 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
     }
     // Draft legal text and placeholder prices: nothing goes public or on
     // sale until the owner reviews it.
-    for slug in ["terms", "refund", "services"] {
+    for slug in ["terms", "refund", "services", "dandanpezeshki"] {
         let published: bool = sqlx::query_scalar(
             "SELECT json_extract(data, '$.published') FROM site_page WHERE json_extract(data, '$.slug') = ?",
         )
@@ -88,12 +106,15 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
     let all = karb_core::plans::list_plans(&state.pool, true)
         .await
         .unwrap();
-    assert_eq!(all.len(), 2);
+    assert_eq!(all.len(), 6);
     assert!(all.iter().all(|p| !p.active), "seeded plans are archived");
-    assert!(
-        all.iter()
-            .all(|p| p.description.contains("نیازمند تأیید بنیان‌گذار"))
-    );
+    // Draft prices are marked; the dental prices were locked by the founder.
+    for p in &all {
+        let draft = p.description.contains("نیازمند تأیید بنیان‌گذار");
+        let locked = p.description.contains("قفل‌شده");
+        assert!(draft != locked, "{}: exactly one of draft/locked", p.slug);
+        assert_eq!(locked, p.slug.starts_with("dental-"), "{}", p.slug);
+    }
     assert!(
         karb_core::plans::list_plans(&state.pool, false)
             .await

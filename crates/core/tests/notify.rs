@@ -358,3 +358,78 @@ async fn link_emits_settings_changed() {
         }
     );
 }
+
+async fn seed_notify(t: &T, value: serde_json::Value) {
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('notify', ?, 1)"#)
+        .bind(value.to_string())
+        .execute(&t.pool)
+        .await
+        .unwrap();
+}
+
+async fn outbox_rows(t: &T) -> Vec<(String, String, String)> {
+    sqlx::query_as("SELECT channel, recipient, body FROM outbox ORDER BY channel")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn owner_fans_out_to_bale_and_sms() {
+    let t = setup().await;
+    seed_notify(
+        &t,
+        json!({"bale_chat_id": "777", "sms_phone": "۰۹۱۲ ۳۴۵ ۶۷۸۹"}),
+    )
+    .await;
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(notify::owner(&mut tx, &t.ctx, "سرنخ جدید").await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(
+        outbox_rows(&t).await,
+        vec![
+            ("bale".into(), "777".into(), "سرنخ جدید".into()),
+            ("sms".into(), "09123456789".into(), "سرنخ جدید".into()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn owner_with_only_sms_still_notifies() {
+    let t = setup().await;
+    seed_notify(&t, json!({"sms_phone": "09123456789"})).await;
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(notify::owner(&mut tx, &t.ctx, "hi").await.unwrap());
+    tx.commit().await.unwrap();
+    let rows = outbox_rows(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "sms");
+}
+
+#[tokio::test]
+async fn linking_bale_keeps_the_sms_number() {
+    let t = setup().await;
+    seed_notify(&t, json!({"sms_phone": "09123456789"})).await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    say(&t, 1, "777", "123456");
+    let mut off = 0;
+    notify::poll_links(&t.store, &t.caps, t.clock.clone(), &mut off)
+        .await
+        .unwrap();
+    let s = t.store.get_typed::<NotifySettings>().await.unwrap();
+    assert_eq!(s.bale_chat_id.as_deref(), Some("777"));
+    assert_eq!(s.sms_phone.as_deref(), Some("09123456789"));
+}
+
+#[test]
+fn sms_number_must_be_an_iranian_mobile() {
+    use karb_core::settings::SettingsGroup;
+    let with = |p: &str| NotifySettings {
+        sms_phone: Some(p.into()),
+        ..Default::default()
+    };
+    assert!(with("09123456789").check().is_ok());
+    assert!(with("").check().is_ok(), "empty means off");
+    let err = with("12345").check().unwrap_err();
+    assert!(err.codes.contains_key("/sms_phone"), "{err:?}");
+}

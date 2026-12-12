@@ -445,3 +445,33 @@ async fn rejected_token_stops_the_batch_and_keeps_rows_pending() {
         .unwrap();
     assert_eq!(n, 2);
 }
+
+#[tokio::test]
+async fn sms_rows_go_out_through_the_sms_capability() {
+    let t = setup().await;
+    let sms = Arc::new(karb_core::capability::FakeSms::default());
+    let caps = Capabilities::default().with_sms(sms.clone());
+    let mut tx = t.pool.begin().await.unwrap();
+    let id = outbox::enqueue(&mut tx, &t.ctx, "sms", "09123456789", "سرنخ تازه")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    // Without an sms provider the row waits untouched.
+    assert_eq!(
+        outbox::run_due(&t.pool, &t.caps, t.clock.as_ref(), 20)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(row(&t.pool, &id).await.0, "sent");
+    assert_eq!(
+        *sms.sent.lock().unwrap(),
+        vec![("09123456789".to_string(), "سرنخ تازه".to_string())]
+    );
+}
