@@ -425,3 +425,63 @@ async fn any_provider_staff_booking_picks_one() {
     let e = book(&s, book_input(&c, None, &t, "c")).await.unwrap_err();
     assert_eq!(root_code(e), "slot.taken");
 }
+
+#[tokio::test]
+async fn staff_replay_never_returns_a_visitor_hold() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    // A visitor holds 10:00 with the key `k-shared` (the SMS code is on by
+    // default, so the booking stays `held`).
+    let start: DateTime<Utc> = at(16, "10:00").parse().unwrap();
+    let token = slot_token(&c.svc, Some(&c.p1), start);
+    let visitor = karb_core::sdk::Actor::visitor(vec!["appointment:visit".to_owned()]);
+    let held = s
+        .run_at(
+            &visitor,
+            "appointment.hold",
+            json!({"token": token, "name": NAME, "mobile": MOBILE, "answers": {},
+                   "idempotency_key": "k-shared"}),
+            now(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(held["status"], "held");
+    // Staff reuse the key for the same mobile: refused, not handed the hold.
+    let e = book(
+        &s,
+        book_input(&c, Some(&c.p1), &at(16, "11:00"), "k-shared"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(root_code(e), "idempotency.conflict");
+    assert_eq!(s.list("booking").await.len(), 1);
+}
+
+#[tokio::test]
+async fn staff_book_refuses_invalid_answers() {
+    let s = site().await;
+    let c = clinic(
+        &s,
+        json!({"questions": [{"key": "note", "label": "توضیح", "required": false}]}),
+    )
+    .await;
+    let mut input = book_input(&c, Some(&c.p1), &at(16, "10:00"), "k-ans");
+    input["answers"] = json!({"note": "x".repeat(600)});
+    let e = book(&s, input).await.unwrap_err();
+    match e {
+        CommandError::Invalid(f) => {
+            assert_eq!(
+                f.codes.get("/data/answers/note").map(String::as_str),
+                Some("maxLength"),
+                "{f:?}"
+            );
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(s.list("booking").await.is_empty());
+    // Not an object at all: refused too.
+    let mut input = book_input(&c, Some(&c.p1), &at(16, "10:00"), "k-ans2");
+    input["answers"] = json!("free text");
+    assert!(book(&s, input).await.is_err());
+    assert!(s.list("booking").await.is_empty());
+}

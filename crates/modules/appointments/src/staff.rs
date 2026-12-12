@@ -77,7 +77,8 @@ pub struct Booked {
 }
 
 /// The booking an earlier call made with `key`, if any. A key that belongs
-/// to another mobile is refused rather than revealed.
+/// to another booking, or to a visitor's unconfirmed hold, is refused
+/// rather than revealed: staff replays only return finished bookings.
 async fn replay(
     conn: &mut SqliteConnection,
     key: &str,
@@ -95,7 +96,7 @@ async fn replay(
         return Ok(None);
     };
     let data: Value = serde_json::from_str(&text).map_err(other)?;
-    if !same(&data) {
+    if !same(&data) || data["status"].as_str() == Some("held") {
         return Err(root(
             "idempotency.conflict",
             "this key belongs to another booking",
@@ -129,14 +130,14 @@ async fn place(
     tx: &mut Tx,
     ctx: &Ctx,
     p: Place<'_>,
-    questions_of: impl FnOnce(&crate::model::Service) -> Option<Value>,
+    questions_of: impl FnOnce(&crate::model::Service) -> Result<Option<Value>, CommandError>,
 ) -> Result<(String, Finalized), CommandError> {
     let now = ctx.clock.now();
     let now_db = db_time(now);
     let check = check_slot(tx.conn(), p.service, p.provider, p.start, now, true)
         .await?
         .ok_or_else(slot_invalid)?;
-    let answers = questions_of(&check.cx.service).unwrap_or(p.answers);
+    let answers = questions_of(&check.cx.service)?.unwrap_or(p.answers);
     let eff = crate::switches::resolve(
         &check.cx.site,
         &check.cx.service.switches,
@@ -274,7 +275,7 @@ impl Command for Book {
                         q
                     })
                     .collect();
-                clean_answers(&qs, &given).ok()
+                clean_answers(&qs, &given).map(Some)
             },
         )
         .await?;
@@ -385,7 +386,7 @@ impl Command for Reschedule {
                 rescheduled_from: Some(&old_id),
                 cancel_base: &input.cancel_base,
             },
-            |_| None,
+            |_| Ok(None),
         )
         .await?;
         tx.commit().await?;
