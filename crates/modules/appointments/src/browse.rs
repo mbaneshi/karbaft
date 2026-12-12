@@ -675,7 +675,7 @@ impl Command for FindSlots {
             .into_iter()
             .filter_map(|(id, s)| {
                 let eff = resolve(&site, &s.switches, None, s.duration_min);
-                (s.active && (staff || eff.online)).then(|| ServiceCard {
+                (s.active && (staff || eff.online)).then_some(ServiceCard {
                     id,
                     name: s.name,
                     duration_min: s.duration_min,
