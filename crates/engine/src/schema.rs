@@ -24,6 +24,20 @@ CREATE TABLE IF NOT EXISTS engine_run (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS engine_run_status_wake ON engine_run (status, wake_at);
+CREATE TABLE IF NOT EXISTS engine_step (
+    run_id TEXT NOT NULL,
+    step_no INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    output TEXT,
+    status TEXT NOT NULL,
+    cost_usd_micros INTEGER NOT NULL DEFAULT 0,
+    attrs TEXT NOT NULL DEFAULT '{}',
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    PRIMARY KEY (run_id, step_no)
+);
 ";
 
 pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {

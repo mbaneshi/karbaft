@@ -1320,9 +1320,13 @@ name = "karb-engine"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "chrono",
  "karb-core",
+ "schemars",
+ "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
 ]
