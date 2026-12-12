@@ -52,6 +52,10 @@ pub struct Pack {
     /// Plans for `/plans`, added by slug when missing, always archived.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plans: Vec<PackPlan>,
+    /// Rows of any entity type, added after posts and plans (see
+    /// [`SeedRow`]); this is how an industry pack ships its booking setup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seed: Vec<SeedRow>,
     /// The directory the pack was loaded from: `media/<file>` references
     /// resolve against it. `None` for built-in packs.
     #[serde(skip)]
@@ -73,6 +77,26 @@ pub struct PackPlan {
     pub quotas: std::collections::BTreeMap<String, i64>,
     #[serde(default)]
     pub position: i64,
+}
+
+/// One row of an entity type, seeded through `<type>.create`.
+///
+/// `key` names the row inside the pack. Any string in `data` that is exactly
+/// `"@<key>"` becomes the id of the row seeded (or found) under that key,
+/// which must come earlier in the list. A row is "already there" when an
+/// existing row of the same type has an equal value for every key present in
+/// `data` (after `@key` resolution; a `null` equals a missing field). That
+/// implies "same title and same references", and it also tells apart two
+/// rules of one doctor on the same weekday. Its id is reused and nothing is
+/// written, so a row the owner edited is added again; keep seed `data` to
+/// what identifies the row.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedRow {
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub key: String,
+    pub data: Value,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -116,11 +140,14 @@ pub fn by_name(name: &str) -> Option<Pack> {
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
-fn seeder(state: &AppState) -> Ctx {
+fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     let mut actor = Actor::system();
     actor.perms = ["page:write", "post:write", "settings:write", "plans:write"]
         .map(String::from)
         .to_vec();
+    actor
+        .perms
+        .extend(pack.seed.iter().map(|r| format!("{}:write", r.type_)));
     Ctx {
         actor,
         clock: state.clock.clone(),
@@ -391,7 +418,8 @@ pub async fn apply(
 ) -> anyhow::Result<Vec<PackChange>> {
     check_form_targets(state, pack)?;
     check_media(pack)?;
-    let ctx = seeder(state);
+    check_seed(state, pack)?;
+    let ctx = seeder(state, pack);
     let mut out = Vec::new();
     let mut media = Media {
         dir: pack.dir.as_deref(),
@@ -539,7 +567,132 @@ pub async fn apply(
         };
         out.push(change);
     }
+
+    let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    for row in &pack.seed {
+        let def = state
+            .modules
+            .entity(&row.type_)
+            .ok_or_else(|| anyhow!("seed `{}`: unknown entity type", row.key))?;
+        let mut data = row.data.clone();
+        resolve_keys(&mut data, &ids, &row.key)?;
+        let (id, change) = match find_seeded(state, &def.table, &data).await? {
+            Some(id) => (id, "="),
+            None if dry_run => (format!("@new:{}", row.key), "+"),
+            None => {
+                let name = format!("{}.create", row.type_);
+                let made = state
+                    .commands
+                    .run(&ctx, &name, json!({ "data": data }))
+                    .await
+                    .map_err(|e| anyhow!("{name} (seed `{}`): {e}", row.key))?;
+                let id = made["id"]
+                    .as_str()
+                    .ok_or_else(|| anyhow!("{name} returned no id"))?
+                    .to_owned();
+                (id, "+")
+            }
+        };
+        ids.insert(row.key.clone(), id);
+        let slug = format!("{} {}", row.type_, row.key);
+        out.push(if change == "+" {
+            PackChange::Added {
+                kind: "seed".into(),
+                slug,
+            }
+        } else {
+            PackChange::Kept {
+                kind: "seed".into(),
+                slug,
+            }
+        });
+    }
     Ok(out)
+}
+
+/// Every seed row names a known entity type of an enabled module, keys are
+/// unique, and each `@key` names an earlier row. Checked before any write.
+fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let mut seen = BTreeSet::new();
+    for row in &pack.seed {
+        let def = state.modules.entity(&row.type_).ok_or_else(|| {
+            anyhow!(
+                "pack needs module: no module of this build has entity type `{}` (seed `{}`)",
+                row.type_,
+                row.key
+            )
+        })?;
+        if !state.modules.is_enabled(&def.module) {
+            return Err(anyhow!("pack needs module {}", def.module));
+        }
+        if !row.data.is_object() {
+            return Err(anyhow!("seed `{}`: data must be an object", row.key));
+        }
+        if !seen.insert(row.key.as_str()) {
+            return Err(anyhow!("seed key `{}` is used twice", row.key));
+        }
+        let known: BTreeMap<String, String> = pack
+            .seed
+            .iter()
+            .take_while(|r| r.key != row.key)
+            .map(|r| (r.key.clone(), String::new()))
+            .collect();
+        resolve_keys(&mut row.data.clone(), &known, &row.key)?;
+    }
+    Ok(())
+}
+
+/// Replaces each string that is exactly `@<key>` with that key's id.
+fn resolve_keys(v: &mut Value, ids: &BTreeMap<String, String>, row: &str) -> anyhow::Result<()> {
+    match v {
+        Value::String(s) => {
+            if let Some(key) = s.strip_prefix('@') {
+                let id = ids
+                    .get(key)
+                    .ok_or_else(|| anyhow!("seed `{row}`: `@{key}` names no earlier seed row"))?;
+                *s = id.clone();
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                resolve_keys(x, ids, row)?;
+            }
+        }
+        Value::Object(o) => {
+            for x in o.values_mut() {
+                resolve_keys(x, ids, row)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The id of a row of `table` whose data equals `want` on every key of
+/// `want` (a `null` equals a missing field).
+async fn find_seeded(
+    state: &AppState,
+    table: &str,
+    want: &Value,
+) -> anyhow::Result<Option<String>> {
+    let Some(want) = want.as_object() else {
+        return Ok(None);
+    };
+    // `table` comes from the module registry, never from the pack.
+    let sql = format!("SELECT id, data FROM {table} ORDER BY created_at, id");
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(&state.pool)
+        .await?;
+    for (id, data) in rows {
+        let have: Value = serde_json::from_str(&data)?;
+        let same = want
+            .iter()
+            .all(|(k, v)| have.get(k).unwrap_or(&Value::Null) == v);
+        if same {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// A pack from a directory holding `pack.json`, or from that file itself.

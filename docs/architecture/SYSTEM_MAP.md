@@ -12,11 +12,33 @@
 | `crm` | مشتریان | 0.1.0 |  | crm |
 | `fleet` | ناوگان | 0.1.0 |  | fleet |
 | `knowledge` | دانش | 0.1.0 |  | knowledge |
+| `appointments` | نوبت‌دهی | 0.1.0 |  | appointments |
 
-## Commands (30)
+## Commands (72)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
+| `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
+| `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |
+| `appointment.day` | `booking:read` | auto | One day's schedule, grouped by provider, with each booking's status and the statuses it may move to. For an agent the patient's name and mobile are hidden. |
+| `appointment.find_slots` | `appointment:visit` | auto | List the bookable services, then the providers of a service, then free days, then free start times (service, provider or "any", day). Returns no personal data. |
+| `appointment.hold` | `appointment:visit` | never | Reserve a free slot (a find_slots token) for a patient's name and mobile: held for minutes pending an SMS code, or booked outright when the code is switched off. Visitors only. |
+| `appointment.release_hold` | `appointment:system` | never | Release a held booking whose code could not be sent: it becomes expired and its time is free again. Any other status is left as it is. System only. |
+| `appointment.reschedule` | `booking:write` | ask | Move a booking to a new free slot: the old booking is cancelled and a new one made in the same step, so no time is ever double-booked or lost. |
+| `appointment.set_status` | `booking:write` | ask | Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled. |
+| `availability_override.create` | `availability_override:write` | ask | Create a availability_override (استثنای تقویم); returns its id and version. |
+| `availability_override.delete` | `availability_override:write` | ask | Delete a availability_override (استثنای تقویم); optimistic lock by version, needs approval for agents. |
+| `availability_override.update` | `availability_override:write` | ask | Update a availability_override (استثنای تقویم); optimistic lock by version. |
+| `availability_rule.create` | `availability_rule:write` | ask | Create a availability_rule (ساعت کاری); returns its id and version. |
+| `availability_rule.delete` | `availability_rule:write` | ask | Delete a availability_rule (ساعت کاری); optimistic lock by version, needs approval for agents. |
+| `availability_rule.update` | `availability_rule:write` | ask | Update a availability_rule (ساعت کاری); optimistic lock by version. |
+| `booking.create` | `booking:write` | ask | Create a booking (نوبت); returns its id and version. |
+| `booking.delete` | `booking:write` | ask | Delete a booking (نوبت); optimistic lock by version, needs approval for agents. |
+| `booking.erase` | `booking:erase` | never | Erase a booking (نوبت); erases personal data on request; people only, never agents. |
+| `booking.update` | `booking:write` | ask | Update a booking (نوبت); optimistic lock by version. |
+| `booking_settings.create` | `booking_settings:write` | ask | Create a booking_settings (تنظیمات نوبت‌دهی); returns its id and version. |
+| `booking_settings.delete` | `booking_settings:write` | ask | Delete a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version, needs approval for agents. |
+| `booking_settings.update` | `booking_settings:write` | ask | Update a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
@@ -46,4 +68,25 @@
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
+| `location.create` | `location:write` | ask | Create a location (شعبه); returns its id and version. |
+| `location.delete` | `location:write` | ask | Delete a location (شعبه); optimistic lock by version, needs approval for agents. |
+| `location.update` | `location:write` | ask | Update a location (شعبه); optimistic lock by version. |
 | `modules.set_enabled` | `modules:write` | ask | Enable or disable a module for this site. |
+| `provider.create` | `provider:write` | ask | Create a provider (پزشک); returns its id and version. |
+| `provider.delete` | `provider:write` | ask | Delete a provider (پزشک); optimistic lock by version, needs approval for agents. |
+| `provider.update` | `provider:write` | ask | Update a provider (پزشک); optimistic lock by version. |
+| `provider_service.create` | `provider_service:write` | ask | Create a provider_service (خدمتِ پزشک); returns its id and version. |
+| `provider_service.delete` | `provider_service:write` | ask | Delete a provider_service (خدمتِ پزشک); optimistic lock by version, needs approval for agents. |
+| `provider_service.update` | `provider_service:write` | ask | Update a provider_service (خدمتِ پزشک); optimistic lock by version. |
+| `resource_pool.create` | `resource_pool:write` | ask | Create a resource_pool (گروه منابع); returns its id and version. |
+| `resource_pool.delete` | `resource_pool:write` | ask | Delete a resource_pool (گروه منابع); optimistic lock by version, needs approval for agents. |
+| `resource_pool.update` | `resource_pool:write` | ask | Update a resource_pool (گروه منابع); optimistic lock by version. |
+| `resource_unit.create` | `resource_unit:write` | ask | Create a resource_unit (منبع); returns its id and version. |
+| `resource_unit.delete` | `resource_unit:write` | ask | Delete a resource_unit (منبع); optimistic lock by version, needs approval for agents. |
+| `resource_unit.update` | `resource_unit:write` | ask | Update a resource_unit (منبع); optimistic lock by version. |
+| `service.create` | `service:write` | ask | Create a service (خدمت); returns its id and version. |
+| `service.delete` | `service:write` | ask | Delete a service (خدمت); optimistic lock by version, needs approval for agents. |
+| `service.update` | `service:write` | ask | Update a service (خدمت); optimistic lock by version. |
+| `service_requirement.create` | `service_requirement:write` | ask | Create a service_requirement (نیاز خدمت); returns its id and version. |
+| `service_requirement.delete` | `service_requirement:write` | ask | Delete a service_requirement (نیاز خدمت); optimistic lock by version, needs approval for agents. |
+| `service_requirement.update` | `service_requirement:write` | ask | Update a service_requirement (نیاز خدمت); optimistic lock by version. |
