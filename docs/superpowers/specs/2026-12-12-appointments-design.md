@@ -1,179 +1,249 @@
-# Appointments: real slot booking with SMS confirmation
+# Appointments: configurable slot booking for every industry
 
-**Status:** draft for founder approval, 2026-12-12 (builder check done; founder answered Q4 and Q6).
-**Box:** engine (`karb`), a shared capability; first consumer the clinic pack.
-**Prior art:** Taban's booking on `taban-dentalclinic.ir` (`~/taban/clinic-next`, spec `docs/superpowers/specs/2026-08-20-booking-feature-design.md` there), built by the founder; its lessons are listed in §9.
+**Status:** v2 draft for founder approval, 2026-12-12. v1 went through a builder check (§11). The founder then asked for a model that handles many doctors, many services and diverse time slots, is configurable, extensible and AI-native, and lets the **admin switch behaviours at runtime** instead of having them hard-coded. The model comes from `docs/research/2026-12-12-appointment-infrastructure.md` (primary sources: Cal.com, Calendly, Acuity, Cliniko, Jane, Odoo, RFC 5545, SQLite/Postgres docs, MCP).
+**Box:** engine (`karb`), one shared capability (module `appointments`). Consumers: dental clinics first (Taban, Dr Yousefi, Implant Rescue), then law firms (Azizi, Ali), then phone-repair shops.
+**Prior art:** Taban's live booking (`~/taban/clinic-next`), built by the founder; lessons in §9.
 
 ## 1. Intent
 
-Karbaft's first real customers are three dental clinics (Taban, Dr Yousefi, Implant Rescue), then two law firms and two phone-repair shops. A clinic site that only takes "call me back" requests is a step down from what Taban runs today. The founder wants **real slot booking like Taban, with SMS confirmation**: a patient picks a service, a practitioner, a day and a free time, enters name and mobile, confirms with a code sent by SMS, and the slot is theirs.
+A clinic site that only takes "call me back" requests is a step down from what Taban runs today. The founder wants **real slot booking like Taban, with SMS confirmation**: a patient picks a service, a doctor (or "any doctor"), a day and a free time, enters name and mobile, confirms with an SMS code, and the slot is theirs.
 
-The same feature serves a lawyer's consultation slots and a repair shop's drop-off times, so it is built as **one shared capability** used by several industry packs, not a clinic-only feature.
+The same capability must serve **many doctors, many services of different lengths, and diverse, changing hours**, and later **law firms** (consultations in person, by phone or online, paid before they are confirmed) and **repair shops** (drop-off times at a counter). It must be:
+- **configurable**: each business sets it up, and changes how it behaves, from the dashboard at runtime;
+- **extensible**: a new industry is seed data and switch defaults, not new code;
+- **AI-native**: an admin will later book by talking to the backend, through the AI engine being designed for the whole business (aiautobiz v2 decisions D15/D16).
 
-The owners are non-technical. Setting hours must take minutes, and the daily view must be obvious to a receptionist.
+Owners are non-technical: setting hours must take minutes, every switch has a plain Persian label and a safe default, and the daily view must be obvious to a receptionist.
 
 ## 2. Goals, non-goals, anti-goals
 
 **Goals (v1)**
-- Visitors book a real, free slot without JavaScript (works on any phone browser in Iran), in Persian, with Jalali dates.
-- A booking is confirmed by an SMS code to the visitor's mobile; unconfirmed holds expire.
-- Owners set each practitioner's weekly hours once; slots are generated. Single days can be closed, and single slots added or removed.
-- Staff see a day view and move a booking through its statuses.
-- The owner is told of each confirmed booking on Bale and SMS (the existing owner-alert fan-out); the patient gets a confirmation SMS and a reminder the day before.
-- One slot holds one booking, guaranteed by the database.
-- Works in both deploy targets (cloud and on-prem) from the same binary.
+- Visitors book a real, free slot without JavaScript, in Persian, with Jalali dates; "any doctor" offers the earliest free time across doctors.
+- Every behaviour that differs between businesses is a **runtime switch** with layered defaults (§5.10), not code.
+- Services differ per business: length, buffers, notice, horizon, location, confirmation mode, cancellation window, intake questions; a doctor can override a service's length.
+- A booking is confirmed by an SMS code; unconfirmed holds expire.
+- Weekly hours per doctor plus dated open/closed ranges; free times are computed.
+- Staff day view; staff book, reschedule and change statuses.
+- Patients cancel from a signed link in the SMS until the cancellation window.
+- Confirmation and day-before reminder to the patient; owner alert on Bale and SMS.
+- The database makes overlapping bookings impossible, whatever the lengths.
+- The data model already includes resources (rooms, chairs, devices, counters) and paid-first bookings, so their screens can be added later without changing the core.
 
-**Non-goals (v1)**
-- Payment or deposits at booking (plans + Zibal exist; a deposit is a later extension).
-- Patient accounts, medical records, clinical notes, file uploads (no clinical data before a dedicated design; H0 rule).
-- Multi-location clinics, rooms or equipment as resources, group bookings (capacity > 1).
-- Rescheduling by the patient online (they call; staff reschedule in the dashboard).
-- Calendar sync (Google, etc.), and any foreign service.
+**Non-goals (v1: modelled, not shipped)**
+- Screens for resources (founder: at these clinics each doctor has their own chair). Tables and engine step exist; clinic packs seed none.
+- The payment step (law firms pay first): `pending_payment` and the Zibal hand-off are specified here and built in the law slice.
+- Multi-branch screens (one `location` row, hidden).
+- Patient accounts, medical records, clinical notes, uploads (H0 rule).
+- Calendar sync with foreign services; group bookings beyond resource pools.
 
-**Anti-goals (would be failure even if it works)**
-- A booking page that needs JavaScript to work, or loads anything from outside Iran.
-- Personal data (name, mobile) in logs, events, AI prompts or Bale group text beyond what the owner already receives for leads.
-- Double-booked slots, or "today" computed in UTC (Taban's real bug).
-- An owner who must type every day's times by hand to stay bookable (Taban needed an alert for exactly this).
+**Anti-goals**
+- A booking page that needs JavaScript or loads anything from outside Iran.
+- Personal data in logs, events, unredacted AI prompts, or the Bale group beyond the owner alert.
+- Double bookings; "today" in UTC; an owner who must type every day's times to stay bookable.
+- A switch whose effect the owner cannot see (every switch shows a one-line Persian explanation and is previewable on the booking page).
+- The AI agent able to text a patient, move money or book without the admin's confirmation.
 
-## 3. Constraints (from the project)
+## 3. Constraints
 
-- **Iranian providers only** on the critical path: SMS through the existing `sms` capability (Kavenegar + a second gateway, failover).
-- **No-JS public pages**, ≤ 2 KiB decorative JS per page (FD-27). Every step is a server-rendered page; forms POST and redirect.
-- **Module SDK boundary:** a module imports only `karb_core::sdk`. Modules declare entities, settings, commands and setup SQL; they **cannot** register public routes or blocks today. The lead form is the precedent: the core owns the `form` block and `POST /f/{slug}/{block}`, and runs the module's `<type>.intake` as the anonymous `visitor` actor.
-- **Kernel rule:** two consumers to enter the kernel. Appointments has one consumer now (clinics), with lawyers and repair shops next.
-- **Personal data:** retention per entity, never in the event log (K6), redaction before any AI call.
-- Times are stored in the site's `timezone` (config, default `Asia/Tehran`); "today" is always the site's local date.
+- Iranian providers on the critical path (SMS: Kavenegar + a second gateway; payment: Zibal).
+- No-JS public pages, ≤ 2 KiB decorative JS (FD-27); every step server-rendered.
+- Module SDK boundary: modules declare entities, settings, commands and setup SQL; public routes and blocks are owned by the core (the lead-form precedent). Commands never call providers (K5).
+- Kernel rule: two consumers to enter the kernel; appointments stays a module.
+- Personal data: retention per entity, never in the event log (K6), redaction before AI.
+- One SQLite database per business; one writer at a time (`BEGIN IMMEDIATE`).
 
 ## 4. Approaches considered
 
 | | Approach | Trade-off | Verdict |
 |---|---|---|---|
-| A | **Module + core public surface (the lead-form pattern).** A new module crate `appointments` owns entities, the slot engine and commands. The core owns one new block type `booking` and its public routes, which call the module's commands as `visitor`. | Touches core/server like the lead form did, but follows an existing, tested pattern; no new kernel seam with one consumer. | **Chosen.** |
-| B | A new kernel seam letting any module register public routes and blocks. | Cleaner for the long run, but a kernel interface designed from one consumer, which the kernel rules forbid. | Rejected for now; revisit when the second module (e.g. the product catalogue) needs public pages: that is the moment to extract the seam from two real consumers. |
-| C | Hand-entered slots only (Taban's model). | Flexible, but tedious and easy to let run out. | Folded into A as per-day edits on top of a weekly template (founder choice: "real slot booking like Taban"; template is Claude's call, see §10). |
+| A | **Module + core public surface** (the lead-form pattern): module `appointments` owns entities, the availability engine and commands; the core owns the `booking` block, its public routes, SMS sending and the periodic job. | Some appointment-aware core code, but an existing, tested pattern; no kernel interface designed from one consumer. | **Chosen.** |
+| B | A kernel seam for modules to register public routes and blocks. | Cleaner long-term; designed from one consumer, which the kernel rules forbid. | Later, when the product catalogue needs public pages (second consumer). |
+| C | Slot lists entered by hand (Taban's model). | Flexible, tedious, runs out. | Rejected; covered by dated `open` ranges. |
+| D | Recurrence rules (RFC 5545 RRULE) for hours. | Powerful, but owners never need "every second Tuesday"; heavier engine and UI. | Rejected for v1 (research §3). |
+| E | Interval storage with an application-only overlap check (Cal.com). | Simple; Cal.com's database only blocks exact duplicates (research §4). | Rejected: we keep a database guarantee (occupancy cells). |
+| F | Industry behaviour in code (a clinic mode, a law mode). | Fast for one industry; every new industry or exception needs a release. | Rejected: behaviour is runtime switches with layered defaults (§5.10). |
 
 ## 5. Design
 
-### 5.1 Data (module `appointments`, tables `appointments_<type>`)
+### 5.1 Concepts
 
-All are entities in the module SDK, so they get validated stores, generated commands, dashboard forms and event logging for free.
+- **Service**: what is booked (a cleaning, a consultation, a drop-off), with its rules.
+- **Provider**: who serves it (a dentist, a lawyer, a technician); labelled per pack (پزشک / وکیل / تکنسین).
+- **Resource**: what else it needs (a chair, a room, a device, a counter place), in pools of N units.
+- **Calendar**: anything that can be busy (a provider or a resource unit); availability and overlap are computed per calendar.
+- **Availability**: weekly rules plus dated open/closed ranges per calendar.
+- **Booking**: a reserved interval for a service with a provider and/or units, moving through statuses.
+- **Switch**: a named runtime option with a default at site level, overridable per service and, where it makes sense, per provider (§5.10).
 
-- **`service`**: name, optional description, duration in minutes, optional price text (shown only), active.
-- **`practitioner`**: display name, title (e.g. «متخصص پریودنتولوژی»), optional photo, the services they offer (list of `x-ref` to `service`), active. Generic name: a doctor, a lawyer, a technician.
-- **`schedule`**: one row per practitioner per weekday: weekday, one or more time ranges (e.g. 09:00–13:00 and 17:00–21:00), slot length in minutes (default: the service's duration, overridable), valid from/until (optional).
-- **`exception`**: a practitioner (or all), a Jalali-entered date or date range, and either **closed** or **extra slots** (a list of times) or **removed slots** (a list of times). This is how a holiday, a day off or one extra evening is expressed.
-- **`appointment`**: service, practitioner, local date, start time, end time, patient name, patient mobile (`x-type: phone`), status, tracking code, created/confirmed/status-changed times, reminder-sent time, source (`web` | `staff`). **Personal:** name and mobile are never audit values. **Retention:** declared per entity (see §10).
-- **`booking_settings`** (settings group): how far ahead bookings open (default 30 days), minimum lead time (default 2 hours), hold time for an unconfirmed booking (default 10 minutes), reminder on/off and send hour (default 18:00 the day before), whether SMS confirmation is required (default on), the closed weekday(s) (default Friday).
+### 5.2 Data (module `appointments`)
 
-A partial **unique index** (`setup` SQL) on `(practitioner, date, start)` where status is not `cancelled`/`expired` makes double booking impossible; the second concurrent attempt gets a friendly "this time was just taken".
+| Entity | Fields (main) | Notes |
+|---|---|---|
+| `location` | name, address, timezone | one seeded row in v1, hidden |
+| `service` | name, description, `duration_min`, `start_step_min`, `price_rial` (when paid), `price_text`, `questions` (lead-form field schema), `needs_provider`, active, plus **optional overrides of the switches in §5.10** | an empty override inherits the site default |
+| `provider` | display name, title, photo, location, active, **optional overrides** (§5.10) | |
+| `provider_service` | provider, service, `duration_override_min` | who offers what; "Dr A does it in 30, Dr B in 45" |
+| `resource_pool` | name, location | v1: none in clinic packs |
+| `resource_unit` | pool, label, active | |
+| `service_requirement` | service, pool, quantity | v1: none |
+| `availability_rule` | calendar (provider or unit), weekday, start, end, valid from/until | several rows per weekday allowed |
+| `availability_override` | calendar or whole location, Jalali-entered date range, kind (closed / open), optional start–end | a holiday, a day off, an extra evening |
+| `booking` | service, provider (nullable), location, location mode, `start_at`/`end_at` (UTC), local date, status, tracking code, patient name, patient mobile, `answers`, source (web / staff / agent), `idempotency_key` (unique, nullable), `hold_expires_at`, `rescheduled_from`, payment reference, **the effective switch values copied at booking time** (so later changes never rewrite past bookings) | personal: name, mobile, answers |
+| `booking_resource` | booking, unit | |
+| `occupancy` | `calendar_id`, `cell_start` (UTC, 5-minute grid), booking, kind (work / buffer), `expires_at` | **UNIQUE(calendar_id, cell_start)** |
+| `booking_settings` | the **site-level defaults** of every switch in §5.10 | settings group |
 
-### 5.2 Slot engine (pure functions in the module)
+**Statuses:** `held` → `booked` → `confirmed` → `attended` | `no_show`; plus `pending_approval`, `pending_payment` (law slice), `cancelled`, `expired`. `held`, `pending_*`, `booked` and `confirmed` occupy their cells.
 
-`free_slots(practitioner, service, from_date, to_date, now)`:
-1. For each local date in range: skip past dates, dates beyond the booking horizon and closed weekdays.
-2. Take the weekday's schedule ranges; cut them into slots of the slot length; apply the day's exceptions (closed → none; removed → drop; extra → add).
-3. Drop slots starting before `now + lead time` (site-local time).
-4. Drop slots overlapping a live appointment (`held`, `booked`, `confirmed`, `attended`, `no_show`).
+### 5.3 Availability engine (pure functions, clock-injected)
 
-Pure, clock-injected (`Ctx`), and exhaustively unit-tested on dates around Nowruz, DST-free Tehran time, month ends in Jalali, and midnight.
+`free_slots(service, provider?, location, from, to, now)`:
+1. Candidate providers: active providers linked to the service at the location (one when fixed); duration = the provider's override or the service's.
+2. Resolve the effective switches for (site, service, provider) once (§5.10).
+3. Per calendar and local date (site timezone): open intervals = weekday rules within validity − closed overrides ∪ open overrides − closed weekdays/location-closed days.
+4. Subtract busy intervals: live bookings widened by their buffers, and unexpired holds.
+5. Candidate starts on the start step; keep a start if `[start − before, start + duration + after)` lies inside one free interval.
+6. For each requirement (pool, quantity): keep the start only if enough units are free for the same window.
+7. Drop starts before `now + notice` and beyond the horizon.
+8. "Any doctor": merge the candidates' starts, ordered by time, then by the assignment switch; provider and units are chosen at hold time, in the transaction.
 
-### 5.3 Visitor flow (core block `booking` + public routes)
+Unit tests: Jalali month ends, Nowruz, midnight, buffers, overrides, mixed lengths, any-doctor, switch inheritance.
 
-A page block `booking` (props: title, optional fixed service or practitioner, button labels) renders step 1. Each step is a GET page with the choices so far in the query string; nothing is stored until step 4.
+### 5.4 Overlap guarantee
 
-1. **Service** (skipped when the pack fixes one or only one exists).
-2. **Practitioner**: those offering the service; «فرقی نمی‌کند» (any) picks the earliest free slot across them.
-3. **Day and time**: a Jalali week strip (this week, next week links) with free days enabled; then the day's free times as buttons.
-4. **Name and mobile** → POST. The server runs `appointment.hold` as `visitor`: re-checks the slot is free, inserts the appointment as **`held`** with an expiry, and sends the SMS code. Shows the code form.
-5. **Code** → POST `appointment.confirm`: correct code → **`booked`**, tracking code shown with the summary («کد پیگیری: ن-۱۴۰۵-۰۰۰۴۲»), a confirmation SMS and the owner alert go out (outbox, same transaction). Wrong code: up to 5 tries. Expired hold: the slot is released and the visitor starts again at step 3 with their choices kept.
+`hold`, staff `book` and `reschedule` run in one `BEGIN IMMEDIATE` transaction: delete expired occupancy for the target cells → recompute availability for that single start → insert the booking, its units and its occupancy cells (work and buffer, for the provider and every unit) → commit. SQLite has one writer, so the re-check cannot race; the unique index is the guarantee against bugs. A violation shows the friendly "this time was just taken" page with the visitor's choices kept.
 
-With SMS confirmation turned off (setting), step 4 books directly.
+### 5.5 Visitor flow (core block `booking` + public routes, no JS)
 
-**Protection** (reusing what the lead form and end-user sign-in already have): honeypot field, per-address limits (generous; many Iranian phones share an address), per-phone limits on codes (one per minute, a few per hour), a site-wide hourly SMS cap, codes stored hashed, and at most one live hold per phone. No proof-of-work in v1 (it needs JavaScript); see §10.
+1. **Service** (skipped when the block fixes one).
+2. **Doctor**: those offering it, plus «فرقی نمی‌کند» when the switch allows.
+3. **Day and time**: a Jalali week strip with free days, then that day's free times as buttons.
+4. **Name, mobile, the service's questions** → POST `appointment.hold` (visitor-only permission, §12): re-check, insert `held` with expiry; the route then sends the SMS code (K5).
+5. **Code** → POST `appointment.confirm`: correct → the status the switches give (`booked`, `pending_approval`, or `pending_payment` → Zibal → `booked`); tracking code shown; confirmation SMS and owner alert queued in the same transaction. Wrong code: up to 5 tries; expired hold: back to step 3 with choices kept. With SMS confirmation switched off, step 4 goes straight to step 5's result.
+6. **Cancel link** in the confirmation SMS (when the switch allows): signed, single-booking; until the cancellation window it shows a cancel button (POST), freeing the cells; after it, the clinic's phone.
 
-### 5.4 Staff side (dashboard)
+**Protection:** honeypot; generous per-address limits; per-phone code limits shared with end-user sign-in (hashed codes, separate purpose; a booking code never signs anyone in); site-wide hourly SMS cap; one live hold per mobile; per-mobile future-booking caps (switches). A challenge only if abuse appears.
 
-- **Setup forms** come from the entities (services, practitioners, weekly hours, exceptions) through the existing generated forms; the pack seeds a sensible template.
-- **Day view** (new dashboard page «نوبت‌ها»): a date picker (Jalali), one column per practitioner, each slot showing free / booked / confirmed, the patient's name, and one button per allowed status change:
-  - `booked` → `confirmed` (staff called and confirmed), `attended`, `no_show`, `cancelled`;
-  - `confirmed` → `attended`, `no_show`, `cancelled`;
-  - `attended` ↔ `no_show` (correcting a mistake); `cancelled` is final.
-- **Staff booking:** a receptionist books by phone from the day view (source `staff`, no SMS code; the confirmation SMS is still sent).
-- **Reschedule:** staff move a booking to another free slot (one command, checked like a new booking); the patient gets an SMS with the new time.
-- Every action is a command, so it is permission-checked and event-logged without personal values.
+### 5.6 Staff side (dashboard)
 
-### 5.5 Messages
+- **Setup** through generated forms: services, doctors, who offers what, weekly hours, open/closed ranges with a **Jalali date/range picker** (engine extension used by many forms). The pack seeds a working setup.
+- **Switches page** «تنظیمات نوبت‌دهی»: every switch of §5.10 with its Persian label, one-line explanation and current source (site / service / doctor); per-service and per-doctor overrides on their own forms, shown as «پیش‌فرض سایت: …» when empty.
+- **Day view** «نوبت‌ها»: Jalali date picker, one column per doctor, bookings with patient name and one button per allowed status change (`booked` → `confirmed` / `attended` / `no_show` / `cancelled`; `confirmed` → `attended` / `no_show` / `cancelled`; `attended` ↔ `no_show`; `pending_approval` → `booked` / `cancelled`).
+- **Staff booking** (source `staff`, no code) and **reschedule** (checked like a new booking; the patient gets an SMS).
+- Every action and every switch change is a permission-checked, event-logged command (no personal values in the log).
 
-All through the outbox (retry, backoff, failure visible in the dashboard), fixed Persian templates with the site name, no free text from visitors:
-- **Code** (immediate, not through the outbox, like sign-in codes).
-- **Confirmation** to the patient: service, practitioner, Jalali date and time, tracking code, the site's phone.
-- **Reminder** the day before at the configured hour, sent once (`reminder_sent_at`); a missed hour is caught up the same evening, never the next day.
-- **Owner alert** on Bale and SMS through `notify::owner` (PR #209), with name, mobile, service, practitioner and time.
-- **Cancellation/reschedule** notice to the patient when staff change it.
+### 5.7 Messages
 
-If no SMS provider is configured, booking still works with confirmation turned off, and the dashboard says so on the settings page.
+Through the outbox `sms` channel (PR #209), fixed Persian templates: confirmation (tracking code, cancel link), day-before reminder (once; same-evening catch-up), reschedule and cancellation notices, owner alert on Bale and SMS (`notify::owner`). The code SMS goes out directly from the route. One periodic server task `appointment.run_due` sends due reminders and expires stale holds; hold correctness never depends on it (§5.4). Which messages go out is a switch.
 
-### 5.6 Pack integration
+### 5.8 AI-native surface
 
-- The **clinic pack** seeds: services (from the clinic's list), practitioners, a weekly template matching the clinic's published hours, and a `booking` block on the `booking` page; existing "درخواست نوبت" buttons point to it.
-- The lawyer and repair packs later reuse the same module with their own seed (consultation types, lawyers; repair types, technicians).
+Booking commands are written as tools the future AI engine (aiautobiz v2 D15/D16; governance research A0–A4, R0–R4) can call; they are never opened to visitors:
 
-## 6. What is decided, and by whom
+| Tool | Effect | Tier | Agent may |
+|---|---|---|---|
+| `appointments_find_slots` | read; opaque signed slot tokens | R0 | silently |
+| `appointments_list` | read; personal data redacted | R0 | silently |
+| `appointments_hold` | reserves cells for minutes | R1 | act and report |
+| `appointments_book`, `_reschedule`, `_cancel` | texts the patient | R3 | only after the admin confirms in chat |
+| `appointments_set_switch` | changes a runtime option | R3 | only after the admin confirms |
+| deposits / refunds | money | R4 | never |
 
-- Real slot booking like Taban, with SMS confirmation: **founder**, 2026-12-12.
-- Built as a shared capability, not clinic-only: **founder**, 2026-12-12 (accepted the proposal).
-- Weekly template + per-day edits: Claude's call (§10), within the founder's "like Taban".
-- Approach A (module + core public surface): Claude's call, from the kernel rules.
+Every write takes an **idempotency key** (unique on `booking`) and a **slot token**, so a retried or resumed run never books twice and the model never retypes times. Source `agent` is recorded. The switches are also how the admin tells the agent "from now on, first consultations need my approval" in plain words: the agent proposes the switch change, the admin confirms.
 
-## 7. Dependencies and order
+### 5.9 Per-industry starting points (pack seed data, no code)
 
-1. PR #209 merged (the `sms` outbox channel and owner fan-out).
-2. A build with the leads module and SMS provider keys on the target site (preview sites run v0.14.0-f.leads; SMS keys are the founder's to enter).
-3. Then this module, in slices: entities + slot engine (tests) → visitor flow without SMS → SMS hold/confirm → staff day view → reminders → clinic pack seed.
+| | Dental clinic | Law firm | Phone repair |
+|---|---|---|---|
+| Provider | dentists | lawyers | none for drop-off (`needs_provider = false`) |
+| Services | many, 15–90 min, per-doctor lengths | consultation 30/60 min | drop-off / pickup 10 min |
+| Resources | none (each doctor has a chair) | none, or a meeting room | pool «پیشخوان», quantity = parallel drop-offs |
+| Switch defaults | see §5.10 column "clinic" | see "law" | see "repair" |
+| Questions | first visit?, short complaint (no clinical notes) | case type, opposing party (conflict check) | device model, problem |
+
+### 5.10 Runtime switches (the admin layer)
+
+Every behaviour that differs between businesses, or that an owner may want to change later, is a **switch**: built into the engine, tested, documented, and turned on, off or tuned at runtime from the dashboard (or by the agent with the admin's confirmation). No switch requires a release.
+
+**Resolution:** effective value = provider override, else service override, else site default (`booking_settings`), else the engine default. The pack sets the site defaults for its industry. The effective values are copied onto each booking when it is made, so changing a switch never changes past bookings.
+
+| Switch | Values | Level | Engine default | Clinic | Law | Repair |
+|---|---|---|---|---|---|---|
+| Online booking open | on / off | site, service, provider | on | on | on | on |
+| SMS code required | on / off | site, service | on | on | on | on |
+| Confirmation | auto / staff approval | site, service | auto | auto | approval (first consult) | auto |
+| Payment | none / before confirmation | service | none | none | before | none |
+| "Any doctor" offered | on / off | site, service | on | on | off | — |
+| Assignment for "any" | earliest / least booked today | site | earliest | earliest | — | — |
+| Location modes | in person / phone / online | service | in person | in person | all three | in person |
+| Buffer before / after | minutes | service, provider | 0 / 0 | 0 / 10 | 0 / 0 | 0 / 0 |
+| Start step | minutes | service | = duration | 15 | 30 | 10 |
+| Minimum notice | minutes | site, service | 120 | 120 | 1440 | 60 |
+| Booking horizon | days | site, service | 30 | 30 | 30 | 14 |
+| Hold time | minutes | site | 10 | 10 | 15 | 10 |
+| Closed weekdays | set of weekdays | site, provider | Friday | Friday | Friday | Friday |
+| Patient self-cancel | on / off | site, service | on | on | on | on |
+| Cancellation window | hours | site, service | 24 | 24 | 24 | 2 |
+| Reminder | on / off, hour | site | on, 18:00 | on, 18:00 | on, 18:00 | off |
+| Owner alert | Bale / SMS / both / none | site | both | both | both | Bale |
+| Future bookings per mobile | number (with / without SMS code) | site | 3 / 1 | 3 / 1 | 2 / 1 | 3 / 1 |
+
+New switches are added the same way: a field in `booking_settings` with an engine default, an optional override column where it makes sense, a Persian label and explanation, and tests for each value. A switch is added only when a real business needs the variation (two-consumer rule in spirit); the list grows from use, not speculation.
+
+## 6. Decided, and by whom
+
+- Real slot booking like Taban, SMS confirmation; one shared capability — **founder**.
+- Visitor-only permission for `hold`/`confirm`; the agent books later through the AI engine with admin confirmation — **founder** (§12).
+- Taban starts empty on a cut-over date — **founder**.
+- Each clinic doctor has their own chair: no resource screens in v1 — **founder**.
+- "Any doctor" offered — **founder**.
+- Law consultations paid before confirmation — **founder**.
+- Patients cancel from an SMS link until the cancellation window — **founder**.
+- Behaviour as runtime switches with layered defaults, chosen by the admin — **founder** (§5.10).
+- The model in §5 (calendars, 5-minute grid, buffers, ranges, link table, UTC instants, idempotency, switch resolution) — Claude, from the research.
+
+## 7. Dependencies and slices
+
+1. PR #209 merged (outbox `sms` channel, owner fan-out).
+2. SMS provider keys on the target site (founder).
+3. Slices: (1) entities, switch resolution and availability engine with tests → (2) visitor flow, booking direct (no SMS) → (3) SMS hold/confirm, visitor permission, limits → (4) staff day view, switches page, staff booking, reschedule → (5) messages, reminders, cancel link → (6) clinic seed in the three ported clinic packs. Later: (7) law slice (`pending_payment` + Zibal, staff approval, location modes), (8) repair slice (resource-pool screens), (9) AI tools when the AI engine lands.
 
 ## 8. Testing
 
-- Slot engine: unit tests with an injected clock (Jalali boundaries, lead time, exceptions, overlaps).
-- Concurrency: two holds for one slot at once → exactly one succeeds.
-- Visitor flow: server tests through the public routes (no-JS HTML), including expiry, wrong codes, limits, honeypot.
-- Privacy: event log and logs carry no name or mobile (the existing K6 tests extended).
-- Pack: the clinic pack applies with the module and renders the booking page in all brands × modes × widths (FD-27 conformance).
+- Availability engine: unit tests with an injected clock (Jalali boundaries, buffers, overrides, mixed lengths, any-doctor, notice/horizon).
+- Switches: each value of each switch has a test; inheritance (provider > service > site > engine) and snapshot-on-booking are tested.
+- Overlap: concurrent holds for overlapping windows → exactly one wins; buffers block neighbours.
+- Visitor flow through the public routes (no-JS HTML): expiry, wrong codes, limits, honeypot, cancel link before/after the window.
+- Privacy: no name, mobile or answers in the event log or logs (K6 tests extended).
+- Pack: the clinic seed applies and the booking page passes the FD-27 conformance matrix.
 
 ## 9. Lessons carried over from Taban
 
-- "Today" in the site's timezone, never UTC.
-- Persian digits accepted in mobiles (the engine's phone type already normalises).
-- The SMS route is a single point of failure: two gateways with failover, failures visible, and booking still possible with confirmation off.
-- No unbounded reads (Directus's 100-row default once hid availability): queries are bounded by the horizon.
-- Patient data needs a retention rule (Taban had none).
-- A booking endpoint must not accept a booking with missing service/practitioner/date/time (Taban `clinic-next#229`): the command validates every field and re-checks the slot.
+"Today" in the site timezone; Persian digits in mobiles; two SMS gateways with failover and visible failures; bounded queries (no silent 100-row cut); a retention rule for patient data; every booking field validated and the slot re-checked server-side (Taban `clinic-next#229`).
 
-## 10. Claude's calls (to check), and what is left to the builder
+## 10. Claude's calls (founder may overrule)
 
-**Calls made in this design (founder may overrule):**
-- Weekly template generates slots; single-day exceptions add/remove/close.
-- SMS confirmation **required by default** with a 10-minute hold; a setting turns it off.
-- Retention of appointments: **2 years after the visit date** (like leads' 730 days), then erased.
-- No proof-of-work in v1 (keeps pages script-free); honeypot + limits instead. Revisit if bots appear.
-- Tracking code format `<letter>-<Jalali year>-<5 digits>`.
+- 10-minute hold (Cal.com defaults to 5); the other switch defaults in §5.10.
+- Retention: bookings erased 2 years after the visit.
+- No bot challenge in v1.
+- Tracking code `<letter>-<Jalali year>-<5 digits>`.
+- Jalali conversion: karb's own `to_jalali`, checked in CI against `icu_calendar`'s Persian calendar.
+- A minimal generic `packs/clinic` only if the second clinic would otherwise copy the first; the layered pack design is its own project.
 
-**Left to the builder:** exact table columns and index names, the Jalali week-strip markup, template wording of SMS texts (Persian, fixed), how the day view lays out on phones, and the split of commands between the module and the server routes, within the boundary in §3.
+**Left to the builder:** column and index names, the week strip's markup, SMS wording (fixed Persian templates), the day view's phone layout, the switches page layout, and the split of helpers between module and server within §3.
 
-## 11. Builder check (2026-12-12): resolutions
+## 11. Builder check on v1 (2026-12-12): how each point is answered in v2
 
-An independent builder read this design against the code and raised nine questions. Seven are settled here as Claude's calls; two went to the founder (§12).
+1. Different lengths vs overlap → occupancy cells on a site-wide 5-minute grid keyed by calendar (§5.2, §5.4).
+2. Patient SMS → sent by core/server code; no new SDK surface (§5.5, §5.7).
+3. Timed jobs → one server task; hold correctness independent of it (§5.4, §5.7).
+4. Visitor commands → founder decision (§12).
+5. Clinic pack → seed added to the three ported clinic packs (§7 slice 6, §10).
+6. Taban data → founder: start empty.
+7. Bookings per mobile → a switch (§5.10).
+8. Code machinery → shared limiters and hashed codes, separate purpose (§5.5).
+9. Multi-references and Jalali dates → `provider_service` link table (no array widget needed); Jalali date picker added (§5.6).
 
-1. **Different service lengths and overlap (call).** Each practitioner has one **cell length** (default 15 minutes; set on the practitioner). A booking occupies `ceil(service duration / cell)` consecutive cells. Occupancy lives in a separate table `appointments_occupancy(practitioner, date, cell_start, appointment_id)` with a **unique index on (practitioner, date, cell_start)**, written in the same transaction as the appointment. So the database guarantees no overlap whatever the service lengths. The slot engine offers a start only when all its cells are free and inside one schedule range. This replaces the `(practitioner, date, start)` index in §5.1.
-2. **Patient SMS (call): server code, not the SDK.** Following Approach A, everything that sends to a patient lives in core/server code that knows appointments (like `/u/sign-in`): the code SMS is sent by the server route after `appointment.hold` commits (invariant K5: commands never call providers). Confirmation, reminder and reschedule SMS are enqueued on the outbox `sms` channel (PR #209) by server-side helpers that call the module's commands for the data. No new SDK surface with one consumer.
-3. **Timed jobs (call).** The server runs one periodic task `appointment.run_due` as the system actor (hard-wired next to the retention sweep and the wallet hold expiry). It sends due reminders and marks stale holds `expired`. **Correctness does not depend on it:** occupancy rows of a hold carry the hold's expiry, and `appointment.hold` deletes expired occupancy for the requested cells before inserting, in the same transaction.
-5. **The clinic pack (call).** In scope: a `booking` block and a booking page added to the three clinic packs already ported (Taban, Yousefi, Implant Rescue; private per-clinic packs), seeded with each clinic's services, doctors and published hours from their sites. The layered industry-pack design (capability → industry pack → customer overlay) is a separate project; this plan adds a minimal generic `packs/clinic` only if the second clinic would otherwise copy the first.
-7. **Bookings per mobile (call).** At most **one live hold** per mobile, and at most **3 future bookings** per mobile while SMS confirmation is on (a parent with children); **1** while it is off. Both are settings. Staff bookings are not capped.
-8. **Code machinery (call).** Reuse the end-user code store and limiters (hashed codes, per-phone and per-address limits, one code per minute), with a separate `purpose` so a booking code can never sign anyone in. Booking codes count against the same site-wide hourly SMS cap. Booking does **not** require `[end_users]` to be enabled; it requires an SMS provider. A confirmed booking does **not** sign the visitor in.
-9. **Multiple references and Jalali dates in the dashboard (call).** Extend the engine: an `x-ref` **array** field (validated, with a multi-select picker) and a **Jalali date / date-range widget**. Both are needed again soon (a lawyer's practice areas, a product's categories; any date the owner types), so this is not a one-consumer surface. Until they land, the first slice may seed practitioners' services from the pack.
+## 12. Founder decision: visitors and the AI agent
 
-## 12. Founder decisions on the open questions (2026-12-12)
-
-- **Q4 → a visitor-only permission.** Two narrow commands, `appointment.hold` and `appointment.confirm`, may be run by the anonymous `visitor` actor through a new, explicit visitor allowlist; they stay non-`Auto`, so the owner's AI agent cannot book or confirm on its own. The H0 safety test F1 is extended, not loosened: visitors still run only what is explicitly listed for visitors. Abuse protection in v1 is the SMS code plus the limits in §5.3 and §11.7; a challenge (e.g. proof-of-work, or a no-JS puzzle) is added later only if abuse appears.
-  - **Why (founder):** patients must be able to book on their own, and later an **admin will book by talking to the backend** for patients who phone in. That conversational path belongs to the AI engine being designed for the whole business (aiautobiz v2 decisions D15/D16, `~/aiautobiz.irv2/docs/superpowers/specs/2026-12-12-aiautobiz-v2.md`; governance research `~/aiautobiz.irv2/docs/research/2026-12-12-agent-governance.md`: agency levels A0–A4, risk tiers R0–R4, approval in chat). Booking commands are therefore written so that engine can call them later as a governed tool (staff booking `appointment.book_by_staff` is a normal permissioned command with a declared risk tier), without ever opening them to anonymous visitors.
-- **Q6 → start empty.** Taban moves on a cut-over date with no imported appointments; staff re-enter the few future bookings by hand. No patient data crosses systems.
+Two narrow commands, `appointment.hold` and `appointment.confirm`, may be run by the anonymous `visitor` actor through a new, explicit **visitor allowlist**; they are not `Auto`, so the owner's AI agent cannot run them. The H0 safety test F1 is extended, not loosened: visitors still run only what is listed for visitors. **Why (founder):** patients must book on their own, and later an admin will book by talking to the backend for patients who phone in; that path belongs to the AI engine with its governance (§5.8), never to anonymous visitors.
