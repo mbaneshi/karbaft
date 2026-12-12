@@ -1,6 +1,6 @@
 # Appointments: real slot booking with SMS confirmation
 
-**Status:** draft for founder approval, 2026-12-12.
+**Status:** draft for founder approval, 2026-12-12 (builder check done; founder answered Q4 and Q6).
 **Box:** engine (`karb`), a shared capability; first consumer the clinic pack.
 **Prior art:** Taban's booking on `taban-dentalclinic.ir` (`~/taban/clinic-next`, spec `docs/superpowers/specs/2026-08-20-booking-feature-design.md` there), built by the founder; its lessons are listed in §9.
 
@@ -172,7 +172,8 @@ An independent builder read this design against the code and raised nine questio
 8. **Code machinery (call).** Reuse the end-user code store and limiters (hashed codes, per-phone and per-address limits, one code per minute), with a separate `purpose` so a booking code can never sign anyone in. Booking codes count against the same site-wide hourly SMS cap. Booking does **not** require `[end_users]` to be enabled; it requires an SMS provider. A confirmed booking does **not** sign the visitor in.
 9. **Multiple references and Jalali dates in the dashboard (call).** Extend the engine: an `x-ref` **array** field (validated, with a multi-select picker) and a **Jalali date / date-range widget**. Both are needed again soon (a lawyer's practice areas, a product's categories; any date the owner types), so this is not a one-consumer surface. Until they land, the first slice may seed practitioners' services from the pack.
 
-## 12. Open questions for the founder
+## 12. Founder decisions on the open questions (2026-12-12)
 
-- **Q4. Visitors running booking commands (an H0 safety rule).** Today a visitor (an anonymous web user) may run only `*.intake` commands, and a safety test pins that. Booking needs a visitor to run `appointment.hold` and `appointment.confirm`. Options: (a) widen that rule and mark both commands `Auto`, which also lets the owner's AI agent book or confirm slots without approval; (b) add a **visitor-only permission** for exactly these two commands, so the agent still needs approval. Claude recommends (b).
-- **Q6. Taban's live booking data.** Taban takes real bookings today on its current site. At cut-over: (a) start empty on a cut-over date (staff re-enter the few future appointments by hand), or (b) import future appointments (personal data crossing systems; an extra slice under H0 rules). Claude recommends (a).
+- **Q4 → a visitor-only permission.** Two narrow commands, `appointment.hold` and `appointment.confirm`, may be run by the anonymous `visitor` actor through a new, explicit visitor allowlist; they stay non-`Auto`, so the owner's AI agent cannot book or confirm on its own. The H0 safety test F1 is extended, not loosened: visitors still run only what is explicitly listed for visitors. Abuse protection in v1 is the SMS code plus the limits in §5.3 and §11.7; a challenge (e.g. proof-of-work, or a no-JS puzzle) is added later only if abuse appears.
+  - **Why (founder):** patients must be able to book on their own, and later an **admin will book by talking to the backend** for patients who phone in. That conversational path belongs to the AI engine being designed for the whole business (aiautobiz v2 decisions D15/D16, `~/aiautobiz.irv2/docs/superpowers/specs/2026-12-12-aiautobiz-v2.md`; governance research `~/aiautobiz.irv2/docs/research/2026-12-12-agent-governance.md`: agency levels A0–A4, risk tiers R0–R4, approval in chat). Booking commands are therefore written so that engine can call them later as a governed tool (staff booking `appointment.book_by_staff` is a normal permissioned command with a declared risk tier), without ever opening them to anonymous visitors.
+- **Q6 → start empty.** Taban moves on a cut-over date with no imported appointments; staff re-enter the few future bookings by hand. No patient data crosses systems.
