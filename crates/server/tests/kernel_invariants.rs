@@ -71,7 +71,8 @@ const COMPOSITE: &[&str] = &["changeset.approve"];
 /// Pure reads: they write nothing, so K1 holds for them trivially and the
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
-const READS: &[&str] = &["appointment.find_slots"];
+/// `appointment.day`: the schedule, read-only.
+const READS: &[&str] = &["appointment.find_slots", "appointment.day"];
 
 /// Commands allowed to call a provider, and the one call each may make.
 /// `wallet.topup_request`: the gateway handshake is interactive (the payer
@@ -624,6 +625,25 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "appointment.find_slots" => json!({}),
+        "appointment.day" => json!({"date": "2026-12-12"}),
+        // A staff booking into a free slot of its own clinic.
+        "appointment.book" => {
+            let c = appointment_clinic(w).await;
+            json!({"service": c.svc, "provider": c.provider, "start": c.last,
+                   "name": "بیمار", "mobile": "09121234567",
+                   "idempotency_key": "k1-book", "notify": false})
+        }
+        // A booked one, moved to the clinic's first slot.
+        "appointment.reschedule" => {
+            let c = appointment_clinic(w).await;
+            let b = staff_book(w, &c, "09131234567", "k1-resched-src").await;
+            json!({"booking": b, "start": c.first, "idempotency_key": "k1-resched"})
+        }
+        "appointment.set_status" => {
+            let c = appointment_clinic(w).await;
+            let b = staff_book(w, &c, "09141234567", "k1-status-src").await;
+            json!({"booking": b, "status": "confirmed"})
+        }
         // A clinic open all day but Friday; the last free start of the
         // first free day after today (clear of the notice, whatever the
         // wall clock says).
@@ -755,6 +775,34 @@ async fn prepare(w: &World, name: &str) -> Value {
 }
 
 async fn appointment_token(w: &World) -> String {
+    appointment_clinic(w).await.token
+}
+
+/// A clinic and two of its free slots on the first free day after today.
+struct Clinic {
+    svc: Value,
+    provider: Value,
+    first: String,
+    last: String,
+    token: String,
+}
+
+async fn staff_book(w: &World, c: &Clinic, mobile: &str, key: &str) -> String {
+    let out = w
+        .state
+        .commands
+        .run(
+            &w.owner,
+            "appointment.book",
+            json!({"service": c.svc, "provider": c.provider, "start": c.last,
+                   "name": "بیمار", "mobile": mobile, "idempotency_key": key}),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("appointment.book: {e:?}"));
+    out["booking"].as_str().unwrap().to_owned()
+}
+
+async fn appointment_clinic(w: &World) -> Clinic {
     let run = |cmd: &str, input: Value| {
         let (w, cmd) = (w, cmd.to_owned());
         async move {
@@ -813,10 +861,15 @@ async fn appointment_token(w: &World) -> String {
         json!({"service": svc, "provider": p, "day": day}),
     )
     .await;
-    slots["slots"].as_array().unwrap().last().unwrap()["token"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+    let slots = slots["slots"].as_array().unwrap();
+    let (first, last) = (slots.first().unwrap(), slots.last().unwrap());
+    Clinic {
+        svc,
+        provider: p,
+        first: first["start"].as_str().unwrap().to_owned(),
+        last: last["start"].as_str().unwrap().to_owned(),
+        token: last["token"].as_str().unwrap().to_owned(),
+    }
 }
 
 fn prepare_plan() -> Value {

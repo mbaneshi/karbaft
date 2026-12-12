@@ -293,7 +293,9 @@ async fn sms_code_off_books_directly_with_tracking_code() {
     settings(&s, json!({"sms_code": false})).await;
     let c = clinic(&s, json!({})).await;
     let t = slot_token(&c.svc, Some(&c.p1), wed("10:00"));
-    let out = hold(&s, input(&t, MOBILE)).await.unwrap();
+    let mut inp = input(&t, MOBILE);
+    inp["cancel_base"] = json!("https://x.example");
+    let out = hold(&s, inp).await.unwrap();
     assert_eq!(out["status"], "booked");
     assert!(out["code"].is_null());
     assert!(out["expires_at"].is_null());

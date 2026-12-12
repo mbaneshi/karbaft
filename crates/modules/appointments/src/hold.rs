@@ -22,7 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The longest idempotency key accepted.
-const MAX_KEY_LEN: usize = 100;
+pub(crate) const MAX_KEY_LEN: usize = 100;
 /// The longest answer to one question.
 const MAX_ANSWER_LEN: usize = 500;
 
@@ -60,31 +60,34 @@ pub struct Hold {
     pub(crate) db: Db,
 }
 
-fn root(code: &str, msg: &str) -> CommandError {
+pub(crate) fn root(code: &str, msg: &str) -> CommandError {
     CommandError::Invalid(FieldErrors::root(code, msg.to_owned()))
 }
 
-fn slot_invalid() -> CommandError {
+pub(crate) fn slot_invalid() -> CommandError {
     root("slot.invalid", "this time cannot be booked")
 }
 
-fn slot_taken() -> CommandError {
+pub(crate) fn slot_taken() -> CommandError {
     root("slot.taken", "this time was just taken")
 }
 
-fn field(pointer: &str, code: &str, msg: &str) -> CommandError {
+pub(crate) fn field(pointer: &str, code: &str, msg: &str) -> CommandError {
     let mut e = FieldErrors::default();
     e.insert(pointer.to_owned(), code.to_owned(), msg.to_owned());
     CommandError::Invalid(e)
 }
 
-fn other(e: impl Into<anyhow::Error>) -> CommandError {
+pub(crate) fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
 
 /// The answers kept: string answers to the service's own questions,
 /// trimmed; a required question left blank is a field error.
-fn clean_answers(questions: &[Question], answers: &Value) -> Result<Value, CommandError> {
+pub(crate) fn clean_answers(
+    questions: &[Question],
+    answers: &Value,
+) -> Result<Value, CommandError> {
     let given = match answers {
         Value::Null => None,
         Value::Object(m) => Some(m),
@@ -120,16 +123,16 @@ fn clean_answers(questions: &[Question], answers: &Value) -> Result<Value, Comma
 }
 
 /// One provider who can take the slot now, with what the booking needs.
-struct Choice {
-    provider: String,
-    eff: Effective,
-    end: DateTime<Utc>,
-    units: Vec<String>,
+pub(crate) struct Choice {
+    pub provider: String,
+    pub eff: Effective,
+    pub end: DateTime<Utc>,
+    pub units: Vec<String>,
 }
 
 /// The providers among `check.providers` whose calendars (and the units
 /// the service needs) are free for `start`, in input order.
-async fn free_choices(
+pub(crate) async fn free_choices(
     conn: &mut SqliteConnection,
     check: &SlotCheck,
     start: DateTime<Utc>,
@@ -182,7 +185,7 @@ async fn free_choices(
 }
 
 /// Occupying bookings of `provider` on `local_date` (lapsed holds aside).
-async fn booked_that_day(
+pub(crate) async fn booked_that_day(
     conn: &mut SqliteConnection,
     provider: &str,
     local_date: &str,

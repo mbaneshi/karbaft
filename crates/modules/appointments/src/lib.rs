@@ -14,6 +14,7 @@ mod messages;
 pub mod model;
 pub mod occupancy;
 mod release;
+mod staff;
 pub mod switches;
 pub mod tracking;
 
@@ -42,6 +43,10 @@ impl Module for Appointments {
         m.command_with(|db| hold::Hold { db });
         m.command_with(|db| confirm::Confirm { db });
         m.command_with(|db| release::ReleaseHold { db });
+        m.command_with(|db| staff::Book { db });
+        m.command_with(|db| staff::Reschedule { db });
+        m.command_with(|db| staff::SetStatus { db });
+        m.command_with(|db| staff::Day { db });
         m.setup(occupancy::SETUP);
     }
 }

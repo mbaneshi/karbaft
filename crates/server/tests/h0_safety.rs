@@ -223,8 +223,10 @@ async fn reads_are_not_checked() {
 /// visitor may already submit through the public form.
 /// `appointment.find_slots`: a read of free times; no personal data, and a
 /// visitor may already run it.
+/// `appointment.day`: a read (`Auto`); an agent sees no patient name and only the
+/// last four digits of a mobile.
 fn agent_auto_allowed(name: &str) -> bool {
-    name.ends_with(".intake") || name == "appointment.find_slots"
+    name.ends_with(".intake") || name == "appointment.find_slots" || name == "appointment.day"
 }
 
 /// F1: over the full application registry, an agent holding every

@@ -97,7 +97,7 @@ pub(crate) async fn finalize(
     let (year, _, _) = to_jalali(day.year(), day.month(), day.day());
     let tracking_code = unused_tracking_code(tx.conn(), year).await?;
 
-    let cancel_url = if eff.self_cancel {
+    let cancel_url = if eff.self_cancel && !cancel_base.trim().is_empty() {
         let mut token = [0u8; 32];
         rand::rng().fill_bytes(&mut token);
         let token = hex(&token);
