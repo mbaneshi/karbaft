@@ -1,0 +1,275 @@
+//! The run store: `engine_run` rows with fenced leases.
+//!
+//! A claim bumps `lease_token`; `renew` and `set_status` succeed only while
+//! the token still matches, so a worker whose lease expired and was
+//! reclaimed can no longer change the run.
+
+use anyhow::Context;
+use chrono::{DateTime, Duration, Utc};
+use karb_core::clock::{Clock, to_db};
+use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
+use serde_json::Value;
+use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
+use std::sync::Arc;
+
+const LEASE_SECS: i64 = 60;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RunId(pub String);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunStatus {
+    Queued,
+    Running,
+    Parked,
+    Waiting,
+    Done,
+    Failed,
+    Cancelled,
+    OverBudget,
+}
+
+impl RunStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RunStatus::Queued => "queued",
+            RunStatus::Running => "running",
+            RunStatus::Parked => "parked",
+            RunStatus::Waiting => "waiting",
+            RunStatus::Done => "done",
+            RunStatus::Failed => "failed",
+            RunStatus::Cancelled => "cancelled",
+            RunStatus::OverBudget => "over_budget",
+        }
+    }
+
+    pub fn parse(s: &str) -> anyhow::Result<RunStatus> {
+        Ok(match s {
+            "queued" => RunStatus::Queued,
+            "running" => RunStatus::Running,
+            "parked" => RunStatus::Parked,
+            "waiting" => RunStatus::Waiting,
+            "done" => RunStatus::Done,
+            "failed" => RunStatus::Failed,
+            "cancelled" => RunStatus::Cancelled,
+            "over_budget" => RunStatus::OverBudget,
+            other => anyhow::bail!("unknown run status {other:?}"),
+        })
+    }
+}
+
+pub struct NewRun {
+    pub role: String,
+    pub pack: String,
+    pub config_hash: String,
+    pub code_version: String,
+    pub input: Value,
+    pub max_turns: u32,
+    pub budget_usd_micros: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lease {
+    pub run_id: RunId,
+    pub worker: String,
+    pub token: i64,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunRow {
+    pub id: RunId,
+    pub role: String,
+    pub pack: String,
+    pub config_hash: String,
+    pub code_version: String,
+    pub status: RunStatus,
+    pub input: Value,
+    pub wake_at: Option<DateTime<Utc>>,
+    pub parked_on: Option<String>,
+    pub lease_worker: Option<String>,
+    pub lease_token: i64,
+    pub lease_expires_at: Option<DateTime<Utc>>,
+    pub max_turns: i64,
+    pub budget_usd_micros: i64,
+    pub spent_usd_micros: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+fn parse_time(s: &str) -> anyhow::Result<DateTime<Utc>> {
+    Ok(DateTime::parse_from_rfc3339(s)
+        .with_context(|| format!("bad stored time {s:?}"))?
+        .with_timezone(&Utc))
+}
+
+fn opt_time(s: Option<String>) -> anyhow::Result<Option<DateTime<Utc>>> {
+    s.as_deref().map(parse_time).transpose()
+}
+
+fn row_of(r: &SqliteRow) -> anyhow::Result<RunRow> {
+    Ok(RunRow {
+        id: RunId(r.try_get("id")?),
+        role: r.try_get("role")?,
+        pack: r.try_get("pack")?,
+        config_hash: r.try_get("config_hash")?,
+        code_version: r.try_get("code_version")?,
+        status: RunStatus::parse(&r.try_get::<String, _>("status")?)?,
+        input: serde_json::from_str(&r.try_get::<String, _>("input")?)?,
+        wake_at: opt_time(r.try_get("wake_at")?)?,
+        parked_on: r.try_get("parked_on")?,
+        lease_worker: r.try_get("lease_worker")?,
+        lease_token: r.try_get("lease_token")?,
+        lease_expires_at: opt_time(r.try_get("lease_expires_at")?)?,
+        max_turns: r.try_get("max_turns")?,
+        budget_usd_micros: r.try_get("budget_usd_micros")?,
+        spent_usd_micros: r.try_get("spent_usd_micros")?,
+        created_at: parse_time(&r.try_get::<String, _>("created_at")?)?,
+        updated_at: parse_time(&r.try_get::<String, _>("updated_at")?)?,
+    })
+}
+
+#[derive(Clone)]
+pub struct RunStore {
+    pool: SqlitePool,
+    clock: Arc<dyn Clock>,
+}
+
+impl RunStore {
+    pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>) -> RunStore {
+        RunStore { pool, clock }
+    }
+
+    /// Inserts a `queued` run and records `engine_run.created` (no values).
+    pub async fn create(&self, ctx: &Ctx, r: NewRun) -> anyhow::Result<RunId> {
+        let id = ctx.ids.new_id();
+        let now = to_db(self.clock.now());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query(
+            "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
+                                     max_turns, budget_usd_micros, spent_usd_micros,
+                                     created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, 0, ?, ?)",
+        )
+        .bind(&id)
+        .bind(&r.role)
+        .bind(&r.pack)
+        .bind(&r.config_hash)
+        .bind(&r.code_version)
+        .bind(r.input.to_string())
+        .bind(i64::from(r.max_turns))
+        .bind(r.budget_usd_micros)
+        .bind(&now)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await
+        .context("inserting engine_run")?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            None,
+            NewEvent {
+                entity_type: "engine_run",
+                entity_id: &id,
+                event: "engine_run.created",
+                before: None,
+                after: None,
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(RunId(id))
+    }
+
+    /// Claims up to `limit` runs that are `queued` or `running` with an
+    /// expired lease (waking `waiting` runs is the scheduler's job). Each
+    /// claim bumps `lease_token` and holds the run for 60 seconds.
+    pub async fn claim_due(&self, worker: &str, limit: i64) -> anyhow::Result<Vec<Lease>> {
+        let now = self.clock.now();
+        let (now_s, exp) = (to_db(now), to_db(now + Duration::seconds(LEASE_SECS)));
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let rows = sqlx::query(
+            "UPDATE engine_run
+             SET status = 'running', lease_worker = ?1, lease_token = lease_token + 1,
+                 lease_expires_at = ?2, updated_at = ?3
+             WHERE id IN (
+                 SELECT id FROM engine_run
+                 WHERE status = 'queued' OR (status = 'running' AND lease_expires_at <= ?3)
+                 ORDER BY created_at, id LIMIT ?4)
+             RETURNING id, lease_token",
+        )
+        .bind(worker)
+        .bind(&exp)
+        .bind(&now_s)
+        .bind(limit)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let expires_at = now + Duration::seconds(LEASE_SECS);
+        rows.iter()
+            .map(|r| {
+                Ok(Lease {
+                    run_id: RunId(r.try_get("id")?),
+                    worker: worker.to_owned(),
+                    token: r.try_get("lease_token")?,
+                    expires_at,
+                })
+            })
+            .collect()
+    }
+
+    /// Extends the lease by 60 seconds; false when the token no longer matches.
+    pub async fn renew(&self, l: &Lease) -> anyhow::Result<bool> {
+        let now = self.clock.now();
+        let res = sqlx::query(
+            "UPDATE engine_run SET lease_expires_at = ?, updated_at = ?
+             WHERE id = ? AND lease_token = ?",
+        )
+        .bind(to_db(now + Duration::seconds(LEASE_SECS)))
+        .bind(to_db(now))
+        .bind(&l.run_id.0)
+        .bind(l.token)
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected() == 1)
+    }
+
+    /// Moves the run to `s` while the lease token matches (the fence); false
+    /// otherwise. Leaving `running` releases the lease but keeps its token.
+    pub async fn set_status(
+        &self,
+        l: &Lease,
+        s: RunStatus,
+        wake_at: Option<DateTime<Utc>>,
+        parked_on: Option<&str>,
+    ) -> anyhow::Result<bool> {
+        let released = s != RunStatus::Running;
+        let res = sqlx::query(
+            "UPDATE engine_run
+             SET status = ?1, wake_at = ?2, parked_on = ?3, updated_at = ?4,
+                 lease_worker = CASE WHEN ?5 THEN NULL ELSE lease_worker END,
+                 lease_expires_at = CASE WHEN ?5 THEN NULL ELSE lease_expires_at END
+             WHERE id = ?6 AND lease_token = ?7",
+        )
+        .bind(s.as_str())
+        .bind(wake_at.map(to_db))
+        .bind(parked_on)
+        .bind(to_db(self.clock.now()))
+        .bind(released)
+        .bind(&l.run_id.0)
+        .bind(l.token)
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected() == 1)
+    }
+
+    pub async fn get(&self, id: &RunId) -> anyhow::Result<Option<RunRow>> {
+        let row = sqlx::query("SELECT * FROM engine_run WHERE id = ?")
+            .bind(&id.0)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(row_of).transpose()
+    }
+}

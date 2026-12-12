@@ -1,0 +1,32 @@
+//! Engine-owned DDL, idempotent, run at every boot. Tables are `engine_*`;
+//! nothing here touches the frozen core migrations.
+
+use sqlx::SqlitePool;
+
+pub const SETUP: &str = "
+CREATE TABLE IF NOT EXISTS engine_run (
+    id TEXT PRIMARY KEY,
+    role TEXT NOT NULL,
+    pack TEXT NOT NULL,
+    config_hash TEXT NOT NULL,
+    code_version TEXT NOT NULL,
+    status TEXT NOT NULL,
+    input TEXT NOT NULL,
+    wake_at TEXT,
+    parked_on TEXT,
+    lease_worker TEXT,
+    lease_token INTEGER NOT NULL DEFAULT 0,
+    lease_expires_at TEXT,
+    max_turns INTEGER NOT NULL,
+    budget_usd_micros INTEGER NOT NULL,
+    spent_usd_micros INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS engine_run_status_wake ON engine_run (status, wake_at);
+";
+
+pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
+    sqlx::raw_sql(SETUP).execute(pool).await?;
+    Ok(())
+}

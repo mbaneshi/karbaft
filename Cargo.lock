@@ -1316,6 +1316,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-engine"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "karb-core",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "karb-fleet-proto"
 version = "0.1.0"
 dependencies = [
