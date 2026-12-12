@@ -8,6 +8,7 @@
 
 pub mod engine;
 pub mod model;
+pub mod occupancy;
 pub mod switches;
 
 use karb_core::sdk::{Module, ModuleBuilder};
@@ -31,5 +32,6 @@ impl Module for Appointments {
         m.entity::<AvailabilityOverride>();
         m.entity::<Booking>();
         m.entity::<switches::BookingSettings>();
+        m.setup(occupancy::SETUP);
     }
 }

@@ -1,11 +1,13 @@
 //! The eleven entity types. All are global (one clinic per site); the table
 //! of each is `appointments_<type>`.
 
+use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
 use chrono::NaiveDate;
-use karb_core::sdk::{Entity, Value};
+use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow, sqlx};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -606,6 +608,37 @@ impl Entity for Booking {
     const RETENTION_DAYS: Option<u32> = Some(730);
     const RETENTION_WHERE: Option<&'static str> = Some("json_extract(t.data,'$.start_at') < ?1");
     // AUDIT_VALUES stays empty: name and mobile are personal data (K6).
+
+    /// Claims the booking's cells (the overlap guarantee, `occupancy`).
+    fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        occupancy::sync(tx, id, data, ctx.clock.now())
+    }
+
+    /// Re-claims the cells from the new data: a move, a status change.
+    fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        occupancy::sync(tx, id, data, ctx.clock.now())
+    }
+
+    /// Frees the cells and drops any pending hold code.
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        occupancy::release(tx, id).await?;
+        sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        Ok(())
+    }
+
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         if let (Some(a), Some(b)) = (s(data, "start_at"), s(data, "end_at")) {
