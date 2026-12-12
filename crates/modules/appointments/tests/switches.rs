@@ -133,3 +133,28 @@ fn effective_round_trips_through_json() {
     let back: Effective = serde_json::from_value(v).unwrap();
     assert_eq!(back, e);
 }
+
+/// The dashboard mirrors the engine's defaults (`ENGINE_DEFAULTS` in
+/// `web/dashboard/src/lib/switchHints.ts`); a vitest compares it with this
+/// fixture. `start_step_min` is left out: it follows the service's duration
+/// rather than being a constant. Refresh with
+/// `UPDATE_FIXTURES=1 cargo test -p karb-module-appointments --test switches`.
+#[test]
+fn dashboard_engine_defaults_fixture_is_current() {
+    let mut v =
+        serde_json::to_value(resolve(&site(), &ServiceSwitches::default(), None, 30)).unwrap();
+    v.as_object_mut().unwrap().remove("start_step_min");
+    let want = serde_json::to_string_pretty(&v).unwrap() + "\n";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../web/dashboard/src/lib/fixtures/engine-defaults.json");
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &want).unwrap();
+        return;
+    }
+    let have = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        have == want,
+        "{} is stale; run UPDATE_FIXTURES=1 cargo test -p karb-module-appointments --test switches",
+        path.display()
+    );
+}
