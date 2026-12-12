@@ -350,7 +350,8 @@ mod flow {
     #[tokio::test]
     async fn hold_posts_are_rate_limited_per_address() {
         let t = setup(Setup::default()).await;
-        for _ in 0..5 {
+        // A generous budget of its own: 30 per 10 minutes per address.
+        for _ in 0..30 {
             let (s, _, _) = hold(&t, "forged", MOBILE, &[]).await;
             assert_eq!(s, StatusCode::CONFLICT);
         }
@@ -358,6 +359,124 @@ mod flow {
         assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
         let (s, _, _) = post(&t, "/b/book/bk/confirm", &[("booking", "x"), ("code", "1")]).await;
         assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn booking_budget_is_separate_from_lead_forms() {
+        let t = setup(Setup::default()).await;
+        // The lead-form budget of this address is spent…
+        let ip = "203.0.113.7";
+        while t.state.intake_limiter.allow(ip, now()) {}
+        // …and booking still works.
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (s, _, _) = hold(&t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        // Booking POSTs never spend the lead-form budget.
+        let t = setup(Setup::default()).await;
+        for _ in 0..10 {
+            hold(&t, "forged", MOBILE, &[]).await;
+        }
+        assert!(
+            t.state.intake_limiter.is_empty(),
+            "no lead-form hits recorded"
+        );
+    }
+
+    #[tokio::test]
+    async fn expired_from_code_page_keeps_choices() {
+        let mut t = setup(Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        })
+        .await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (_, to, _) = hold(&t, &token, MOBILE, &[]).await;
+        let to = to.unwrap();
+        let booking = to.rsplit('/').next().unwrap().to_owned();
+        let back = format!("/book?s={}&amp;p={}&amp;d={WED}#bk", t.svc, t.p1);
+        // The hold lapses after 10 minutes.
+        advance(&mut t, 11);
+        let (s, _, html) = get(&t, &to).await;
+        assert_eq!(s, StatusCode::GONE);
+        assert!(html.contains(&back), "{html}");
+        let (s, _, html) = post(
+            &t,
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", "123456")],
+        )
+        .await;
+        assert_eq!(s, StatusCode::GONE);
+        assert!(html.contains(&back), "{html}");
+    }
+
+    #[tokio::test]
+    async fn tampered_service_param_never_500s() {
+        let t = setup(Setup {
+            service: json!({"questions": [{"key": "insurance", "label": "بیمه دارید؟", "required": true}]}),
+            ..Setup::default()
+        })
+        .await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let send = |s: &'static str, answer: &'static str| {
+            let token = token.clone();
+            let t = &t;
+            async move {
+                post(
+                    t,
+                    "/b/book/bk/hold",
+                    &[
+                        ("token", &token),
+                        ("name", NAME),
+                        ("mobile", MOBILE),
+                        ("s", s),
+                        ("p", &t.p1),
+                        ("d", WED),
+                        ("q_0", answer),
+                    ],
+                )
+                .await
+            }
+        };
+        // A wrong or missing `s`: the token's service decides the questions.
+        for s in ["nope", ""] {
+            let (status, _, html) = send(s, "").await;
+            assert_eq!(status, StatusCode::OK, "s={s}: {html}");
+            assert!(main_of(&html).contains("این خانه لازم است."), "s={s}");
+        }
+        // Without `p`/`d` too: re-rendered (no 500), nothing booked.
+        let (status, _, _) = post(
+            &t,
+            "/b/book/bk/hold",
+            &[
+                ("token", &token),
+                ("name", NAME),
+                ("mobile", MOBILE),
+                ("s", "nope"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(booking_rows(&t).await.is_empty());
+        // A forged token with a stale form is "cannot be booked", never 500.
+        let (status, _, _) = post(
+            &t,
+            "/b/book/bk/hold",
+            &[
+                ("token", "!!"),
+                ("name", NAME),
+                ("mobile", MOBILE),
+                ("s", "nope"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, to, _) = send("nope", "بله").await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(to.unwrap().starts_with("/b/book/bk/done/"));
+        assert_eq!(booking_rows(&t).await[0]["answers"]["insurance"], "بله");
     }
 
     #[tokio::test]

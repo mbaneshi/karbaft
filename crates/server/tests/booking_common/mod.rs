@@ -260,3 +260,9 @@ pub async fn booking_rows(t: &T) -> Vec<Value> {
         .map(|r| serde_json::from_str(r).unwrap())
         .collect()
 }
+
+/// Moves the public router's frozen clock `minutes` past [`now`].
+pub fn advance(t: &mut T, minutes: i64) {
+    t.state.clock = Arc::new(FixedClock(now() + chrono::Duration::minutes(minutes)));
+    t.app = karb_server::public::public_router().with_state(t.state.clone());
+}

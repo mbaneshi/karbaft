@@ -63,6 +63,13 @@ impl RateLimiter {
         RateLimiter::new(5, Duration::minutes(10), 10_000)
     }
 
+    /// Booking holds and code confirms: 30 per 10 minutes per address,
+    /// generous because one visitor may retry a typo or a code, and many
+    /// users share one IPv4 behind carrier NAT (spec §5.5).
+    pub fn booking() -> RateLimiter {
+        RateLimiter::new(30, Duration::minutes(10), 10_000)
+    }
+
     /// Failed sign-ins: 10 per 15 minutes per client address (#53).
     pub fn login_by_ip() -> RateLimiter {
         RateLimiter::new(10, Duration::minutes(15), 10_000)

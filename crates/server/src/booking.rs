@@ -7,7 +7,7 @@
 //! types it on the code page, which POSTs `/b/{slug}/{block_id}/confirm`.
 //! The done page is shareable by URL, so it shows no name or mobile.
 //!
-//! Like the lead form: honeypot, per-IP limit (`intake_limiter`), a capped
+//! Like the lead form: honeypot, per-IP limit (its own `booking_limiter`), a capped
 //! body, an anonymous visitor actor, and no logging of anything the visitor
 //! typed (K6): only error codes are logged.
 
@@ -448,19 +448,25 @@ pub async fn hold(
     }
 
     // 2. Per-address limit; every submission past the honeypot counts.
-    if !state.intake_limiter.allow(&client, state.clock.now()) {
+    if !state.booking_limiter.allow(&client, state.clock.now()) {
         return rate_limited(&state).await;
     }
 
     // Only these fields are read; anything else (e.g. `cancel_base`) is
-    // ignored. `s`/`p`/`d` only rebuild the page and its links.
+    // ignored. `s`/`p`/`d` only rebuild the page and its links. The service
+    // is the one the slot token names (its questions are asked and its
+    // page is re-rendered), not the form's `s`, which a stale or tampered
+    // form may get wrong.
+    let token = first(&fields, "token");
+    let token_service = karb_modules::booking_token_service(&token);
+    let s_field = first(&fields, "s");
     let query = BookingQuery::new(
-        Some(&first(&fields, "s")),
+        Some(token_service.as_deref().unwrap_or(&s_field)),
         Some(&first(&fields, "p")),
         Some(&first(&fields, "d")),
     )
     .for_block(&block);
-    let qs = questions(&state, query.s.as_deref()).await;
+    let qs = questions(&state, token_service.as_deref()).await;
     let keys: Vec<String> = qs
         .iter()
         .map(|q| q["key"].as_str().unwrap_or_default().to_owned())
@@ -497,7 +503,7 @@ pub async fn hold(
     // 3. Hold, as an anonymous visitor. The cancel link's origin is ours,
     // never the form's.
     let input = json!({
-        "token": first(&fields, "token"),
+        "token": token,
         "name": name,
         "mobile": values["mobile"],
         "answers": answers,
@@ -527,8 +533,10 @@ pub async fn hold(
                     let errors = field_errors(&e, &keys);
                     if errors.is_empty() {
                         // Codes only: messages may quote what the visitor typed.
+                        // A stale or tampered form: the time cannot be booked
+                        // as sent, never a 500.
                         tracing::warn!(codes = ?e.codes, "booking hold rejected");
-                        return server_error(&state, "booking hold", &"invalid input");
+                        return taken(&state, &page, &block, &query).await;
                     }
                     render_page(&state, &page, &rerender(errors), false, None).await
                 }
@@ -559,6 +567,16 @@ pub async fn hold(
         Some("expired") => expired(&state, &page, &block, &query).await,
         _ => see_other(&state, done_url(&slug, &block_id, booking)),
     }
+}
+
+/// The choices behind a booking, for a link back to its day: service,
+/// provider (the one assigned; "any" is not recorded) and local day.
+fn choices_of(row: &serde_json::Value) -> BookingQuery {
+    BookingQuery::new(
+        row["service"].as_str(),
+        row["provider"].as_str(),
+        row["local_date"].as_str(),
+    )
 }
 
 /// One booking row's data, if it exists.
@@ -618,12 +636,12 @@ pub async fn code_page(
                 .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
                 .is_none_or(|t| t.with_timezone(&Utc) <= state.clock.now());
             if lapsed {
-                return expired(&state, &page, &block, &BookingQuery::default()).await;
+                return expired(&state, &page, &block, &choices_of(&row)).await;
             }
             render_code(&state, StatusCode::OK, &slug, &block_id, &booking, None).await
         }
         Some(s) if DONE.contains(&s) => see_other(&state, done_url(&slug, &block_id, &booking)),
-        _ => expired(&state, &page, &block, &BookingQuery::default()).await,
+        _ => expired(&state, &page, &block, &choices_of(&row)).await,
     }
 }
 
@@ -641,7 +659,7 @@ pub async fn confirm(
     if !state.modules.is_enabled(MODULE) {
         return closed(&state).await;
     }
-    if !state.intake_limiter.allow(&client, state.clock.now()) {
+    if !state.booking_limiter.allow(&client, state.clock.now()) {
         return rate_limited(&state).await;
     }
     let booking = first(&fields, "booking");
@@ -669,7 +687,11 @@ pub async fn confirm(
                 }
             }
             "hold.expired" | "code.burnt" => {
-                expired(&state, &page, &block, &BookingQuery::default()).await
+                let q = booking_row(&state, &booking)
+                    .await
+                    .map(|r| choices_of(&r))
+                    .unwrap_or_default();
+                expired(&state, &page, &block, &q).await
             }
             "code.wrong" => {
                 // The message is ours (`left=<n>`), not the visitor's.

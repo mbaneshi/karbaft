@@ -60,6 +60,8 @@ pub struct AppState {
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// Per-IP limit for booking holds and code confirms (separate budget).
+    pub booking_limiter: Arc<RateLimiter>,
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
@@ -483,6 +485,7 @@ pub async fn build_state(
         changesets,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
+        booking_limiter: Arc::new(RateLimiter::booking()),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
