@@ -77,6 +77,21 @@ fn a_day() -> String {
     "2026-12-16".to_owned()
 }
 
+/// `<type>.create` as the owner under the frozen clock, so an occupancy
+/// sweep never reads the wall clock (a hold is "expired" by real time).
+async fn create_at(s: &Site, type_: &str, data: Value) -> String {
+    let out = s
+        .run_at(
+            s.owner(),
+            &format!("{type_}.create"),
+            json!({ "data": data }),
+            now(),
+        )
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
 async fn find(s: &Site, input: Value) -> Value {
     let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
     s.run_at(&visitor, "appointment.find_slots", input, now())
@@ -276,11 +291,10 @@ async fn held_and_booked_times_are_gone() {
         }
         b
     };
-    s.create("booking", mk(t(0), "booked", json!({})))
-        .await
-        .unwrap();
+    create_at(&s, "booking", mk(t(0), "booked", json!({}))).await;
     let hold_until = now() + chrono::Duration::minutes(10);
-    s.create(
+    create_at(
+        &s,
         "booking",
         mk(
             t(1),
@@ -288,8 +302,7 @@ async fn held_and_booked_times_are_gone() {
             json!({"hold_expires_at": hold_until.to_rfc3339()}),
         ),
     )
-    .await
-    .unwrap();
+    .await;
     let after = find(&s, q).await;
     assert_eq!(labels(&after), vec!["۱۰:۰۰"]);
     let json = after.to_string();
@@ -433,7 +446,8 @@ async fn service_requirement_limits_slots_to_free_units() {
         .unwrap()
         .parse()
         .unwrap();
-    s.create(
+    create_at(
+        &s,
         "booking",
         json!({
             "service": c.svc, "provider": c.p2, "location": c.loc,
@@ -443,8 +457,7 @@ async fn service_requirement_limits_slots_to_free_units() {
             "name": "مریم", "mobile": "09123456789", "source": "web"
         }),
     )
-    .await
-    .unwrap();
+    .await;
     let after = find(&s, q1).await;
     assert_eq!(labels(&after), vec!["۰۹:۰۰", "۱۰:۰۰"]);
     // Two chairs needed, one exists: nothing is bookable.
