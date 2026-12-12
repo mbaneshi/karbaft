@@ -182,7 +182,7 @@ pub struct Question {
         "needs_provider", "active", "location",
         "online", "sms_code", "confirmation", "payment", "any_provider", "location_modes", "buffer_before_min", "buffer_after_min", "start_step_min", "min_notice_min", "horizon_days", "self_cancel", "cancel_window_hours"
     ],
-    "x-icon" = "calendar-clock",
+    "x-icon" = "list-checks",
     "x-section" = "content",
     "x-description" = "خدماتی که بیمار برای آن نوبت می‌گیرد، با مدت و تنظیمات خاص هر خدمت."
 ))]
@@ -243,7 +243,7 @@ impl Entity for Service {
         "name", "title", "photo", "location", "active",
         "online", "buffer_before_min", "buffer_after_min", "closed_weekdays"
     ],
-    "x-icon" = "stethoscope",
+    "x-icon" = "user",
     "x-section" = "content",
     "x-description" = "کسانی که نوبت می‌گیرند؛ هر کدام تقویم و تنظیمات خودشان را دارند."
 ))]
@@ -278,7 +278,7 @@ impl Entity for Provider {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["provider", "service", "duration_override_min"],
-    "x-icon" = "link",
+    "x-icon" = "users",
     "x-section" = "content",
     "x-description" = "کدام پزشک کدام خدمت را انجام می‌دهد، و اگر مدتش فرق دارد."
 ))]
@@ -313,7 +313,7 @@ impl Entity for ProviderService {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["name", "location"],
-    "x-icon" = "armchair",
+    "x-icon" = "squares",
     "x-section" = "content",
     "x-description" = "گروهی از منابع هم‌نوع، مثلاً صندلی دندان‌پزشکی یا دستگاه لیزر."
 ))]
@@ -334,7 +334,7 @@ impl Entity for ResourcePool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["pool", "label", "active"],
-    "x-icon" = "armchair",
+    "x-icon" = "squares",
     "x-section" = "content",
     "x-description" = "یک عضو مشخص از گروه منابع، مثلاً «صندلی ۲»."
 ))]
@@ -358,7 +358,7 @@ impl Entity for ResourceUnit {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["service", "pool", "quantity"],
-    "x-icon" = "link",
+    "x-icon" = "check-circle",
     "x-section" = "content",
     "x-description" = "هر خدمت چه منبعی را و چند تا از آن را اشغال می‌کند."
 ))]
@@ -447,7 +447,7 @@ impl Entity for AvailabilityRule {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["location", "provider", "unit", "from", "until", "kind", "start", "end", "note"],
-    "x-icon" = "calendar-off",
+    "x-icon" = "alert",
     "x-section" = "content",
     "x-description" = "تعطیلی یا بازشدنِ استثنایی در بازهٔ تاریخ؛ خالی گذاشتن پزشک و منبع یعنی کل شعبه."
 ))]
@@ -532,7 +532,7 @@ impl Entity for AvailabilityOverride {
         "location_mode", "start_at", "end_at", "local_date", "answers", "source",
         "hold_expires_at", "rescheduled_from", "payment_ref", "unit_ids"
     ],
-    "x-icon" = "calendar-check",
+    "x-icon" = "table",
     "x-section" = "audience",
     "x-description" = "نوبت‌های گرفته‌شده؛ نام و موبایل بیمار دادهٔ شخصی‌اند."
 ))]
@@ -603,7 +603,7 @@ fn empty_object() -> Value {
 impl Entity for Booking {
     const TYPE: &'static str = "booking";
     const LABEL: &'static str = "نوبت";
-    const LABEL_PLURAL: &'static str = "نوبت‌ها";
+    const LABEL_PLURAL: &'static str = "همهٔ نوبت‌ها";
     const TITLE_FIELD: &'static str = "tracking_code";
     const RETENTION_DAYS: Option<u32> = Some(730);
     const RETENTION_WHERE: Option<&'static str> = Some("json_extract(t.data,'$.start_at') < ?1");

@@ -203,3 +203,36 @@ async fn optional_enum_switches_keep_their_labels_in_the_schema() {
         "حضوری"
     );
 }
+
+/// Every entity's menu icon is one the sprite holds (a missing one renders
+/// blank), and the raw booking list is not named like the day view.
+#[test]
+fn menu_icons_exist_and_booking_list_has_its_own_name() {
+    use karb_core::sdk::Entity;
+    use karb_module_appointments::{model::*, switches::BookingSettings};
+    let icons: serde_json::Value = serde_json::from_str(include_str!("../../../../design/icons/icons.json")).unwrap();
+    let icons = &icons["icons"];
+    let schemas = [
+        ("location", serde_json::to_value(schemars::schema_for!(Location)).unwrap()),
+        ("service", serde_json::to_value(schemars::schema_for!(Service)).unwrap()),
+        ("provider", serde_json::to_value(schemars::schema_for!(Provider)).unwrap()),
+        ("provider_service", serde_json::to_value(schemars::schema_for!(ProviderService)).unwrap()),
+        ("resource_pool", serde_json::to_value(schemars::schema_for!(ResourcePool)).unwrap()),
+        ("resource_unit", serde_json::to_value(schemars::schema_for!(ResourceUnit)).unwrap()),
+        ("service_requirement", serde_json::to_value(schemars::schema_for!(ServiceRequirement)).unwrap()),
+        ("availability_rule", serde_json::to_value(schemars::schema_for!(AvailabilityRule)).unwrap()),
+        ("availability_override", serde_json::to_value(schemars::schema_for!(AvailabilityOverride)).unwrap()),
+        ("booking", serde_json::to_value(schemars::schema_for!(Booking)).unwrap()),
+        ("booking_settings", serde_json::to_value(schemars::schema_for!(BookingSettings)).unwrap()),
+    ];
+    for (ty, s) in &schemas {
+        if let Some(icon) = s["x-icon"].as_str() {
+            let known = if icons.is_object() { icons.get(icon).is_some() } else {
+                icons.as_array().unwrap().iter().any(|i| i["name"] == icon)
+            };
+            assert!(known, "{ty}: icon {icon:?} is not in design/icons/icons.json");
+        }
+    }
+    // The day view's menu entry is «نوبت‌ها»; the raw list must differ.
+    assert_ne!(Booking::LABEL_PLURAL, "نوبت‌ها");
+}
