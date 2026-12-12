@@ -6,6 +6,7 @@
 //! A booking is personal data: kept for `RETENTION_DAYS` after its start and
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
+pub mod engine;
 pub mod model;
 pub mod switches;
 
