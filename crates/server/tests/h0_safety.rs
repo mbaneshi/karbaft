@@ -259,3 +259,57 @@ async fn f1_agent_default_deny_over_every_command() {
     }
     assert!(leaks.is_empty(), "agent ran without approval: {leaks:#?}");
 }
+
+/// The reviewed list of non-`Auto` commands an anonymous visitor may run
+/// (`Command::VISITOR`). Adding a name here is a security review.
+const VISITOR_COMMANDS: &[&str] = &[];
+
+/// F1 for visitors: a visitor holding every permission runs only the
+/// lead-form intake commands and the reviewed `VISITOR_COMMANDS`; every
+/// other command is forbidden.
+#[tokio::test]
+async fn f1_visitor_runs_only_the_reviewed_list() {
+    let (_app, state, _d) = setup().await;
+    let visitor = Actor {
+        sub: "visitor".into(),
+        username: "visitor".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Visitor,
+    };
+    let ctx = Ctx::system(visitor);
+    let list = state.commands.list();
+    let entries = list.as_array().unwrap();
+    let names: Vec<String> = entries
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(names.len() > 5, "registry looks empty: {names:?}");
+
+    let mut marked: Vec<&str> = entries
+        .iter()
+        .filter(|c| c["visitor"].as_bool().expect("list entry has `visitor`"))
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    marked.sort_unstable();
+    let mut reviewed = VISITOR_COMMANDS.to_vec();
+    reviewed.sort_unstable();
+    assert_eq!(
+        marked, reviewed,
+        "commands marked VISITOR must equal the reviewed VISITOR_COMMANDS"
+    );
+
+    let mut leaks = vec![];
+    for name in &names {
+        if name.ends_with(".intake") || VISITOR_COMMANDS.contains(&name.as_str()) {
+            continue;
+        }
+        match state.commands.run(&ctx, name, json!({})).await {
+            Err(CommandError::Forbidden { .. }) => {}
+            other => leaks.push(format!("{name}: {other:?}")),
+        }
+    }
+    assert!(
+        leaks.is_empty(),
+        "visitor ran an unlisted command: {leaks:#?}"
+    );
+}

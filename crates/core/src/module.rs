@@ -253,6 +253,9 @@ impl ErasedCommand for Guarded {
     fn autonomy(&self) -> Autonomy {
         self.inner.autonomy()
     }
+    fn visitor(&self) -> bool {
+        self.inner.visitor()
+    }
     fn input_schema(&self) -> Value {
         self.inner.input_schema()
     }
