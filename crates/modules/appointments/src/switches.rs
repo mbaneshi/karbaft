@@ -36,7 +36,7 @@ pub enum Assignment {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["بله", "پیامک", "هر دو", "هیچ‌کدام"]))]
+#[schemars(inline, extend("x-labels" = ["پیام‌رسان بله", "پیامک", "هر دو", "هیچ‌کدام"]))]
 pub enum OwnerAlert {
     Bale,
     Sms,

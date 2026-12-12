@@ -1,0 +1,209 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { Badge, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { fromIso, toIso, today } from '$lib/components/jalaliCalendar';
+	import { problemMessage } from '$lib/messages';
+	import type { EntityInfo } from '$lib/types';
+	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
+	import NewBooking from './NewBooking.svelte';
+	import { apptInfo, type DayOut, loadDay, setStatus } from './data';
+	import { APPT } from './messages';
+
+	/**
+	 * One day's schedule, a column per provider (stacked on phones). Each
+	 * booking offers exactly the moves the server allows from its status;
+	 * every move is the `appointment.set_status` command, so it is audited.
+	 */
+	let info = $state<Record<string, EntityInfo> | null>(null);
+	let off = $state(false);
+	let failure = $state('');
+	let day = $state<DayOut | null>(null);
+	let date = $state<string | null>(toIso(today()));
+	let attempt = $state(0);
+	let busy = $state<string | null>(null);
+	let creating = $state(false);
+
+	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+
+	const statusField = $derived(info?.booking?.schema.properties?.status as { enum?: string[]; 'x-labels'?: string[] } | undefined);
+	const label = (s: string) => statusField?.['x-labels']?.[statusField.enum?.indexOf(s) ?? -1] ?? s;
+	const tone = (s: string) =>
+		s === 'attended' || s === 'confirmed' ? 'success' : s === 'no_show' || s === 'cancelled' ? 'danger' : s.startsWith('pending') ? 'warning' : 'info';
+
+	async function load() {
+		failure = '';
+		try {
+			if (!info) {
+				info = await apptInfo();
+				if (!info) {
+					off = true;
+					return;
+				}
+			}
+			if (date) day = await loadDay(date);
+		} catch (e) {
+			failure = message(e);
+		}
+	}
+
+	$effect(() => {
+		void date;
+		void attempt;
+		void load();
+	});
+
+	async function move(id: string, status: string) {
+		busy = id;
+		try {
+			await setStatus(id, status);
+			toasts.show(APPT.statusDone, 'success');
+			attempt++;
+		} catch (e) {
+			toasts.show(`${APPT.statusFailed} ${message(e)}`, 'danger');
+		} finally {
+			busy = null;
+		}
+	}
+
+	/** Steps the shown day by whole days, through the calendar so month ends are right. */
+	function step(n: number) {
+		const d = fromIso(date);
+		if (d) date = toIso(d.add({ days: n }));
+	}
+</script>
+
+<PageHeader title={APPT.title} description={APPT.intro}>
+	{#snippet actions()}
+		<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>
+		<Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button>
+	{/snippet}
+</PageHeader>
+
+{#if off}
+	<p class="note">{APPT.off}</p>
+{:else}
+	<div class="bar">
+		<div class="date"><JalaliDate id="appt-date" label={APPT.dayPicker} field={{}} bind:value={date} /></div>
+		<div class="steps">
+			<Button onclick={() => step(-1)}>{APPT.previousDay}</Button>
+			<Button onclick={() => (date = toIso(today()))}>{APPT.today}</Button>
+			<Button onclick={() => step(1)}>{APPT.nextDay}</Button>
+		</div>
+	</div>
+	{#if day}<p class="label" data-testid="date-label">{day.date_label}</p>{/if}
+
+	{#if failure}
+		<ErrorPanel message={failure} onretry={() => void attempt++} />
+	{:else if !day}
+		<Skeleton lines={6} />
+	{:else if day.providers.length === 0}
+		<EmptyState title={APPT.noProviders} icon="calendar" />
+	{:else}
+		<div class="columns">
+			{#each day.providers as p (p.id)}
+				<section class="column" data-testid="provider-column" aria-labelledby="appt-p-{p.id}">
+					<h2 id="appt-p-{p.id}">{p.name}</h2>
+					{#each p.bookings as b (b.id)}
+						<article class="booking" data-testid="booking-{b.id}">
+							<header>
+								<strong dir="ltr">{b.start_label} – {b.end_label}</strong>
+								<Badge tone={tone(b.status)}>{label(b.status)}</Badge>
+							</header>
+							<p class="who">{b.name}</p>
+							<p class="meta">{b.service}</p>
+							<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
+							{#if b.allowed.length}
+								<div class="moves">
+									{#each b.allowed as s (s)}
+										<Button variant={s === 'cancelled' ? 'danger' : 'secondary'} disabled={busy === b.id} onclick={() => move(b.id, s)}>{label(s)}</Button>
+									{/each}
+								</div>
+							{/if}
+						</article>
+					{:else}
+						<p class="empty">{APPT.noBookings}</p>
+					{/each}
+				</section>
+			{/each}
+		</div>
+	{/if}
+{/if}
+
+{#if creating && date}
+	<NewBooking bind:open={creating} {date} ondone={() => void attempt++} />
+{/if}
+
+<style>
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: var(--space-gap-inline);
+	}
+	.date {
+		flex: 1 1 18rem;
+	}
+	.steps {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-stack);
+	}
+	.label {
+		margin: 0 0 var(--space-gap-stack);
+		font-weight: 600;
+	}
+	.columns {
+		display: grid;
+		gap: var(--space-gap-section);
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+	@media (min-width: 48rem) {
+		.columns {
+			grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+		}
+	}
+	.column {
+		display: grid;
+		gap: var(--space-gap-stack);
+		min-inline-size: 0;
+	}
+	h2 {
+		margin: 0;
+		font-size: var(--font-size-lg);
+	}
+	.booking {
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		min-inline-size: 0;
+	}
+	.booking header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: var(--space-gap-inline);
+	}
+	.who,
+	.meta {
+		margin: 0.25rem 0 0;
+	}
+	.who {
+		font-weight: 600;
+	}
+	.meta,
+	.empty,
+	.note {
+		color: var(--color-text-muted);
+	}
+	.moves {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		margin-block-start: var(--space-gap-stack);
+	}
+</style>

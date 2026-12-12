@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => {
+	const real = await orig<typeof import('$lib/api/entities')>();
+	return { ...real, listEntities: vi.fn(), createEntity: vi.fn(), updateEntity: vi.fn() };
+});
+
+import * as entities from '$lib/api/entities';
+import * as mods from '$lib/api/modules';
+import type { ModuleInfo } from '$lib/types';
+import { siteDefaultHint } from '../logic';
+import Page from './+page.svelte';
+
+const schema = {
+	type: 'object',
+	'x-order': ['key', 'online', 'horizon_days', 'closed_weekdays'],
+	properties: {
+		key: { enum: ['site'], 'x-labels': ['سایت'], 'x-label': 'ردیف' },
+		online: { type: ['boolean', 'null'], 'x-label': 'رزرو آنلاین' },
+		horizon_days: { type: ['integer', 'null'], minimum: 1, maximum: 365, 'x-label': 'چند روز جلوتر' },
+		closed_weekdays: {
+			type: ['array', 'null'],
+			items: { type: 'string', enum: ['sat', 'fri'], 'x-labels': ['شنبه', 'جمعه'] },
+			'x-label': 'روزهای تعطیل'
+		}
+	}
+};
+const module_ = {
+	id: 'appointments',
+	enabled: true,
+	entities: [{ type: 'booking_settings', schema }]
+} as unknown as ModuleInfo;
+
+beforeEach(() => {
+	vi.mocked(mods.modules).mockResolvedValue([module_]);
+	vi.mocked(entities.listEntities).mockReset().mockResolvedValue({ items: [], next: null });
+	vi.mocked(entities.createEntity).mockReset().mockResolvedValue({ id: 'r1', version: 1 });
+	vi.mocked(entities.updateEntity).mockReset().mockResolvedValue({ version: 2 });
+});
+
+describe('switches page', () => {
+	it('switches_page_creates_the_row_once', async () => {
+		render(Page);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		// Every empty switch says where its value comes from.
+		expect(screen.getAllByText(/پیش‌فرض موتور/).length).toBeGreaterThanOrEqual(3);
+		await fireEvent.click(save);
+		await waitFor(() => expect(entities.createEntity).toHaveBeenCalledTimes(1));
+		// Untouched switches stay empty: only the key is written.
+		expect(entities.createEntity).toHaveBeenCalledWith('booking_settings', { key: 'site' });
+
+		await fireEvent.click(screen.getByRole('switch', { name: 'رزرو آنلاین' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledTimes(1));
+		expect(entities.updateEntity).toHaveBeenCalledWith('booking_settings', 'r1', { key: 'site', online: false }, 1);
+		expect(entities.createEntity).toHaveBeenCalledTimes(1);
+	});
+
+	it('updates the existing row instead of creating', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({
+			items: [{ id: 'r7', version: 4, data: { key: 'site', horizon_days: 60 } }],
+			next: null
+		});
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledWith('booking_settings', 'r7', { key: 'site', horizon_days: 60 }, 4));
+		expect(entities.createEntity).not.toHaveBeenCalled();
+	});
+});
+
+describe('site default hints', () => {
+	it('site_default_hint_shows_inherited_value', () => {
+		expect(siteDefaultHint('horizon_days', { horizon_days: 60 })).toBe('پیش‌فرض سایت: ۶۰');
+		expect(siteDefaultHint('online', { online: false })).toBe('پیش‌فرض سایت: خاموش');
+		// Nothing set on the site: the engine's own default is what is inherited.
+		expect(siteDefaultHint('horizon_days', {})).toBe('پیش‌فرض سایت: ۳۰');
+		expect(siteDefaultHint('closed_weekdays', {}, schema)).toBe('پیش‌فرض سایت: جمعه');
+		expect(siteDefaultHint('nonsense', {})).toBeUndefined();
+	});
+});

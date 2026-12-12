@@ -14,6 +14,8 @@
 	import Blocks from './widgets/Blocks.svelte';
 	import Items from './widgets/Items.svelte';
 	import DateTime from './widgets/DateTime.svelte';
+	import JalaliDate from './widgets/JalaliDate.svelte';
+	import Multi from './widgets/Multi.svelte';
 	import Textarea from './widgets/Textarea.svelte';
 	import Image from './widgets/Image.svelte';
 	import Link from './widgets/Link.svelte';
@@ -30,6 +32,7 @@
 		busy = false,
 		bare = false,
 		idPrefix = '',
+		note,
 		onsubmit
 	}: {
 		schema: ObjectSchema;
@@ -42,6 +45,8 @@
 		bare?: boolean;
 		/** Keeps element ids unique when forms are nested. */
 		idPrefix?: string;
+		/** A line shown under a field (where its value comes from), by field name. */
+		note?: (name: string) => string | undefined;
 		onsubmit?: (value: Record<string, unknown>) => void;
 	} = $props();
 
@@ -57,6 +62,8 @@
 		| 'text'
 		| 'textarea'
 		| 'datetime'
+		| 'date'
+		| 'multi'
 		| 'image'
 		| 'link'
 		| 'color'
@@ -69,7 +76,9 @@
 		| 'items'
 		| 'image_file'
 		| 'ref';
-	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
+	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'date', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
+	/** The field's JSON type without `null` (an optional field is `["boolean", "null"]`). */
+	const typeOf = (f: FieldSchema) => (Array.isArray(f.type) ? f.type.find((t) => t !== 'null') : f.type);
 	/** A string allowed this long is prose: it gets several lines. */
 	const LONG_TEXT = 300;
 	function widgetFor(field: FieldSchema): Widget {
@@ -77,10 +86,12 @@
 		const w = field['x-widget'];
 		if (WIDGETS.includes(w as Widget)) return w as Widget;
 		if (w === undefined) {
-			if (field.type === 'array' && itemSchemaOf(field)) return 'items';
+			const type = typeOf(field);
+			if (type === 'array' && field.items?.enum) return 'multi';
+			if (type === 'array' && itemSchemaOf(field)) return 'items';
 			if (field.enum) return 'select';
-			if (field.type === 'boolean') return 'boolean';
-			if (field.type === 'number' || field.type === 'integer') return 'number';
+			if (type === 'boolean') return 'boolean';
+			if (type === 'number' || type === 'integer') return 'number';
 			if ((field.maxLength ?? 0) >= LONG_TEXT) return 'textarea';
 		}
 		return 'text';
@@ -133,6 +144,10 @@
 			<Link {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else if widget === 'datetime'}
 			<DateTime {id} {label} {field} {error} bind:value={value[name] as string | null} />
+		{:else if widget === 'date'}
+			<JalaliDate {id} {label} {field} {error} bind:value={value[name] as string | null} />
+		{:else if widget === 'multi'}
+			<Multi {id} {label} {field} {error} bind:value={value[name] as string[] | null} />
 		{:else if widget === 'markdown'}
 			<Markdown {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else if widget === 'ref'}
@@ -152,6 +167,8 @@
 		{:else}
 			<Text {id} {label} {field} {error} bind:value={value[name] as string} />
 		{/if}
+		{@const line = note?.(name)}
+		{#if line}<p class="source" data-field-source={name}>{line}</p>{/if}
 	{/each}
 {/snippet}
 
@@ -172,6 +189,11 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+	}
+	.source {
+		margin: calc(-1 * var(--space-gap-stack) + 0.25rem) 0 var(--space-gap-stack);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 	.actions {
 		display: flex;
