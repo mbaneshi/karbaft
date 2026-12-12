@@ -246,6 +246,8 @@ fn pack_apply_seeds_then_keeps() {
 }
 
 /// S1 (FD-24): a customer's pack is applied from its directory, not by name.
+/// karbaft.ir's pack has a lead form, so this needs the leads module.
+#[cfg(feature = "leads")]
 #[test]
 fn pack_apply_accepts_a_directory_and_dry_runs() {
     let dir = tempfile::tempdir().unwrap();
