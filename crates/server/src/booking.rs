@@ -10,9 +10,15 @@
 //! Like the lead form: honeypot, per-IP limit (its own `booking_limiter`), a capped
 //! body, an anonymous visitor actor, and no logging of anything the visitor
 //! typed (K6): only error codes are logged.
+//!
+//! The route, not the command, sends the code SMS (K5). Before a hold it
+//! checks the per-phone limit (shared with end-user sign-in) and the
+//! site-wide hourly cap, and counts them only once a code was made; if the
+//! SMS fails the hold is released at once. Wrong codes are limited per
+//! client address.
 
 use crate::app::AppState;
-use crate::forms::{BODY_LIMIT, ClientKey, field_message};
+use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter, field_message};
 use crate::public::{FormState, base_ctx, load_page, render_page, server_error};
 use axum::{
     Form, Router,
@@ -21,13 +27,15 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use karb_core::{
-    auth::Actor,
+    auth::{Actor, ActorKind},
+    capability::CapabilityError,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
-    jalali::{day_label, persian_digits},
+    jalali::{day_label, latin_digits, persian_digits},
     site::{Block, Page},
+    types::phone::normalize_ir_mobile,
 };
 use minijinja::{Value, context, value::Serde};
 use serde_json::{Map, json};
@@ -48,6 +56,25 @@ const MAX_KEY: usize = 100;
 /// Booking statuses the done page shows a booking for; a second confirm
 /// finding one of these goes there instead of an error.
 const DONE: &[&str] = &["booked", "confirmed", "pending_approval"];
+
+/// Limits on booking codes by SMS, beside the per-address
+/// `booking_limiter` and the per-phone `end_users.codes_by_phone`.
+pub struct BookingLimits {
+    /// Codes sent by the whole site per hour (`[appointments]
+    /// codes_per_hour`), one key.
+    pub codes_site: RateLimiter,
+    /// Wrong codes per client address: 20 per 15 minutes.
+    pub wrong_by_ip: RateLimiter,
+}
+
+impl BookingLimits {
+    pub fn new(codes_per_hour: u32) -> BookingLimits {
+        BookingLimits {
+            codes_site: RateLimiter::new(codes_per_hour as usize, Duration::hours(1), 1),
+            wrong_by_ip: RateLimiter::new(20, Duration::minutes(15), 10_000),
+        }
+    }
+}
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -312,6 +339,58 @@ async fn not_found(state: &AppState) -> Response {
     .await
 }
 
+/// The code SMS text (spec §5.5); never logged.
+fn code_text(site: &str, code: &str) -> String {
+    format!("کد تأیید نوبت شما در {site}: {code}")
+}
+
+/// A 429 from a code limit, with the wait it gives.
+async fn limited(
+    state: &AppState,
+    wait: Duration,
+    code: &str,
+    title: &str,
+    message: &str,
+) -> Response {
+    let mut res = notice(state, StatusCode::TOO_MANY_REQUESTS, code, title, message).await;
+    let secs = wait.num_seconds().max(1).to_string();
+    if let Ok(v) = HeaderValue::try_from(secs) {
+        res.headers_mut().insert(header::RETRY_AFTER, v);
+    }
+    res
+}
+
+/// Runs `appointment.release_hold` as the system: the code never went out.
+async fn release_hold(state: &AppState, booking: &str) {
+    let ctx = Ctx {
+        actor: Actor {
+            kind: ActorKind::System,
+            perms: vec!["appointment:system".into()],
+            ..Actor::system()
+        },
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    if let Err(e) = state
+        .commands
+        .run(
+            &ctx,
+            "appointment.release_hold",
+            json!({ "booking": booking }),
+        )
+        .await
+    {
+        // The hold still lapses by itself after `hold_min`.
+        let code = match e {
+            CommandError::EntityNotFound => "not_found",
+            CommandError::Forbidden { .. } => "forbidden",
+            _ => "other",
+        };
+        tracing::warn!(code = %code, "releasing an unsent booking hold failed");
+    }
+}
+
 async fn rate_limited(state: &AppState) -> Response {
     let mut res = notice(
         state,
@@ -500,6 +579,30 @@ pub async fn hold(
     }
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
 
+    // 2b. Code limits, before anything is written: the phone (shared with
+    // sign-in, normalized as hold does), then the site-wide hourly cap. An
+    // invalid number skips this and hold reports the field error.
+    let now = state.clock.now();
+    let phone = normalize_ir_mobile(&latin_digits(&values["mobile"]));
+    if let Some(phone) = &phone {
+        let wait = state
+            .end_users
+            .codes_by_phone
+            .retry_after(phone, now)
+            .or_else(|| state.booking_limits.codes_site.retry_after("site", now));
+        if let Some(wait) = wait {
+            tracing::warn!(code = "booking.codes_limited", "booking hold refused");
+            return limited(
+                &state,
+                wait,
+                "booking.codes_limited",
+                "پیامک‌ها زیاد بود",
+                "پیامک‌های کد زیاد فرستاده شده؛ کمی بعد دوباره امتحان کنید.",
+            )
+            .await;
+        }
+    }
+
     // 3. Hold, as an anonymous visitor. The cancel link's origin is ours,
     // never the form's.
     let input = json!({
@@ -557,9 +660,36 @@ pub async fn hold(
 
     // 4. POST/redirect/GET.
     let booking = out["booking"].as_str().unwrap_or_default();
-    if out["code"].as_str().is_some() {
-        // TODO(task-10): send the code by SMS here (an idempotent replay
-        // returns no code, so a code is never sent twice).
+    if let Some(code) = out["code"].as_str() {
+        // A fresh code (an idempotent replay returns none, so a code is
+        // never sent twice): count it, then send it.
+        let Some(phone) = phone else {
+            release_hold(&state, booking).await;
+            return closed(&state).await;
+        };
+        state.end_users.codes_by_phone.record(&phone, now);
+        state.booking_limits.codes_site.record("site", now);
+        let text = code_text(&state.live.site().name, code);
+        if let Err(e) = state.end_users.sms.send(&phone, &text).await {
+            // Never the number, the code or the text in the log.
+            let kind = match e {
+                CapabilityError::InvalidRecipient => "invalid_recipient",
+                CapabilityError::Unavailable(_) => "unavailable",
+                CapabilityError::Quota => "quota",
+                CapabilityError::Auth => "auth",
+                CapabilityError::Other(_) => "other",
+            };
+            tracing::warn!(error = kind, "booking code sms failed");
+            release_hold(&state, booking).await;
+            return notice(
+                &state,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "booking.sms_failed",
+                "پیامک فرستاده نشد",
+                "ارسال پیامک ناموفق بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+            )
+            .await;
+        }
         return see_other(&state, code_url(&slug, &block_id, booking));
     }
     match out["status"].as_str() {
@@ -659,8 +789,21 @@ pub async fn confirm(
     if !state.modules.is_enabled(MODULE) {
         return closed(&state).await;
     }
-    if !state.booking_limiter.allow(&client, state.clock.now()) {
+    let now = state.clock.now();
+    if !state.booking_limiter.allow(&client, now) {
         return rate_limited(&state).await;
+    }
+    // Too many wrong codes from this address: refused before confirm runs.
+    if let Some(wait) = state.booking_limits.wrong_by_ip.retry_after(&client, now) {
+        tracing::warn!(code = "booking.wrong_limited", "booking confirm refused");
+        return limited(
+            &state,
+            wait,
+            "booking.wrong_limited",
+            "تلاش‌ها زیاد بود",
+            "کدهای نادرست زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        )
+        .await;
     }
     let booking = first(&fields, "booking");
     let input = json!({
@@ -686,7 +829,11 @@ pub async fn confirm(
                     not_found(&state).await
                 }
             }
-            "hold.expired" | "code.burnt" => {
+            code @ ("hold.expired" | "code.burnt") => {
+                if code == "code.burnt" {
+                    // The last wrong code counts too.
+                    state.booking_limits.wrong_by_ip.record(&client, now);
+                }
                 let q = booking_row(&state, &booking)
                     .await
                     .map(|r| choices_of(&r))
@@ -694,6 +841,7 @@ pub async fn confirm(
                 expired(&state, &page, &block, &q).await
             }
             "code.wrong" => {
+                state.booking_limits.wrong_by_ip.record(&client, now);
                 // The message is ours (`left=<n>`), not the visitor's.
                 let left = e
                     .messages

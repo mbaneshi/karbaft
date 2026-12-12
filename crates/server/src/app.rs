@@ -62,6 +62,9 @@ pub struct AppState {
     pub intake_limiter: Arc<RateLimiter>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
     pub booking_limiter: Arc<RateLimiter>,
+    /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
+    /// address (the per-phone limit is `end_users.codes_by_phone`).
+    pub booking_limits: Arc<crate::booking::BookingLimits>,
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
@@ -462,6 +465,9 @@ pub async fn build_state(
             clock: clock.clone(),
         }));
     }
+    let booking_limits = Arc::new(crate::booking::BookingLimits::new(
+        config.appointments.codes_per_hour,
+    ));
     let state = AppState {
         files,
         pool,
@@ -486,6 +492,7 @@ pub async fn build_state(
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
+        booking_limits,
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),

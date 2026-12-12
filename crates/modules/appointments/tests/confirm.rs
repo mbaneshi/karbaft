@@ -330,3 +330,74 @@ async fn replay_of_a_lapsed_hold_reports_expired() {
     assert_eq!(b["status"], "expired");
     assert!(b["expires_at"].is_null());
 }
+
+fn system() -> Actor {
+    Actor {
+        kind: karb_core::sdk::ActorKind::System,
+        perms: vec!["appointment:system".into()],
+        ..Actor::system()
+    }
+}
+
+async fn release(s: &Site, actor: &Actor, booking: &str) -> Result<Value, CommandError> {
+    s.run_at(
+        actor,
+        "appointment.release_hold",
+        json!({ "booking": booking }),
+        now(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn release_hold_expires_a_held_booking_and_frees_its_cells() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, code) = held(&s, &c).await;
+    assert!(cells(&s).await > 0);
+    let out = release(&s, &system(), &id).await.unwrap();
+    assert_eq!(out["released"], true);
+    assert_eq!(booking(&s, &id).await["status"], "expired");
+    assert_eq!(cells(&s).await, 0);
+    let codes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_hold_code")
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(codes, 0);
+    // The code is dead with it.
+    assert_eq!(
+        root_code(confirm(&s, &id, &code).await.unwrap_err()),
+        "hold.unknown"
+    );
+    // Again: a no-op.
+    let out = release(&s, &system(), &id).await.unwrap();
+    assert_eq!(out["released"], false);
+}
+
+#[tokio::test]
+async fn release_hold_leaves_a_booked_booking_alone() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, code) = held(&s, &c).await;
+    confirm(&s, &id, &code).await.unwrap();
+    let out = release(&s, &system(), &id).await.unwrap();
+    assert_eq!(out["released"], false);
+    assert_eq!(booking(&s, &id).await["status"], "booked");
+    assert!(cells(&s).await > 0);
+}
+
+#[tokio::test]
+async fn release_hold_is_not_for_visitors_or_agents() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, _) = held(&s, &c).await;
+    let mut v = visitor();
+    v.perms.push("appointment:system".into());
+    assert!(matches!(
+        release(&s, &v, &id).await,
+        Err(CommandError::Forbidden { .. })
+    ));
+    let agent = s.agent();
+    assert!(release(&s, &agent, &id).await.is_err());
+    assert_eq!(booking(&s, &id).await["status"], "held");
+}

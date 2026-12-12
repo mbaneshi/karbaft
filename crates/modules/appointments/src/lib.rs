@@ -13,6 +13,7 @@ pub mod hold;
 mod messages;
 pub mod model;
 pub mod occupancy;
+mod release;
 pub mod switches;
 pub mod tracking;
 
@@ -40,6 +41,7 @@ impl Module for Appointments {
         m.command_with(|db| browse::FindSlots { db });
         m.command_with(|db| hold::Hold { db });
         m.command_with(|db| confirm::Confirm { db });
+        m.command_with(|db| release::ReleaseHold { db });
         m.setup(occupancy::SETUP);
     }
 }

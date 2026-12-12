@@ -1,7 +1,9 @@
 //! Shared by the booking flow tests: a clinic on a frozen clock and a
-//! published page `book` with the booking block `bk`.
+//! published page `book` with the booking block `bk`; SMS goes to a fake
+//! provider that records each message.
 #![allow(dead_code)]
 
+use async_trait::async_trait;
 use axum::{
     Router,
     body::Body,
@@ -12,15 +14,57 @@ use chrono::{DateTime, Utc};
 use http_body_util::BodyExt;
 use karb_core::{
     auth::{Actor, ActorKind},
+    capability::{Capabilities, CapabilityError, SmsProvider},
     clock::FixedClock,
-    config::Config,
+    config::{AppointmentsConfig, Config, EndUsersConfig},
     ctx::Ctx,
+    module::Module,
+    site::SiteModule,
 };
-use karb_server::app::{AppState, build_app};
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
+
+/// Records messages; can be switched to fail like a provider outage.
+#[derive(Default)]
+pub struct Sms {
+    pub sent: Mutex<Vec<(String, String)>>,
+    pub down: AtomicBool,
+}
+
+#[async_trait]
+impl SmsProvider for Sms {
+    fn id(&self) -> &'static str {
+        "test"
+    }
+    async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(CapabilityError::Unavailable("down".into()));
+        }
+        let mut s = self.sent.lock().unwrap();
+        s.push((to.to_owned(), text.to_owned()));
+        Ok(format!("m{}", s.len()))
+    }
+}
+
+impl Sms {
+    pub fn count(&self) -> usize {
+        self.sent.lock().unwrap().len()
+    }
+    /// The 6-digit code in the last message.
+    pub fn last_code(&self) -> String {
+        let sent = self.sent.lock().unwrap();
+        let text = &sent.last().expect("an sms").1;
+        let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+        digits[digits.len() - 6..].to_owned()
+    }
+    pub fn set_down(&self, down: bool) {
+        self.down.store(down, Ordering::SeqCst);
+    }
+}
 
 pub const NAME: &str = "مریم آزمایشی";
 pub const MOBILE: &str = "09121234567";
@@ -36,7 +80,15 @@ pub struct T {
     pub state: AppState,
     pub svc: String,
     pub p1: String,
+    pub sms: Arc<Sms>,
     _dir: tempfile::TempDir,
+}
+
+/// The public routes plus end-user sign-in, on `state`.
+fn router(state: &AppState) -> Router {
+    karb_server::public::public_router()
+        .merge(karb_server::end_users::routes())
+        .with_state(state.clone())
 }
 
 pub fn owner() -> Ctx {
@@ -71,6 +123,8 @@ pub struct Setup {
     pub link: bool,
     /// Fix the block to the service.
     pub fixed: bool,
+    /// `[appointments] codes_per_hour`; None: the default.
+    pub codes_per_hour: Option<u32>,
 }
 
 impl Default for Setup {
@@ -80,6 +134,7 @@ impl Default for Setup {
             service: json!({}),
             link: true,
             fixed: false,
+            codes_per_hour: None,
         }
     }
 }
@@ -89,7 +144,18 @@ impl Default for Setup {
 /// public router runs on a frozen clock.
 pub async fn setup(o: Setup) -> T {
     let dir = tempfile::tempdir().unwrap();
-    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let mut config = Config {
+        end_users: Some(EndUsersConfig::default()),
+        ..Config::minimal(dir.path())
+    };
+    if let Some(n) = o.codes_per_hour {
+        config.appointments = AppointmentsConfig { codes_per_hour: n };
+    }
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let sms = Arc::new(Sms::default());
+    let caps = Capabilities::default().with_sms(sms.clone());
+    let (_app, state) = build_app_with(config, modules, caps).await.unwrap();
     let mut settings = json!({"key": "site", "sms_code": false});
     for (k, v) in o.settings.as_object().unwrap() {
         settings[k] = v.clone();
@@ -144,12 +210,13 @@ pub async fn setup(o: Setup) -> T {
         .unwrap();
     let mut fixed = state.clone();
     fixed.clock = Arc::new(FixedClock(now()));
-    let app = karb_server::public::public_router().with_state(fixed.clone());
+    let app = router(&fixed);
     T {
         app,
         state: fixed,
         svc,
         p1: ps[0].clone(),
+        sms,
         _dir: dir,
     }
 }
@@ -190,7 +257,17 @@ pub async fn post(
     uri: &str,
     fields: &[(&str, &str)],
 ) -> (StatusCode, Option<String>, String) {
-    let peer: SocketAddr = "203.0.113.7:40000".parse().unwrap();
+    post_from(t, "203.0.113.7", uri, fields).await
+}
+
+/// [`post`] from the client address `ip`.
+pub async fn post_from(
+    t: &T,
+    ip: &str,
+    uri: &str,
+    fields: &[(&str, &str)],
+) -> (StatusCode, Option<String>, String) {
+    let peer: SocketAddr = format!("{ip}:40000").parse().unwrap();
     let body = fields
         .iter()
         .map(|(k, v)| format!("{k}={}", enc(v)))
@@ -264,5 +341,5 @@ pub async fn booking_rows(t: &T) -> Vec<Value> {
 /// Moves the public router's frozen clock `minutes` past [`now`].
 pub fn advance(t: &mut T, minutes: i64) {
     t.state.clock = Arc::new(FixedClock(now() + chrono::Duration::minutes(minutes)));
-    t.app = karb_server::public::public_router().with_state(t.state.clone());
+    t.app = router(&t.state);
 }

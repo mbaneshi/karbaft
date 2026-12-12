@@ -644,6 +644,21 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
             json!({"booking": held["booking"], "code": held["code"]})
         }
+        // A held booking whose code SMS could not be sent.
+        "appointment.release_hold" => {
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09191234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            json!({"booking": held["booking"]})
+        }
         // An activity that also moves `k1-opp`'s follow-up (two entity writes).
         "crm.log_activity" => {
             crm_parents(w).await;

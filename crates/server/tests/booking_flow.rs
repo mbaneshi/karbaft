@@ -1,7 +1,8 @@
 //! The public, no-JavaScript booking flow: the `booking` block walks a
 //! visitor through service → doctor → day → time with plain GET forms, then
-//! `POST /b/{slug}/{block}/hold` books it (SMS code off here; Task 10 sends
-//! the code). The done page is shareable, so it shows no name or mobile.
+//! `POST /b/{slug}/{block}/hold` books it, or holds it and sends a code by
+//! SMS (with per-phone, site-wide and wrong-code limits). The done page is
+//! shareable, so it shows no name or mobile.
 
 use karb_core::{config::Config, module::Module, site::SiteModule};
 use karb_server::{app::build_app_with, pack};
@@ -488,5 +489,182 @@ mod flow {
         assert_eq!(s, StatusCode::NOT_FOUND);
         let (s, _, _) = post(&t, "/b/missing/bk/hold", &[("token", "x")]).await;
         assert_eq!(s, StatusCode::NOT_FOUND);
+    }
+
+    fn sms_on() -> Setup {
+        Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        }
+    }
+
+    fn booking_of(to: &str) -> String {
+        to.rsplit('/').next().unwrap().to_owned()
+    }
+
+    #[tokio::test]
+    async fn hold_sends_one_code_sms_then_confirm_books() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (s, to, _) = hold(&t, &token, MOBILE, &[("k", "key-1")]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        let to = to.unwrap();
+        assert!(to.starts_with("/b/book/bk/code/"), "{to}");
+        assert_eq!(t.sms.count(), 1);
+        assert_eq!(t.sms.sent.lock().unwrap()[0].0, MOBILE);
+        // A double submit (same key) replays the hold and sends nothing.
+        let (s, again, _) = hold(&t, &token, MOBILE, &[("k", "key-1")]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        assert_eq!(again.as_deref(), Some(to.as_str()));
+        assert_eq!(t.sms.count(), 1, "a replay never re-sends the code");
+        let booking = booking_of(&to);
+        let code = t.sms.last_code();
+        let (s, done, _) = post(
+            &t,
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", &code)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        assert_eq!(done.unwrap(), format!("/b/book/bk/done/{booking}"));
+        let rows = booking_rows(&t).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["status"], "booked");
+    }
+
+    #[tokio::test]
+    async fn code_sms_text_is_fixed() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        hold(&t, &token, MOBILE, &[]).await;
+        let code = t.sms.last_code();
+        let site = t.state.live.site().name.clone();
+        let text = t.sms.sent.lock().unwrap()[0].1.clone();
+        assert_eq!(text, format!("کد تأیید نوبت شما در {site}: {code}"));
+    }
+
+    #[tokio::test]
+    async fn phone_limit_shared_with_sign_in() {
+        let t = setup(sms_on()).await;
+        // Five sign-in codes spend this phone's hourly budget (the resend
+        // gap is cleared by dropping the live code).
+        for i in 0..5 {
+            sqlx::query("DELETE FROM end_user_code")
+                .execute(&t.state.pool)
+                .await
+                .unwrap();
+            let (s, _, _) = post_from(
+                &t,
+                &format!("198.51.100.{}", 10 + i),
+                "/u/sign-in",
+                &[("phone", MOBILE)],
+            )
+            .await;
+            assert_eq!(s, StatusCode::OK, "sign-in code {i}");
+        }
+        assert_eq!(t.sms.count(), 5);
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        // The same phone, typed in Persian digits: refused, nothing written.
+        let (s, _, _) = hold(&t, &token, "۰۹۱۲۱۲۳۴۵۶۷", &[]).await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(t.sms.count(), 5);
+        assert!(booking_rows(&t).await.is_empty());
+        // Another phone still gets its code.
+        let (s, _, _) = hold(&t, &token, "09351234567", &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        assert_eq!(t.sms.count(), 6);
+    }
+
+    #[tokio::test]
+    async fn site_hourly_cap_refuses_hold_before_writing() {
+        let t = setup(Setup {
+            codes_per_hour: Some(1),
+            ..sms_on()
+        })
+        .await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        // One code already went out this hour from this site's bookings.
+        t.state.booking_limits.codes_site.record("site", now());
+        let (s, _, _) = hold(&t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert!(booking_rows(&t).await.is_empty());
+        assert_eq!(t.sms.count(), 0);
+    }
+
+    #[tokio::test]
+    async fn failed_sms_expires_the_hold_and_frees_the_slot() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        t.sms.set_down(true);
+        let (s, _, html) = hold(&t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            main_of(&html).contains("ارسال پیامک ناموفق بود؛ چند دقیقه بعد دوباره امتحان کنید"),
+            "{html}"
+        );
+        let rows = booking_rows(&t).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["status"], "expired");
+        let codes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM appointments_hold_code")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(codes, 0, "the unsent code is dropped");
+        // The time is free again: another visitor can take it.
+        t.sms.set_down(false);
+        let html = day_page(&t).await;
+        assert!(tokens(main_of(&html)).contains(&token), "slot listed again");
+        let (s, to, _) = hold(&t, &token, "09351234567", &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        assert!(to.unwrap().starts_with("/b/book/bk/code/"));
+        assert_eq!(t.sms.count(), 1);
+    }
+
+    #[tokio::test]
+    async fn wrong_codes_from_one_address_are_limited() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (_, to, _) = hold(&t, &token, MOBILE, &[]).await;
+        let booking = booking_of(&to.unwrap());
+        let right = t.sms.last_code();
+        let bad = format!("{:06}", (right.parse::<u32>().unwrap() + 1) % 1_000_000);
+        let ip = "203.0.113.7";
+        // 19 wrong codes already came from this address (20 per 15 minutes).
+        for _ in 0..19 {
+            t.state.booking_limits.wrong_by_ip.record(ip, now());
+        }
+        // The 20th is a real one: answered, and counted.
+        let (s, _, html) = post(
+            &t,
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", &bad)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(main_of(&html).contains("کد درست نیست"));
+        // Now even the right code is refused from this address, unrun.
+        let (s, _, _) = post(
+            &t,
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", &right)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(booking_rows(&t).await[0]["status"], "held");
+        // Another address is unaffected.
+        let (s, _, _) = post_from(
+            &t,
+            "198.51.100.9",
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", &right)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
     }
 }
