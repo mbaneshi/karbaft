@@ -1,6 +1,6 @@
 //! `appointment.find_slots`: what a visitor (or the agent) may see.
 
-use chrono::{DateTime, Datelike, Days, Utc, Weekday};
+use chrono::{DateTime, Datelike, Utc, Weekday};
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, Value, json};
 use karb_module_appointments::Appointments;
@@ -67,29 +67,21 @@ async fn open_hours(s: &Site, p: &str, start: &str, end: &str) {
     }
 }
 
-/// A local day 3..9 days ahead that is not a Friday: past the notice, inside
-/// the horizon (Tehran is UTC+3:30 all year).
+/// The frozen clock: Saturday 2026-12-12 11:30 in Tehran.
+fn now() -> DateTime<Utc> {
+    "2026-12-12T08:00:00Z".parse().unwrap()
+}
+
+/// A Wednesday, four days on: past the notice, inside the horizon.
 fn a_day() -> String {
-    let mut d = (Utc::now() + chrono::Duration::hours(4)).date_naive() + Days::new(3);
-    while d.weekday() == Weekday::Fri {
-        d = d + Days::new(1);
-    }
-    d.format("%Y-%m-%d").to_string()
+    "2026-12-16".to_owned()
 }
 
 async fn find(s: &Site, input: Value) -> Value {
-    s.run_as(&s.visitor_with_perm(), "appointment.find_slots", input)
+    let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
+    s.run_at(&visitor, "appointment.find_slots", input, now())
         .await
         .unwrap()
-}
-
-trait SiteExt {
-    fn visitor_with_perm(&self) -> Actor;
-}
-impl SiteExt for Site {
-    fn visitor_with_perm(&self) -> Actor {
-        Actor::visitor(vec!["appointment:visit".to_owned()])
-    }
 }
 
 fn labels(v: &Value) -> Vec<String> {
@@ -287,7 +279,7 @@ async fn held_and_booked_times_are_gone() {
     s.create("booking", mk(t(0), "booked", json!({})))
         .await
         .unwrap();
-    let hold_until = Utc::now() + chrono::Duration::minutes(10);
+    let hold_until = now() + chrono::Duration::minutes(10);
     s.create(
         "booking",
         mk(
@@ -340,17 +332,21 @@ async fn visitor_can_run_it_agent_can_run_it() {
     let q = json!({"service": c.svc, "provider": c.p1, "day": a_day()});
     let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
     let v = s
-        .run_as(&visitor, "appointment.find_slots", q.clone())
+        .run_at(&visitor, "appointment.find_slots", q.clone(), now())
         .await
         .expect("a visitor holding appointment:visit may run it");
     assert_eq!(labels(&v).len(), 2);
     let a = s
-        .run_as(&s.agent(), "appointment.find_slots", q.clone())
+        .run_at(&s.agent(), "appointment.find_slots", q.clone(), now())
         .await
         .expect("the agent runs it without approval");
     assert_eq!(labels(&a).len(), 2);
     let bare = Actor::visitor(vec![]);
-    assert!(s.run_as(&bare, "appointment.find_slots", q).await.is_err());
+    assert!(
+        s.run_at(&bare, "appointment.find_slots", q, now())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -373,4 +369,100 @@ async fn token_round_trips() {
 fn base64_of(s: &str) -> String {
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
     URL_SAFE_NO_PAD.encode(s)
+}
+
+#[tokio::test]
+async fn days_stop_at_the_horizon() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "12:00").await;
+    s.create(
+        "booking_settings",
+        json!({"key": "site", "horizon_days": 3}),
+    )
+    .await
+    .unwrap();
+    let out = find(&s, json!({"service": c.svc, "provider": c.p1})).await;
+    let dates: Vec<&str> = out["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["date"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        dates,
+        vec!["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"]
+    );
+}
+
+#[tokio::test]
+async fn service_requirement_limits_slots_to_free_units() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "10:30").await;
+    open_hours(&s, &c.p2, "09:00", "10:30").await;
+    let pool = s
+        .create("resource_pool", json!({"name": "صندلی", "location": c.loc}))
+        .await
+        .unwrap();
+    let unit = s
+        .create("resource_unit", json!({"pool": pool, "label": "صندلی ۱"}))
+        .await
+        .unwrap();
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] {
+        s.create(
+            "availability_rule",
+            json!({"unit": unit, "weekday": wd, "start": "09:00", "end": "10:30"}),
+        )
+        .await
+        .unwrap();
+    }
+    s.create(
+        "service_requirement",
+        json!({"service": c.svc, "pool": pool, "quantity": 1}),
+    )
+    .await
+    .unwrap();
+    let day = a_day();
+    let q1 = json!({"service": c.svc, "provider": c.p1, "day": day});
+    let before = find(&s, q1.clone()).await;
+    assert_eq!(labels(&before), vec!["۰۹:۰۰", "۰۹:۳۰", "۱۰:۰۰"]);
+    // p2 takes the chair at 09:30; p1 is free then but the chair is not.
+    let start: DateTime<Utc> = before["slots"][1]["start"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    s.create(
+        "booking",
+        json!({
+            "service": c.svc, "provider": c.p2, "location": c.loc,
+            "location_mode": "in_person", "start_at": start.to_rfc3339(),
+            "end_at": (start + chrono::Duration::minutes(30)).to_rfc3339(),
+            "local_date": day, "status": "booked", "unit_ids": [unit],
+            "name": "مریم", "mobile": "09123456789", "source": "web"
+        }),
+    )
+    .await
+    .unwrap();
+    let after = find(&s, q1).await;
+    assert_eq!(labels(&after), vec!["۰۹:۰۰", "۱۰:۰۰"]);
+    // Two chairs needed, one exists: nothing is bookable.
+    let two = s
+        .create(
+            "service",
+            json!({"name": "دو صندلی", "duration_min": 30, "location": c.loc}),
+        )
+        .await
+        .unwrap();
+    link(&s, &c.p1, &two, None).await;
+    s.create(
+        "service_requirement",
+        json!({"service": two, "pool": pool, "quantity": 2}),
+    )
+    .await
+    .unwrap();
+    let out = find(&s, json!({"service": two, "provider": c.p1, "day": day})).await;
+    assert!(labels(&out).is_empty());
+    assert_eq!(out["empty_note"], true);
 }

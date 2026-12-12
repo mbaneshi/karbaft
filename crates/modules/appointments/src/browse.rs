@@ -6,7 +6,7 @@
 use crate::engine::{self, OverrideIn, RuleIn, Span, Want};
 use crate::model::{
     AvailabilityOverride, AvailabilityRule, Location, OverrideKind, Provider, ProviderService,
-    Question, Service,
+    Question, ResourceUnit, Service, ServiceRequirement,
 };
 use crate::occupancy::db_time;
 use crate::switches::{BookingSettings, Effective, resolve};
@@ -219,6 +219,8 @@ pub(crate) struct ServiceCtx {
     pub site: BookingSettings,
     /// Active, online providers offering it: `(id, provider, duration)`.
     pub providers: Vec<(String, Provider, u32)>,
+    /// `(pool, quantity)` the service occupies.
+    pub requirements: Vec<(String, u32)>,
 }
 
 /// Loads a service and the providers that offer it and are bookable online.
@@ -245,6 +247,16 @@ pub(crate) async fn service_ctx(
         Some(service_id),
     )
     .await?;
+    let requirements: Vec<(String, u32)> = load_all::<ServiceRequirement>(
+        conn,
+        "appointments_service_requirement",
+        "WHERE json_extract(data, '$.service') = ?",
+        Some(service_id),
+    )
+    .await?
+    .into_iter()
+    .map(|(_, r)| (r.pool, r.quantity))
+    .collect();
     let mut providers = Vec::new();
     for (_, link) in links {
         let Some(p) = load::<Provider>(conn, "appointments_provider", &link.provider).await? else {
@@ -261,6 +273,7 @@ pub(crate) async fn service_ctx(
         tz,
         site,
         providers,
+        requirements,
     }))
 }
 
@@ -272,6 +285,17 @@ impl ServiceCtx {
             Some(&p.switches),
             duration,
         )
+    }
+
+    /// The furthest bookable day offset for one provider or, for `None`,
+    /// for any of them.
+    pub(crate) fn horizon_days(&self, provider: Option<&str>) -> u32 {
+        self.providers
+            .iter()
+            .filter(|(id, _, _)| provider.is_none_or(|p| p == id))
+            .map(|(_, p, d)| self.effective(p, *d).horizon_days)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Whether "any provider" is offered for this service.
@@ -298,24 +322,74 @@ async fn provider_starts(
     day: NaiveDate,
 ) -> Result<Vec<DateTime<Utc>>, CommandError> {
     let eff = cx.effective(provider, duration);
-    let rules: Vec<RuleIn> = load_all::<AvailabilityRule>(
-        conn,
-        "appointments_availability_rule",
-        "WHERE json_extract(data, '$.provider') = ?",
-        Some(provider_id),
-    )
-    .await?
-    .into_iter()
-    .filter_map(|(_, r)| {
-        Some(RuleIn {
-            weekday: r.weekday.to_chrono(),
-            start: time(&r.start)?,
-            end: time(&r.end)?,
-            valid_from: r.valid_from.as_deref().and_then(date),
-            valid_until: r.valid_until.as_deref().and_then(date),
+    let open = calendar_open(conn, cx, Cal::Provider(provider_id), &eff_closed(&eff), day).await?;
+    if open.is_empty() {
+        return Ok(Vec::new());
+    }
+    let busy = busy(conn, provider_id, now, day).await?;
+    let want = Want {
+        duration_min: duration,
+        buffer_before_min: eff.buffer_before_min,
+        buffer_after_min: eff.buffer_after_min,
+        start_step_min: eff.start_step_min,
+        min_notice_min: eff.min_notice_min,
+        horizon_days: eff.horizon_days,
+    };
+    let starts = engine::free_starts(&open, &busy, &want, now, cx.tz, day);
+    if cx.requirements.is_empty() || starts.is_empty() {
+        return Ok(starts);
+    }
+    let reqs = load_units(conn, cx, now, day).await?;
+    let (before, after) = (
+        Duration::minutes(eff.buffer_before_min.into()),
+        Duration::minutes(eff.buffer_after_min.into()),
+    );
+    let dur = Duration::minutes(duration.into());
+    Ok(starts
+        .into_iter()
+        .filter(|t| {
+            reqs.pick(Span {
+                start: *t - before,
+                end: *t + dur + after,
+            })
+            .is_some()
         })
-    })
-    .collect();
+        .collect())
+}
+
+enum Cal<'a> {
+    Provider(&'a str),
+    Unit(&'a str),
+}
+
+/// Open spans of one calendar on `day`: its own rules, its own overrides and
+/// the whole-location overrides.
+async fn calendar_open(
+    conn: &mut SqliteConnection,
+    cx: &ServiceCtx,
+    cal: Cal<'_>,
+    closed: &[chrono::Weekday],
+    day: NaiveDate,
+) -> Result<Vec<Span>, CommandError> {
+    let (field, id) = match cal {
+        Cal::Provider(i) => ("provider", i),
+        Cal::Unit(i) => ("unit", i),
+    };
+    let filter = format!("WHERE json_extract(data, '$.{field}') = ?");
+    let rules: Vec<RuleIn> =
+        load_all::<AvailabilityRule>(conn, "appointments_availability_rule", &filter, Some(id))
+            .await?
+            .into_iter()
+            .filter_map(|(_, r)| {
+                Some(RuleIn {
+                    weekday: r.weekday.to_chrono(),
+                    start: time(&r.start)?,
+                    end: time(&r.end)?,
+                    valid_from: r.valid_from.as_deref().and_then(date),
+                    valid_until: r.valid_until.as_deref().and_then(date),
+                })
+            })
+            .collect();
     let overrides: Vec<OverrideIn> = load_all::<AvailabilityOverride>(
         conn,
         "appointments_availability_override",
@@ -326,7 +400,11 @@ async fn provider_starts(
     .into_iter()
     .filter(|(_, o)| {
         let whole = o.provider.is_none() && o.unit.is_none();
-        whole || o.provider.as_deref() == Some(provider_id)
+        let mine = match cal {
+            Cal::Provider(i) => o.provider.as_deref() == Some(i),
+            Cal::Unit(i) => o.unit.as_deref() == Some(i),
+        };
+        whole || mine
     })
     .filter_map(|(_, o)| {
         let open = o.kind == OverrideKind::Open;
@@ -346,20 +424,74 @@ async fn provider_starts(
         })
     })
     .collect();
-    let open = engine::open_spans(&rules, &overrides, &eff_closed(&eff), cx.tz, day);
-    if open.is_empty() {
-        return Ok(Vec::new());
+    Ok(engine::open_spans(&rules, &overrides, closed, cx.tz, day))
+}
+
+struct UnitCal {
+    id: String,
+    open: Vec<Span>,
+    busy: Vec<Span>,
+}
+
+/// The units each requirement of a service needs, with their calendars for
+/// one day.
+pub(crate) struct Units {
+    pools: Vec<(u32, Vec<UnitCal>)>,
+}
+
+impl Units {
+    /// The concrete unit ids that serve `window` (first free ones, pool by
+    /// pool), or `None` when some requirement cannot be met. Task 7's hold
+    /// books these.
+    pub(crate) fn pick(&self, window: Span) -> Option<Vec<String>> {
+        let mut out = Vec::new();
+        for (qty, units) in &self.pools {
+            let cands: Vec<(String, Vec<Span>)> = units
+                .iter()
+                .filter(|u| {
+                    u.open
+                        .iter()
+                        .any(|o| o.start <= window.start && window.end <= o.end)
+                })
+                .map(|u| (u.id.clone(), u.busy.clone()))
+                .collect();
+            out.extend(engine::units_free(&cands, window, *qty)?);
+        }
+        Some(out)
     }
-    let busy = busy(conn, provider_id, now, day).await?;
-    let want = Want {
-        duration_min: duration,
-        buffer_before_min: eff.buffer_before_min,
-        buffer_after_min: eff.buffer_after_min,
-        start_step_min: eff.start_step_min,
-        min_notice_min: eff.min_notice_min,
-        horizon_days: eff.horizon_days,
-    };
-    Ok(engine::free_starts(&open, &busy, &want, now, cx.tz, day))
+}
+
+/// Loads the requirement units' calendars for `day`.
+pub(crate) async fn load_units(
+    conn: &mut SqliteConnection,
+    cx: &ServiceCtx,
+    now: DateTime<Utc>,
+    day: NaiveDate,
+) -> Result<Units, CommandError> {
+    let closed = eff_closed(&resolve(
+        &cx.site,
+        &cx.service.switches,
+        None,
+        cx.service.duration_min,
+    ));
+    let mut pools = Vec::new();
+    for (pool, qty) in &cx.requirements {
+        let units: Vec<(String, ResourceUnit)> = load_all(
+            conn,
+            "appointments_resource_unit",
+            "WHERE json_extract(data, '$.pool') = ?",
+            Some(pool),
+        )
+        .await?;
+        let mut cals = Vec::new();
+        for (id, _) in units.into_iter().filter(|(_, u)| u.active) {
+            let open = calendar_open(conn, cx, Cal::Unit(&id), &closed, day).await?;
+            let busy = busy(conn, &id, now, day).await?;
+            cals.push(UnitCal { id, open, busy });
+        }
+        pools.push((*qty, cals));
+    }
+    Ok(Units { pools })
 }
 
 fn eff_closed(eff: &Effective) -> Vec<chrono::Weekday> {
@@ -415,10 +547,10 @@ impl Command for FindSlots {
 
     async fn execute(
         &self,
-        _ctx: &Ctx,
+        ctx: &Ctx,
         input: FindSlotsInput,
     ) -> Result<FindSlotsOutput, CommandError> {
-        let now = Utc::now();
+        let now = ctx.clock.now();
         let day = match input.day.as_deref() {
             Some(d) => Some(date(d).ok_or_else(|| invalid("day must be YYYY-MM-DD"))?),
             None => None,
@@ -474,7 +606,8 @@ impl Command for FindSlots {
 
         let today = engine::today_local(now, cx.tz);
         let mut any_free = false;
-        for i in 0..DAYS_SHOWN {
+        let shown = DAYS_SHOWN.min(u64::from(cx.horizon_days(which)) + 1);
+        for i in 0..shown {
             let Some(d) = today.checked_add_days(Days::new(i)) else {
                 break;
             };
