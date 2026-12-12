@@ -171,7 +171,7 @@ struct CardsProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["title", "target", "submit_label"]))]
+#[schemars(extend("x-order" = ["title", "target", "submit_label", "ask_channel"]))]
 struct FormProps {
     #[schemars(extend("x-label" = "عنوان"))]
     title: Option<String>,
@@ -181,6 +181,11 @@ struct FormProps {
     #[serde(default = "default_submit")]
     #[schemars(default = "default_submit", extend("x-label" = "متن دکمه ارسال"))]
     submit_label: String,
+    /// Also ask how the visitor wants to be reached (call, SMS, Bale,
+    /// WhatsApp, Telegram); the choice is saved on the lead.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پرسیدن راه تماس دلخواه"))]
+    ask_channel: bool,
 }
 
 fn default_submit() -> String {
@@ -721,7 +726,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 hint: "فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.",
                 icon: "file",
                 group: "contact",
-                description: "The contact form: name, phone and message, saved as a lead. Needs the leads module.",
+                description: "The contact form: name, phone, optionally the preferred channel, and message, saved as a lead. Needs the leads module.",
                 schema: schema_of::<FormProps>(),
                 variants: variants![
                     "default", "معمولی", "blocks/form.html", "خانه‌های فرم زیر هم، روی کادر.", "Fields stacked on a raised panel.";

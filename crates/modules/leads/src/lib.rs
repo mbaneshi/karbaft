@@ -1,5 +1,6 @@
 //! Leads: what a visitor sends through a public form. Intake entity (the
-//! visitor may set only name, phone, message and page); the owner is told
+//! visitor may set only name, phone, message, page and the channel they
+//! want to be reached on); the owner is told
 //! through the platform Bale bot inside the create transaction.
 //!
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
@@ -20,9 +21,34 @@ pub enum LeadStatus {
     Lost,
 }
 
+/// How the visitor wants to be reached. The site only records the choice;
+/// the owner replies on that channel themselves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["تماس تلفنی", "پیامک", "بله", "واتس‌اپ", "تلگرام"]))]
+pub enum ContactChannel {
+    Call,
+    Sms,
+    Bale,
+    Whatsapp,
+    Telegram,
+}
+
+impl ContactChannel {
+    pub fn label(self) -> &'static str {
+        match self {
+            ContactChannel::Call => "تماس تلفنی",
+            ContactChannel::Sms => "پیامک",
+            ContactChannel::Bale => "بله",
+            ContactChannel::Whatsapp => "واتس‌اپ",
+            ContactChannel::Telegram => "تلگرام",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["name", "phone", "message", "page", "status"],
+    "x-order" = ["name", "phone", "channel", "message", "page", "status"],
     "x-icon" = "address-book",
     "x-section" = "audience",
     "x-description" = "درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند."
@@ -32,6 +58,9 @@ pub struct Lead {
     pub name: String,
     #[schemars(extend("x-label" = "تلفن", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "راه تماس دلخواه"))]
+    pub channel: Option<ContactChannel>,
     #[serde(default)]
     #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
@@ -46,11 +75,15 @@ pub struct Lead {
 /// The Bale message for the owner.
 pub fn owner_text(data: &Value) -> String {
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
+    let channel = ContactChannel::deserialize(&data["channel"])
+        .map(|c| format!("راه تماس: {}\n", c.label()))
+        .unwrap_or_default();
     format!(
-        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{}",
+        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{}{}",
         s("page"),
         s("name"),
         s("phone"),
+        channel,
         s("message")
     )
 }
@@ -60,7 +93,7 @@ impl Entity for Lead {
     const LABEL: &'static str = "سرنخ";
     const LABEL_PLURAL: &'static str = "سرنخ‌ها";
     const TITLE_FIELD: &'static str = "name";
-    const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "page"];
+    const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "channel", "message", "page"];
     const RETENTION_DAYS: Option<u32> = Some(730);
     // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 
@@ -97,6 +130,12 @@ mod tests {
             &json!({"page": "home", "name": "مریم", "phone": "09123456789", "message": "سلام"}),
         );
         assert_eq!(t, "سرنخ تازه از home\nنام: مریم\nتلفن: 09123456789\nسلام");
+        let t = owner_text(&json!({"page": "dandanpezeshki", "name": "مریم",
+            "phone": "09123456789", "channel": "whatsapp", "message": "سلام"}));
+        assert_eq!(
+            t,
+            "سرنخ تازه از dandanpezeshki\nنام: مریم\nتلفن: 09123456789\nراه تماس: واتس‌اپ\nسلام"
+        );
     }
 
     #[test]

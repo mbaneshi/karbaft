@@ -571,3 +571,96 @@ async fn an_admin_erases_a_lead_and_agents_cannot() {
     assert!(names(t.state.commands.list_for(&admin)).contains(&"lead.erase".to_owned()));
     assert!(!names(t.state.commands.list_for(&agent)).contains(&"lead.erase".to_owned()));
 }
+
+/// Adds a published page `ask` whose form also asks for the visitor's channel.
+async fn add_channel_page(t: &T) {
+    let page = json!({"slug": "ask", "title": "پرسش", "published": true,
+    "doc": {"sections": [{"blocks": [
+        {"id": "contact", "type": "form", "props": {"target": "lead", "ask_channel": true}}
+    ]}]}});
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/entities/page")
+                .header(header::COOKIE, &t.admin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"data": page}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "create page: {}", res.status());
+}
+
+async fn get_page(t: &T, uri: &str) -> String {
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(body.to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn channel_choice_is_offered_only_when_asked() {
+    let t = setup(false).await;
+    add_channel_page(&t).await;
+    let plain = get_page(&t, "/home").await;
+    assert!(
+        !plain.contains("name=\"channel\""),
+        "plain form asks nothing extra"
+    );
+    let asked = get_page(&t, "/ask").await;
+    assert_form_markup(&asked);
+    for v in ["call", "sms", "bale", "whatsapp", "telegram"] {
+        let needle = format!("name=\"channel\" value=\"{v}\"");
+        assert_eq!(asked.matches(&needle).count(), 1, "{needle}");
+    }
+    // Phone call is preselected, so the choice never blocks sending.
+    assert!(asked.contains("value=\"call\" checked"), "{asked}");
+}
+
+#[tokio::test]
+async fn chosen_channel_is_saved_and_told_to_the_owner() {
+    let t = setup(true).await;
+    add_channel_page(&t).await;
+    let fields = [GOOD, &[("channel", "whatsapp")]].concat();
+    let (status, location, _) = submit_from(&t, "/f/ask/contact", &fields, "203.0.113.8").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/ask?sent=1#contact"));
+    let leads = leads(&t).await;
+    assert_eq!(leads[0]["channel"], "whatsapp");
+    assert_eq!(leads[0]["page"], "ask");
+    let rows = outbox(&t).await;
+    assert!(rows[0].1.contains("راه تماس: واتس‌اپ"), "{}", rows[0].1);
+}
+
+#[tokio::test]
+async fn no_channel_means_none_stored() {
+    let t = setup(true).await;
+    let (status, _, _) = submit(&t, GOOD).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert!(leads(&t).await[0].get("channel").is_none());
+    assert!(!outbox(&t).await[0].1.contains("راه تماس"));
+}
+
+#[tokio::test]
+async fn unknown_channel_is_refused_not_stored() {
+    let t = setup(true).await;
+    add_channel_page(&t).await;
+    let fields = [GOOD, &[("channel", "fax")]].concat();
+    let (status, _, body) = submit_from(&t, "/f/ask/contact", &fields, "203.0.113.9").await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "re-rendered with an error, not a 500"
+    );
+    assert!(body.contains("field-error"), "{body}");
+    assert!(leads(&t).await.is_empty());
+}

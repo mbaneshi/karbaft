@@ -293,7 +293,7 @@ pub async fn submit(
         return closed(&state).await;
     }
 
-    // First value wins; everything is trimmed. Only these three are read:
+    // First value wins; everything is trimmed. Only these four are read:
     // `page` comes from the URL, anything else (e.g. `status`) is ignored.
     let field = |name: &str| {
         fields
@@ -323,7 +323,7 @@ pub async fn submit(
         return res;
     }
 
-    let values: BTreeMap<String, String> = ["name", "phone", "message"]
+    let values: BTreeMap<String, String> = ["name", "phone", "channel", "message"]
         .into_iter()
         .map(|k| (k.to_owned(), field(k)))
         .collect();
@@ -341,12 +341,17 @@ pub async fn submit(
         ids: state.ids.clone(),
         cause: None,
     };
-    let input = json!({"data": {
+    let mut data = json!({
         "name": values["name"],
         "phone": values["phone"],
         "message": values["message"],
         "page": page.slug,
-    }});
+    });
+    // Optional: only forms with `ask_channel` send it.
+    if !values["channel"].is_empty() {
+        data["channel"] = json!(values["channel"]);
+    }
+    let input = json!({ "data": data });
     match state
         .commands
         .run(&ctx, &format!("{target}.intake"), input)

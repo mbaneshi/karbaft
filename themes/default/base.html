@@ -88,6 +88,11 @@ form.lead label { display: grid; gap: var(--space-gap-inline); }
 form.lead input, form.lead textarea { font: inherit; min-block-size: var(--size-touch); padding: var(--space-gap-inline) 0.7rem; color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
 form.lead [aria-invalid="true"] { border-color: var(--color-state-danger); }
 form.lead button { justify-self: start; }
+form.lead .choices { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); }
+form.lead .choices legend { padding: 0; margin-block-end: var(--space-gap-inline); }
+form.lead label.choice { display: inline-flex; align-items: center; gap: 0.4rem; min-block-size: var(--size-touch); padding-inline: 0.75rem; border: 1px solid var(--color-border-default); border-radius: var(--radius-pill); cursor: pointer; }
+form.lead label.choice:has(input:checked) { border-color: var(--color-accent-edge); }
+form.lead label.choice input { min-block-size: auto; padding: 0; accent-color: var(--color-accent-default); }
 .field-error { color: var(--color-state-danger); font-size: var(--font-size-sm); }
 .thanks { background: var(--color-surface-raised); padding: var(--space-inset-card); border-radius: var(--radius-card); border: 1px solid var(--color-accent-edge); }
 .thanks { display: flex; gap: var(--space-gap-inline); align-items: center; }
