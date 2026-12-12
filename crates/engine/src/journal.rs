@@ -181,7 +181,7 @@ impl Journal {
         .await?;
         anyhow::ensure!(fenced.is_some(), "lease is no longer held for this run");
         let last = sqlx::query(
-            "SELECT step_no, input_hash, status FROM engine_step
+            "SELECT step_no, kind, input_hash, status FROM engine_step
              WHERE run_id = ? ORDER BY step_no DESC LIMIT 1",
         )
         .bind(&l.run_id.0)
@@ -191,6 +191,7 @@ impl Journal {
         if let Some(r) = last {
             let no: i64 = r.try_get("step_no")?;
             if r.try_get::<String, _>("status")? == "started"
+                && r.try_get::<String, _>("kind")? == kind.as_str()
                 && r.try_get::<String, _>("input_hash")? == hash
             {
                 tx.commit().await?;
@@ -296,22 +297,48 @@ pub enum ToolOutcome {
     AlreadyApplied,
 }
 
-/// Runs command `name` with `cause = key`, unless that effect already
-/// committed. Read-only commands log nothing, so they simply run again.
-/// `pool` is needed for the applied check (neither `Commands` nor `Ctx`
-/// carries one).
+/// Runs command `name` as the effect of step `step_no`, with
+/// `cause = effect_key(run, step_no)` (derived here, never caller-supplied).
+/// Skips the run when that effect already committed. Read-only commands log
+/// nothing, so they simply run again. `pool` is needed for the applied and
+/// fence checks (neither `Commands` nor `Ctx` carries one).
+///
+/// The lease fence is re-checked immediately before the command runs; a lost
+/// lease returns `Forbidden("lease lost")` without running it.
+///
+/// Residual window: the fence check and the command's commit are not one
+/// transaction (`event_log.cause` has no unique index; core migrations are
+/// frozen). A holder that stalls longer than the 60 s lease between the fence
+/// check and the commit can still duplicate an effect; the fence makes that
+/// require a stall of more than 60 s.
 pub async fn run_tool(
     pool: &SqlitePool,
     cmds: &Commands,
     base: &Ctx,
-    key: &str,
+    lease: &Lease,
+    step_no: i64,
     name: &str,
     input: Value,
 ) -> Result<ToolOutcome, CommandError> {
-    if effect_applied(pool, key).await? {
+    let key = effect_key(&lease.run_id, step_no);
+    if effect_applied(pool, &key).await? {
         return Ok(ToolOutcome::AlreadyApplied);
     }
+    let held = sqlx::query(
+        "SELECT 1 FROM engine_run WHERE id = ? AND lease_token = ? AND status = 'running'",
+    )
+    .bind(&lease.run_id.0)
+    .bind(lease.token)
+    .fetch_optional(pool)
+    .await
+    .map_err(anyhow::Error::from)?
+    .is_some();
+    if !held {
+        return Err(CommandError::Forbidden {
+            reason: "lease lost".into(),
+        });
+    }
     let mut ctx = base.clone();
-    ctx.cause = Some(key.to_owned());
+    ctx.cause = Some(key);
     cmds.run(&ctx, name, input).await.map(ToolOutcome::Ran)
 }

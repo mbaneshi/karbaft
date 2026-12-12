@@ -317,7 +317,8 @@ async fn tool_with_applied_effect_is_not_rerun() {
         &t.pool,
         &t.cmds,
         &t.ctx,
-        &key,
+        &l,
+        1,
         "test.make_item",
         json!({"name": "a"}),
     )
@@ -329,7 +330,8 @@ async fn tool_with_applied_effect_is_not_rerun() {
         &t.pool,
         &t.cmds,
         &t.ctx,
-        &key,
+        &l,
+        1,
         "test.make_item",
         json!({"name": "a"}),
     )
@@ -349,9 +351,17 @@ async fn read_only_tool_reruns_harmlessly() {
     let l = claimed(&t).await;
     let key = effect_key(&l.run_id, 1);
     for _ in 0..2 {
-        let out = run_tool(&t.pool, &t.cmds, &t.ctx, &key, "test.read_items", json!({}))
-            .await
-            .unwrap();
+        let out = run_tool(
+            &t.pool,
+            &t.cmds,
+            &t.ctx,
+            &l,
+            1,
+            "test.read_items",
+            json!({}),
+        )
+        .await
+        .unwrap();
         assert!(matches!(out, ToolOutcome::Ran(_)));
     }
     assert!(!effect_applied(&t.pool, &key).await.unwrap());
@@ -364,4 +374,58 @@ async fn effect_key_is_not_derived_from_model_output() {
     assert_eq!(effect_key(&l.run_id, 3), format!("engine:{}:3", l.run_id.0));
     assert_eq!(effect_key(&l.run_id, 3), effect_key(&l.run_id, 3));
     assert_ne!(effect_key(&l.run_id, 3), effect_key(&l.run_id, 4));
+}
+
+#[tokio::test]
+async fn run_tool_refuses_after_lease_lost() {
+    let (t, _g) = setup().await;
+    let l = claimed(&t).await;
+    let clock2 = Arc::new(FixedClock(
+        Utc.with_ymd_and_hms(2026, 12, 13, 9, 5, 0).unwrap(),
+    ));
+    let l2 = RunStore::new(t.pool.clone(), clock2)
+        .claim_due("w2", 1)
+        .await
+        .unwrap()
+        .remove(0);
+    assert!(l2.token > l.token);
+    let err = run_tool(
+        &t.pool,
+        &t.cmds,
+        &t.ctx,
+        &l,
+        1,
+        "test.make_item",
+        json!({"name": "a"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { ref reason } if reason == "lease lost"));
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_test_item")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert!(
+        !effect_applied(&t.pool, &effect_key(&l.run_id, 1))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn begin_does_not_resume_step_of_different_kind() {
+    let (t, _g) = setup().await;
+    let l = claimed(&t).await;
+    let a = t
+        .journal
+        .begin(&l, StepKind::Model, &json!({"p": 1}), Provenance::Trusted)
+        .await
+        .unwrap();
+    let b = t
+        .journal
+        .begin(&l, StepKind::Tool, &json!({"p": 1}), Provenance::Trusted)
+        .await
+        .unwrap();
+    assert_eq!((a, b), (1, 2));
 }
