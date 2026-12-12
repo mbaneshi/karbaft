@@ -7,10 +7,14 @@
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
 pub mod browse;
+mod confirm;
 pub mod engine;
+pub mod hold;
+mod messages;
 pub mod model;
 pub mod occupancy;
 pub mod switches;
+pub mod tracking;
 
 use karb_core::sdk::{Module, ModuleBuilder};
 use model::*;
@@ -34,6 +38,7 @@ impl Module for Appointments {
         m.entity::<Booking>();
         m.entity::<switches::BookingSettings>();
         m.command_with(|db| browse::FindSlots { db });
+        m.command_with(|db| hold::Hold { db });
         m.setup(occupancy::SETUP);
     }
 }

@@ -68,6 +68,11 @@ const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 /// until then a later failure leaves the changeset `partial`, by design.
 const COMPOSITE: &[&str] = &["changeset.approve"];
 
+/// Pure reads: they write nothing, so K1 holds for them trivially and the
+/// fault injection has nothing to bite on. K3 still runs them.
+/// `appointment.find_slots`: free times only, no personal data, no event.
+const READS: &[&str] = &["appointment.find_slots"];
+
 /// Commands allowed to call a provider, and the one call each may make.
 /// `wallet.topup_request`: the gateway handshake is interactive (the payer
 /// is redirected now, so it cannot wait for the outbox). The call happens
@@ -618,6 +623,12 @@ async fn prepare(w: &World, name: &str) -> Value {
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
+        "appointment.find_slots" => json!({}),
+        // A clinic open all day but Friday; the last free start of the
+        // first free day after today (clear of the notice, whatever the
+        // wall clock says).
+        "appointment.hold" => json!({"token": appointment_token(w).await,
+                                     "name": "بیمار", "mobile": "09121234567"}),
         // An activity that also moves `k1-opp`'s follow-up (two entity writes).
         "crm.log_activity" => {
             crm_parents(w).await;
@@ -713,6 +724,71 @@ async fn prepare(w: &World, name: &str) -> Value {
     }
 }
 
+async fn appointment_token(w: &World) -> String {
+    let run = |cmd: &str, input: Value| {
+        let (w, cmd) = (w, cmd.to_owned());
+        async move {
+            w.state
+                .commands
+                .run(&w.owner, &cmd, input)
+                .await
+                .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
+        }
+    };
+    let loc = run(
+        "location.create",
+        json!({"data": {"name": "k1", "timezone": "Asia/Tehran"}}),
+    )
+    .await["id"]
+        .clone();
+    let svc = run(
+        "service.create",
+        json!({"data": {"name": "k1", "duration_min": 30, "location": loc}}),
+    )
+    .await["id"]
+        .clone();
+    let p = run(
+        "provider.create",
+        json!({"data": {"name": "k1", "location": loc}}),
+    )
+    .await["id"]
+        .clone();
+    run(
+        "provider_service.create",
+        json!({"data": {"provider": p, "service": svc}}),
+    )
+    .await;
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] {
+        run(
+            "availability_rule.create",
+            json!({"data": {"provider": p, "weekday": wd, "start": "08:00", "end": "20:00"}}),
+        )
+        .await;
+    }
+    let days = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p}),
+    )
+    .await;
+    let day = days["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .skip(1)
+        .find(|d| d["free"] == true)
+        .expect("a free day")["date"]
+        .clone();
+    let slots = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p, "day": day}),
+    )
+    .await;
+    slots["slots"].as_array().unwrap().last().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 fn prepare_plan() -> Value {
     json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
 }
@@ -788,6 +864,13 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
     let mut checked = 0;
     for name in command_names().await {
         let run = run_ok(&name).await;
+        if READS.contains(&name.as_str()) {
+            assert!(
+                run.business.is_empty() && run.events == 0 && run.outbox == 0,
+                "{name} is listed as a read but wrote"
+            );
+            continue;
+        }
         assert!(
             !run.business.is_empty() || run.events > 0,
             "{name}: the fixture wrote nothing, so a fault proves nothing"

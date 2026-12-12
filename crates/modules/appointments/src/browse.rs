@@ -24,6 +24,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 /// How many days the day list spans (the horizon may cut it shorter).
 const DAYS_SHOWN: u64 = 14;
 
+/// How far ahead staff may book (the visitor horizon does not apply).
+const STAFF_HORIZON_DAYS: u32 = 3650;
+
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct FindSlotsInput {
     /// A service id; omit to list the bookable services.
@@ -221,6 +224,8 @@ pub(crate) struct ServiceCtx {
     pub providers: Vec<(String, Provider, u32)>,
     /// `(pool, quantity)` the service occupies.
     pub requirements: Vec<(String, u32)>,
+    /// Staff booking: the online switches, notice and horizon do not apply.
+    pub staff: bool,
 }
 
 /// Loads a service and the providers that offer it and are bookable online.
@@ -229,11 +234,22 @@ pub(crate) async fn service_ctx(
     conn: &mut SqliteConnection,
     service_id: &str,
 ) -> Result<Option<ServiceCtx>, CommandError> {
+    service_ctx_as(conn, service_id, false).await
+}
+
+/// [`service_ctx`]; with `staff`, the online switches are ignored (staff
+/// book services and providers that are not bookable online).
+pub(crate) async fn service_ctx_as(
+    conn: &mut SqliteConnection,
+    service_id: &str,
+    staff: bool,
+) -> Result<Option<ServiceCtx>, CommandError> {
     let Some(service) = load::<Service>(conn, "appointments_service", service_id).await? else {
         return Ok(None);
     };
     let site = settings(conn).await?;
-    if !service.active || !resolve(&site, &service.switches, None, service.duration_min).online {
+    let online = resolve(&site, &service.switches, None, service.duration_min).online;
+    if !service.active || !(online || staff) {
         return Ok(None);
     }
     let tz = load::<Location>(conn, "appointments_location", &service.location)
@@ -264,7 +280,7 @@ pub(crate) async fn service_ctx(
         };
         let duration = link.duration_override_min.unwrap_or(service.duration_min);
         let eff = resolve(&site, &service.switches, Some(&p.switches), duration);
-        if p.active && eff.online {
+        if p.active && (eff.online || staff) {
             providers.push((link.provider, p, duration));
         }
     }
@@ -274,11 +290,12 @@ pub(crate) async fn service_ctx(
         site,
         providers,
         requirements,
+        staff,
     }))
 }
 
 impl ServiceCtx {
-    fn effective(&self, p: &Provider, duration: u32) -> Effective {
+    pub(crate) fn effective(&self, p: &Provider, duration: u32) -> Effective {
         resolve(
             &self.site,
             &self.service.switches,
@@ -311,7 +328,10 @@ impl ServiceCtx {
     }
 }
 
-/// The free start times of one provider on one local day.
+/// The free start times of one provider on one local day. With
+/// `ignore_busy`, what is already booked is left out: the starts the setup
+/// and switches allow at all.
+#[allow(clippy::too_many_arguments)]
 async fn provider_starts(
     conn: &mut SqliteConnection,
     cx: &ServiceCtx,
@@ -320,20 +340,29 @@ async fn provider_starts(
     duration: u32,
     now: DateTime<Utc>,
     day: NaiveDate,
+    ignore_busy: bool,
 ) -> Result<Vec<DateTime<Utc>>, CommandError> {
     let eff = cx.effective(provider, duration);
     let open = calendar_open(conn, cx, Cal::Provider(provider_id), &eff_closed(&eff), day).await?;
     if open.is_empty() {
         return Ok(Vec::new());
     }
-    let busy = busy(conn, provider_id, now, day).await?;
+    let busy = if ignore_busy {
+        Vec::new()
+    } else {
+        busy(conn, provider_id, now, day).await?
+    };
     let want = Want {
         duration_min: duration,
         buffer_before_min: eff.buffer_before_min,
         buffer_after_min: eff.buffer_after_min,
         start_step_min: eff.start_step_min,
-        min_notice_min: eff.min_notice_min,
-        horizon_days: eff.horizon_days,
+        min_notice_min: if cx.staff { 0 } else { eff.min_notice_min },
+        horizon_days: if cx.staff {
+            STAFF_HORIZON_DAYS
+        } else {
+            eff.horizon_days
+        },
     };
     let starts = engine::free_starts(&open, &busy, &want, now, cx.tz, day);
     if cx.requirements.is_empty() || starts.is_empty() {
@@ -348,10 +377,13 @@ async fn provider_starts(
     Ok(starts
         .into_iter()
         .filter(|t| {
-            reqs.pick(Span {
-                start: *t - before,
-                end: *t + dur + after,
-            })
+            reqs.pick_with(
+                Span {
+                    start: *t - before,
+                    end: *t + dur + after,
+                },
+                ignore_busy,
+            )
             .is_some()
         })
         .collect())
@@ -444,6 +476,11 @@ impl Units {
     /// pool), or `None` when some requirement cannot be met. Task 7's hold
     /// books these.
     pub(crate) fn pick(&self, window: Span) -> Option<Vec<String>> {
+        self.pick_with(window, false)
+    }
+
+    /// [`Units::pick`]; with `ignore_busy`, only opening hours count.
+    pub(crate) fn pick_with(&self, window: Span, ignore_busy: bool) -> Option<Vec<String>> {
         let mut out = Vec::new();
         for (qty, units) in &self.pools {
             let cands: Vec<(String, Vec<Span>)> = units
@@ -453,7 +490,10 @@ impl Units {
                         .iter()
                         .any(|o| o.start <= window.start && window.end <= o.end)
                 })
-                .map(|u| (u.id.clone(), u.busy.clone()))
+                .map(|u| {
+                    let busy = if ignore_busy { vec![] } else { u.busy.clone() };
+                    (u.id.clone(), busy)
+                })
                 .collect();
             out.extend(engine::units_free(&cands, window, *qty)?);
         }
@@ -508,13 +548,24 @@ pub(crate) async fn starts_on(
     now: DateTime<Utc>,
     day: NaiveDate,
 ) -> Result<Vec<(DateTime<Utc>, Vec<String>)>, CommandError> {
+    starts_on_with(conn, cx, provider, now, day, false).await
+}
+
+async fn starts_on_with(
+    conn: &mut SqliteConnection,
+    cx: &ServiceCtx,
+    provider: Option<&str>,
+    now: DateTime<Utc>,
+    day: NaiveDate,
+    ignore_busy: bool,
+) -> Result<Vec<(DateTime<Utc>, Vec<String>)>, CommandError> {
     let mut per = Vec::new();
     match provider {
         Some(id) => {
             if let Some((_, p, dur)) = cx.providers.iter().find(|(pid, _, _)| pid == id) {
                 per.push((
                     id.to_owned(),
-                    provider_starts(conn, cx, id, p, *dur, now, day).await?,
+                    provider_starts(conn, cx, id, p, *dur, now, day, ignore_busy).await?,
                 ));
             }
         }
@@ -522,13 +573,57 @@ pub(crate) async fn starts_on(
             for (id, p, dur) in &cx.providers {
                 per.push((
                     id.clone(),
-                    provider_starts(conn, cx, id, p, *dur, now, day).await?,
+                    provider_starts(conn, cx, id, p, *dur, now, day, ignore_busy).await?,
                 ));
             }
         }
         None => {}
     }
     Ok(engine::merge_any(per))
+}
+
+/// One start re-checked against the setup and the switches (Task 7's hold,
+/// Task 11's staff booking), leaving out what is already booked: whether it
+/// is taken is the caller's question, asked in its write transaction.
+pub(crate) struct SlotCheck {
+    pub cx: ServiceCtx,
+    /// The local day of the start.
+    pub day: NaiveDate,
+    /// The providers for whom the start is valid, in input order: one when
+    /// a provider was named, the candidates for "any" otherwise.
+    pub providers: Vec<String>,
+}
+
+/// `None` unless the service is active (and online, for visitors), the
+/// provider offers it (and is online), and `start` is one of the starts the
+/// engine allows that day: on the step grid, inside opening hours and, for
+/// visitors (`staff` false), past the notice and within the horizon.
+pub(crate) async fn check_slot(
+    conn: &mut SqliteConnection,
+    service_id: &str,
+    provider: Option<&str>,
+    start: DateTime<Utc>,
+    now: DateTime<Utc>,
+    staff: bool,
+) -> Result<Option<SlotCheck>, CommandError> {
+    let Some(cx) = service_ctx_as(conn, service_id, staff).await? else {
+        return Ok(None);
+    };
+    let day = start.with_timezone(&cx.tz).date_naive();
+    let starts = starts_on_with(conn, &cx, provider, now, day, true).await?;
+    let Some((_, ids)) = starts.into_iter().find(|(t, _)| *t == start) else {
+        return Ok(None);
+    };
+    let providers: Vec<String> = cx
+        .providers
+        .iter()
+        .map(|(id, _, _)| id.clone())
+        .filter(|id| ids.contains(id))
+        .collect();
+    if providers.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(SlotCheck { cx, day, providers }))
 }
 
 pub struct FindSlots {
