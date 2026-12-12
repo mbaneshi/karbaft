@@ -3,6 +3,7 @@
 use crate::{
     analytics::{self, Visit},
     app::AppState,
+    booking::{self, BookingQuery},
     forms,
 };
 use axum::{
@@ -33,6 +34,7 @@ pub fn public_router() -> Router<AppState> {
             "/f/{slug}/{block_id}",
             post(forms::submit).layer(DefaultBodyLimit::max(forms::BODY_LIMIT)),
         )
+        .merge(booking::routes())
         .route("/{slug}", get(page_by_slug))
 }
 
@@ -44,11 +46,26 @@ pub struct FormState {
     pub block_id: Option<String>,
     pub errors: BTreeMap<String, String>,
     pub values: BTreeMap<String, String>,
+    /// The booking blocks' step choices (`?s=&p=&d=`).
+    pub booking: BookingQuery,
 }
 
 #[derive(Deserialize)]
 struct PageQuery {
     sent: Option<String>,
+    s: Option<String>,
+    p: Option<String>,
+    d: Option<String>,
+}
+
+impl PageQuery {
+    fn form_state(&self) -> FormState {
+        FormState {
+            sent: self.sent.as_deref() == Some("1"),
+            booking: BookingQuery::new(self.s.as_deref(), self.p.as_deref(), self.d.as_deref()),
+            ..Default::default()
+        }
+    }
 }
 
 fn ok_html(html: String) -> Response {
@@ -319,6 +336,7 @@ fn render_block(
     block: &Block,
     form: &FormState,
     posts: &Value,
+    bookings: &BTreeMap<String, Value>,
 ) -> Option<String> {
     let def = karb_core::site::builtin_blocks()
         .iter()
@@ -346,6 +364,7 @@ fn render_block(
         block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)) },
         page => context! { slug => &page.slug, title => &page.title },
         posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
+        booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
         errors => if mine { &form.errors } else { &empty },
         values => if mine { &form.values } else { &empty },
@@ -422,6 +441,14 @@ pub(crate) async fn render_page_drafts(
     } else {
         Value::UNDEFINED
     };
+    // Each booking block reads the free times for the visitor's choices.
+    let mut bookings = BTreeMap::new();
+    for b in page.doc.sections.iter().flat_map(|s| &s.blocks) {
+        if b.type_ == "booking" {
+            let view = booking::block_view(state, page, b, &form.booking).await;
+            bookings.insert(b.id.clone(), view);
+        }
+    }
     let sections: Vec<Value> = page
         .doc
         .sections
@@ -430,7 +457,7 @@ pub(crate) async fn render_page_drafts(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &posts))
+                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings))
                 .map(Value::from_safe_string)
                 .collect();
             context! {
@@ -472,10 +499,7 @@ async fn home_inner(state: &AppState, q: PageQuery) -> Response {
     let state = state.clone();
     match load_page(&state, "home").await {
         Ok(Some(page)) => {
-            let form = FormState {
-                sent: q.sent.as_deref() == Some("1"),
-                ..Default::default()
-            };
+            let form = q.form_state();
             return render_page(&state, &page, &form, false, None).await;
         }
         Ok(None) => {}
@@ -496,10 +520,7 @@ async fn page_by_slug(
 ) -> Response {
     let res = match load_page(&state, &slug).await {
         Ok(Some(page)) => {
-            let form = FormState {
-                sent: q.sent.as_deref() == Some("1"),
-                ..Default::default()
-            };
+            let form = q.form_state();
             render_page(&state, &page, &form, false, None).await
         }
         Ok(None) => not_found(&state).await,

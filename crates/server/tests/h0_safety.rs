@@ -300,6 +300,8 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
         .collect();
     marked.sort_unstable();
     let mut reviewed = VISITOR_COMMANDS.to_vec();
+    // A build without the appointments module registers none of its commands.
+    reviewed.retain(|n| cfg!(feature = "appointments") || !n.starts_with("appointment."));
     reviewed.sort_unstable();
     assert_eq!(
         marked, reviewed,

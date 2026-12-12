@@ -1,0 +1,816 @@
+//! The `booking` block's public, no-JavaScript flow (appointments module).
+//!
+//! The block itself walks the visitor through service → provider → day →
+//! time with plain GET forms (`?s=&p=&d=` on the page), reading
+//! `appointment.find_slots`. Picking a time POSTs the name, mobile and
+//! answers to `/b/{slug}/{block_id}/hold`; with the SMS code on, the visitor
+//! types it on the code page, which POSTs `/b/{slug}/{block_id}/confirm`.
+//! The done page is shareable by URL, so it shows no name or mobile.
+//!
+//! Like the lead form: honeypot, per-IP limit (`intake_limiter`), a capped
+//! body, an anonymous visitor actor, and no logging of anything the visitor
+//! typed (K6): only error codes are logged.
+
+use crate::app::AppState;
+use crate::forms::{BODY_LIMIT, ClientKey, field_message};
+use crate::public::{FormState, base_ctx, load_page, render_page, server_error};
+use axum::{
+    Form, Router,
+    extract::{DefaultBodyLimit, Path, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use karb_core::{
+    auth::Actor,
+    command::{CommandError, FieldErrors},
+    ctx::Ctx,
+    jalali::{day_label, persian_digits},
+    site::{Block, Page},
+};
+use minijinja::{Value, context, value::Serde};
+use serde_json::{Map, json};
+use std::collections::BTreeMap;
+
+/// The module a booking block needs.
+pub const MODULE: &str = "appointments";
+
+/// The permission the visitor actor carries.
+const VISIT: &str = "appointment:visit";
+
+/// The longest name accepted (the form's `maxlength`).
+const MAX_NAME: usize = 80;
+
+/// The longest idempotency key `appointment.hold` takes.
+const MAX_KEY: usize = 100;
+
+/// Booking statuses the done page shows a booking for; a second confirm
+/// finding one of these goes there instead of an error.
+const DONE: &[&str] = &["booked", "confirmed", "pending_approval"];
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/b/{slug}/{block_id}/hold",
+            post(hold).layer(DefaultBodyLimit::max(BODY_LIMIT)),
+        )
+        .route(
+            "/b/{slug}/{block_id}/confirm",
+            post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
+        )
+        .route("/b/{slug}/{block_id}/code/{booking}", get(code_page))
+        .route("/b/{slug}/{block_id}/done/{booking}", get(done_page))
+}
+
+/// The visitor's choices so far: `?s=` service, `?p=` provider or `any`,
+/// `?d=` day (`YYYY-MM-DD`). Only ever passed back to `find_slots` and into
+/// links; nothing trusts them.
+#[derive(Debug, Default, Clone)]
+pub struct BookingQuery {
+    pub s: Option<String>,
+    pub p: Option<String>,
+    pub d: Option<String>,
+}
+
+fn non_empty(v: Option<&str>) -> Option<String> {
+    v.map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 100)
+        .map(str::to_owned)
+}
+
+impl BookingQuery {
+    pub fn new(s: Option<&str>, p: Option<&str>, d: Option<&str>) -> BookingQuery {
+        BookingQuery {
+            s: non_empty(s),
+            p: non_empty(p),
+            d: non_empty(d).filter(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()),
+        }
+    }
+
+    /// The choices a block acts on: a fixed service replaces `s`, and each
+    /// step needs the one before it.
+    fn for_block(&self, block: &Block) -> BookingQuery {
+        let s = fixed_service(block).or_else(|| self.s.clone());
+        let p = s.as_ref().and(self.p.clone());
+        let d = p.as_ref().and(self.d.clone());
+        BookingQuery { s, p, d }
+    }
+
+    /// `?s=…&p=…&d=…` for a link back to the page (empty when nothing is chosen).
+    fn query_string(&self) -> String {
+        let mut q = url::form_urlencoded::Serializer::new(String::new());
+        for (k, v) in [("s", &self.s), ("p", &self.p), ("d", &self.d)] {
+            if let Some(v) = v {
+                q.append_pair(k, v);
+            }
+        }
+        let q = q.finish();
+        if q.is_empty() { q } else { format!("?{q}") }
+    }
+}
+
+fn fixed_service(block: &Block) -> Option<String> {
+    non_empty(block.props["service"].as_str())
+}
+
+/// A URL for an attribute: HTML-escaped here and marked safe, so the
+/// template does not also escape its slashes (`&#x2f;`).
+fn href(url: String) -> Value {
+    let mut out = String::with_capacity(url.len());
+    for c in url.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    Value::from_safe_string(out)
+}
+
+/// The page's own path: `/` for `home`.
+fn page_path(slug: &str) -> String {
+    if slug == "home" {
+        "/".to_owned()
+    } else {
+        format!("/{slug}")
+    }
+}
+
+fn visitor(state: &AppState) -> Ctx {
+    Ctx {
+        actor: Actor::visitor(vec![VISIT.to_owned()]),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
+}
+
+/// The root error code of a refused command (`""` when there is none).
+fn root_code(e: &FieldErrors) -> &str {
+    e.codes.get("").map(String::as_str).unwrap_or("")
+}
+
+async fn find_slots(state: &AppState, q: &BookingQuery) -> Result<serde_json::Value, CommandError> {
+    let mut input = Map::new();
+    for (k, v) in [("service", &q.s), ("provider", &q.p), ("day", &q.d)] {
+        if let Some(v) = v {
+            input.insert(k.to_owned(), json!(v));
+        }
+    }
+    state
+        .commands
+        .run(
+            &visitor(state),
+            "appointment.find_slots",
+            serde_json::Value::Object(input),
+        )
+        .await
+}
+
+/// What `blocks/booking.html` renders for one booking block: the module's
+/// answer for the visitor's choices plus the labels of what was chosen.
+/// `closed` when the module is off or the read fails.
+pub(crate) async fn block_view(
+    state: &AppState,
+    page: &Page,
+    block: &Block,
+    query: &BookingQuery,
+) -> Value {
+    let closed = context! { closed => true };
+    if !state.modules.is_enabled(MODULE) {
+        return closed;
+    }
+    let q = query.for_block(block);
+    let out = match find_slots(state, &q).await {
+        Ok(v) => v,
+        Err(e) => {
+            let code = match &e {
+                CommandError::Invalid(f) => root_code(f).to_owned(),
+                // The variant only: a message may quote the visitor's query.
+                CommandError::Forbidden { .. } => "forbidden".to_owned(),
+                CommandError::NotFound(_) | CommandError::EntityNotFound => "not_found".to_owned(),
+                CommandError::ModuleDisabled | CommandError::ModuleUnknown => "module".to_owned(),
+                _ => "other".to_owned(),
+            };
+            tracing::warn!(page = %page.slug, block = %block.id, code = %code, "booking block read failed");
+            return closed;
+        }
+    };
+    let find = |list: &str, id: &Option<String>, key: &str| {
+        let id = id.as_deref()?;
+        out[list]
+            .as_array()?
+            .iter()
+            .find(|x| x[key].as_str() == Some(id))
+            .cloned()
+    };
+    let service = find("services", &q.s, "id");
+    let provider_name = match q.p.as_deref() {
+        Some("any") => Some("هر کدام".to_owned()),
+        _ => find("providers", &q.p, "id").and_then(|p| p["name"].as_str().map(str::to_owned)),
+    };
+    let day = find("days", &q.d, "date");
+    let path = page_path(&page.slug);
+    let back = |q: BookingQuery| href(format!("{path}{}#{}", q.query_string(), block.id));
+    context! {
+        closed => false,
+        fixed => fixed_service(block).is_some(),
+        s => &q.s,
+        p => &q.p,
+        d => &q.d,
+        services => Value::from(Serde(&out["services"])),
+        providers => Value::from(Serde(&out["providers"])),
+        any_provider => out["any_provider"].as_bool().unwrap_or(false),
+        days => Value::from(Serde(&out["days"])),
+        slots => Value::from(Serde(&out["slots"])),
+        empty_note => out["empty_note"].as_bool().unwrap_or(true),
+        service => Value::from(Serde(&service)),
+        provider_name => provider_name,
+        day_label => day.as_ref().and_then(|d| d["label"].as_str().map(str::to_owned)),
+        path => href(path.clone()),
+        change_service => back(BookingQuery::default()),
+        change_provider => back(BookingQuery { s: q.s.clone(), ..Default::default() }),
+        change_day => back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None }),
+        action => href(format!("/b/{}/{}/hold", page.slug, block.id)),
+        // A fresh key per render: a double submit of this form returns the
+        // same booking instead of a second one.
+        key => state.ids.new_id(),
+    }
+}
+
+/// The published page and its booking block, if both exist.
+async fn booking_block(
+    state: &AppState,
+    slug: &str,
+    block_id: &str,
+) -> Result<Option<(Page, Block)>, Response> {
+    let page = match load_page(state, slug).await {
+        Ok(Some(p)) => p,
+        Ok(None) => return Ok(None),
+        Err(e) => return Err(server_error(state, "booking page lookup", &e)),
+    };
+    let block = page
+        .doc
+        .sections
+        .iter()
+        .flat_map(|s| s.blocks.iter())
+        .find(|b| b.id == block_id && b.type_ == "booking")
+        .cloned();
+    Ok(block.map(|b| (page, b)))
+}
+
+async fn page_ctx(state: &AppState, status: StatusCode, template: &str, extra: Value) -> Response {
+    let (site, theme) = base_ctx(state).await;
+    match state
+        .renderer
+        .render(template, context! { site, theme, ..extra })
+    {
+        Ok(html) => (status, Html(html)).into_response(),
+        Err(e) => server_error(state, template, &e),
+    }
+}
+
+async fn notice(
+    state: &AppState,
+    status: StatusCode,
+    code: &str,
+    title: &str,
+    message: &str,
+) -> Response {
+    page_ctx(
+        state,
+        status,
+        "notice.html",
+        context! { code, title, message },
+    )
+    .await
+}
+
+async fn closed(state: &AppState) -> Response {
+    notice(
+        state,
+        StatusCode::NOT_FOUND,
+        "booking.closed",
+        "نوبت‌دهی در دسترس نیست",
+        "این بخش نوبت‌دهی بسته شده یا وجود ندارد.",
+    )
+    .await
+}
+
+async fn not_found(state: &AppState) -> Response {
+    notice(
+        state,
+        StatusCode::NOT_FOUND,
+        "booking.unknown",
+        "این نوبت پیدا نشد",
+        "نشانی درست نیست یا این نوبت دیگر وجود ندارد.",
+    )
+    .await
+}
+
+async fn rate_limited(state: &AppState) -> Response {
+    let mut res = notice(
+        state,
+        StatusCode::TOO_MANY_REQUESTS,
+        "intake.rate_limited",
+        "تلاش‌ها زیاد بود",
+        "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+    )
+    .await;
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    res
+}
+
+fn see_other(state: &AppState, to: String) -> Response {
+    match HeaderValue::try_from(to) {
+        Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
+        Err(e) => server_error(state, "booking redirect", &e),
+    }
+}
+
+fn done_url(slug: &str, block_id: &str, booking: &str) -> String {
+    format!("/b/{slug}/{block_id}/done/{booking}")
+}
+
+fn code_url(slug: &str, block_id: &str, booking: &str) -> String {
+    format!("/b/{slug}/{block_id}/code/{booking}")
+}
+
+/// «این زمان همین حالا گرفته شد», with a link back keeping the choices.
+async fn taken(state: &AppState, page: &Page, block: &Block, q: &BookingQuery) -> Response {
+    let back = format!(
+        "{}{}#{}",
+        page_path(&page.slug),
+        q.for_block(block).query_string(),
+        block.id
+    );
+    page_ctx(
+        state,
+        StatusCode::CONFLICT,
+        "booking/taken.html",
+        context! { back => href(back) },
+    )
+    .await
+}
+
+async fn expired(state: &AppState, page: &Page, block: &Block, q: &BookingQuery) -> Response {
+    let back = format!(
+        "{}{}#{}",
+        page_path(&page.slug),
+        q.for_block(block).query_string(),
+        block.id
+    );
+    page_ctx(
+        state,
+        StatusCode::GONE,
+        "booking/expired.html",
+        context! { back => href(back) },
+    )
+    .await
+}
+
+/// First value of a form field, trimmed.
+fn first(fields: &[(String, String)], name: &str) -> String {
+    fields
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// `{key, label, required}` of the chosen service's questions, as the
+/// visitor-facing read lists them.
+async fn questions(state: &AppState, service: Option<&str>) -> Vec<serde_json::Value> {
+    let Some(service) = service else {
+        return Vec::new();
+    };
+    let q = BookingQuery {
+        s: Some(service.to_owned()),
+        ..Default::default()
+    };
+    let Ok(out) = find_slots(state, &q).await else {
+        return Vec::new();
+    };
+    out["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| s["id"].as_str() == Some(service))
+        .and_then(|s| s["questions"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// Hold's field errors as `{form field: Persian message}`: `/data/name`,
+/// `/data/mobile` and `/data/answers/<key>` (shown on `q_<i>`).
+fn field_errors(e: &FieldErrors, keys: &[String]) -> BTreeMap<String, String> {
+    e.codes
+        .iter()
+        .filter_map(|(pointer, code)| {
+            let rest = pointer.strip_prefix("/data/")?;
+            let field = match rest.split_once('/') {
+                Some(("answers", key)) => format!("q_{}", keys.iter().position(|k| k == key)?),
+                None if rest == "name" || rest == "mobile" => rest.to_owned(),
+                _ => return None,
+            };
+            Some((field, field_message(code).to_owned()))
+        })
+        .collect()
+}
+
+pub async fn hold(
+    State(state): State<AppState>,
+    Path((slug, block_id)): Path<(String, String)>,
+    ClientKey(client): ClientKey,
+    Form(fields): Form<Vec<(String, String)>>,
+) -> Response {
+    // 0. The published page, its booking block and the module.
+    let (page, block) = match booking_block(&state, &slug, &block_id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return closed(&state).await,
+        Err(res) => return res,
+    };
+    if !state.modules.is_enabled(MODULE) {
+        return closed(&state).await;
+    }
+    let path = page_path(&page.slug);
+
+    // 1. Honeypot (any non-empty `website`): pretend it worked.
+    if fields
+        .iter()
+        .any(|(k, v)| k == "website" && !v.trim().is_empty())
+    {
+        return see_other(&state, format!("{path}#{block_id}"));
+    }
+
+    // 2. Per-address limit; every submission past the honeypot counts.
+    if !state.intake_limiter.allow(&client, state.clock.now()) {
+        return rate_limited(&state).await;
+    }
+
+    // Only these fields are read; anything else (e.g. `cancel_base`) is
+    // ignored. `s`/`p`/`d` only rebuild the page and its links.
+    let query = BookingQuery::new(
+        Some(&first(&fields, "s")),
+        Some(&first(&fields, "p")),
+        Some(&first(&fields, "d")),
+    )
+    .for_block(&block);
+    let qs = questions(&state, query.s.as_deref()).await;
+    let keys: Vec<String> = qs
+        .iter()
+        .map(|q| q["key"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    let mut values = BTreeMap::new();
+    let mut answers = Map::new();
+    for name in ["name", "mobile"] {
+        values.insert(name.to_owned(), first(&fields, name));
+    }
+    for (i, key) in keys.iter().enumerate() {
+        let v = first(&fields, &format!("q_{i}"));
+        values.insert(format!("q_{i}"), v.clone());
+        answers.insert(key.clone(), json!(v));
+    }
+    let rerender = |errors: BTreeMap<String, String>| FormState {
+        sent: false,
+        block_id: Some(block_id.clone()),
+        errors,
+        values: values.clone(),
+        booking: query.clone(),
+    };
+    let name = &values["name"];
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        let code = if name.is_empty() {
+            "required"
+        } else {
+            "maxLength"
+        };
+        let errors = BTreeMap::from([("name".to_owned(), field_message(code).to_owned())]);
+        return render_page(&state, &page, &rerender(errors), false, None).await;
+    }
+    let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
+
+    // 3. Hold, as an anonymous visitor. The cancel link's origin is ours,
+    // never the form's.
+    let input = json!({
+        "token": first(&fields, "token"),
+        "name": name,
+        "mobile": values["mobile"],
+        "answers": answers,
+        "idempotency_key": key,
+        "cancel_base": state.config.base_url.as_str(),
+    });
+    let out = match state
+        .commands
+        .run(&visitor(&state), "appointment.hold", input)
+        .await
+    {
+        Ok(out) => out,
+        Err(CommandError::Invalid(e)) => {
+            return match root_code(&e) {
+                "slot.taken" | "slot.invalid" => taken(&state, &page, &block, &query).await,
+                "limit.mobile" => {
+                    notice(
+                        &state,
+                        StatusCode::CONFLICT,
+                        "limit.mobile",
+                        "نوبت‌های این شماره به سقف رسیده",
+                        "این شماره چند نوبت آینده دارد؛ برای نوبت تازه با ما تماس بگیرید.",
+                    )
+                    .await
+                }
+                "" => {
+                    let errors = field_errors(&e, &keys);
+                    if errors.is_empty() {
+                        // Codes only: messages may quote what the visitor typed.
+                        tracing::warn!(codes = ?e.codes, "booking hold rejected");
+                        return server_error(&state, "booking hold", &"invalid input");
+                    }
+                    render_page(&state, &page, &rerender(errors), false, None).await
+                }
+                code => {
+                    tracing::warn!(code = %code, "booking hold refused");
+                    closed(&state).await
+                }
+            };
+        }
+        Err(
+            CommandError::Forbidden { .. }
+            | CommandError::NotFound(_)
+            | CommandError::ModuleDisabled
+            | CommandError::ModuleUnknown,
+        ) => return closed(&state).await,
+        Err(e) => return server_error(&state, "booking hold", &e),
+    };
+
+    // 4. POST/redirect/GET.
+    let booking = out["booking"].as_str().unwrap_or_default();
+    if out["code"].as_str().is_some() {
+        // TODO(task-10): send the code by SMS here (an idempotent replay
+        // returns no code, so a code is never sent twice).
+        return see_other(&state, code_url(&slug, &block_id, booking));
+    }
+    match out["status"].as_str() {
+        Some("held") => see_other(&state, code_url(&slug, &block_id, booking)),
+        Some("expired") => expired(&state, &page, &block, &query).await,
+        _ => see_other(&state, done_url(&slug, &block_id, booking)),
+    }
+}
+
+/// One booking row's data, if it exists.
+async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
+    let row: Option<(String,)> =
+        match sqlx::query_as("SELECT data FROM appointments_booking WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(error = %e, "booking lookup failed");
+                None
+            }
+        };
+    row.and_then(|(d,)| serde_json::from_str(&d).ok())
+}
+
+async fn render_code(
+    state: &AppState,
+    status: StatusCode,
+    slug: &str,
+    block_id: &str,
+    booking: &str,
+    error: Option<String>,
+) -> Response {
+    page_ctx(
+        state,
+        status,
+        "booking/code.html",
+        context! {
+            action => href(format!("/b/{slug}/{block_id}/confirm")),
+            booking,
+            error,
+        },
+    )
+    .await
+}
+
+pub async fn code_page(
+    State(state): State<AppState>,
+    Path((slug, block_id, booking)): Path<(String, String, String)>,
+) -> Response {
+    let (page, block) = match booking_block(&state, &slug, &block_id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return closed(&state).await,
+        Err(res) => return res,
+    };
+    let Some(row) = booking_row(&state, &booking).await else {
+        return not_found(&state).await;
+    };
+    match row["status"].as_str() {
+        Some("held") => {
+            let lapsed = row["hold_expires_at"]
+                .as_str()
+                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+                .is_none_or(|t| t.with_timezone(&Utc) <= state.clock.now());
+            if lapsed {
+                return expired(&state, &page, &block, &BookingQuery::default()).await;
+            }
+            render_code(&state, StatusCode::OK, &slug, &block_id, &booking, None).await
+        }
+        Some(s) if DONE.contains(&s) => see_other(&state, done_url(&slug, &block_id, &booking)),
+        _ => expired(&state, &page, &block, &BookingQuery::default()).await,
+    }
+}
+
+pub async fn confirm(
+    State(state): State<AppState>,
+    Path((slug, block_id)): Path<(String, String)>,
+    ClientKey(client): ClientKey,
+    Form(fields): Form<Vec<(String, String)>>,
+) -> Response {
+    let (page, block) = match booking_block(&state, &slug, &block_id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return closed(&state).await,
+        Err(res) => return res,
+    };
+    if !state.modules.is_enabled(MODULE) {
+        return closed(&state).await;
+    }
+    if !state.intake_limiter.allow(&client, state.clock.now()) {
+        return rate_limited(&state).await;
+    }
+    let booking = first(&fields, "booking");
+    let input = json!({
+        "booking": booking,
+        "code": first(&fields, "code"),
+        "cancel_base": state.config.base_url.as_str(),
+    });
+    match state
+        .commands
+        .run(&visitor(&state), "appointment.confirm", input)
+        .await
+    {
+        Ok(_) => see_other(&state, done_url(&slug, &block_id, &booking)),
+        Err(CommandError::Invalid(e)) => match root_code(&e) {
+            "hold.unknown" => {
+                // A double submit: the first one already booked it.
+                let status = booking_row(&state, &booking)
+                    .await
+                    .and_then(|r| r["status"].as_str().map(str::to_owned));
+                if status.as_deref().is_some_and(|s| DONE.contains(&s)) {
+                    see_other(&state, done_url(&slug, &block_id, &booking))
+                } else {
+                    not_found(&state).await
+                }
+            }
+            "hold.expired" | "code.burnt" => {
+                expired(&state, &page, &block, &BookingQuery::default()).await
+            }
+            "code.wrong" => {
+                // The message is ours (`left=<n>`), not the visitor's.
+                let left = e
+                    .messages
+                    .get("")
+                    .and_then(|m| m.strip_prefix("left="))
+                    .and_then(|n| n.parse::<u32>().ok())
+                    .unwrap_or(0);
+                let error = format!(
+                    "کد درست نیست؛ {} بار دیگر می‌توانید امتحان کنید.",
+                    persian_digits(&left.to_string())
+                );
+                render_code(
+                    &state,
+                    StatusCode::OK,
+                    &slug,
+                    &block_id,
+                    &booking,
+                    Some(error),
+                )
+                .await
+            }
+            code => {
+                tracing::warn!(code = %code, "booking confirm refused");
+                closed(&state).await
+            }
+        },
+        Err(
+            CommandError::Forbidden { .. }
+            | CommandError::NotFound(_)
+            | CommandError::ModuleDisabled
+            | CommandError::ModuleUnknown,
+        ) => closed(&state).await,
+        Err(e) => server_error(&state, "booking confirm", &e),
+    }
+}
+
+fn status_label(status: &str) -> &'static str {
+    match status {
+        "booked" => "نوبت شما رزرو شد",
+        "confirmed" => "نوبت شما تأیید شد",
+        "pending_approval" => "درخواست نوبت ثبت شد؛ پس از تأیید خبر می‌دهیم",
+        "attended" => "این نوبت انجام شد",
+        "cancelled" => "این نوبت لغو شد",
+        _ => "این نوبت دیگر برقرار نیست",
+    }
+}
+
+/// The name of one entity row (`service`), if any.
+async fn row_field(state: &AppState, table: &str, id: &str, field: &str) -> Option<String> {
+    // `table` and `field` are literals below, never input.
+    let sql = format!("SELECT json_extract(data, '$.{field}') FROM {table} WHERE id = ?");
+    sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await
+        .ok()
+        .flatten()
+        .flatten()
+}
+
+/// The shareable result page: tracking code, status, service, day and time.
+/// Never the name or mobile.
+pub async fn done_page(
+    State(state): State<AppState>,
+    Path((slug, block_id, booking)): Path<(String, String, String)>,
+) -> Response {
+    match booking_block(&state, &slug, &block_id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return closed(&state).await,
+        Err(res) => return res,
+    }
+    let Some(row) = booking_row(&state, &booking).await else {
+        return not_found(&state).await;
+    };
+    let status = row["status"].as_str().unwrap_or_default();
+    if status == "held" {
+        return see_other(&state, code_url(&slug, &block_id, &booking));
+    }
+    let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
+        return not_found(&state).await;
+    };
+    let s = |k: &str| row[k].as_str().unwrap_or_default();
+    let service = row_field(&state, "appointments_service", s("service"), "name").await;
+    let tz: chrono_tz::Tz = row_field(&state, "appointments_location", s("location"), "timezone")
+        .await
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(chrono_tz::Asia::Tehran);
+    let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
+        .ok()
+        .map(day_label);
+    let time = DateTime::parse_from_rfc3339(s("start_at"))
+        .ok()
+        .map(|t| persian_digits(&t.with_timezone(&tz).format("%H:%M").to_string()));
+    page_ctx(
+        &state,
+        StatusCode::OK,
+        "booking/done.html",
+        context! {
+            tracking_code,
+            status => status,
+            status_label => status_label(status),
+            service,
+            day,
+            time,
+            home => href(page_path(&slug)),
+        },
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hold_pointers_map_to_form_fields() {
+        let mut e = FieldErrors::default();
+        e.insert("/data/mobile".into(), "phone".into(), "x".into());
+        e.insert(
+            "/data/answers/insurance".into(),
+            "required".into(),
+            "x".into(),
+        );
+        e.insert(
+            "/data/answers/unknown".into(),
+            "required".into(),
+            "x".into(),
+        );
+        let m = field_errors(&e, &["note".into(), "insurance".into()]);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m["mobile"], "شمارهٔ موبایل درست نیست.");
+        assert_eq!(m["q_1"], "این خانه لازم است.");
+    }
+
+    #[test]
+    fn query_string_encodes_and_skips_missing() {
+        let q = BookingQuery::new(Some("a b"), Some("any"), Some("2026-12-16"));
+        assert_eq!(q.query_string(), "?s=a+b&p=any&d=2026-12-16");
+        assert_eq!(BookingQuery::default().query_string(), "");
+        assert!(BookingQuery::new(None, None, Some("bad")).d.is_none());
+    }
+}

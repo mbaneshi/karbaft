@@ -201,7 +201,7 @@ fn ip_key(ip: IpAddr) -> String {
 
 /// Persian copy for the validation codes a lead form can produce (mirrors
 /// the dashboard's `fieldMessage`).
-fn field_message(code: &str) -> &'static str {
+pub(crate) fn field_message(code: &str) -> &'static str {
     match code {
         "required" => "این خانه لازم است.",
         "minLength" => "این خانه نباید خالی باشد.",
@@ -332,6 +332,7 @@ pub async fn submit(
         block_id: Some(block_id.clone()),
         errors,
         values: values.clone(),
+        ..Default::default()
     };
 
     // 4. Intake (the core normalizes the phone: `x-type: phone`) as an anonymous visitor.

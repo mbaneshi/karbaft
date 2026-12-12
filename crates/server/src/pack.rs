@@ -155,15 +155,24 @@ async fn run(
 
 /// Every form block must target an enabled intake entity in this build, or
 /// it would render and silently store nothing (for example the professional
-/// pack in a build without the leads module). Checked before any write.
+/// pack in a build without the leads module). Likewise a booking block needs
+/// the appointments module. Checked before any write.
 fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     let accepted = state.modules.intake_perms();
+    let bookings = state.modules.is_enabled(crate::booking::MODULE);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
         while let Some(v) = stack.pop() {
             match v {
                 serde_json::Value::Object(o) => {
+                    if o.get("type").and_then(|t| t.as_str()) == Some("booking") && !bookings {
+                        return Err(anyhow!(
+                            "page `{}`: booking block needs the `appointments` module, which this build \
+                             does not have enabled; remove the block or build with that module",
+                            page.slug
+                        ));
+                    }
                     if o.get("type").and_then(|t| t.as_str()) == Some("form") {
                         let target = o
                             .get("props")

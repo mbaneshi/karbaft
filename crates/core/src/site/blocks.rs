@@ -189,6 +189,24 @@ fn default_submit() -> String {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "service", "submit_label"]))]
+struct BookingProps {
+    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    title: Option<String>,
+    /// A service id: fixes the service, so the visitor skips step one.
+    #[schemars(extend("x-label" = "خدمت ثابت", "x-hint" = "خالی: بازدیدکننده خدمت را خودش انتخاب می‌کند."))]
+    service: Option<String>,
+    #[serde(default = "default_booking_submit")]
+    #[schemars(default = "default_booking_submit", extend("x-label" = "متن دکمه"))]
+    submit_label: String,
+}
+
+fn default_booking_submit() -> String {
+    "گرفتن نوبت".to_owned()
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "markdown", "image_src", "image_alt", "cta_label", "cta_href"]))]
 struct ImageTextProps {
     #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
@@ -725,6 +743,19 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 schema: schema_of::<FormProps>(),
                 variants: variants![
                     "default", "معمولی", "blocks/form.html", "خانه‌های فرم زیر هم، روی کادر.", "Fields stacked on a raised panel.";
+                ],
+                slot: Slot::Page,
+            },
+            BlockDef {
+                type_: "booking",
+                label: "نوبت آنلاین",
+                hint: "بازدیدکننده خدمت، فرد، روز و ساعت را برمی‌گزیند و نوبت می‌گیرد.",
+                icon: "calendar",
+                group: "contact",
+                description: "Online booking: service, provider, day and time, then name and mobile. Needs the appointments module.",
+                schema: schema_of::<BookingProps>(),
+                variants: variants![
+                    "default", "معمولی", "blocks/booking.html", "گام‌ها زیر هم، روی کادر.", "Steps one under another on a raised panel; every choice is a button.";
                 ],
                 slot: Slot::Page,
             },
