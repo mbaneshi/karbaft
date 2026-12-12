@@ -515,6 +515,13 @@ mod flow {
         assert!(first.contains("disabled"), "{first}");
         assert!(!first.contains(r#"name="token""#), "{first}");
         assert!(!tokens(main).is_empty(), "times still listed");
+        // The guard button carries `hidden`, but the theme's `button` rule sets
+        // display; the stylesheet must restore display:none or patients see it.
+        assert!(first.contains("hidden"), "{first}");
+        assert!(
+            html.contains(".btn[hidden], button[hidden] { display: none; }"),
+            "theme hides [hidden] buttons"
+        );
     }
 
     #[tokio::test]
