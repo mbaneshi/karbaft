@@ -10,6 +10,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_crm::Crm));
     modules.push(Box::new(karb_module_fleet::Fleet));
     modules.push(Box::new(karb_module_knowledge::Knowledge));
+    #[cfg(feature = "appointments")]
+    modules.push(Box::new(karb_module_appointments::Appointments));
     modules
 }
 

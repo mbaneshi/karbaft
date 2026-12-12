@@ -1427,6 +1427,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-appointments"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "chrono-tz",
+ "karb-core",
+ "rand",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-crm"
 version = "0.1.0"
 dependencies = [
@@ -1486,6 +1502,7 @@ name = "karb-modules"
 version = "0.1.0"
 dependencies = [
  "karb-core",
+ "karb-module-appointments",
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",

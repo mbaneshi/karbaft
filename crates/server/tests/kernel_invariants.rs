@@ -487,6 +487,26 @@ fn sample(type_: &str, n: u32) -> Value {
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
         "kb_source" => json!({"title": format!("منبع {n}"), "content": "متن نمونه"}),
+        // `k1-loc`, `k1-svc`, `k1-prov`, `k1-pool` are made by
+        // `crm_parents` (x-ref targets).
+        "location" => json!({"name": format!("شعبه {n}")}),
+        "service" => json!({"name": format!("ویزیت {n}"), "duration_min": 30,
+            "location": "k1-loc"}),
+        "provider" => json!({"name": format!("دکتر {n}"), "location": "k1-loc"}),
+        "provider_service" => json!({"provider": "k1-prov", "service": "k1-svc"}),
+        "resource_pool" => json!({"name": format!("صندلی {n}"), "location": "k1-loc"}),
+        "resource_unit" => json!({"pool": "k1-pool", "label": format!("صندلی {n}")}),
+        "service_requirement" => json!({"service": "k1-svc", "pool": "k1-pool", "quantity": 1}),
+        "availability_rule" => json!({"provider": "k1-prov", "weekday": "sat",
+            "start": "09:00", "end": "13:00"}),
+        "availability_override" => json!({"location": "k1-loc", "from": "2026-12-20",
+            "until": "2026-12-21", "kind": "closed", "note": format!("تعطیلی {n}")}),
+        "booking" => json!({"service": "k1-svc", "provider": "k1-prov", "location": "k1-loc",
+            "location_mode": "in_person", "start_at": "2026-12-20T06:00:00Z",
+            "end_at": "2026-12-20T06:30:00Z", "local_date": "2026-12-20", "status": "booked",
+            "tracking_code": format!("K{n}"), "name": format!("مریم {n}"),
+            "mobile": "09121234567", "source": "web"}),
+        "booking_settings" => json!({"key": "site", "hold_min": 10 + n}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -504,6 +524,44 @@ async fn crm_parents(w: &World) {
             r#"{"business":"k1-biz","title":"k1"}"#,
         ),
     ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+    // The appointments module is optional in a build: skip when it is absent.
+    for (table, id, data) in [
+        ("appointments_location", "k1-loc", r#"{"name":"k1"}"#),
+        (
+            "appointments_service",
+            "k1-svc",
+            r#"{"name":"k1","duration_min":30,"location":"k1-loc"}"#,
+        ),
+        (
+            "appointments_provider",
+            "k1-prov",
+            r#"{"name":"k1","location":"k1-loc"}"#,
+        ),
+        (
+            "appointments_resource_pool",
+            "k1-pool",
+            r#"{"name":"k1","location":"k1-loc"}"#,
+        ),
+    ] {
+        let exists: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?")
+                .bind(table)
+                .fetch_one(&w.state.pool)
+                .await
+                .unwrap();
+        if exists == 0 {
+            continue;
+        }
         sqlx::query(AssertSqlSafe(format!(
             "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
              VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
