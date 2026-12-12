@@ -5,6 +5,11 @@ import { ENGINE_DEFAULTS, type Settings } from '$lib/switchHints';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The owner's own choices in a stored row: a null field (as a pack seed writes it) is not a choice, it inherits. */
+export function ownChoices(row: Settings): Settings {
+	return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null && v !== undefined));
+}
+
 /** The row as the form shows it: every empty switch holds the engine's default, so the switch says what is in force. */
 export function shownSettings(row: Settings): Settings {
 	return { ...ENGINE_DEFAULTS, ...row, key: 'site' };

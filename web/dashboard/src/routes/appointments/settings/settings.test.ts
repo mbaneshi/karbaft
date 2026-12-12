@@ -76,6 +76,24 @@ describe('switches page', () => {
 	});
 });
 
+describe('row written with nulls (a pack seed)', () => {
+	it('settings_null_fields_inherit_the_engine_defaults', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({
+			items: [{ id: 'r9', version: 1, data: { key: 'site', online: null, horizon_days: null, closed_weekdays: null } }],
+			next: null
+		});
+		render(Page);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		// null means "not set": the switch shows what is in force and says so.
+		expect(screen.getByRole('switch', { name: 'رزرو آنلاین' })).toHaveAttribute('aria-checked', 'true');
+		expect(screen.getAllByText(/پیش‌فرض موتور/).length).toBeGreaterThanOrEqual(3);
+		expect(screen.queryByText('تنظیم شما')).toBeNull();
+		expect(screen.queryAllByRole('button', { name: 'بازگشت به پیش‌فرض' })).toHaveLength(0);
+		await fireEvent.click(save);
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledWith('booking_settings', 'r9', { key: 'site' }, 1));
+	});
+});
+
 describe('clearing', () => {
 	it('switches_page_clear_removes_the_override', async () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({

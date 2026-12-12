@@ -6,7 +6,7 @@
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { ObjectSchema } from '$lib/types';
 	import { apptInfo, loadSettings, saveSettings } from '../data';
-	import { inherits, type Settings, settingsPayload, shownSettings, showValue, ENGINE_DEFAULTS, withoutCleared } from '../logic';
+	import { inherits, ownChoices, type Settings, settingsPayload, shownSettings, showValue, ENGINE_DEFAULTS, withoutCleared } from '../logic';
 	import { APPT, SWITCHES } from '../messages';
 	import { base } from '$app/paths';
 
@@ -53,7 +53,7 @@
 				.catch(() => (noSms = false));
 			const found = await loadSettings();
 			row = found ? { id: found.id, version: found.version } : null;
-			stored = found?.data ?? {};
+			stored = ownChoices(found?.data ?? {});
 			value = shownSettings(stored);
 			// The row key is fixed; it is not a choice. The form shows only once `value` is whole.
 			schema = { ...s, properties: { ...s.properties, key: { ...s.properties?.key, 'x-hidden': true } } };
