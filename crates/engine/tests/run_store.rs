@@ -160,3 +160,26 @@ async fn create_writes_engine_run_created_event() {
     assert_eq!(n, 1);
     assert!(before.is_none() && after.is_none());
 }
+
+#[tokio::test]
+async fn lease_holder_cannot_change_run_after_leaving_running() {
+    let t = setup().await;
+    let id = t.store.create(&t.ctx, new_run()).await.unwrap();
+    let l = t.store.claim_due("w1", 10).await.unwrap().remove(0);
+    assert!(
+        t.store
+            .set_status(&l, RunStatus::Done, None, None)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !t.store
+            .set_status(&l, RunStatus::Queued, None, None)
+            .await
+            .unwrap()
+    );
+    assert!(!t.store.renew(&l).await.unwrap());
+    let row = t.store.get(&id).await.unwrap().unwrap();
+    assert_eq!(row.status, RunStatus::Done);
+    assert!(row.lease_expires_at.is_none());
+}

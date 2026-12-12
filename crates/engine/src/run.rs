@@ -225,7 +225,7 @@ impl RunStore {
         let now = self.clock.now();
         let res = sqlx::query(
             "UPDATE engine_run SET lease_expires_at = ?, updated_at = ?
-             WHERE id = ? AND lease_token = ?",
+             WHERE id = ? AND lease_token = ? AND status = 'running'",
         )
         .bind(to_db(now + Duration::seconds(LEASE_SECS)))
         .bind(to_db(now))
@@ -251,7 +251,7 @@ impl RunStore {
              SET status = ?1, wake_at = ?2, parked_on = ?3, updated_at = ?4,
                  lease_worker = CASE WHEN ?5 THEN NULL ELSE lease_worker END,
                  lease_expires_at = CASE WHEN ?5 THEN NULL ELSE lease_expires_at END
-             WHERE id = ?6 AND lease_token = ?7",
+             WHERE id = ?6 AND lease_token = ?7 AND status = 'running'",
         )
         .bind(s.as_str())
         .bind(wake_at.map(to_db))
