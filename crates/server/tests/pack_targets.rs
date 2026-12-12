@@ -67,6 +67,7 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
         "+ page terms",
         "+ page refund",
         "+ page services",
+        "+ page dandanpezeshki",
         "+ chrome chrome",
         "+ plan consult-session",
         "+ plan basic-site-deposit",
@@ -75,7 +76,7 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
     }
     // Draft legal text and placeholder prices: nothing goes public or on
     // sale until the owner reviews it.
-    for slug in ["terms", "refund", "services"] {
+    for slug in ["terms", "refund", "services", "dandanpezeshki"] {
         let published: bool = sqlx::query_scalar(
             "SELECT json_extract(data, '$.published') FROM site_page WHERE json_extract(data, '$.slug') = ?",
         )
