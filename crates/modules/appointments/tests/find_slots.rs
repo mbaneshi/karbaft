@@ -1,0 +1,376 @@
+//! `appointment.find_slots`: what a visitor (or the agent) may see.
+
+use chrono::{DateTime, Datelike, Days, Utc, Weekday};
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, Value, json};
+use karb_module_appointments::Appointments;
+use karb_module_appointments::browse::{parse_token, slot_token};
+
+async fn site() -> Site {
+    Site::new(vec![Box::new(Appointments)]).await
+}
+
+struct Clinic {
+    loc: String,
+    svc: String,
+    p1: String,
+    p2: String,
+}
+
+/// One location, a 30-minute service, two doctors both offering it.
+async fn clinic(s: &Site) -> Clinic {
+    let loc = s
+        .create(
+            "location",
+            json!({"name": "کلینیک", "timezone": "Asia/Tehran"}),
+        )
+        .await
+        .unwrap();
+    let svc = s
+        .create(
+            "service",
+            json!({"name": "ویزیت", "duration_min": 30, "location": loc}),
+        )
+        .await
+        .unwrap();
+    let p1 = s
+        .create("provider", json!({"name": "دکتر الف", "location": loc}))
+        .await
+        .unwrap();
+    let p2 = s
+        .create("provider", json!({"name": "دکتر ب", "location": loc}))
+        .await
+        .unwrap();
+    for p in [&p1, &p2] {
+        link(s, p, &svc, None).await;
+    }
+    Clinic { loc, svc, p1, p2 }
+}
+
+async fn link(s: &Site, p: &str, svc: &str, dur: Option<u32>) {
+    let mut d = json!({"provider": p, "service": svc});
+    if let Some(m) = dur {
+        d["duration_override_min"] = json!(m);
+    }
+    s.create("provider_service", d).await.unwrap();
+}
+
+/// Every day except Friday, `start`..`end`.
+async fn open_hours(s: &Site, p: &str, start: &str, end: &str) {
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] {
+        s.create(
+            "availability_rule",
+            json!({"provider": p, "weekday": wd, "start": start, "end": end}),
+        )
+        .await
+        .unwrap();
+    }
+}
+
+/// A local day 3..9 days ahead that is not a Friday: past the notice, inside
+/// the horizon (Tehran is UTC+3:30 all year).
+fn a_day() -> String {
+    let mut d = (Utc::now() + chrono::Duration::hours(4)).date_naive() + Days::new(3);
+    while d.weekday() == Weekday::Fri {
+        d = d + Days::new(1);
+    }
+    d.format("%Y-%m-%d").to_string()
+}
+
+async fn find(s: &Site, input: Value) -> Value {
+    s.run_as(&s.visitor_with_perm(), "appointment.find_slots", input)
+        .await
+        .unwrap()
+}
+
+trait SiteExt {
+    fn visitor_with_perm(&self) -> Actor;
+}
+impl SiteExt for Site {
+    fn visitor_with_perm(&self) -> Actor {
+        Actor::visitor(vec!["appointment:visit".to_owned()])
+    }
+}
+
+fn labels(v: &Value) -> Vec<String> {
+    v["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["label"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn lists_only_active_online_services() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    s.create(
+        "service",
+        json!({"name": "غیرفعال", "duration_min": 30, "location": c.loc, "active": false}),
+    )
+    .await
+    .unwrap();
+    s.create(
+        "service",
+        json!({"name": "فقط منشی", "duration_min": 30, "location": c.loc, "online": false}),
+    )
+    .await
+    .unwrap();
+    let out = find(&s, json!({})).await;
+    let names: Vec<&str> = out["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["ویزیت"]);
+    assert_eq!(out["services"][0]["duration_min"], 30);
+}
+
+#[tokio::test]
+async fn providers_are_those_offering_the_service() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let other = s
+        .create(
+            "service",
+            json!({"name": "جراحی", "duration_min": 60, "location": c.loc}),
+        )
+        .await
+        .unwrap();
+    link(&s, &c.p1, &other, None).await;
+    let off = s
+        .create(
+            "provider",
+            json!({"name": "خاموش", "location": c.loc, "online": false}),
+        )
+        .await
+        .unwrap();
+    link(&s, &off, &c.svc, None).await;
+    let ids = |v: &Value| -> Vec<String> {
+        v["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let out = find(&s, json!({"service": other})).await;
+    assert_eq!(ids(&out), vec![c.p1.clone()]);
+    assert_eq!(
+        out["any_provider"], false,
+        "one provider: nothing to choose"
+    );
+    let out = find(&s, json!({"service": c.svc})).await;
+    assert_eq!(ids(&out), vec![c.p1.clone(), c.p2.clone()]);
+    assert_eq!(out["any_provider"], true);
+    assert!(out["days"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn provider_duration_override_changes_the_slots() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let svc = s
+        .create(
+            "service",
+            json!({"name": "ترمیم", "duration_min": 30, "location": c.loc}),
+        )
+        .await
+        .unwrap();
+    link(&s, &c.p1, &svc, None).await;
+    link(&s, &c.p2, &svc, Some(60)).await;
+    open_hours(&s, &c.p1, "09:00", "12:00").await;
+    open_hours(&s, &c.p2, "09:00", "12:00").await;
+    let day = a_day();
+    let a = find(&s, json!({"service": svc, "provider": c.p1, "day": day})).await;
+    let b = find(&s, json!({"service": svc, "provider": c.p2, "day": day})).await;
+    assert_eq!(labels(&a).len(), 6);
+    assert_eq!(labels(&b), vec!["۰۹:۰۰", "۱۰:۰۰", "۱۱:۰۰"]);
+}
+
+#[tokio::test]
+async fn any_provider_lists_union_of_times() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "10:00").await;
+    open_hours(&s, &c.p2, "09:30", "10:30").await;
+    let out = find(
+        &s,
+        json!({"service": c.svc, "provider": "any", "day": a_day()}),
+    )
+    .await;
+    assert_eq!(labels(&out), vec!["۰۹:۰۰", "۰۹:۳۰", "۱۰:۰۰"]);
+    let (svc, prov, _) = parse_token(out["slots"][0]["token"].as_str().unwrap()).unwrap();
+    assert_eq!((svc, prov), (c.svc.clone(), None));
+}
+
+#[tokio::test]
+async fn any_provider_hidden_when_switched_off() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "10:00").await;
+    s.create(
+        "booking_settings",
+        json!({"key": "site", "any_provider": false}),
+    )
+    .await
+    .unwrap();
+    let out = find(
+        &s,
+        json!({"service": c.svc, "provider": "any", "day": a_day()}),
+    )
+    .await;
+    assert_eq!(out["any_provider"], false);
+    assert!(labels(&out).is_empty());
+    assert_eq!(out["empty_note"], true);
+}
+
+#[tokio::test]
+async fn days_marked_free_or_not() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    s.create(
+        "availability_rule",
+        json!({"provider": c.p1, "weekday": "mon", "start": "09:00", "end": "12:00"}),
+    )
+    .await
+    .unwrap();
+    let out = find(&s, json!({"service": c.svc, "provider": c.p1})).await;
+    let days = out["days"].as_array().unwrap();
+    assert_eq!(days.len(), 14);
+    let mut free = 0;
+    for d in days {
+        let date: chrono::NaiveDate = d["date"].as_str().unwrap().parse().unwrap();
+        if d["free"] == true {
+            assert_eq!(date.weekday(), Weekday::Mon);
+            free += 1;
+        }
+        assert!(!d["label"].as_str().unwrap().is_empty());
+    }
+    assert!(free >= 1, "a Monday within 14 days is free");
+    assert!(out["slots"].as_array().unwrap().is_empty());
+    assert_eq!(out["empty_note"], false);
+}
+
+#[tokio::test]
+async fn held_and_booked_times_are_gone() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "10:30").await;
+    let day = a_day();
+    let q = json!({"service": c.svc, "provider": c.p1, "day": day});
+    let before = find(&s, q.clone()).await;
+    assert_eq!(labels(&before), vec!["۰۹:۰۰", "۰۹:۳۰", "۱۰:۰۰"]);
+    let t = |i: usize| -> DateTime<Utc> {
+        before["slots"][i]["start"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let mk = |start: DateTime<Utc>, status: &str, extra: Value| {
+        let mut b = json!({
+            "service": c.svc, "provider": c.p1, "location": c.loc,
+            "location_mode": "in_person",
+            "start_at": start.to_rfc3339(),
+            "end_at": (start + chrono::Duration::minutes(30)).to_rfc3339(),
+            "local_date": day, "status": status,
+            "name": "مریم", "mobile": "09123456789", "source": "web"
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        b
+    };
+    s.create("booking", mk(t(0), "booked", json!({})))
+        .await
+        .unwrap();
+    let hold_until = Utc::now() + chrono::Duration::minutes(10);
+    s.create(
+        "booking",
+        mk(
+            t(1),
+            "held",
+            json!({"hold_expires_at": hold_until.to_rfc3339()}),
+        ),
+    )
+    .await
+    .unwrap();
+    let after = find(&s, q).await;
+    assert_eq!(labels(&after), vec!["۱۰:۰۰"]);
+    let json = after.to_string();
+    assert!(
+        !json.contains("مریم") && !json.contains("0912"),
+        "no personal data"
+    );
+}
+
+#[tokio::test]
+async fn empty_note_when_nothing_bookable() {
+    let s = site().await;
+    let out = find(&s, json!({})).await;
+    assert_eq!(out["empty_note"], true, "no services at all");
+    let c = clinic(&s).await;
+    let out = find(&s, json!({})).await;
+    assert_eq!(out["empty_note"], false);
+    let out = find(&s, json!({"service": c.svc, "provider": c.p2})).await;
+    assert_eq!(
+        out["empty_note"], true,
+        "no opening hours: every day closed"
+    );
+    assert!(
+        out["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["free"] == false)
+    );
+    open_hours(&s, &c.p2, "09:00", "12:00").await;
+    let out = find(&s, json!({"service": c.svc, "provider": c.p2})).await;
+    assert_eq!(out["empty_note"], false);
+}
+
+#[tokio::test]
+async fn visitor_can_run_it_agent_can_run_it() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "10:00").await;
+    let q = json!({"service": c.svc, "provider": c.p1, "day": a_day()});
+    let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
+    let v = s
+        .run_as(&visitor, "appointment.find_slots", q.clone())
+        .await
+        .expect("a visitor holding appointment:visit may run it");
+    assert_eq!(labels(&v).len(), 2);
+    let a = s
+        .run_as(&s.agent(), "appointment.find_slots", q.clone())
+        .await
+        .expect("the agent runs it without approval");
+    assert_eq!(labels(&a).len(), 2);
+    let bare = Actor::visitor(vec![]);
+    assert!(s.run_as(&bare, "appointment.find_slots", q).await.is_err());
+}
+
+#[tokio::test]
+async fn token_round_trips() {
+    let t: DateTime<Utc> = "2026-12-20T05:30:00Z".parse().unwrap();
+    let tok = slot_token("svc1", Some("prov1"), t);
+    assert!(!tok.contains(['+', '/', '=']));
+    assert_eq!(
+        parse_token(&tok),
+        Some(("svc1".into(), Some("prov1".into()), t))
+    );
+    assert_eq!(
+        parse_token(&slot_token("svc1", None, t)),
+        Some(("svc1".into(), None, t))
+    );
+    assert_eq!(parse_token("!!not base64"), None);
+    assert_eq!(parse_token(&base64_of("a|b|not-a-time")), None);
+}
+
+fn base64_of(s: &str) -> String {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    URL_SAFE_NO_PAD.encode(s)
+}

@@ -6,6 +6,7 @@
 //! A booking is personal data: kept for `RETENTION_DAYS` after its start and
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
+pub mod browse;
 pub mod engine;
 pub mod model;
 pub mod occupancy;
@@ -32,6 +33,7 @@ impl Module for Appointments {
         m.entity::<AvailabilityOverride>();
         m.entity::<Booking>();
         m.entity::<switches::BookingSettings>();
+        m.command_with(|db| browse::FindSlots { db });
         m.setup(occupancy::SETUP);
     }
 }

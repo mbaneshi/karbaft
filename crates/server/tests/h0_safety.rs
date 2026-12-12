@@ -221,8 +221,10 @@ async fn reads_are_not_checked() {
 /// Commands an agent may run without approval. Each entry needs a reason.
 /// `*.intake`: accepts only the entity's intake fields, which any anonymous
 /// visitor may already submit through the public form.
+/// `appointment.find_slots`: a read of free times; no personal data, and a
+/// visitor may already run it.
 fn agent_auto_allowed(name: &str) -> bool {
-    name.ends_with(".intake")
+    name.ends_with(".intake") || name == "appointment.find_slots"
 }
 
 /// F1: over the full application registry, an agent holding every
@@ -262,7 +264,7 @@ async fn f1_agent_default_deny_over_every_command() {
 
 /// The reviewed list of non-`Auto` commands an anonymous visitor may run
 /// (`Command::VISITOR`). Adding a name here is a security review.
-const VISITOR_COMMANDS: &[&str] = &[];
+const VISITOR_COMMANDS: &[&str] = &["appointment.find_slots"];
 
 /// F1 for visitors: a visitor holding every permission runs only the
 /// lead-form intake commands and the reviewed `VISITOR_COMMANDS`; every
