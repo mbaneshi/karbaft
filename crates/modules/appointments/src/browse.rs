@@ -15,8 +15,8 @@ use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, anyhow, async_trait,
-    sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, anyhow,
+    async_trait, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -27,6 +27,9 @@ const DAYS_SHOWN: u64 = 14;
 /// How far ahead staff may book (the visitor horizon does not apply).
 const STAFF_HORIZON_DAYS: u32 = 3650;
 
+/// How many days `empty_note` looks through for a free one at most.
+const MAX_SCAN_DAYS: u32 = 366;
+
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct FindSlotsInput {
     /// A service id; omit to list the bookable services.
@@ -35,6 +38,15 @@ pub struct FindSlotsInput {
     pub provider: Option<String>,
     /// A local day `YYYY-MM-DD`; omit to list days without times.
     pub day: Option<String>,
+    /// Which 14-day page of days to list (0 = from today). Omitted: the
+    /// page holding `day`, or the first.
+    #[serde(default)]
+    pub page: Option<u32>,
+    /// Staff mode (the dashboard's booking dialog): the online switches,
+    /// notice and horizon do not apply. Honoured only for a person or the
+    /// system holding `booking:write`; ignored for visitors and the agent.
+    #[serde(default)]
+    pub staff: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -44,6 +56,8 @@ pub struct ServiceCard {
     pub duration_min: u32,
     pub price_text: String,
     pub questions: Vec<Question>,
+    /// Whether booking it online needs the SMS code (its effective switch).
+    pub sms_code: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -80,8 +94,14 @@ pub struct FindSlotsOutput {
     pub any_provider: bool,
     pub days: Vec<DayCard>,
     pub slots: Vec<SlotCard>,
-    /// Nothing can be booked with what was asked for.
+    /// Nothing can be booked with what was asked for, anywhere within the
+    /// horizon (not only on the listed days).
     pub empty_note: bool,
+    /// The 14-day page `days` shows.
+    pub page: u32,
+    /// Earlier / later pages of days exist within the horizon.
+    pub more_before: bool,
+    pub more_after: bool,
 }
 
 /// URL-safe base64 of `service|provider-or-any|rfc3339`. Unsigned in v1:
@@ -230,15 +250,8 @@ pub(crate) struct ServiceCtx {
 
 /// Loads a service and the providers that offer it and are bookable online.
 /// `None` when the service is missing, inactive or switched off online.
-pub(crate) async fn service_ctx(
-    conn: &mut SqliteConnection,
-    service_id: &str,
-) -> Result<Option<ServiceCtx>, CommandError> {
-    service_ctx_as(conn, service_id, false).await
-}
-
-/// [`service_ctx`]; with `staff`, the online switches are ignored (staff
-/// book services and providers that are not bookable online).
+/// With `staff`, the online switches are ignored (staff book services and
+/// providers that are not bookable online).
 pub(crate) async fn service_ctx_as(
     conn: &mut SqliteConnection,
     service_id: &str,
@@ -646,6 +659,9 @@ impl Command for FindSlots {
         input: FindSlotsInput,
     ) -> Result<FindSlotsOutput, CommandError> {
         let now = ctx.clock.now();
+        let staff = input.staff
+            && matches!(ctx.actor.kind, ActorKind::Human | ActorKind::System)
+            && ctx.actor.can("booking:write");
         let day = match input.day.as_deref() {
             Some(d) => Some(date(d).ok_or_else(|| invalid("day must be YYYY-MM-DD"))?),
             None => None,
@@ -657,13 +673,16 @@ impl Command for FindSlots {
         let site = settings(conn).await?;
         let services: Vec<ServiceCard> = all
             .into_iter()
-            .filter(|(_, s)| s.active && resolve(&site, &s.switches, None, s.duration_min).online)
-            .map(|(id, s)| ServiceCard {
-                id,
-                name: s.name,
-                duration_min: s.duration_min,
-                price_text: s.price_text,
-                questions: s.questions,
+            .filter_map(|(id, s)| {
+                let eff = resolve(&site, &s.switches, None, s.duration_min);
+                (s.active && (staff || eff.online)).then(|| ServiceCard {
+                    id,
+                    name: s.name,
+                    duration_min: s.duration_min,
+                    price_text: s.price_text,
+                    questions: s.questions,
+                    sms_code: eff.sms_code,
+                })
             })
             .collect();
         let mut out = FindSlotsOutput {
@@ -673,11 +692,14 @@ impl Command for FindSlots {
             any_provider: false,
             days: vec![],
             slots: vec![],
+            page: 0,
+            more_before: false,
+            more_after: false,
         };
         let Some(service_id) = input.service.as_deref() else {
             return Ok(out);
         };
-        let Some(cx) = service_ctx(conn, service_id).await? else {
+        let Some(cx) = service_ctx_as(conn, service_id, staff).await? else {
             out.empty_note = true;
             return Ok(out);
         };
@@ -700,10 +722,21 @@ impl Command for FindSlots {
         };
 
         let today = engine::today_local(now, cx.tz);
+        let horizon = if staff {
+            STAFF_HORIZON_DAYS
+        } else {
+            cx.horizon_days(which)
+        };
+        let page_len = DAYS_SHOWN as u32;
+        let last_page = horizon / page_len;
+        let from_day = day
+            .filter(|d| *d >= today)
+            .map(|d| ((d - today).num_days() / i64::from(page_len)) as u32);
+        let page = input.page.or(from_day).unwrap_or(0).min(last_page);
+        let first = page * page_len;
         let mut any_free = false;
-        let shown = DAYS_SHOWN.min(u64::from(cx.horizon_days(which)) + 1);
-        for i in 0..shown {
-            let Some(d) = today.checked_add_days(Days::new(i)) else {
+        for i in first..(first + page_len).min(horizon + 1) {
+            let Some(d) = today.checked_add_days(Days::new(i.into())) else {
                 break;
             };
             let starts = starts_on(conn, &cx, which, now, d).await?;
@@ -715,7 +748,21 @@ impl Command for FindSlots {
                 free,
             });
         }
+        // Nothing free on this page: look through the rest of the horizon
+        // before saying nothing can be booked.
+        let shown = first..first + page_len;
+        let mut rest = (0..=horizon.min(MAX_SCAN_DAYS)).filter(|i| !shown.contains(i));
+        while !any_free {
+            let Some(i) = rest.next() else { break };
+            let Some(d) = today.checked_add_days(Days::new(i.into())) else {
+                break;
+            };
+            any_free = !starts_on(conn, &cx, which, now, d).await?.is_empty();
+        }
         out.empty_note = !any_free;
+        out.page = page;
+        out.more_before = page > 0;
+        out.more_after = page < last_page && first + page_len <= horizon;
         if let Some(d) = day {
             out.slots = starts_on(conn, &cx, which, now, d)
                 .await?

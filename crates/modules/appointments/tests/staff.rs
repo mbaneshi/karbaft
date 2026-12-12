@@ -350,6 +350,8 @@ async fn day_view_groups_by_provider_in_local_time() {
     assert_eq!(bs[1]["service"], "ویزیت");
     assert_eq!(bs[1]["mobile"], MOBILE);
     assert_eq!(bs[1]["status"], "booked");
+    assert_eq!(bs[1]["service_id"], json!(c.svc));
+    assert_eq!(bs[1]["movable"], true, "booked can be rescheduled");
     assert_eq!(
         bs[1]["allowed"],
         json!(["confirmed", "attended", "no_show", "cancelled"])

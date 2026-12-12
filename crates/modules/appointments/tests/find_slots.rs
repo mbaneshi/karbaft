@@ -479,3 +479,121 @@ async fn service_requirement_limits_slots_to_free_units() {
     assert!(labels(&out).is_empty());
     assert_eq!(out["empty_note"], true);
 }
+
+/// Every day of the week, `09:00`..`12:00` (Friday stays closed by the
+/// default `closed_weekdays`).
+async fn open_every_day(s: &Site, p: &str) {
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] {
+        s.create(
+            "availability_rule",
+            json!({"provider": p, "weekday": wd, "start": "09:00", "end": "12:00"}),
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn staff_mode_ignores_notice_and_online_for_staff_only() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_hours(&s, &c.p1, "09:00", "12:00").await;
+    // Switched off online, and two weeks' notice for visitors.
+    let mut svc = s.get("service", &c.svc).await.unwrap();
+    svc["data"]["online"] = json!(false);
+    svc["data"]["min_notice_min"] = json!(20160);
+    s.run(
+        "service.update",
+        json!({"id": c.svc, "data": svc["data"], "version": svc["version"]}),
+    )
+    .await
+    .unwrap();
+    let q = json!({"service": c.svc, "provider": c.p1, "day": a_day(), "staff": true});
+
+    // The receptionist sees the service and a time inside the notice.
+    let staff = s
+        .run_at(s.owner(), "appointment.find_slots", q.clone(), now())
+        .await
+        .unwrap();
+    assert!(
+        staff["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["id"] == json!(c.svc))
+    );
+    assert_eq!(labels(&staff).len(), 6, "{staff}");
+    assert_eq!(staff["empty_note"], false);
+
+    // A visitor asking for staff mode gets the visitor's answer.
+    let v = find(&s, q.clone()).await;
+    assert!(v["services"].as_array().unwrap().is_empty());
+    assert!(labels(&v).is_empty());
+    assert_eq!(v["empty_note"], true);
+    // So does the agent.
+    let a = s
+        .run_at(&s.agent(), "appointment.find_slots", q, now())
+        .await
+        .unwrap();
+    assert!(labels(&a).is_empty());
+}
+
+#[tokio::test]
+async fn empty_note_spans_the_horizon_and_days_page() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    open_every_day(&s, &c.p1).await;
+    // Closed from today through day 20 (Fridays are closed anyway); day 21
+    // (Saturday 2027-01-02) is free.
+    s.create(
+        "availability_override",
+        json!({"location": c.loc, "from": "2026-12-12", "until": "2027-01-01", "kind": "closed"}),
+    )
+    .await
+    .unwrap();
+    let out = find(&s, json!({"service": c.svc, "provider": c.p1})).await;
+    let days = out["days"].as_array().unwrap();
+    assert_eq!(days.len(), 14);
+    assert!(days.iter().all(|d| d["free"] == false));
+    assert_eq!(out["empty_note"], false, "a free day later in the horizon");
+    assert_eq!(out["page"], 0);
+    assert_eq!(out["more_before"], false);
+    assert_eq!(out["more_after"], true);
+
+    let next = find(&s, json!({"service": c.svc, "provider": c.p1, "page": 1})).await;
+    let d20 = next["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["date"] == "2027-01-02")
+        .expect("day 21 on the second page")
+        .clone();
+    assert_eq!(d20["free"], true, "{next}");
+    assert_eq!(next["more_before"], true);
+    // Default horizon 30: days 14..=30 → page 1 ends the horizon at day 27,
+    // page 2 holds days 28..=30.
+    assert_eq!(next["more_after"], true);
+    let last = find(&s, json!({"service": c.svc, "provider": c.p1, "page": 9})).await;
+    assert_eq!(last["page"], 2, "clamped to the horizon");
+    assert_eq!(last["days"].as_array().unwrap().len(), 3);
+    assert_eq!(last["more_after"], false);
+
+    // Asking for a day opens its page.
+    let day = find(
+        &s,
+        json!({"service": c.svc, "provider": c.p1, "day": "2027-01-02"}),
+    )
+    .await;
+    assert_eq!(day["page"], 1);
+    assert!(!labels(&day).is_empty());
+
+    // Fully closed for the whole horizon: empty.
+    s.create(
+        "availability_override",
+        json!({"location": c.loc, "from": "2027-01-02", "until": "2027-03-01", "kind": "closed"}),
+    )
+    .await
+    .unwrap();
+    let out = find(&s, json!({"service": c.svc, "provider": c.p1})).await;
+    assert_eq!(out["empty_note"], true);
+}

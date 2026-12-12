@@ -473,6 +473,8 @@ pub struct DayBooking {
     pub start_label: String,
     pub end_label: String,
     pub service: String,
+    /// The service's id (the reschedule picker lists its times).
+    pub service_id: String,
     pub status: String,
     /// «بیمار» for an agent.
     pub name: String,
@@ -481,6 +483,8 @@ pub struct DayBooking {
     pub tracking_code: String,
     /// The statuses it may move to.
     pub allowed: Vec<String>,
+    /// Whether `appointment.reschedule` can move it.
+    pub movable: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -593,6 +597,8 @@ impl Command for Day {
                 start_label: local_hhmm(&g("start_at"), tz),
                 end_label: local_hhmm(&g("end_at"), tz),
                 service: svcs.get(&g("service")).cloned().unwrap_or_default(),
+                service_id: g("service"),
+                movable: MOVABLE.contains(&status.as_str()),
                 allowed: allowed_next(&status)
                     .iter()
                     .map(|s| (*s).to_owned())
