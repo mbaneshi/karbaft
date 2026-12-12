@@ -11,7 +11,7 @@
 	import { ENTITIES } from '$lib/messages/entities';
 	import Revisions from '$lib/Revisions.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
-	import { withSiteHints } from '../../../appointments/logic';
+	import { withSiteHints } from '$lib/switchHints';
 
 	/**
 	 * One entity's editor on the kit: the EntityForm pattern over the

@@ -5,7 +5,7 @@
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { ObjectSchema } from '$lib/types';
 	import { apptInfo, loadSettings, saveSettings } from '../data';
-	import { inherits, type Settings, settingsPayload, shownSettings, showValue, ENGINE_DEFAULTS } from '../logic';
+	import { inherits, type Settings, settingsPayload, shownSettings, showValue, ENGINE_DEFAULTS, withoutCleared } from '../logic';
 	import { SWITCHES } from '../messages';
 	import { base } from '$app/paths';
 
@@ -22,6 +22,15 @@
 	let stored = $state<Settings>({});
 	let value = $state<Settings>({});
 	let busy = $state(false);
+	/** Switches the owner reset to the default since the last save: saving removes their override. */
+	let cleared = $state<string[]>([]);
+	const reset = {
+		show: (name: string) => name in ENGINE_DEFAULTS && !inherits(name, value, withoutCleared(stored, value, cleared)),
+		apply: (name: string) => {
+			value[name] = structuredClone(ENGINE_DEFAULTS[name]);
+			if (name in stored) cleared = [...cleared, name];
+		}
+	};
 	let errorCodes = $state<Record<string, string>>({});
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -51,7 +60,7 @@
 
 	function note(name: string): string | undefined {
 		if (!(name in ENGINE_DEFAULTS)) return undefined;
-		return inherits(name, value, stored)
+		return inherits(name, value, withoutCleared(stored, value, cleared))
 			? `${SWITCHES.engineDefault}: ${showValue(ENGINE_DEFAULTS[name], schema?.properties?.[name])}`
 			: SWITCHES.yours;
 	}
@@ -60,9 +69,10 @@
 		busy = true;
 		errorCodes = {};
 		try {
-			const data = settingsPayload(v, stored);
+			const data = settingsPayload(v, withoutCleared(stored, v, cleared));
 			row = await saveSettings(row, data);
 			stored = data;
+			cleared = [];
 			toasts.show(SWITCHES.saved, 'success');
 		} catch (e) {
 			toasts.show(message(e), 'danger');
@@ -85,7 +95,7 @@
 {:else if !schema}
 	<Skeleton lines={8} />
 {:else}
-	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} onsubmit={save} />
+	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} />
 {/if}
 
 <style>

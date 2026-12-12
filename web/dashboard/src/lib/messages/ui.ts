@@ -52,6 +52,7 @@ export const UI = {
 	linkHint: 'نشانی یک سایت، یا شمارهٔ تلفن برای تماس.',
 	homePage: 'صفحهٔ خانه',
 	blogPage: 'وبلاگ',
+	resetToDefault: 'بازگشت به پیش‌فرض',
 	day: 'روز',
 	month: 'ماه',
 	year: 'سال',

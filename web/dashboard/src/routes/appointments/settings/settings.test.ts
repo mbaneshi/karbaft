@@ -70,6 +70,21 @@ describe('switches page', () => {
 	});
 });
 
+describe('clearing', () => {
+	it('switches_page_clear_removes_the_override', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({
+			items: [{ id: 'r7', version: 4, data: { key: 'site', online: false, horizon_days: 60 } }],
+			next: null
+		});
+		render(Page);
+		await screen.findByRole('button', { name: 'ذخیره' });
+		expect(screen.getAllByRole('button', { name: 'بازگشت به پیش‌فرض' })).toHaveLength(2);
+		await fireEvent.click(screen.getAllByRole('button', { name: 'بازگشت به پیش‌فرض' })[0]);
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledWith('booking_settings', 'r7', { key: 'site', horizon_days: 60 }, 4));
+	});
+});
+
 describe('site default hints', () => {
 	it('site_default_hint_shows_inherited_value', () => {
 		expect(siteDefaultHint('horizon_days', { horizon_days: 60 })).toBe('پیش‌فرض سایت: ۶۰');

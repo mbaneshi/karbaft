@@ -21,8 +21,9 @@
 	import Link from './widgets/Link.svelte';
 	import ImageFile from './widgets/ImageFile.svelte';
 	import Ref from './widgets/Ref.svelte';
-	import { fillDefaults } from './entityPayload';
+	import { fillDefaults, isNullable } from './entityPayload';
 	import { under } from './pointers';
+	import { UI } from '$lib/messages/ui';
 
 	let {
 		schema,
@@ -33,6 +34,7 @@
 		bare = false,
 		idPrefix = '',
 		note,
+		reset,
 		onsubmit
 	}: {
 		schema: ObjectSchema;
@@ -47,6 +49,8 @@
 		idPrefix?: string;
 		/** A line shown under a field (where its value comes from), by field name. */
 		note?: (name: string) => string | undefined;
+		/** Overrides how «بازگشت به پیش‌فرض» works: when it shows, and what it does (default: shown while a value is held; sets null). */
+		reset?: { show: (name: string) => boolean; apply: (name: string) => void };
 		onsubmit?: (value: Record<string, unknown>) => void;
 	} = $props();
 
@@ -167,6 +171,11 @@
 		{:else}
 			<Text {id} {label} {field} {error} bind:value={value[name] as string} />
 		{/if}
+		{#if (widget === 'boolean' || widget === 'number' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
+			<div class="reset">
+				<Button variant="quiet" onclick={() => (reset ? reset.apply(name) : (value[name] = null))}>{UI.resetToDefault}</Button>
+			</div>
+		{/if}
 		{@const line = note?.(name)}
 		{#if line}<p class="source" data-field-source={name}>{line}</p>{/if}
 	{/each}
@@ -189,6 +198,9 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+	}
+	.reset {
+		margin-block-end: 0.25rem;
 	}
 	.source {
 		margin: calc(-1 * var(--space-gap-stack) + 0.25rem) 0 var(--space-gap-stack);
