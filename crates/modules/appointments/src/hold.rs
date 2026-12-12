@@ -6,11 +6,11 @@
 //! code never reach the event log (K6).
 
 use crate::browse::{SlotCheck, check_slot, load_units, parse_token};
-use crate::confirm::{finalize, sha256_hex};
+use crate::confirm::{finalize, hook_error, sha256_hex};
 use crate::engine::Span;
 use crate::model::Question;
 use crate::occupancy::{OCCUPYING, cells, db_time, is_free};
-use crate::switches::{Assignment, Effective, resolve};
+use crate::switches::{Assignment, Effective, Payment, resolve};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::jalali::latin_digits;
 use karb_core::sdk::{
@@ -41,6 +41,7 @@ pub struct HoldInput {
     /// The site origin for the cancel link. Set by the server route from its
     /// config, never taken from the form.
     #[serde(default)]
+    #[schemars(skip)]
     pub cancel_base: String,
 }
 
@@ -167,10 +168,7 @@ async fn free_choices(
         }
         let mut cals = vec![pid.clone()];
         cals.extend(picked.iter().cloned());
-        if !is_free(conn, &cals, &grid, now)
-            .await
-            .map_err(|_| slot_invalid())?
-        {
+        if !is_free(conn, &cals, &grid, now).await.map_err(other)? {
             continue;
         }
         out.push(Choice {
@@ -260,6 +258,7 @@ async fn replay(
     conn: &mut SqliteConnection,
     key: &str,
     mobile: &str,
+    now: &str,
 ) -> Result<Option<Held>, CommandError> {
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT id, data FROM appointments_booking
@@ -285,7 +284,11 @@ async fn replay(
             .filter(|v| !v.is_empty())
             .map(str::to_owned)
     };
-    let status = s("status").unwrap_or_default();
+    let mut status = s("status").unwrap_or_default();
+    // A hold past its expiry is as good as expired, swept or not.
+    if status == "held" && s("hold_expires_at").is_none_or(|t| t.as_str() <= now) {
+        status = "expired".to_owned();
+    }
     Ok(Some(Held {
         booking: id,
         expires_at: if status == "held" {
@@ -328,7 +331,7 @@ impl Command for Hold {
 
         let mut tx = self.db.write(Self::NAME).await?;
         if let Some(k) = &key
-            && let Some(held) = replay(tx.conn(), k, &mobile).await?
+            && let Some(held) = replay(tx.conn(), k, &mobile, &now_db).await?
         {
             return Ok(held);
         }
@@ -351,6 +354,14 @@ impl Command for Hold {
             None,
             check.cx.service.duration_min,
         );
+
+        // A code that could never be confirmed is never sent.
+        if service_eff.payment == Payment::BeforeConfirmation {
+            return Err(root(
+                "payment.unsupported",
+                "payment before confirmation is not supported yet",
+            ));
+        }
 
         // 3. One live hold per mobile: this one replaces any other.
         expire_holds_of(&mut tx, ctx, &mobile).await?;
@@ -420,7 +431,7 @@ impl Command for Hold {
             "unit_ids": choice.units,
             "switches": serde_json::to_value(&choice.eff).map_err(other)?,
         });
-        let (booking, _) = tx.create(ctx, "booking", data).await?;
+        let (booking, _) = tx.create(ctx, "booking", data).await.map_err(hook_error)?;
 
         let held = if service_eff.sms_code {
             // 8. Held, pending the code.

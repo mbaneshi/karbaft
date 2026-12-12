@@ -266,7 +266,11 @@ async fn f1_agent_default_deny_over_every_command() {
 /// (`Command::VISITOR`). Adding a name here is a security review.
 /// `appointment.hold`: re-checks the slot in its write transaction, one
 /// live hold per mobile, a per-mobile cap; `Never`, so no agent runs it.
-const VISITOR_COMMANDS: &[&str] = &["appointment.find_slots", "appointment.hold"];
+const VISITOR_COMMANDS: &[&str] = &[
+    "appointment.find_slots",
+    "appointment.hold",
+    "appointment.confirm",
+];
 
 /// F1 for visitors: a visitor holding every permission runs only the
 /// lead-form intake commands and the reviewed `VISITOR_COMMANDS`; every

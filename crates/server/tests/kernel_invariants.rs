@@ -629,6 +629,21 @@ async fn prepare(w: &World, name: &str) -> Value {
         // wall clock says).
         "appointment.hold" => json!({"token": appointment_token(w).await,
                                      "name": "بیمار", "mobile": "09121234567"}),
+        // A held booking (its own clinic) and the code the hold returned.
+        "appointment.confirm" => {
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09351234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            json!({"booking": held["booking"], "code": held["code"]})
+        }
         // An activity that also moves `k1-opp`'s follow-up (two entity writes).
         "crm.log_activity" => {
             crm_parents(w).await;

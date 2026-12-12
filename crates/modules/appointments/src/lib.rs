@@ -39,6 +39,7 @@ impl Module for Appointments {
         m.entity::<switches::BookingSettings>();
         m.command_with(|db| browse::FindSlots { db });
         m.command_with(|db| hold::Hold { db });
+        m.command_with(|db| confirm::Confirm { db });
         m.setup(occupancy::SETUP);
     }
 }
