@@ -103,6 +103,10 @@ impl RateLimiter {
             q.pop_front();
         }
         if q.len() >= self.limit {
+            if q.is_empty() {
+                // A zero limit: leave no empty entry behind.
+                h.by_key.remove(key);
+            }
             return false;
         }
         q.push_back(now);
@@ -113,6 +117,10 @@ impl RateLimiter {
     /// Records nothing: pair with [`RateLimiter::record`] to count only
     /// some outcomes (e.g. failed logins).
     pub fn retry_after(&self, key: &str, now: DateTime<Utc>) -> Option<Duration> {
+        if self.limit == 0 {
+            // A zero limit refuses everything: there is never a free slot.
+            return Some(self.window);
+        }
         let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         let cutoff = now - self.window;
         let q = h.by_key.get_mut(key)?;
@@ -432,6 +440,16 @@ mod tests {
         l.refund("a");
         l.refund("a");
         assert!(l.is_empty(), "an emptied key is dropped");
+    }
+
+    #[test]
+    fn zero_limit_refuses_always() {
+        let l = RateLimiter::new(0, Duration::hours(1), 10);
+        assert!(!l.allow("site", t(0)));
+        assert!(!l.allow("site", t(1)));
+        assert_eq!(l.retry_after("site", t(2)), Some(Duration::hours(1)));
+        assert_eq!(l.retry_after("never-seen", t(2)), Some(Duration::hours(1)));
+        assert!(l.is_empty());
     }
 
     #[test]

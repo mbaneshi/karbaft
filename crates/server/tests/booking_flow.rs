@@ -596,6 +596,45 @@ mod flow {
     }
 
     #[tokio::test]
+    async fn one_address_gets_at_most_five_codes_an_hour() {
+        let t = setup(sms_on()).await;
+        let html = day_page(&t).await;
+        let mut all = tokens(main_of(&html));
+        let (_, _, thu) = get(&t, &format!("/book?s={}&p={}&d=2026-12-17", t.svc, t.p1)).await;
+        all.extend(tokens(main_of(&thu)));
+        assert!(all.len() >= 7, "{} slots", all.len());
+        let mobiles = [
+            "09121111111",
+            "09122222222",
+            "09123333333",
+            "09124444444",
+            "09125555555",
+            "09126666666",
+        ];
+        let mut refused = 0;
+        for (token, mobile) in all.iter().zip(mobiles) {
+            let (s, _, _) = hold(&t, token, mobile, &[]).await;
+            if s == StatusCode::TOO_MANY_REQUESTS {
+                refused += 1;
+            }
+        }
+        assert_eq!(t.sms.count(), 5, "five codes for one address");
+        assert_eq!(refused, 1);
+        assert_eq!(booking_rows(&t).await.len(), 5, "the sixth wrote nothing");
+        // Another address still gets its code.
+        let fields = [
+            ("token", all[6].as_str()),
+            ("name", NAME),
+            ("mobile", "09127777777"),
+            ("website", ""),
+        ];
+        let (s, to, _) = post_from(&t, "198.51.100.20", "/b/book/bk/hold", &fields).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        assert!(to.unwrap().starts_with("/b/book/bk/code/"));
+        assert_eq!(t.sms.count(), 6);
+    }
+
+    #[tokio::test]
     async fn failed_sms_expires_the_hold_and_frees_the_slot() {
         let t = setup(sms_on()).await;
         let html = day_page(&t).await;
@@ -699,6 +738,7 @@ mod flow {
         assert_eq!(t.sms.count(), 0);
         assert!(t.state.end_users.codes_by_phone.is_empty());
         assert!(t.state.booking_limits.codes_site.is_empty());
+        assert!(t.state.booking_limits.codes_by_ip.is_empty());
 
         // Code on: an idempotent replay sends nothing and spends nothing.
         let t = setup(sms_on()).await;

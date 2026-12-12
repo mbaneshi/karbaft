@@ -60,6 +60,9 @@ const DONE: &[&str] = &["booked", "confirmed", "pending_approval"];
 /// Limits on booking codes by SMS, beside the per-address
 /// `booking_limiter` and the per-phone `end_users.codes_by_phone`.
 pub struct BookingLimits {
+    /// Codes sent to one client address per hour: 5, so one address cannot
+    /// drain the site-wide cap with many numbers.
+    pub codes_by_ip: RateLimiter,
     /// Codes sent by the whole site per hour (`[appointments]
     /// codes_per_hour`), one key.
     pub codes_site: RateLimiter,
@@ -70,6 +73,7 @@ pub struct BookingLimits {
 impl BookingLimits {
     pub fn new(codes_per_hour: u32) -> BookingLimits {
         BookingLimits {
+            codes_by_ip: RateLimiter::new(5, Duration::hours(1), 10_000),
             codes_site: RateLimiter::new(codes_per_hour as usize, Duration::hours(1), 1),
             wrong_by_ip: RateLimiter::new(20, Duration::minutes(15), 10_000),
         }
@@ -580,20 +584,26 @@ pub async fn hold(
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
 
     // 2b. Code limits, before anything is written: one code is reserved
-    // atomically on the phone (shared with sign-in, normalized as hold
-    // does), then on the site-wide hourly cap, so concurrent holds cannot
-    // overshoot either. A reservation the hold does not use (no code, a
+    // atomically on the client address, then on the phone (shared with
+    // sign-in, normalized as hold does), then on the site-wide hourly cap,
+    // so concurrent holds cannot overshoot any of them; a later refusal
+    // refunds the earlier reservations. A reservation the hold does not use (no code, a
     // replay, an error) is refunded. An invalid number reserves nothing and
     // hold reports the field error.
     let now = state.clock.now();
     let phone = normalize_ir_mobile(&latin_digits(&values["mobile"]));
     if let Some(phone) = &phone {
+        let by_ip = &state.booking_limits.codes_by_ip;
         let by_phone = &state.end_users.codes_by_phone;
         let site = &state.booking_limits.codes_site;
-        let refused = if !by_phone.allow(phone, now) {
+        let refused = if !by_ip.allow(&client, now) {
+            Some(by_ip.retry_after(&client, now))
+        } else if !by_phone.allow(phone, now) {
+            by_ip.refund(&client);
             Some(by_phone.retry_after(phone, now))
         } else if !site.allow("site", now) {
             by_phone.refund(phone);
+            by_ip.refund(&client);
             Some(site.retry_after("site", now))
         } else {
             None
@@ -628,6 +638,7 @@ pub async fn hold(
         .await;
     let code_made = matches!(&result, Ok(out) if out["code"].as_str().is_some());
     if !code_made && let Some(phone) = &phone {
+        state.booking_limits.codes_by_ip.refund(&client);
         state.end_users.codes_by_phone.refund(phone);
         state.booking_limits.codes_site.refund("site");
     }
