@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { siteOverview } from '$lib/api/overview';
 	import { ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { ObjectSchema } from '$lib/types';
 	import { apptInfo, loadSettings, saveSettings } from '../data';
 	import { inherits, type Settings, settingsPayload, shownSettings, showValue, ENGINE_DEFAULTS, withoutCleared } from '../logic';
-	import { SWITCHES } from '../messages';
+	import { APPT, SWITCHES } from '../messages';
 	import { base } from '$app/paths';
 
 	/**
@@ -32,6 +33,9 @@
 		}
 	};
 	let errorCodes = $state<Record<string, string>>({});
+	/** No SMS service is set up on the server (unknown, e.g. without access to the overview: no warning). */
+	let noSms = $state(false);
+	const smsCodeOn = $derived((value.sms_code ?? ENGINE_DEFAULTS.sms_code) === true);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -44,6 +48,9 @@
 				off = true;
 				return;
 			}
+			siteOverview()
+				.then((o) => (noSms = !o.services.sms.configured))
+				.catch(() => (noSms = false));
 			const found = await loadSettings();
 			row = found ? { id: found.id, version: found.version } : null;
 			stored = found?.data ?? {};
@@ -95,11 +102,16 @@
 {:else if !schema}
 	<Skeleton lines={8} />
 {:else}
+	{#if noSms && smsCodeOn}<p class="warning" role="alert">{APPT.noSms}</p>{/if}
 	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} />
 {/if}
 
 <style>
 	.note {
 		color: var(--color-text-muted);
+	}
+	.warning {
+		margin: 0 0 var(--space-gap-stack);
+		color: var(--color-state-danger);
 	}
 </style>

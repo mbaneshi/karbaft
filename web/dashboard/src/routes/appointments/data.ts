@@ -9,11 +9,14 @@ export interface DayBooking {
 	start_label: string;
 	end_label: string;
 	service: string;
+	service_id: string;
 	status: string;
 	name: string;
 	mobile: string;
 	tracking_code: string;
 	allowed: string[];
+	/** `appointment.reschedule` can move it (booked, confirmed, pending approval). */
+	movable: boolean;
 }
 export interface DayProvider {
 	id: string;
@@ -40,8 +43,15 @@ export async function apptInfo(): Promise<Record<string, EntityInfo> | null> {
 
 export const loadDay = (date: string) => runCommand<DayOut>('appointment.day', { date });
 export const setStatus = (booking: string, status: string) => runCommand('appointment.set_status', { booking, status });
+/** The staff view of free times: the online switches, notice and horizon do not apply. */
 export const findSlots = (input: { service?: string; provider?: string; day?: string }) =>
-	runCommand<SlotsOut>('appointment.find_slots', input);
+	runCommand<SlotsOut>('appointment.find_slots', { ...input, staff: true });
+/** Moves a booking to `start` (with `provider`, or the same one); a fresh key per attempt. */
+export const reschedule = (m: { booking: string; start: string; provider?: string }) =>
+	runCommand<{ booking: string; tracking_code?: string }>('appointment.reschedule', {
+		...m,
+		idempotency_key: crypto.randomUUID()
+	});
 export const book = (b: { service: string; provider?: string; start: string; name: string; mobile: string; notify: boolean }) =>
 	runCommand<{ id?: string; tracking_code?: string }>('appointment.book', {
 		...b,

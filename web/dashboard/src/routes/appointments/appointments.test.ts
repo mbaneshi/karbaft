@@ -31,11 +31,13 @@ const day = {
 					start_label: '۰۹:۰۰',
 					end_label: '۰۹:۳۰',
 					service: 'ویزیت',
+					service_id: 's1',
 					status: 'booked',
 					name: 'سارا',
 					mobile: '09120000000',
 					tracking_code: 'AB12',
-					allowed: ['confirmed', 'attended', 'cancelled']
+					allowed: ['confirmed', 'attended', 'cancelled'],
+					movable: true
 				}
 			]
 		},
@@ -66,6 +68,7 @@ beforeEach(() => {
 			};
 		}
 		if (name === 'appointment.book') return { id: 'b9', tracking_code: 'ZZ99' };
+		if (name === 'appointment.reschedule') return { booking: 'b10', status: 'booked', tracking_code: 'YY88', from: 'b1' };
 		throw new Error(name);
 	});
 });
@@ -87,7 +90,7 @@ describe('appointments day view', () => {
 		expect(first.getByRole('heading', { name: 'دکتر الف' })).toBeInTheDocument();
 		expect(first.getByText('سارا')).toBeInTheDocument();
 		const buttons = within(first.getByTestId('booking-b1')).getAllByRole('button');
-		expect(buttons.map((b) => b.textContent?.trim())).toEqual(['تأیید شده', 'آمد', 'لغو شده']);
+		expect(buttons.map((b) => b.textContent?.trim())).toEqual(['تأیید شده', 'آمد', 'لغو شده', 'جابه‌جایی']);
 		expect(within(cols[1]).queryByTestId('booking-b1')).toBeNull();
 	});
 
@@ -122,6 +125,31 @@ describe('appointments day view', () => {
 			idempotency_key: '00000000-0000-4000-8000-000000000001',
 			notify: false
 		});
+	});
+
+	it('reschedule_action_moves_with_a_fresh_key', async () => {
+		vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000002');
+		render(Page);
+		const card = await screen.findByTestId('booking-b1');
+		await fireEvent.click(within(card).getByRole('button', { name: 'جابه‌جایی' }));
+		const dialog = await screen.findByRole('dialog');
+		// The same staff picker: the booking's service and doctor, the day's times.
+		await fireEvent.click(await within(dialog).findByRole('button', { name: '۰۹:۰۰' }));
+		expect(within(dialog).queryByLabelText(/نام بیمار/)).toBeNull();
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'جابه‌جایی' }));
+		await waitFor(() => expect(calls('appointment.reschedule')).toHaveLength(1));
+		expect(calls('appointment.reschedule')[0][1]).toEqual({
+			booking: 'b1',
+			start: '2026-12-12T05:30:00Z',
+			provider: 'p1',
+			idempotency_key: '00000000-0000-4000-8000-000000000002'
+		});
+		expect(calls('appointment.book')).toHaveLength(0);
+		// Every read the picker made was the staff view.
+		const reads = calls('appointment.find_slots');
+		expect(reads.length).toBeGreaterThan(0);
+		for (const [, input] of reads) expect(input).toMatchObject({ staff: true });
+		await waitFor(() => expect(calls('appointment.day').length).toBeGreaterThan(1));
 	});
 
 	it('says so when the module is off', async () => {

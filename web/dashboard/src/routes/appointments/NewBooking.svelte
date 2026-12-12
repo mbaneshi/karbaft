@@ -3,15 +3,29 @@
 	import { Button, Dialog, TextField, Toggle, toasts } from '$lib/components';
 	import { latinDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
-	import { book, findSlots, type SlotsOut } from './data';
+	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
+	import { book, findSlots, reschedule, type SlotsOut } from './data';
 	import { APPT } from './messages';
 
 	/**
-	 * A booking made by staff: service, doctor, a free time (the staff view of
-	 * `appointment.find_slots`), then the patient's name and mobile. Each
-	 * attempt carries a fresh idempotency key, so a double click books once.
+	 * A booking made by staff: service, doctor, day, a free time (the staff
+	 * view of `appointment.find_slots`), then the patient's name and mobile.
+	 * With `moving`, the same picker moves an existing booking instead
+	 * (`appointment.reschedule`): its service is fixed and the patient is
+	 * already known. Each attempt carries a fresh idempotency key, so a
+	 * double click books (or moves) once.
 	 */
-	let { open = $bindable(false), date, ondone }: { open?: boolean; date: string; ondone: () => void } = $props();
+	let {
+		open = $bindable(false),
+		date,
+		ondone,
+		moving = null
+	}: {
+		open?: boolean;
+		date: string;
+		ondone: () => void;
+		moving?: { id: string; service: string; provider: string } | null;
+	} = $props();
 
 	let services = $state<SlotsOut['services']>([]);
 	let providers = $state<SlotsOut['providers']>([]);
@@ -20,6 +34,8 @@
 	let service = $state('');
 	let provider = $state('');
 	let start = $state('');
+	// svelte-ignore state_referenced_locally
+	let day = $state<string | null>(date);
 	let name = $state('');
 	let mobile = $state('');
 	let notify = $state(false);
@@ -40,29 +56,51 @@
 	$effect(() => {
 		void guard(async () => {
 			services = (await findSlots({})).services;
+			if (moving) {
+				await pickService(moving.service);
+				provider = moving.provider;
+			}
+		});
+	});
+
+	// The free times follow the chosen service, provider and day.
+	$effect(() => {
+		const [s, p, d] = [service, provider, day];
+		start = '';
+		if (!s || !p || !d) {
+			slots = [];
+			return;
+		}
+		void guard(async () => {
+			slots = (await findSlots({ service: s, provider: p, day: d })).slots;
 		});
 	});
 
 	async function pickService(id: string) {
 		service = id;
 		provider = '';
-		start = '';
-		slots = [];
 		const r = await guard(() => findSlots({ service: id }));
 		providers = r?.providers ?? [];
-		anyProvider = r?.any_provider ?? false;
+		anyProvider = !moving && (r?.any_provider ?? false);
 	}
 
-	async function pickProvider(id: string) {
+	function pickProvider(id: string) {
 		provider = id;
-		start = '';
-		const r = await guard(() => findSlots({ service, provider: id, day: date }));
-		slots = r?.slots ?? [];
 	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
+		if (moving) {
+			const target = moving.id;
+			const m = await guard(() => reschedule({ booking: target, start, provider }));
+			busy = false;
+			if (!m) return;
+			toasts.show(m.tracking_code ? APPT.moved(m.tracking_code) : APPT.movedPlain, 'success');
+			open = false;
+			ondone();
+			return;
+		}
 		const r = await guard(() =>
 			book({
 				service,
@@ -80,12 +118,12 @@
 		ondone();
 	}
 
-	const ready = $derived(!!service && !!provider && !!start && !!name.trim() && !!mobile.trim());
+	const ready = $derived(!!service && !!provider && !!start && (!!moving || (!!name.trim() && !!mobile.trim())));
 </script>
 
-<Dialog bind:open title={APPT.dialogTitle}>
+<Dialog bind:open title={moving ? APPT.moveTitle : APPT.dialogTitle}>
 	<form id="appt-new" class="form" onsubmit={save}>
-		<fieldset>
+		<fieldset hidden={!!moving}>
 			<legend>{APPT.service}</legend>
 			<div class="chips">
 				{#each services as s (s.id)}
@@ -108,6 +146,7 @@
 				{/if}
 			</div>
 		</fieldset>
+		<JalaliDate id="appt-new-day" label={APPT.dayPicker} field={{}} bind:value={day} />
 		<fieldset>
 			<legend>{APPT.time}</legend>
 			<div class="chips">
@@ -118,14 +157,16 @@
 				{/each}
 			</div>
 		</fieldset>
-		<TextField id="appt-name" label={APPT.patientName} bind:value={name} required />
-		<TextField id="appt-mobile" label={APPT.mobile} type="tel" dir="ltr" bind:value={mobile} required />
-		<Toggle id="appt-notify" label={APPT.notify} bind:checked={notify} />
+		{#if !moving}
+			<TextField id="appt-name" label={APPT.patientName} bind:value={name} required />
+			<TextField id="appt-mobile" label={APPT.mobile} type="tel" dir="ltr" bind:value={mobile} required />
+			<Toggle id="appt-notify" label={APPT.notify} bind:checked={notify} />
+		{/if}
 		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{APPT.cancel}</Button>
-		<Button type="submit" form="appt-new" variant="primary" loading={busy} disabled={!ready}>{APPT.save}</Button>
+		<Button type="submit" form="appt-new" variant="primary" loading={busy} disabled={!ready}>{moving ? APPT.move : APPT.save}</Button>
 	{/snippet}
 </Dialog>
 

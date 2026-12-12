@@ -24,6 +24,12 @@
 	let attempt = $state(0);
 	let busy = $state<string | null>(null);
 	let creating = $state(false);
+	/** The booking being moved, with what the picker starts from. */
+	let moving = $state<{ id: string; service: string; provider: string } | null>(null);
+	let movingOpen = $state(false);
+	$effect(() => {
+		if (!movingOpen) moving = null;
+	});
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -114,11 +120,17 @@
 							<p class="who">{b.name}</p>
 							<p class="meta">{b.service}</p>
 							<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
-							{#if b.allowed.length}
+							{#if b.allowed.length || b.movable}
 								<div class="moves">
 									{#each b.allowed as s (s)}
 										<Button variant={s === 'cancelled' ? 'danger' : 'secondary'} disabled={busy === b.id} onclick={() => move(b.id, s)}>{label(s)}</Button>
 									{/each}
+									{#if b.movable}
+										<Button icon="calendar" disabled={busy === b.id} onclick={() => {
+												moving = { id: b.id, service: b.service_id, provider: p.id };
+												movingOpen = true;
+											}}>{APPT.move}</Button>
+									{/if}
 								</div>
 							{/if}
 						</article>
@@ -133,6 +145,9 @@
 
 {#if creating && date}
 	<NewBooking bind:open={creating} {date} ondone={() => void attempt++} />
+{/if}
+{#if moving && date}
+	<NewBooking bind:open={movingOpen} {date} {moving} ondone={() => void attempt++} />
 {/if}
 
 <style>

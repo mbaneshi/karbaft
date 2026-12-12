@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
+vi.mock('$lib/api/overview', () => ({ siteOverview: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
 	return { ...real, listEntities: vi.fn(), createEntity: vi.fn(), updateEntity: vi.fn() };
@@ -9,6 +10,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
+import * as overview from '$lib/api/overview';
 import type { ModuleInfo } from '$lib/types';
 import { siteDefaultHint } from '../logic';
 import Page from './+page.svelte';
@@ -33,7 +35,11 @@ const module_ = {
 	entities: [{ type: 'booking_settings', schema }]
 } as unknown as ModuleInfo;
 
+const smsOverview = (configured: boolean) =>
+	({ services: { sms: { configured, providers: [] } } }) as unknown as Awaited<ReturnType<typeof overview.siteOverview>>;
+
 beforeEach(() => {
+	vi.mocked(overview.siteOverview).mockReset().mockResolvedValue(smsOverview(true));
 	vi.mocked(mods.modules).mockResolvedValue([module_]);
 	vi.mocked(entities.listEntities).mockReset().mockResolvedValue({ items: [], next: null });
 	vi.mocked(entities.createEntity).mockReset().mockResolvedValue({ id: 'r1', version: 1 });
@@ -93,5 +99,30 @@ describe('site default hints', () => {
 		expect(siteDefaultHint('horizon_days', {})).toBe('پیش‌فرض سایت: ۳۰');
 		expect(siteDefaultHint('closed_weekdays', {}, schema)).toBe('پیش‌فرض سایت: جمعه');
 		expect(siteDefaultHint('nonsense', {})).toBeUndefined();
+	});
+
+	it('warns when the sms code is on and no sms service is set up', async () => {
+		vi.mocked(overview.siteOverview).mockResolvedValue(smsOverview(false));
+		render(Page);
+		expect(await screen.findByRole('alert')).toHaveTextContent(/هیچ سرویس پیامکی/);
+	});
+
+	it('no sms warning when the code is off or sms is set up', async () => {
+		vi.mocked(overview.siteOverview).mockResolvedValue(smsOverview(false));
+		vi.mocked(entities.listEntities).mockResolvedValue({
+			items: [{ id: 'r1', version: 1, data: { key: 'site', sms_code: false } }],
+			next: null
+		} as unknown as Awaited<ReturnType<typeof entities.listEntities>>);
+		render(Page);
+		await screen.findByRole('button', { name: 'ذخیره' });
+		await waitFor(() => expect(overview.siteOverview).toHaveBeenCalled());
+		expect(screen.queryByText(/هیچ سرویس پیامکی/)).toBeNull();
+	});
+
+	it('no sms warning when an sms service is set up', async () => {
+		render(Page);
+		await screen.findByRole('button', { name: 'ذخیره' });
+		await waitFor(() => expect(overview.siteOverview).toHaveBeenCalled());
+		expect(screen.queryByText(/هیچ سرویس پیامکی/)).toBeNull();
 	});
 });
