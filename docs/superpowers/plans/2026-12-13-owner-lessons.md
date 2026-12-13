@@ -129,7 +129,7 @@ What the "our part" lines may say is bounded by the product; check each against 
 ```ts
 // $lib/lessons/index.ts
 export const SCREEN_LESSONS: Record<'site' | 'notify' | 'brain' | 'wallet', LessonId[]>;
-// = { site: ['website', 'domain'], notify: ['sms'], brain: ['ai'], wallet: ['payment'] }
+// = { site: ['website', 'domain'], notify: [], brain: ['ai'], wallet: ['payment'] }  (notify is the Bale alerts screen, not SMS; ruled 2026-12-13)
 // patterns/LessonLinks.svelte — props: { ids: LessonId[] }
 ```
 

@@ -32,7 +32,7 @@ export interface MenuEntry {
 	/** Path under the dashboard base, e.g. `/agent`. */
 	href: string;
 	/**
-	 * Lower comes first; ties keep declaration order. Taken: settings 10,
+	 * Lower comes first; ties keep declaration order. Taken: guide 5, settings 10,
 	 * entities 20, crm 21, agent 30, bazdid 40, outbox 50, files 52,
 	 * daftar 55, end-users 57, fleet 59, usage 60, wallet 70, plans 72,
 	 * account 80. Leave gaps; pick a free number.

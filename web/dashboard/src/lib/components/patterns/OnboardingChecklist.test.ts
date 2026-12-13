@@ -146,4 +146,15 @@ describe('onboarding checklist', () => {
 		await fireEvent.click(screen.getByRole('button', { name: T.later }));
 		expect(screen.queryByText(T.title)).toBeNull();
 	});
+
+	it('the open list links to the guide', () => {
+		render(OnboardingChecklist, { steps: steps(['name']) });
+		expect(screen.getByRole('link', { name: T.guide })).toHaveAttribute('href', '/admin/guide');
+	});
+
+	it('the finished line does not', () => {
+		render(OnboardingChecklist, { steps: steps(ORDER) });
+		expect(screen.getByTestId('onboarding-finished')).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: T.guide })).toBeNull();
+	});
 });

@@ -14,6 +14,8 @@
 	import HeaderPreview from '../HeaderPreview.svelte';
 	import OfficialBotNotice from '../OfficialBotNotice.svelte';
 	import { labelsOf } from '../preview';
+	import { SCREEN_LESSONS } from '$lib/lessons';
+	import { LessonLinks } from '$lib/components/patterns';
 	import { withoutBaleChat } from '../notify';
 
 	let group = $state<Group | null>(null);
@@ -96,12 +98,17 @@
 	});
 	const official = $derived(group?.group === 'notify' && ownBot === false && !value.bale_chat_id);
 	const waiting = $derived(group?.group === 'notify' && ownBot === null);
+	const screenLessons = $derived(group && group.group in SCREEN_LESSONS ? SCREEN_LESSONS[group.group as keyof typeof SCREEN_LESSONS] : []);
 	const labels = $derived(labelsOf(group?.schema.properties));
 	const formSchema = $derived(group && official ? withoutBaleChat(group.schema) : group?.schema);
 </script>
 
+{#snippet lessonActions()}
+	<LessonLinks ids={screenLessons} />
+{/snippet}
+
 {#if group}
-	<PageHeader title={group.label} description={SETTINGS.description[group.group]} />
+	<PageHeader title={group.label} description={SETTINGS.description[group.group]} actions={screenLessons.length ? lessonActions : undefined} />
 	{#if official}
 		<div class="notice"><OfficialBotNotice /></div>
 	{/if}

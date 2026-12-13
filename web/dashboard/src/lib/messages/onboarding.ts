@@ -1,4 +1,9 @@
 import type { StepKey } from '$lib/api/onboarding';
+import { LESSONS } from '$lib/lessons';
+
+/** «الف، ب و ج» from the lessons' short names, in the guide's order. */
+const shorts = LESSONS.map((l) => l.short);
+const guideList = `${shorts.slice(0, -1).join('، ')} و ${shorts[shorts.length - 1]}`;
 
 /** Copy for the owner's first-run checklist (#202). */
 export const ONBOARDING = {
@@ -12,6 +17,7 @@ export const ONBOARDING = {
 		bale: 'گفتگوی بله را وصل کنید تا درخواست‌ها به شما برسد',
 		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید'
 	} as Record<StepKey, string>,
+	guide: `راهنمای ساده: ${guideList}`,
 	doIt: 'انجام',
 	skip: 'لازم ندارم',
 	later: 'بعداً',

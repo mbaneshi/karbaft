@@ -17,6 +17,8 @@ const ENTRIES = [
 	'history-diff',
 	'iran-map',
 	'json-view',
+	'lesson',
+	'lesson-links',
 	'line-chart',
 	'list-detail',
 	'ltr',
