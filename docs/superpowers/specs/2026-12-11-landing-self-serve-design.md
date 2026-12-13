@@ -154,8 +154,8 @@ Funnel counts as events without personal data: `site.requested`, `site.provision
 
 Each step is its own PR and useful alone:
 1. **karbaft.ir landing page, composed from the existing catalogue, plus two new variants** (amended, §9.1–§9.2). Until step 4, the form under the hero records a lead (consent required) instead of creating a site. The plans page already exists (`/plans`).
-2. **Bale as a code channel** for end-user sign-in (SMS already works).
-3. **Wildcard address `*.karbaft.ir`** on the customer host (DNS + Traefik), with a runbook entry. Production change: founder go.
+2. **Bale as a code channel** for end-user sign-in (SMS already works). *(Closed on 2026-12-13 without a build: SMS only for now, §9.7.)*
+3. **Wildcard address `*.karbaft.ir`** on the customer host (DNS + Traefik), with a runbook entry. Production change: founder go. *(Already in place; checked on 2026-12-13, §9.8.)*
 4. **RFC amendment + async `provision`/`job` verbs + `site.request`/`site.provision` + pack variables + dental pack + the founder's outbound demo (§5.7)** (amended, §9.3: the demo comes first, the public path opens after it). RFC amendment approved before code merges; deploy needs founder go.
 5. **Trial lifecycle (`suspend`/`resume` verbs and `karb-ctl` subcommands), claim with `scope_ref`, `manual` payment provider, portal v1.**
 
@@ -232,6 +232,18 @@ Packs seed and the dashboard owns: `karb pack apply` does not replace the home p
 - `packs/dental/` does not exist yet (`packs/professional` is the only pack directory); it is created in step 4.
 - `karb-ctl remove` exists on the host. The agent never exposes it (host-agent RFC: never delete).
 
-### 9.7 Step 2 has its own design
+### 9.7 Step 2 is closed: sign-in codes stay SMS only (FD-46)
 
-Step 2 (§6) is designed in `2026-12-13-bale-code-channel-design.md`. It answers the first open item of §8: Bale's bot cannot write to a phone number, so the flow of §5.2 ("get the code in Bale" on the first sign-in) is replaced. The first code is always by SMS; a member who has just proved their number may press Start on the bot, and their later codes go to Bale. Bale's paid code service and contact sharing were considered and not chosen. That design has two decisions open for the founder: opening the platform bot to everyone for the two commands a member needs, and whether the hub or the site sends the code.
+"Get the code in Bale" on the first sign-in (§5.2) cannot be built as written: Bale's bot cannot write to a phone number. A free, opt-in channel was designed instead (`2026-12-13-bale-code-channel-design.md`) and then parked by the founder: sign-in codes stay SMS only for now. Where §2 and §5.2 say "SMS or Bale", read "SMS". The admin link and the reminders of §5.3 and §5.5 go by SMS until that design is taken up again.
+
+### 9.8 Step 3 was already in place
+
+No production change is needed for step 3. Checked from outside on 2026-12-13:
+
+| Check | Result |
+|---|---|
+| A name no site uses, under `karbaft.ir` | Resolves to the customer host, so the wildcard record exists (the zone is on ArvanCloud's name servers) |
+| Three customer previews under `karbaft.ir` | Each answers `200` over HTTPS with its own valid Let's Encrypt certificate, so a certificate per new site is issued on that host without a wildcard certificate |
+| The unused name over HTTPS and HTTP | `404` from the proxy, with its default certificate on HTTPS: a name with no site shows nothing |
+
+What step 4 still has to do for a new site is write its route, which `karb-ctl provision` already does.

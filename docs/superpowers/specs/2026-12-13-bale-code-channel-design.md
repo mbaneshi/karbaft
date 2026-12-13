@@ -1,6 +1,6 @@
 # Sign-in codes in Bale, by opt-in — design
 
-**Date:** 2026-12-13 · **Status:** direction and both decisions of §6 settled by the founder on 2026-12-13 (FD-46). **The build is held until the probe of §7 step 0 is run**, because Bale's documentation makes unprompted messages the doubtful part (§3) · **Issue:** #195 (delivery step 2 of `2026-12-11-landing-self-serve-design.md`) · **Box:** engine (a neutral capability a site can turn on); the shared bot's hub is Karbaft's.
+**Date:** 2026-12-13 · **Status:** **parked on 2026-12-13 (FD-46).** The founder chose to stay with SMS for sign-in codes for now. Nothing is built under this document. The design, the two answers of §6 and the probe of §7 step 0 are kept for the day Bale messages to members are wanted (`PARKING.md`) · **Issue:** #195 (delivery step 2 of `2026-12-11-landing-self-serve-design.md`) · **Box:** engine (a neutral capability a site can turn on); the shared bot's hub is Karbaft's.
 
 ## 1. Intent
 
@@ -98,7 +98,7 @@ Off by default; a site turns it on in `[end_users]` and names the bot. It works 
 | Use the platform bot as a stranger | Only `/start m_…` and `/stop` are answered; everything else gets the "private bot" notice as today |
 | Learn from the sign-in page whether a number is linked | The page text does not depend on the channel |
 
-## 6. Two decisions, settled by the founder (2026-12-13)
+## 6. Two decisions, answered by the founder (2026-12-13); they apply if this is built
 
 **Decision 1: open the platform bot to everyone for two commands.** Today the production hub answers only the founder's account (FD-34, amended). Members cannot press Start unless `/start m_…` and `/stop` are answered for any Bale user. Everything else stays private. Without this there is no opt-in path through the platform bot at all. **Decided: yes**, for exactly these two commands, with the existing per-sender limit. It takes effect only when a hub release with it is installed, which needs the founder's go.
 
