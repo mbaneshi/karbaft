@@ -525,8 +525,12 @@ async fn crm_parents(w: &World) {
 }
 
 /// The rows the shop samples point at, written directly (setup only): a
-/// published category and a published product in it.
+/// published category and a published product in it. Nothing to write in a
+/// build without the shop module: its tables do not exist.
 async fn shop_parents(w: &World) {
+    if !cfg!(feature = "shop") {
+        return;
+    }
     for (table, id, data) in [
         (
             "shop_shop_category",
