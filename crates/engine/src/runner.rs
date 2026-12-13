@@ -182,10 +182,14 @@ impl Runner {
             (_, None) => Some("run input has no string prompt"),
             _ => None,
         };
-        let sender = cfg
-            .as_ref()
-            .and_then(|cfg| cfg.agents.get(&run.role))
-            .and_then(|agent| self.deps.gateway.sender_for(&agent.model_class));
+        // Routed by the run's pinned config; the guarded providers (and their
+        // breakers) are the gateway's shared ones.
+        let sender = cfg.as_ref().and_then(|cfg| {
+            let agent = cfg.agents.get(&run.role)?;
+            self.deps
+                .gateway
+                .sender_with(&cfg.routing, &agent.model_class)
+        });
         let (Some(cfg), Some(prompt), Some(sender), None) = (cfg, prompt, sender, problem) else {
             let why = problem.unwrap_or("no provider route for the role's model class");
             tracing::warn!(run_id = run.id.0, why, "run cannot start");

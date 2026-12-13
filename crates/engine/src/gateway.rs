@@ -213,8 +213,14 @@ impl AiProvider for Guarded {
 }
 
 /// Picks the providers for a task class on this node, in configured order.
+///
+/// The guarded providers are built once and shared by every run, so breaker
+/// state is shared too; only the ordered chain is chosen per call, from the
+/// routing table the caller passes (a run's pinned config).
 pub struct Gateway {
-    classes: BTreeMap<String, Vec<Arc<dyn AiProvider>>>,
+    routing: Routing,
+    node: String,
+    providers: BTreeMap<String, Arc<dyn AiProvider>>,
 }
 
 impl Gateway {
@@ -225,29 +231,40 @@ impl Gateway {
         node: &str,
         providers: BTreeMap<String, Arc<dyn AiProvider>>,
     ) -> Gateway {
-        let mut classes = BTreeMap::new();
-        for (class, nodes) in routing.classes {
+        for (class, nodes) in &routing.classes {
             let Some(ids) = nodes.get(node) else { continue };
-            let mut chain = Vec::new();
-            for id in ids {
-                match providers.get(id) {
-                    Some(p) => chain.push(p.clone()),
-                    None => tracing::warn!(
-                        class,
-                        node,
-                        provider = id,
-                        "routed provider not configured; skipped"
-                    ),
-                }
-            }
-            if !chain.is_empty() {
-                classes.insert(class, chain);
+            for id in ids.iter().filter(|id| !providers.contains_key(*id)) {
+                tracing::warn!(
+                    class,
+                    node,
+                    provider = id,
+                    "routed provider not configured; skipped"
+                );
             }
         }
-        Gateway { classes }
+        Gateway {
+            routing,
+            node: node.to_owned(),
+            providers,
+        }
     }
 
+    /// A sender for `class` routed by the gateway's own (current) routing.
     pub fn sender_for(&self, class: &str) -> Option<AiSender> {
-        self.classes.get(class).map(|c| AiSender::new(c.clone()))
+        self.sender_with(&self.routing, class)
+    }
+
+    /// A sender for `class` routed by `routing` on this node, over the shared
+    /// guarded providers. `None` when the class has no configured provider
+    /// here.
+    pub fn sender_with(&self, routing: &Routing, class: &str) -> Option<AiSender> {
+        let chain: Vec<Arc<dyn AiProvider>> = routing
+            .classes
+            .get(class)?
+            .get(&self.node)?
+            .iter()
+            .filter_map(|id| self.providers.get(id).cloned())
+            .collect();
+        (!chain.is_empty()).then(|| AiSender::new(chain))
     }
 }

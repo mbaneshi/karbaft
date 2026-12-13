@@ -790,3 +790,40 @@ async fn runway_check_refuses_an_unusable_exchange_rate() {
         assert_eq!(rate.get(), None);
     }
 }
+
+#[tokio::test]
+async fn run_uses_the_model_routing_of_its_pinned_config() {
+    let t = setup(cheap()).await;
+    // The gateway was built from a newer config B that renamed the class
+    // `chat` to `talk`; the run is pinned to config A, which routes `chat`
+    // to p1.
+    let jitter: Jitter = Arc::new(|_| std::time::Duration::ZERO);
+    let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
+    for (id, fake) in [("p1", &t.p1), ("p2", &t.p2)] {
+        let guarded = Guarded::new(
+            Arc::new(Named(id, fake.clone())),
+            t.clock.clone(),
+            t.sink.clone(),
+            jitter.clone(),
+            GuardLimits::from(&Budgets::default()),
+        );
+        providers.insert(id.into(), Arc::new(guarded));
+    }
+    let routing_b = Routing {
+        classes: [(
+            "talk".to_string(),
+            [("n1".to_string(), vec!["p2".to_string()])].into(),
+        )]
+        .into(),
+    };
+    let mut deps = t.deps.clone();
+    deps.gateway = Arc::new(Gateway::new(routing_b, "n1", providers));
+    let runner = Runner::new(deps);
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![answer("Done: the customer was told.")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 1);
+    assert!(t.p2.seen.lock().unwrap().is_empty());
+}
