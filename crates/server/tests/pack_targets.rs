@@ -103,7 +103,7 @@ async fn karbaft_pack_applies_by_path() {
     }
     // Draft legal text and placeholder prices: nothing goes public or on
     // sale until the owner reviews it.
-    for slug in ["terms", "refund", "services", "dandanpezeshki"] {
+    for slug in ["privacy", "terms", "refund", "services", "dandanpezeshki"] {
         let published: bool = sqlx::query_scalar(
             "SELECT json_extract(data, '$.published') FROM site_page WHERE json_extract(data, '$.slug') = ?",
         )
@@ -118,12 +118,23 @@ async fn karbaft_pack_applies_by_path() {
         .unwrap();
     assert_eq!(all.len(), 6);
     assert!(all.iter().all(|p| !p.active), "seeded plans are archived");
-    // Draft prices are marked; the dental prices were locked by the founder.
+    // No draft marker a visitor could ever see (FD row of 2026-12-14); the
+    // dental prices were locked by the founder.
     for p in &all {
-        let draft = p.description.contains("نیازمند تأیید بنیان‌گذار");
+        assert!(!p.description.contains("پیش‌نویس"), "{}", p.slug);
         let locked = p.description.contains("قفل‌شده");
-        assert!(draft != locked, "{}: exactly one of draft/locked", p.slug);
         assert_eq!(locked, p.slug.starts_with("dental-"), "{}", p.slug);
+    }
+    // The blog posts wait for the founder's read before going live.
+    for slug in ["clinic-website-cost-1405", "seven-patient-questions"] {
+        let published: bool = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.published') FROM site_post WHERE json_extract(data, '$.slug') = ?",
+        )
+        .bind(slug)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        assert!(!published, "{slug} must be seeded as a draft");
     }
     assert!(
         karb_core::plans::list_plans(&state.pool, false)
@@ -214,13 +225,15 @@ async fn karbaft_home_is_the_landing_page() {
         from += found + needle.len();
         at.push(from);
     }
-    // The plans block leads to the plans page, the academy entry to the blog.
+    // While every plan is a draft, the plans block sends the visitor to the
+    // sign-up form, not to the empty plans page; the academy entry to the blog.
     let between = |a: &str, b: &str| {
         let i = ids.iter().position(|x| *x == a).unwrap();
         let j = ids.iter().position(|x| *x == b).unwrap();
         &html[at[i]..at[j]]
     };
-    assert!(between("plans", "manifesto").contains("href=\"/plans\""));
+    assert!(between("plans", "manifesto").contains("href=\"#start\""));
+    assert!(!between("plans", "manifesto").contains("href=\"/plans\""));
     assert!(between("academy", "faq").contains("href=\"/blog\""));
 }
 

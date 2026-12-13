@@ -624,6 +624,25 @@ async fn compact_with_consent_stores_the_lead() {
     assert_eq!(leads[0]["page"], "start");
 }
 
+/// The compact form has no message field, so its thank-you says "request".
+#[tokio::test]
+async fn compact_form_thanks_for_a_request_not_a_message() {
+    let t = setup(false).await;
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get("/start?sent=1").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let page = std::str::from_utf8(&body).unwrap();
+    assert!(
+        page.contains("درخواست شما رسید؛ به‌زودی تماس می‌گیریم."),
+        "{page}"
+    );
+    assert!(!page.contains("پیام شما رسید"), "{page}");
+}
+
 /// The default variant never showed the wording, so a posted `consent`
 /// proves nothing and is not recorded.
 #[tokio::test]
