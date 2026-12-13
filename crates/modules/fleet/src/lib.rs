@@ -121,7 +121,7 @@ impl RequestState {
 #[schemars(extend(
     "x-order" = ["site", "pack", "release", "business_name", "city", "phone", "consent",
                  "host_id", "state", "failed_step"],
-    "x-icon" = "inbox",
+    "x-icon" = "clock",
     "x-section" = "audience",
     "x-description" = "درخواست‌های ساخت سایت تازه، از ثبت تا آماده شدن، با شمارهٔ صاحب کسب‌وکار."
 ))]
