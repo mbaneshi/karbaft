@@ -37,6 +37,7 @@ describe('menu registry', () => {
 		const pages = Object.keys(import.meta.glob('../routes/*/**/+page.svelte'));
 		const folders = new Set(pages.map((p) => p.split('/')[2]));
 		folders.delete('login'); // the sign-in page is outside the shell
+		folders.delete('setup'); // so is the owner's first-password page
 		const declared = new Set(Object.keys(routeMenus).map((p) => p.split('/')[2]));
 		for (const f of folders) expect(declared, `routes/${f}/menu.ts`).toContain(f);
 	});

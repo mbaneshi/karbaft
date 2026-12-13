@@ -43,7 +43,7 @@ Primitives that M1 and S1 actually needed. "Needed by" lists the code that uses 
 |---|---|---|---|
 | Settings registry | A Rust struct → JSON Schema with `x-label`/`x-widget` → generated dashboard form, validated, optimistic-locked | site settings (M1) | Next consumers: content types (M2), plugin settings (M3 analytics) |
 | Event bus | In-process broadcast of domain events after commit | live config reload (M1) | Next: plugin hooks (M2), analytics (M3) |
-| Auth / session | argon2id passwords, opaque session cookie whose token is stored only as a hash | dashboard login (M1) | Phone + OTP joins in M4 |
+| Auth / session | argon2id passwords, opaque session cookie whose token is stored only as a hash; a one-time owner setup link (`setup_link`, token stored only as a hash, 72 h, `POST /v1/auth/setup`) sets a new owner's first password | dashboard login (M1); provisioned sites' owners (#201) | Phone + OTP joins in M4 |
 | Persian text | `normalize_on_save` (ي/ك only) and `search_key` ([ADR 0004](docs/adr/0004-persian-text.md)) | settings strings (M1) | First search consumer: content (M2) |
 | Capability seam | Providers (e.g. SMS) reach modules only through a trait in `Capabilities`, so a second provider can be added for failover | `sms` trait + contract harness | One consumer so far; the first real adapter (Kavenegar) is the second |
 | Site model | Pages built from typed blocks (props validated by JSON Schema), blog posts and theme tokens (settings group `theme`); a built-in kernel module (S1-R1) the public renderer reads | the `professional` starter pack (S1), through the public renderer and the dashboard block editor | One consumer: one pack, one business archetype. The next pack is the second. Blocks are built in, not yet pluggable |

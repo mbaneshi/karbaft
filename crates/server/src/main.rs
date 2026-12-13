@@ -187,6 +187,17 @@ enum UserCommand {
         #[arg(long)]
         username: String,
     },
+    /// Add the site's owner (role `admin`) with no usable password and print
+    /// a one-time setup token on stdout, and nothing else: the owner sets
+    /// the first password with it within 72 hours (`/admin/setup`).
+    CreateOwner {
+        username: String,
+        #[arg(long)]
+        config: PathBuf,
+        /// Required: the only way the owner gets a password (#201).
+        #[arg(long)]
+        setup_link: bool,
+    },
     /// Add a user. The password is read from stdin, never from arguments.
     Add {
         #[arg(long)]
@@ -197,6 +208,9 @@ enum UserCommand {
         role: String,
     },
 }
+
+/// How long an owner's setup link works (RFC §10.8).
+const SETUP_LINK_TTL: std::time::Duration = std::time::Duration::from_secs(72 * 3600);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -290,6 +304,31 @@ async fn main() -> anyhow::Result<()> {
             let pool = db::open(&config.data_dir).await?;
             let user = auth::create_user(&pool, &username, &password, &role).await?;
             eprintln!("created user {} ({})", user.username, user.sub);
+            Ok(())
+        }
+        Command::User {
+            command:
+                UserCommand::CreateOwner {
+                    username,
+                    config,
+                    setup_link,
+                },
+        } => {
+            anyhow::ensure!(setup_link, "create-owner needs --setup-link");
+            let config = Config::load(&config)?;
+            let pool = db::open(&config.data_dir).await?;
+            // A random password nobody sees; the setup link replaces it.
+            let unusable: String = rand::random::<[u8; 32]>()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let user = auth::create_user(&pool, &username, &unusable, "admin").await?;
+            let token = auth::issue_setup_link(&pool, &user.sub, SETUP_LINK_TTL).await?;
+            eprintln!(
+                "created owner {} with a setup link (72 hours)",
+                user.username
+            );
+            println!("{token}");
             Ok(())
         }
         Command::User {

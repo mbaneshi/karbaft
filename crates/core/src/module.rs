@@ -37,6 +37,7 @@ const RESERVED_TABLES: &[&str] = &[
     "roles",
     "user_roles",
     "sessions",
+    "setup_link",
     "settings",
     "revisions",
     "audit",
