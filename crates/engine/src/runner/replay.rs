@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 // tells the model what happened; command errors use `CommandError::code`.
 pub(super) const DENIED: &str = "policy.denied";
 pub(super) const REJECTED: &str = "approval.rejected";
+pub(super) const EXPIRED: &str = "approval.expired";
 pub(super) const CHANGED: &str = "approval.content_changed";
 pub(super) const BAD_ARGUMENTS: &str = "tool.invalid_arguments";
 pub(super) const OVER_BUDGET: &str = "budget.denied";
@@ -94,6 +95,7 @@ pub(super) fn tool_result(s: &StepRecord, call: &ToolCall, c: &Claimed) -> Strin
             _ => "denied by policy".to_owned(),
         },
         REJECTED => "a human rejected this action; it was not run".to_owned(),
+        EXPIRED => "the approval expired before a human decided; the action was not run".to_owned(),
         CHANGED => {
             "refused: the action's content changed after it was approved; it was not run".to_owned()
         }

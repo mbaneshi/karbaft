@@ -40,8 +40,8 @@ use std::sync::Arc;
 mod replay;
 
 use replay::{
-    BAD_ARGUMENTS, CHANGED, DENIED, OVER_BUDGET, PROVIDER_FAILED, PROVIDER_UNAVAILABLE, REJECTED,
-    gen_ai_attrs, replay, tool_input,
+    BAD_ARGUMENTS, CHANGED, DENIED, EXPIRED, OVER_BUDGET, PROVIDER_FAILED, PROVIDER_UNAVAILABLE,
+    REJECTED, gen_ai_attrs, replay, tool_input,
 };
 
 /// A step held by a control switch is re-checked after this long.
@@ -342,7 +342,7 @@ impl Runner {
             (GateDecision::Run, Some(input)) => self.execute(c, step_no, &command, input).await,
             (GateDecision::NeedsApproval, Some(input)) => match approval {
                 Some(id) => self.resume_approval(c, step_no, &command, input, id).await,
-                None => self.request_approval(c, &command, &input).await,
+                None => self.request_approval(c, step_no, &command, &input).await,
             },
         }
     }
@@ -417,6 +417,7 @@ impl Runner {
     async fn request_approval(
         &self,
         c: &Claimed,
+        step_no: i64,
         command: &str,
         input: &Value,
     ) -> anyhow::Result<Flow> {
@@ -427,6 +428,7 @@ impl Runner {
             .request(
                 &c.ctx,
                 &c.run.id,
+                step_no,
                 command,
                 input,
                 &summary,
@@ -465,6 +467,10 @@ impl Runner {
                 Ok(Flow::Halt)
             }
             ApprovalStatus::Rejected => self.fail(c, step_no, REJECTED).await,
+            ApprovalStatus::Expired => {
+                approvals.expire(&c.ctx, id).await?;
+                self.fail(c, step_no, EXPIRED).await
+            }
             ApprovalStatus::Approved => {
                 if approvals.check_unchanged(id, command, &input).await? {
                     self.execute(c, step_no, command, input).await

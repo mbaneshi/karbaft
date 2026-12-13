@@ -82,6 +82,10 @@ pub struct Budgets {
     pub alert_percents: Vec<u8>,
     #[serde(default = "d_max_pending_approvals")]
     pub max_pending_approvals: u32,
+    /// How long an approval waits for a human before it expires; must be
+    /// greater than zero.
+    #[serde(default = "d_approval_ttl_hours")]
+    pub approval_ttl_hours: u32,
     /// Not enforced in phase A: no outbound channel counts its sends yet; a
     /// later phase's channel senders will.
     #[serde(default = "d_max_sends_per_channel_day")]
@@ -124,6 +128,9 @@ fn d_alert_percents() -> Vec<u8> {
 fn d_max_pending_approvals() -> u32 {
     20
 }
+fn d_approval_ttl_hours() -> u32 {
+    24
+}
 fn d_max_sends_per_channel_day() -> u32 {
     15
 }
@@ -156,6 +163,7 @@ impl Default for Budgets {
             global_month_usd: d_global_month_usd(),
             alert_percents: d_alert_percents(),
             max_pending_approvals: d_max_pending_approvals(),
+            approval_ttl_hours: d_approval_ttl_hours(),
             max_sends_per_channel_day: d_max_sends_per_channel_day(),
             breaker_failures: d_breaker_failures(),
             breaker_open_minutes: d_breaker_open_minutes(),
@@ -357,6 +365,12 @@ fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
         return Err(ConfigError::Zero {
             file: "budgets.toml".into(),
             key: "run_lease_secs".into(),
+        });
+    }
+    if cfg.budgets.approval_ttl_hours == 0 {
+        return Err(ConfigError::Zero {
+            file: "budgets.toml".into(),
+            key: "approval_ttl_hours".into(),
         });
     }
     for tool in &cfg.policy.outbound_tools {

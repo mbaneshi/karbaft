@@ -6,6 +6,7 @@ use crate::journal::{Provenance, input_hash};
 use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
 use async_trait::async_trait;
+use chrono::Duration;
 use karb_core::auth::ActorKind;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
@@ -27,6 +28,9 @@ fn content_hash(tool: &str, input: &Value) -> String {
     input_hash(&json!({"tool": tool, "input": input}))
 }
 
+/// The default wait for a decision; `budgets.approval_ttl_hours` overrides it.
+const DEFAULT_TTL_HOURS: i64 = 24;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PendingApproval {
     pub id: String,
@@ -37,6 +41,8 @@ pub struct PendingApproval {
     pub summary: String,
     pub provenance: String,
     pub requested_at: String,
+    pub step_no: Option<i64>,
+    pub expires_at: Option<String>,
 }
 
 #[derive(Clone)]
@@ -44,6 +50,7 @@ pub struct ApprovalStore {
     pool: SqlitePool,
     clock: Arc<dyn Clock>,
     max_pending: u32,
+    ttl: Duration,
 }
 
 impl ApprovalStore {
@@ -52,31 +59,42 @@ impl ApprovalStore {
             pool,
             clock,
             max_pending,
+            ttl: Duration::hours(DEFAULT_TTL_HOURS),
         }
     }
 
+    /// How long a pending approval waits for a decision before it expires.
+    pub fn with_ttl(mut self, ttl: Duration) -> ApprovalStore {
+        self.ttl = ttl;
+        self
+    }
+
     /// Queues an approval and returns its id. Idempotent while pending: the
-    /// same run asking for the same content again (a crash before it parked)
+    /// same run asking for the same content at the same step again (a crash before it parked)
     /// gets the pending approval's id, and nothing new is written. The
     /// lookup, the cap check and the insert share one write transaction, so
     /// neither can be raced past.
+    #[allow(clippy::too_many_arguments)] // the signature the approval flow is specified with
     pub async fn request(
         &self,
         ctx: &Ctx,
         run: &RunId,
+        step_no: i64,
         tool: &str,
         input: &Value,
         summary: &str,
         provenance: Provenance,
     ) -> anyhow::Result<String> {
         let hash = content_hash(tool, input);
+        let now = self.clock.now();
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let existing: Option<String> = sqlx::query_scalar(
             "SELECT id FROM engine_approval
-             WHERE run_id = ? AND content_hash = ? AND status = 'pending'
+             WHERE run_id = ? AND step_no = ? AND content_hash = ? AND status = 'pending'
              ORDER BY requested_at, id LIMIT 1",
         )
         .bind(&run.0)
+        .bind(step_no)
         .bind(&hash)
         .fetch_optional(&mut *tx)
         .await?;
@@ -94,17 +112,20 @@ impl ApprovalStore {
         }
         sqlx::query(
             "INSERT INTO engine_approval
-             (id, run_id, tool, input, content_hash, summary, provenance, status, requested_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+             (id, run_id, step_no, tool, input, content_hash, summary, provenance, status,
+              requested_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
         )
         .bind(&id)
         .bind(&run.0)
+        .bind(step_no)
         .bind(tool)
         .bind(serde_json::to_string(input)?)
         .bind(&hash)
         .bind(summary)
         .bind(provenance.as_str())
-        .bind(to_db(self.clock.now()))
+        .bind(to_db(now))
+        .bind(to_db(now + self.ttl))
         .execute(&mut *tx)
         .await?;
         eventlog::append(
@@ -198,18 +219,72 @@ impl ApprovalStore {
     }
 
     pub async fn status(&self, id: &str) -> anyhow::Result<ApprovalStatus> {
-        let s: Option<String> =
-            sqlx::query_scalar("SELECT status FROM engine_approval WHERE id = ?")
+        let row: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT status, expires_at FROM engine_approval WHERE id = ?")
                 .bind(id)
                 .fetch_optional(&self.pool)
                 .await?;
-        match s.as_deref() {
-            Some("pending") => Ok(ApprovalStatus::Pending),
-            Some("approved") => Ok(ApprovalStatus::Approved),
-            Some("rejected") => Ok(ApprovalStatus::Rejected),
-            Some(other) => anyhow::bail!("unknown approval status {other:?}"),
+        let now = to_db(self.clock.now());
+        match row.as_ref().map(|(s, e)| (s.as_str(), e.as_deref())) {
+            Some(("pending", Some(expires_at))) if expires_at <= now.as_str() => {
+                Ok(ApprovalStatus::Expired)
+            }
+            Some(("pending", _)) => Ok(ApprovalStatus::Pending),
+            Some(("expired", _)) => Ok(ApprovalStatus::Expired),
+            Some(("approved", _)) => Ok(ApprovalStatus::Approved),
+            Some(("rejected", _)) => Ok(ApprovalStatus::Rejected),
+            Some((other, _)) => anyhow::bail!("unknown approval status {other:?}"),
             None => anyhow::bail!("unknown approval {id}"),
         }
+    }
+
+    /// Marks a pending approval that is past its expiry as `expired` and
+    /// logs it. Calling it again, or on an approval that is not due, changes
+    /// nothing. `status` cannot do this: it reads, and has no `Ctx`.
+    pub async fn expire(&self, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let updated = sqlx::query(
+            "UPDATE engine_approval SET status = 'expired'
+             WHERE id = ? AND status = 'pending'
+               AND expires_at IS NOT NULL AND expires_at <= ?",
+        )
+        .bind(id)
+        .bind(to_db(self.clock.now()))
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if updated == 0 {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let row =
+            sqlx::query("SELECT tool, run_id, content_hash FROM engine_approval WHERE id = ?")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let (tool, run_id, hash): (String, String, String) = (
+            row.try_get("tool")?,
+            row.try_get("run_id")?,
+            row.try_get("content_hash")?,
+        );
+        eventlog::append(
+            &mut tx,
+            ctx,
+            None,
+            NewEvent {
+                entity_type: "engine_approval",
+                entity_id: id,
+                event: "engine_approval.expired",
+                before: None,
+                after: Some(json!({
+                    "tool": tool, "run_id": run_id, "content_hash": hash, "status": "expired",
+                })),
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// True when `tool` and `input` are exactly what was approved.
@@ -228,12 +303,16 @@ impl ApprovalStore {
         Ok(stored == content_hash(tool, input))
     }
 
-    /// Pending approvals, oldest first.
+    /// Pending approvals that have not expired, oldest first.
     pub async fn pending(&self) -> anyhow::Result<Vec<PendingApproval>> {
         sqlx::query(
-            "SELECT id, run_id, tool, input, content_hash, summary, provenance, requested_at
-             FROM engine_approval WHERE status = 'pending' ORDER BY requested_at, id",
+            "SELECT id, run_id, tool, input, content_hash, summary, provenance, requested_at,
+                    step_no, expires_at
+             FROM engine_approval
+             WHERE status = 'pending' AND (expires_at IS NULL OR expires_at > ?)
+             ORDER BY requested_at, id",
         )
+        .bind(to_db(self.clock.now()))
         .fetch_all(&self.pool)
         .await?
         .iter()
@@ -247,6 +326,8 @@ impl ApprovalStore {
                 summary: r.try_get("summary")?,
                 provenance: r.try_get("provenance")?,
                 requested_at: r.try_get("requested_at")?,
+                step_no: r.try_get("step_no")?,
+                expires_at: r.try_get("expires_at")?,
             })
         })
         .collect()

@@ -14,10 +14,12 @@ pub enum ApprovalStatus {
     Pending,
     Approved,
     Rejected,
+    /// Nobody decided in time; the run is re-queued to fail the step.
+    Expired,
 }
 
 /// Looks up an approval's decision. An unknown id should be an `Err`.
-/// The scheduler queues a run on any decided status (Approved or Rejected);
+/// The scheduler queues a run on any status but Pending (decided, or expired);
 /// the runner reads the decision from the approval store.
 #[async_trait]
 pub trait ApprovalLookup: Send + Sync {

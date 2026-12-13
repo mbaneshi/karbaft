@@ -471,6 +471,32 @@ async fn r3_tool_does_not_run_after_rejection() {
 }
 
 #[tokio::test]
+async fn expired_approval_fails_the_step_and_tells_the_model() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+
+    park_on_send(&t, &runner, &id).await;
+    t.clock.advance(Duration::hours(24));
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+
+    assert_eq!(sent_events(&t).await, 0);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Failed);
+    assert_eq!(tool.attrs["error.type"], "approval.expired");
+    assert!(last_tool_results(&t.p1)[0].contains("expired"));
+    let expired: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_log WHERE event = 'engine_approval.expired'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(expired, 1);
+}
+
+#[tokio::test]
 async fn crash_mid_run_resumes_without_duplicate_effect() {
     let t = setup(cheap()).await;
     let id = new_run(&t, 300_000).await;

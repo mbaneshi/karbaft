@@ -235,6 +235,7 @@ async fn request(t: &T, input: &Value) -> anyhow::Result<String> {
         .request(
             &t.ctx,
             &RunId("r1".into()),
+            1,
             "send_email",
             input,
             "Email the customer",
@@ -412,6 +413,7 @@ async fn same_pending_request_is_not_duplicated() {
         .request(
             &t.ctx,
             &RunId("r2".into()),
+            1,
             "send_email",
             &input,
             "Email the customer",
@@ -420,6 +422,23 @@ async fn same_pending_request_is_not_duplicated() {
         .await
         .unwrap();
     assert_ne!(elsewhere, first);
+
+    // The same content at another step is a new approval.
+    let later_step = t
+        .store
+        .request(
+            &t.ctx,
+            &RunId("r1".into()),
+            2,
+            "send_email",
+            &input,
+            "Email the customer",
+            Provenance::Untrusted,
+        )
+        .await
+        .unwrap();
+    assert_ne!(later_step, first);
+    t.store.decide(&t.ctx, &later_step, false).await.unwrap();
 
     // A decided approval never matches: asking again opens a new one.
     t.store.decide(&t.ctx, &first, true).await.unwrap();
@@ -432,5 +451,93 @@ async fn same_pending_request_is_not_duplicated() {
     t.store.decide(&t.ctx, &again, false).await.unwrap();
     let third = request(&t, &input).await.unwrap();
     assert!(third != first && third != again);
-    assert_eq!((count(rows).await, count(events).await), (5, 5));
+    assert_eq!((count(rows).await, count(events).await), (6, 6));
+}
+
+fn t0() -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 13, 9, 0, 0).unwrap()
+}
+
+/// The same database and ids, read at another moment.
+fn store_at(t: &T, at: chrono::DateTime<Utc>) -> ApprovalStore {
+    ApprovalStore::new(t.pool.clone(), Arc::new(FixedClock(at)), 20)
+}
+
+#[tokio::test]
+async fn request_records_its_step_and_expiry() {
+    let t = setup(20).await;
+    let id = t
+        .store
+        .request(
+            &t.ctx,
+            &RunId("r1".into()),
+            7,
+            "send_email",
+            &json!({"to": "a"}),
+            "Email the customer",
+            Provenance::Untrusted,
+        )
+        .await
+        .unwrap();
+    let (step_no, expires_at): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT step_no, expires_at FROM engine_approval WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(step_no, Some(7));
+    assert_eq!(
+        expires_at,
+        Some(karb_core::clock::to_db(t0() + chrono::Duration::hours(24)))
+    );
+    let listed = t.store.pending().await.unwrap();
+    assert_eq!(listed[0].step_no, Some(7));
+    assert_eq!(listed[0].expires_at, expires_at);
+}
+
+#[tokio::test]
+async fn pending_approval_expires_after_its_ttl() {
+    let t = setup(20).await;
+    let id = request(&t, &json!({"to": "a"})).await.unwrap();
+    let status_row = || async {
+        sqlx::query_scalar::<_, String>("SELECT status FROM engine_approval WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap()
+    };
+    let expired_events = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM event_log WHERE event = 'engine_approval.expired'",
+        )
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+    };
+
+    let almost = store_at(
+        &t,
+        t0() + chrono::Duration::hours(24) - chrono::Duration::minutes(1),
+    );
+    assert_eq!(almost.status(&id).await.unwrap(), ApprovalStatus::Pending);
+    // Not yet due: expire changes nothing.
+    almost.expire(&t.ctx, &id).await.unwrap();
+    assert_eq!(
+        (status_row().await, expired_events().await),
+        ("pending".into(), 0)
+    );
+
+    let due = store_at(&t, t0() + chrono::Duration::hours(24));
+    assert_eq!(due.status(&id).await.unwrap(), ApprovalStatus::Expired);
+    assert!(due.pending().await.unwrap().is_empty());
+    // status is read-only.
+    assert_eq!(status_row().await, "pending");
+
+    due.expire(&t.ctx, &id).await.unwrap();
+    due.expire(&t.ctx, &id).await.unwrap();
+    assert_eq!(
+        (status_row().await, expired_events().await),
+        ("expired".into(), 1)
+    );
+    assert_eq!(due.status(&id).await.unwrap(), ApprovalStatus::Expired);
 }
