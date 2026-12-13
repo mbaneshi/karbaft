@@ -719,6 +719,63 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
             json!({"booking": held["booking"]})
         }
+        // A held booking whose hold lapsed long ago: the run expires it.
+        "appointment.run_due" => {
+            crm_parents(w).await;
+            let mut d = sample("booking", 9);
+            d["status"] = json!("held");
+            d["hold_expires_at"] = json!("2020-01-01T00:00:00.000Z");
+            w.state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            json!({})
+        }
+        // A booking a visitor made through the booking routes (the only
+        // path that makes a cancel link), cancelled from its link.
+        "appointment.cancel_by_link" => {
+            let visitor = Ctx::system(Actor::visitor(vec!["appointment:visit".into()]));
+            let base = "https://k1.example";
+            // No cancellation window, whatever the wall clock says.
+            w.state
+                .commands
+                .run(
+                    &w.owner,
+                    "booking_settings.create",
+                    json!({"data": {"key": "site", "cancel_window_hours": 0}}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("booking_settings.create: {e:?}"));
+            let held = w
+                .state
+                .commands
+                .run(
+                    &visitor,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await, "name": "بیمار",
+                           "mobile": "09171234567", "cancel_base": base}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            w.state
+                .commands
+                .run(
+                    &visitor,
+                    "appointment.confirm",
+                    json!({"booking": held["booking"], "code": held["code"], "cancel_base": base}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.confirm: {e:?}"));
+            let body: String = sqlx::query_scalar(
+                "SELECT body FROM outbox WHERE body LIKE '%/b/cancel/%' ORDER BY rowid DESC LIMIT 1",
+            )
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            let token = body.split("/b/cancel/").nth(1).unwrap().trim().to_owned();
+            json!({"token": token, "cancel": true})
+        }
         // An activity that also moves `k1-opp`'s follow-up (two entity writes).
         "crm.log_activity" => {
             crm_parents(w).await;
