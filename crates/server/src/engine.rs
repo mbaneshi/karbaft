@@ -6,6 +6,7 @@ use crate::supervise::supervise_on;
 use karb_core::auth::Actor;
 use karb_core::capability::{AiProvider, CapabilityError};
 use karb_core::clock::Clock;
+use karb_core::command::Commands;
 use karb_engine::{
     AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
     CreditWatch, EngineConfig, EngineDeps, ExchangeRate, Gateway, GuardLimits, Guarded, Journal,
@@ -38,6 +39,14 @@ pub(crate) struct EngineBoot {
     /// The site's engine config, when present and valid: only then does
     /// the engine tick run.
     loaded: Option<(EngineConfig, ConfigHash)>,
+}
+
+impl EngineBoot {
+    /// Binds the approval store to the finished registry, so an approved
+    /// command runs through it as the approver.
+    pub(crate) fn bind(&self, commands: &Arc<Commands>) {
+        self.approvals.bind(commands);
+    }
 }
 
 /// Creates the engine's tables and stores. A missing or broken engine
