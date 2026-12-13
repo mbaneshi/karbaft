@@ -23,10 +23,31 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(theme_override: Option<PathBuf>) -> Renderer {
+        Renderer::with_modules(theme_override, &[])
+    }
+
+    /// With the modules' templates (ADR 0026), added after the theme's; a
+    /// file of the same name in the override dir (`shop/product.html`) wins.
+    pub fn with_modules(
+        theme_override: Option<PathBuf>,
+        modules: &[(&'static str, &'static str)],
+    ) -> Renderer {
         let theme_override = theme_override.filter(|d| d.is_dir());
         let mut env = Environment::new();
         env.set_fuel(Some(FUEL));
         load_templates(&mut env, theme_override.as_deref());
+        for (name, source) in modules {
+            let src = override_source(theme_override.as_deref(), name)
+                .unwrap_or_else(|| (*source).to_owned());
+            if let Err(e) = env.add_template_owned(*name, src) {
+                tracing::error!(template = %name, error = %e, "module template failed to compile");
+            }
+        }
+        // Money is whole rials (ADR 0003); pages show toman in Persian digits.
+        env.add_filter("toman", |rial: i64| crate::plans::toman(rial));
+        env.add_filter("fa_digits", |v: Value| {
+            crate::plans::fa_digits(&v.to_string())
+        });
         env.add_filter("markdown", markdown_filter);
         env.add_filter("safe_url", safe_url_filter);
         env.add_function("icon", icon_function);

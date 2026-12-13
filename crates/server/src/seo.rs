@@ -45,7 +45,8 @@ pub async fn sitemap(State(state): State<AppState>) -> Response {
 }
 
 /// `(absolute url, lastmod)`: published pages (`home` is `/`), then the
-/// blog index (dated by its newest post) and each published post.
+/// blog index (dated by its newest post), each published post, and what the
+/// enabled modules list (ADR 0026).
 async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
     let mut out = Vec::new();
     let pages: Vec<(String, String)> = sqlx::query_as(
@@ -71,6 +72,10 @@ async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
     }
     for (slug, updated) in posts {
         out.push((url(state, &format!("blog/{slug}")), day(&updated)));
+    }
+    for e in crate::module_pages::sitemap_entries(state).await {
+        let path = e.path.trim_start_matches('/');
+        out.push((url(state, path), day(&e.lastmod)));
     }
     Ok(out)
 }

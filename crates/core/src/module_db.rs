@@ -76,8 +76,7 @@ impl Db {
     /// A read snapshot. Never committed: anything written through it is
     /// rolled back when it drops.
     pub async fn read(&self) -> Result<Read, CommandError> {
-        let tx = self.inner.pool.begin().await.map_err(anyhow::Error::from)?;
-        Ok(Read { tx })
+        Read::begin(&self.inner.pool).await
     }
 
     /// A write transaction for the command `command` (recorded on every
@@ -133,6 +132,13 @@ pub struct Read {
 }
 
 impl Read {
+    /// A read snapshot on `pool` (a public page's loader gets one on the
+    /// server's read-only pool).
+    pub async fn begin(pool: &SqlitePool) -> Result<Read, CommandError> {
+        let tx = pool.begin().await.map_err(anyhow::Error::from)?;
+        Ok(Read { tx })
+    }
+
     /// For `sqlx::query(..).fetch_*(read.conn())`.
     pub fn conn(&mut self) -> &mut SqliteConnection {
         &mut self.tx
