@@ -200,3 +200,19 @@ async fn running_run_keeps_its_pinned_config() {
     assert_eq!(pinned.budgets.max_turns, 30);
     assert_eq!(configs.get(&hash_b).await.unwrap().unwrap(), b);
 }
+
+#[test]
+fn stray_files_are_ignored_by_loader_and_hash() {
+    let (_, clean) = load_dir(&fixture()).unwrap();
+    let tmp = copy_fixture();
+    std::fs::write(tmp.path().join(".DS_Store"), [0xff, 0xfe, 0x00, 0x80]).unwrap();
+    std::fs::write(tmp.path().join("agents/.hidden.toml"), "not toml {{").unwrap();
+    std::fs::write(tmp.path().join("agents/foo.toml.bak"), "role = 'x'").unwrap();
+    std::fs::write(tmp.path().join("agents/.foo.toml.swp"), [0xff, 0xfe]).unwrap();
+    std::fs::create_dir(tmp.path().join(".git")).unwrap();
+    std::fs::write(tmp.path().join(".git/HEAD"), [0xff, 0xfe]).unwrap();
+    std::fs::write(tmp.path().join("README"), [0xff, 0xfe]).unwrap();
+    let (cfg, h) = load_dir(tmp.path()).unwrap();
+    assert_eq!(h, clean);
+    assert_eq!(cfg.agents.len(), 2);
+}

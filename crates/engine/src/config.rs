@@ -227,16 +227,22 @@ fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ConfigError> 
     })
 }
 
+/// Config files only: regular `*.toml` files, no dotfiles or dot-directories.
 fn collect(dir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), ConfigError> {
     let io = |p: &Path| ConfigError::Io {
         file: p.display().to_string(),
     };
     for entry in std::fs::read_dir(dir.join(rel)).map_err(|_| io(rel))? {
         let entry = entry.map_err(|_| io(rel))?;
-        let r = rel.join(entry.file_name());
-        if entry.file_type().map_err(|_| io(&r))?.is_dir() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let r = rel.join(&name);
+        let ft = entry.file_type().map_err(|_| io(&r))?;
+        if ft.is_dir() {
             collect(dir, &r, out)?;
-        } else {
+        } else if ft.is_file() && r.extension().is_some_and(|e| e == "toml") {
             out.push(r);
         }
     }
