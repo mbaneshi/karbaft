@@ -43,3 +43,40 @@ export interface FleetStatus {
 }
 
 export const fleetStatus = () => request<FleetStatus>('GET', '/v1/fleet/status');
+
+/** A site request's data (crates/modules/fleet `SiteRequest`). */
+export interface SiteRequest {
+	site: string;
+	pack: string;
+	release?: string | null;
+	business_name: string;
+	city: string;
+	phone: string;
+	consent: boolean;
+	host_id: string;
+	state: string;
+	failed_step?: string | null;
+	link_sent?: boolean;
+}
+
+export interface NewSiteRequest {
+	site: string;
+	pack: string;
+	business_name: string;
+	city: string;
+	phone: string;
+	consent: boolean;
+	host_id: string;
+}
+
+export const listSiteRequests = () =>
+	request<{ items: { id: string; version: number; data: SiteRequest; updated_at?: string }[]; next: string | null }>(
+		'GET',
+		'/v1/entities/fleet_site_request?sort=updated_at&desc=true&limit=100'
+	);
+
+const command = <T>(name: string, input: unknown) => request<T>('POST', `/v1/commands/${name}`, input);
+export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('fleet.site.request', input);
+/** `fleet.site.accept`, `fleet.site.suspend` or `fleet.site.resume` on one request. */
+export const siteAction = (verb: 'accept' | 'suspend' | 'resume', id: string) =>
+	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });

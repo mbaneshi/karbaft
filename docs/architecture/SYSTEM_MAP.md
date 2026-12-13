@@ -14,7 +14,7 @@
 | `knowledge` | دانش | 0.1.0 |  | knowledge |
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 
-## Commands (44)
+## Commands (52)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -35,9 +35,17 @@
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
+| `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
+| `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent); nothing is built until the founder accepts it. |
+| `fleet.site.resume` | `fleet:lifecycle` | ask | Resume a suspended site built from a request. |
+| `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
 | `fleet_customer_site.delete` | `fleet_customer_site:write` | ask | Delete a fleet_customer_site (سایت مشتری); optimistic lock by version, needs approval for agents. |
 | `fleet_customer_site.update` | `fleet_customer_site:write` | ask | Update a fleet_customer_site (سایت مشتری); optimistic lock by version. |
+| `fleet_site_request.create` | `fleet_site_request:write` | ask | Create a fleet_site_request (درخواست سایت); returns its id and version. |
+| `fleet_site_request.delete` | `fleet_site_request:write` | ask | Delete a fleet_site_request (درخواست سایت); optimistic lock by version, needs approval for agents. |
+| `fleet_site_request.erase` | `fleet_site_request:erase` | never | Erase a fleet_site_request (درخواست سایت); erases personal data on request; people only, never agents. |
+| `fleet_site_request.update` | `fleet_site_request:write` | ask | Update a fleet_site_request (درخواست سایت); optimistic lock by version. |
 | `kb_source.create` | `kb_source:write` | ask | Create a kb_source (منبع دانش); returns its id and version. |
 | `kb_source.delete` | `kb_source:write` | ask | Delete a kb_source (منبع دانش); optimistic lock by version, needs approval for agents. |
 | `kb_source.update` | `kb_source:write` | ask | Update a kb_source (منبع دانش); optimistic lock by version. |
