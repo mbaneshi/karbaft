@@ -125,6 +125,54 @@ impl Command for TestSend {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct RecordIn {}
+
+/// An R2 tool the agent runs directly: writes one `test.recorded` event in
+/// its own transaction (K1). With `crash_once` set it panics after the
+/// commit, once.
+struct TestRecord {
+    pool: SqlitePool,
+    crash_once: Arc<AtomicBool>,
+}
+
+#[async_trait]
+impl Command for TestRecord {
+    const NAME: &'static str = "test.record";
+    const DESCRIPTION: &'static str = "Records an internal fact.";
+    const PERMISSION: &'static str = "test:record";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = RecordIn;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: RecordIn) -> Result<Value, CommandError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "test_record",
+                entity_id: "r1",
+                event: "test.recorded",
+                before: None,
+                after: None,
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        if self.crash_once.swap(false, Ordering::SeqCst) {
+            panic!("simulated crash after the effect committed");
+        }
+        Ok(json!({"recorded": true}))
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct NoteIn {}
 
 /// An R1 internal tool. With `pause_on_run` set, a human flips the
@@ -160,7 +208,7 @@ fn config() -> EngineConfig {
                 role: "writer".into(),
                 model_class: "chat".into(),
                 skills: vec![],
-                tools: vec!["test.send".into(), "test.note".into()],
+                tools: vec!["test.send".into(), "test.note".into(), "test.record".into()],
                 max_turns: 30,
                 per_run_usd: 0.3,
                 node: "n1".into(),
@@ -181,6 +229,7 @@ fn config() -> EngineConfig {
             tiers: [
                 ("test.send".to_string(), RiskTier::R3),
                 ("test.note".to_string(), RiskTier::R1),
+                ("test.record".to_string(), RiskTier::R2),
             ]
             .into(),
             outbound_tools: BTreeSet::new(),
@@ -273,11 +322,17 @@ async fn setup(cost: FlatCost) -> T {
         pool: pool.clone(),
         crash_once: crash_once.clone(),
     });
+    commands.register(TestRecord {
+        pool: pool.clone(),
+        crash_once: crash_once.clone(),
+    });
     commands.register(TestNote {
         control: control.clone(),
         human: human.clone(),
         pause_on_run: pause_on_run.clone(),
     });
+    let commands = Arc::new(commands);
+    approvals.bind(&commands);
 
     let deps = EngineDeps {
         runs: runs.clone(),
@@ -286,7 +341,7 @@ async fn setup(cost: FlatCost) -> T {
         budgets,
         control: control.clone(),
         gateway,
-        commands: Arc::new(commands),
+        commands,
         configs,
         owner: founder(),
         clock: clock.clone(),
@@ -385,6 +440,13 @@ async fn sent_events(t: &T) -> i64 {
         .unwrap()
 }
 
+async fn recorded_events(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'test.recorded'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
 async fn status(t: &T, id: &RunId) -> RunStatus {
     t.runs.get(id).await.unwrap().unwrap().status
 }
@@ -438,7 +500,12 @@ async fn r3_tool_parks_then_runs_once_after_human_approval() {
     assert_eq!(runner.work_once("w1").await.unwrap(), 1);
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert_eq!(sent_events(&t).await, 1);
-    assert!(last_tool_results(&t.p1)[0].contains("sent"));
+    // The approver ran the command; the model heard back for its call.
+    assert_eq!(
+        t.approvals.result(&approval).await.unwrap(),
+        Some(json!({"sent": true}))
+    );
+    assert_eq!(last_tool_results(&t.p1).len(), 1);
 
     // Nothing left to do, and nothing runs twice.
     t.clock.advance(Duration::seconds(120));
@@ -500,16 +567,14 @@ async fn expired_approval_fails_the_step_and_tells_the_model() {
 async fn crash_mid_run_resumes_without_duplicate_effect() {
     let t = setup(cheap()).await;
     let id = new_run(&t, 300_000).await;
-    let approval = park_on_send(&t, &Runner::new(t.deps.clone()), &id).await;
-    t.approvals.decide(&t.human, &approval, true).await.unwrap();
-    t.sched.tick().await.unwrap();
+    script(&t.p1, vec![call("test__record", "{}")]);
 
-    // The worker dies after the send commits, before the step is finished.
+    // The worker dies after the record commits, before the step is finished.
     t.crash_once.store(true, Ordering::SeqCst);
     let doomed = Runner::new(t.deps.clone());
     let crashed = tokio::spawn(async move { doomed.work_once("w1").await }).await;
     assert!(crashed.unwrap_err().is_panic());
-    assert_eq!(sent_events(&t).await, 1);
+    assert_eq!(recorded_events(&t).await, 1);
     let open = t.journal.steps(&id).await.unwrap();
     assert_eq!(open.last().unwrap().status, StepStatus::Started);
     assert_eq!(status(&t, &id).await, RunStatus::Running);
@@ -518,7 +583,7 @@ async fn crash_mid_run_resumes_without_duplicate_effect() {
     t.clock.advance(Duration::seconds(61));
     let runner = Runner::new(t.deps.clone());
     assert_eq!(runner.work_once("w2").await.unwrap(), 1);
-    assert_eq!(sent_events(&t).await, 1);
+    assert_eq!(recorded_events(&t).await, 1);
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert!(last_tool_results(&t.p1)[0].contains("already"));
 }

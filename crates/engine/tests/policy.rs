@@ -328,11 +328,11 @@ async fn decide_flow_events_and_lookup() {
     let id = request(&t, &json!({"secret": "hunter2"})).await.unwrap();
     let lookup: &dyn ApprovalLookup = &t.store;
     assert!(lookup.status("missing").await.is_err());
-    t.store.decide(&t.ctx, &id, true).await.unwrap();
-    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Approved);
+    t.store.decide(&t.ctx, &id, false).await.unwrap();
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Rejected);
     // Already decided: error, state unchanged.
-    assert!(t.store.decide(&t.ctx, &id, false).await.is_err());
-    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Approved);
+    assert!(t.store.decide(&t.ctx, &id, true).await.is_err());
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Rejected);
     assert!(matches!(
         t.store.decide(&t.ctx, "missing", true).await.unwrap_err(),
         CommandError::NotFound(_)
@@ -360,7 +360,7 @@ async fn list_command_returns_pending_oldest_first() {
     let t = setup(20).await;
     let a = request(&t, &json!({"n": 1})).await.unwrap();
     let b = request(&t, &json!({"n": 2})).await.unwrap();
-    t.store.decide(&t.ctx, &a, true).await.unwrap();
+    t.store.decide(&t.ctx, &a, false).await.unwrap();
     let mut cmds = Commands::new(Arc::new(RolePolicy));
     register_approval_commands(&mut cmds, t.store.clone());
     let out = cmds
@@ -441,7 +441,7 @@ async fn same_pending_request_is_not_duplicated() {
     t.store.decide(&t.ctx, &later_step, false).await.unwrap();
 
     // A decided approval never matches: asking again opens a new one.
-    t.store.decide(&t.ctx, &first, true).await.unwrap();
+    t.store.decide(&t.ctx, &first, false).await.unwrap();
     let again = request(&t, &input).await.unwrap();
     assert_ne!(again, first);
     assert_eq!(

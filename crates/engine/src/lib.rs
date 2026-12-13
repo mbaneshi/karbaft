@@ -29,7 +29,7 @@ pub use credit::{
     CostModel, Credit, CreditSource, CreditWatch, ExchangeRate, ProviderCost, runway_days,
 };
 pub use gateway::{Gateway, GuardLimits, Guarded};
-pub use identity::{role_actor, tool_permissions};
+pub use identity::{role_actor, tool_autonomy, tool_permissions};
 pub use journal::{
     Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied, effect_key,
     run_tool,

@@ -1,22 +1,26 @@
 //! Content-bound human approvals for R3 tool calls. The approval pins a hash
-//! of the exact tool and input; the runner re-checks it before executing.
+//! of the exact tool and input. The approver executes: an approved command
+//! runs at decision time, as the approving human, never as the agent.
 //! Events carry names, ids and hashes only, never the input or summary.
 
-use crate::journal::{Provenance, input_hash};
+use crate::identity::tool_autonomy;
+use crate::journal::{Provenance, effect_applied, effect_key, input_hash};
 use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
 use async_trait::async_trait;
 use chrono::Duration;
 use karb_core::auth::ActorKind;
 use karb_core::clock::{Clock, to_db};
-use karb_core::command::{Autonomy, Command, CommandError, Commands};
+use karb_core::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{Row, SqlitePool};
-use std::sync::Arc;
+use sqlx::{Row as _, SqlitePool};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock, Weak};
+use tokio::sync::Mutex;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApprovalError {
@@ -45,12 +49,42 @@ pub struct PendingApproval {
     pub expires_at: Option<String>,
 }
 
+/// Error codes of a refused decision.
+const DECIDED: &str = "approval.decided";
+const EXPIRED: &str = "approval.expired";
+const STALE: &str = "approval.stale";
+const LEGACY: &str = "approval.legacy";
+
+fn refused(code: &str, message: String) -> CommandError {
+    CommandError::Invalid(FieldErrors::root(code, message))
+}
+
+/// The registry approved commands run through, and each command's autonomy.
+struct Bound {
+    commands: Weak<Commands>,
+    autonomy: BTreeMap<String, Autonomy>,
+}
+
+/// A pending approval being decided.
+struct Deciding {
+    id: String,
+    run_id: String,
+    tool: String,
+    input: Value,
+    content_hash: String,
+    step_no: Option<i64>,
+}
+
 #[derive(Clone)]
 pub struct ApprovalStore {
     pool: SqlitePool,
     clock: Arc<dyn Clock>,
     max_pending: u32,
     ttl: Duration,
+    /// Shared by every clone, like the lock below.
+    registry: Arc<OnceLock<Bound>>,
+    /// Serializes decisions in this process, so no approved command runs twice.
+    decide_lock: Arc<Mutex<()>>,
 }
 
 impl ApprovalStore {
@@ -60,6 +94,8 @@ impl ApprovalStore {
             clock,
             max_pending,
             ttl: Duration::hours(DEFAULT_TTL_HOURS),
+            registry: Arc::new(OnceLock::new()),
+            decide_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -148,66 +184,177 @@ impl ApprovalStore {
         Ok(id)
     }
 
-    /// Human actors only. Deciding twice, or an unknown id, changes nothing.
-    pub async fn decide(&self, ctx: &Ctx, id: &str, approve: bool) -> Result<(), CommandError> {
+    /// Late-binds the registry approved commands run through, and records
+    /// each command's kernel autonomy. Panics when called twice: a wiring
+    /// bug, caught at startup. Clones of this store share the binding.
+    pub fn bind(&self, commands: &Arc<Commands>) {
+        let fresh = self
+            .registry
+            .set(Bound {
+                commands: Arc::downgrade(commands),
+                autonomy: tool_autonomy(commands),
+            })
+            .is_ok();
+        assert!(fresh, "approvals bound to commands twice");
+    }
+
+    /// Human actors only, one decision at a time. A rejection runs nothing.
+    /// An approval runs the command as the approver, with the step's effect
+    /// key as its cause, then marks the row; a failed command changes
+    /// nothing. Returns `{"id", "status"}`, plus `"result"` when approved.
+    pub async fn decide(&self, ctx: &Ctx, id: &str, approve: bool) -> Result<Value, CommandError> {
         if ctx.actor.kind != ActorKind::Human {
             return Err(CommandError::Forbidden {
                 reason: "only a human may decide an approval".into(),
             });
         }
-        let status = if approve { "approved" } else { "rejected" };
+        let _one_at_a_time = self.decide_lock.lock().await;
+        let row = self.load_pending(ctx, id).await?;
+        if !approve {
+            self.mark(ctx, &row, "rejected", None).await?;
+            return Ok(json!({"id": id, "status": "rejected"}));
+        }
+        let (commands, key) = self.guard_approve(&row).await?;
+        let result = if effect_applied(&self.pool, &key).await? {
+            // A crash after the command committed and before the mark.
+            Value::Null
+        } else {
+            let as_approver = Ctx {
+                cause: Some(key),
+                ..ctx.clone()
+            };
+            commands
+                .run(&as_approver, &row.tool, row.input.clone())
+                .await?
+        };
+        self.mark(ctx, &row, "approved", Some(&result)).await?;
+        Ok(json!({"id": id, "status": "approved", "result": result}))
+    }
+
+    /// The row, if it can still be decided. A due row is expired here.
+    async fn load_pending(&self, ctx: &Ctx, id: &str) -> Result<Deciding, CommandError> {
+        let row = sqlx::query(
+            "SELECT run_id, tool, input, content_hash, status, step_no, expires_at
+             FROM engine_approval WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(anyhow::Error::from)?
+        .ok_or_else(|| CommandError::NotFound(format!("approval {id}")))?;
+        let get = |col: &str| row.try_get::<Option<String>, _>(col);
+        let status = get("status").map_err(anyhow::Error::from)?;
+        if status.as_deref() != Some("pending") {
+            return Err(refused(
+                DECIDED,
+                format!("approval {id} is already decided"),
+            ));
+        }
+        let expires_at = get("expires_at").map_err(anyhow::Error::from)?;
+        if expires_at.is_some_and(|e| e <= to_db(self.clock.now())) {
+            self.expire(ctx, id).await?;
+            return Err(refused(EXPIRED, format!("approval {id} has expired")));
+        }
+        let input: String = row.try_get("input").map_err(anyhow::Error::from)?;
+        Ok(Deciding {
+            id: id.to_owned(),
+            run_id: row.try_get("run_id").map_err(anyhow::Error::from)?,
+            tool: row.try_get("tool").map_err(anyhow::Error::from)?,
+            input: serde_json::from_str(&input).map_err(anyhow::Error::from)?,
+            content_hash: row.try_get("content_hash").map_err(anyhow::Error::from)?,
+            step_no: row.try_get("step_no").map_err(anyhow::Error::from)?,
+        })
+    }
+
+    /// The checks before an approved command runs; returns the registry and
+    /// the step's effect key.
+    async fn guard_approve(&self, row: &Deciding) -> Result<(Arc<Commands>, String), CommandError> {
+        let id = &row.id;
+        let step_no = row.step_no.ok_or_else(|| {
+            refused(
+                LEGACY,
+                format!("approval {id} has no step; it can only be rejected"),
+            )
+        })?;
+        let run: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT status, parked_on FROM engine_run WHERE id = ?")
+                .bind(&row.run_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(anyhow::Error::from)?;
+        let parked_here = format!("approval:{id}");
+        if !run.is_some_and(|(s, on)| s == "parked" && on.as_deref() == Some(&parked_here)) {
+            return Err(refused(
+                STALE,
+                format!("approval {id}: its run no longer waits on it"),
+            ));
+        }
+        let bound = self
+            .registry
+            .get()
+            .ok_or_else(|| anyhow::anyhow!("approvals are not bound to a command registry"))?;
+        let commands = bound
+            .commands
+            .upgrade()
+            .ok_or_else(|| anyhow::anyhow!("the approvals' command registry is gone"))?;
+        match bound.autonomy.get(&row.tool) {
+            None => return Err(CommandError::NotFound(row.tool.clone())),
+            Some(Autonomy::Never) => {
+                return Err(CommandError::Forbidden {
+                    reason: format!("{} never runs through an approval", row.tool),
+                });
+            }
+            Some(_) => {}
+        }
+        Ok((commands, effect_key(&RunId(row.run_id.clone()), step_no)))
+    }
+
+    /// Records the decision and its event in one transaction, while the row
+    /// is still pending. The event holds no input and no result.
+    async fn mark(
+        &self,
+        ctx: &Ctx,
+        row: &Deciding,
+        status: &str,
+        result: Option<&Value>,
+    ) -> Result<(), CommandError> {
+        let result = result.map(Value::to_string);
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(anyhow::Error::from)?;
         let updated = sqlx::query(
-            "UPDATE engine_approval SET status = ?, decided_at = ?, decided_by = ?
+            "UPDATE engine_approval SET status = ?, result = ?, decided_at = ?, decided_by = ?
              WHERE id = ? AND status = 'pending'",
         )
         .bind(status)
+        .bind(result)
         .bind(to_db(self.clock.now()))
         .bind(&ctx.actor.sub)
-        .bind(id)
+        .bind(&row.id)
         .execute(&mut *tx)
         .await
         .map_err(anyhow::Error::from)?
         .rows_affected();
         if updated == 0 {
-            let exists = sqlx::query("SELECT 1 FROM engine_approval WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(anyhow::Error::from)?
-                .is_some();
-            return Err(if exists {
-                CommandError::Other(anyhow::anyhow!("approval {id} is already decided"))
-            } else {
-                CommandError::NotFound(format!("approval {id}"))
-            });
+            let id = &row.id;
+            return Err(refused(
+                DECIDED,
+                format!("approval {id} is already decided"),
+            ));
         }
-        let row =
-            sqlx::query("SELECT tool, run_id, content_hash FROM engine_approval WHERE id = ?")
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(anyhow::Error::from)?;
-        let (tool, run_id, hash): (String, String, String) = (
-            row.try_get("tool").map_err(anyhow::Error::from)?,
-            row.try_get("run_id").map_err(anyhow::Error::from)?,
-            row.try_get("content_hash").map_err(anyhow::Error::from)?,
-        );
         eventlog::append(
             &mut tx,
             ctx,
             Some(DecideApproval::NAME),
             NewEvent {
                 entity_type: "engine_approval",
-                entity_id: id,
+                entity_id: &row.id,
                 event: "engine_approval.decided",
                 before: None,
                 after: Some(json!({
-                    "tool": tool, "run_id": run_id, "content_hash": hash,
+                    "tool": row.tool, "run_id": row.run_id, "content_hash": row.content_hash,
                     "status": status, "decided_by": ctx.actor.sub,
                 })),
                 changed: None,
@@ -216,6 +363,21 @@ impl ApprovalStore {
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         Ok(())
+    }
+
+    /// The stored output of an approved command: `Some(null)` when the
+    /// effect had already been applied; `None` when nothing is stored.
+    pub async fn result(&self, id: &str) -> anyhow::Result<Option<Value>> {
+        let stored: Option<Option<String>> =
+            sqlx::query_scalar("SELECT result FROM engine_approval WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        stored
+            .flatten()
+            .map(|r| serde_json::from_str(&r))
+            .transpose()
+            .map_err(Into::into)
     }
 
     pub async fn status(&self, id: &str) -> anyhow::Result<ApprovalStatus> {
@@ -359,8 +521,7 @@ impl Command for DecideApproval {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: DecideInput) -> Result<Value, CommandError> {
-        self.0.decide(ctx, &input.id, input.approve).await?;
-        Ok(json!({"id": input.id, "approved": input.approve}))
+        self.0.decide(ctx, &input.id, input.approve).await
     }
 }
 

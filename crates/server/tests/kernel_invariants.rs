@@ -647,7 +647,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             .execute(&w.state.pool)
             .await
             .unwrap();
-            json!({"id": "k1-approval", "approve": true})
+            json!({"id": "k1-approval", "approve": false})
         }
         // A read that logs only that it listed.
         "engine.approval.list" => json!({}),
