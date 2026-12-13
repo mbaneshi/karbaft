@@ -331,9 +331,10 @@ pub enum ToolOutcome {
 ///
 /// Residual window: the fence check and the command's commit are not one
 /// transaction (`event_log.cause` has no unique index; core migrations are
-/// frozen). A holder that stalls longer than the 60 s lease between the fence
-/// check and the commit can still duplicate an effect; the fence makes that
-/// require a stall of more than 60 s.
+/// frozen). A holder that stalls longer than the lease (`budgets.run_lease_secs`,
+/// 60 s by default) between the fence check and the commit can still
+/// duplicate an effect; the fence makes that require a stall longer than the
+/// lease.
 pub async fn run_tool(
     pool: &SqlitePool,
     cmds: &Commands,

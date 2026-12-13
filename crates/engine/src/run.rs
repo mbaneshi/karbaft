@@ -13,7 +13,8 @@ use serde_json::Value;
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use std::sync::Arc;
 
-const LEASE_SECS: i64 = 60;
+/// The default lease length, `budgets.run_lease_secs`'s default.
+const DEFAULT_LEASE_SECS: u32 = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RunId(pub String);
@@ -134,11 +135,29 @@ fn row_of(r: &SqliteRow) -> anyhow::Result<RunRow> {
 pub struct RunStore {
     pub(crate) pool: SqlitePool,
     pub(crate) clock: Arc<dyn Clock>,
+    lease_secs: u32,
 }
 
 impl RunStore {
+    /// A store whose leases last 60 seconds.
     pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>) -> RunStore {
-        RunStore { pool, clock }
+        RunStore {
+            pool,
+            clock,
+            lease_secs: DEFAULT_LEASE_SECS,
+        }
+    }
+
+    /// Sets how long a claim or a renew holds a run (`budgets.run_lease_secs`).
+    pub fn with_lease_secs(self, secs: u32) -> RunStore {
+        RunStore {
+            lease_secs: secs,
+            ..self
+        }
+    }
+
+    fn lease(&self) -> Duration {
+        Duration::seconds(i64::from(self.lease_secs))
     }
 
     /// Inserts a `queued` run and records `engine_run.created` (no values).
@@ -185,10 +204,10 @@ impl RunStore {
 
     /// Claims up to `limit` runs that are `queued` or `running` with an
     /// expired lease (waking `waiting` runs is the scheduler's job). Each
-    /// claim bumps `lease_token` and holds the run for 60 seconds.
+    /// claim bumps `lease_token` and holds the run for the store's lease length.
     pub async fn claim_due(&self, worker: &str, limit: i64) -> anyhow::Result<Vec<Lease>> {
         let now = self.clock.now();
-        let (now_s, exp) = (to_db(now), to_db(now + Duration::seconds(LEASE_SECS)));
+        let (now_s, exp) = (to_db(now), to_db(now + self.lease()));
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let rows = sqlx::query(
             "UPDATE engine_run
@@ -207,7 +226,7 @@ impl RunStore {
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        let expires_at = now + Duration::seconds(LEASE_SECS);
+        let expires_at = now + self.lease();
         rows.iter()
             .map(|r| {
                 Ok(Lease {
@@ -220,14 +239,14 @@ impl RunStore {
             .collect()
     }
 
-    /// Extends the lease by 60 seconds; false when the token no longer matches.
+    /// Extends the lease by the store's lease length; false when the token no longer matches.
     pub async fn renew(&self, l: &Lease) -> anyhow::Result<bool> {
         let now = self.clock.now();
         let res = sqlx::query(
             "UPDATE engine_run SET lease_expires_at = ?, updated_at = ?
              WHERE id = ? AND lease_token = ? AND status = 'running'",
         )
-        .bind(to_db(now + Duration::seconds(LEASE_SECS)))
+        .bind(to_db(now + self.lease()))
         .bind(to_db(now))
         .bind(&l.run_id.0)
         .bind(l.token)

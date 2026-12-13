@@ -154,7 +154,8 @@ async fn engine_tick(
             None
         }
     };
-    let runs = RunStore::new(pool.clone(), clock.clone());
+    let runs =
+        RunStore::new(pool.clone(), clock.clone()).with_lease_secs(cfg.budgets.run_lease_secs);
     let runner = Runner::new(EngineDeps {
         runs: runs.clone(),
         journal: Journal::new(pool.clone(), clock.clone()),

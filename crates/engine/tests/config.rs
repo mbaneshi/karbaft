@@ -216,3 +216,19 @@ fn stray_files_are_ignored_by_loader_and_hash() {
     assert_eq!(h, clean);
     assert_eq!(cfg.agents.len(), 2);
 }
+
+#[test]
+fn zero_run_lease_is_rejected() {
+    let tmp = copy_fixture();
+    let p = tmp.path().join("budgets.toml");
+    let mut s = std::fs::read_to_string(&p).unwrap();
+    s.push_str("run_lease_secs = 0\n");
+    std::fs::write(&p, s).unwrap();
+    match load_dir(tmp.path()).unwrap_err() {
+        ConfigError::Zero { file, key } => {
+            assert_eq!(file, "budgets.toml");
+            assert_eq!(key, "run_lease_secs");
+        }
+        e => panic!("wrong error: {e}"),
+    }
+}

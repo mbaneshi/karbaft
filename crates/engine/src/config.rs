@@ -31,12 +31,19 @@ pub enum RiskTier {
 pub struct AgentDef {
     pub role: String,
     pub model_class: String,
+    /// Not enforced in phase A: no skill loader reads it yet.
     #[serde(default)]
     pub skills: Vec<String>,
     #[serde(default)]
     pub tools: Vec<String>,
+    /// Not enforced in phase A: the runner checks the run's own `max_turns`,
+    /// set by whoever creates the run.
     pub max_turns: u32,
+    /// Not enforced in phase A: the budget guard checks the run's own
+    /// `budget_usd_micros`, set by whoever creates the run.
     pub per_run_usd: f64,
+    /// Not enforced in phase A: every role runs on `nodes.this_node`; a later
+    /// multi-node phase will place roles by this.
     pub node: String,
     #[serde(default)]
     pub reads_untrusted: bool,
@@ -54,8 +61,12 @@ pub struct Routing {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Budgets {
+    /// Not enforced in phase A: the runner checks the run's own `max_turns`,
+    /// set by whoever creates the run.
     #[serde(default = "d_max_turns")]
     pub max_turns: u32,
+    /// Not enforced in phase A: the budget guard checks the run's own
+    /// `budget_usd_micros`, set by whoever creates the run.
     #[serde(default = "d_per_run_usd")]
     pub per_run_usd: f64,
     #[serde(default = "d_per_role_day_usd")]
@@ -68,6 +79,8 @@ pub struct Budgets {
     pub alert_percents: Vec<u8>,
     #[serde(default = "d_max_pending_approvals")]
     pub max_pending_approvals: u32,
+    /// Not enforced in phase A: no outbound channel counts its sends yet; a
+    /// later phase's channel senders will.
     #[serde(default = "d_max_sends_per_channel_day")]
     pub max_sends_per_channel_day: u32,
     #[serde(default = "d_breaker_failures")]
@@ -78,6 +91,7 @@ pub struct Budgets {
     pub max_attempts_per_provider: u32,
     #[serde(default = "d_runway_alert_days")]
     pub runway_alert_days: f64,
+    /// How long a claim or a renew holds a run; must be greater than zero.
     #[serde(default = "d_run_lease_secs")]
     pub run_lease_secs: u32,
     /// What a model call is charged when its real cost is unknown, and the
@@ -162,6 +176,8 @@ pub struct PolicyFile {
 #[serde(deny_unknown_fields)]
 pub struct Nodes {
     pub this_node: String,
+    /// Not enforced in phase A: every role runs on `this_node`; a later
+    /// multi-node phase will place roles by this.
     pub roles: BTreeMap<String, Vec<String>>,
 }
 
@@ -202,6 +218,8 @@ pub enum ConfigError {
     RuleOfTwo { role: String },
     #[error("config: role `{role}` uses tool `{tool}` which has no tier in policy.tiers")]
     UntieredTool { role: String, tool: String },
+    #[error("config: {file}: `{key}` must be greater than zero")]
+    Zero { file: String, key: String },
 }
 
 fn fmt_where(line: &Option<usize>, key: &Option<String>) -> String {
@@ -316,6 +334,12 @@ pub fn load_dir(dir: &Path) -> Result<(EngineConfig, ConfigHash), ConfigError> {
 }
 
 fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
+    if cfg.budgets.run_lease_secs == 0 {
+        return Err(ConfigError::Zero {
+            file: "budgets.toml".into(),
+            key: "run_lease_secs".into(),
+        });
+    }
     for (role, a) in &cfg.agents {
         for tool in &a.tools {
             if !cfg.policy.tiers.contains_key(tool) {

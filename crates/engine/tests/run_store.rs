@@ -183,3 +183,29 @@ async fn lease_holder_cannot_change_run_after_leaving_running() {
     assert_eq!(row.status, RunStatus::Done);
     assert!(row.lease_expires_at.is_none());
 }
+
+#[tokio::test]
+async fn configured_lease_length_governs_claim_and_renew() {
+    let t = setup().await;
+    let store = t.store.clone().with_lease_secs(10);
+    let start = t.clock.now();
+    store.create(&t.ctx, new_run()).await.unwrap();
+    let lease = store.claim_due("w1", 10).await.unwrap().remove(0);
+    assert_eq!(lease.expires_at, start + Duration::seconds(10));
+
+    // Not reclaimable before the 10 s lease runs out.
+    *t.clock.0.lock().unwrap() = start + Duration::seconds(9);
+    assert!(store.claim_due("w2", 10).await.unwrap().is_empty());
+
+    // A renew at 9 s extends by the configured 10 s, to 19 s.
+    assert!(store.renew(&lease).await.unwrap());
+    *t.clock.0.lock().unwrap() = start + Duration::seconds(18);
+    assert!(store.claim_due("w2", 10).await.unwrap().is_empty());
+
+    // Just after it runs out, another worker reclaims it.
+    *t.clock.0.lock().unwrap() = start + Duration::seconds(20);
+    let again = store.claim_due("w2", 10).await.unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].token, 2);
+    assert_eq!(again[0].expires_at, start + Duration::seconds(30));
+}
