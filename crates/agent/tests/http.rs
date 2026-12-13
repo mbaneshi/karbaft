@@ -518,4 +518,16 @@ fn config_defaults() {
         ))
     );
     assert_eq!(c.disk_path, std::path::Path::new("/var/lib"));
+    assert_eq!(
+        c.spool_dir,
+        std::path::Path::new("/var/lib/karb-agent/jobs")
+    );
+    assert_eq!(
+        c.state_dir,
+        std::path::Path::new("/var/lib/karb-agent/state")
+    );
+    assert_eq!(
+        c.result_dir,
+        std::path::Path::new("/var/lib/karb-agent/results")
+    );
 }

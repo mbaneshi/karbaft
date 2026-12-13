@@ -1,0 +1,31 @@
+# Traefik v3 file-provider route for a suspended karb instance (#191):
+# what `karb-ctl suspend` writes in place of karb-instance.yml. The same
+# Host() rules; every path is answered with paused.html from PAUSED_URL
+# (ctl.env), a static server on loopback. Replace SITE, HOST and PAUSED_URL.
+http:
+  routers:
+    karb-SITE:
+      rule: "Host(`HOST`)"
+      priority: 1000
+      entryPoints: [websecure]
+      middlewares: [karb-SITE-paused]
+      service: karb-SITE-paused
+      tls:
+        certResolver: letsencrypt
+    karb-SITE-www:
+      rule: "Host(`www.HOST`)"
+      priority: 1000
+      entryPoints: [websecure]
+      middlewares: [karb-SITE-paused]
+      service: karb-SITE-paused
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    karb-SITE-paused:
+      replacePath:
+        path: /paused.html
+  services:
+    karb-SITE-paused:
+      loadBalancer:
+        servers:
+          - url: "PAUSED_URL"

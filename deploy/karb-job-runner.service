@@ -1,0 +1,30 @@
+# The root job runner (#191): provision, suspend and resume from the host
+# agent's spool. Started by karb-job-runner.path; not enabled on its own.
+#   /usr/local/sbin/karb-job-runner   root 0755 (deploy/karb-job-runner)
+# It drives karb-ctl, which writes /etc/karb, the units, the Traefik routes
+# and /usr/local/lib/karb, and runs `systemctl`/`systemd-run` over D-Bus, so
+# the filesystem cannot be made read-only here; the sandbox below is what
+# still applies.
+[Unit]
+Description=karb job runner (root)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/karb-job-runner
+# A provision waits up to 60 s for readiness, then the pack and the owner;
+# a waiting second run holds the lock until the first is done.
+TimeoutStartSec=30min
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

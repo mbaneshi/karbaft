@@ -5,7 +5,9 @@ pub mod types;
 
 pub use sign::{PublicKey, SignedHeaders, SigningKey, new_nonce, string_to_sign, verify};
 pub use types::{
-    Capabilities, OffsiteStatus, Pong, SideEffect, SiteStatus, StatusReport, VerbInfo,
+    Capabilities, JobAccepted, JobState, MAX_FREE_TEXT, OffsiteStatus, Pong, ProvisionRequest,
+    SideEffect, SiteJobRequest, SiteStatus, StatusReport, VerbInfo, valid_job_id, valid_pack,
+    valid_release, valid_site,
 };
 
 /// Protocol version string carried in reports and the signing string prefix.
