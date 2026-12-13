@@ -2,8 +2,8 @@
 //! attribute sets, products, and the read commands.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{CommandError, Value, json};
-use karb_module_shop::Shop;
+use karb_core::sdk::{CommandError, Value, json, sqlx};
+use karb_module_shop::{CatalogueInput, Shop, load_catalogue, load_product};
 
 async fn site() -> Site {
     Site::new(vec![Box::new(Shop)]).await
@@ -410,5 +410,56 @@ async fn a_set_that_changed_later_does_not_break_existing_products() {
         check["errors"],
         json!([{"pointer": "/attributes/1/key", "code": "additionalProperties"},
             {"pointer": "/attributes", "code": "required"}])
+    );
+}
+
+/// A public page will read through the plain functions, without a command:
+/// it must show exactly what the command returns, and write nothing.
+#[tokio::test]
+async fn the_plain_read_functions_return_what_the_commands_return() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    for n in 1..=3 {
+        let mut p = s24(&cat);
+        p["slug"] = json!(format!("p{n}"));
+        p["code"] = json!(format!("P{n}"));
+        s.create("shop_product", p).await.unwrap();
+    }
+    let events = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM event_log")
+            .fetch_one(s.pool())
+            .await
+            .unwrap()
+    };
+    let before = events().await;
+
+    let mut conn = s.pool().acquire().await.unwrap();
+    let input = CatalogueInput {
+        category: Some("phones".to_owned()),
+        limit: Some(2),
+        after: Some("p3".to_owned()),
+    };
+    let listed = load_catalogue(&mut conn, &input).await.unwrap();
+    let shown = load_product(&mut conn, "p2").await.unwrap();
+    assert!(matches!(
+        load_product(&mut conn, "nope").await,
+        Err(CommandError::NotFound(_))
+    ));
+    drop(conn);
+    assert_eq!(events().await, before, "a plain read logs nothing");
+
+    assert_eq!(listed["products"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        listed,
+        s.run(
+            "shop.catalogue",
+            json!({"category": "phones", "limit": 2, "after": "p3"})
+        )
+        .await
+        .unwrap()
+    );
+    assert_eq!(
+        shown,
+        s.run("shop.product", json!({"slug": "p2"})).await.unwrap()
     );
 }

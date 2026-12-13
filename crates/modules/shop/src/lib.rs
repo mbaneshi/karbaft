@@ -14,6 +14,7 @@ mod request;
 pub use attributes::{AttrValue, fold, validate_attributes};
 pub use catalogue::{
     Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
+    load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
 pub use product::{Photo, Product};
