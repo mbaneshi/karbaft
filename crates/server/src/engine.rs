@@ -182,8 +182,10 @@ async fn engine_tick(
         commands: state.commands.clone(),
         configs,
         // Phase A has no owner identity: the system actor holds no
-        // permissions, so every agent tool call is refused (fail closed).
-        // A later phase supplies the real owner.
+        // permissions, so the model is offered no tools, and the runner
+        // denies any call to a tool it was not offered before it can reach
+        // the approval queue (fail closed). A later phase supplies the
+        // real owner.
         owner: Actor::system(),
         clock: clock.clone(),
         ids: state.ids.clone(),

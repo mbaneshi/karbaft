@@ -1034,3 +1034,36 @@ async fn hold_outbox_holds_an_ask_tool_its_config_tiers_low() {
     assert_eq!(approvals_filed(&t).await, 0);
     assert_eq!(sent_events(&t).await, 0);
 }
+
+#[tokio::test]
+async fn a_tool_that_was_not_offered_is_denied_without_an_approval() {
+    let t = setup(cheap()).await;
+    // `test.send` is in the role's allow-list, but the owner lacks
+    // `test:send`, so the model is never offered it.
+    let mut deps = t.deps.clone();
+    deps.owner = Actor {
+        perms: vec!["test:note".into(), "test:record".into()],
+        ..founder()
+    };
+    let runner = Runner::new(deps);
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![call("test__send", r#"{"to":"customer-1"}"#)]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    let offered: Vec<String> = t.p1.seen.lock().unwrap()[0]
+        .tools
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    assert!(!offered.contains(&"test__send".to_string()), "{offered:?}");
+    assert_eq!(approvals_filed(&t).await, 0);
+    assert_eq!(sent_events(&t).await, 0);
+    assert!(t.send_actors.lock().unwrap().is_empty());
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Failed);
+    assert_eq!(tool.attrs["error.type"], "policy.denied");
+    // The model was told, and the run carried on to its final answer.
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 2);
+}

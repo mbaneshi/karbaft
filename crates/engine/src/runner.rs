@@ -103,15 +103,29 @@ struct Claimed {
     /// The role's agent actor, with the injected clock and ids.
     ctx: Ctx,
     sender: AiSender,
+    /// The tools offered to the model, fixed at claim time. A call outside
+    /// them is denied.
     tools: Vec<ToolSpec>,
     /// Command name -> kernel autonomy: the gate's floor.
     autonomy: Arc<BTreeMap<String, Autonomy>>,
 }
 
 impl Claimed {
+    /// Whether `command` is among the tools offered to the model for this run.
+    fn offered(&self, command: &str) -> bool {
+        self.tools.iter().any(|t| command_name(&t.name) == command)
+    }
+
     /// The gate's decision for one of the run's tool calls, with the kernel
-    /// autonomy as the floor.
+    /// autonomy as the floor. A tool the model was not offered (say, the
+    /// owner lacks its permission) is denied outright: the role's
+    /// allow-list alone must never reach the approval queue.
     fn gate(&self, command: &str) -> GateDecision {
+        if !self.offered(command) {
+            return GateDecision::Deny {
+                reason: format!("tool `{command}` was not offered to this run"),
+            };
+        }
         gate(
             &self.cfg,
             &self.run.role,
@@ -335,7 +349,8 @@ impl Runner {
         self.finish(c, step_no, output, usd_micros, attrs).await
     }
 
-    /// One tool call: kill switch at the tool's governed tier (config tier
+    /// One tool call: a tool the model was not offered is denied outright;
+    /// otherwise kill switch at the tool's governed tier (config tier
     /// floored by the kernel), then the gate. `approval` is the decided
     /// approval the run was parked on.
     async fn tool_step(
@@ -345,6 +360,9 @@ impl Runner {
         approval: Option<&str>,
     ) -> anyhow::Result<Flow> {
         let command = command_name(&call.name);
+        // A tool that was not offered is denied before anything else: no
+        // hold, no approval, no command.
+        let offered = c.offered(&command);
         // The tier the gate decides on: the config tier, floored by the
         // kernel's autonomy. An untiered or unregistered tool is denied by
         // the gate; the switch treats it as R4.
@@ -352,7 +370,9 @@ impl Runner {
             (Some(&tier), Some(&autonomy)) => floored_tier(tier, autonomy),
             _ => RiskTier::R4,
         };
-        if let ControlDecision::Stop { reason } = self.deps.control.check(&c.run.role, tier).await?
+        if offered
+            && let ControlDecision::Stop { reason } =
+                self.deps.control.check(&c.run.role, tier).await?
         {
             return self.hold(c, &reason, approval).await;
         }
