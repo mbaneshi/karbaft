@@ -124,3 +124,33 @@ impl FleetStore for SqliteFleetStore {
         Ok(out)
     }
 }
+
+/// One site request with a host job in flight, as the job follower reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestRow {
+    pub id: String,
+    pub version: i64,
+    pub data: crate::SiteRequest,
+}
+
+/// Every request whose host job is in flight (`accepted`, `provisioning`,
+/// `suspending`, `resuming`), oldest change first. A row that does not
+/// parse (edited by hand into a wrong shape) is skipped, never half-read.
+pub async fn active_requests(pool: &SqlitePool) -> anyhow::Result<Vec<RequestRow>> {
+    let rows: Vec<(String, i64, String)> = sqlx::query_as(
+        "SELECT id, version, data FROM fleet_fleet_site_request
+         WHERE json_extract(data, '$.state')
+               IN ('accepted', 'provisioning', 'suspending', 'resuming')
+         ORDER BY updated_at, id",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, version, data)| {
+            serde_json::from_str(&data)
+                .ok()
+                .map(|data| RequestRow { id, version, data })
+        })
+        .collect())
+}

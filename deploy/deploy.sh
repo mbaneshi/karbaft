@@ -72,7 +72,7 @@ cloud)
   : "${IMAGE:?set IMAGE in $envfile}"
   release
   tag="$IMAGE:${label:-$(git -C "$root" rev-parse --short HEAD)-dirty}"
-  docker build --platform linux/amd64 --build-arg "FEATURES=$features" --build-arg "KARB_VERSION=$version" \
+  docker build --platform linux/amd64 --build-arg "FEATURES=$features" --build-arg "KARB_VERSION=$version" --build-arg "KARB_BUILD=$(git -C "$root" rev-parse --short=12 HEAD)" \
     -f "$root/deploy/Dockerfile" -t "$tag" "$root"
   docker push "$tag"
   # Smoke after the switch: readiness, the home page, the audit chain and the

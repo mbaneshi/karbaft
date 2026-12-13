@@ -485,6 +485,9 @@ fn sample(type_: &str, n: u32) -> Value {
             "summary": format!("تماس {n}")}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
+        "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
+            "business_name": "کلینیک", "city": "شیراز", "phone": "09121234567",
+            "consent": true, "host_id": "host-1"}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
         "kb_source" => json!({"title": format!("منبع {n}"), "content": "متن نمونه"}),
         // `k1-shop-cat` and `k1-shop-product` are made by `shop_parents` (x-ref targets).
@@ -572,6 +575,23 @@ async fn create(w: &World, type_: &str) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A `fleet_site_request` row in `state`, made by the owner (setup).
+async fn site_request(w: &World, state: &str) -> String {
+    let mut data = sample("fleet_site_request", 1);
+    data["state"] = json!(state);
+    let out = w
+        .state
+        .commands
+        .run(
+            &w.owner,
+            "fleet_site_request.create",
+            json!({ "data": data }),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("creating a site request: {e:?}"));
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// A changeset an agent proposed: one block edit on a fresh page.
 async fn proposal(w: &World) -> String {
     let page = create(w, "page").await;
@@ -656,6 +676,14 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "changeset.approve" | "changeset.reject" => json!({"id": proposal(w).await}),
         "probe.pin" => json!({"note": create(w, "probe_note").await}),
+        // The control room's site requests: a new one, then each verb on a
+        // row in the state it acts on.
+        "fleet.site.request" => json!({"site": "k1-new", "pack": "professional",
+            "business_name": "کلینیک", "city": "شیراز", "phone": "09125550000",
+            "consent": true, "host_id": "host-1"}),
+        "fleet.site.accept" => json!({"id": site_request(w, "requested").await}),
+        "fleet.site.suspend" => json!({"id": site_request(w, "ready").await}),
+        "fleet.site.resume" => json!({"id": site_request(w, "suspended").await}),
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;

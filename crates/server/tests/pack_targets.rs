@@ -37,7 +37,7 @@ async fn pack_with_a_form_for_a_missing_entity_is_refused_before_writing() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let pro = pack::by_name("professional").unwrap();
     for dry_run in [true, false] {
-        let err = pack::apply(&state, &pro, dry_run)
+        let err = pack::apply(&state, &pro, &pack::PackVars::default(), dry_run)
             .await
             .unwrap_err()
             .to_string();
@@ -56,7 +56,9 @@ async fn pack_with_forms_applies_when_the_target_exists() {
     modules.extend(karb_modules::all());
     let (state, _d) = site_with(modules).await;
     let pro = pack::by_name("professional").unwrap();
-    pack::apply(&state, &pro, false).await.unwrap();
+    pack::apply(&state, &pro, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
 }
 
 /// karbaft.ir takes leads (the dental page's form), so its pack needs the
@@ -66,7 +68,7 @@ async fn karbaft_pack_is_refused_without_the_leads_module() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
     let kb = pack::load(dir).unwrap();
-    let err = pack::apply(&state, &kb, true)
+    let err = pack::apply(&state, &kb, &pack::PackVars::default(), true)
         .await
         .unwrap_err()
         .to_string();
@@ -83,7 +85,9 @@ async fn karbaft_pack_applies_by_path() {
     assert!(pack::by_name("karbaft").is_none());
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
     let kb = pack::load(dir).unwrap();
-    let changes = pack::apply(&state, &kb, false).await.unwrap();
+    let changes = pack::apply(&state, &kb, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let added: Vec<String> = changes.iter().map(|c| c.to_string()).collect();
     for want in [
         "+ theme theme",
@@ -103,7 +107,7 @@ async fn karbaft_pack_applies_by_path() {
     }
     // Draft legal text and placeholder prices: nothing goes public or on
     // sale until the owner reviews it.
-    for slug in ["terms", "refund", "services", "dandanpezeshki"] {
+    for slug in ["privacy", "terms", "refund", "services", "dandanpezeshki"] {
         let published: bool = sqlx::query_scalar(
             "SELECT json_extract(data, '$.published') FROM site_page WHERE json_extract(data, '$.slug') = ?",
         )
@@ -118,12 +122,23 @@ async fn karbaft_pack_applies_by_path() {
         .unwrap();
     assert_eq!(all.len(), 6);
     assert!(all.iter().all(|p| !p.active), "seeded plans are archived");
-    // Draft prices are marked; the dental prices were locked by the founder.
+    // No draft marker a visitor could ever see (FD row of 2026-12-14); the
+    // dental prices were locked by the founder.
     for p in &all {
-        let draft = p.description.contains("نیازمند تأیید بنیان‌گذار");
+        assert!(!p.description.contains("پیش‌نویس"), "{}", p.slug);
         let locked = p.description.contains("قفل‌شده");
-        assert!(draft != locked, "{}: exactly one of draft/locked", p.slug);
         assert_eq!(locked, p.slug.starts_with("dental-"), "{}", p.slug);
+    }
+    // The blog posts wait for the founder's read before going live.
+    for slug in ["clinic-website-cost-1405", "seven-patient-questions"] {
+        let published: bool = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.published') FROM site_post WHERE json_extract(data, '$.slug') = ?",
+        )
+        .bind(slug)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        assert!(!published, "{slug} must be seeded as a draft");
     }
     assert!(
         karb_core::plans::list_plans(&state.pool, false)
@@ -132,7 +147,9 @@ async fn karbaft_pack_applies_by_path() {
             .is_empty()
     );
     // Applying again keeps the plans as they are (the owner owns them).
-    let again = pack::apply(&state, &kb, false).await.unwrap();
+    let again = pack::apply(&state, &kb, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let again: Vec<String> = again.iter().map(|c| c.to_string()).collect();
     assert!(
         again.iter().any(|a| a == "= plan consult-session"),
@@ -155,9 +172,14 @@ async fn karbaft_site() -> (Router, AppState, tempfile::TempDir) {
     .await
     .unwrap();
     let site = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
-    pack::apply(&state, &pack::load(site).unwrap(), false)
-        .await
-        .unwrap();
+    pack::apply(
+        &state,
+        &pack::load(site).unwrap(),
+        &pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
     (app, state, dir)
 }
 
@@ -214,13 +236,15 @@ async fn karbaft_home_is_the_landing_page() {
         from += found + needle.len();
         at.push(from);
     }
-    // The plans block leads to the plans page, the academy entry to the blog.
+    // While every plan is a draft, the plans block sends the visitor to the
+    // sign-up form, not to the empty plans page; the academy entry to the blog.
     let between = |a: &str, b: &str| {
         let i = ids.iter().position(|x| *x == a).unwrap();
         let j = ids.iter().position(|x| *x == b).unwrap();
         &html[at[i]..at[j]]
     };
-    assert!(between("plans", "manifesto").contains("href=\"/plans\""));
+    assert!(between("plans", "manifesto").contains("href=\"#start\""));
+    assert!(!between("plans", "manifesto").contains("href=\"/plans\""));
     assert!(between("academy", "faq").contains("href=\"/blog\""));
 }
 
@@ -288,7 +312,7 @@ async fn pack_media_is_uploaded_once_and_rewritten() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let dir = media_pack(true);
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
-    let changes: Vec<String> = pack::apply(&state, &p, false)
+    let changes: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), false)
         .await
         .unwrap()
         .iter()
@@ -313,7 +337,7 @@ async fn pack_media_is_uploaded_once_and_rewritten() {
     assert!(post.contains("](/media/"), "{post}");
 
     // A second apply keeps everything and uploads nothing.
-    let again: Vec<String> = pack::apply(&state, &p, false)
+    let again: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), false)
         .await
         .unwrap()
         .iter()
@@ -328,7 +352,7 @@ async fn pack_media_dry_run_reports_and_writes_nothing() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let dir = media_pack(true);
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
-    let changes: Vec<String> = pack::apply(&state, &p, true)
+    let changes: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), true)
         .await
         .unwrap()
         .iter()
@@ -347,7 +371,7 @@ async fn missing_pack_media_fails_before_any_write() {
     let dir = media_pack(false);
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
     for dry_run in [true, false] {
-        let err = pack::apply(&state, &p, dry_run)
+        let err = pack::apply(&state, &p, &pack::PackVars::default(), dry_run)
             .await
             .unwrap_err()
             .to_string();

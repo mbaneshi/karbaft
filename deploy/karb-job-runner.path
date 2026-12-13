@@ -1,0 +1,20 @@
+# Starts the root job runner when the host agent queues a job (#191).
+#   /etc/systemd/system/karb-job-runner.path, with karb-job-runner.service
+#   systemctl enable --now karb-job-runner.path
+# PathChanged= fires on a new file; PathExistsGlob= fires again after a run
+# while a job is still waiting, so a file that lands while the runner works
+# is never left behind. The runner removes every *.job it looks at; if it
+# keeps failing (a bad ctl.env, exit 4), systemd's trigger limit stops this
+# unit: fix the cause, then `systemctl reset-failed karb-job-runner.path`
+# and start it again.
+[Unit]
+Description=karb job runner: watch the host agent's spool
+
+[Path]
+PathChanged=/var/lib/karb-agent/jobs
+PathExistsGlob=/var/lib/karb-agent/jobs/*.job
+MakeDirectory=no
+Unit=karb-job-runner.service
+
+[Install]
+WantedBy=paths.target

@@ -40,6 +40,15 @@ pub trait Transport: Send + Sync {
     /// A signed `GET` of `path` on `host`: the path and any query are signed
     /// exactly as sent. Returns the body of a 2xx, at most [`BODY_LIMIT`].
     async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError>;
+    /// A signed `POST` of a JSON `body` to `path` on `host`: the body is
+    /// covered by the signature. Any 2xx (a lifecycle verb answers `202`)
+    /// returns the answer's body, at most [`BODY_LIMIT`].
+    async fn post(
+        &self,
+        host: &FleetHost,
+        path: &str,
+        body: &[u8],
+    ) -> Result<Vec<u8>, TransportError>;
 }
 
 /// Reads the control room's PKCS#8 signing key. Errors name the config key
@@ -107,30 +116,39 @@ fn target(base: &url::Url, path: &str) -> Result<url::Url, TransportError> {
         .map_err(|e| TransportError::Unreachable(format!("bad url: {e}")))
 }
 
-#[async_trait]
-impl Transport for HttpTransport {
-    async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
+impl HttpTransport {
+    /// One signed request: the agent's route path (and query) as sent,
+    /// bound to this host's id, with `body` hashed into the signature. The
+    /// agent verifies with its own `host_id`.
+    async fn send(
+        &self,
+        host: &FleetHost,
+        method: reqwest::Method,
+        path: &str,
+        body: &[u8],
+    ) -> Result<Vec<u8>, TransportError> {
         let url = target(&host.base_url, path)?;
-        // Sign the agent's route path (and query) as sent, bound to this
-        // host's id: the agent verifies with its own `host_id`.
         let signed_path = match url.query() {
             Some(q) => format!("{}?{q}", url.path()),
             None => url.path().to_owned(),
         };
         let headers = self.key.sign_request(
             &host.id,
-            "GET",
+            method.as_str(),
             &signed_path,
-            b"",
+            body,
             chrono::Utc::now().timestamp(),
             &new_nonce(),
         );
         let mut map = reqwest::header::HeaderMap::new();
         headers.apply(&mut map);
-        let resp = self
-            .client
-            .get(url)
-            .headers(map)
+        let mut req = self.client.request(method.clone(), url).headers(map);
+        if method != reqwest::Method::GET {
+            req = req
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(body.to_vec());
+        }
+        let resp = req
             .send()
             .await
             .map_err(|e| TransportError::Unreachable(e.without_url().to_string()))?;
@@ -157,6 +175,22 @@ impl Transport for HttpTransport {
     }
 }
 
+#[async_trait]
+impl Transport for HttpTransport {
+    async fn get(&self, host: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
+        self.send(host, reqwest::Method::GET, path, b"").await
+    }
+
+    async fn post(
+        &self,
+        host: &FleetHost,
+        path: &str,
+        body: &[u8],
+    ) -> Result<Vec<u8>, TransportError> {
+        self.send(host, reqwest::Method::POST, path, body).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +211,60 @@ mod tests {
             "http://10.0.0.2:7700/v1/status?x=1"
         );
         assert!(target(&u("http://10.0.0.2:7700/"), "v1/status").is_err());
+    }
+
+    /// A signed `POST` as the agent sees it: the agent's own `verify`
+    /// accepts the body that was sent and refuses any other body.
+    #[tokio::test]
+    async fn post_signs_the_body() {
+        use axum::{body::Bytes, http::HeaderMap, routing::post};
+        use karb_fleet_proto::{SignedHeaders, verify};
+        use std::sync::{Arc, Mutex};
+
+        type Seen = Arc<Mutex<Option<(HeaderMap, Vec<u8>)>>>;
+        let seen: Seen = Arc::default();
+        let keep = seen.clone();
+        let app = axum::Router::new().route(
+            "/v1/provision",
+            post(move |h: HeaderMap, body: Bytes| {
+                let keep = keep.clone();
+                async move {
+                    *keep.lock().unwrap() = Some((h, body.to_vec()));
+                    (
+                        axum::http::StatusCode::ACCEPTED,
+                        r#"{"job_id":"0123456789abcdef0123456789abcdef"}"#,
+                    )
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let pkcs8 =
+            ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new())
+                .unwrap();
+        let key = SigningKey::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let public = key.public_key();
+        let t = HttpTransport::new(key).unwrap();
+        let host = FleetHost {
+            id: "h1".into(),
+            base_url: url::Url::parse(&format!("http://{addr}/")).unwrap(),
+            transport: "http".into(),
+        };
+        let body = br#"{"job_id":"0123456789abcdef0123456789abcdef","site":"demo"}"#;
+        let answer = t.post(&host, "/v1/provision", body).await.unwrap();
+        assert!(String::from_utf8_lossy(&answer).contains("job_id"));
+
+        let (headers, got) = seen.lock().unwrap().take().unwrap();
+        assert_eq!(got, body);
+        assert_eq!(headers["content-type"], "application/json");
+        let signed = SignedHeaders::from_headers(&headers).unwrap();
+        verify(&[public], "h1", "POST", "/v1/provision", &got, &signed).unwrap();
+        // A changed body, another verb or another host is refused.
+        assert!(verify(&[public], "h1", "POST", "/v1/provision", b"{}", &signed).is_err());
+        assert!(verify(&[public], "h1", "GET", "/v1/provision", &got, &signed).is_err());
+        assert!(verify(&[public], "h2", "POST", "/v1/provision", &got, &signed).is_err());
     }
 
     #[test]

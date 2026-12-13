@@ -1,5 +1,12 @@
 target
 .git
+.env
+.env.*
+.envrc
+.sid-identity
+.playwright-mcp
+.claude
+.claude-drafts
 .worktrees
 .superpowers
 **/node_modules

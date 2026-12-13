@@ -13,7 +13,10 @@ trusted_keys = [
   "REPLACE_WITH_BASE64_PUBLIC_KEY_OF_THE_CONTROL_ROOM",
 ]
 
-# Default: every v1 verb. Anything not listed answers 404.
+# Default: the read verbs below. Anything not listed answers 404.
+# The lifecycle verbs write job files for the root job runner and are off
+# until listed: add "provision", "suspend", "resume" and "job" only once the
+# runner and its units are installed (RFC §10.6 step 1, founder's go).
 allowed_verbs = ["ping", "status", "capabilities"]
 
 # Default: the root wrapper through sudo. The verb is appended to this argv.
@@ -25,3 +28,10 @@ offsite_status = "/var/lib/karb-offsite/offsite-status.json"
 
 # Default: the filesystem whose free space `status` reports.
 disk_path = "/var/lib"
+
+# Defaults: the spool the root job runner reads (owned by this user, 0700),
+# the runner's state files (root, readable by this user) and the one-time
+# setup tokens the runner leaves for `job` (this user may delete them).
+spool_dir = "/var/lib/karb-agent/jobs"
+state_dir = "/var/lib/karb-agent/state"
+result_dir = "/var/lib/karb-agent/results"
