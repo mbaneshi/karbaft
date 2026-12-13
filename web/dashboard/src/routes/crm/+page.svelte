@@ -93,7 +93,9 @@
 		lostFor = null;
 	}
 
-	const money = (v: unknown) => (typeof v === 'number' ? CRM.toman(faDigits(v.toLocaleString('en-US').replace(/,/g, '٬'))) : '');
+	// Stored in rials (ADR 0003); shown in toman.
+	const money = (rial: unknown) =>
+		typeof rial === 'number' ? CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'))) : '';
 </script>
 
 <PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
@@ -130,7 +132,7 @@
 							{#if typeof o.data.business === 'string'}
 								<span class="sub">{titles[o.data.business] ?? ''}</span>
 							{/if}
-							{#if money(o.data.estimated_value_toman)}<span class="sub">{money(o.data.estimated_value_toman)}</span>{/if}
+							{#if money(o.data.estimated_value_rial)}<span class="sub">{money(o.data.estimated_value_rial)}</span>{/if}
 							{#if at}
 								<span class="sub">
 									{CRM.followUp}: {jalali(at)}

@@ -29,7 +29,7 @@ jobs:
           # Comma-separated GitHub logins allowed to authorize kernel changes.
           AUTHORIZERS: ${{ vars.CORE_CHANGE_AUTHORIZERS || 'mbaneshi' }}
         run: |
-          changed=$(git diff --name-only "$BASE"...HEAD -- crates/core/src crates/core/migrations)
+          changed=$(git diff --name-only "$BASE"...HEAD -- crates/core/src crates/core/migrations crates/core/Cargo.toml)
           if [ -z "$changed" ]; then
             echo "no kernel code changed"
             exit 0
