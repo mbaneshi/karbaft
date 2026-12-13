@@ -1,5 +1,5 @@
 //! Leads: what a visitor sends through a public form. Intake entity (the
-//! visitor may set only name, phone, message and page); the owner is told
+//! visitor may set only name, phone, message, consent and page); the owner is told
 //! through the platform Bale bot inside the create transaction.
 //!
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
@@ -22,7 +22,7 @@ pub enum LeadStatus {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["name", "phone", "message", "page", "status"],
+    "x-order" = ["name", "phone", "message", "consent", "page", "status"],
     "x-icon" = "address-book",
     "x-section" = "audience",
     "x-description" = "درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند."
@@ -35,6 +35,10 @@ pub struct Lead {
     #[serde(default)]
     #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
+    /// True when the form showed the consent wording and the visitor ticked it.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "رضایت به تماس"))]
+    pub consent: bool,
     /// The slug of the page the form was on; set by the server.
     #[schemars(extend("x-label" = "صفحه", "x-widget" = "text"))]
     pub page: String,
@@ -60,7 +64,7 @@ impl Entity for Lead {
     const LABEL: &'static str = "سرنخ";
     const LABEL_PLURAL: &'static str = "سرنخ‌ها";
     const TITLE_FIELD: &'static str = "name";
-    const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "page"];
+    const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "consent", "page"];
     const RETENTION_DAYS: Option<u32> = Some(730);
     // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 
@@ -115,5 +119,25 @@ mod tests {
             serde_json::from_value(json!({"name": "a", "phone": "09123456789", "page": "home"}))
                 .unwrap();
         assert_eq!(lead.status, LeadStatus::New);
+    }
+
+    #[test]
+    fn consent_defaults_to_false_and_is_not_required() {
+        let schema = serde_json::to_value(schemars::schema_for!(Lead)).unwrap();
+        assert!(
+            !schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("consent"))
+        );
+        let lead: Lead =
+            serde_json::from_value(json!({"name": "a", "phone": "09123456789", "page": "home"}))
+                .unwrap();
+        assert!(!lead.consent);
+    }
+
+    #[test]
+    fn a_visitor_may_set_consent_at_intake() {
+        assert!(Lead::INTAKE_FIELDS.contains(&"consent"));
     }
 }
