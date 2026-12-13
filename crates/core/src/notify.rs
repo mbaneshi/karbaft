@@ -1,10 +1,11 @@
-//! Owner notifications over the platform's Bale bot. The owner links their
-//! chat once with a short-lived code; afterwards `owner` queues a message in
-//! the caller's own transaction (the outbox delivers it).
+//! Owner notifications over the platform's Bale bot and, when the owner
+//! sets a mobile number, SMS. The owner links their Bale chat once with a
+//! short-lived code; afterwards `owner` queues the message on every set-up
+//! channel in the caller's own transaction (the outbox delivers it).
 
 use crate::capability::Capabilities;
 use crate::clock::{Clock, to_db};
-use crate::command::{Autonomy, Command, CommandError};
+use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::UuidV7;
@@ -12,6 +13,7 @@ use crate::outbox;
 use crate::settings::site::SiteSettings;
 use crate::settings::{SettingsGroup, SettingsStore};
 use crate::text::search_key;
+use crate::types::phone::normalize_ir_mobile;
 use async_trait::async_trait;
 use chrono::Duration;
 use rand::Rng;
@@ -30,15 +32,37 @@ pub const LINK_CAUSE: &str = "notify:link";
 /// Kernel settings group `notify`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["bale_chat_id", "sms_phone"]))]
 pub struct NotifySettings {
     #[schemars(extend("x-label" = "گفتگوی بله", "x-widget" = "bale_link"))]
     pub bale_chat_id: Option<String>,
+    /// The owner's mobile; when set, every owner notification also goes
+    /// out by SMS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "موبایل برای اعلان پیامکی", "x-widget" = "text"))]
+    pub sms_phone: Option<String>,
 }
 
 impl SettingsGroup for NotifySettings {
     const GROUP: &'static str = "notify";
     const LABEL: &'static str = "اعلان‌ها";
-    // AUDIT_VALUES stays empty: the owner's Bale chat id is personal (K6).
+    // AUDIT_VALUES stays empty: the owner's Bale chat id and mobile are
+    // personal (K6).
+
+    fn check(&self) -> Result<(), FieldErrors> {
+        match self.sms_phone.as_deref().filter(|p| !p.trim().is_empty()) {
+            Some(p) if normalize_ir_mobile(p).is_none() => Err({
+                let mut e = FieldErrors::default();
+                e.insert(
+                    "/sms_phone".into(),
+                    "phone".into(),
+                    "شمارهٔ موبایل درست نیست.".into(),
+                );
+                e
+            }),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// `notify.link_code`: issues a 6-digit code the owner sends to the bot.
@@ -206,13 +230,18 @@ async fn link(
     // holds the write lock, so the version read here cannot go stale.
     let group = NotifySettings::GROUP;
     let version = settings.version_in_tx(&mut tx, group).await?;
+    // Keep the rest of the group (e.g. the SMS number): only the chat changes.
+    let mut value = read_group::<NotifySettings>(&mut tx)
+        .await?
+        .unwrap_or_default();
+    value.bale_chat_id = Some(chat_id.to_owned());
     settings
         .put_in_tx(
             &mut tx,
             &ctx,
             None,
             group,
-            json!({ "bale_chat_id": chat_id }),
+            serde_json::to_value(&value)?,
             version,
         )
         .await
@@ -241,15 +270,19 @@ async fn read_group<G: SettingsGroup>(tx: &mut SqliteConnection) -> anyhow::Resu
     Ok(row.map(|t| serde_json::from_str(&t)).transpose()?)
 }
 
-/// Queues `text` for the owner's linked chat on the caller's transaction.
-/// Returns false (and writes nothing) when no chat is linked.
+/// Queues `text` for the owner on every set-up channel (the linked Bale
+/// chat, the SMS number), on the caller's transaction. Returns false (and
+/// writes nothing) when no channel is set up.
 pub async fn owner(tx: &mut SqliteConnection, ctx: &Ctx, text: &str) -> anyhow::Result<bool> {
     let settings = read_group::<NotifySettings>(tx).await?.unwrap_or_default();
-    match settings.bale_chat_id.filter(|c| !c.is_empty()) {
-        Some(chat) => {
-            outbox::enqueue(tx, ctx, "bale", &chat, text).await?;
-            Ok(true)
-        }
-        None => Ok(false),
+    let mut queued = false;
+    if let Some(chat) = settings.bale_chat_id.filter(|c| !c.is_empty()) {
+        outbox::enqueue(tx, ctx, "bale", &chat, text).await?;
+        queued = true;
     }
+    if let Some(phone) = settings.sms_phone.as_deref().and_then(normalize_ir_mobile) {
+        outbox::enqueue(tx, ctx, "sms", &phone, text).await?;
+        queued = true;
+    }
+    Ok(queued)
 }
