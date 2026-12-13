@@ -1,6 +1,6 @@
 # Owner's first-run checklist. Short design
 
-**Status: draft for the founder's approval. Nothing is built.**
+**Status: approved by the founder on 2026-12-13 (FD-43), with two changes: what the starter pack seeded does not tick a step, and the pack ships a privacy draft. Nothing is built.**
 **Box:** 3 (customer space: each site's `/admin/`). **Drives:** #202, first layer only. **Why now:** FD-42 says no preview link goes to a customer before owner onboarding exists, so this is the gate before the first handover.
 
 ## Intent
@@ -35,6 +35,7 @@ At the top of the dashboard's first page, above the status cards, for the owner 
 
 - Each open step has one button that opens the exact screen for it.
 - A step ticks itself from the site's real state; there is no checkbox to click.
+- What the starter pack seeded is not the owner's work and never ticks a step (approved change 1).
 - The blog step can be skipped («لازم ندارم»), because some sites have no blog.
 - When every step is done or skipped, the card shows one line of congratulations and then stops appearing. «بعداً» hides it for this browser session; it comes back on the next visit until finished.
 
@@ -47,9 +48,13 @@ At the top of the dashboard's first page, above the status cards, for the owner 
 | Logo | `site.logo_file` is set | Settings → Site |
 | Privacy notice | the page `privacy` is published | that page in the editor |
 | Bale | `notify.bale_chat_id` is set | Settings → Notifications |
-| First post | at least one post is published, or the owner skipped the step | new post |
+| First post | at least one published post was written by a person, or the owner skipped the step | new post |
 
-"First edit" in #202 is covered by the first two rows: both are edits the owner publishes.
+"First edit" in #202 is covered by the rows an owner must do themselves: publishing the privacy notice is a published edit, and so are the name and the contact details when the site was not prepared for them.
+
+**Approved change 1: seeded content does not count.** The starter pack publishes a welcome post, so "at least one post is published" was true on every new site before the owner had done anything. `pack apply` writes as the system actor (`crates/server/src/pack.rs`), and pages and posts record who created and last changed them, so the first-post step counts only a published post whose author is not the system actor. The other five rows need no such rule today: the built-in name is the only placeholder name, there is no default logo, the pack's contact page carries a form and no phone or address, and the privacy draft below is unpublished. If a pack later seeds a phone or an address, the contact row takes the same rule. A site we prepared for a customer through the dashboard, as a person, shows those rows ticked, which is right: the data is real.
+
+**Approved change 2: the pack ships a privacy draft.** The starter pack creates `home`, `about` and `contact` and no `privacy` page, so the step had nothing to open. The footer links the notice on every page, so until it is published that link shows the not-found page. The pack gets an unpublished `privacy` page with a plain-language draft; the step opens it, and the owner reads it and publishes it. `pack apply` adds only what is missing, so sites that already have the page are untouched. The draft is public legal text: the founder reads it once in the build PR before it reaches a customer site.
 
 ## Approaches
 
@@ -74,13 +79,16 @@ Chosen: **2**. It is my call, on the founder's "do what you recommend"; the foun
 
 ## Acceptance
 
-1. On a freshly provisioned site the owner sees six open steps.
+1. On a site freshly built from the starter pack the owner sees six open steps: the pack's welcome post does not tick the blog step.
 2. Doing a step in its own screen ticks it on the next visit, with no action in the card.
 3. Skipping the blog step counts it as done on that browser.
 4. With all six done or skipped, the card no longer appears.
 5. A user without the owner's permission never sees the card, and `GET /v1/onboarding` answers 403 for them.
 6. `GET /v1/onboarding` contains no chat id, phone number or address.
+7. The privacy step opens the pack's draft; publishing it ticks the step. A post published by the owner ticks the blog step.
 
 ## After this
 
 Guidance in place (#177) and the academy are the second and third layers of #202. Steps contributed by modules come when a second consumer needs them.
+
+**Plain-language lessons (founder, 2026-12-13).** Owners also need the concepts explained simply, not only the first steps: how a website works, what a domain is and how buying one works, how online payment works, how SMS works, how the AI works. The founder will add media to them later (GIFs, live previews). This is the next piece of this lane and gets its own short design; it is not part of this build.
