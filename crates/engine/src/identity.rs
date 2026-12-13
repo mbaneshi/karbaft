@@ -24,7 +24,9 @@ pub fn tool_permissions(commands: &Commands) -> BTreeMap<String, String> {
 
 /// The actor a role's runs execute as. Permissions are exact strings (never a
 /// wildcard): the permission of each of the role's tools that the owner's
-/// agent identity holds. An unknown role gets none.
+/// agent identity holds. An unknown role gets none. A `changeset:` permission
+/// is never granted, even when the owner's `*:*` covers it: an agent never
+/// decides changesets (`Actor::agent_for`).
 pub fn role_actor(
     owner: &Actor,
     cfg: &EngineConfig,
@@ -38,7 +40,7 @@ pub fn role_actor(
         .into_iter()
         .flat_map(|a| a.tools.iter())
         .filter_map(|t| tool_perms.get(t))
-        .filter(|p| ceiling.can(p))
+        .filter(|p| !p.starts_with("changeset:") && ceiling.can(p))
         .cloned()
         .collect();
     Actor {

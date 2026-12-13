@@ -247,6 +247,29 @@ impl Journal {
         Ok(res.rows_affected() == 1)
     }
 
+    /// Marks a `started` step `failed`, recording `error_kind` as the
+    /// `error.type` attribute. Fenced like `finish`: false when the lease is
+    /// stale or the step is not `started`.
+    pub async fn fail(&self, l: &Lease, step_no: i64, error_kind: &str) -> anyhow::Result<bool> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let res = sqlx::query(
+            "UPDATE engine_step
+             SET status = 'failed', attrs = ?1, finished_at = ?2
+             WHERE run_id = ?3 AND step_no = ?4 AND status = 'started'
+               AND EXISTS (SELECT 1 FROM engine_run
+                           WHERE id = ?3 AND lease_token = ?5 AND status = 'running')",
+        )
+        .bind(serde_json::json!({ "error.type": error_kind }).to_string())
+        .bind(to_db(self.clock.now()))
+        .bind(&l.run_id.0)
+        .bind(step_no)
+        .bind(l.token)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(res.rows_affected() == 1)
+    }
+
     pub async fn steps(&self, id: &RunId) -> anyhow::Result<Vec<StepRecord>> {
         let rows = sqlx::query("SELECT * FROM engine_step WHERE run_id = ? ORDER BY step_no")
             .bind(&id.0)

@@ -16,6 +16,7 @@ use karb_core::eventlog::{self, NewEvent};
 use serde_json::json;
 use sqlx::SqlitePool;
 use std::sync::Arc;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetScope {
@@ -92,6 +93,8 @@ pub struct BudgetGuard {
     clock: Arc<dyn Clock>,
     budgets: Budgets,
     sink: Arc<dyn AlertSink>,
+    /// Shared by every clone; see [`BudgetGuard::spend_lock`].
+    spend: Arc<Mutex<()>>,
 }
 
 impl BudgetGuard {
@@ -106,7 +109,15 @@ impl BudgetGuard {
             clock,
             budgets,
             sink,
+            spend: Arc::new(Mutex::new(())),
         }
+    }
+
+    /// Makes caps exact under concurrency: hold the returned guard from
+    /// `preflight`, across the model call, to `record`, so no other spend
+    /// lands between the check and the charge.
+    pub async fn spend_lock(&self) -> OwnedMutexGuard<()> {
+        self.spend.clone().lock_owned().await
     }
 
     async fn spent(&self, w: &Window, role: Option<&str>) -> anyhow::Result<i64> {

@@ -180,6 +180,26 @@ fn role_actor_never_gains_permissions_owner_lacks() {
     );
 }
 
+stub!(DecideChangeset, "decide_changeset", "changeset:decide");
+
+#[test]
+fn role_actor_never_holds_a_changeset_grant() {
+    let mut cmds = Commands::new(Arc::new(RolePolicy));
+    cmds.register(ReadPage);
+    cmds.register(DecideChangeset);
+    let tp = tool_permissions(&cmds);
+    let mut cfg = cfg();
+    cfg.agents.insert(
+        "reviewer".into(),
+        agent("reviewer", &["read_page", "decide_changeset"]),
+    );
+
+    // `*:*` covers `changeset:decide`, but an agent never decides changesets.
+    let a = role_actor(&human(&["*:*"]), &cfg, "reviewer", &tp);
+    assert_eq!(a.perms, vec!["web:read".to_string()]);
+    assert!(!a.can("changeset:decide"));
+}
+
 struct T {
     pool: SqlitePool,
     store: ApprovalStore,

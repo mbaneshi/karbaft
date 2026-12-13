@@ -5,12 +5,14 @@ pub mod approval;
 pub mod budget;
 pub mod config;
 pub mod control;
+pub mod credit;
 pub mod gateway;
 pub mod identity;
 pub mod journal;
 pub mod park;
 pub mod policy;
 pub mod run;
+pub mod runner;
 pub mod schema;
 
 pub use alert::{Alert, AlertSink, FakeAlertSink};
@@ -21,6 +23,7 @@ pub use config::{
     RiskTier, Routing, load_dir,
 };
 pub use control::{Control, ControlDecision, register_control_commands};
+pub use credit::CostModel;
 pub use gateway::{Gateway, GuardLimits, Guarded};
 pub use identity::{role_actor, tool_permissions};
 pub use journal::{
@@ -30,3 +33,4 @@ pub use journal::{
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, gate};
 pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore};
+pub use runner::{EngineDeps, Runner};

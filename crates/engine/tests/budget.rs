@@ -119,6 +119,31 @@ async fn run_budget_denies_when_estimate_exceeds_remaining() {
     assert_eq!(ok, BudgetDecision::Allow);
 }
 
+/// Two spenders on clones of one guard each hold the spend lock from
+/// preflight across the (simulated) call to record: only one fits the run's
+/// budget, however their steps interleave.
+#[tokio::test]
+async fn spend_lock_makes_preflight_and_record_exact_under_concurrency() {
+    let t = setup(tehran(2026, 12, 13, 10, 0), Budgets::default()).await;
+    let id = new_run(&t, 100_000).await;
+    let spend = |guard: BudgetGuard, runs: RunStore, id: RunId| async move {
+        let _held = guard.spend_lock().await;
+        let row = runs.get(&id).await.unwrap().unwrap();
+        if guard.preflight(&row, "writer", 60_000).await.unwrap() != BudgetDecision::Allow {
+            return false;
+        }
+        tokio::task::yield_now().await; // the model call
+        guard.record(&id, "writer", 60_000, None).await.unwrap();
+        true
+    };
+    let a = tokio::spawn(spend(t.guard.clone(), t.runs.clone(), id.clone()));
+    let b = tokio::spawn(spend(t.guard.clone(), t.runs.clone(), id.clone()));
+    let allowed = [a.await.unwrap(), b.await.unwrap()];
+    assert_eq!(allowed.iter().filter(|ok| **ok).count(), 1);
+    let row = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!(row.spent_usd_micros, 60_000);
+}
+
 #[tokio::test]
 async fn global_day_cap_6_usd_denies_next_call() {
     let b = big_role_cap();
