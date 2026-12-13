@@ -398,8 +398,10 @@ impl Runner {
                 return Ok(Flow::Halt);
             }
             Err(e) => {
-                tracing::warn!(run_id = c.run.id.0, command, error = %e, "tool failed");
-                return self.fail(c, step_no, e.code()).await;
+                // The code only: the error text can quote the model's arguments.
+                let code = e.code();
+                tracing::warn!(run_id = c.run.id.0, step_no, command, code, "tool failed");
+                return self.fail(c, step_no, code).await;
             }
         };
         self.finish(c, step_no, output, 0, json!({})).await
