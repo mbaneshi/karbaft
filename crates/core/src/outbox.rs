@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// Channels the outbox can deliver, and the capability each one needs.
-const CHANNELS: &[(&str, &str)] = &[("bale", "messenger")];
+const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
 
 /// Wait after failed attempt n (1-based); after `MAX_ATTEMPTS` the row fails.
 const BACKOFF_SECS: [i64; 5] = [30, 120, 600, 3600, 21600];
@@ -37,7 +37,7 @@ const AUTH_WAIT_SECS: i64 = 600;
 /// test calling `run_due`). Longer than any provider timeout.
 const LEASE_SECS: i64 = 120;
 
-/// Queues `body` for `recipient` on `channel` ("bale"). Runs on the caller's
+/// Queues `body` for `recipient` on `channel` ("bale" or "sms"). Runs on the caller's
 /// transaction; nothing is written if it rolls back.
 pub async fn enqueue(
     tx: &mut SqliteConnection,
@@ -118,6 +118,7 @@ pub async fn run_due(
             let attempt = attempts + 1;
             let result = match channel {
                 "bale" => caps.messenger().send(&recipient, &body).await,
+                "sms" => caps.sms().send(&recipient, &body).await,
                 other => unreachable!("channel {other} is listed but not dispatched"),
             };
             // Results are recorded at the time the attempt finished, and only

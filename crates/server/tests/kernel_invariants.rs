@@ -513,6 +513,14 @@ fn sample(type_: &str, n: u32) -> Value {
             "tracking_code": format!("K{n}"), "name": format!("مریم {n}"),
             "mobile": "09121234567", "source": "web"}),
         "booking_settings" => json!({"key": "site", "hold_min": 10 + n}),
+        // `k1-shop-cat` and `k1-shop-product` are made by `shop_parents` (x-ref targets).
+        "shop_category" => json!({"name": format!("دسته {n}"), "slug": format!("k1-cat-{n}"),
+            "position": n, "attributes": [], "published": true}),
+        "shop_product" => json!({"name": format!("کالا {n}"), "slug": format!("k1-product-{n}"),
+            "code": format!("K1-{n}"), "category": "k1-shop-cat", "price_rial": 1_000_000,
+            "in_stock": true, "photos": [], "attributes": [], "published": true}),
+        "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
+            "message": "سلام", "page": "home", "product": "k1-shop-product"}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -580,9 +588,41 @@ async fn crm_parents(w: &World) {
     }
 }
 
+/// The rows the shop samples point at, written directly (setup only): a
+/// published category and a published product in it. Nothing to write in a
+/// build without the shop module: its tables do not exist.
+async fn shop_parents(w: &World) {
+    if !cfg!(feature = "shop") {
+        return;
+    }
+    for (table, id, data) in [
+        (
+            "shop_shop_category",
+            "k1-shop-cat",
+            r#"{"name":"k1","slug":"k1-shop-cat","position":0,"attributes":[],"published":true}"#,
+        ),
+        (
+            "shop_shop_product",
+            "k1-shop-product",
+            r#"{"name":"k1","slug":"k1-shop-product","code":"K1-PARENT","category":"k1-shop-cat","price_rial":1,"in_stock":true,"photos":[],"description":"","attributes":[],"published":true}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
 /// Creates a `type_` row as the owner (setup, before the snapshot).
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
+    shop_parents(w).await;
     let out = w
         .state
         .commands
@@ -754,9 +794,47 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"id": "k1-failed"})
         }
+        // The agent engine's human commands.
+        // K1 exercises only the reject path here: approving runs another
+        // command (like `changeset.approve` does), which this fixture cannot
+        // set up. The approve path is covered by
+        // `crates/engine/tests/approval_exec.rs` and
+        // `crates/server/tests/engine_approval.rs`.
+        "engine.approval.decide" => {
+            sqlx::query(
+                "INSERT INTO engine_approval (id, run_id, tool, input, content_hash, summary,
+                                              provenance, requested_at)
+                 VALUES ('k1-approval', 'k1-run', 'test.send', '{}', 'h', 'خلاصه',
+                         'untrusted', ?)",
+            )
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": "k1-approval", "approve": false})
+        }
+        // A read that logs only that it listed.
+        "engine.approval.list" => json!({}),
+        "engine.pause_role" => json!({"role": "writer", "on": true}),
+        "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
+        "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
+        // Shop Karb: reads that log only that they read.
+        "shop.catalogue" => {
+            shop_parents(w).await;
+            json!({})
+        }
+        "shop.product" => {
+            shop_parents(w).await;
+            json!({"slug": "k1-shop-product"})
+        }
+        "shop.product.check" => {
+            shop_parents(w).await;
+            json!({"category": "k1-shop-cat", "attributes": []})
+        }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             crm_parents(w).await;
+            shop_parents(w).await;
             match verb {
                 "create" | "intake" => json!({"data": sample(type_, 2)}),
                 "update" => {
@@ -918,6 +996,55 @@ async fn run_ok(name: &str) -> Run {
     }
 }
 
+/// What one run of `name` did when the caller supplied a cause.
+struct CauseRun {
+    changed_business: bool,
+    /// Causes of the `event_log` rows this run wrote.
+    causes: Vec<Option<String>>,
+}
+
+/// Like `run_ok`, but the owner's context carries `probe:<name>` as its cause.
+async fn run_with_cause(name: &str) -> CauseRun {
+    let w = world().await;
+    let input = prepare(&w, name).await;
+    let ctx = Ctx {
+        cause: Some(format!("probe:{name}")),
+        ..w.owner.clone()
+    };
+    let before = snapshot(&w.state.pool).await;
+    let mark: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event_log")
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+    let out = w.state.commands.run(&ctx, name, input).await;
+    assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
+    let after = snapshot(&w.state.pool).await;
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE seq > ? ORDER BY seq")
+            .bind(mark)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+    CauseRun {
+        changed_business: changed_tables(&before, &after)
+            .iter()
+            .any(|t| is_business(t)),
+        causes,
+    }
+}
+
+/// Whether `name`, run with a cause, leaves it on at least one event. A
+/// command that changes no business table has nothing to prove: `None`.
+async fn carries_cause(name: &str) -> Option<bool> {
+    let run = run_with_cause(name).await;
+    let probe = format!("probe:{name}");
+    run.changed_business.then(|| {
+        run.causes
+            .iter()
+            .any(|c| c.as_deref() == Some(probe.as_str()))
+    })
+}
+
 /// Runs `name` with a failure at the `at`-th insert into `target`; the
 /// command must fail and the database must be exactly as before.
 async fn assert_atomic(name: &str, target: &str, at: usize) {
@@ -977,6 +1104,93 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
         checked += 1;
     }
     assert!(checked > 10);
+}
+
+/// Commands whose events do not carry the caller's cause. The engine cannot
+/// prove such a command ran once, so none of these may be offered to an agent.
+const KNOWN_CAUSE_GAPS: [&str; 0] = [];
+
+/// Commands whose fixture changes no table the probe classes as business
+/// data, so the cause property has nothing to check. Not all of them are read
+/// only: two change tables classed as infrastructure (see their entries).
+/// Adding a command here is a reviewed act: it exempts that command from
+/// `k1_every_change_carries_the_callers_cause`.
+const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // Read only; writes its audit event and nothing else.
+    "engine.approval.list",
+    // Read only; writes its audit event and nothing else.
+    "knowledge.search",
+    // The shop's three reads exist only in a build with the `shop` feature
+    // (CI also runs this test without it). Each is read only and writes its
+    // audit event and nothing else: the store's public catalogue, one
+    // published product, and a check of attribute values against the
+    // category's set.
+    #[cfg(feature = "shop")]
+    "shop.catalogue",
+    #[cfg(feature = "shop")]
+    "shop.product",
+    #[cfg(feature = "shop")]
+    "shop.product.check",
+    // The appointments reads exist only in a build with the `appointments`
+    // feature. Each is read only and writes nothing: free times, and one
+    // day's schedule.
+    #[cfg(feature = "appointments")]
+    "appointment.day",
+    #[cfg(feature = "appointments")]
+    "appointment.find_slots",
+    // Not read only: requeues an outbox row, a table classed as infrastructure
+    // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
+    "outbox.retry",
+    // Not read only: inserts a notify_link_codes row, classed as infrastructure,
+    // so the probe cannot see it. The cause is unchecked.
+    "notify.link_code",
+];
+
+/// K1 companion: a command that changes business data writes at least one
+/// event carrying the caller's cause. The engine's exactly-once check
+/// (`engine:<run_id>:<step_no>`) depends on it.
+#[tokio::test]
+async fn k1_every_change_carries_the_callers_cause() {
+    let (mut checked, mut skipped) = (0, BTreeSet::new());
+    for name in command_names().await {
+        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
+            continue;
+        }
+        match carries_cause(&name).await {
+            Some(true) => checked += 1,
+            Some(false) => {
+                panic!("{name} changed business data but no event carries the caller's cause")
+            }
+            None => {
+                skipped.insert(name);
+            }
+        }
+    }
+    let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
+        .iter()
+        .map(|n| (*n).to_owned())
+        .collect();
+    let unlisted: Vec<_> = skipped.difference(&listed).collect();
+    let stale: Vec<_> = listed.difference(&skipped).collect();
+    assert!(
+        unlisted.is_empty() && stale.is_empty(),
+        "cause probe skips must equal CAUSE_NOT_APPLICABLE: changed no business table but \
+         not listed: {unlisted:?}; listed but not skipped: {stale:?}"
+    );
+    eprintln!("cause probe: {checked} checked, {} skipped", skipped.len());
+    assert!(checked > 10);
+}
+
+/// The gap list cannot go stale: each listed command still fails the property.
+#[tokio::test]
+async fn known_cause_gaps_are_still_gaps() {
+    for name in KNOWN_CAUSE_GAPS {
+        assert_eq!(
+            carries_cause(name).await,
+            Some(false),
+            "{name} now carries the cause (or changes nothing): remove it from KNOWN_CAUSE_GAPS"
+        );
+    }
 }
 
 /// The fault switch itself works: armed, it fails a write that otherwise

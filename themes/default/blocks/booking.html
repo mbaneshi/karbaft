@@ -1,7 +1,7 @@
 {#- No-JS booking: every choice is a button in a GET form (?s=&p=&d=&w= on this page), and each time is a submit button of the POST form that holds it. Choices already made travel as hidden fields. The POST form opens with a hidden, disabled submit button: Enter in a text field submits with the form's first button, and a disabled one blocks it, so only a time the patient presses is ever booked. -#}
 {%- set b = booking -%}
 {%- set empty -%}<p class="thanks" role="status">{{ icon("calendar") }}فعلاً نوبت آزادی نیست؛ لطفاً با ما تماس بگیرید.</p>{%- endset -%}
-<div class="block booking" id="{{ block.id }}">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<div id="{{ block.id }}" class="block booking">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 {% if not b or b.closed %}<p class="note muted">نوبت‌دهی آنلاین فعلاً در دسترس نیست.</p>
 {% elif b.no_sms %}<p class="note muted">نوبت‌دهی آنلاین فعلاً در دسترس نیست؛ لطفاً تماس بگیرید.</p>
 {% elif not b.s %}{% if b.services %}<form method="get" action="{{ b.path }}#{{ block.id }}"><p>خدمت را انتخاب کنید:</p><div class="buttons">{% for s in b.services %}<button name="s" value="{{ s.id }}">{{ s.name }}</button>{% endfor %}</div></form>{% else %}{{ empty }}{% endif %}

@@ -23,6 +23,7 @@ pub mod outbox;
 pub mod payment;
 pub mod plans;
 pub mod policy;
+pub mod public_page;
 pub mod reserved;
 pub mod retention;
 pub mod sdk;

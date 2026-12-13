@@ -12,12 +12,14 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments"]
+default = ["leads", "appointments", "shop"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface (deploy gate, H0-0).
 leads = ["karb-modules/leads"]
 # Slot booking for clinics; holds visitor names and mobiles.
 appointments = ["karb-modules/appointments"]
+# The shop module (catalogue, purchase requests from visitors). Off unless a store's build asks for it.
+shop = ["karb-modules/shop"]
 
 [dependencies]
 anyhow = "1.0.105"
@@ -27,6 +29,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
 karb-core = { path = "../core" }
+karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
@@ -41,7 +44,7 @@ mime_guess = "2.0.5"
 rand = "0.10.4"
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
-minijinja = { version = "3.1.0", features = ["fuel", "serde"] }
+minijinja = { version = "3.1.0", features = ["fuel", "json", "serde"] }
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

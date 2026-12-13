@@ -562,6 +562,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 variants: variants![
                     "grid", "شبکه", "blocks/cards.html", "کارت‌ها کنار هم در چند ستون.", "Cards in a responsive grid.";
                     "list", "فهرست", "blocks/cards.html", "هر کارت در یک ردیف، شماره‌دار.", "One card per row, numbered; suits steps in order.";
+                    "strip", "نوار", "blocks/cards.html", "یک ردیف باریک از چند نکتهٔ کوتاه.", "A slim single row of short points, a few words each; for reassurance under an opening.";
                 ],
                 slot: Slot::Page,
             },
@@ -743,6 +744,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 schema: schema_of::<FormProps>(),
                 variants: variants![
                     "default", "معمولی", "blocks/form.html", "خانه‌های فرم زیر هم، روی کادر.", "Fields stacked on a raised panel.";
+                    "compact", "فشرده", "blocks/form.html", "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.", "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.";
                 ],
                 slot: Slot::Page,
             },

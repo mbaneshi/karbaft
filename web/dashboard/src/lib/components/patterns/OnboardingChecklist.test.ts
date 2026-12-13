@@ -1,0 +1,160 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OnboardingStep, StepKey } from '$lib/api/onboarding';
+import { ONBOARDING as T } from '$lib/messages/onboarding';
+import OnboardingChecklist from './OnboardingChecklist.svelte';
+import { CHEERED_KEY, LATER_KEY, SKIPPED_KEY } from './onboardingStore';
+
+const HREFS: Record<StepKey, string> = {
+	name: '/settings/site',
+	contact: '/e/page/p1',
+	logo: '/settings/site',
+	privacy: '/e/page/p2',
+	bale: '/settings/notify',
+	first_post: '/e/post/new'
+};
+const ORDER: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];
+
+/** Six steps; `doneKeys` are done. */
+const steps = (doneKeys: StepKey[] = []): OnboardingStep[] =>
+	ORDER.map((key) => ({ key, done: doneKeys.includes(key), href: HREFS[key], skippable: key === 'first_post' }));
+
+const doLinks = () => screen.queryAllByRole('link', { name: new RegExp(`^${T.doIt}`) });
+
+beforeEach(() => {
+	localStorage.clear();
+	sessionStorage.clear();
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('onboarding checklist', () => {
+	it('draws six steps and the progress in Persian digits', () => {
+		render(OnboardingChecklist, { steps: steps(['name', 'logo']) });
+		expect(screen.getAllByRole('listitem')).toHaveLength(6);
+		expect(screen.getByText('۲ از ۶ انجام شد')).toBeInTheDocument();
+		const links = doLinks();
+		expect(links).toHaveLength(4);
+		expect(links.map((a) => a.getAttribute('href'))).toEqual(['/admin/e/page/p1', '/admin/e/page/p2', '/admin/settings/notify', '/admin/e/post/new']);
+		// Closed steps are said in words too, not by colour alone.
+		expect(screen.getAllByText(new RegExp(`^${T.closed}`))).toHaveLength(2);
+	});
+
+	it('only a skippable step offers «لازم ندارم», and using it closes the step', async () => {
+		render(OnboardingChecklist, { steps: steps(['name']) });
+		const skips = screen.getAllByRole('button', { name: new RegExp(T.skip) });
+		expect(skips).toHaveLength(1);
+		expect(screen.getByText('۱ از ۶ انجام شد')).toBeInTheDocument();
+		await fireEvent.click(skips[0]);
+		expect(screen.getByText('۲ از ۶ انجام شد')).toBeInTheDocument();
+		expect(localStorage.getItem(SKIPPED_KEY)).toBe('["first_post"]');
+		expect(screen.queryAllByRole('button', { name: new RegExp(T.skip) })).toHaveLength(0);
+		expect(doLinks()).toHaveLength(4);
+	});
+
+	it('a remembered skip closes the step on the next visit', () => {
+		localStorage.setItem(SKIPPED_KEY, '["first_post"]');
+		render(OnboardingChecklist, { steps: steps() });
+		expect(screen.getByText('۱ از ۶ انجام شد')).toBeInTheDocument();
+		expect(doLinks()).toHaveLength(5);
+	});
+
+	it('«بعداً» hides the card for this session', async () => {
+		const { container } = render(OnboardingChecklist, { steps: steps() });
+		await fireEvent.click(screen.getByRole('button', { name: T.later }));
+		expect(container.querySelector('[data-testid="onboarding"]')).toBeNull();
+		expect(screen.queryByText(T.title)).toBeNull();
+		expect(sessionStorage.getItem(LATER_KEY)).toBe('1');
+	});
+
+	it('stays hidden when «بعداً» was already used in this session', () => {
+		sessionStorage.setItem(LATER_KEY, '1');
+		const { container } = render(OnboardingChecklist, { steps: steps() });
+		expect(container.querySelector('[data-testid="onboarding"]')).toBeNull();
+	});
+
+	it('finished shows the line once, then nothing', async () => {
+		const all = steps(ORDER);
+		const first = render(OnboardingChecklist, { steps: all });
+		expect(screen.getByText(T.finished)).toBeInTheDocument();
+		await waitFor(() => expect(localStorage.getItem(CHEERED_KEY)).toBe('1'));
+		first.unmount();
+		const second = render(OnboardingChecklist, { steps: all });
+		expect(second.container.querySelector('[data-testid="onboarding"]')).toBeNull();
+		expect(screen.queryByText(T.finished)).toBeNull();
+	});
+
+	it('finishing while hidden still shows the line next time', async () => {
+		sessionStorage.setItem(LATER_KEY, '1');
+		const hiddenCard = render(OnboardingChecklist, { steps: steps(ORDER) });
+		expect(hiddenCard.container.querySelector('[data-testid="onboarding"]')).toBeNull();
+		await Promise.resolve();
+		expect(localStorage.getItem(CHEERED_KEY)).toBeNull();
+		hiddenCard.unmount();
+		sessionStorage.clear();
+		render(OnboardingChecklist, { steps: steps(ORDER) });
+		expect(screen.getByText(T.finished)).toBeInTheDocument();
+	});
+
+	it('five steps (a site without its own bot) reach the finished line', () => {
+		render(OnboardingChecklist, { steps: steps(ORDER).filter((s) => s.key !== 'bale') });
+		expect(screen.getByText(T.finished)).toBeInTheDocument();
+	});
+
+	it('a step that reopens brings the card back', async () => {
+		localStorage.setItem(CHEERED_KEY, '1');
+		render(OnboardingChecklist, { steps: steps(ORDER.filter((k) => k !== 'privacy')) });
+		expect(screen.getAllByRole('listitem')).toHaveLength(6);
+		expect(screen.getByText('۵ از ۶ انجام شد')).toBeInTheDocument();
+		await waitFor(() => expect(localStorage.getItem(CHEERED_KEY)).toBeNull());
+	});
+
+	it('remember={false} reads and writes no storage', async () => {
+		localStorage.setItem(SKIPPED_KEY, '["first_post"]');
+		render(OnboardingChecklist, { steps: steps(), remember: false });
+		expect(screen.getByText('۰ از ۶ انجام شد')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: new RegExp(T.skip) }));
+		expect(screen.getByText('۱ از ۶ انجام شد')).toBeInTheDocument();
+		expect(localStorage.getItem(SKIPPED_KEY)).toBe('["first_post"]');
+		expect(localStorage.getItem(CHEERED_KEY)).toBeNull();
+	});
+
+	it('damaged storage means no skips and no error', () => {
+		localStorage.setItem(SKIPPED_KEY, 'not json');
+		render(OnboardingChecklist, { steps: steps() });
+		expect(screen.getAllByRole('listitem')).toHaveLength(6);
+		expect(screen.getByText('۰ از ۶ انجام شد')).toBeInTheDocument();
+	});
+
+	it('a skip list of the wrong shape is ignored', () => {
+		localStorage.setItem(SKIPPED_KEY, '{"first_post":true}');
+		render(OnboardingChecklist, { steps: steps() });
+		expect(screen.getByText('۰ از ۶ انجام شد')).toBeInTheDocument();
+	});
+
+	it('storage that throws on access means no skips and no error', async () => {
+		const boom = () => {
+			throw new DOMException('denied', 'SecurityError');
+		};
+		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(boom);
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(boom);
+		vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(boom);
+		render(OnboardingChecklist, { steps: steps() });
+		expect(screen.getAllByRole('listitem')).toHaveLength(6);
+		// Using the buttons does not throw either; the choice holds for this page.
+		await fireEvent.click(screen.getByRole('button', { name: new RegExp(T.skip) }));
+		expect(screen.getByText('۱ از ۶ انجام شد')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: T.later }));
+		expect(screen.queryByText(T.title)).toBeNull();
+	});
+
+	it('the open list links to the guide', () => {
+		render(OnboardingChecklist, { steps: steps(['name']) });
+		expect(screen.getByRole('link', { name: T.guide })).toHaveAttribute('href', '/admin/guide');
+	});
+
+	it('the finished line does not', () => {
+		render(OnboardingChecklist, { steps: steps(ORDER) });
+		expect(screen.getByTestId('onboarding-finished')).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: T.guide })).toBeNull();
+	});
+});

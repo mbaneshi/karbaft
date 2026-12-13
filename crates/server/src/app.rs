@@ -28,6 +28,7 @@ use karb_core::{
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
 };
+use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_kavenegar::Kavenegar;
 use karb_provider_openai_compat::OpenAiCompat;
@@ -41,6 +42,8 @@ use tokio::time::MissedTickBehavior;
 #[derive(Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
+    /// `query_only` connections for module page views (ADR 0026).
+    pub read_pool: SqlitePool,
     pub settings: Arc<SettingsStore>,
     pub registry: Arc<Registry>,
     pub bus: Bus,
@@ -328,7 +331,7 @@ pub async fn build_app_with(
         }
         None => None,
     };
-    let state = build_state(config, modules, caps.clone()).await?;
+    let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
         crate::fleet::spawn_poller(
             &state.tasks,
@@ -344,6 +347,7 @@ pub async fn build_app_with(
         state.live.clone(),
         state.settings.clone(),
         &state.bus,
+        crate::live::POLL,
     );
     crate::health::spawn_audit_verifier(state.clone());
     spawn_analytics_flush(state.clone());
@@ -362,6 +366,7 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
+    crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
         &state.tasks,
@@ -379,7 +384,9 @@ pub async fn build_app_with(
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
+        .merge(crate::module_pages::routes(&state))
         .merge(public::public_router())
+        .fallback(public::fallback)
         .with_state(state.clone());
     Ok((app, state))
 }
@@ -391,6 +398,15 @@ pub async fn build_state(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<AppState> {
+    Ok(build_parts(config, modules, caps).await?.0)
+}
+
+/// [`build_state`] plus the engine's stores, for the background tick.
+async fn build_parts(
+    config: Config,
+    modules: Vec<Box<dyn Module>>,
+    caps: Capabilities,
+) -> anyhow::Result<(AppState, crate::engine::EngineBoot)> {
     let pool = db::open(&config.data_dir).await?;
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
@@ -436,12 +452,25 @@ pub async fn build_state(
     let changesets =
         Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
+    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock).await?;
+    register_engine_commands(
+        &mut commands,
+        engine.approvals.clone(),
+        engine.control.clone(),
+        engine.budgets.clone(),
+    );
     let commands = Arc::new(commands);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
+    // An approved engine command runs through the registry too.
+    engine.bind(&commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
-    let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
+    let renderer = Arc::new(Renderer::with_modules(
+        Some(config.data_dir.join("themes/active")),
+        &modules.templates(),
+    ));
+    let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     let agent = AgentDeps::new(
         pool.clone(),
         caps.ai(),
@@ -471,6 +500,7 @@ pub async fn build_state(
     let state = AppState {
         files,
         pool,
+        read_pool,
         settings,
         registry,
         bus,
@@ -504,7 +534,7 @@ pub async fn build_state(
         tasks: Arc::default(),
         end_users,
     };
-    Ok(state)
+    Ok((state, engine))
 }
 
 #[cfg(test)]

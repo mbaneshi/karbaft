@@ -1017,10 +1017,23 @@
               ],
               "x-label": "گفتگوی بله",
               "x-widget": "bale_link"
+            },
+            "sms_phone": {
+              "description": "The owner's mobile; when set, every owner notification also goes\nout by SMS.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "موبایل برای اعلان پیامکی",
+              "x-widget": "text"
             }
           },
           "title": "NotifySettings",
-          "type": "object"
+          "type": "object",
+          "x-order": [
+            "bale_chat_id",
+            "sms_phone"
+          ]
         }
       }
     ]

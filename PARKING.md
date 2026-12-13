@@ -20,3 +20,6 @@ New ideas land here the moment they appear: recorded, not built. Something moves
 
 ## Pluggable database for customer data (2026-12-08, FD-24)
 A config-selected second engine (e.g. Postgres) for a customer site. Parked: each customer keeps its own SQLite; the control room (box 2) may use Postgres on its own without the engine supporting it. **Returns when** one real customer outgrows a single SQLite file (the ERP stage). Until then all SQL stays behind the stores.
+
+## Sign-in codes in Bale, by opt-in (2026-12-13, FD-46)
+A member who has proved their number by SMS presses Start on the bot and gets later codes in Bale, free. Designed in `docs/superpowers/specs/2026-12-13-bale-code-channel-design.md`. Parked: the founder chose SMS for now; building it means opening the platform bot to the public for two commands and adding a credential between the hub and each site; and Bale's documentation leaves open whether a free bot's message reaches someone who has been silent. **Returns when** Bale messages to members are wanted (site ready, trial reminders). Start with probe (d) in `docs/runbooks/bale-hub-live-probe.md`.

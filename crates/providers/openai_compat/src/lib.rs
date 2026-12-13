@@ -89,7 +89,18 @@ impl OpenAiCompat {
                 })
                 .collect();
         }
+        if let Some(f) = &req.response_format {
+            body["response_format"] = f.clone();
+        }
         body
+    }
+
+    async fn send(&self, req: &AiRequest) -> Result<reqwest::Response, CapabilityError> {
+        let mut rb = self.client.post(self.url()).json(&self.body(req));
+        if let Some(t) = &self.token {
+            rb = rb.bearer_auth(t);
+        }
+        rb.send().await.map_err(|e| self.transport(e))
     }
 
     fn transport(&self, e: reqwest::Error) -> CapabilityError {
@@ -106,6 +117,74 @@ impl OpenAiCompat {
         };
         CapabilityError::Unavailable(format!("ai {}: {why}", self.id))
     }
+}
+
+/// The AvalAI account balance, as `avalai_credit` reads it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AvalaiCredit {
+    /// Toman.
+    pub remaining_irt: i64,
+    /// Toman per 1 USD.
+    pub exchange_rate: f64,
+}
+
+impl OpenAiCompat {
+    /// `{api_base origin}/user/v1/credit`: for AvalAI's real base URL that
+    /// is `https://api.avalai.ir/user/v1/credit`.
+    fn credit_url(&self) -> url::Url {
+        let mut u = self.api_base.clone();
+        u.set_path("/user/v1/credit");
+        u.set_query(None);
+        u.set_fragment(None);
+        u
+    }
+
+    /// Reads the account balance from AvalAI's credit endpoint. HTTP
+    /// failures map as in `complete`.
+    ///
+    /// The response shape (top-level `remaining_irt` and `exchange_rate`)
+    /// comes from our research notes and has not been checked against the
+    /// live API, so each field is read defensively: a JSON number or a
+    /// numeric string. A fractional toman balance is rounded down.
+    pub async fn avalai_credit(&self) -> Result<AvalaiCredit, CapabilityError> {
+        let mut rb = self.client.get(self.credit_url());
+        if let Some(t) = &self.token {
+            rb = rb.bearer_auth(t);
+        }
+        let resp = rb.send().await.map_err(|e| self.transport(e))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(map_status(&self.id, status.as_u16()));
+        }
+        let body: Value = resp.json().await.map_err(|e| self.transport(e))?;
+        let field = |k: &str| {
+            number(&body[k]).ok_or_else(|| {
+                CapabilityError::Other(anyhow::anyhow!(
+                    "ai {}: credit response has no numeric `{k}`",
+                    self.id
+                ))
+            })
+        };
+        let remaining = field("remaining_irt")?;
+        let exchange_rate = field("exchange_rate")?;
+        if remaining.abs() >= 1e15 {
+            return Err(CapabilityError::Other(anyhow::anyhow!(
+                "ai {}: credit response `remaining_irt` is out of range",
+                self.id
+            )));
+        }
+        Ok(AvalaiCredit {
+            remaining_irt: remaining.floor() as i64,
+            exchange_rate,
+        })
+    }
+}
+
+/// A finite JSON number, or a string holding one.
+fn number(v: &Value) -> Option<f64> {
+    v.as_f64()
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
+        .filter(|n| n.is_finite())
 }
 
 fn message_json(m: &Message) -> Value {
@@ -132,6 +211,26 @@ fn message_json(m: &Message) -> Value {
     v
 }
 
+/// Longest `Retry-After` worth waiting out inside one `complete`.
+const MAX_RETRY_AFTER_SECS: u64 = 10;
+
+/// How long to wait before the one retry: only for a 429 or 503 whose
+/// `Retry-After` is a whole number of seconds, at most
+/// `MAX_RETRY_AFTER_SECS`. Anything else maps as usual.
+fn retry_wait(resp: &reqwest::Response) -> Option<Duration> {
+    if !matches!(resp.status().as_u16(), 429 | 503) {
+        return None;
+    }
+    let secs: u64 = resp
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()?;
+    (secs <= MAX_RETRY_AFTER_SECS).then(|| Duration::from_secs(secs))
+}
+
 fn map_status(id: &str, code: u16) -> CapabilityError {
     match code {
         401 | 403 => CapabilityError::Auth,
@@ -147,6 +246,13 @@ fn map_status(id: &str, code: u16) -> CapabilityError {
 pub fn usage(body: &Value, requested_model: &str) -> Option<AiUsage> {
     let u = body.get("usage")?.as_object()?;
     let tokens = |k: &str| u.get(k).and_then(Value::as_i64).unwrap_or(0).max(0);
+    let detail = |obj: &str, k: &str| {
+        u.get(obj)
+            .and_then(|d| d.get(k))
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0)
+    };
     Some(AiUsage {
         prompt_tokens: tokens("prompt_tokens"),
         completion_tokens: tokens("completion_tokens"),
@@ -157,6 +263,9 @@ pub fn usage(body: &Value, requested_model: &str) -> Option<AiUsage> {
             .unwrap_or(requested_model)
             .to_owned(),
         provider: String::new(),
+        cached_tokens: detail("prompt_tokens_details", "cached_tokens"),
+        reasoning_tokens: detail("completion_tokens_details", "reasoning_tokens"),
+        request_id: None,
     })
 }
 
@@ -181,15 +290,21 @@ impl AiProvider for OpenAiCompat {
     }
 
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {
-        let mut rb = self.client.post(self.url()).json(&self.body(req));
-        if let Some(t) = &self.token {
-            rb = rb.bearer_auth(t);
+        let mut resp = self.send(req).await?;
+        if let Some(wait) = retry_wait(&resp) {
+            // Release the pooled connection before waiting, not after.
+            drop(resp);
+            tokio::time::sleep(wait).await;
+            resp = self.send(req).await?;
         }
-        let resp = rb.send().await.map_err(|e| self.transport(e))?;
         let status = resp.status();
         if !status.is_success() {
             return Err(map_status(&self.id, status.as_u16()));
         }
+        let request_id = ["avalai-request-id", "x-request-id"]
+            .iter()
+            .find_map(|h| resp.headers().get(*h)?.to_str().ok())
+            .map(str::to_owned);
         let body: Value = resp.json().await.map_err(|e| self.transport(e))?;
         let msg = &body["choices"][0]["message"];
         if !msg.is_object() {
@@ -220,7 +335,7 @@ impl AiProvider for OpenAiCompat {
         Ok(AiResponse {
             content: msg["content"].as_str().unwrap_or_default().to_owned(),
             tool_calls,
-            usage: usage(&body, &self.model),
+            usage: usage(&body, &self.model).map(|u| AiUsage { request_id, ..u }),
         })
     }
 }
@@ -280,6 +395,18 @@ mod tests {
         assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
         let body = json!({"usage": {}, "estimated_cost": {"unit": "0.1"}});
         assert_eq!(usage(&body, "m").unwrap().cost_rial, None);
+    }
+
+    #[test]
+    fn credit_url_uses_the_base_origin() {
+        assert_eq!(
+            p("https://api.avalai.ir/v1").credit_url().as_str(),
+            "https://api.avalai.ir/user/v1/credit"
+        );
+        assert_eq!(
+            p("http://127.0.0.1:8080/v1/?x=1").credit_url().as_str(),
+            "http://127.0.0.1:8080/user/v1/credit"
+        );
     }
 
     #[test]
