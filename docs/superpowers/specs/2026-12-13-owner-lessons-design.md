@@ -1,6 +1,6 @@
 # Plain-language lessons for owners. Short design
 
-**Status: draft for the founder's approval. Nothing is built.**
+**Status: approved by the founder on 2026-12-13 (FD-44). Nothing is built.**
 **Box:** 3 (customer space: each site's `/admin/`). **Drives:** #202, the teaching part of layers 2 and 3. **Follows:** the owner's first-run checklist (`2026-12-13-owner-first-run-checklist-design.md`, FD-43).
 
 ## Intent
