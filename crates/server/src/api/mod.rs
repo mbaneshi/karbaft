@@ -20,6 +20,7 @@ pub mod end_users;
 pub mod entities;
 pub mod fleet;
 pub mod modules;
+pub mod onboarding;
 pub mod outbox;
 pub mod overview;
 pub mod plans;
@@ -55,6 +56,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     bot::routes,
     ai_usage::routes,
     overview::routes,
+    onboarding::routes,
     fleet::routes,
 ];
 

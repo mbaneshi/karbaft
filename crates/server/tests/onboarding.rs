@@ -1,0 +1,348 @@
+//! `GET /v1/onboarding` is the owner's first-steps checklist. Owner only,
+//! read-only, yes/no per step: it never carries a chat id, a phone number or
+//! an address.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::create_user, capability::Capabilities, config::Config, module::Module, site::SiteModule,
+};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const CHAT_ID: &str = "123456789";
+const PHONE: &str = "07112345678";
+const ADDRESS: &str = "شیراز، معالی‌آباد";
+
+async fn setup() -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-editor', 'editor', '[\"page:*\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    create_user(&state.pool, "editor", "pw-123456", "editor")
+        .await
+        .unwrap();
+    (app, state, dir)
+}
+
+async fn login(app: &Router, username: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value, String) {
+    let mut b = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    let req = match body {
+        Some(v) => b
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(v.to_string()))
+            .unwrap(),
+        None => b.body(Body::empty()).unwrap(),
+    };
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+async fn get(app: &Router, cookie: Option<&str>) -> (StatusCode, Value, String) {
+    call(app, "GET", "/v1/onboarding", cookie, None).await
+}
+
+/// Merges `patch` into a settings group as the owner.
+async fn set(app: &Router, cookie: &str, group: &str, patch: Value) {
+    let uri = format!("/v1/settings/{group}");
+    let (_, got, _) = call(app, "GET", &uri, Some(cookie), None).await;
+    let mut value = got["value"].clone();
+    for (k, v) in patch.as_object().unwrap() {
+        value[k] = v.clone();
+    }
+    let (status, _, text) = call(
+        app,
+        "PUT",
+        &uri,
+        Some(cookie),
+        Some(json!({"value": value, "version": got["version"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "set {group}: {text}");
+}
+
+/// Creates an entity as the logged-in person; returns its row id.
+async fn create(app: &Router, cookie: &str, kind: &str, data: Value) -> String {
+    let (status, got, text) = call(
+        app,
+        "POST",
+        &format!("/v1/entities/{kind}"),
+        Some(cookie),
+        Some(json!({"data": data})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "create {kind}: {text}");
+    got["id"].as_str().unwrap().to_owned()
+}
+
+fn page(slug: &str, published: bool, blocks: Vec<Value>) -> Value {
+    json!({"slug": slug, "title": "صفحه", "published": published,
+        "doc": {"sections": [{"blocks": blocks}]}})
+}
+
+fn contact(props: Value) -> Value {
+    json!({"id": "contact-1", "type": "contact", "props": props})
+}
+
+fn post(slug: &str, published: bool) -> Value {
+    json!({"slug": slug, "title": "نوشته", "body": "متن", "published": published,
+        "published_at": "2026-12-01T08:00:00.000Z"})
+}
+
+fn step<'a>(body: &'a Value, key: &str) -> &'a Value {
+    body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == key)
+        .unwrap_or_else(|| panic!("no step {key}: {body}"))
+}
+
+#[tokio::test]
+async fn a_blank_site_shows_six_open_steps() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    let (status, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["total"], 6);
+    assert_eq!(body["done"], 0);
+    let steps = body["steps"].as_array().unwrap();
+    let keys: Vec<&str> = steps.iter().map(|s| s["key"].as_str().unwrap()).collect();
+    assert_eq!(
+        keys,
+        ["name", "contact", "logo", "privacy", "bale", "first_post"]
+    );
+    let hrefs: Vec<&str> = steps.iter().map(|s| s["href"].as_str().unwrap()).collect();
+    assert_eq!(
+        hrefs,
+        [
+            "/settings/site",
+            "/e/page/new",
+            "/settings/site",
+            "/e/page/new",
+            "/settings/notify",
+            "/e/post/new"
+        ]
+    );
+    for s in steps {
+        assert_eq!(s["done"], false, "{s}");
+        assert_eq!(s["skippable"], s["key"] == "first_post", "{s}");
+    }
+}
+
+/// Sets every step's state as the owner; returns the contact page's id.
+async fn finish_everything(app: &Router, owner: &str) -> String {
+    set(
+        app,
+        owner,
+        "site",
+        json!({"name": "دفتر نمونه", "logo_file": "logo-1"}),
+    )
+    .await;
+    set(app, owner, "notify", json!({"bale_chat_id": CHAT_ID})).await;
+    let contact_page = create(
+        app,
+        owner,
+        "page",
+        page(
+            "contact",
+            true,
+            vec![contact(json!({"phone": PHONE, "address": ADDRESS}))],
+        ),
+    )
+    .await;
+    create(app, owner, "page", page("privacy", true, vec![])).await;
+    create(app, owner, "post", post("first", true)).await;
+    contact_page
+}
+
+#[tokio::test]
+async fn each_step_ticks_from_the_sites_own_state() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    let contact_page = finish_everything(&app, &owner).await;
+    let (status, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["done"], 6, "{body}");
+    for s in body["steps"].as_array().unwrap() {
+        assert_eq!(s["done"], true, "{s}");
+    }
+    assert_eq!(
+        step(&body, "contact")["href"],
+        format!("/e/page/{contact_page}")
+    );
+}
+
+#[tokio::test]
+async fn what_the_system_seeded_does_not_tick_the_first_post() {
+    let (app, state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    // A post seeded by the system actor, as a starter pack writes it.
+    sqlx::query(
+        "INSERT INTO site_post (id, data, version, search_key, created_at, updated_at, \
+         created_by, updated_by) VALUES ('seed-post', ?, 1, 'seed', \
+         '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z', 'system', 'system')",
+    )
+    .bind(post("seeded", true).to_string())
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "first_post")["done"], false, "{body}");
+
+    let (status, _, text) = call(
+        &app,
+        "PUT",
+        "/v1/entities/post/seed-post",
+        Some(&owner),
+        Some(json!({"data": post("seeded", true), "version": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "first_post")["done"], true, "{body}");
+}
+
+#[tokio::test]
+async fn a_contact_block_with_nothing_in_it_does_not_count() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    let id = create(
+        &app,
+        &owner,
+        "page",
+        page("contact", true, vec![contact(json!({"title": "تماس"}))]),
+    )
+    .await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "contact");
+    assert_eq!(s["done"], false, "{body}");
+    assert!(s["href"].as_str().unwrap().ends_with(&id), "{s}");
+}
+
+#[tokio::test]
+async fn unpublishing_the_privacy_page_reopens_the_step() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    let id = create(&app, &owner, "page", page("privacy", true, vec![])).await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "privacy")["done"], true);
+
+    let (status, _, text) = call(
+        &app,
+        "PUT",
+        &format!("/v1/entities/page/{id}"),
+        Some(&owner),
+        Some(json!({"data": page("privacy", false, vec![]), "version": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "privacy");
+    assert_eq!(s["done"], false);
+    assert_eq!(s["href"], format!("/e/page/{id}"));
+}
+
+#[tokio::test]
+async fn a_page_that_cannot_be_read_is_skipped() {
+    let (app, state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    sqlx::query(
+        "INSERT INTO site_page (id, data, version, search_key, created_at, updated_at) \
+         VALUES ('broken', ?, 1, 'broken', '2026-12-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z')",
+    )
+    .bind(r#"{"slug":"broken"}"#)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO site_page (id, data, version, search_key, created_at, updated_at) \
+         VALUES ('garbled', '{\"title\":\"no slug\"}', 1, 'garbled', '2026-12-01T08:00:01.000Z', '2026-12-01T08:00:01.000Z')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (status, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["steps"].as_array().unwrap().len(), 6);
+    assert_eq!(body["done"], 0);
+}
+
+#[tokio::test]
+async fn only_the_owner_may_read_it() {
+    let (app, _state, _dir) = setup().await;
+    assert_eq!(get(&app, None).await.0, StatusCode::UNAUTHORIZED);
+    let editor = login(&app, "editor").await;
+    assert_eq!(get(&app, Some(&editor)).await.0, StatusCode::FORBIDDEN);
+    let owner = login(&app, "owner").await;
+    assert_eq!(get(&app, Some(&owner)).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_answer_carries_no_personal_data() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    finish_everything(&app, &owner).await;
+    let (status, _, text) = get(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    for secret in [CHAT_ID, PHONE, ADDRESS] {
+        assert!(!text.contains(secret), "leaked {secret}: {text}");
+    }
+}
