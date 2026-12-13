@@ -90,6 +90,10 @@ form.lead label { display: grid; gap: var(--space-gap-inline); }
 form.lead input, form.lead textarea { font: inherit; min-block-size: var(--size-touch); padding: var(--space-gap-inline) 0.7rem; color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
 form.lead [aria-invalid="true"] { border-color: var(--color-state-danger); }
 form.lead button { justify-self: start; }
+form.lead .consent { grid-template-columns: auto 1fr; align-items: start; font-size: var(--font-size-sm); }
+form.lead .consent input { min-block-size: 0; inline-size: 1.15rem; block-size: 1.15rem; margin: 0.2rem 0 0; padding: 0; accent-color: var(--color-accent-default); }
+form.lead .consent .field-error { grid-column: 1 / -1; }
+@media (min-width: 40rem) { .lead-compact { grid-template-columns: 1fr 1fr; align-items: start; } }
 .field-error { color: var(--color-state-danger); font-size: var(--font-size-sm); }
 .thanks { background: var(--color-surface-raised); padding: var(--space-inset-card); border-radius: var(--radius-card); border: 1px solid var(--color-accent-edge); }
 .thanks { display: flex; gap: var(--space-gap-inline); align-items: center; }
@@ -140,6 +144,9 @@ section.band > .block:last-child { margin-block-end: 0; }
 .prose.lead { font-size: var(--font-size-lg); max-inline-size: 40rem; }
 .cards-list { grid-template-columns: 1fr; padding: 0; list-style-position: inside; }
 .cards-list .card h3 { display: inline; }
+.cards-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-gap-inline) var(--space-gap-stack); margin: 0; padding: 0; list-style: none; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.cards-strip li { display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-inline); align-items: baseline; }
+.cards-strip strong { color: var(--color-text-default); }
 .split { display: grid; gap: var(--space-gap-stack); align-items: center; }
 .split-text > :first-child { margin-block-start: 0; }
 .figure { margin-inline: 0; }
