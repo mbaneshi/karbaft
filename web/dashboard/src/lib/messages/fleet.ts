@@ -71,3 +71,72 @@ export function diskText(bytes: number | null): string {
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, 'گیگابایت'] : [bytes / MIB, 'مگابایت'];
 	return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
+
+/** Copy for «ساخت دمو» (#194, #201): site requests, the founder's accept, suspend and resume. */
+export const REQUESTS = {
+	nav: 'ساخت دمو',
+	title: 'ساخت دمو',
+	intro:
+		'برای یک کسب‌وکار سایت نمونه بسازید. هر درخواست تا وقتی شما «تأیید» نزنید ساخته نمی‌شود؛ بعد از ساخت، پیوند یک‌بارمصرف گذاشتن رمز ورود با پیامک برای صاحب کسب‌وکار می‌رود.',
+	formTitle: 'درخواست تازه',
+	site: 'نام سایت',
+	siteHint: 'حروف کوچک انگلیسی، رقم و خط تیره؛ ۳ تا ۳۱ نویسه. نشانی می‌شود <نام>.<دامنه>.',
+	pack: 'بسته',
+	packHint: 'نام بسته‌ای که روی سرور نصب است، مثلاً professional.',
+	businessName: 'نام کسب‌وکار',
+	city: 'شهر',
+	phone: 'موبایل صاحب کسب‌وکار',
+	phoneHint: 'پیوند ورود به این شماره پیامک می‌شود.',
+	host: 'سرور',
+	noHost: 'هنوز سروری تعریف نشده است.',
+	consent: 'صاحب کسب‌وکار با شرایط و تماس دربارهٔ سایتش موافقت کرده است.',
+	submit: 'ثبت درخواست',
+	created: 'درخواست ثبت شد. برای ساخت، «تأیید» را بزنید.',
+	listTitle: 'درخواست‌ها',
+	empty: 'هنوز درخواستی ثبت نشده است.',
+	emptyText: 'با فرم بالا نخستین دمو را بخواهید.',
+	cols: { site: 'سایت', business: 'کسب‌وکار', city: 'شهر', state: 'وضعیت', actions: 'کار' },
+	accept: 'تأیید',
+	suspend: 'توقف',
+	resume: 'ادامه',
+	accepted: 'تأیید شد؛ سرور ساخت را شروع می‌کند.',
+	suspended: 'درخواست توقف فرستاده شد.',
+	resumed: 'درخواست ادامه فرستاده شد.',
+	failedAt: 'مرحلهٔ ناموفق',
+	linkFailedHint: 'سایت ساخته شد ولی پیامک پیوند نرسید؛ پیوند تازه را دستی بفرستید.',
+	states: {
+		requested: 'در انتظار تأیید',
+		accepted: 'تأیید شد',
+		provisioning: 'در حال ساخت',
+		ready: 'آماده',
+		failed: 'ناموفق',
+		link_failed: 'پیوند نرسید',
+		suspending: 'در حال توقف',
+		suspended: 'متوقف',
+		resuming: 'در حال ادامه'
+	} as Record<string, string>,
+	/** Field codes the request command adds to the schema keywords. */
+	fieldCodes: {
+		throttle: 'این شماره در ۲۴ ساعت گذشته یک درخواست داده است.',
+		taken: 'این نام سایت پیش‌تر درخواست شده است.',
+		consent: 'بدون رضایت صاحب کسب‌وکار نمی‌شود درخواست داد.',
+		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.'
+	} as Record<string, string>
+};
+
+/** The badge tone of a request state. */
+export function stateTone(state: string): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {
+	switch (state) {
+		case 'ready':
+			return 'success';
+		case 'failed':
+		case 'link_failed':
+			return 'danger';
+		case 'suspended':
+			return 'warning';
+		case 'requested':
+			return 'neutral';
+		default:
+			return 'info';
+	}
+}
