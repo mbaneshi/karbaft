@@ -273,9 +273,11 @@ async fn public_chrome_icon_switch_and_script_budget() {
     // The light/dark switch is hidden until the script shows it (no JS:
     // the OS decides).
     assert!(body.contains("data-mode-switch aria-label=\"حالت تیره\" hidden>"));
-    // The footer repeats the menu.
+    // The footer repeats the menu. A new site has no posts, so its automatic
+    // menu has no blog link yet (#188; `auto_menu.rs` covers the rest).
     let footer = &body[body.find("<footer").unwrap()..];
-    assert!(footer.contains("href=\"/blog\""));
+    assert!(!footer.contains("href=\"/blog\""));
+    assert!(footer.contains("href=\"/admin/\""));
     // Decorative script (everything but the analytics beacon) stays far
     // below the 2 KiB gzipped budget: even uncompressed it is under 2 KiB.
     let decorative: usize = body

@@ -157,14 +157,16 @@ pub(crate) async fn base_ctx_drafts(
     site_draft: Option<&SiteSettings>,
 ) -> (Value, Value) {
     let nav_pages = nav_pages(state).await;
+    let has_posts = has_published_post(state).await;
     let chrome = chrome(state).await;
     let site_info = match site_draft {
         Some(s) => Value::from(Serde(s)),
         None => Value::from(Serde(&*state.live.site())),
     };
-    let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages);
+    let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages, has_posts);
     let site = context! {
         nav_pages => nav_pages,
+        has_posts => has_posts,
         header => header,
         footer => footer,
         ..site_info
@@ -198,8 +200,9 @@ async fn chrome(state: &AppState) -> ChromeSettings {
 }
 
 /// The menu the header shows: the owner's items, or the automatic one
-/// (published pages, then the blog).
-fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value]) -> Vec<Value> {
+/// (published pages, then the blog once it has a published post: a link to
+/// an empty blog only makes a new site look unfinished).
+fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value], has_posts: bool) -> Vec<Value> {
     if !chrome.menu.is_empty() {
         return chrome
             .menu
@@ -217,9 +220,7 @@ fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value]) -> Vec<Value> {
                 .unwrap_or_default();
             context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
         })
-        .chain(std::iter::once(
-            context! { label => "وبلاگ", href => "/blog" },
-        ))
+        .chain(has_posts.then(|| context! { label => "وبلاگ", href => "/blog" }))
         .collect()
 }
 
@@ -253,8 +254,9 @@ fn render_chrome(
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
+    has_posts: bool,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages);
+    let menu = menu_items(chrome, nav_pages, has_posts);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu
@@ -578,6 +580,20 @@ fn date_key(post: &Post) -> Option<&str> {
         && b[7] == b'-'
         && b[8..10].iter().all(u8::is_ascii_digit);
     ok.then_some(s)
+}
+
+/// Whether the blog has anything to show (the automatic menu links to it
+/// only then). If the lookup fails the link stays, as it always was.
+async fn has_published_post(state: &AppState) -> bool {
+    let found: Result<bool, sqlx::Error> = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1)",
+    )
+    .fetch_one(&state.pool)
+    .await;
+    found.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "published-post lookup failed");
+        true
+    })
 }
 
 async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
