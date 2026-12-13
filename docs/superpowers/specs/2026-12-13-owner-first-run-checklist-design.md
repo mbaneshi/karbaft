@@ -47,7 +47,7 @@ At the top of the dashboard's first page, above the status cards, for the owner 
 | Contact details | a published page has a `contact` block with a phone or an address | that page in the editor (the home page if none has the block) |
 | Logo | `site.logo_file` is set | Settings → Site |
 | Privacy notice | the page `privacy` is published | that page in the editor |
-| Bale | `notify.bale_chat_id` is set | Settings → Notifications |
+| Bale | `notify.bale_chat_id` is set. A site without its own Bale bot (no `[bale]` in its config) has no Bale step at all: the notifications screen has nothing to set up there, so the step could never be ticked, and the list is five steps long | Settings → Notifications |
 | First post | at least one published post was written by a person, or the owner skipped the step | new post |
 
 "First edit" in #202 is covered by the rows an owner must do themselves: publishing the privacy notice is a published edit, and so are the name and the contact details when the site was not prepared for them.
@@ -59,7 +59,7 @@ At the top of the dashboard's first page, above the status cards, for the owner 
 ## Approaches
 
 1. **In the dashboard only.** The page works the steps out from calls it can already make (site settings, notification settings, page and post lists). No server change. Cheapest, but the rules live in the browser, cost five requests per visit, and the customer portal would have to repeat them.
-2. **One read endpoint on the site (chosen).** `GET /v1/onboarding` in the server crate answers `{steps: [{key, done, skipped, href}], done, total}`, worked out in SQL from existing tables; the dashboard only draws it. One place for the rules, tested in Rust, and the control room can read it through the site's API, which is the only way it may talk to a site (FD-24).
+2. **One read endpoint on the site (chosen).** `GET /v1/onboarding` in the server crate answers `{steps: [{key, done, href, skippable}], done, total}`, worked out from existing tables (the skip lives in the browser, so the answer says which step may be skipped and the dashboard merges its own skips; pages and posts open at `/e/page/<id>` and `/e/post/new`); the dashboard only draws it. One place for the rules, tested in Rust, and the control room can read it through the site's API, which is the only way it may talk to a site (FD-24).
 3. **A kernel primitive with steps contributed by modules** (booking adds "set your working hours", and so on). The right shape later, but it has one consumer today, so by the kernel rule (two consumers to enter) it waits. It would also need a `core-change`.
 
 Chosen: **2**. It is my call, on the founder's "do what you recommend"; the founder can overrule it here.

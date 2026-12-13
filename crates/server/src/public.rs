@@ -340,7 +340,7 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
 
 /// Builds a `Page` block by block: a malformed block is skipped with a
 /// warning instead of failing the whole page.
-fn lenient_page(v: &serde_json::Value) -> Option<Page> {
+pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
     let slug = v["slug"].as_str()?.to_owned();
     let title = v["title"].as_str().unwrap_or("").to_owned();
     let published = v["published"].as_bool().unwrap_or(false);

@@ -20,6 +20,7 @@ const ENTRIES = [
 	'line-chart',
 	'list-detail',
 	'ltr',
+	'onboarding-checklist',
 	'report-panel',
 	'skeleton',
 	'sparkline',
