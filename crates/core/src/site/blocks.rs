@@ -544,6 +544,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 variants: variants![
                     "grid", "شبکه", "blocks/cards.html", "کارت‌ها کنار هم در چند ستون.", "Cards in a responsive grid.";
                     "list", "فهرست", "blocks/cards.html", "هر کارت در یک ردیف، شماره‌دار.", "One card per row, numbered; suits steps in order.";
+                    "strip", "نوار", "blocks/cards.html", "یک ردیف باریک از چند نکتهٔ کوتاه.", "A slim single row of short points, a few words each; for reassurance under an opening.";
                 ],
                 slot: Slot::Page,
             },
