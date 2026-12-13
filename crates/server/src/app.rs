@@ -42,6 +42,8 @@ use tokio::time::MissedTickBehavior;
 #[derive(Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
+    /// `query_only` connections for module page views (ADR 0026).
+    pub read_pool: SqlitePool,
     pub settings: Arc<SettingsStore>,
     pub registry: Arc<Registry>,
     pub bus: Bus,
@@ -377,6 +379,7 @@ pub async fn build_app_with(
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
+        .merge(crate::module_pages::routes(&state))
         .merge(public::public_router())
         .fallback(public::fallback)
         .with_state(state.clone());
@@ -456,7 +459,11 @@ async fn build_parts(
     changesets.bind(&commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
-    let renderer = Arc::new(Renderer::new(Some(config.data_dir.join("themes/active"))));
+    let renderer = Arc::new(Renderer::with_modules(
+        Some(config.data_dir.join("themes/active")),
+        &modules.templates(),
+    ));
+    let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     let agent = AgentDeps::new(
         pool.clone(),
         caps.ai(),
@@ -483,6 +490,7 @@ async fn build_parts(
     let state = AppState {
         files,
         pool,
+        read_pool,
         settings,
         registry,
         bus,
