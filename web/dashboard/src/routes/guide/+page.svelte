@@ -33,7 +33,7 @@
 		font-size: var(--font-size-lg);
 	}
 	p {
-		margin: 0.25rem 0 0;
+		margin: calc(var(--space-gap-stack) / 2) 0 0;
 		color: var(--color-text-muted);
 	}
 </style>

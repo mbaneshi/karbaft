@@ -96,17 +96,16 @@
 	});
 	const official = $derived(group?.group === 'notify' && ownBot === false && !value.bale_chat_id);
 	const waiting = $derived(group?.group === 'notify' && ownBot === null);
+	const screenLessons = $derived(group && group.group in SCREEN_LESSONS ? SCREEN_LESSONS[group.group as keyof typeof SCREEN_LESSONS] : []);
 	const labels = $derived(labelsOf(group?.schema.properties));
 </script>
 
+{#snippet lessonActions()}
+	<LessonLinks ids={screenLessons} />
+{/snippet}
+
 {#if group}
-	<PageHeader title={group.label} description={SETTINGS.description[group.group]}>
-		{#snippet actions()}
-			{#if group && group.group in SCREEN_LESSONS}
-				<LessonLinks ids={SCREEN_LESSONS[group.group as keyof typeof SCREEN_LESSONS]} />
-			{/if}
-		{/snippet}
-	</PageHeader>
+	<PageHeader title={group.label} description={SETTINGS.description[group.group]} actions={screenLessons.length ? lessonActions : undefined} />
 	{#if official}
 		<OfficialBotNotice />
 	{:else if waiting}

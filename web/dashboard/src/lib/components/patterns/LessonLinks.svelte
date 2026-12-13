@@ -30,7 +30,7 @@
 		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem var(--space-gap-inline);
+		gap: calc(var(--space-gap-stack) / 2) var(--space-gap-inline);
 	}
 	.label {
 		color: var(--color-text-muted);

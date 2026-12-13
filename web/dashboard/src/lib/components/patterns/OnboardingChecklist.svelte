@@ -205,6 +205,9 @@
 		outline-offset: 2px;
 	}
 	.guide {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--size-touch);
 		color: var(--color-text-brand);
 		font-size: var(--font-size-sm);
 		overflow-wrap: anywhere;
