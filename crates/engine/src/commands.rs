@@ -6,7 +6,9 @@
 //! What phase A deliberately leaves out:
 //! - (a) engine model calls take no wallet hold yet (core's hold lives in `agent/turn.rs`);
 //! - (b) the owner identity and real alert delivery are wired in a later phase;
-//! - (c) the USD cost model is provisional.
+//! - (c) the USD cost model is provisional: a call with no reported cost (or
+//!   before an exchange rate is known) is booked at the flat
+//!   `estimate_per_call_usd`, which under-counts whenever the call cost more.
 
 use crate::approval::{ApprovalStore, register_approval_commands};
 use crate::budget::BudgetGuard;

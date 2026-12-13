@@ -18,7 +18,8 @@ use std::sync::{Arc, Mutex};
 /// the budget preflight) and `charge` after it (for the spend record and the
 /// step's cost).
 pub trait CostModel: Send + Sync {
-    /// Conservative pre-call estimate in USD micro-dollars.
+    /// Pre-call estimate in USD micro-dollars. Not a guaranteed upper bound:
+    /// a call can cost more than it.
     fn estimate(&self) -> i64;
     /// What a finished call cost: (usd_micros, rial when known).
     fn charge(&self, usage: Option<&AiUsage>) -> (i64, Option<i64>);
@@ -80,9 +81,11 @@ impl ExchangeRate {
 /// micro-dollar arithmetic.
 const MAX_ESTIMATE_USD: f64 = 1_000_000.0;
 
-/// Production cost model: the provider's reported rial cost, converted with
-/// the latest exchange rate. Without a reported cost or a rate it charges
-/// the flat estimate (fail closed: an unknown cost is still charged).
+/// Production cost model, provisional: the provider's reported rial cost,
+/// converted with the latest exchange rate. Without a reported cost or a
+/// rate, the call is booked at the flat `estimate_per_call_usd`. That
+/// under-counts whenever a call costs more than the estimate: budgets are
+/// only as safe as the estimate is high.
 pub struct ProviderCost {
     estimate_usd_micros: i64,
     rate: ExchangeRate,
