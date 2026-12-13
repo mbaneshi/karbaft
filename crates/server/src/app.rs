@@ -457,6 +457,8 @@ async fn build_parts(
     let commands = Arc::new(commands);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
+    // An approved engine command runs through the registry too.
+    engine.bind(&commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::with_modules(

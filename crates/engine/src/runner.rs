@@ -16,10 +16,10 @@ use crate::config::{ConfigHash, ConfigStore, EngineConfig, RiskTier};
 use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
-use crate::identity::{role_actor, tool_permissions};
+use crate::identity::{role_actor, tool_autonomy, tool_permissions};
 use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, run_tool};
 use crate::park::ApprovalStatus;
-use crate::policy::{GateDecision, gate};
+use crate::policy::{GateDecision, floored_tier, gate};
 use crate::run::{Lease, RunRow, RunStatus, RunStore};
 use anyhow::Context as _;
 use chrono::Duration;
@@ -29,7 +29,7 @@ use karb_core::capability::{
     AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use karb_core::clock::Clock;
-use karb_core::command::{CommandError, Commands};
+use karb_core::command::{Autonomy, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
 use serde_json::{Value, json};
@@ -40,14 +40,20 @@ use std::sync::Arc;
 mod replay;
 
 use replay::{
-    BAD_ARGUMENTS, CHANGED, DENIED, OVER_BUDGET, PROVIDER_FAILED, PROVIDER_UNAVAILABLE, REJECTED,
-    gen_ai_attrs, replay, tool_input,
+    BAD_ARGUMENTS, CHANGED, DENIED, EXPIRED, OVER_BUDGET, PROVIDER_FAILED, PROVIDER_UNAVAILABLE,
+    REJECTED, gen_ai_attrs, replay, tool_input,
 };
 
 /// A step held by a control switch is re-checked after this long.
 const HELD_RECHECK_SECS: i64 = 60;
 /// A full approval queue is retried after this long.
 const QUEUE_FULL_RETRY_MINS: i64 = 5;
+
+/// What the model is told when the effect had already happened.
+fn already_done() -> Value {
+    json!({ "note": "this action was already done; it was not repeated" })
+}
+
 /// What `run_tool` returns when the lease fence fails.
 const LEASE_LOST: &str = "lease lost";
 const APPROVAL_PREFIX: &str = "approval:";
@@ -76,6 +82,8 @@ pub struct Runner {
     deps: EngineDeps,
     /// Command name -> required permission, computed once.
     tool_perms: BTreeMap<String, String>,
+    /// Command name -> kernel autonomy, computed once: the gate's floor.
+    autonomy: Arc<BTreeMap<String, Autonomy>>,
 }
 
 /// Whether to keep working on the run after a step.
@@ -95,13 +103,47 @@ struct Claimed {
     /// The role's agent actor, with the injected clock and ids.
     ctx: Ctx,
     sender: AiSender,
+    /// The tools offered to the model, fixed at claim time. A call outside
+    /// them is denied.
     tools: Vec<ToolSpec>,
+    /// Command name -> kernel autonomy: the gate's floor.
+    autonomy: Arc<BTreeMap<String, Autonomy>>,
+}
+
+impl Claimed {
+    /// Whether `command` is among the tools offered to the model for this run.
+    fn offered(&self, command: &str) -> bool {
+        self.tools.iter().any(|t| command_name(&t.name) == command)
+    }
+
+    /// The gate's decision for one of the run's tool calls, with the kernel
+    /// autonomy as the floor. A tool the model was not offered (say, the
+    /// owner lacks its permission) is denied outright: the role's
+    /// allow-list alone must never reach the approval queue.
+    fn gate(&self, command: &str) -> GateDecision {
+        if !self.offered(command) {
+            return GateDecision::Deny {
+                reason: format!("tool `{command}` was not offered to this run"),
+            };
+        }
+        gate(
+            &self.cfg,
+            &self.run.role,
+            command,
+            self.autonomy.get(command).copied(),
+        )
+    }
 }
 
 impl Runner {
     pub fn new(deps: EngineDeps) -> Runner {
         let tool_perms = tool_permissions(&deps.commands);
-        Runner { deps, tool_perms }
+        let autonomy = Arc::new(tool_autonomy(&deps.commands));
+        Runner {
+            deps,
+            tool_perms,
+            autonomy,
+        }
     }
 
     /// Claims due runs one at a time and works each until it leaves
@@ -210,7 +252,10 @@ impl Runner {
             .into_iter()
             .filter(|t| {
                 !matches!(
-                    gate(&cfg, &run.role, &command_name(&t.name)),
+                    {
+                        let name = command_name(&t.name);
+                        gate(&cfg, &run.role, &name, self.autonomy.get(&name).copied())
+                    },
                     GateDecision::Deny { .. }
                 )
             })
@@ -223,6 +268,7 @@ impl Runner {
             ctx,
             sender,
             tools,
+            autonomy: self.autonomy.clone(),
         }))
     }
 
@@ -303,8 +349,10 @@ impl Runner {
         self.finish(c, step_no, output, usd_micros, attrs).await
     }
 
-    /// One tool call: kill switch at the tool's configured tier, then the
-    /// gate. `approval` is the decided approval the run was parked on.
+    /// One tool call: a tool the model was not offered is denied outright;
+    /// otherwise kill switch at the tool's governed tier (config tier
+    /// floored by the kernel), then the gate. `approval` is the decided
+    /// approval the run was parked on.
     async fn tool_step(
         &self,
         c: &Claimed,
@@ -312,19 +360,23 @@ impl Runner {
         approval: Option<&str>,
     ) -> anyhow::Result<Flow> {
         let command = command_name(&call.name);
-        // An untiered tool is denied by the gate; the switch treats it as R4.
-        let tier = c
-            .cfg
-            .policy
-            .tiers
-            .get(&command)
-            .copied()
-            .unwrap_or(RiskTier::R4);
-        if let ControlDecision::Stop { reason } = self.deps.control.check(&c.run.role, tier).await?
+        // A tool that was not offered is denied before anything else: no
+        // hold, no approval, no command.
+        let offered = c.offered(&command);
+        // The tier the gate decides on: the config tier, floored by the
+        // kernel's autonomy. An untiered or unregistered tool is denied by
+        // the gate; the switch treats it as R4.
+        let tier = match (c.cfg.policy.tiers.get(&command), c.autonomy.get(&command)) {
+            (Some(&tier), Some(&autonomy)) => floored_tier(tier, autonomy),
+            _ => RiskTier::R4,
+        };
+        if offered
+            && let ControlDecision::Stop { reason } =
+                self.deps.control.check(&c.run.role, tier).await?
         {
             return self.hold(c, &reason, approval).await;
         }
-        let decision = gate(&c.cfg, &c.run.role, &command);
+        let decision = c.gate(&command);
         let input = tool_input(&call.arguments);
         let step_input = json!({
             "call_id": call.id,
@@ -342,7 +394,7 @@ impl Runner {
             (GateDecision::Run, Some(input)) => self.execute(c, step_no, &command, input).await,
             (GateDecision::NeedsApproval, Some(input)) => match approval {
                 Some(id) => self.resume_approval(c, step_no, &command, input, id).await,
-                None => self.request_approval(c, &command, &input).await,
+                None => self.request_approval(c, step_no, &command, &input).await,
             },
         }
     }
@@ -396,9 +448,7 @@ impl Runner {
         .await
         {
             Ok(ToolOutcome::Ran(v)) => json!({ "result": v }),
-            Ok(ToolOutcome::AlreadyApplied) => {
-                json!({ "note": "this action was already done; it was not repeated" })
-            }
+            Ok(ToolOutcome::AlreadyApplied) => already_done(),
             Err(CommandError::Forbidden { reason }) if reason == LEASE_LOST => {
                 return Ok(Flow::Halt);
             }
@@ -417,6 +467,7 @@ impl Runner {
     async fn request_approval(
         &self,
         c: &Claimed,
+        step_no: i64,
         command: &str,
         input: &Value,
     ) -> anyhow::Result<Flow> {
@@ -427,6 +478,7 @@ impl Runner {
             .request(
                 &c.ctx,
                 &c.run.id,
+                step_no,
                 command,
                 input,
                 &summary,
@@ -447,8 +499,9 @@ impl Runner {
         Ok(Flow::Halt)
     }
 
-    /// The run was re-queued on a decided approval: run the tool only if it
-    /// was approved and its content is exactly what was approved.
+    /// The run was re-queued on a decided approval: finish the step from the
+    /// approver's stored result, only if the content is exactly what was
+    /// approved. The runner never runs an approval-gated command itself.
     async fn resume_approval(
         &self,
         c: &Claimed,
@@ -458,19 +511,32 @@ impl Runner {
         id: &str,
     ) -> anyhow::Result<Flow> {
         let approvals = &self.deps.approvals;
-        match approvals.status(id).await? {
+        let status = match approvals.status(id).await? {
+            // A due approval is settled first: its effect may have happened.
+            ApprovalStatus::Expired => approvals.expire(&c.ctx, id).await?,
+            other => other,
+        };
+        match status {
             ApprovalStatus::Pending => {
                 let on = format!("{APPROVAL_PREFIX}{id}");
                 self.set(c, RunStatus::Parked, None, Some(&on)).await?;
                 Ok(Flow::Halt)
             }
             ApprovalStatus::Rejected => self.fail(c, step_no, REJECTED).await,
+            ApprovalStatus::Expired => self.fail(c, step_no, EXPIRED).await,
             ApprovalStatus::Approved => {
-                if approvals.check_unchanged(id, command, &input).await? {
-                    self.execute(c, step_no, command, input).await
-                } else {
-                    self.fail(c, step_no, CHANGED).await
+                if !approvals.check_unchanged(id, command, &input).await? {
+                    return self.fail(c, step_no, CHANGED).await;
                 }
+                // The approver already ran the command; the step finishes
+                // from what it stored. Nothing is stored when the approval
+                // was settled after a crash: the effect happened, its output
+                // was never recorded.
+                let output = match approvals.result(id).await? {
+                    Some(v) if !v.is_null() => json!({ "result": v }),
+                    _ => already_done(),
+                };
+                self.finish(c, step_no, output, 0, json!({})).await
             }
         }
     }
