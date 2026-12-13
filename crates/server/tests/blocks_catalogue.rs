@@ -187,8 +187,22 @@ async fn a_v1_page_renders_unchanged() {
     ]}});
     let (s, _) = create_page(&app, &c, page).await;
     assert!(s.is_success());
+    // One published post, so the automatic menu carries its blog link (#188).
+    let post = json!({"slug": "p", "title": "نوشته", "body": "متن", "published": true});
+    let (s, _) = call(
+        &app,
+        "POST",
+        "/v1/entities/post",
+        Some(&c),
+        Some(json!({"data": post})),
+    )
+    .await;
+    assert!(s.is_success());
     let (_, html) = call(&app, "GET", "/", None, None).await;
-    assert!(html.contains("<section><div class=\"block hero\"><h1>سلام</h1>"));
+    // (Each block's outer element is an anchor by its id since #188: the
+    // hero's `#c` link above now reaches the cards block.)
+    assert!(html.contains("<section><div id=\"h\" class=\"block hero\"><h1>سلام</h1>"));
+    assert!(html.contains("<section><div id=\"c\" class=\"block\">"));
     assert!(html.contains("<div class=\"cards\"><div class=\"card\"><h3>یک</h3></div></div>"));
     // The menu bar and footer (icon and name link home; the footer repeats the menu).
     let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\" src=\"/admin/favicon.svg\" alt=\"\" width=\"28\" height=\"28\">";

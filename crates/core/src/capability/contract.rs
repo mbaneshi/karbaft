@@ -71,7 +71,7 @@ pub async fn ai_suite(p: &dyn AiProvider) {
 
     let plain = AiRequest {
         messages: vec![Message::user("سلام")],
-        tools: vec![],
+        ..Default::default()
     };
     let r = p
         .complete(&plain)
@@ -87,6 +87,7 @@ pub async fn ai_suite(p: &dyn AiProvider) {
     let with_tool = AiRequest {
         messages: vec![Message::user("ping را صدا بزن")],
         tools: vec![tool.clone()],
+        ..Default::default()
     };
     let r = p
         .complete(&with_tool)

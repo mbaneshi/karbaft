@@ -1,0 +1,240 @@
+//! The agent engine's wiring: its stores and commands at every boot, and
+//! its minute tick when `<data_dir>/engine/` holds a valid config.
+
+use crate::app::AppState;
+use crate::supervise::supervise_on;
+use karb_core::auth::Actor;
+use karb_core::capability::{AiProvider, CapabilityError};
+use karb_core::clock::Clock;
+use karb_engine::{
+    AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
+    CreditWatch, EngineConfig, EngineDeps, ExchangeRate, Gateway, GuardLimits, Guarded, Journal,
+    LogAlertSink, ProviderCost, RunStore, Runner, Scheduler, gateway::Jitter,
+};
+use karb_provider_openai_compat::OpenAiCompat;
+use sqlx::SqlitePool;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::MissedTickBehavior;
+
+/// The engine's config lives in `<data_dir>/engine/` (per site).
+const ENGINE_DIR: &str = "engine";
+const ENGINE_TICK_EVERY: Duration = Duration::from_secs(60);
+/// The engine's one worker in this process.
+const ENGINE_WORKER: &str = "server";
+/// The `[[ai]]` host whose balance the runway check reads.
+const AVALAI_HOST: &str = "api.avalai.ir";
+
+/// The engine's stores, built once at boot: the `engine.*` commands and the
+/// runner share them (and so share one spend lock).
+pub(crate) struct EngineBoot {
+    pub(crate) approvals: ApprovalStore,
+    pub(crate) control: Control,
+    pub(crate) budgets: BudgetGuard,
+    sink: Arc<dyn AlertSink>,
+    /// The site's engine config, when present and valid: only then does
+    /// the engine tick run.
+    loaded: Option<(EngineConfig, ConfigHash)>,
+}
+
+/// Creates the engine's tables and stores. A missing or broken engine
+/// config is logged and leaves the engine off; it never stops the server.
+pub(crate) async fn engine_boot(
+    data_dir: &Path,
+    pool: &SqlitePool,
+    clock: &Arc<dyn Clock>,
+) -> anyhow::Result<EngineBoot> {
+    karb_engine::schema::setup(pool).await?;
+    let dir = data_dir.join(ENGINE_DIR);
+    let loaded = if matches!(dir.try_exists(), Ok(false)) {
+        tracing::info!(dir = %dir.display(), "no engine config directory; agent engine off");
+        None
+    } else {
+        // `ConfigError` names the file and key, never a value.
+        karb_engine::load_dir(&dir)
+            .inspect_err(|e| tracing::error!(error = %e, "engine config invalid; agent engine off"))
+            .ok()
+    };
+    let budgets = loaded
+        .as_ref()
+        .map(|(cfg, _)| cfg.budgets.clone())
+        .unwrap_or_default();
+    let sink: Arc<dyn AlertSink> = Arc::new(LogAlertSink);
+    Ok(EngineBoot {
+        approvals: ApprovalStore::new(pool.clone(), clock.clone(), budgets.max_pending_approvals),
+        control: Control::new(pool.clone(), clock.clone()),
+        budgets: BudgetGuard::new(pool.clone(), clock.clone(), budgets, sink.clone()),
+        sink,
+        loaded,
+    })
+}
+
+/// Backoff before retrying a provider: 250 ms x 2^(attempt-1), plus a
+/// random 0-100 % of that.
+fn engine_backoff(attempt: u32) -> Duration {
+    let base =
+        Duration::from_millis(250).saturating_mul(2u32.saturating_pow(attempt.saturating_sub(1)));
+    base.saturating_add(base.mul_f64(rand::random::<f64>()))
+}
+
+/// AvalAI's balance endpoint, as the engine's credit source.
+struct AvalaiCreditSource(Arc<OpenAiCompat>);
+
+#[async_trait::async_trait]
+impl CreditSource for AvalaiCreditSource {
+    async fn credit(&self) -> Result<Credit, CapabilityError> {
+        let c = self.0.avalai_credit().await?;
+        Ok(Credit {
+            remaining_irt: c.remaining_irt,
+            exchange_rate: c.exchange_rate,
+        })
+    }
+}
+
+/// What the engine tick drives.
+struct EngineTick {
+    runner: Runner,
+    scheduler: Scheduler,
+    /// `None` when no `[[ai]]` entry is AvalAI.
+    credit: Option<CreditWatch>,
+}
+
+/// Pins the loaded config and builds the runner, the scheduler and the
+/// balance watcher. The gateway uses fresh providers built from `[[ai]]`
+/// (core does not hand back the ones in `caps`), each behind `Guarded`.
+async fn engine_tick(
+    state: &AppState,
+    engine: &EngineBoot,
+    cfg: EngineConfig,
+    hash: ConfigHash,
+) -> anyhow::Result<EngineTick> {
+    let (pool, clock) = (&state.pool, &state.clock);
+    let configs = ConfigStore::new(pool.clone(), clock.clone());
+    configs.pin(&hash, &cfg).await?;
+    let jitter: Jitter = Arc::new(engine_backoff);
+    let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
+    let mut avalai = None;
+    for a in &state.config.ai {
+        let p = Arc::new(OpenAiCompat::new(
+            a.id.clone(),
+            a.api_base.clone(),
+            a.token.clone(),
+            a.model.clone(),
+            Duration::from_secs(a.timeout_secs),
+        )?);
+        if avalai.is_none() && a.api_base.host_str() == Some(AVALAI_HOST) {
+            avalai = Some(p.clone());
+        }
+        providers.entry(a.id.clone()).or_insert_with(|| {
+            Arc::new(Guarded::new(
+                p,
+                clock.clone(),
+                engine.sink.clone(),
+                jitter.clone(),
+                GuardLimits::from(&cfg.budgets),
+            ))
+        });
+    }
+    let gateway = Gateway::new(cfg.routing.clone(), &cfg.nodes.this_node, providers);
+    let rate = ExchangeRate::default();
+    let cost = ProviderCost::new(&cfg.budgets, rate.clone())?;
+    let credit = match avalai {
+        Some(p) => Some(CreditWatch::new(
+            pool.clone(),
+            clock.clone(),
+            Arc::new(AvalaiCreditSource(p)),
+            engine.sink.clone(),
+            cfg.budgets.runway_alert_days,
+            rate,
+        )),
+        None => {
+            tracing::info!("no AvalAI [[ai]] provider; balance runway check off");
+            None
+        }
+    };
+    let runs =
+        RunStore::new(pool.clone(), clock.clone()).with_lease_secs(cfg.budgets.run_lease_secs);
+    let runner = Runner::new(EngineDeps {
+        runs: runs.clone(),
+        journal: Journal::new(pool.clone(), clock.clone()),
+        approvals: engine.approvals.clone(),
+        budgets: engine.budgets.clone(),
+        control: engine.control.clone(),
+        gateway: Arc::new(gateway),
+        commands: state.commands.clone(),
+        configs,
+        // Phase A has no owner identity: the system actor holds no
+        // permissions, so every agent tool call is refused (fail closed).
+        // A later phase supplies the real owner.
+        owner: Actor::system(),
+        clock: clock.clone(),
+        ids: state.ids.clone(),
+        sink: engine.sink.clone(),
+        pool: pool.clone(),
+        cost: Arc::new(cost),
+    });
+    let scheduler = Scheduler::new(runs, Arc::new(engine.approvals.clone()), clock.clone());
+    Ok(EngineTick {
+        runner,
+        scheduler,
+        credit,
+    })
+}
+
+/// Every minute, one pass: wake and resume runs, then work due runs (so a
+/// run approved or woken this tick is worked in the same tick), then (once a
+/// day) check the balance runway. The passes run one after another,
+/// so `work_once` never overlaps itself. Errors are logged and retried at
+/// the next tick; a panic restarts it (H0-5). Not started without a valid
+/// engine config.
+pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
+    let Some((cfg, hash)) = engine.loaded.clone() else {
+        return;
+    };
+    let tick = match engine_tick(state, &engine, cfg, hash).await {
+        Ok(tick) => Arc::new(tick),
+        Err(e) => {
+            tracing::error!(error = %e, "agent engine not started");
+            return;
+        }
+    };
+    supervise_on(&state.tasks, "engine-tick", move || {
+        let tick = tick.clone();
+        async move {
+            let mut every = tokio::time::interval(ENGINE_TICK_EVERY);
+            every.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                every.tick().await;
+                if let Err(e) = tick.scheduler.tick().await {
+                    tracing::warn!(error = %e, "engine scheduler failed; will retry");
+                }
+                if let Err(e) = tick.runner.work_once(ENGINE_WORKER).await {
+                    tracing::warn!(error = %e, "engine runner failed; will retry");
+                }
+                if let Some(credit) = &tick.credit
+                    && let Err(e) = credit.check_due().await
+                {
+                    tracing::warn!(error = %e, "balance runway check failed");
+                }
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engine_backoff_doubles_with_up_to_full_jitter() {
+        for (attempt, base_ms) in [(1, 250), (2, 500), (3, 1000)] {
+            let base = Duration::from_millis(base_ms);
+            let d = engine_backoff(attempt);
+            assert!(d >= base && d <= base * 2, "{attempt}: {d:?}");
+        }
+        // Huge attempt numbers saturate instead of panicking.
+        engine_backoff(u32::MAX);
+    }
+}
