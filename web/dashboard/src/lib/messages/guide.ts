@@ -1,0 +1,13 @@
+/** Copy for the guide: plain-language lessons for the site's owner (#202). */
+export const GUIDE = {
+	nav: 'راهنما',
+	title: 'راهنما',
+	description: 'چیزهایی که خوب است دربارهٔ سایتتان بدانید. هر کدام دو دقیقه.',
+	yours: 'کار شما',
+	ours: 'کار کارباف',
+	words: 'واژه‌هایی که می‌شنوید',
+	steps: 'قدم‌ها',
+	goTo: (label: string) => `برو به ${label}`,
+	notFound: 'این درس پیدا نشد',
+	back: 'بازگشت به راهنما'
+};
