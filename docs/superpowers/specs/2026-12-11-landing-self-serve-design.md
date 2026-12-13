@@ -231,3 +231,7 @@ Packs seed and the dashboard owns: `karb pack apply` does not replace the home p
 - karb has no operator setup-link ("set your password") today; it is added in step 4 with its own test.
 - `packs/dental/` does not exist yet (`packs/professional` is the only pack directory); it is created in step 4.
 - `karb-ctl remove` exists on the host. The agent never exposes it (host-agent RFC: never delete).
+
+### 9.7 Step 2 has its own design
+
+Step 2 (§6) is designed in `2026-12-13-bale-code-channel-design.md`. It answers the first open item of §8: Bale's bot cannot write to a phone number, so the flow of §5.2 ("get the code in Bale" on the first sign-in) is replaced. The first code is always by SMS; a member who has just proved their number may press Start on the bot, and their later codes go to Bale. Bale's paid code service and contact sharing were considered and not chosen. That design has two decisions open for the founder: opening the platform bot to everyone for the two commands a member needs, and whether the hub or the site sends the code.
