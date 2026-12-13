@@ -1,6 +1,6 @@
 # Commerce: configurable, AI-native selling for every store
 
-**Box:** 3 (customer space, one SQLite per store). **Module:** `shop` (`crates/modules/shop`), one crate (founder, 2026-12-12). **Status:** draft for founder approval, 2026-12-12.
+**Box:** 3 (customer space, one SQLite per store). **Module:** `shop` (`crates/modules/shop`), one crate (founder, 2026-12-12). **Status:** written 2026-12-12; slice 1a built in #230 and its public pages in #245 (ADR 0026) on the founder's "build without more questions" (2026-12-13). No formal approval of the whole design is recorded.
 **Related:** founder decisions 2026-12-12 (store sites: catalogue + request form first, online payment later); E1 expressiveness results (money needs compiled code; data, refs and constraints work at runtime; no compiled "person"); `KERNEL.md` (two consumers to enter); appointments v2 spec (`docs/superpowers/specs/2026-12-12-appointments-design.md`, branch `docs/appointments-design`); aiautobiz v2 research (`~/aiautobiz.irv2/docs/research/2026-12-12-agent-governance.md`, `…-ai-engine-gateway-runtime.md`).
 
 ## 1. Intent

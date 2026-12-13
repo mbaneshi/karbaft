@@ -1,6 +1,6 @@
 # Owner's first-run checklist. Short design
 
-**Status: approved by the founder on 2026-12-13 (FD-43), with two changes: what the starter pack seeded does not tick a step, and the pack ships a privacy draft. Nothing is built.**
+**Status: approved by the founder on 2026-12-13 (FD-43), with two changes: what the starter pack seeded does not tick a step, and the pack ships a privacy draft. Built in #225.**
 **Box:** 3 (customer space: each site's `/admin/`). **Drives:** #202, first layer only. **Why now:** FD-42 says no preview link goes to a customer before owner onboarding exists, so this is the gate before the first handover.
 
 ## Intent

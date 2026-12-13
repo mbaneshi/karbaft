@@ -1,6 +1,8 @@
 # Karbaft growth engine and CRM — brainstorm notes (not a design)
 
-> Status: **noted, not designed.** Captured 2026-12-08 at the founder's request ("just note
+> Status: **superseded** by FD-37, `2026-12-10-crm-v1.md` (built, #160) and the knowledge module (#163). Kept as history.
+>
+> Original status: **noted, not designed.** Captured 2026-12-08 at the founder's request ("just note
 > it"). Next step when resumed: write the real design doc in this folder, then a plan.
 
 ## What the founder wants

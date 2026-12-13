@@ -1,5 +1,7 @@
 # Owner's First-Run Checklist Implementation Plan
 
+> **Status: executed, merged in #225.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A new owner who opens `/admin/` sees six first steps, each one click from where it is done and each ticking itself from the site's real state.

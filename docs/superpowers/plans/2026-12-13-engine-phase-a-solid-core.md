@@ -1,5 +1,7 @@
 # Engine phase A: solid core — Implementation Plan
 
+> **Status: executed, merged in #220.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the durable, governed core that every later engine phase runs on, as a new `karb-engine` crate in the Karbaft workspace. It covers the run journal, park and resume, exactly-once effects, config, governance in the loop, and a hardened model gateway.

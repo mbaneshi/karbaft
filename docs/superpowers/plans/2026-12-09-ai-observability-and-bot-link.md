@@ -1,5 +1,7 @@
 # AI observability and bot link (site side) Implementation Plan
 
+> **Status: executed, merged in #127.** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every AI call on a site leaves an inspectable, content-free telemetry row; a signed-in user can link a chat identity to the site and talk to the agent through a bot-only token, replay-safe and wallet-gated.

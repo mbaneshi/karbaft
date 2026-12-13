@@ -1,5 +1,7 @@
 # Phase E: the engine — implementation plan
 
+> **Status: executed, merged in #9.** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a module declares its entities, settings, commands and required capabilities once. The engine then generates the storage, the `/v1` API, the dashboard screens, the permissions, the event-log entries and the agent tool definitions. Proven by a `faq` module that touches no kernel and no dashboard file.
