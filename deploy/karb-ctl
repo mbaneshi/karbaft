@@ -11,13 +11,17 @@
 #   karb-ctl smoke     <site> [version]
 #   karb-ctl rollback  <site>
 #   karb-ctl deploy    <site> <binary> <label> [version]
+#   karb-ctl suspend   <site>
+#   karb-ctl resume    <site>
+#   karb-ctl pack-apply <site> <pack> [vars-file]
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #
 # Sites are listed in $KARB_ETC/instances, one per line: `site host port`
 # (`#` starts a comment). $KARB_ETC/ctl.env may set TRAEFIK_DYNAMIC, the
 # directory Traefik's file provider watches (FD-5a); without it no route is
-# written. Binaries are immutable under $KARB_LIB/versions; each site runs
+# written. PAUSED_URL there (http://127.0.0.1:<port>) is the static server
+# that holds paused.html, which a suspended site's route serves. Binaries are immutable under $KARB_LIB/versions; each site runs
 # through its own symlink $KARB_LIB/sites/<site>, so upgrading one site
 # never moves another. Unit files staged in $KARB_LIB/units are installed
 # by provision and upgrade. Each site's provider keys live root-only in
@@ -48,11 +52,12 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 if [[ -f $KARB_ETC/ctl.env ]]; then source "$KARB_ETC/ctl.env"; fi
 TRAEFIK_DYNAMIC=${TRAEFIK_DYNAMIC:-}
+PAUSED_URL=${PAUSED_URL:-}
 
 # --- inventory -------------------------------------------------------------
 
@@ -265,6 +270,39 @@ write_route() {
 	say "route $f"
 }
 
+# The route of a suspended site: the same Host() rules, every path answered
+# with paused.html from $PAUSED_URL (template:
+# deploy/traefik/karb-paused.yml.example).
+paused_route() {
+	local site=$1 host=$2 r
+	echo "$ROUTE_MARK for $site (suspended); edit the inventory, not this file."
+	echo "http:"
+	echo "  routers:"
+	for r in "karb-$site:$host" "karb-$site-www:www.$host"; do
+		cat <<EOF
+    ${r%%:*}:
+      rule: "Host(\`${r#*:}\`)"
+      priority: 1000
+      entryPoints: [websecure]
+      middlewares: [karb-$site-paused]
+      service: karb-$site-paused
+      tls:
+        certResolver: letsencrypt
+EOF
+	done
+	cat <<EOF
+  middlewares:
+    karb-$site-paused:
+      replacePath:
+        path: /paused.html
+  services:
+    karb-$site-paused:
+      loadBalancer:
+        servers:
+          - url: "$PAUSED_URL"
+EOF
+}
+
 ready_code() {
 	local code
 	code=$("$CURL" -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$1/readyz" 2>/dev/null) || true
@@ -327,19 +365,25 @@ put_database() {
 # the site writing. The config is root-only, so it is passed as a systemd
 # credential; any argument equal to the site's config path is swapped for the
 # credential's path inside the service (where $CREDENTIALS_DIRECTORY is set).
+# RUN_VARS, when set, is a file loaded the same way as the credential `vars`
+# and swapped for its path inside the service: the site's user reads it
+# without the file ever being readable by that user on disk.
+RUN_VARS=''
 run_as_site() {
 	local site=$1 keys=()
 	shift
 	# The provider keys too, so `karb status` sees what the site sees.
 	if [[ -d $(key_dir "$site") ]]; then keys=(-p "LoadCredential=keys:$(key_dir "$site")"); fi
+	if [[ -n $RUN_VARS ]]; then keys+=(-p "LoadCredential=vars:$RUN_VARS"); fi
 	# shellcheck disable=SC2016 # expanded by the sh inside the service, not here
 	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
 		-p DynamicUser=yes -p "User=karb-$site" -p "StateDirectory=karb/$site" \
 		-p "LoadCredential=config:$KARB_ETC/$site.toml" "${keys[@]}" \
 		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
-		/bin/sh -c 'cfg=$1; bin=$2; shift 2; n=$#
-while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config; set -- "$@" "$a"; n=$((n - 1)); done
-exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$(site_link "$site")" "$@"
+		/bin/sh -c 'cfg=$1; vars=$2; bin=$3; shift 3; n=$#
+while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config
+[ -n "$vars" ] && [ "$a" = "$vars" ] && a=$CREDENTIALS_DIRECTORY/vars; set -- "$@" "$a"; n=$((n - 1)); done
+exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$RUN_VARS" "$(site_link "$site")" "$@"
 }
 
 is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
@@ -545,6 +589,59 @@ cmd_deploy() {
 	say "deployed $label to $site"
 }
 
+# Stops a site and serves its paused page instead; data, backups, config,
+# keys and the backup timer stay. The paused route is written first, so a
+# visitor never sees an error in between.
+cmd_suspend() {
+	local site=$1 hp host f
+	hp=$(lookup "$site")
+	host=${hp% *}
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		route_is_ours "$site" || die "$(route_file "$site") was not written by karb-ctl; not touching it"
+		[[ $PAUSED_URL =~ ^http://127\.0\.0\.1:[0-9]{1,5}$ ]] ||
+			die "set PAUSED_URL=http://127.0.0.1:<port> in $KARB_ETC/ctl.env (the server holding paused.html)"
+		f=$(route_file "$site")
+		paused_route "$site" "$host" >"$f.tmp"
+		mv "$f.tmp" "$f"
+		say "route $f: paused page"
+	else
+		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no paused route written"
+	fi
+	"$SYSTEMCTL" disable --now "karb@$site.service"
+	say "$site suspended. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml"
+}
+
+# Starts a suspended site and, once it is ready, puts its normal route back.
+# A site that does not become ready keeps its paused route.
+cmd_resume() {
+	local site=$1 hp host port
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	"$SYSTEMCTL" enable "karb@$site.service"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	wait_ready "$port" || die "$site did not become ready on :$port; it stays paused (journalctl -u karb@$site)"
+	write_route "$site" "$host" "$port"
+	say "$site resumed on $host"
+}
+
+# `karb pack apply` as the site's user. The vars file (free text: business
+# name, city) is never read here: systemd hands it to the site's process as
+# a credential, and karb parses it as data.
+cmd_pack_apply() {
+	local site=$1 pack=$2 vars=${3:-} args
+	lookup "$site" >/dev/null
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	args=(pack apply --config "$KARB_ETC/$site.toml" --pack "$pack")
+	if [[ -n $vars ]]; then
+		[[ -f $vars && ! -L $vars ]] || die "no vars file at $vars"
+		RUN_VARS=$vars
+		args+=(--vars "$vars")
+	fi
+	run_as_site "$site" "${args[@]}"
+}
+
 # --- the Bale hub ----------------------------------------------------------
 
 # The path the unit runs. A literal, like the sites' /usr/local/lib/karb/
@@ -661,7 +758,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | pack-apply | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -669,7 +766,7 @@ esac
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != hub-status ]] && command -v flock >/dev/null; then
 	mkdir -p "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	flock -n 9 || die "another karb-ctl is running"
@@ -686,6 +783,9 @@ exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
 smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;
 rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
+suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
+resume) (($# == 1)) || usage; cmd_resume "$@" ;;
+pack-apply) (($# == 2 || $# == 3)) || usage; cmd_pack_apply "$@" ;;
 hub-status) (($# == 0)) || usage; cmd_hub_status ;;
 hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
 esac
