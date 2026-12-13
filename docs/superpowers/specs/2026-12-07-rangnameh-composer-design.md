@@ -1,6 +1,6 @@
 # Rangnameh and the Composer: owner-shaped sites on professional guarantees
 
-**Status:** for founder approval (approval of this PR approves FD-18). **Date:** 2026-12-07. **Builds on:** ADR 0021 (token structure), `ARCHITECTURE_BASELINE.md` §20 (Rangnameh), platform spec `2026-12-06-platform-design.md` §2–3 (site model, changesets). **Changes:** FD-10's timing (see "Decided by the owner").
+**Status:** approved (FD-18, 2026-12-07); build order amended by FD-25 (dashboard kit before R2). **Date:** 2026-12-07. **Builds on:** ADR 0021 (token structure), `ARCHITECTURE_BASELINE.md` §20 (Rangnameh), platform spec `2026-12-06-platform-design.md` §2–3 (site model, changesets). **Changes:** FD-10's timing (see "Decided by the owner").
 
 ## Intent
 

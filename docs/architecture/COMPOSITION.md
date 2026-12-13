@@ -1,6 +1,6 @@
 # ground — Component model and composition (research)
 
-> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0 candidate).** Kept as the research record.
+> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0, approved FD-1).** Kept as the research record. Names are from before FD-33 (`ground` → `karb`).
 
 > Research, not a plan. It does not change H0. Snapshot `feat/phase-s2-agent` @ `98834a9`.
 > Tags: **[V]** verified in code · **[D]** documented · **[I]** inference · **[R]** recommendation · **[U]** unknown.

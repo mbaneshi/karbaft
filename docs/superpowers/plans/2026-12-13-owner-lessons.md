@@ -1,5 +1,7 @@
 # Plain-Language Lessons for Owners Implementation Plan
 
+> **Status: executed, merged in #232.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Five short lessons on a «راهنما» page in every site's dashboard, linked from the screens where each idea is set up.

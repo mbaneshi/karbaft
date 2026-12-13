@@ -1,6 +1,6 @@
 # Plain-language lessons for owners. Short design
 
-**Status: approved by the founder on 2026-12-13 (FD-45). Nothing is built.**
+**Status: approved by the founder on 2026-12-13 (FD-45). Built in #232.**
 **Box:** 3 (customer space: each site's `/admin/`). **Drives:** #202, the teaching part of layers 2 and 3. **Follows:** the owner's first-run checklist (`2026-12-13-owner-first-run-checklist-design.md`, FD-43).
 
 ## Intent
