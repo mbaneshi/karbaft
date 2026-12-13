@@ -226,6 +226,12 @@ FD-42 puts the founder's own sales demos before customer self-serve, and allows 
 
 Packs seed and the dashboard owns: `karb pack apply` does not replace the home page of a live site. Step 1 changes the seed and is verified on a local site. Putting the page on karbaft.ir is a separate operator action and needs the founder's go.
 
+Before that action, three things must be true (found in the step 1 review):
+
+- the privacy page is published, after the founder has read it: the consent tick under the hero links to `/privacy`, and the seed ships that page as an unpublished draft;
+- the plans the page points to are on sale, or the page's sentences about them are adjusted: the seeded plans are drafts, so `/plans` is empty;
+- the build on karbaft.ir includes the leads module (§9.2).
+
 ### 9.6 Answers to §8 and stale references
 
 - karb has no operator setup-link ("set your password") today; it is added in step 4 with its own test.

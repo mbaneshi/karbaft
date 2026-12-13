@@ -50,6 +50,13 @@ jobs:
         run: cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
       - name: test (build without leads)
         run: cargo test -p karb-server --locked --no-default-features
+      # What a release ships: deploy builds with `--no-default-features
+      # --features "$FEATURES"`, and FEATURES defaults to `leads` (no shop).
+      - name: test (release build, leads without shop)
+        run: cargo test -p karb-server --locked --no-default-features --features leads
+      # Runs the "feature off" side of crates/modules/all/tests/features.rs.
+      - name: test (module list without default features)
+        run: cargo test -p karb-modules --locked --no-default-features
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: shellcheck deploy scripts

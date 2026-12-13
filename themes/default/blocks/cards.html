@@ -1,6 +1,9 @@
 {%- if block.variant == "list" -%}
 <div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 <ol class="cards cards-list">{% for item in block.props["items"] %}<li class="card"><h3>{{ item.title }}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}</li>{% endfor %}</ol></div>
+{%- elif block.variant == "strip" -%}
+<div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ul class="cards-strip">{% for item in block.props["items"] %}<li><strong>{{ item.title }}</strong>{% if item.body %}<span>{{ item.body }}</span>{% endif %}</li>{% endfor %}</ul></div>
 {%- else -%}
 <div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 <div class="cards">{% for item in block.props["items"] %}<div class="card"><h3>{{ item.title }}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}</div>{% endfor %}</div></div>

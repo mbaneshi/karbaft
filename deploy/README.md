@@ -469,6 +469,12 @@ Such a build has no lead entity: forms targeting `lead` never store anything,
 and `karb pack apply` refuses a pack whose forms target an entity the build
 cannot accept. A server deployed by hand is bound by the same rule.
 
+The shop module is a build feature too, and it is off unless asked for: a
+store's binary is built with `FEATURES=leads,shop`. A build without `shop`
+(the default, `FEATURES=leads`, and `FEATURES=`) has no shop screens in the
+dashboard, no `shop` commands and no purchase-request intake, so it takes no
+names or phone numbers through the shop.
+
 ## Retention and erasure (H0-4)
 
 The server sweeps once at start-up and then every 24 hours. It deletes
