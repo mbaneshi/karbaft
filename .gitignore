@@ -1,5 +1,12 @@
 .sid-identity
 .envrc
+# secrets for local tools (AvalAI, Bale); never committed
+.env
+.env.*
+# local run config for `just serve`
+dev.toml
+# Playwright MCP screenshots and logs
+.playwright-mcp/
 
 # branch-rules: per-issue worktrees
 .worktrees/

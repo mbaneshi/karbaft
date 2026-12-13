@@ -14,7 +14,7 @@ path = "src/main.rs"
 [features]
 default = ["leads", "shop"]
 # The leads module (visitor intake of personal data). Off for builds that
-# must carry no lead surface (deploy gate, H0-0).
+# must carry no lead surface. Production ships `leads` without `shop`.
 leads = ["karb-modules/leads"]
 # The shop module (catalogue, purchase requests from visitors). Off unless a store's build asks for it.
 shop = ["karb-modules/shop"]
