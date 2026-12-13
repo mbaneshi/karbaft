@@ -1,0 +1,22 @@
+import type { StepKey } from '$lib/api/onboarding';
+
+/** Copy for the owner's first-run checklist (#202). */
+export const ONBOARDING = {
+	title: 'شروع کار با سایت شما',
+	progress: (n: string, total: string) => `${n} از ${total} انجام شد`,
+	steps: {
+		name: 'نام و شعار سایت را بنویسید',
+		contact: 'راه‌های تماس را در سایت بگذارید',
+		logo: 'نشان (لوگو) خودتان را بگذارید',
+		privacy: 'متن حریم خصوصی را بخوانید و منتشر کنید',
+		bale: 'گفتگوی بله را وصل کنید تا درخواست‌ها به شما برسد',
+		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید'
+	} as Record<StepKey, string>,
+	doIt: 'انجام',
+	skip: 'لازم ندارم',
+	later: 'بعداً',
+	finished: 'همهٔ گام‌های شروع انجام شد. سایت شما آماده است.',
+	/** Read out for a closed step; the tick alone would be colour and shape only. */
+	closed: 'انجام شده',
+	open: 'انجام نشده'
+};

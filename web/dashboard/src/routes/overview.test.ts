@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/overview', () => ({ siteOverview: vi.fn() }));
+vi.mock('$lib/api/onboarding', () => ({ onboarding: vi.fn() }));
 vi.mock('$lib/api/wallet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/wallet')>();
 	return { ...real, wallet: vi.fn() };
@@ -17,9 +18,11 @@ vi.mock('$lib/api/bazdid', async (orig) => {
 
 import { Problem } from '$lib/api';
 import * as bazdid from '$lib/api/bazdid';
+import * as onb from '$lib/api/onboarding';
 import * as ov from '$lib/api/overview';
 import * as site from '$lib/api/site';
 import * as wallet from '$lib/api/wallet';
+import { ONBOARDING as TO } from '$lib/messages/onboarding';
 import { OVERVIEW as T } from '$lib/messages/overview';
 import type { WalletStatus } from '$lib/types';
 import Page from './+page.svelte';
@@ -73,6 +76,10 @@ beforeEach(() => {
 	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x', bale_bot: true });
 	vi.mocked(wallet.wallet).mockResolvedValue(money);
 	vi.mocked(bazdid.overview).mockResolvedValue(visits);
+	// The checklist is not what these tests are about: by default it is not shown.
+	vi.mocked(onb.onboarding).mockRejectedValue(new Problem({ status: 403, title: 'forbidden', detail: '', code: 'auth.forbidden' }));
+	localStorage.clear();
+	sessionStorage.clear();
 });
 
 describe('dashboard home (site overview)', () => {
@@ -137,5 +144,38 @@ describe('dashboard home (site overview)', () => {
 		expect(await screen.findByTestId('owner-only')).toHaveTextContent(T.ownerOnly);
 		expect(screen.queryByTestId('services')).not.toBeInTheDocument();
 		await waitFor(() => expect(screen.getByTestId('today')).toHaveTextContent('۱۱'));
+	});
+
+	it('shows the owner the first-run checklist above the status', async () => {
+		vi.mocked(ov.siteOverview).mockResolvedValue(healthy);
+		vi.mocked(onb.onboarding).mockResolvedValue({
+			done: 0,
+			total: 1,
+			steps: [{ key: 'name', done: false, href: '/settings/site', skippable: false }]
+		});
+		render(Page);
+		const card = await screen.findByTestId('onboarding');
+		expect(card).toHaveTextContent(TO.title);
+		expect(within(card).getByRole('link', { name: new RegExp(`^${TO.doIt}`) })).toHaveAttribute('href', '/admin/settings/site');
+		expect(card.compareDocumentPosition(await screen.findByTestId('status')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('someone who is not the owner sees no checklist and no extra notice', async () => {
+		vi.mocked(ov.siteOverview).mockRejectedValue(new Problem({ status: 403, title: 'forbidden', detail: '', code: 'auth.forbidden' }));
+		render(Page);
+		expect(await screen.findByTestId('owner-only')).toHaveTextContent(T.ownerOnly);
+		await waitFor(() => expect(onb.onboarding).toHaveBeenCalled());
+		expect(screen.queryByTestId('onboarding')).not.toBeInTheDocument();
+		expect(screen.queryByText(TO.title)).not.toBeInTheDocument();
+		expect(screen.getAllByText(T.ownerOnly)).toHaveLength(1);
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('a failing checklist draws nothing and does not blank the page', async () => {
+		vi.mocked(ov.siteOverview).mockResolvedValue(healthy);
+		vi.mocked(onb.onboarding).mockRejectedValue(new Error('boom'));
+		render(Page);
+		expect(await screen.findByTestId('status')).toBeInTheDocument();
+		expect(screen.queryByTestId('onboarding')).not.toBeInTheDocument();
 	});
 });
