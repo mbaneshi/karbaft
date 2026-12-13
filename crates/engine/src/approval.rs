@@ -3,7 +3,7 @@
 //! runs at decision time, as the approving human, never as the agent.
 //! Events carry names, ids and hashes only, never the input or summary.
 
-use crate::journal::{Provenance, input_hash};
+use crate::journal::{Provenance, effect_key, input_hash};
 use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
 use async_trait::async_trait;
@@ -179,35 +179,67 @@ impl ApprovalStore {
         }
     }
 
-    /// Marks a pending approval that is past its expiry as `expired` and
-    /// logs it. Calling it again, or on an approval that is not due, changes
-    /// nothing. `status` cannot do this: it reads, and has no `Ctx`.
-    pub async fn expire(&self, ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+    /// Settles a pending approval that is past its expiry and returns its
+    /// status afterwards. It waits for any decision in flight, so an approval
+    /// never expires while its command runs. When the step's effect already
+    /// happened (the approver's command committed, the mark did not), the
+    /// approval is settled as `approved` with a null result; otherwise it is
+    /// marked `expired`. An approval that is not due changes nothing.
+    /// `status` cannot do this: it reads, and has no `Ctx`.
+    pub async fn expire(&self, ctx: &Ctx, id: &str) -> anyhow::Result<ApprovalStatus> {
+        let _one_at_a_time = self.decide_lock.lock().await;
+        self.expire_due(ctx, id).await
+    }
+
+    /// `expire`, for a caller that already holds the decision lock.
+    async fn expire_due(&self, ctx: &Ctx, id: &str) -> anyhow::Result<ApprovalStatus> {
+        let now = to_db(self.clock.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let updated = sqlx::query(
-            "UPDATE engine_approval SET status = 'expired'
+        let due: Option<(String, String, String, Option<i64>)> = sqlx::query_as(
+            "SELECT tool, run_id, content_hash, step_no FROM engine_approval
              WHERE id = ? AND status = 'pending'
                AND expires_at IS NOT NULL AND expires_at <= ?",
         )
         .bind(id)
-        .bind(to_db(self.clock.now()))
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if updated == 0 {
+        .bind(&now)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((tool, run_id, hash, step_no)) = due else {
             tx.commit().await?;
-            return Ok(());
-        }
-        let row =
-            sqlx::query("SELECT tool, run_id, content_hash FROM engine_approval WHERE id = ?")
+            return self.status(id).await;
+        };
+        let applied = match step_no {
+            Some(n) => sqlx::query("SELECT 1 FROM event_log WHERE cause = ? LIMIT 1")
+                .bind(effect_key(&RunId(run_id.clone()), n))
+                .fetch_optional(&mut *tx)
+                .await?
+                .is_some(),
+            None => false,
+        };
+        let (settled, event, after) = if applied {
+            sqlx::query(
+                "UPDATE engine_approval SET status = 'approved', result = 'null', decided_at = ?
+                 WHERE id = ?",
+            )
+            .bind(&now)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            let after = json!({
+                "tool": tool, "run_id": run_id, "content_hash": hash,
+                "status": "approved", "decided_by": null,
+            });
+            (ApprovalStatus::Approved, "engine_approval.decided", after)
+        } else {
+            sqlx::query("UPDATE engine_approval SET status = 'expired' WHERE id = ?")
                 .bind(id)
-                .fetch_one(&mut *tx)
+                .execute(&mut *tx)
                 .await?;
-        let (tool, run_id, hash): (String, String, String) = (
-            row.try_get("tool")?,
-            row.try_get("run_id")?,
-            row.try_get("content_hash")?,
-        );
+            let after = json!({
+                "tool": tool, "run_id": run_id, "content_hash": hash, "status": "expired",
+            });
+            (ApprovalStatus::Expired, "engine_approval.expired", after)
+        };
         eventlog::append(
             &mut tx,
             ctx,
@@ -215,17 +247,15 @@ impl ApprovalStore {
             NewEvent {
                 entity_type: "engine_approval",
                 entity_id: id,
-                event: "engine_approval.expired",
+                event,
                 before: None,
-                after: Some(json!({
-                    "tool": tool, "run_id": run_id, "content_hash": hash, "status": "expired",
-                })),
+                after: Some(after),
                 changed: None,
             },
         )
         .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(settled)
     }
 
     /// True when `tool` and `input` are exactly what was approved.

@@ -4,6 +4,7 @@
 use super::{ApprovalStore, DecideApproval};
 use crate::identity::tool_autonomy;
 use crate::journal::{effect_applied, effect_key};
+use crate::park::ApprovalStatus;
 use crate::run::RunId;
 use karb_core::auth::ActorKind;
 use karb_core::clock::to_db;
@@ -69,8 +70,7 @@ impl ApprovalStore {
         let _one_at_a_time = self.decide_lock.lock().await;
         let row = self.load_pending(ctx, id).await?;
         if !approve {
-            self.mark(ctx, &row, "rejected", None).await?;
-            return Ok(json!({"id": id, "status": "rejected"}));
+            return self.mark(ctx, &row, "rejected", None).await;
         }
         let (commands, key) = self.guard_approve(&row).await?;
         let result = if effect_applied(&self.pool, &key).await? {
@@ -85,11 +85,11 @@ impl ApprovalStore {
                 .run(&as_approver, &row.tool, row.input.clone())
                 .await?
         };
-        self.mark(ctx, &row, "approved", Some(&result)).await?;
-        Ok(json!({"id": id, "status": "approved", "result": result}))
+        self.mark(ctx, &row, "approved", Some(&result)).await
     }
 
-    /// The row, if it can still be decided. A due row is expired here.
+    /// The row, if it can still be decided. A due row is settled here: it
+    /// expires, or, when its effect already happened, it is approved.
     async fn load_pending(&self, ctx: &Ctx, id: &str) -> Result<Deciding, CommandError> {
         let row = sqlx::query(
             "SELECT run_id, tool, input, content_hash, status, step_no, expires_at
@@ -110,8 +110,10 @@ impl ApprovalStore {
         }
         let expires_at = get("expires_at").map_err(anyhow::Error::from)?;
         if expires_at.is_some_and(|e| e <= to_db(self.clock.now())) {
-            self.expire(ctx, id).await?;
-            return Err(refused(EXPIRED, format!("approval {id} has expired")));
+            return Err(match self.expire_due(ctx, id).await? {
+                ApprovalStatus::Expired => refused(EXPIRED, format!("approval {id} has expired")),
+                _ => refused(DECIDED, format!("approval {id} is already decided")),
+            });
         }
         let input: String = row.try_get("input").map_err(anyhow::Error::from)?;
         Ok(Deciding {
@@ -168,14 +170,20 @@ impl ApprovalStore {
     }
 
     /// Records the decision and its event in one transaction, while the row
-    /// is still pending. The event holds no input and no result.
+    /// is still pending, and returns `{"id", "status"}` plus `"result"` when
+    /// one is given. The event holds no input and no result. When the row
+    /// was settled elsewhere in the meantime, reports what is true instead.
     async fn mark(
         &self,
         ctx: &Ctx,
         row: &Deciding,
         status: &str,
         result: Option<&Value>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<Value, CommandError> {
+        let mut response = json!({"id": row.id, "status": status});
+        if let Some(r) = result {
+            response["result"] = r.clone();
+        }
         let result = result.map(Value::to_string);
         let mut tx = self
             .pool
@@ -196,11 +204,8 @@ impl ApprovalStore {
         .map_err(anyhow::Error::from)?
         .rows_affected();
         if updated == 0 {
-            let id = &row.id;
-            return Err(refused(
-                DECIDED,
-                format!("approval {id} is already decided"),
-            ));
+            tx.rollback().await.map_err(anyhow::Error::from)?;
+            return self.settled_elsewhere(&row.id).await;
         }
         eventlog::append(
             &mut tx,
@@ -220,7 +225,29 @@ impl ApprovalStore {
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        Ok(())
+        Ok(response)
+    }
+
+    /// What a decision reports when its row was settled by someone else
+    /// while its command ran.
+    async fn settled_elsewhere(&self, id: &str) -> Result<Value, CommandError> {
+        let status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM engine_approval WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(anyhow::Error::from)?;
+        match status.as_deref() {
+            Some("approved") => {
+                let result = self.result(id).await?.unwrap_or(Value::Null);
+                Ok(json!({"id": id, "status": "approved", "result": result}))
+            }
+            Some("expired") => Err(refused(EXPIRED, format!("approval {id} has expired"))),
+            _ => Err(refused(
+                DECIDED,
+                format!("approval {id} is already decided"),
+            )),
+        }
     }
 
     /// The stored output of an approved command: `Some(null)` when the

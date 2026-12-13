@@ -11,8 +11,8 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_engine::{
-    ApprovalStore, Journal, Lease, NewRun, Provenance, RunId, RunStatus, RunStore, StepKind,
-    effect_key, schema,
+    ApprovalStatus, ApprovalStore, Journal, Lease, NewRun, Provenance, RunId, RunStatus, RunStore,
+    StepKind, effect_key, schema,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 
 struct ManualClock(Mutex<DateTime<Utc>>);
 
@@ -117,7 +118,76 @@ impl Command for TestNever {
     }
 }
 
+/// Signals that hold `test.gated` inside its `execute`.
+#[derive(Default)]
+struct Gate {
+    entered: Notify,
+    release: Notify,
+}
+
+/// Says it is running, waits to be released, then writes one
+/// `test_thing.created` event.
+struct TestGated {
+    pool: SqlitePool,
+    gate: Arc<Gate>,
+}
+
+#[async_trait]
+impl Command for TestGated {
+    const NAME: &'static str = "test.gated";
+    const DESCRIPTION: &'static str = "Waits for a signal, then writes.";
+    const PERMISSION: &'static str = "test:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = Value;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _: Value) -> Result<Value, CommandError> {
+        self.gate.entered.notify_one();
+        self.gate.release.notified().await;
+        TestWrite(self.pool.clone())
+            .execute(
+                ctx,
+                WriteIn {
+                    name: "gated".into(),
+                },
+            )
+            .await
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct MeddleIn {
+    status: String,
+}
+
+/// Stands in for another process: settles every pending approval behind the
+/// decision's back, while its command runs.
+struct TestMeddle(SqlitePool);
+
+#[async_trait]
+impl Command for TestMeddle {
+    const NAME: &'static str = "test.meddle";
+    const DESCRIPTION: &'static str = "Settles pending approvals elsewhere.";
+    const PERMISSION: &'static str = "test:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = MeddleIn;
+    type Output = Value;
+
+    async fn execute(&self, _: &Ctx, input: MeddleIn) -> Result<Value, CommandError> {
+        sqlx::query(
+            "UPDATE engine_approval SET status = ?, result = '{\"by\":\"elsewhere\"}'
+             WHERE status = 'pending'",
+        )
+        .bind(&input.status)
+        .execute(&self.0)
+        .await
+        .map_err(anyhow::Error::from)?;
+        Ok(json!({"meddled": true}))
+    }
+}
+
 struct T {
+    gate: Arc<Gate>,
     pool: SqlitePool,
     clock: Arc<ManualClock>,
     runs: RunStore,
@@ -165,9 +235,16 @@ async fn setup() -> T {
     commands.register(TestWrite(pool.clone()));
     commands.register(TestBad);
     commands.register(TestNever);
+    let gate = Arc::new(Gate::default());
+    commands.register(TestGated {
+        pool: pool.clone(),
+        gate: gate.clone(),
+    });
+    commands.register(TestMeddle(pool.clone()));
     let commands = Arc::new(commands);
     store.bind(&commands);
     T {
+        gate,
         runs: RunStore::new(pool.clone(), clock.clone()),
         journal: Journal::new(pool.clone(), clock.clone()),
         pool,
@@ -490,4 +567,82 @@ async fn unbound_store_refuses_approve_but_rejects() {
     assert_eq!(status_of(&t, &p.id).await, "pending");
     unbound.decide(&t.human, &p.id, false).await.unwrap();
     assert_eq!(status_of(&t, &p.id).await, "rejected");
+}
+
+#[tokio::test]
+async fn approval_cannot_expire_while_its_command_is_running() {
+    let t = setup().await;
+    let p = parked(&t, "test.gated", json!({})).await;
+    let deciding = tokio::spawn({
+        let (store, human, id) = (t.store.clone(), t.human.clone(), p.id.clone());
+        async move { store.decide(&human, &id, true).await }
+    });
+    // The command is running; the TTL passes and the scheduler side expires.
+    t.gate.entered.notified().await;
+    t.clock.advance(Duration::hours(24));
+    let expiring = tokio::spawn({
+        let (store, human, id) = (t.store.clone(), t.human.clone(), p.id.clone());
+        async move { store.expire(&human, &id).await }
+    });
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    t.gate.release.notify_one();
+
+    let out = deciding.await.unwrap().unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(expiring.await.unwrap().unwrap(), ApprovalStatus::Approved);
+    assert_eq!(status_of(&t, &p.id).await, "approved");
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+    assert_eq!(count(&t, "engine_approval.expired").await, 0);
+}
+
+#[tokio::test]
+async fn approval_whose_effect_already_happened_is_settled_not_expired() {
+    let t = setup().await;
+    let p = parked(&t, "test.write", write_input()).await;
+    // The approver's command committed; the approval was never marked.
+    let crashed = Ctx {
+        cause: Some(effect_key(&p.run, p.step_no)),
+        ..t.human.clone()
+    };
+    t.commands
+        .run(&crashed, "test.write", write_input())
+        .await
+        .unwrap();
+    t.clock.advance(Duration::hours(24));
+
+    assert_eq!(
+        t.store.expire(&t.human, &p.id).await.unwrap(),
+        ApprovalStatus::Approved
+    );
+    assert_eq!(status_of(&t, &p.id).await, "approved");
+    assert_eq!(t.store.result(&p.id).await.unwrap(), Some(Value::Null));
+    assert_eq!(count(&t, "engine_approval.decided").await, 1);
+    assert_eq!(count(&t, "engine_approval.expired").await, 0);
+    // Settling again changes nothing.
+    assert_eq!(
+        t.store.expire(&t.human, &p.id).await.unwrap(),
+        ApprovalStatus::Approved
+    );
+    assert_eq!(count(&t, "engine_approval.decided").await, 1);
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+}
+
+#[tokio::test]
+async fn mark_reports_the_real_status_when_the_row_moved() {
+    let t = setup().await;
+    let p = parked(&t, "test.meddle", json!({"status": "approved"})).await;
+    let out = t.store.decide(&t.human, &p.id, true).await.unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(out["result"], json!({"by": "elsewhere"}));
+
+    let p = parked(&t, "test.meddle", json!({"status": "expired"})).await;
+    let err = t.store.decide(&t.human, &p.id, true).await.unwrap_err();
+    assert_eq!(code_of(&err), Some("approval.expired"));
+
+    let p = parked(&t, "test.meddle", json!({"status": "rejected"})).await;
+    let err = t.store.decide(&t.human, &p.id, true).await.unwrap_err();
+    assert_eq!(code_of(&err), Some("approval.decided"));
+    assert_eq!(count(&t, "engine_approval.decided").await, 0);
 }

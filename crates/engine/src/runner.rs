@@ -460,17 +460,19 @@ impl Runner {
         id: &str,
     ) -> anyhow::Result<Flow> {
         let approvals = &self.deps.approvals;
-        match approvals.status(id).await? {
+        let status = match approvals.status(id).await? {
+            // A due approval is settled first: its effect may have happened.
+            ApprovalStatus::Expired => approvals.expire(&c.ctx, id).await?,
+            other => other,
+        };
+        match status {
             ApprovalStatus::Pending => {
                 let on = format!("{APPROVAL_PREFIX}{id}");
                 self.set(c, RunStatus::Parked, None, Some(&on)).await?;
                 Ok(Flow::Halt)
             }
             ApprovalStatus::Rejected => self.fail(c, step_no, REJECTED).await,
-            ApprovalStatus::Expired => {
-                approvals.expire(&c.ctx, id).await?;
-                self.fail(c, step_no, EXPIRED).await
-            }
+            ApprovalStatus::Expired => self.fail(c, step_no, EXPIRED).await,
             ApprovalStatus::Approved => {
                 if approvals.check_unchanged(id, command, &input).await? {
                     self.execute(c, step_no, command, input).await

@@ -16,10 +16,10 @@ use karb_core::policy::RolePolicy;
 use karb_engine::credit::{Credit, CreditSource, CreditWatch, ExchangeRate};
 use karb_engine::gateway::Jitter;
 use karb_engine::{
-    AgentDef, Alert, ApprovalStore, BudgetGuard, Budgets, ConfigHash, ConfigStore, Control,
-    CostModel, EngineConfig, EngineDeps, FakeAlertSink, Gateway, GuardLimits, Guarded, Journal,
-    NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunStatus, RunStore, Runner, Scheduler,
-    StepKind, StepStatus, schema,
+    AgentDef, Alert, ApprovalStatus, ApprovalStore, BudgetGuard, Budgets, ConfigHash, ConfigStore,
+    Control, CostModel, EngineConfig, EngineDeps, FakeAlertSink, Gateway, GuardLimits, Guarded,
+    Journal, NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunStatus, RunStore, Runner,
+    Scheduler, StepKind, StepStatus, effect_key, schema,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -561,6 +561,40 @@ async fn expired_approval_fails_the_step_and_tells_the_model() {
     .await
     .unwrap();
     assert_eq!(expired, 1);
+}
+
+#[tokio::test]
+async fn expired_approval_whose_effect_happened_is_not_failed() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    let approval = park_on_send(&t, &runner, &id).await;
+
+    // The approver's command committed, but the approval was never marked.
+    let step = t.journal.steps(&id).await.unwrap().last().unwrap().step_no;
+    let crashed = Ctx {
+        cause: Some(effect_key(&id, step)),
+        ..t.human.clone()
+    };
+    t.deps
+        .commands
+        .run(&crashed, "test.send", json!({"to": "customer-1"}))
+        .await
+        .unwrap();
+    t.clock.advance(Duration::hours(24));
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+
+    assert_eq!(sent_events(&t).await, 1);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Done);
+    assert_ne!(tool.attrs["error.type"], "approval.expired");
+    assert_eq!(
+        t.approvals.status(&approval).await.unwrap(),
+        ApprovalStatus::Approved
+    );
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
 }
 
 #[tokio::test]
