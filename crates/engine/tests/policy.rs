@@ -1,0 +1,364 @@
+use async_trait::async_trait;
+use chrono::{TimeZone, Utc};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::clock::FixedClock;
+use karb_core::command::{Autonomy, Command, CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::ids::UuidV7;
+use karb_core::policy::RolePolicy;
+use karb_engine::approval::{ApprovalError, ApprovalStore, register_approval_commands};
+use karb_engine::identity::{role_actor, tool_permissions};
+use karb_engine::policy::{GateDecision, RiskTier, gate};
+use karb_engine::schema;
+use karb_engine::{
+    AgentDef, ApprovalLookup, ApprovalStatus, Budgets, EngineConfig, Nodes, PolicyFile, Provenance,
+    Routing, RunId,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+use sqlx::sqlite::SqlitePoolOptions;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+fn agent(role: &str, tools: &[&str]) -> AgentDef {
+    AgentDef {
+        role: role.into(),
+        model_class: "m".into(),
+        skills: vec![],
+        tools: tools.iter().map(|s| s.to_string()).collect(),
+        max_turns: 30,
+        per_run_usd: 0.3,
+        node: "n".into(),
+        reads_untrusted: false,
+        reads_sensitive: false,
+    }
+}
+
+fn cfg() -> EngineConfig {
+    let tiers = [
+        ("read_page", RiskTier::R0),
+        ("draft_reply", RiskTier::R2),
+        ("send_email", RiskTier::R3),
+        ("wire_money", RiskTier::R4),
+        ("unrelated", RiskTier::R1),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    EngineConfig {
+        agents: [(
+            "writer".to_string(),
+            agent(
+                "writer",
+                &["read_page", "draft_reply", "send_email", "wire_money"],
+            ),
+        )]
+        .into(),
+        routing: Routing {
+            classes: BTreeMap::new(),
+        },
+        budgets: Budgets::default(),
+        policy: PolicyFile {
+            tiers,
+            outbound_tools: BTreeSet::new(),
+        },
+        nodes: Nodes {
+            this_node: "n".into(),
+            roles: BTreeMap::new(),
+        },
+    }
+}
+
+#[test]
+fn r3_tool_needs_approval() {
+    assert_eq!(
+        gate(&cfg(), "writer", "send_email"),
+        GateDecision::NeedsApproval
+    );
+    assert_eq!(gate(&cfg(), "writer", "read_page"), GateDecision::Run);
+    assert_eq!(gate(&cfg(), "writer", "draft_reply"), GateDecision::Run);
+}
+
+#[test]
+fn r4_tool_denied_for_agent() {
+    assert!(matches!(
+        gate(&cfg(), "writer", "wire_money"),
+        GateDecision::Deny { .. }
+    ));
+}
+
+#[test]
+fn tool_outside_role_allow_list_denied() {
+    // Tiered R1 but not in the writer's tools; and a tool with no tier at all.
+    assert!(matches!(
+        gate(&cfg(), "writer", "unrelated"),
+        GateDecision::Deny { .. }
+    ));
+    assert!(matches!(
+        gate(&cfg(), "writer", "mystery"),
+        GateDecision::Deny { .. }
+    ));
+    assert!(matches!(
+        gate(&cfg(), "nobody", "read_page"),
+        GateDecision::Deny { .. }
+    ));
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Nothing {}
+
+macro_rules! stub {
+    ($t:ident, $name:expr, $perm:expr) => {
+        struct $t;
+        #[async_trait]
+        impl Command for $t {
+            const NAME: &'static str = $name;
+            const DESCRIPTION: &'static str = "stub";
+            const PERMISSION: &'static str = $perm;
+            const AUTONOMY: Autonomy = Autonomy::Auto;
+            type Input = Nothing;
+            type Output = Value;
+            async fn execute(&self, _: &Ctx, _: Nothing) -> Result<Value, CommandError> {
+                Ok(json!({}))
+            }
+        }
+    };
+}
+stub!(ReadPage, "read_page", "web:read");
+stub!(DraftReply, "draft_reply", "mail:draft");
+stub!(SendEmail, "send_email", "mail:send");
+stub!(WireMoney, "wire_money", "bank:wire");
+
+fn human(perms: &[&str]) -> Actor {
+    Actor {
+        sub: "u1".into(),
+        username: "founder".into(),
+        perms: perms.iter().map(|s| s.to_string()).collect(),
+        kind: ActorKind::Human,
+    }
+}
+
+#[test]
+fn role_actor_never_gains_permissions_owner_lacks() {
+    let mut cmds = Commands::new(Arc::new(RolePolicy));
+    cmds.register(ReadPage);
+    cmds.register(DraftReply);
+    cmds.register(SendEmail);
+    cmds.register(WireMoney);
+    let tp = tool_permissions(&cmds);
+    assert_eq!(tp["send_email"], "mail:send");
+
+    // Owner lacks mail:send and bank:wire, and holds a changeset grant.
+    let owner = human(&["web:read", "mail:draft", "changeset:decide", "other:thing"]);
+    let a = role_actor(&owner, &cfg(), "writer", &tp);
+    assert_eq!(a.sub, "agent:writer");
+    assert_eq!(a.kind, ActorKind::Agent);
+    let got: BTreeSet<_> = a.perms.iter().cloned().collect();
+    assert_eq!(
+        got,
+        ["web:read", "mail:draft"]
+            .map(String::from)
+            .into_iter()
+            .collect()
+    );
+
+    // A wildcard owner yields exact permissions only, never a wildcard.
+    let root = human(&["*:*"]);
+    let a = role_actor(&root, &cfg(), "writer", &tp);
+    assert!(!a.perms.iter().any(|p| p.contains('*')));
+    assert!(a.can("mail:send") && !a.can("other:thing"));
+
+    // Unknown role fails closed.
+    assert!(role_actor(&root, &cfg(), "ghost", &tp).perms.is_empty());
+    // A tool missing from the map contributes nothing.
+    assert!(
+        role_actor(&root, &cfg(), "writer", &BTreeMap::new())
+            .perms
+            .is_empty()
+    );
+}
+
+struct T {
+    pool: SqlitePool,
+    store: ApprovalStore,
+    ctx: Ctx,
+}
+
+async fn setup(max_pending: u32) -> T {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    karb_core::db::MIGRATOR.run(&pool).await.unwrap();
+    schema::setup(&pool).await.unwrap();
+    let clock = Arc::new(FixedClock(
+        Utc.with_ymd_and_hms(2026, 12, 13, 9, 0, 0).unwrap(),
+    ));
+    let ctx = Ctx {
+        actor: human(&["engine:approve"]),
+        clock: clock.clone(),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    T {
+        store: ApprovalStore::new(pool.clone(), clock, max_pending),
+        pool,
+        ctx,
+    }
+}
+
+async fn request(t: &T, input: &Value) -> anyhow::Result<String> {
+    t.store
+        .request(
+            &t.ctx,
+            &RunId("r1".into()),
+            "send_email",
+            input,
+            "Email the customer",
+            Provenance::Untrusted,
+        )
+        .await
+}
+
+#[tokio::test]
+async fn agent_cannot_decide_approval() {
+    let t = setup(20).await;
+    let id = request(&t, &json!({"to": "a"})).await.unwrap();
+    let agent_ctx = Ctx {
+        actor: Actor::agent_for(&human(&["engine:approve"])),
+        ..t.ctx.clone()
+    };
+    let err = t.store.decide(&agent_ctx, &id, true).await.unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { .. }));
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Pending);
+
+    // Also unreachable through the command pipeline: Autonomy::Never.
+    let mut cmds = Commands::new(Arc::new(RolePolicy));
+    register_approval_commands(&mut cmds, t.store.clone());
+    let agent_ctx = Ctx {
+        actor: Actor::agent_for(&human(&["engine:approve"])),
+        ..t.ctx.clone()
+    };
+    let err = cmds
+        .run(
+            &agent_ctx,
+            "engine.approval.decide",
+            json!({"id": id, "approve": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { .. }));
+}
+
+#[tokio::test]
+async fn approval_refused_when_content_hash_changes() {
+    let t = setup(20).await;
+    let id = request(&t, &json!({"to": "a", "body": "x"})).await.unwrap();
+    // Key order does not matter; content does.
+    assert!(
+        t.store
+            .check_unchanged(&id, "send_email", &json!({"body": "x", "to": "a"}))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !t.store
+            .check_unchanged(&id, "send_email", &json!({"to": "a", "body": "y"}))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !t.store
+            .check_unchanged(&id, "other_tool", &json!({"to": "a", "body": "x"}))
+            .await
+            .unwrap()
+    );
+    assert!(
+        t.store
+            .check_unchanged("nope", "t", &json!({}))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn twenty_first_pending_approval_is_refused() {
+    let t = setup(20).await;
+    for i in 0..20 {
+        request(&t, &json!({"i": i})).await.unwrap();
+    }
+    let err = request(&t, &json!({"i": 20})).await.unwrap_err();
+    assert!(matches!(
+        err.downcast_ref::<ApprovalError>(),
+        Some(ApprovalError::QueueFull)
+    ));
+    // Deciding one frees a slot.
+    let first = t.store.pending().await.unwrap().remove(0).id;
+    t.store.decide(&t.ctx, &first, false).await.unwrap();
+    request(&t, &json!({"i": 21})).await.unwrap();
+}
+
+#[tokio::test]
+async fn decide_flow_events_and_lookup() {
+    let t = setup(20).await;
+    let id = request(&t, &json!({"secret": "hunter2"})).await.unwrap();
+    let lookup: &dyn ApprovalLookup = &t.store;
+    assert!(lookup.status("missing").await.is_err());
+    t.store.decide(&t.ctx, &id, true).await.unwrap();
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Approved);
+    // Already decided: error, state unchanged.
+    assert!(t.store.decide(&t.ctx, &id, false).await.is_err());
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Approved);
+    assert!(matches!(
+        t.store.decide(&t.ctx, "missing", true).await.unwrap_err(),
+        CommandError::NotFound(_)
+    ));
+
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT event, after FROM event_log WHERE entity_type = 'engine_approval' ORDER BY seq",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    let names: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(
+        names,
+        ["engine_approval.requested", "engine_approval.decided"]
+    );
+    for (_, after) in &rows {
+        let a = after.as_deref().unwrap();
+        assert!(!a.contains("hunter2") && !a.contains("Email the customer"));
+    }
+}
+
+#[tokio::test]
+async fn list_command_returns_pending_oldest_first() {
+    let t = setup(20).await;
+    let a = request(&t, &json!({"n": 1})).await.unwrap();
+    let b = request(&t, &json!({"n": 2})).await.unwrap();
+    t.store.decide(&t.ctx, &a, true).await.unwrap();
+    let mut cmds = Commands::new(Arc::new(RolePolicy));
+    register_approval_commands(&mut cmds, t.store.clone());
+    let out = cmds
+        .run(&t.ctx, "engine.approval.list", json!({}))
+        .await
+        .unwrap();
+    let ids: Vec<&str> = out
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [b.as_str()]);
+    cmds.run(
+        &t.ctx,
+        "engine.approval.decide",
+        json!({"id": b, "approve": false}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(t.store.status(&b).await.unwrap(), ApprovalStatus::Rejected);
+}

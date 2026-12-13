@@ -38,6 +38,20 @@ CREATE TABLE IF NOT EXISTS engine_step (
     finished_at TEXT,
     PRIMARY KEY (run_id, step_no)
 );
+CREATE TABLE IF NOT EXISTS engine_approval (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    input TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    requested_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT
+);
+CREATE INDEX IF NOT EXISTS engine_approval_status ON engine_approval (status, requested_at);
 CREATE TABLE IF NOT EXISTS engine_config_version (
     hash TEXT PRIMARY KEY,
     body TEXT NOT NULL,

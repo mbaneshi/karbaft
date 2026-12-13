@@ -139,7 +139,7 @@ fn canonical(v: &Value, out: &mut String) {
     }
 }
 
-fn input_hash(v: &Value) -> String {
+pub(crate) fn input_hash(v: &Value) -> String {
     let mut s = String::new();
     canonical(v, &mut s);
     Sha256::digest(s.as_bytes())
