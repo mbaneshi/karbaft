@@ -1,6 +1,6 @@
 # Landing page, self-serve trial sites and claim-by-payment — design
 
-**Date:** 2026-12-11 · **Status:** draft for founder approval · **Issues:** #195 (landing, self-serve), #194 (demo links), #197 (billing), #198 (portal) · **Builds on:** host agent RFC `2026-12-11-host-agent-wireguard-rfc.md` (#191), `docs/KARBAFT_MASTER_REFERENCE.md`
+**Date:** 2026-12-11 · **Status:** approved by the founder on 2026-12-13 with the amendments in §9, which win where they differ from §1–§8. The approval covers the direction and delivery step 1; the designer's calls for steps 4–5 (§7) are confirmed at the host-agent RFC amendment · **Issues:** #195 (landing, self-serve), #194 (demo links), #197 (billing), #198 (portal) · **Builds on:** host agent RFC `2026-12-11-host-agent-wireguard-rfc.md` (#191), `docs/KARBAFT_MASTER_REFERENCE.md`
 
 ## 1. Intent
 
@@ -153,11 +153,11 @@ Funnel counts as events without personal data: `site.requested`, `site.provision
 ## 6. Delivery order
 
 Each step is its own PR and useful alone:
-1. **Landing blocks + karbaft.ir landing and plans pages.** Until step 4, the hero's button records the phone as a CRM lead (consent required) instead of creating a site.
+1. **karbaft.ir landing page, composed from the existing catalogue, plus two new variants** (amended, §9.1–§9.2). Until step 4, the form under the hero records a lead (consent required) instead of creating a site. The plans page already exists (`/plans`).
 2. **Bale as a code channel** for end-user sign-in (SMS already works).
 3. **Wildcard address `*.karbaft.ir`** on the customer host (DNS + Traefik), with a runbook entry. Production change: founder go.
-4. **RFC amendment + async `provision`/`job` verbs + `site.request`/`site.provision` + pack variables + dental pack.** RFC amendment approved before code merges; deploy needs founder go.
-5. **Trial lifecycle (`suspend`/`resume` verbs and `karb-ctl` subcommands), claim with `scope_ref`, `manual` payment provider, portal v1, outbound demo.**
+4. **RFC amendment + async `provision`/`job` verbs + `site.request`/`site.provision` + pack variables + dental pack + the founder's outbound demo (§5.7)** (amended, §9.3: the demo comes first, the public path opens after it). RFC amendment approved before code merges; deploy needs founder go.
+5. **Trial lifecycle (`suspend`/`resume` verbs and `karb-ctl` subcommands), claim with `scope_ref`, `manual` payment provider, portal v1.**
 
 ## 7. Decided by the founder
 
@@ -177,3 +177,57 @@ Each step is its own PR and useful alone:
 - Static "trial ended" page: served by Traefik from a file, or by a stub; pick the simpler.
 - Plan prices, trial length and caps: settings, values from the founder.
 - `trial_days` default 14 and `retention_days` default 30 are proposals.
+
+## 9. Amendments on approval (2026-12-13)
+
+The design was checked against `dev` two days after it was written. Its foundations hold (block catalogue, visitor sign-in by code, plans and payments, the fleet module, the read-only host agent). Four things had moved under it; these amendments answer them. Where §1–§8 differ, this section wins.
+
+### 9.1 Step 1 is composed from the catalogue, not added to it
+
+ADR 0024 (approved the day this design was written) caps the kernel at 24,500 lines of Rust under `crates/core/src` (ratchet F20) and gates every change there behind the founder's `core-change` label (F23). On 2026-12-13 the kernel had 24,193 lines; the two kernel changes in flight (#209, #211) take about 267 more. Seven new block types (§5.1, §5.8) do not fit, and §2 already names "kernel changes made for this one flow" as a failure.
+
+So the landing page uses the blocks every site already has, and the catalogue gains **two variants and no new block type**:
+
+| Section (§5.8) | Block | Status |
+|---|---|---|
+| Hero: two-line headline, one sentence | `hero` | exists |
+| Sign-up strip: name, mobile, consent, "start free" | `form`, variant `compact` | **new variant** |
+| Trust strip | `cards`, variant `strip` | **new variant** |
+| Suite, industries, roadmap | `cards` (grid) | exists |
+| Three steps | `cards` (list) | exists |
+| Plans | `actions` linking to `/plans` | exists |
+| Manifesto | `text` (lead) | exists |
+| Academy entry | `actions` | exists |
+| FAQ | `faq` | exists |
+| Showcase of real sites | `gallery` or `image_text` | exists; left out of the seed until each owner agrees |
+
+A variant costs one line in `crates/core/src/site/blocks.rs`; its template and styles live in `themes/`, outside the kernel. The PR still needs the `core-change` label. A new block type (an in-page price table, for example) enters later, when a second site needs it (`KERNEL.md`: two consumers to enter).
+
+### 9.2 The interim sign-up strip records a lead, with consent
+
+Until step 4 replaces it with the real sign-up, the strip under the hero is the `form` block's `compact` variant, submitting to the `lead` intake like any contact form:
+
+- fields: name and mobile on one row, a **required consent checkbox** ("contact me about this request", linking to the privacy page), one button; no message field;
+- the server refuses a `compact` submission without consent, and the lead stores `consent: true`; the default variant is unchanged for existing sites;
+- *designer's call:* the interim strip asks for the name as well as the mobile, because a lead needs a name for the founder's call back and the lead entity requires one. In step 4 the strip becomes mobile-only and starts the sign-up.
+
+Recording leads on karbaft.ir needs a build with the leads module there (today's production build is leads-free); that is the same precondition as #209 and needs the founder's go.
+
+### 9.3 Order: the founder's demo first, then the public path
+
+FD-42 puts the founder's own sales demos before customer self-serve, and allows no link to a customer before owner onboarding exists (#202). FD-43 (2026-12-13) moves the whole visitor-to-customer path ahead of FD-42's order of work, in three lanes, without lifting those two rules. So the outbound demo (§5.7) moves from step 5 into step 4 and is built before `site.request` is opened to visitors, and an owner's admin link (§5.3, step 5 of the flow) waits for the first-run checklist (`2026-12-13-owner-first-run-checklist-design.md`).
+
+### 9.4 Work in flight
+
+- #209 adds a page and owner alerts to the same site pack (`sites/karbaft.ir/pack.json`). Step 1 touches a different page and no file #209 changes in the kernel, so the two are independent; whichever lands second rebases.
+- The trial banner in `/admin` (§5.5) and the first-run checklist want the same place at the top of the owner's dashboard. They become one surface; decided when step 5 is planned.
+
+### 9.5 Rollout
+
+Packs seed and the dashboard owns: `karb pack apply` does not replace the home page of a live site. Step 1 changes the seed and is verified on a local site. Putting the page on karbaft.ir is a separate operator action and needs the founder's go.
+
+### 9.6 Answers to §8 and stale references
+
+- karb has no operator setup-link ("set your password") today; it is added in step 4 with its own test.
+- `packs/dental/` does not exist yet (`packs/professional` is the only pack directory); it is created in step 4.
+- `karb-ctl remove` exists on the host. The agent never exposes it (host-agent RFC: never delete).
