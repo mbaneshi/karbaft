@@ -39,7 +39,8 @@ fn valid_engine_config(data_dir: &Path) {
         &dir,
         "agents/drafter.toml",
         "role = \"drafter\"\nmodel_class = \"writer\"\ntools = [\"read_kb\"]\n\
-         max_turns = 20\nper_run_usd = 0.2\nnode = \"hub\"\n",
+         max_turns = 20\nper_run_usd = 0.2\nnode = \"hub\"\n\
+         reads_untrusted = false\nreads_sensitive = false\n",
     );
 }
 

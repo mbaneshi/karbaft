@@ -232,3 +232,60 @@ fn zero_run_lease_is_rejected() {
         e => panic!("wrong error: {e}"),
     }
 }
+
+#[test]
+fn agent_file_missing_a_data_flag_is_rejected() {
+    for flag in ["reads_untrusted", "reads_sensitive"] {
+        let tmp = copy_fixture();
+        let p = tmp.path().join("agents/drafter.toml");
+        let s: String = std::fs::read_to_string(&p)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.starts_with(flag))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::write(&p, s).unwrap();
+        let err = load_dir(tmp.path()).unwrap_err();
+        let text = format!("{err} / {err:?}");
+        assert!(text.contains("agents/drafter.toml"), "{text}");
+        assert!(text.contains(flag), "{text}");
+        // names the file and the field, quotes no value
+        for value in ["writer", "draft-post", "read_kb", "hub"] {
+            assert!(!text.contains(value), "{text}");
+        }
+    }
+}
+
+#[test]
+fn r3_tool_missing_from_outbound_list_still_counts_as_outbound() {
+    let tmp = copy_fixture();
+    std::fs::write(
+        tmp.path().join("policy.toml"),
+        "outbound_tools = []\n[tiers]\nread_kb = \"R0\"\nsend_message = \"R3\"\n",
+    )
+    .unwrap();
+    let p = tmp.path().join("agents/drafter.toml");
+    let s = std::fs::read_to_string(&p)
+        .unwrap()
+        .replace("reads_untrusted = false", "reads_untrusted = true");
+    std::fs::write(&p, s).unwrap();
+    match load_dir(tmp.path()).unwrap_err() {
+        ConfigError::RuleOfTwo { role } => assert_eq!(role, "drafter"),
+        e => panic!("wrong error: {e}"),
+    }
+}
+
+#[test]
+fn outbound_tool_without_a_tier_is_rejected() {
+    let tmp = copy_fixture();
+    std::fs::write(
+        tmp.path().join("policy.toml"),
+        "outbound_tools = [\"send_message\", \"send_mesage\"]\n\
+         [tiers]\nread_kb = \"R0\"\nsend_message = \"R3\"\n",
+    )
+    .unwrap();
+    let err = load_dir(tmp.path()).unwrap_err();
+    let text = format!("{err}");
+    assert!(text.contains("policy.toml"), "{text}");
+    assert!(text.contains("`send_mesage`"), "{text}");
+}

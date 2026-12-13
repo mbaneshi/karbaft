@@ -45,11 +45,14 @@ pub struct AgentDef {
     /// Not enforced in phase A: every role runs on `nodes.this_node`; a later
     /// multi-node phase will place roles by this.
     pub node: String,
-    #[serde(default)]
+    /// Required, like `reads_sensitive`: the Rule of Two check must not pass
+    /// because a flag was left out.
     pub reads_untrusted: bool,
-    #[serde(default)]
     pub reads_sensitive: bool,
 }
+
+/// `AgentDef` fields with no default; a file that omits one fails to load.
+const REQUIRED_AGENT_FLAGS: [&str; 2] = ["reads_untrusted", "reads_sensitive"];
 
 /// class -> node -> ordered provider ids.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -168,6 +171,8 @@ impl Default for Budgets {
 #[serde(deny_unknown_fields)]
 pub struct PolicyFile {
     pub tiers: BTreeMap<String, RiskTier>,
+    /// Tools that send outside the company, beyond those tiered `R3` or
+    /// higher (which count as outbound anyway). Each must have a tier.
     #[serde(default)]
     pub outbound_tools: BTreeSet<String>,
 }
@@ -220,6 +225,10 @@ pub enum ConfigError {
     UntieredTool { role: String, tool: String },
     #[error("config: {file}: `{key}` must be greater than zero")]
     Zero { file: String, key: String },
+    #[error("config: {file}: required field `{field}` is missing")]
+    MissingField { file: String, field: String },
+    #[error("config: {file}: outbound tool `{tool}` has no tier in policy.tiers")]
+    UntieredOutboundTool { file: String, tool: String },
 }
 
 fn fmt_where(line: &Option<usize>, key: &Option<String>) -> String {
@@ -312,6 +321,16 @@ pub fn load_dir(dir: &Path) -> Result<(EngineConfig, ConfigHash), ConfigError> {
     let mut agents = BTreeMap::new();
     for (name, text) in &texts {
         if name.starts_with("agents/") && name.ends_with(".toml") {
+            let table: toml::Table = parse(name, text)?;
+            if let Some(field) = REQUIRED_AGENT_FLAGS
+                .iter()
+                .find(|f| !table.contains_key(**f))
+            {
+                return Err(ConfigError::MissingField {
+                    file: name.clone(),
+                    field: (*field).to_string(),
+                });
+            }
             let a: AgentDef = parse(name, text)?;
             if agents.contains_key(&a.role) {
                 return Err(ConfigError::DuplicateRole {
@@ -340,6 +359,25 @@ fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
             key: "run_lease_secs".into(),
         });
     }
+    for tool in &cfg.policy.outbound_tools {
+        if !cfg.policy.tiers.contains_key(tool) {
+            return Err(ConfigError::UntieredOutboundTool {
+                file: "policy.toml".into(),
+                tool: tool.clone(),
+            });
+        }
+    }
+    // Outbound for the Rule of Two: listed in `outbound_tools`, or tiered R3
+    // ("sends outside the company") or higher. Fails closed when the list
+    // and the tiers drift apart.
+    let outbound = |t: &String| {
+        cfg.policy.outbound_tools.contains(t)
+            || cfg
+                .policy
+                .tiers
+                .get(t)
+                .is_some_and(|&tier| tier >= RiskTier::R3)
+    };
     for (role, a) in &cfg.agents {
         for tool in &a.tools {
             if !cfg.policy.tiers.contains_key(tool) {
@@ -349,12 +387,7 @@ fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
                 });
             }
         }
-        if a.reads_untrusted
-            && a.reads_sensitive
-            && a.tools
-                .iter()
-                .any(|t| cfg.policy.outbound_tools.contains(t))
-        {
+        if a.reads_untrusted && a.reads_sensitive && a.tools.iter().any(outbound) {
             return Err(ConfigError::RuleOfTwo { role: role.clone() });
         }
     }
