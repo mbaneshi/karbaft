@@ -5,8 +5,10 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it). Guide: docs/guides/new-karb.md.
 
+mod attributes;
 mod category;
 
+pub use attributes::{AttrValue, fold, validate_attributes};
 pub use category::{AttrKind, AttributeDef, Category};
 
 use karb_core::sdk::{Module, ModuleBuilder};
