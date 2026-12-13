@@ -725,6 +725,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 schema: schema_of::<FormProps>(),
                 variants: variants![
                     "default", "معمولی", "blocks/form.html", "خانه‌های فرم زیر هم، روی کادر.", "Fields stacked on a raised panel.";
+                    "compact", "فشرده", "blocks/form.html", "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.", "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.";
                 ],
                 slot: Slot::Page,
             },

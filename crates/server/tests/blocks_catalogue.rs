@@ -132,7 +132,7 @@ async fn every_block_and_variant_renders_its_fixture() {
         ("پیام در بله", 4),                  // actions × 2 + contact × 2
         ("سفید کردن دندان در دو جلسه", 2),   // before/after
         ("هنوز نوشته‌ای منتشر نشده است.", 2), // posts, none yet
-        ("درخواست نوبت", 1),                 // form
+        ("درخواست نوبت", 2),                 // form × 2
     ] {
         assert_eq!(html.matches(needle).count(), n, "{needle}");
     }
@@ -154,6 +154,7 @@ async fn every_block_and_variant_renders_its_fixture() {
         "contact contact-split",
         "actions actions-inline",
         "ba ba-stacked",
+        "lead lead-compact",
     ] {
         assert!(html.contains(class), "{class}");
     }
