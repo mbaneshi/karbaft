@@ -1,6 +1,6 @@
 # RFC: private control channel (WireGuard) + host agent, for site status and "create site" (driven by #191, #190)
 
-**Status:** open for input (PR review is the discussion; comment per question Q1–Q7). **Audience:** founder, future operators, security reviewers. **Decision owner:** founder. **Drives:** [#191](https://github.com/mbaneshi/karbaft/issues/191) (host agent, create site) and [#190](https://github.com/mbaneshi/karbaft/issues/190) (site registry + live status). Epic [#189](https://github.com/mbaneshi/karbaft/issues/189).
+**Status:** Q1–Q7 decided (§7, FD-38); step 0, the read-only host agent and site status, built in #206; §10 (the first write verb) is still a draft. **Audience:** founder, future operators, security reviewers. **Decision owner:** founder. **Drives:** [#191](https://github.com/mbaneshi/karbaft/issues/191) (host agent, create site) and [#190](https://github.com/mbaneshi/karbaft/issues/190) (site registry + live status). Epic [#189](https://github.com/mbaneshi/karbaft/issues/189).
 
 > Host-specific details (exact firewall rules, sudo configuration, listening ports) are verified but kept in private ops notes, not here: this repository is public.
 

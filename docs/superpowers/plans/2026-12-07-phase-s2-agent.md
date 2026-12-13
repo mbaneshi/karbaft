@@ -1,5 +1,7 @@
 # Phase S2: the agent — business brain, chat panel, changesets with preview and approve, through AvalAI — Implementation Plan
 
+> **Status: executed, merged in #11.** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The owner types "change the headline to … and add a contact form under the services" in the dashboard chat panel; the agent reads the business brain, proposes a changeset; the owner previews it at a private URL, approves it, and the public site updates. The demo's step 3–4.

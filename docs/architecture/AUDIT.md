@@ -1,5 +1,7 @@
 # ground — Architecture Audit (context transfer)
 
+> **Historical (2026-12-07).** Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0, approved FD-1); statements about gaps describe the code at that snapshot, many since closed. Names are from before FD-33 (`ground` → `karb`).
+
 > Self-contained report for an architect with no repository access.
 > Snapshot: branch `feat/phase-s2-agent` @ `98834a9` (PR #11, open), on top of `dev` = `main` = `v0.1.0` @ `0acdcad`.
 > Date: 2026-12-07. Read-only audit: no code was changed.

@@ -1,6 +1,6 @@
 # SDK minimal contract (Wave 1, lane A1). Short spec
 
-**Box:** 1 (engine). **Drives:** FD-37 P0.1; SDK assessment (2026-12-10) rows 3–6, plus `x-ref`. **Owner:** contract owner (sole editor of core/sdk and shared dashboard components during Wave 1).
+**Status:** built in #159 and #165 (#165 also built the module `Tx`, hooks and setup listed under "Not now" below). **Box:** 1 (engine). **Drives:** FD-37 P0.1; SDK assessment (2026-12-10) rows 3–6, plus `x-ref`. **Owner:** contract owner (sole editor of core/sdk and shared dashboard components during Wave 1).
 
 ## Business objective
 New Karbs (first: `crm`) are built against one stable surface, and fast: scaffold, write entities, test with a testkit. They touch as little outside their folder as possible.

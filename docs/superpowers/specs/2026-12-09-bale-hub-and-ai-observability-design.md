@@ -1,6 +1,6 @@
 # The official Bale bot, a thin hub, and AI observability — design
 
-Date: 2026-12-09 · Status: **draft, awaiting founder approval** · Box: hub = box 2 (control room, first thin piece); the rest = box 3 / engine (FD-24)
+Date: 2026-12-09 · Status: **approved (FD-30); built in #125 (hub) and #127 (site side)** · Box: hub = box 2 (control room, first thin piece); the rest = box 3 / engine (FD-24)
 
 Decided by the founder in chat on 2026-12-09: Option A (`@KarBaftBot` is one shared platform bot); a thin independent hub with its own SQLite; a temporary FD-23 exemption for capped personal testing, no customer data (terms in §9, **not active**); changeset approval on the dashboard only; no production credential is activated without a final, separate approval.
 
