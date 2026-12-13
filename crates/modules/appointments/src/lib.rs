@@ -7,6 +7,7 @@
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
 pub mod browse;
+mod cancel;
 mod confirm;
 mod due;
 pub mod engine;
@@ -49,6 +50,8 @@ impl Module for Appointments {
         m.command_with(|db| staff::SetStatus { db });
         m.command_with(|db| staff::Day { db });
         m.command_with(|db| due::RunDue { db });
+        m.command_with(|db| cancel::CancelByLink { db });
         m.setup(occupancy::SETUP);
+        m.setup(cancel::SETUP);
     }
 }

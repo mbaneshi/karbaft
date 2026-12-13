@@ -861,3 +861,91 @@ mod flow {
         assert!(l.retry_after(MOBILE, now()).is_some());
     }
 }
+
+/// Task 13: the patient's cancel link, `/b/cancel/{token}`.
+#[cfg(feature = "appointments")]
+mod cancel_link {
+    use crate::booking_common::*;
+    use axum::http::StatusCode;
+
+    /// Books Wednesday 09:00 (SMS code off) and returns the link's path.
+    async fn booked_link(t: &T) -> String {
+        let html = day_page(t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (s, _, _) = hold(t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        let bodies: Vec<String> =
+            sqlx::query_scalar("SELECT body FROM outbox WHERE channel = 'sms' AND recipient = ?")
+                .bind(MOBILE)
+                .fetch_all(&t.state.pool)
+                .await
+                .unwrap();
+        let body = bodies.first().expect("the confirmation SMS");
+        let token = body
+            .split("/b/cancel/")
+            .nth(1)
+            .expect("a cancel link")
+            .trim();
+        format!("/b/cancel/{token}")
+    }
+
+    #[tokio::test]
+    async fn cancel_page_has_no_script_and_no_name() {
+        let t = setup(Setup::default()).await;
+        let path = booked_link(&t).await;
+        let (s, _, html) = get(&t, &path).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        // No script in the page's own content (the site chrome is shared).
+        assert!(!main.contains("<script"), "{main}");
+        assert!(!main.contains(NAME) && !main.contains(MOBILE), "{main}");
+        assert!(
+            main.contains("ویزیت دندان") && main.contains("۰۹:۰۰"),
+            "{main}"
+        );
+        assert!(
+            main.contains(&format!(r#"<form method="post" action="{path}""#)),
+            "{main}"
+        );
+        assert!(main.contains("لغو نوبت"), "{main}");
+        // Looking never cancels.
+        assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+
+        let (s, _, html) = post(&t, &path, &[]).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(main_of(&html).contains("نوبت لغو شد"), "{html}");
+        assert_eq!(booking_rows(&t).await[0]["status"], "cancelled");
+
+        // The link works once.
+        let (s, _, html) = get(&t, &path).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert!(main_of(&html).contains("این پیوند معتبر نیست"), "{html}");
+    }
+
+    #[tokio::test]
+    async fn malformed_link_is_not_found() {
+        let t = setup(Setup::default()).await;
+        for path in ["/b/cancel/abc", "/b/cancel/%3Cscript%3E"] {
+            let (s, _, html) = get(&t, path).await;
+            assert_eq!(s, StatusCode::NOT_FOUND, "{path}");
+            assert!(main_of(&html).contains("این پیوند معتبر نیست"));
+            let (s, _, _) = post(&t, path, &[]).await;
+            assert_eq!(s, StatusCode::NOT_FOUND, "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn inside_the_window_the_page_shows_no_button() {
+        let mut t = setup(Setup::default()).await;
+        let path = booked_link(&t).await;
+        // Tuesday 11:00 Tehran: 22 hours before, inside the 24-hour window.
+        advance(&mut t, 3 * 24 * 60 - 30);
+        let (s, _, html) = get(&t, &path).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        assert!(!main.contains(r#"<form method="post""#), "{main}");
+        assert!(main.contains("تماس بگیرید"), "{main}");
+        let (_, _, _) = post(&t, &path, &[]).await;
+        assert_eq!(booking_rows(&t).await[0]["status"], "booked");
+    }
+}

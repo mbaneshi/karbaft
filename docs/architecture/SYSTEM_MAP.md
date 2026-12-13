@@ -15,17 +15,19 @@
 | `appointments` | نوبت‌دهی | 0.1.0 |  | appointments |
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 
-## Commands (86)
+## Commands (88)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
 | `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
+| `appointment.cancel_by_link` | `appointment:visit` | never | The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent. |
 | `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |
 | `appointment.day` | `booking:read` | auto | One day's schedule, grouped by provider, with each booking's status and the statuses it may move to. For an agent the patient's name and mobile are hidden. |
 | `appointment.find_slots` | `appointment:visit` | auto | List the bookable services, then the providers of a service, then free days, then free start times (service, provider or "any", day). Returns no personal data. |
 | `appointment.hold` | `appointment:visit` | never | Reserve a free slot (a find_slots token) for a patient's name and mobile: held for minutes pending an SMS code, or booked outright when the code is switched off. Visitors only. |
 | `appointment.release_hold` | `appointment:system` | never | Release a held booking whose code could not be sent: it becomes expired and its time is free again. Any other status is left as it is. System only. |
 | `appointment.reschedule` | `booking:write` | ask | Move a booking to a new free slot: the old booking is cancelled and a new one made in the same step, so no time is ever double-booked or lost. |
+| `appointment.run_due` | `appointment:system` | never | Expire lapsed holds and queue the day-before reminder SMS (once per booking, from the reminder hour in the location's timezone). System only. |
 | `appointment.set_status` | `booking:write` | ask | Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled. |
 | `availability_override.create` | `availability_override:write` | ask | Create a availability_override (استثنای تقویم); returns its id and version. |
 | `availability_override.delete` | `availability_override:write` | ask | Delete a availability_override (استثنای تقویم); optimistic lock by version, needs approval for agents. |

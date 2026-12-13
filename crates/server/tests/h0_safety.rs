@@ -277,6 +277,10 @@ const VISITOR_COMMANDS: &[&str] = &[
     "appointment.find_slots",
     "appointment.hold",
     "appointment.confirm",
+    // `appointment.cancel_by_link`: looks a booking up only by the sha256 of
+    // a 256-bit token from the patient's SMS; cancels only inside the
+    // self-cancel window; `Never`, so no agent runs it (Task 13).
+    "appointment.cancel_by_link",
 ];
 
 /// F1 for visitors: a visitor holding every permission runs only the

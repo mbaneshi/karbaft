@@ -126,7 +126,7 @@ fn check_time_order(data: &Value, out: &mut Vec<(String, String)>) {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["name", "address", "timezone"],
+    "x-order" = ["name", "address", "phone", "timezone"],
     "x-icon" = "map-pin",
     "x-section" = "content",
     "x-description" = "مطب یا شعبه‌ای که نوبت‌ها در آن داده می‌شود."
@@ -137,6 +137,10 @@ pub struct Location {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "نشانی", "x-widget" = "text"))]
     pub address: String,
+    /// Shown to a patient who can no longer cancel online.
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "تلفن", "x-widget" = "text", "x-hint" = "به بیماری نشان داده می‌شود که دیگر نمی‌تواند آنلاین لغو کند."))]
+    pub phone: String,
     #[serde(default = "default_tz")]
     #[schemars(
         length(max = 60),
