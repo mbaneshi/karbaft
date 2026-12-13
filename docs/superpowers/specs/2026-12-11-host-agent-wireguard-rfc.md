@@ -284,7 +284,7 @@ Made before any agent was deployed, so no compatibility cost:
 
 ## §10 — Amendment, DRAFT for the founder's review (2026-12-13): the first write verb, `provision`, and `job`
 
-**Status:** draft, open for input. **Not approved; no code is written under it.** **Decision owner:** the founder. **Drives:** #191, #201 and step 4 of the landing design (`2026-12-11-landing-self-serve-design.md`, §5.3 and §9.3). §7 said the lifecycle verbs need their own approval; this section is that request, for two verbs only.
+**Status:** **approved by the founder on 2026-12-14 (FD-48), with the changes in §10.8.** Code (§10.6 step 0) may start; every production step still needs the founder's go. **Decision owner:** the founder. **Drives:** #191, #201 and step 4 of the landing design (`2026-12-11-landing-self-serve-design.md`, §5.3 and §9.3). §7 said the lifecycle verbs need their own approval; this section is that request, for two verbs only.
 
 ### 10.1 Verified current state (2026-12-13)
 
@@ -413,3 +413,22 @@ choice (short, reviewable), Rust for the agent.
 ### 10.7 How to respond
 
 Answer Q8–Q16 with "agreed" or what to change. If you want the outside review of §10.5 first, say so and paste the answer back; each claim in it is checked against the code and the hosts before it is used. Nothing is built until this section is marked approved.
+
+### 10.8 The founder's answers (2026-12-14, FD-48)
+
+Answered one question at a time. Where an answer differs from §10.3's recommendation, the change is stated.
+
+| Q | Answer |
+|---|---|
+| Scope | **The agent path now** (not a stop-gap SSH command): the first version already goes through the agent, the spool and the control room, for the founder's own demos first (FD-42, FD-44). |
+| Q8 | As recommended: **B, the job-file spool**. The agent gains no sudo right. |
+| Q9 | As recommended: fixed `key=value` keys, each matched by its own pattern; free text (business name, city) in a second file root never reads, passed by path to `karb pack apply --vars`. |
+| Q10 | As recommended: `provision` answers `202` with the job id; the read verb `job` reports the steps. |
+| Q11 | **Changed.** By default the runner chooses the port and address under a lock, as recommended. **Added:** a visitor may ask for a free `<name>.<zone>` subdomain, throttled (Q14). **Added:** a finished site may later move to its own domain; for now that is a ticket handled by a person, later automated through the ArvanCloud DNS API (#196). |
+| Q12 | **Changed: both.** By default the host's root-owned "for new sites" pointer picks the binary. **Added:** a request may name a release, but only one from a root-owned list of releases already installed on the host (for example `stable`, `beta`); never a path. The pack is a name that must exist in the root-owned packs directory. |
+| Q13 | **Changed: prevent first.** Before touching anything the runner runs a preflight (name free, a port free, pack and binary present, free disk above the minimum, every Q14 limit) and refuses the job up front if any check fails. A failure after preflight (the edge case) is handled as recommended: stop, keep everything, no automatic retry; a person clears it. |
+| Q14 | All of: maximum sites and minimum free disk; jobs per hour and one job at a time; a cap on the spool; and a throttle on free subdomains. **Placement:** the free-subdomain throttle counts per phone number, so it lives in the control room (the host never sees phone numbers, Q15); the host additionally caps provision jobs per day. |
+| Q15 | As recommended: a one-time setup link; the phone number never reaches the host; the control room sends the link. |
+| Q16 | **Changed: `provision`, `job`, `suspend` and `resume`.** Suspend stops the site's unit and serves a "paused" page through its route; resume starts it again. Nothing is deleted. Proposed limit, to be confirmed in review: suspend and resume act only on sites that `provision` created (demos and trials), never on a site provisioned by hand (today: taban, yousefi, implantrescue and the others in `/etc/karb/instances`). `upgrade`, `backup` and `restart` stay as §7 left them. |
+
+**Hosts, checked read-only on 2026-12-14 with the founder's go** (arvan-box, nothing changed): 32 GB of 47 GB free, about 10 GB of memory available, load near 0; nine sites running, all provisioned by hand, ports 18310–18620, each with a daily backup timer; **no `karb-agent` unit and no WireGuard interface**, so §7 steps 1–3 are not installed yet; `/etc/karb/ctl.env` holds one key (`TRAEFIK_DYNAMIC`), so the port range, zone and limits of Q11 and Q14 are new keys; leftovers from the H0 drills (`h0-a`, `h0-b`) and the old `ground` routes remain (#173).
