@@ -8,7 +8,7 @@
 
 **Tech Stack:** SvelteKit 5 + TypeScript in `web/dashboard` (vitest, Playwright in Docker). `pnpm`, never `npm`.
 
-**Spec:** `docs/superpowers/specs/2026-12-13-owner-lessons-design.md` (approved 2026-12-13, FD-44). Issue #202.
+**Spec:** `docs/superpowers/specs/2026-12-13-owner-lessons-design.md` (approved 2026-12-13, FD-45). Issue #202.
 
 **Starts after** PR #225 (the first-run checklist) is merged into `dev`: Task 3 edits its card. Build in the warm worktree `.worktrees/onboarding-checklist` after that lane is cleaned, or a fresh one off `dev` if disk allows (check `df -h` first; reuse beats a cold build).
 
