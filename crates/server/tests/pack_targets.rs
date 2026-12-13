@@ -133,6 +133,82 @@ async fn karbaft_pack_applies_by_path() {
 
 /// A directory pack with one page that uses `media/hero.png` twice (a prop
 /// and a markdown image) and one post that uses it again.
+/// karbaft.ir's home page is the landing page (#195, design §9.1): composed
+/// from catalogue blocks in the design's order, with the sign-up strip
+/// (lead intake, consent asked) right under the opening.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn karbaft_home_is_the_landing_page() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let site = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
+    pack::apply(&state, &pack::load(site).unwrap(), false)
+        .await
+        .unwrap();
+
+    let res = app
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let html = std::str::from_utf8(&body).unwrap();
+
+    assert_eq!(html.matches("<h1").count(), 1, "one h1");
+    assert!(html.contains("lead lead-compact"), "the compact form");
+    assert!(html.contains("action=\"/f/home/start\""), "posts to intake");
+    assert!(html.contains("name=\"consent\""), "asks for consent");
+    assert!(html.contains("cards-strip"), "the trust strip");
+
+    // The blocks, in the design's order.
+    let ids = [
+        "hero",
+        "start",
+        "trust",
+        "suite",
+        "industries",
+        "steps",
+        "plans",
+        "manifesto",
+        "roadmap",
+        "academy",
+        "faq",
+    ];
+    let mut at = Vec::new();
+    let mut from = 0;
+    for id in ids {
+        let needle = format!("id=\"{id}\"");
+        let found = html[from..]
+            .find(&needle)
+            .unwrap_or_else(|| panic!("{needle} is missing or out of order"));
+        from += found + needle.len();
+        at.push(from);
+    }
+    // The plans block leads to the plans page, the academy entry to the blog.
+    let between = |a: &str, b: &str| {
+        let i = ids.iter().position(|x| *x == a).unwrap();
+        let j = ids.iter().position(|x| *x == b).unwrap();
+        &html[at[i]..at[j]]
+    };
+    assert!(between("plans", "manifesto").contains("href=\"/plans\""));
+    assert!(between("academy", "faq").contains("href=\"/blog\""));
+}
+
 fn media_pack(with_file: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let pack = serde_json::json!({
