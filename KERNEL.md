@@ -31,6 +31,7 @@ In the kernel with two consumers; interface may still change. Each row carries i
 | Entity store | A Rust struct → table, JSON Schema, validated optimistic-locked storage and generated create/update/delete Commands | `site` (page, post), `leads` (lead), `faq` (faq_item) | 2027-02-05 |
 | Module registry | A module declares manifest, entities, settings and commands once; the registry builds tables, guarded commands and per-site enablement | `site`, `leads`, `faq` | 2027-02-05 |
 | Erased commands | Typed Commands exposed uniformly (`/v1/commands`, `/v1/agent/tools`) via a type-erased registry | `/v1/commands`, `/v1/agent/tools`, the agent toolbox, changeset approval | 2027-02-05 |
+| Module public pages | A module declares pages (address, read-only loader, template, optional intake entity), ships templates and sitemap entries; boot-checked, served by the server without naming the module ([ADR 0026](docs/adr/0026-module-public-pages.md)) | `shop` (`/products`, `/products/{slug}`); planned second: booking's `/b/` pages | 2027-03-13 |
 
 Moved from Candidates on 2026-12-07 with the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`). None is `admitted` yet: module-qualified identifiers (ADR 0022) and the SDK boundary (baseline §7) will still change their interfaces in H1.
 
