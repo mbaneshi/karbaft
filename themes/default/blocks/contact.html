@@ -8,7 +8,7 @@
 {% if p.bale %}<li><a href="{{ p.bale|safe_url }}">{{ icon("chat") }}<span>پیام در بله</span></a></li>{% endif %}
 </ul>
 {%- endset -%}
-<div class="block">{% if p.title %}<h2>{{ p.title }}</h2>{% endif %}
+<div id="{{ block.id }}" class="block">{% if p.title %}<h2>{{ p.title }}</h2>{% endif %}
 <div class="card contact{% if block.variant == "split" %} contact-split{% endif %}">
 <div>{% if p.address %}<address>{{ icon("map-pin") }}<span>{{ p.address }}</span></address>{% endif %}
 {% if p.map_href %}<a class="btn btn-quiet" href="{{ p.map_href|safe_url }}">{{ icon("map-pin") }}مسیریابی روی نقشه</a>{% endif %}

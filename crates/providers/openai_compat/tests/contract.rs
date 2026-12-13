@@ -102,7 +102,7 @@ fn provider(base: url::Url, token: Option<&str>, timeout: Duration) -> OpenAiCom
 fn ask(text: &str) -> AiRequest {
     AiRequest {
         messages: vec![Message::user(text)],
-        tools: vec![],
+        ..Default::default()
     }
 }
 

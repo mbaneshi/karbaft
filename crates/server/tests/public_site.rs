@@ -393,6 +393,8 @@ async fn menu_lists_published_pages_and_footer_links_privacy_and_sign_in() {
         )
         .await;
     }
+    // The blog joins the automatic menu once it has a published post (#188).
+    create(&app, &c, "post", post("first", Some("2026-01-01"))).await;
     let (_, body) = get(&app, "/").await;
     let nav = &body[body.find("<nav").unwrap()..body.find("</nav>").unwrap()];
     assert!(nav.contains(r#"href="/about""#), "{nav}");
@@ -444,4 +446,110 @@ async fn static_files_are_cached_and_revalidated() {
             .to_bytes()
             .is_empty()
     );
+}
+
+// --- #188: anchors on blocks, the site's own logo -------------------------
+
+/// A one-page site's menu links to `/#services`: every block's outer element
+/// must carry the block's id, or the link leads nowhere.
+#[tokio::test]
+async fn a_block_is_an_anchor_by_its_id() {
+    let (app, _s, c, _d) = setup().await;
+    create(
+        &app,
+        &c,
+        "page",
+        page("home", true, json!([hero("services", "خدمات ما")])),
+    )
+    .await;
+    let (status, body) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains(r#"<div id="services" class="block hero"#),
+        "the hero's outer element is the anchor"
+    );
+}
+
+/// Every page block template anchors its outer element, so a new block type
+/// cannot forget it. (The header and footer are site chrome, not page blocks.)
+#[test]
+fn every_block_template_anchors_its_outer_element() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/blocks");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if name == "header.html" || name == "footer.html" {
+            continue;
+        }
+        let src = std::fs::read_to_string(&path).unwrap();
+        let outer = src.matches(r#" class="block"#).count();
+        let anchored = src.matches(r#" id="{{ block.id }}" class="block"#).count();
+        assert!(outer > 0, "{name}: no outer `block` element found");
+        assert_eq!(
+            outer, anchored,
+            "{name}: every outer element carries the block id"
+        );
+        checked += 1;
+    }
+    assert!(checked >= 15, "checked {checked} block templates");
+}
+
+async fn set_site(app: &Router, cookie: &str, key: &str, value: Value) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/v1/settings/site")
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let got: Value =
+        serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let mut site = got["value"].clone();
+    site[key] = value;
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/v1/settings/site")
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"value": site, "version": got["version"]}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK, "set site.{key}");
+}
+
+/// The header and footer show the site's own logo once one is set; until
+/// then they keep the built-in mark.
+#[tokio::test]
+async fn the_brand_shows_the_sites_own_logo() {
+    let (app, _s, c, _d) = setup().await;
+    let builtin = r#"<img class="brand-mark" src="/admin/favicon.svg""#;
+    let own = r#"<img class="brand-mark brand-logo" src="/media/logo-1?w=240""#;
+
+    let (_, body) = get(&app, "/blog").await;
+    assert_eq!(
+        body.matches(builtin).count(),
+        2,
+        "header and footer, built-in mark"
+    );
+    assert!(!body.contains("brand-logo\" src"));
+
+    set_site(&app, &c, "logo_file", json!("logo-1")).await;
+    let (_, body) = get(&app, "/blog").await;
+    assert_eq!(
+        body.matches(own).count(),
+        2,
+        "header and footer, the site's logo"
+    );
+    assert!(!body.contains(builtin));
 }
