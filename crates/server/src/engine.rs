@@ -183,8 +183,9 @@ async fn engine_tick(
     })
 }
 
-/// Every minute, one pass: work due runs, then wake and resume runs, then
-/// (once a day) check the balance runway. The passes run one after another,
+/// Every minute, one pass: wake and resume runs, then work due runs (so a
+/// run approved or woken this tick is worked in the same tick), then (once a
+/// day) check the balance runway. The passes run one after another,
 /// so `work_once` never overlaps itself. Errors are logged and retried at
 /// the next tick; a panic restarts it (H0-5). Not started without a valid
 /// engine config.
@@ -206,11 +207,11 @@ pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
             every.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 every.tick().await;
-                if let Err(e) = tick.runner.work_once(ENGINE_WORKER).await {
-                    tracing::warn!(error = %e, "engine runner failed; will retry");
-                }
                 if let Err(e) = tick.scheduler.tick().await {
                     tracing::warn!(error = %e, "engine scheduler failed; will retry");
+                }
+                if let Err(e) = tick.runner.work_once(ENGINE_WORKER).await {
+                    tracing::warn!(error = %e, "engine runner failed; will retry");
                 }
                 if let Some(credit) = &tick.credit
                     && let Err(e) = credit.check_due().await
