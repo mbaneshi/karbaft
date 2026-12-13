@@ -4,7 +4,7 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use karb_core::{auth, config::Config, db, eventlog};
 use std::io::BufRead;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(
@@ -162,9 +162,14 @@ enum PackCommand {
         /// `pack.json` (a customer's own pack, e.g. `sites/<domain>`).
         #[arg(long, value_name = "NAME|DIR")]
         pack: String,
-        /// Report what would change without writing anything.
+        /// Report what would change without writing anything; with
+        /// `--vars`, also the filled text of the pages and posts it would add.
         #[arg(long)]
         dry_run: bool,
+        /// A file of `business_name=…` and `city=…` lines that fill the
+        /// pack's `{{business_name}}` and `{{city}}` (as data, in one pass).
+        #[arg(long, value_name = "FILE")]
+        vars: Option<PathBuf>,
     },
 }
 
@@ -310,8 +315,9 @@ async fn main() -> anyhow::Result<()> {
                     config,
                     pack,
                     dry_run,
+                    vars,
                 },
-        } => pack_apply(Config::load(&config)?, &pack, dry_run).await,
+        } => pack_apply(Config::load(&config)?, &pack, vars.as_deref(), dry_run).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
     }
@@ -452,17 +458,44 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn pack_apply(config: Config, name: &str, dry_run: bool) -> anyhow::Result<()> {
-    let pack = karb_server::pack::load(name)?;
+async fn pack_apply(
+    config: Config,
+    name: &str,
+    vars: Option<&Path>,
+    dry_run: bool,
+) -> anyhow::Result<()> {
+    use karb_server::pack::{self, PackChange, PackVars};
+    // Both are read before the site is opened: a bad file changes nothing.
+    let pack = pack::load(name)?;
+    let vars = match vars {
+        Some(path) => PackVars::from_file(path)?,
+        None => PackVars::default(),
+    };
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    for change in karb_server::pack::apply(&state, &pack, dry_run).await? {
+    let changes = pack::apply(&state, &pack, &vars, dry_run).await?;
+    for change in &changes {
         println!("{change}");
     }
     if dry_run {
+        let added: Vec<String> = changes
+            .iter()
+            .filter_map(|c| match c {
+                PackChange::Added { kind, slug } => Some(format!("{kind} {slug}:")),
+                PackChange::Kept { .. } => None,
+            })
+            .collect();
+        for line in pack::preview(&pack, &vars)? {
+            if added
+                .iter()
+                .any(|a| line.trim_start().starts_with(a.as_str()))
+            {
+                println!("{line}");
+            }
+        }
         eprintln!("dry run: nothing written");
     }
     Ok(())
