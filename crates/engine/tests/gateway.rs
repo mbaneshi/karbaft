@@ -223,7 +223,9 @@ async fn half_open_allows_single_probe() {
 async fn class_routes_in_configured_order_and_fails_over() {
     let f1 = fake(vec![unavailable(), unavailable(), unavailable()]);
     let f2 = fake(vec![ok("from p2")]);
-    let clock = Arc::new(ManualClock(Mutex::new(Utc::now())));
+    let clock = Arc::new(ManualClock(Mutex::new(
+        Utc.with_ymd_and_hms(2026, 12, 13, 8, 0, 0).unwrap(),
+    )));
     let sink = Arc::new(FakeAlertSink::default());
     let wrap = |p: Named| -> Arc<dyn AiProvider> {
         Arc::new(Guarded::new(
