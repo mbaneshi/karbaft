@@ -349,10 +349,12 @@ impl Runner {
         self.finish(c, step_no, output, usd_micros, attrs).await
     }
 
-    /// One tool call: a tool the model was not offered is denied outright;
-    /// otherwise kill switch at the tool's governed tier (config tier
-    /// floored by the kernel), then the gate. `approval` is the decided
-    /// approval the run was parked on.
+    /// One tool call: a step resuming on an approved approval finishes from
+    /// the approver's stored result, since the action already happened; a
+    /// tool the model was not offered is denied outright; otherwise kill
+    /// switch at the tool's governed tier (config tier floored by the
+    /// kernel), then the gate. `approval` is the decided approval the run
+    /// was parked on.
     async fn tool_step(
         &self,
         c: &Claimed,
@@ -360,6 +362,15 @@ impl Runner {
         approval: Option<&str>,
     ) -> anyhow::Result<Flow> {
         let command = command_name(&call.name);
+        // An approved action already ran as its approver: the step is
+        // finished from what it stored, even when the tool is no longer
+        // offered (the owner lost its permission after the decision), so the
+        // model is never told an action was denied when it happened. A
+        // pending, rejected or expired approval is not let through here.
+        let approved = match approval {
+            Some(id) => self.settled_status(c, id).await? == ApprovalStatus::Approved,
+            None => false,
+        };
         // A tool that was not offered is denied before anything else: no
         // hold, no approval, no command.
         let offered = c.offered(&command);
@@ -370,13 +381,12 @@ impl Runner {
             (Some(&tier), Some(&autonomy)) => floored_tier(tier, autonomy),
             _ => RiskTier::R4,
         };
-        if offered
+        if (offered || approved)
             && let ControlDecision::Stop { reason } =
                 self.deps.control.check(&c.run.role, tier).await?
         {
             return self.hold(c, &reason, approval).await;
         }
-        let decision = c.gate(&command);
         let input = tool_input(&call.arguments);
         let step_input = json!({
             "call_id": call.id,
@@ -388,7 +398,13 @@ impl Runner {
             .journal
             .begin(&c.lease, StepKind::Tool, &step_input, Provenance::Untrusted)
             .await?;
-        match (decision, input) {
+        if let (true, Some(id)) = (approved, approval) {
+            return match input {
+                Some(input) => self.resume_approval(c, step_no, &command, input, id).await,
+                None => self.fail(c, step_no, BAD_ARGUMENTS).await,
+            };
+        }
+        match (c.gate(&command), input) {
             (GateDecision::Deny { .. }, _) => self.fail(c, step_no, DENIED).await,
             (_, None) => self.fail(c, step_no, BAD_ARGUMENTS).await,
             (GateDecision::Run, Some(input)) => self.execute(c, step_no, &command, input).await,
@@ -397,6 +413,16 @@ impl Runner {
                 None => self.request_approval(c, step_no, &command, &input).await,
             },
         }
+    }
+
+    /// The approval's status, with a due approval settled first: its effect
+    /// may have happened.
+    async fn settled_status(&self, c: &Claimed, id: &str) -> anyhow::Result<ApprovalStatus> {
+        let approvals = &self.deps.approvals;
+        Ok(match approvals.status(id).await? {
+            ApprovalStatus::Expired => approvals.expire(&c.ctx, id).await?,
+            other => other,
+        })
     }
 
     /// The model call failed after failover. A provider-level failure
@@ -511,12 +537,7 @@ impl Runner {
         id: &str,
     ) -> anyhow::Result<Flow> {
         let approvals = &self.deps.approvals;
-        let status = match approvals.status(id).await? {
-            // A due approval is settled first: its effect may have happened.
-            ApprovalStatus::Expired => approvals.expire(&c.ctx, id).await?,
-            other => other,
-        };
-        match status {
+        match self.settled_status(c, id).await? {
             ApprovalStatus::Pending => {
                 let on = format!("{APPROVAL_PREFIX}{id}");
                 self.set(c, RunStatus::Parked, None, Some(&on)).await?;
