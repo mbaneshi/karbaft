@@ -95,6 +95,14 @@ pub enum CommandError {
     /// The payment gateway could not open a payment (C4).
     #[error("payment gateway unavailable")]
     PaymentUnavailable,
+    /// One op of an approved changeset failed, so none was applied. The
+    /// code is the op's own.
+    #[error("operation {op} ({command}) failed, nothing was applied: {source}")]
+    ChangesetOp {
+        op: usize,
+        command: String,
+        source: Box<CommandError>,
+    },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -119,6 +127,7 @@ impl CommandError {
             CommandError::ChangesetDecided => "changeset.decided",
             CommandError::ChangesetStale => "changeset.stale",
             CommandError::PaymentUnavailable => "payment.unavailable",
+            CommandError::ChangesetOp { source, .. } => source.code(),
             CommandError::Other(_) => "internal",
         }
     }
@@ -216,6 +225,14 @@ impl Commands {
     /// Policy runs before deserialization so an unauthorised caller learns
     /// nothing about the input shape.
     pub async fn run(&self, ctx: &Ctx, name: &str, input: Value) -> Result<Value, CommandError> {
+        self.authorize(ctx, name)?.run(ctx, input).await
+    }
+
+    /// The checks [`Commands::run`] makes before it executes: not-found,
+    /// policy, agent/visitor autonomy. For a caller that applies a
+    /// command's effect itself on its own transaction (an approved
+    /// changeset), so the registry's checks keep applying to it.
+    pub fn authorize(&self, ctx: &Ctx, name: &str) -> Result<&dyn ErasedCommand, CommandError> {
         let cmd = self
             .by_name
             .get(name)
@@ -246,7 +263,7 @@ impl Commands {
                 }
             },
         }
-        cmd.run(ctx, input).await
+        Ok(cmd.as_ref())
     }
 
     /// The input schema of a registered command (whether or not it is
