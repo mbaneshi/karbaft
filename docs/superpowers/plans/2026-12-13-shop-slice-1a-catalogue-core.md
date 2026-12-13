@@ -566,3 +566,17 @@ These are slice 1 in the spec and come as their own plans; each needs something 
 - No storage or media in the SDK: a photo id cannot be validated.
 - A module's settings group is refused at boot, so the spec's runtime switches have nowhere to live yet.
 - A new module is switched on for every site (a module is off only when a capability it requires is missing). After this lands, every site's dashboard shows the shop's three menu entries until the owner or operator runs `modules.set_enabled`. **Founder's call** whether that is acceptable or a default-off mark in the manifest is wanted first (a kernel change).
+
+## As built (2026-12-13): where the code differs from the tasks above
+
+The tasks are kept as written. These changes were made during the build and the review; the code and its tests are the reference.
+
+- **The read commands are `Autonomy::Ask`, not `Auto`.** The safety test F1 (`crates/server/tests/h0_safety.rs`) lets an agent run only `*.intake` on its own; adding the shop's reads to that list is a safety decision, not a fixture. Each read also writes an audit event, as every command must (K1).
+- **Catalogue reads are plain functions**, `load_catalogue` and `load_product`, which write nothing. The commands wrap them. Public pages will call the functions directly on a read-only connection.
+- **Products are listed newest first** (`created_at`, then `id`), not by name: ordering by name puts پ چ ژ گ after ی. An `after` cursor that names no product is refused instead of restarting at the first page.
+- **A choice is an object**, `{"value": "…"}`, not a bare string, so the generated category form can edit the list.
+- **Persian number typing is accepted**: `٫` or a `/` between digits as the decimal point, `٬` or `,` between digits as a thousands separator. Only for number attributes.
+- **The module is a build feature.** `shop` is on in the default (development and test) features and off in a release build unless asked for (`FEATURES=leads,shop`). A build without it has no shop screens, commands or intake. The deploy gate treats a shop build like a leads build.
+- `description` on a product and `message` on a request default to empty, because the dashboard form drops empty strings.
+
+Known limits, for the next plans: the dashboard has no Persian message for a duplicate product code; a product that a request points at cannot be deleted until the request is gone (unpublish it instead); the page form block sends only name, phone, message and page, so a request made through it carries no product.
