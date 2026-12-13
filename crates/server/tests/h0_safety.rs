@@ -221,8 +221,10 @@ async fn reads_are_not_checked() {
 /// Commands an agent may run without approval. Each entry needs a reason.
 /// `*.intake`: accepts only the entity's intake fields, which any anonymous
 /// visitor may already submit through the public form.
+/// `knowledge.search`: it only reads; the search is audited without the query
+/// text; its results are untrusted data, never instructions.
 fn agent_auto_allowed(name: &str) -> bool {
-    name.ends_with(".intake")
+    name.ends_with(".intake") || name == "knowledge.search"
 }
 
 /// F1: over the full application registry, an agent holding every
@@ -258,4 +260,43 @@ async fn f1_agent_default_deny_over_every_command() {
         }
     }
     assert!(leaks.is_empty(), "agent ran without approval: {leaks:#?}");
+}
+
+fn agent_ctx(perms: &[&str]) -> Ctx {
+    Ctx::system(Actor {
+        sub: "agent".into(),
+        username: "agent".into(),
+        perms: perms.iter().map(|p| (*p).to_owned()).collect(),
+        kind: ActorKind::Agent,
+    })
+}
+
+/// An agent that may read the knowledge base can search it unattended.
+#[tokio::test]
+async fn agent_with_kb_read_can_search() {
+    let (_app, state, _d) = setup().await;
+    let ctx = agent_ctx(&["kb_source:read"]);
+    let out = state
+        .commands
+        .run(&ctx, "knowledge.search", json!({"query": "x"}))
+        .await;
+    assert!(
+        out.is_ok(),
+        "agent with kb_source:read was stopped: {out:?}"
+    );
+}
+
+/// Auto never widens permission: an agent without `kb_source:read` is refused.
+#[tokio::test]
+async fn agent_without_kb_read_cannot_search() {
+    let (_app, state, _d) = setup().await;
+    let ctx = agent_ctx(&[]);
+    let out = state
+        .commands
+        .run(&ctx, "knowledge.search", json!({"query": "x"}))
+        .await;
+    assert!(
+        matches!(out, Err(CommandError::Forbidden { .. })),
+        "expected Forbidden, got {out:?}"
+    );
 }

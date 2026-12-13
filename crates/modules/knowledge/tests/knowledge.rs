@@ -390,11 +390,11 @@ async fn retrieved_injection_grants_nothing() {
 }
 
 #[tokio::test]
-async fn an_agent_needs_approval_to_search_in_v1() {
+async fn an_agent_may_search_without_approval() {
     let site = site().await;
-    let err = site
+    let out = site
         .run_as(&site.agent(), "knowledge.search", json!({"query": "x"}))
         .await
-        .unwrap_err();
-    assert_eq!(err.code(), "command.needs_approval");
+        .unwrap();
+    assert_eq!(out["untrusted"], true);
 }

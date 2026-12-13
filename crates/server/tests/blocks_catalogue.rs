@@ -119,7 +119,7 @@ async fn every_block_and_variant_renders_its_fixture() {
     // A marker from each fixture shows once per variant.
     for (needle, n) in [
         ("کلینیک دندان‌پزشکی نمونه", 3), // hero × 3
-        ("هزینهٔ روشن", 2),              // cards
+        ("هزینهٔ روشن", 3),              // cards × 3
         ("محیطی آرام برای کودکان", 2),  // image_text
         ("اتاق درمان شمارهٔ یک", 2),     // image
         ("فضای کلینیک", 2),             // gallery
@@ -132,7 +132,7 @@ async fn every_block_and_variant_renders_its_fixture() {
         ("پیام در بله", 4),                  // actions × 2 + contact × 2
         ("سفید کردن دندان در دو جلسه", 2),   // before/after
         ("هنوز نوشته‌ای منتشر نشده است.", 2), // posts, none yet
-        ("درخواست نوبت", 1),                 // form
+        ("درخواست نوبت", 2),                 // form × 2
     ] {
         assert_eq!(html.matches(needle).count(), n, "{needle}");
     }
@@ -154,6 +154,8 @@ async fn every_block_and_variant_renders_its_fixture() {
         "contact contact-split",
         "actions actions-inline",
         "ba ba-stacked",
+        "lead lead-compact",
+        "cards-strip",
     ] {
         assert!(html.contains(class), "{class}");
     }
@@ -414,4 +416,36 @@ async fn posts_block_lists_newest_posts_with_jalali_dates() {
     assert!(b < a, "newest first");
     assert!(!html.contains("نوشته c"), "count limits the list");
     assert!(html.contains("<time datetime=\"2026-12-08\">۱۷ آذر ۱۴۰۵</time>"));
+}
+
+/// The strip is a plain list of short points: one item each, no card surface.
+#[tokio::test]
+async fn cards_strip_is_a_plain_list_of_short_points() {
+    let (app, c, _d) = setup().await;
+    let page = json!({"slug": "strip", "title": "نوار", "published": true, "doc": {"sections": [{"blocks": [
+        {"id": "trust", "type": "cards", "variant": "strip", "props": {"items": [
+            {"title": "میزبانی ایرانی"},
+            {"title": "پشتیبان روزانه", "body": "هر شب"},
+            {"title": "گواهی امن"}
+        ]}}
+    ]}]}});
+    let (s, body) = create_page(&app, &c, page).await;
+    assert!(s.is_success(), "{s} {body}");
+    let (s, html) = call(&app, "GET", "/strip", None, None).await;
+    assert_eq!(s, StatusCode::OK);
+    let start = html
+        .find("<ul class=\"cards-strip\"")
+        .expect("strip rendered");
+    let end = html[start..].find("</ul>").unwrap() + start;
+    let strip = &html[start..end];
+    assert_eq!(strip.matches("<li>").count(), 3, "{strip}");
+    for title in ["میزبانی ایرانی", "پشتیبان روزانه", "گواهی امن"]
+    {
+        assert!(
+            strip.contains(&format!("<strong>{title}</strong>")),
+            "{title} in {strip}"
+        );
+    }
+    assert!(strip.contains("<span>هر شب</span>"), "{strip}");
+    assert!(!strip.contains("class=\"card\""), "{strip}");
 }

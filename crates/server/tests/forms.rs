@@ -71,24 +71,31 @@ async fn setup_with(link: bool, trust_proxy: bool) -> T {
         .await
         .unwrap();
     let admin = login(&app, "admin").await;
-    let page = json!({"slug": "home", "title": "خانه", "published": true,
+    let home = json!({"slug": "home", "title": "خانه", "published": true,
     "doc": {"sections": [{"blocks": [
         {"id": "contact", "type": "form", "props": {"title": "درخواست مشاوره", "target": "lead"}}
     ]}]}});
-    let res = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v1/entities/page")
-                .header(header::COOKIE, &admin)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(json!({"data": page}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert!(res.status().is_success(), "create page: {}", res.status());
+    // The quick sign-up strip: the compact variant, which asks for consent.
+    let start = json!({"slug": "start", "title": "شروع", "published": true,
+    "doc": {"sections": [{"blocks": [
+        {"id": "start", "type": "form", "variant": "compact", "props": {"target": "lead"}}
+    ]}]}});
+    for page in [home, start] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/entities/page")
+                    .header(header::COOKIE, &admin)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({"data": page}).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(res.status().is_success(), "create page: {}", res.status());
+    }
     if link {
         sqlx::query(
             r#"INSERT INTO settings ("group", value, version) VALUES ('notify', '{"bale_chat_id":"777"}', 1)"#,
@@ -157,6 +164,13 @@ async fn submit_from(
 async fn submit(t: &T, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
     submit_from(t, "/f/home/contact", fields, "203.0.113.7").await
 }
+
+/// Posts to the compact sign-up strip on `/start`.
+async fn submit_start(t: &T, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
+    submit_from(t, "/f/start/start", fields, "203.0.113.7").await
+}
+
+const CONSENT_ERROR: &str = "برای ثبت درخواست، این گزینه را تیک بزنید.";
 
 const GOOD: &[(&str, &str)] = &[
     ("name", "مریم"),
@@ -499,7 +513,7 @@ async fn lead_events_carry_no_personal_values() {
             .unwrap();
     assert_eq!(
         changed.as_deref(),
-        Some(r#"["message","name","page","phone","status"]"#),
+        Some(r#"["consent","message","name","page","phone","status"]"#),
         "H0-3: names only"
     );
     let all: Vec<String> = sqlx::query_scalar(
@@ -570,4 +584,84 @@ async fn an_admin_erases_a_lead_and_agents_cannot() {
     };
     assert!(names(t.state.commands.list_for(&admin)).contains(&"lead.erase".to_owned()));
     assert!(!names(t.state.commands.list_for(&agent)).contains(&"lead.erase".to_owned()));
+}
+
+/// The compact variant shows the consent wording, so it may not be sent
+/// without the tick; what the visitor typed is kept for the second try.
+#[tokio::test]
+async fn compact_without_consent_rerenders_and_stores_nothing() {
+    let t = setup(false).await;
+    let (status, _, body) = submit_start(&t, &[("name", "مریم"), ("phone", "09123456789")]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(CONSENT_ERROR), "{body}");
+    assert!(body.contains("value=\"مریم\""), "the typed name is kept");
+    assert!(
+        body.contains("value=\"09123456789\""),
+        "the typed mobile is kept"
+    );
+    assert!(leads(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn compact_with_consent_stores_the_lead() {
+    let t = setup(false).await;
+    let (status, location, _) = submit_start(
+        &t,
+        &[
+            ("name", "مریم"),
+            ("phone", "۰۹۱۲ ۳۴۵ ۶۷۸۹"),
+            ("consent", "1"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/start?sent=1#start"));
+    let leads = leads(&t).await;
+    assert_eq!(leads.len(), 1);
+    assert_eq!(leads[0]["phone"], "09123456789");
+    assert_eq!(leads[0]["consent"], true);
+    assert_eq!(leads[0]["message"], "");
+    assert_eq!(leads[0]["page"], "start");
+}
+
+/// The default variant never showed the wording, so a posted `consent`
+/// proves nothing and is not recorded.
+#[tokio::test]
+async fn default_form_ignores_a_posted_consent() {
+    let t = setup(false).await;
+    let mut fields = GOOD.to_vec();
+    fields.push(("consent", "1"));
+    let (status, _, _) = submit(&t, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(leads(&t).await[0]["consent"], false);
+}
+
+#[tokio::test]
+async fn compact_form_markup() {
+    let t = setup(false).await;
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get("/start").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let page = std::str::from_utf8(&body).unwrap();
+    let start = page.find("<form").expect("form rendered");
+    let end = page[start..].find("</form>").expect("form closed") + start;
+    let form = &page[start..end];
+    assert!(form.contains("lead-compact"), "{form}");
+    for field in ["name", "phone", "consent", "website"] {
+        let needle = format!("name=\"{field}\"");
+        assert_eq!(form.matches(&needle).count(), 1, "{needle} in {form}");
+    }
+    assert!(!form.contains("name=\"message\""), "{form}");
+    let tick = form.find("name=\"consent\"").unwrap();
+    let tag_start = form[..tick].rfind('<').unwrap();
+    let tag_end = form[tick..].find('>').unwrap() + tick;
+    let tag = &form[tag_start..tag_end];
+    assert!(tag.contains("type=\"checkbox\""), "{tag}");
+    assert!(tag.contains("required"), "{tag}");
+    assert!(form.contains("href=\"/privacy\""), "{form}");
 }

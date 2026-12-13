@@ -28,6 +28,7 @@ use std::sync::Mutex;
 pub const BODY_LIMIT: usize = 16 * 1024;
 
 const PHONE_ERROR: &str = "شمارهٔ موبایل درست نیست.";
+const CONSENT_ERROR: &str = "برای ثبت درخواست، این گزینه را تیک بزنید.";
 
 /// Per-key sliding-window limit, kept in memory. Memory is bounded: expired
 /// keys are pruned periodically and whenever the map is full; when it is
@@ -277,14 +278,18 @@ pub async fn submit(
         Ok(None) => return closed(&state).await,
         Err(e) => return server_error(&state, "form page lookup", &e),
     };
-    let target = page
+    let block = page
         .doc
         .sections
         .iter()
         .flat_map(|s| s.blocks.iter())
-        .find(|b| b.id == block_id && b.type_ == "form")
+        .find(|b| b.id == block_id && b.type_ == "form");
+    let target = block
         .and_then(|b| b.props["target"].as_str())
         .map(str::to_owned);
+    // Only the compact variant shows the consent wording, so only it may
+    // ask for the tick or record it.
+    let asks_consent = block.is_some_and(|b| b.variant.as_deref() == Some("compact"));
     let Some(target) = target else {
         return closed(&state).await;
     };
@@ -323,10 +328,14 @@ pub async fn submit(
         return res;
     }
 
-    let values: BTreeMap<String, String> = ["name", "phone", "message"]
+    let consent = asks_consent && !field("consent").is_empty();
+    let mut values: BTreeMap<String, String> = ["name", "phone", "message"]
         .into_iter()
         .map(|k| (k.to_owned(), field(k)))
         .collect();
+    if consent {
+        values.insert("consent".to_owned(), "1".to_owned());
+    }
     let rerender = |errors: BTreeMap<String, String>| FormState {
         sent: false,
         block_id: Some(block_id.clone()),
@@ -334,7 +343,13 @@ pub async fn submit(
         values: values.clone(),
     };
 
-    // 4. Intake (the core normalizes the phone: `x-type: phone`) as an anonymous visitor.
+    // 4. A form that asks for consent is not sent without it.
+    if asks_consent && !consent {
+        let errors = BTreeMap::from([("consent".to_owned(), CONSENT_ERROR.to_owned())]);
+        return render_page(&state, &page, &rerender(errors), false, None).await;
+    }
+
+    // 5. Intake (the core normalizes the phone: `x-type: phone`) as an anonymous visitor.
     let ctx = Ctx {
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
@@ -345,6 +360,7 @@ pub async fn submit(
         "name": values["name"],
         "phone": values["phone"],
         "message": values["message"],
+        "consent": consent,
         "page": page.slug,
     }});
     match state
@@ -352,7 +368,7 @@ pub async fn submit(
         .run(&ctx, &format!("{target}.intake"), input)
         .await
     {
-        // 5. POST/redirect/GET.
+        // 6. POST/redirect/GET.
         Ok(_) => sent(&state, &page.slug, &block_id),
         Err(CommandError::Invalid(e)) => {
             let errors = field_errors(&e);

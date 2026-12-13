@@ -322,9 +322,13 @@ pub enum ToolOutcome {
 
 /// Runs command `name` as the effect of step `step_no`, with
 /// `cause = effect_key(run, step_no)` (derived here, never caller-supplied).
-/// Skips the run when that effect already committed. Read-only commands log
-/// nothing, so they simply run again. `pool` is needed for the applied and
-/// fence checks (neither `Commands` nor `Ctx` carries one).
+/// Skips the run when that effect already committed. A read that logs
+/// nothing simply runs again. A read that writes an audit event (such as
+/// `knowledge.search`) does leave an event under the key: if it crashes after
+/// its commit, the resumed step counts it as already done and does not run it
+/// again, so its output is lost and the model is told only that it was done.
+/// `pool` is needed for the applied and fence checks (neither `Commands` nor
+/// `Ctx` carries one).
 ///
 /// The lease fence is re-checked immediately before the command runs; a lost
 /// lease returns `Forbidden("lease lost")` without running it.

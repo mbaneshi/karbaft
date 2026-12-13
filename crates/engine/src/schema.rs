@@ -3,6 +3,7 @@
 
 use sqlx::SqlitePool;
 
+/// Version 1 baseline. Never edit; add a step to `MIGRATIONS`.
 pub const SETUP: &str = "
 CREATE TABLE IF NOT EXISTS engine_run (
     id TEXT PRIMARY KEY,
@@ -88,7 +89,70 @@ CREATE TABLE IF NOT EXISTS engine_control (
 );
 ";
 
+/// Ordered schema steps applied on top of `SETUP` (version 1). Versions are
+/// strictly ascending and start at 2. Each step runs in its own transaction
+/// together with the version bump.
+pub const MIGRATIONS: &[(i64, &str)] = &[(
+    2,
+    "
+ALTER TABLE engine_approval ADD COLUMN step_no INTEGER;
+ALTER TABLE engine_approval ADD COLUMN result TEXT;
+ALTER TABLE engine_approval ADD COLUMN expires_at TEXT;
+",
+)];
+
+/// Create the baseline, then bring the database up to the latest version.
+/// Safe to call any number of times.
 pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
+    debug_assert!(
+        MIGRATIONS.first().is_none_or(|m| m.0 == 2)
+            && MIGRATIONS.windows(2).all(|w| w[0].0 < w[1].0),
+        "MIGRATIONS must be strictly ascending from 2"
+    );
     sqlx::raw_sql(SETUP).execute(pool).await?;
+    sqlx::raw_sql("CREATE TABLE IF NOT EXISTS engine_schema_version (version INTEGER NOT NULL)")
+        .execute(pool)
+        .await?;
+    sqlx::raw_sql(
+        "INSERT INTO engine_schema_version (version)
+         SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM engine_schema_version)",
+    )
+    .execute(pool)
+    .await?;
+    for (target, sql) in MIGRATIONS {
+        let mut conn = pool.acquire().await?;
+        sqlx::raw_sql("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+        let step = async {
+            let current: i64 = sqlx::query_scalar("SELECT MAX(version) FROM engine_schema_version")
+                .fetch_one(&mut *conn)
+                .await?;
+            if current < *target {
+                sqlx::raw_sql(*sql).execute(&mut *conn).await?;
+                sqlx::query("UPDATE engine_schema_version SET version = ?")
+                    .bind(*target)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+            anyhow::Ok(())
+        }
+        .await;
+        match step {
+            Ok(()) => {
+                sqlx::raw_sql("COMMIT").execute(&mut *conn).await?;
+            }
+            Err(e) => {
+                let _ = sqlx::raw_sql("ROLLBACK").execute(&mut *conn).await;
+                return Err(e);
+            }
+        }
+    }
     Ok(())
+}
+
+/// Current schema version; a database with no version row is at version 1.
+pub async fn version(pool: &SqlitePool) -> anyhow::Result<i64> {
+    let v: Option<i64> = sqlx::query_scalar("SELECT MAX(version) FROM engine_schema_version")
+        .fetch_one(pool)
+        .await?;
+    Ok(v.unwrap_or(1))
 }
