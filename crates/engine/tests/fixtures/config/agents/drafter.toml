@@ -1,0 +1,9 @@
+role = "drafter"
+model_class = "writer"
+skills = ["draft-post"]
+tools = ["read_kb", "send_message"]
+max_turns = 20
+per_run_usd = 0.2
+node = "hub"
+reads_untrusted = false
+reads_sensitive = true

@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS engine_step (
     finished_at TEXT,
     PRIMARY KEY (run_id, step_no)
 );
+CREATE TABLE IF NOT EXISTS engine_config_version (
+    hash TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    loaded_at TEXT NOT NULL
+);
 ";
 
 pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
