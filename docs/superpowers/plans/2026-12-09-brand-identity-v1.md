@@ -1,5 +1,7 @@
 # Karbaft Brand Identity v1.0 Implementation Plan
 
+> **Status: executed, merged in #124.** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Dress the Karbaft dashboard, karbaft.ir's own site theme, the favicon/PWA manifest and the bot avatar in the approved identity through the existing DTCG tokens, with every contrast pair passing the existing gate.

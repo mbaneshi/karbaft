@@ -1,6 +1,6 @@
 # ground — Final architecture research, stress test and review package
 
-> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0 candidate).** Kept as the research record.
+> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0, approved FD-1).** Kept as the research record. Names are from before FD-33 (`ground` → `karb`).
 
 > Last research round before **Architecture Baseline v1**. Research only: H0 is unchanged, and no code was changed. Snapshot `feat/phase-s2-agent` @ `98834a9`.
 > Reads on top of `ARCHITECTURE_BLUEPRINT.md` (the entry point), which in turn reconciles `AUDIT.md`, `REVIEW_ROUND_2.md`, `COMPOSITION.md`, `SYSTEM_ARCHITECTURE.md`. This file **adds** what those lack and **classifies** every proposal. It does not restate them.

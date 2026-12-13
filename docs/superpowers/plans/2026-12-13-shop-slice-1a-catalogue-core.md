@@ -1,5 +1,7 @@
 # Shop slice 1a: catalogue core Implementation Plan
 
+> **Status: executed, merged in #230.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A `shop` module that holds a store's catalogue (categories with attribute sets, products with photos and price) and its purchase requests, usable from the dashboard's generated screens and through commands, proven on a mobile-phone shop's data.

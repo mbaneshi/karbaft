@@ -1,5 +1,7 @@
 # karbaft.ir Landing Page, Step 1 — Implementation Plan
 
+> **Status: executed, merged in #231.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** karbaft.ir's home page becomes the landing page of the approved design, composed from the existing block catalogue plus two new variants, with a sign-up strip that records a lead with consent.
