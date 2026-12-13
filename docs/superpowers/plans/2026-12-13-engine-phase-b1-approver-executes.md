@@ -1,5 +1,7 @@
 # Engine phase B, step 1: the approver executes — Implementation Plan
 
+> **Status: executed, merged in #227.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make an engine-approved action actually happen: the approved command runs as the approving person, at the moment of approval, and the kernel's autonomy rules become a floor under the engine's risk tiers.

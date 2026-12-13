@@ -1,8 +1,8 @@
 # ground — Architecture blueprint (consolidation)
 
-> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0 candidate).** Kept as the research record.
+> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0, approved FD-1).** Kept as the research record. Names are from before FD-33 (`ground` → `karb`).
 
-> **The single entry point** for ground's architecture. It reconciles `AUDIT.md`, `REVIEW_ROUND_2.md`, `COMPOSITION.md`, `SYSTEM_ARCHITECTURE.md`, the ADRs, `KERNEL.md` and `VISION.md`. Where they disagree, this file says which wins.
+> Originally the entry point for ground's architecture; that role passed to `ARCHITECTURE_BASELINE.md`. It reconciled `AUDIT.md`, `REVIEW_ROUND_2.md`, `COMPOSITION.md`, `SYSTEM_ARCHITECTURE.md`, the ADRs, `KERNEL.md` and `VISION.md`. Where they disagreed, this file said which won.
 > Research and design: H0 is unchanged; nothing here authorizes a refactor. Snapshot `feat/phase-s2-agent` @ `98834a9`.
 > Tags: **[V]** verified · **[A]** accepted decision (owner/ADR) · **[P]** new proposal · **[Q]** open question.
 

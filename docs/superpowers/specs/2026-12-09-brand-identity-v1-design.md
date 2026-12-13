@@ -1,6 +1,6 @@
 # Karbaft Brand Identity v1.0 — design
 
-Date: 2026-12-09 · Status: **draft, awaiting founder approval** · Box: Karbaft's own surfaces (dashboard look, karbaft.ir, bot avatar); the engine stays brand-independent (FD-24)
+Date: 2026-12-09 · Status: **approved (FD-28); built in #124** · Box: Karbaft's own surfaces (dashboard look, karbaft.ir, bot avatar); the engine stays brand-independent (FD-24; amended by FD-33: the engine is `karb`, Karbaft-branded)
 
 Decided by the founder on 2026-12-09: the symbol and palette of `karbaft_complete_marketing_asset_kit.html` (plan B, "Modular Intelligence") are **final** and become Brand Identity v1.0; option 2, recolour the dashboard now, with a recorded limited exception to FD-18; reuse ADR 0021 and the DTCG tokens; WCAG contrast enforced; locally hosted Vazirmatn only; keep Ground brand-independent; preserve behaviour; regenerate visual baselines; keep business-card and signature details configurable; the Persian name is «کاربافت».
 

@@ -1,5 +1,7 @@
 # Capability layer: wave 1 plan (parallel lanes)
 
+> **Status: executed, merged in the wave-1 lane PRs (#63, #65, #66 and siblings).** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 Spec: `docs/superpowers/specs/2026-12-07-capability-layer-design.md` · Issue #56
 
 ## How we go faster: lanes in worktrees
