@@ -282,7 +282,7 @@ fn render_chrome(
     (header, footer)
 }
 
-async fn not_found(state: &AppState) -> Response {
+pub(crate) async fn not_found(state: &AppState) -> Response {
     let (site, theme) = base_ctx(state).await;
     match state
         .renderer
@@ -524,7 +524,7 @@ async fn home(State(state): State<AppState>, Query(q): Query<PageQuery>, visit: 
 }
 
 /// Counts the view when the response is a 200, then returns it.
-fn counted(state: &AppState, visit: &Visit, res: Response) -> Response {
+pub(crate) fn counted(state: &AppState, visit: &Visit, res: Response) -> Response {
     analytics::count(state, visit, res.status());
     res
 }

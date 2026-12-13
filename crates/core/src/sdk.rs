@@ -65,6 +65,11 @@
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
 //!
+//! # Public pages (ADR 0026)
+//! `ModuleBuilder::public_page(PublicPage { .. })` mounts a page whose loader
+//! reads through a read-only [`Read`]; `templates` ships its templates
+//! (`<module>/<name>.html`), `sitemap` lists its addresses. Checked at boot.
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -76,6 +81,9 @@ pub use crate::ctx::Ctx;
 pub use crate::entity::Entity;
 pub use crate::module::{Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
+pub use crate::public_page::{
+    PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
+};
 pub use crate::types::PHONE;
 
 /// The connection an entity hook (`Entity::on_created`) writes through: the
