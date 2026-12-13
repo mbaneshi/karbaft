@@ -15,6 +15,12 @@
 //! that uses it is added, and rewritten to `/media/<id>`. Each file uploads
 //! once per apply; items already on the site are kept as they are, so a
 //! second apply uploads nothing. Missing files fail before any write.
+//!
+//! **Vars.** `{{business_name}}` and `{{city}}` in any string of the pack are
+//! filled from [`PackVars`] before anything else, in one pass: a value is
+//! never expanded again, so a name holding `{{city}}`, quotes or `$(…)` lands
+//! verbatim. A missing value fills with nothing, so a pack must read well
+//! either way. Any other `{{…}}` is left as it is.
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
@@ -373,13 +379,147 @@ impl Media<'_> {
     }
 }
 
+/// The longest value a var may hold, in characters.
+pub const MAX_VAR_CHARS: usize = 100;
+/// The largest vars file read, in bytes (the job runner's limit too).
+pub const MAX_VARS_FILE: u64 = 2048;
+
+/// What a site's pack is filled with (RFC §10): the business name and city a
+/// person typed, so they are data, never code. Each is at most
+/// [`MAX_VAR_CHARS`] characters, one line, with no control characters.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PackVars {
+    pub business_name: Option<String>,
+    pub city: Option<String>,
+}
+
+impl PackVars {
+    /// Reads `key=value` lines (`business_name`, `city`); anything else, a
+    /// repeated key, an over-long or control-character value, refuses the
+    /// whole file. The value is everything after the first `=`.
+    pub fn from_file(path: &Path) -> anyhow::Result<PackVars> {
+        let len = std::fs::metadata(path)
+            .with_context(|| format!("reading {}", path.display()))?
+            .len();
+        anyhow::ensure!(len <= MAX_VARS_FILE, "vars file over {MAX_VARS_FILE} bytes");
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let mut vars = PackVars::default();
+        for (n, line) in text.split_terminator('\n').enumerate() {
+            let n = n + 1;
+            let (key, value) = line
+                .split_once('=')
+                .ok_or_else(|| anyhow!("vars line {n}: not key=value"))?;
+            anyhow::ensure!(
+                value.chars().count() <= MAX_VAR_CHARS,
+                "vars line {n}: {key} is over {MAX_VAR_CHARS} characters"
+            );
+            anyhow::ensure!(
+                !value.chars().any(char::is_control),
+                "vars line {n}: {key} holds a control character"
+            );
+            let slot = match key {
+                "business_name" => &mut vars.business_name,
+                "city" => &mut vars.city,
+                _ => anyhow::bail!("vars line {n}: unknown key {key:?}"),
+            };
+            anyhow::ensure!(slot.is_none(), "vars line {n}: {key} given twice");
+            *slot = Some(value.to_owned());
+        }
+        Ok(vars)
+    }
+
+    fn value(&self, key: &str) -> Option<&str> {
+        match key {
+            "business_name" => Some(self.business_name.as_deref().unwrap_or("")),
+            "city" => Some(self.city.as_deref().unwrap_or("")),
+            _ => None,
+        }
+    }
+
+    /// One pass over `s`: each known placeholder becomes its value, which is
+    /// copied out and never scanned again.
+    fn fill_str(&self, s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(i) = rest.find("{{") {
+            out.push_str(&rest[..i]);
+            let after = &rest[i + 2..];
+            match after
+                .find("}}")
+                .and_then(|j| Some((j, self.value(&after[..j])?)))
+            {
+                Some((j, value)) => {
+                    out.push_str(value);
+                    rest = &after[j + 2..];
+                }
+                None => {
+                    out.push_str("{{");
+                    rest = after;
+                }
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn fill_value(&self, v: &mut Value) {
+        match v {
+            Value::String(s) if s.contains("{{") => *s = self.fill_str(s),
+            Value::Array(a) => a.iter_mut().for_each(|x| self.fill_value(x)),
+            Value::Object(o) => o.values_mut().for_each(|x| self.fill_value(x)),
+            _ => {}
+        }
+    }
+}
+
+/// The pack with every string filled from `vars` (see the module notes).
+pub fn fill(pack: &Pack, vars: &PackVars) -> anyhow::Result<Pack> {
+    let mut v = serde_json::to_value(pack)?;
+    vars.fill_value(&mut v);
+    let mut filled: Pack = serde_json::from_value(v).context("filling pack vars")?;
+    filled.dir.clone_from(&pack.dir);
+    Ok(filled)
+}
+
+/// What a dry run shows of the filled text: `  <kind> <slug>: <text>` for
+/// each page or post string that held a placeholder, filled from `vars`.
+pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
+    fn walk(vars: &PackVars, v: &Value, head: &str, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) if s.contains("{{") => {
+                let filled = vars.fill_str(s);
+                if filled != *s {
+                    out.push(format!("  {head}: {filled}"));
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(vars, x, head, out)),
+            Value::Object(o) => o.values().for_each(|x| walk(vars, x, head, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for page in &pack.pages {
+        let head = format!("page {}", page.slug);
+        walk(vars, &serde_json::to_value(page)?, &head, &mut out);
+    }
+    for post in &pack.posts {
+        let head = format!("post {}", post.slug);
+        walk(vars, &serde_json::to_value(post)?, &head, &mut out);
+    }
+    Ok(out)
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
+/// The pack is filled from `vars` first ([`fill`]).
 pub async fn apply(
     state: &AppState,
     pack: &Pack,
+    vars: &PackVars,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    let pack = &fill(pack, vars)?;
     check_form_targets(state, pack)?;
     check_media(pack)?;
     let ctx = seeder(state);
@@ -579,6 +719,19 @@ mod tests {
         assert!(refs_in("media/../secret").is_empty(), "no path tricks");
         assert!(refs_in("media/.hidden").is_empty());
         assert!(refs_in("](media/../x)").is_empty());
+    }
+
+    #[test]
+    fn fill_is_one_pass() {
+        let vars = PackVars {
+            business_name: Some("{{city}} $(x)".into()),
+            city: Some("شیراز".into()),
+        };
+        assert_eq!(
+            vars.fill_str("{{business_name}}/{{city}}/{{other}}/{{"),
+            "{{city}} $(x)/شیراز/{{other}}/{{"
+        );
+        assert_eq!(PackVars::default().fill_str("a{{city}}b"), "ab");
     }
 
     #[test]

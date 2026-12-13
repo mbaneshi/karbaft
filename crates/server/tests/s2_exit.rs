@@ -100,6 +100,7 @@ async fn north_star_agent() {
     pack::apply(
         &state,
         &pack::by_name("professional").expect("built-in pack"),
+        &pack::PackVars::default(),
         false,
     )
     .await

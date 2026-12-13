@@ -423,7 +423,9 @@ async fn setup_from_pack() -> (Router, AppState, tempfile::TempDir) {
         .await
         .unwrap();
     let pro = karb_server::pack::by_name("professional").unwrap();
-    karb_server::pack::apply(&state, &pro, false).await.unwrap();
+    karb_server::pack::apply(&state, &pro, &karb_server::pack::PackVars::default(), false)
+        .await
+        .unwrap();
     (app, state, dir)
 }
 
