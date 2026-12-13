@@ -620,3 +620,45 @@ async fn failed_model_steps_count_against_max_turns() {
     assert_eq!(t.p1.seen.lock().unwrap().len(), 3);
     assert_eq!(t.journal.steps(&id).await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn worker_that_lost_its_lease_waiting_for_the_spend_lock_makes_no_model_call() {
+    let t = setup(cheap()).await;
+    let id = new_run(&t, 300_000).await;
+    // Another run's model call holds the process-wide spend lock.
+    let held = t.deps.budgets.spend_lock().await;
+    let w1 = Runner::new(t.deps.clone());
+    let worker = tokio::spawn(async move { w1.work_once("w1").await });
+
+    // Wait until w1 has begun its model step and is queued on the lock.
+    let mut polls = 0;
+    loop {
+        let steps = t.journal.steps(&id).await.unwrap();
+        if steps
+            .last()
+            .is_some_and(|s| s.kind == StepKind::Model && s.status == StepStatus::Started)
+        {
+            break;
+        }
+        polls += 1;
+        assert!(polls < 1_000, "w1 never reached the spend lock");
+        tokio::task::yield_now().await;
+    }
+
+    // w1's lease lapses while it waits, and w2 takes the run over.
+    t.clock.advance(Duration::seconds(61));
+    assert_eq!(t.runs.claim_due("w2", 1).await.unwrap().len(), 1);
+    drop(held);
+
+    assert_eq!(worker.await.unwrap().unwrap(), 1);
+    assert!(t.p1.seen.lock().unwrap().is_empty());
+    assert!(t.p2.seen.lock().unwrap().is_empty());
+    let spends: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_spend")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(spends, 0);
+    let run = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!(run.status, RunStatus::Running);
+    assert_eq!(run.lease_worker.as_deref(), Some("w2"));
+}

@@ -258,6 +258,12 @@ impl Runner {
             .get(&c.run.id)
             .await?
             .context("run not found")?;
+        // The wait for the lock can outlast the lease: never pay for a call
+        // on a run another worker now owns.
+        if run.status != RunStatus::Running || run.lease_token != c.lease.token {
+            drop(spend);
+            return Ok(Flow::Halt);
+        }
         let estimate = self.deps.cost.estimate();
         if let BudgetDecision::Deny { scope } =
             self.deps.budgets.preflight(&run, role, estimate).await?
