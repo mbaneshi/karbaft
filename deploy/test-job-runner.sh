@@ -1,0 +1,423 @@
+#!/usr/bin/env bash
+# Exercises deploy/karb-job-runner unprivileged, in a temporary root with a
+# stub karb-ctl. Like test-agent-ops.sh, the runner has no switch for this:
+# the test builds its own copy with the install constants (root prefix,
+# required uid) changed, and checks that the shipped file still carries the
+# production values. The runner itself is Linux-only (GNU stat and find,
+# flock); elsewhere only the shipped-file checks run.
+# Run: bash deploy/test-job-runner.sh
+set -euo pipefail
+umask 022
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+src=$root/deploy/karb-job-runner
+T=$(mktemp -d)
+T=$(cd "$T" && pwd -P)
+trap 'rm -rf "$T"' EXIT
+R=$T/root
+runner=$R/usr/local/sbin/karb-job-runner
+me=$(id -u)
+mygid=$(id -g)
+
+fails=0 passes=0
+ok() { echo "ok   $*"; passes=$((passes + 1)); }
+bad() { echo "FAIL $*" >&2; fails=$((fails + 1)); }
+check() { local what=$1; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
+not() { ! "$@"; }
+
+# --- the shipped files ----------------------------------------------------------
+check "shipped: file exists" [ -f "$src" ]
+check "shipped: shebang is /usr/bin/bash -p" [ "$(head -1 "$src")" = '#!/usr/bin/bash -p' ]
+check "shipped: no root prefix" grep -qx "readonly R=''" "$src"
+check "shipped: runs as uid 0" grep -qx 'readonly OPS_UID=0' "$src"
+check "shipped: agent user is karb-agent" grep -qx 'readonly AGENT_USER=karb-agent' "$src"
+# shellcheck disable=SC2016 # literal text in the script
+check "shipped: karb-ctl path is fixed" grep -qx 'readonly KARB_CTL=$R/usr/local/sbin/karb-ctl' "$src"
+check "shipped: clean PATH line" grep -qx 'PATH=/usr/sbin:/usr/bin' "$src"
+check "shipped: umask 077" grep -qx 'umask 077' "$src"
+check "shipped: set -euo pipefail" grep -qx 'set -euo pipefail' "$src"
+check "shipped: no eval" not grep -Eq '(^|[^a-z_])eval([^a-z_]|$)' "$src"
+check "shipped: never sources a file" not grep -Eq '(^[[:space:]]*|[;&|][[:space:]]*)(source|\.)[[:space:]]+[^[:space:]|]' "$src"
+check "shipped: sudoers unchanged (one rule, status only)" [ "$(grep -v '^#' "$root/deploy/karb-agent.sudoers")" = 'karb-agent ALL=(root) NOPASSWD: /usr/local/sbin/karb-agent-ops status' ]
+check "shipped: sudoers never names the runner" not grep -q 'karb-job-runner' "$root/deploy/karb-agent.sudoers"
+pu=$root/deploy/karb-job-runner.path
+su=$root/deploy/karb-job-runner.service
+check "path unit: watches the spool" grep -qx 'PathChanged=/var/lib/karb-agent/jobs' "$pu"
+check "path unit: retriggers while a job is waiting" grep -qx 'PathExistsGlob=/var/lib/karb-agent/jobs/\*.job' "$pu"
+check "path unit: never creates the spool" grep -qx 'MakeDirectory=no' "$pu"
+check "service: oneshot" grep -qx 'Type=oneshot' "$su"
+check "service: runs the installed runner" grep -qx 'ExecStart=/usr/local/sbin/karb-job-runner' "$su"
+check "service: no devices" grep -qx 'PrivateDevices=yes' "$su"
+
+# The runner never reads the vars file (free text: business name, city). Its
+# bytes are copied by `head -c` and the copy is handed to karb-ctl pack-apply;
+# no line naming it may parse, expand or print it.
+vlines=$(grep -n 'vars' "$src" | grep -v '^[0-9]*:[[:space:]]*#' || true)
+check "runner never reads the vars file" not grep -Eq '(read |mapfile|readarray|source|grep|awk|sed |cut |tr |cat |\$\(<|<<<|printf.*\$\(|echo .*\$\(< )' <<<"$vlines"
+check "the vars copy is made only by head -c" [ "$(grep -c 'head -c .*vars' <<<"$vlines")" = 1 ]
+# shellcheck disable=SC2016 # literal text in the script
+check "the vars copy reaches karb only through pack-apply" grep -q 'pack-apply "$site" .*vars' <<<"$vlines"
+
+if [ "$(uname -s)" != Linux ] || ! command -v flock >/dev/null; then
+	echo "skip: the behaviour checks need Linux (GNU stat/find, flock)"
+	echo "$passes passed, $fails failed"
+	[ "$fails" = 0 ]
+	exit
+fi
+
+# --- a test root ------------------------------------------------------------------
+A=$R/var/lib/karb-agent
+mkdir -p "$R/usr/local/sbin" "$R/etc/karb" "$A/jobs" "$A/results" "$R/var/lib/private/karb" \
+	"$R/srv/packs/professional" "$R/srv/versions" "$R/srv/releases" "$R/traefik"
+chmod 0755 "$A"
+chmod 0770 "$A/jobs" "$A/results"
+echo '{}' >"$R/srv/packs/professional/pack.json"
+for v in v1.0.0 v1.1.0-beta; do printf '#!/bin/sh\n' >"$R/srv/versions/karb-$v"; chmod 0755 "$R/srv/versions/karb-$v"; done
+ln -s ../versions/karb-v1.0.0 "$R/srv/releases/new-sites"
+ln -s ../versions/karb-v1.1.0-beta "$R/srv/releases/beta"
+printf '# site host port\ntaban taban.ir 18310\nyousefi yousefi.ir 18320\n' >"$R/etc/karb/instances"
+printf 'www\nshop-reserved\n' >"$R/etc/karb/reserved-sites"
+agent_uid() { printf 'root:x:0:0::/root:/bin/sh\nkarb-agent:x:%s:%s::/:/usr/sbin/nologin\n' "$1" "$mygid" >"$R/etc/passwd"; }
+agent_uid "$me"
+env_default() {
+	cat >"$R/etc/karb/ctl.env" <<EOF
+# ctl.env for the test
+TRAEFIK_DYNAMIC=/traefik
+PAUSED_URL=http://127.0.0.1:18999
+PROVISION_ZONE=demo.test
+PROVISION_PORT_MIN=18700
+PROVISION_PORT_MAX=18799
+PROVISION_MAX_SITES=20
+PROVISION_MIN_FREE_MB=1
+PROVISION_MAX_JOBS_PER_HOUR=50
+PROVISION_MAX_JOBS_PER_DAY=100
+SPOOL_MAX_FILES=8
+PACKS_DIR=/srv/packs
+RELEASES_DIR="/srv/releases"
+EOF
+}
+env_default
+setenv() { sed -i "s|^$1=.*|$1=$2|" "$R/etc/karb/ctl.env"; }
+
+build() { # build <uid>: the test copy of the runner
+	sed -e "1s|.*|#!$BASH -p|" \
+		-e "s|^readonly R=''\$|readonly R='$R'|" \
+		-e "s|^readonly OPS_UID=0\$|readonly OPS_UID=$1|" "$src" >"$runner"
+	chmod 0755 "$runner"
+}
+build "$me"
+strip() { sed -E -e 1d -e '/^readonly (R|OPS_UID)=/d' "$1"; }
+check "test copy differs only in the shebang and two install lines" diff <(strip "$src") <(strip "$runner")
+
+# The stub karb-ctl: logs every call; `$T/fail-<command>` makes that command
+# fail. pack-apply records what the vars file it was given looked like.
+cat >"$R/usr/local/sbin/karb-ctl" <<EOF
+#!$BASH
+set -u
+echo "\$*" >>"$T/log"
+env >"$T/ctl-env"
+[ ! -e "$T/fail-\$1" ] || exit 1
+case \$1 in
+provision)
+	# What the agent would see right now.
+	{ [ -e "$A/jobs/\$(cat "$T/cur")".job ] && echo spool || echo nospool; cat "$A/state/\$(cat "$T/cur")"; } >"$T/seen-at-provision" 2>&1 ;;
+pack-apply)
+	if [ -n "\${4:-}" ]; then
+		stat -c '%u %a %h' -- "\$4" >"$T/vars-meta"
+		cp -- "\$4" "$T/vars-seen"
+		echo "\$4" >"$T/vars-path"
+	fi ;;
+exec)
+	case "\$*" in *'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;; esac ;;
+esac
+exit 0
+EOF
+chmod 0755 "$R/usr/local/sbin/karb-ctl"
+
+run() { # run: sets rc and err
+	rc=0
+	: >"$T/log"
+	"$runner" >"$T/out" 2>"$T/err" || rc=$?
+	err=$(<"$T/err")
+}
+n=0
+newid() { n=$((n + 1)); id=$(printf '%032x' "$n"); } # sets id
+put() { # put <id> <ext> <content>: as the agent writes it, 0600
+	printf '%s' "$3" >"$A/jobs/$1.$2"
+	chmod 0600 "$A/jobs/$1.$2"
+}
+VARS=$'business_name=کلینیک "دندان\' $(id) `x` {{city}}\ncity=شیراز\n'
+provision() { # provision <id> <site> [release]: a job and its vars
+	local rel=''
+	[ -z "${3:-}" ] || rel="release=$3"$'\n'
+	put "$1" vars "$VARS"
+	put "$1" job "id=$1"$'\n'"verb=provision"$'\n'"site=$2"$'\n'"pack=professional"$'\n'"$rel"
+	echo "$1" >"$T/cur"
+}
+state() { cat "$A/state/$1" 2>/dev/null || true; }
+inv() { cksum <"$R/etc/karb/instances"; }
+spool_empty() { [ -z "$(ls -A "$A/jobs")" ]; }
+no_ctl() { [ ! -s "$T/log" ]; }
+refused() { # refused <what> <id>: no change, no karb-ctl, the job consumed, failed=preflight
+	local what=$1 id=$2
+	if [ "$rc" = 0 ] && no_ctl && [ "$(inv)" = "$inv0" ] && spool_empty &&
+		grep -qx 'failed=preflight' "$A/state/$id" 2>/dev/null && grep -qx 'steps=queued' "$A/state/$id"; then
+		ok "$what"
+	else
+		bad "$what (rc=$rc err=$err state=$(state "$id") log=$(cat "$T/log"))"
+	fi
+}
+
+# --- environment -----------------------------------------------------------------
+build $((me + 1))
+run
+check "wrong uid refused (exit 3)" [ "$rc" = 3 ]
+build "$me"
+newid
+provision "$id" alpha1
+setenv PROVISION_ZONE 'bad zone'
+run
+check "bad ctl.env: exit 4, nothing consumed" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+env_default
+sed -i '/^SPOOL_MAX_FILES=/d' "$R/etc/karb/ctl.env"
+run
+check "missing ctl.env key: exit 4" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+env_default
+echo 'PROVISION_MAX_SITES=99' >>"$R/etc/karb/ctl.env"
+run
+check "repeated ctl.env key: exit 4" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+env_default
+chmod 0777 "$A/jobs"
+run
+check "world-writable spool: exit 4" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+chmod 0770 "$A/jobs"
+rm -f "$A/jobs/"*
+
+# --- the happy path ----------------------------------------------------------------
+newid
+provision "$id" alpha1
+run
+check "provision runs (exit 0)" [ "$rc" = 0 ]
+check "state: every step, no failure" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created,ready' ]
+check "state file is 0644" [ "$(stat -c %a "$A/state/$id")" = 644 ]
+check "inventory line: lowest free port, the zone" grep -qx 'alpha1 alpha1.demo.test 18700' "$R/etc/karb/instances"
+check "karb-ctl: provision, pack-apply, create-owner, smoke, in order" [ "$(cut -d' ' -f1 "$T/log" | tr '\n' ' ')" = 'provision pack-apply exec smoke ' ]
+check "provision uses the new-sites pointer, labelled" grep -qx "provision alpha1 $R/srv/versions/karb-v1.0.0 v1.0.0" "$T/log"
+check "pack-apply gets the pack directory" grep -q "^pack-apply alpha1 $R/srv/packs/professional " "$T/log"
+check "create-owner as the site's user, setup link" grep -qx "exec alpha1 -- user create-owner --config /etc/karb/alpha1.toml owner --setup-link" "$T/log"
+check "karb-ctl gets a clean environment" [ "$(grep -Ev '^(PWD|SHLVL|_|OLDPWD)=' "$T/ctl-env" | sort | tr '\n' ' ')" = 'LANG=C.UTF-8 PATH=/usr/sbin:/usr/bin ' ]
+check "state is written before the spool name goes (the agent always sees the job)" grep -qx 'steps=queued,allocated' "$T/seen-at-provision"
+check "the job has left the spool once work starts" [ "$(head -1 "$T/seen-at-provision")" = nospool ]
+check "vars copy reached pack-apply byte for byte" cmp -s "$T/vars-seen" <(printf '%s' "$VARS")
+vp=$(cat "$T/vars-path")
+check "vars copy sits in the runner's root-only directory" [ "${vp#"$A/runner/"}" != "$vp" ]
+check "vars copy is root's, 0600, one link" [ "$(cat "$T/vars-meta")" = "$me 600 1" ]
+check "vars copy removed after the job" [ ! -e "$vp" ]
+check "no vars left anywhere" [ -z "$(find "$A" -name '*vars*')" ]
+check "token file: the token only" [ "$(cat "$A/results/$id.token")" = 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ]
+check "token file: agent's, 0600" [ "$(stat -c '%u %a' "$A/results/$id.token")" = "$me 600" ]
+check "token never in the state file" not grep -q tokABC "$A/state/$id"
+check "token never logged" not grep -q tokABC "$T/err" "$T/out"
+check "business name never logged" not grep -q 'کلینیک' "$T/err" "$T/out"
+check "site listed as provisioned" grep -qx alpha1 "$A/provisioned"
+check "spool empty" spool_empty
+check "work dir cleaned" [ ! -e "$A/runner/$id" ]
+check "runner.lock in place" [ -f "$A/runner.lock" ]
+
+newid
+provision "$id" beta1 beta
+run
+check "a named release" grep -qx "provision beta1 $R/srv/versions/karb-v1.1.0-beta v1.1.0-beta" "$T/log"
+check "next port" grep -qx 'beta1 beta1.demo.test 18701' "$R/etc/karb/instances"
+
+# --- same id twice: one job, one site --------------------------------------------------
+inv0=$(inv)
+st0=$(state "$id")
+provision "$id" gamma1
+run
+check "same id twice: no karb-ctl call" no_ctl
+check "same id twice: inventory unchanged" [ "$(inv)" = "$inv0" ]
+check "same id twice: state unchanged" [ "$(state "$id")" = "$st0" ]
+check "same id twice: duplicate consumed" spool_empty
+
+# --- refusals ---------------------------------------------------------------------------
+inv0=$(inv)
+newid; provision "$id" c1
+setenv PROVISION_MAX_SITES 4
+run; refused "host full (PROVISION_MAX_SITES)" "$id"
+env_default
+newid; provision "$id" c1
+setenv PROVISION_MIN_FREE_MB 999999999
+run; refused "low disk (PROVISION_MIN_FREE_MB)" "$id"
+env_default
+newid; provision "$id" c1
+setenv PROVISION_MAX_JOBS_PER_HOUR 2
+run; refused "rate limit per hour" "$id"
+env_default
+newid; provision "$id" c1
+setenv PROVISION_MAX_JOBS_PER_DAY 2
+run; refused "rate limit per day" "$id"
+env_default
+newid; provision "$id" c1
+setenv PROVISION_PORT_MAX 18701
+run; refused "no free port in the range" "$id"
+env_default
+newid; provision "$id" c1
+for i in 1 2 3 4 5 6 7; do put "$(printf '%032x' $((900 + i)))" vars x; done
+run
+refused_cap=$(state "$id")
+rm -f "$A/jobs/"*
+check "spool over SPOOL_MAX_FILES refused" [ "$refused_cap" = $'verb=provision\nsteps=queued\nfailed=preflight' ]
+
+me1=$((me + 1))
+newid; provision "$id" c1
+agent_uid "$me1"
+run; refused "wrong owner" "$id"
+agent_uid "$me"
+newid; provision "$id" c1
+mv "$A/jobs/$id.job" "$T/real.job"
+ln -s "$T/real.job" "$A/jobs/$id.job"
+run; refused "symlink" "$id"
+check "symlink target untouched" [ -f "$T/real.job" ]
+newid; provision "$id" c1
+ln "$A/jobs/$id.job" "$T/extra-link"
+run; refused "hard link" "$id"
+rm -f "$T/extra-link"
+newid; provision "$id" c1
+rm "$A/jobs/$id.job"
+mkfifo "$A/jobs/$id.job"
+run; refused "a fifo is never opened" "$id"
+newid; put "$id" vars "$VARS"
+mkdir "$A/jobs/$id.job"
+run; refused "a directory" "$id"
+newid; put "$id" vars "$VARS"
+put "$id" job "id=$id"$'\nverb=provision\nsite=c1\npack=professional\n'"release=$(printf 'a%.0s' $(seq 1 30))"$'\n'
+size=$(stat -c %s "$A/jobs/$id.job")
+printf '%*s' $((1025 - size)) '' | tr ' ' '#' >>"$A/jobs/$id.job"
+check "the oversized file is 1025 bytes" [ "$(stat -c %s "$A/jobs/$id.job")" = 1025 ]
+run; refused "1025-byte job file" "$id"
+newid; provision "$id" c1
+head -c 2049 /dev/zero | tr '\0' a >"$A/jobs/$id.vars"
+run; refused "2049-byte vars file" "$id"
+job() { # job <what> <id> <content>: a provision job with these exact lines
+	put "$2" vars "$VARS"
+	put "$2" job "$3"
+	run; refused "$1" "$2"
+}
+newid; job "unknown key" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional\nport=18999\n'
+newid; job "repeated key" "$id" "id=$id"$'\nverb=provision\nsite=c1\nsite=c2\npack=professional\n'
+newid; job "keys out of order" "$id" "id=$id"$'\nsite=c1\nverb=provision\npack=professional\n'
+newid; job "id differs from the file name" "$id" "id=$(printf '%032x' 999)"$'\nverb=provision\nsite=c1\npack=professional\n'
+newid; job "unknown verb" "$id" "id=$id"$'\nverb=remove\nsite=c1\npack=professional\n'
+newid; job "bad site" "$id" "id=$id"$'\nverb=provision\nsite=C1;id\npack=professional\n'
+newid; job "site too short" "$id" "id=$id"$'\nverb=provision\nsite=ab\npack=professional\n'
+newid; job "site path" "$id" "id=$id"$'\nverb=provision\nsite=../x\npack=professional\n'
+newid; job "reserved site (built in)" "$id" "id=$id"$'\nverb=provision\nsite=www\npack=professional\n'
+newid; job "reserved site (reserved-sites)" "$id" "id=$id"$'\nverb=provision\nsite=shop-reserved\npack=professional\n'
+newid; job "taken site (inventory)" "$id" "id=$id"$'\nverb=provision\nsite=taban\npack=professional\n'
+mkdir -p "$R/var/lib/private/karb/old1"
+newid; job "taken site (data left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old1\npack=professional\n'
+touch "$R/etc/karb/old2.toml"
+newid; job "taken site (config left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old2\npack=professional\n'
+echo x >"$R/traefik/karb-old3.yml"
+newid; job "taken site (route file)" "$id" "id=$id"$'\nverb=provision\nsite=old3\npack=professional\n'
+newid; job "unknown pack" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=nope\n'
+newid; job "unknown release" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional\nrelease=stable\n'
+newid; job "release with a path" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional\nrelease=../versions/karb-v1.0.0\n'
+newid; job "no trailing newline" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional'
+newid; job "carriage return" "$id" "id=$id"$'\r\nverb=provision\nsite=c1\npack=professional\n'
+newid; job "space around =" "$id" "id=$id"$'\nverb = provision\nsite=c1\npack=professional\n'
+newid; job "blank line" "$id" "id=$id"$'\n\nverb=provision\nsite=c1\npack=professional\n'
+newid; job "NUL byte" "$id" "id=$id"$'\nverb=provision\nsite=c1\x00x\npack=professional\n'
+newid; job "suspend with a pack" "$id" "id=$id"$'\nverb=suspend\nsite=alpha1\npack=professional\n'
+newid; put "$id" job "id=$id"$'\nverb=provision\nsite=c1\npack=professional\n'
+run; refused "provision without its vars file" "$id"
+mv "$R/srv/releases/new-sites" "$T/new-sites"
+newid; provision "$id" c1
+run; refused "no new-sites pointer" "$id"
+mv "$T/new-sites" "$R/srv/releases/new-sites"
+chmod 0777 "$R/srv/versions/karb-v1.0.0"
+newid; provision "$id" c1
+run; refused "a release binary others can write" "$id"
+chmod 0755 "$R/srv/versions/karb-v1.0.0"
+touch "$A/jobs/junk.job" "$A/jobs/$(printf '%032X' 255).job"
+run
+check "malformed job names are removed" spool_empty
+check "malformed names: no karb-ctl call" no_ctl
+
+# --- suspend and resume ---------------------------------------------------------------------
+site_job() { put "$1" job "id=$1"$'\n'"verb=$2"$'\n'"site=$3"$'\n'; run; }
+newid; site_job "$id" suspend taban
+refused "suspend of a hand-provisioned site (taban) refused" "$id"
+newid; site_job "$id" resume yousefi
+refused "resume of a hand-provisioned site refused" "$id"
+newid; site_job "$id" suspend alpha1
+check "suspend of a site the runner made" grep -qx 'suspend alpha1' "$T/log"
+check "suspend: only that call" [ "$(wc -l <"$T/log")" = 1 ]
+check "suspend: state" [ "$(state "$id")" = $'verb=suspend\nsteps=queued,suspended' ]
+newid; site_job "$id" resume alpha1
+check "resume of a site the runner made" grep -qx 'resume alpha1' "$T/log"
+check "resume: state" [ "$(state "$id")" = $'verb=resume\nsteps=queued,resumed' ]
+touch "$T/fail-suspend"
+newid; site_job "$id" suspend alpha1
+check "a failed suspend: failed=suspended" [ "$(state "$id")" = $'verb=suspend\nsteps=queued\nfailed=suspended' ]
+rm "$T/fail-suspend"
+
+# --- two jobs queued, both done, oldest first ---------------------------------------------------
+a=$(printf 'f%031x' 1) b=$(printf 'e%031x' 2)
+provision "$a" ddd1
+provision "$b" ddd2
+touch -d '2026-01-01 00:00:01' "$A/jobs/$a.job"
+touch -d '2026-01-01 00:00:02' "$A/jobs/$b.job"
+run
+check "two jobs: first ready" grep -q ',ready$' "$A/state/$a"
+check "two jobs: second ready" grep -q ',ready$' "$A/state/$b"
+check "two jobs: oldest first" [ "$(grep '^provision' "$T/log" | cut -d' ' -f2 | tr '\n' ' ')" = 'ddd1 ddd2 ' ]
+check "two jobs: spool empty" spool_empty
+# A job arriving while the runner holds the lock is done by the run that waits.
+newid; provision "$id" ddd3
+exec 8>"$A/runner.lock"
+flock 8
+( "$runner" >/dev/null 2>&1 ) &
+waiter=$!
+sleep 0.5
+check "a second runner waits for the lock" [ -e "$A/jobs/$id.job" ]
+flock -u 8
+exec 8>&-
+wait "$waiter"
+check "the waiting runner did the job" grep -q ',ready$' "$A/state/$id"
+
+# --- failure after preflight: keep everything, record the step, no retry ---------------------------
+touch "$T/fail-pack-apply"
+newid; provision "$id" eee1
+run
+check "failed pack: exit 0" [ "$rc" = 0 ]
+check "failed pack: failed=pack_applied" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned\nfailed=pack_applied' ]
+check "failed pack: inventory kept" grep -q '^eee1 eee1.demo.test ' "$R/etc/karb/instances"
+check "failed pack: the site is stopped behind its paused page" grep -qx 'suspend eee1' "$T/log"
+check "failed pack: nothing removed" not grep -Eq '^(remove|restore|rollback)' "$T/log"
+check "failed pack: no owner created" not grep -q 'create-owner' "$T/log"
+check "failed pack: not listed as provisioned" not grep -qx eee1 "$A/provisioned"
+check "failed pack: vars copy removed" [ -z "$(find "$A" -name '*vars*')" ]
+check "failed pack: job kept for a person" [ -f "$A/runner/$id/job" ]
+check "failed pack: no token" [ ! -e "$A/results/$id.token" ]
+rm "$T/fail-pack-apply"
+run
+check "failed pack: never retried" no_ctl
+provision "$id" eee1
+run
+check "failed pack: the same id again is not retried" no_ctl
+check "failed pack: state still says so" grep -qx 'failed=pack_applied' "$A/state/$id"
+touch "$T/fail-provision"
+newid; provision "$id" eee2
+run
+check "failed provision: failed=provisioned" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated\nfailed=provisioned' ]
+check "failed provision: inventory kept" grep -q '^eee2 ' "$R/etc/karb/instances"
+rm "$T/fail-provision"
+touch "$T/fail-smoke"
+newid; provision "$id" eee3
+run
+check "failed readiness: failed=ready, token still handed over" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+rm "$T/fail-smoke"
+
+echo "$passes passed, $fails failed"
+[ "$fails" = 0 ]

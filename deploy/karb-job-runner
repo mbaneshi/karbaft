@@ -1,0 +1,428 @@
+#!/usr/bin/bash -p
+# karb-job-runner: does the lifecycle jobs the unprivileged host agent puts in
+# its spool (provision, suspend, resume), as root. Installed root-owned as
+# /usr/local/sbin/karb-job-runner and started by karb-job-runner.path; the
+# agent gains no sudo right (RFC 2026-12-11-host-agent-wireguard-rfc.md §10,
+# FD-48). Takes no argument and reads nothing from its environment.
+#
+# Every file in the spool is hostile. A job is taken by hard-linking its name
+# into a root-only work directory (so the agent sees `queued` until the state
+# file exists), checked with lstat there (regular file, the agent's, one name
+# besides ours, size cap), copied byte-capped, and only the copy is parsed,
+# one fixed pattern per key. The vars file (business name, city) is never
+# parsed here: its bytes are copied and handed to `karb pack apply --vars`
+# as a systemd credential of the site's own process.
+#
+# Preflight runs before anything changes. A failure after it stops: the site
+# is put behind its paused page, nothing is deleted, nothing is retried, and
+# the state file names the step. Exit codes: 0 done (refused jobs included),
+# 3 a refused environment, 4 a bad host layout or ctl.env (jobs left queued).
+set -euo pipefail
+IFS=$' \t\n'
+
+# --- install constants -------------------------------------------------------
+# deploy/test-job-runner.sh builds a copy with exactly the first line, R and
+# OPS_UID changed; it also checks the shipped file carries these values.
+readonly R=''
+readonly OPS_UID=0
+readonly AGENT_USER=karb-agent
+readonly KARB_CTL=$R/usr/local/sbin/karb-ctl
+readonly ETC=$R/etc/karb
+readonly PASSWD=$R/etc/passwd
+readonly BASE=$R/var/lib/karb-agent
+readonly SITE_DATA=$R/var/lib/private/karb
+readonly DISK_PATH=$R/var/lib
+readonly CLEAN_LANG=C.UTF-8
+readonly JOB_MAX=1024
+readonly VARS_MAX=2048
+readonly TOKEN_MAX=256
+# Never a customer site name, whatever /etc/karb/reserved-sites says.
+readonly BUILTIN_RESERVED='www api admin mail smtp imap pop ftp ns1 ns2 root karb karbaft agent hub control status traefik'
+
+PATH=/usr/sbin:/usr/bin
+export PATH
+umask 077
+cd /
+exec </dev/null
+export LC_ALL=C
+
+readonly SPOOL=$BASE/jobs STATE=$BASE/state RESULTS=$BASE/results
+readonly PROVISIONED=$BASE/provisioned LOCK=$BASE/runner.lock WORK=$BASE/runner
+readonly HISTORY=$BASE/runner/history
+
+log() { echo "karb-job-runner: $*" >&2; }
+fatal() { log "$1"; exit "$2"; }
+
+if [ "$(id -u)" != "$OPS_UID" ]; then fatal 'refused environment (wrong uid)' 3; fi
+
+# --- the host layout ---------------------------------------------------------
+
+# meta <path>: "type uid gid mode links size" of the name itself (lstat).
+meta() { stat -c '%F|%u|%g|%a|%h|%s' -- "$1" 2>/dev/null; }
+
+# A directory: owned by root, group as given (or any), no write for others,
+# and no group write unless the group is the agent's.
+check_dir() {
+	local path=$1 group=$2 m t u g mode
+	m=$(meta "$path") || fatal "missing $path" 4
+	IFS='|' read -r t u g mode _ _ <<<"$m"
+	[[ $t == directory && $u == "$OPS_UID" ]] || fatal "$path must be a directory owned by root" 4
+	((8#$mode & 8#002)) && fatal "$path is writable by others" 4
+	if [[ $group == - ]]; then
+		((8#$mode & 8#020)) && fatal "$path is group-writable" 4
+	else
+		[[ $g == "$group" ]] || fatal "$path must belong to the group of $AGENT_USER" 4
+	fi
+	return 0
+}
+
+# A root-owned regular file nobody else may write.
+check_root_file() {
+	local m t u mode
+	m=$(meta "$1") || fatal "missing $1" 4
+	IFS='|' read -r t u _ mode _ _ <<<"$m"
+	[[ ($t == 'regular file' || $t == 'regular empty file') && $u == "$OPS_UID" ]] || fatal "$1 must be a regular file owned by root" 4
+	((8#$mode & 8#022)) && fatal "$1 is writable by group or others" 4
+	return 0
+}
+
+AGENT_UID='' AGENT_GID=''
+agent_ids() {
+	local line
+	check_root_file "$PASSWD"
+	line=$(awk -F: -v u="$AGENT_USER" '$1 == u { print $3 " " $4; exit }' "$PASSWD")
+	[[ $line =~ ^([0-9]+)\ ([0-9]+)$ ]] || fatal "no user $AGENT_USER" 4
+	AGENT_UID=${BASH_REMATCH[1]} AGENT_GID=${BASH_REMATCH[2]}
+	[[ $AGENT_UID != "$OPS_UID" ]] || [[ -n $R ]] || fatal "$AGENT_USER must not be root" 4
+}
+
+# --- ctl.env: only our keys, each with its own pattern; never sourced ----------
+declare -A CFG=()
+readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
+valid_value() {
+	local k=$1 v=$2
+	case $k in
+	TRAEFIK_DYNAMIC | PACKS_DIR | RELEASES_DIR)
+		[[ $v =~ ^(/[A-Za-z0-9_][A-Za-z0-9._-]*)+$ && /$v/ != */../* && /$v/ != */./* ]] ;;
+	PAUSED_URL) [[ $v =~ ^http://127\.0\.0\.1:[0-9]{1,5}$ ]] ;;
+	PROVISION_ZONE) [[ $v =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ;;
+	*) [[ $v =~ ^[0-9]{1,9}$ ]] ;;
+	esac
+}
+read_config() {
+	local f=$ETC/ctl.env line k v
+	check_root_file "$f"
+	while IFS= read -r line || [[ -n $line ]]; do
+		[[ $line =~ ^([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
+		k=${BASH_REMATCH[1]} v=${BASH_REMATCH[2]}
+		[[ " $KEYS " == *" $k "* ]] || continue
+		[[ -z ${CFG[$k]+x} ]] || fatal "ctl.env: $k is set twice" 4
+		if [[ $v =~ ^\"(.*)\"$ ]]; then v=${BASH_REMATCH[1]}; fi
+		valid_value "$k" "$v" || fatal "ctl.env: bad $k" 4
+		CFG[$k]=$v
+	done <"$f"
+	for k in $KEYS; do
+		[[ $k == TRAEFIK_DYNAMIC || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
+	done
+	((CFG[PROVISION_PORT_MIN] >= 1024 && CFG[PROVISION_PORT_MIN] <= CFG[PROVISION_PORT_MAX] && CFG[PROVISION_PORT_MAX] <= 65535)) ||
+		fatal 'ctl.env: bad port range' 4
+	return 0
+}
+
+# --- karb-ctl ------------------------------------------------------------------
+# A clean environment and a closed stdin; its stdout goes to the journal
+# unless the caller redirects it.
+ctl() { env -i PATH="$PATH" LANG="$CLEAN_LANG" "$KARB_CTL" "$@" </dev/null; }
+
+# --- state ---------------------------------------------------------------------
+STEPS=''
+write_state() { # write_state <id> <verb> [failed-step]
+	local id=$1 verb=$2 failed=${3:-} tmp=$STATE/.$1.tmp
+	{
+		echo "verb=$verb"
+		echo "steps=$STEPS"
+		if [[ -n $failed ]]; then echo "failed=$failed"; fi
+	} >"$tmp"
+	chmod 0644 "$tmp"
+	mv -f -T -- "$tmp" "$STATE/$id"
+}
+step() { STEPS+=,$2; write_state "$1" "$VERB"; }
+
+# Takes a spool name away without opening it: renamed into the work
+# directory (rename never follows a link), then removed there.
+drop() { # drop <id> <ext>
+	local name=$SPOOL/$1.$2 trash=$WORK/.trash.$1.$2
+	[[ -e $name || -L $name ]] || return 0
+	rm -rf --one-file-system -- "$trash"
+	mv -T -- "$name" "$trash"
+	rm -rf --one-file-system -- "$trash"
+}
+
+# --- reading a job ----------------------------------------------------------------
+REASON=''
+# Every caller returns right after: `set -e` does not act inside a function
+# called from `if !`, so a refusal must never rely on it.
+refuse() { REASON=$1; }
+
+# check_taken <path> <max> <links>: the work-directory name of a spool file,
+# checked with lstat: a regular file of the agent's, at most <max> bytes,
+# with exactly <links> names.
+check_taken() {
+	local m t u mode h size
+	m=$(meta "$1") || { refuse 'vanished'; return 1; }
+	IFS='|' read -r t u _ mode h size <<<"$m"
+	[[ $t == 'regular file' ]] || { refuse "not a regular file ($t)"; return 1; }
+	[[ $u == "$AGENT_UID" ]] || { refuse 'wrong owner'; return 1; }
+	[[ $h == "$3" ]] || { refuse 'wrong link count'; return 1; }
+	((size <= $2)) || { refuse 'too large'; return 1; }
+	return 0
+}
+
+VERB='' SITE='' PACK='' RELEASE=''
+# Strict: fixed key order, one pattern per value, nothing else.
+parse_job() { # parse_job <copy> <id>
+	local f=$1 id=$2 lines n bad
+	bad=$(tr -d 'a-z0-9.=\n-' <"$f" | head -c 1 | wc -c)
+	((bad == 0)) || { refuse 'a byte outside [a-z0-9.=-] and newline'; return 1; }
+	[[ -s $f && $(tail -c 1 "$f" | wc -l) == 1 ]] || { refuse 'no final newline'; return 1; }
+	mapfile -t lines <"$f"
+	n=${#lines[@]}
+	((n >= 3 && n <= 5)) || { refuse 'wrong number of lines'; return 1; }
+	[[ ${lines[0]} =~ ^id=([0-9a-f]{32})$ && ${BASH_REMATCH[1]} == "$id" ]] || { refuse 'bad id line'; return 1; }
+	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume)$ ]] || { refuse 'bad verb line'; return 1; }
+	VERB=${BASH_REMATCH[1]}
+	[[ ${lines[2]} =~ ^site=([a-z][a-z0-9-]{2,30})$ ]] || { refuse 'bad site line'; return 1; }
+	SITE=${BASH_REMATCH[1]}
+	if [[ $VERB != provision ]]; then
+		((n == 3)) || { refuse "extra lines for $VERB"; return 1; }
+		return 0
+	fi
+	((n >= 4)) || { refuse 'no pack line'; return 1; }
+	[[ ${lines[3]} =~ ^pack=([a-z][a-z0-9-]{1,30})$ ]] || { refuse 'bad pack line'; return 1; }
+	PACK=${BASH_REMATCH[1]}
+	if ((n == 5)); then
+		[[ ${lines[4]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
+		RELEASE=${BASH_REMATCH[1]}
+	fi
+	return 0
+}
+
+# --- preflight ----------------------------------------------------------------------
+inventory_sites() { awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$ETC/instances"; }
+inventory_ports() { awk '!/^[[:space:]]*(#|$)/ { print $3 }' "$ETC/instances"; }
+is_provisioned() { [[ -f $PROVISIONED ]] && grep -qxF -- "$1" "$PROVISIONED"; }
+
+reserved() {
+	local r
+	for r in $BUILTIN_RESERVED; do [[ $1 != "$r" ]] || return 0; done
+	[[ -f $ETC/reserved-sites ]] && grep -qxF -- "$1" "$ETC/reserved-sites"
+}
+
+PORT='' BINARY='' LABEL=''
+free_port() {
+	local p used
+	used=" $(inventory_ports | tr '\n' ' ') "
+	for ((p = CFG[PROVISION_PORT_MIN]; p <= CFG[PROVISION_PORT_MAX]; p++)); do
+		[[ $used == *" $p "* ]] || { PORT=$p; return 0; }
+	done
+	return 1
+}
+
+jobs_since() { # jobs_since <seconds>: provisions started in that window
+	[[ -f $HISTORY ]] || { echo 0; return; }
+	awk -v t=$(($(date +%s) - $1)) '$1 > t' "$HISTORY" | wc -l
+}
+
+release_binary() {
+	local ptr m t u mode
+	ptr=$R${CFG[RELEASES_DIR]}/${RELEASE:-new-sites}
+	BINARY=$(readlink -e -- "$ptr") || return 1
+	m=$(meta "$BINARY") || return 1
+	IFS='|' read -r t u _ mode _ _ <<<"$m"
+	[[ $t == 'regular file' && $u == "$OPS_UID" && -x $BINARY ]] || return 1
+	((8#$mode & 8#022)) && return 1
+	LABEL=${BINARY##*/}
+	if [[ $LABEL =~ ^karb-([a-z0-9][a-z0-9._-]*)$ ]]; then LABEL=${BASH_REMATCH[1]}; else LABEL=''; fi
+	return 0
+}
+
+preflight_provision() {
+	local avail
+	reserved "$SITE" && { refuse 'reserved name'; return 1; }
+	grep -qxF -- "$SITE" < <(inventory_sites) && { refuse 'name in the inventory'; return 1; }
+	is_provisioned "$SITE" && { refuse 'name already provisioned'; return 1; }
+	[[ -e $ETC/$SITE.toml || -e $ETC/$SITE.d || -e $SITE_DATA/$SITE ]] && { refuse 'config or data left behind for this name'; return 1; }
+	if [[ -n ${CFG[TRAEFIK_DYNAMIC]:-} && -e $R${CFG[TRAEFIK_DYNAMIC]}/karb-$SITE.yml ]]; then
+		refuse 'a route file exists for this name'
+		return 1
+	fi
+	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { refuse 'unknown pack'; return 1; }
+	release_binary || { refuse 'unknown release'; return 1; }
+	(($(inventory_sites | wc -l) < CFG[PROVISION_MAX_SITES])) || { refuse 'host full'; return 1; }
+	free_port || { refuse 'no free port'; return 1; }
+	avail=$(df -Pm -- "$DISK_PATH" | awk 'NR == 2 { print $4 }')
+	[[ $avail =~ ^[0-9]+$ ]] || { refuse 'free disk unknown'; return 1; }
+	((avail >= CFG[PROVISION_MIN_FREE_MB])) || { refuse 'low disk'; return 1; }
+	(($(jobs_since 3600) < CFG[PROVISION_MAX_JOBS_PER_HOUR])) || { refuse 'hourly job limit'; return 1; }
+	(($(jobs_since 86400) < CFG[PROVISION_MAX_JOBS_PER_DAY])) || { refuse 'daily job limit'; return 1; }
+	return 0
+}
+
+# --- the verbs ---------------------------------------------------------------------
+# After preflight: each step either succeeds or ends the job with its name.
+fail() { # fail <id> <step>
+	write_state "$1" "$VERB" "$2"
+	log "job $1: $VERB $SITE failed at $2; everything is kept for a person (runbook: failed provision)"
+}
+
+# One line of [A-Za-z0-9_-], 16 to TOKEN_MAX characters.
+token_ok() {
+	local n
+	n=$(wc -c <"$1")
+	((n >= 17 && n <= TOKEN_MAX + 1)) || return 1
+	[[ $(wc -l <"$1") == 1 ]] || return 1
+	[[ $(tr -d 'A-Za-z0-9_\n-' <"$1" | wc -c) == 0 ]]
+}
+
+do_provision() {
+	local id=$1 jd=$WORK/$1 site=$SITE
+	date +%s >>"$HISTORY"
+	echo "$site $site.${CFG[PROVISION_ZONE]} $PORT" >>"$ETC/instances"
+	step "$id" allocated
+	if ! ctl provision "$site" "$BINARY" ${LABEL:+"$LABEL"} >&2; then
+		ctl suspend "$site" >&2 || true
+		fail "$id" provisioned
+		return
+	fi
+	step "$id" provisioned
+	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" >&2; then
+		rm -f -- "$jd/vars"
+		ctl suspend "$site" >&2 || true
+		fail "$id" pack_applied
+		return
+	fi
+	rm -f -- "$jd/vars"
+	step "$id" pack_applied
+	# The token is a credential: it goes from karb's stdout to a root-only
+	# file, then by rename to the agent. Never logged, never in the state.
+	if ! ctl exec "$site" -- user create-owner --config "/etc/karb/$site.toml" owner --setup-link >"$jd/token" ||
+		! token_ok "$jd/token"; then
+		rm -f -- "$jd/token"
+		ctl suspend "$site" >&2 || true
+		fail "$id" owner_created
+		return
+	fi
+	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
+	chmod 0600 "$jd/token"
+	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
+	step "$id" owner_created
+	if ! ctl smoke "$site" >&2; then
+		fail "$id" ready
+		return
+	fi
+	echo "$site" >>"$PROVISIONED"
+	step "$id" ready
+	rm -rf --one-file-system -- "$jd"
+	log "job $id: $site ready"
+}
+
+do_site_verb() { # suspend or resume a site the runner made
+	local id=$1 done_step
+	if [[ $VERB == suspend ]]; then done_step=suspended; else done_step=resumed; fi
+	if ! ctl "$VERB" "$SITE" >&2; then
+		fail "$id" "$done_step"
+		return
+	fi
+	step "$id" "$done_step"
+	rm -rf --one-file-system -- "${WORK:?}/$id"
+	log "job $id: $SITE $done_step"
+}
+
+# --- one job -----------------------------------------------------------------------
+process() {
+	local id=$1 jd=$WORK/$1 nfiles
+	VERB='' SITE='' PACK='' RELEASE='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+
+	# Same id again (a retry after a timeout): one job, one site.
+	if [[ -e $STATE/$id || -e $jd ]]; then
+		log "job $id: already taken; the duplicate is dropped"
+		drop "$id" job
+		drop "$id" vars
+		return
+	fi
+	nfiles=$(find "$SPOOL" -mindepth 1 -maxdepth 1 -printf . | wc -c)
+	mkdir -m 0700 -- "$jd"
+
+	if ! take "$id" "$nfiles"; then
+		log "job $id: refused: $REASON"
+		write_state "$id" "${VERB:-unknown}" preflight
+		rm -f -- "$jd/vars"
+		drop "$id" job
+		drop "$id" vars
+		rm -rf --one-file-system -- "$jd"
+		return
+	fi
+	# The agent sees `queued` from the state file before the name goes.
+	write_state "$id" "$VERB"
+	drop "$id" job
+	case $VERB in
+	provision) do_provision "$id" ;;
+	*) do_site_verb "$id" ;;
+	esac
+}
+
+# take <id> <files in the spool>: everything before the first change.
+take() {
+	local id=$1 jd=$WORK/$1
+	# A hard link, never an open: a symlink is linked as itself, a fifo is
+	# never opened, a directory cannot be linked.
+	ln -P -- "$SPOOL/$id.job" "$jd/job.in" 2>/dev/null || { refuse 'not a file that can be taken'; return 1; }
+	check_taken "$jd/job.in" "$JOB_MAX" 2 || return 1
+	head -c $((JOB_MAX + 1)) <"$jd/job.in" >"$jd/job"
+	rm -f -- "$jd/job.in"
+	(($(wc -c <"$jd/job") <= JOB_MAX)) || { refuse 'too large'; return 1; }
+	parse_job "$jd/job" "$id" || return 1
+	(($2 <= CFG[SPOOL_MAX_FILES])) || { refuse 'spool over SPOOL_MAX_FILES'; return 1; }
+	if [[ $VERB != provision ]]; then
+		is_provisioned "$SITE" || { refuse 'not a site this runner provisioned'; return 1; }
+		return 0
+	fi
+	# The vars file: renamed in, checked, its bytes copied. Never parsed.
+	[[ -e $SPOOL/$id.vars || -L $SPOOL/$id.vars ]] || { refuse 'no vars file'; return 1; }
+	mv -T -- "$SPOOL/$id.vars" "$jd/vars.in"
+	check_taken "$jd/vars.in" "$VARS_MAX" 1 || return 1
+	head -c $((VARS_MAX + 1)) <"$jd/vars.in" >"$jd/vars"
+	rm -f -- "$jd/vars.in"
+	(($(wc -c <"$jd/vars") <= VARS_MAX)) || { refuse 'vars file too large'; return 1; }
+	preflight_provision
+}
+
+# --- main ----------------------------------------------------------------------------
+agent_ids
+read_config
+check_dir "$BASE" -
+check_dir "$SPOOL" "$AGENT_GID"
+check_dir "$RESULTS" "$AGENT_GID"
+check_root_file "$ETC/instances"
+[[ -d $STATE ]] || mkdir -m 0755 -- "$STATE"
+[[ -d $WORK ]] || mkdir -m 0700 -- "$WORK"
+check_dir "$STATE" -
+check_dir "$WORK" -
+
+# One job at a time. A runner started while another works waits for it, then
+# finds whatever arrived meanwhile.
+exec 9>"$LOCK"
+flock 9
+
+# Names the agent never writes are removed unopened, so the loop ends.
+find "$SPOOL" -mindepth 1 -maxdepth 1 -name '*.job' -regextype posix-extended \
+	! -regex '.*/[0-9a-f]{32}\.job' -exec rm -rf --one-file-system -- {} + 2>/dev/null || true
+
+# Until the spool holds no job: the oldest first.
+while :; do
+	next=$(find "$SPOOL" -mindepth 1 -maxdepth 1 -regextype posix-extended -regex '.*/[0-9a-f]{32}\.job' \
+		-printf '%T@ %f\n' | sort -n | head -1)
+	[[ -n $next ]] || break
+	next=${next#* }
+	process "${next%.job}"
+done
