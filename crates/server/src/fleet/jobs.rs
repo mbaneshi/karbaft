@@ -6,7 +6,9 @@
 //! - `provisioning`, `suspending`, `resuming`: `GET /v1/job?id=`; a job the
 //!   host does not know (404) is posted again, same id.
 //!
-//! A job has succeeded when its last step is `ready` (for all three verbs);
+//! A job has succeeded when its last step is the runner's final step for its
+//! verb: `ready` for provision, `suspended` and `resumed` for the others
+//! (`deploy/karb-job-runner`);
 //! it has failed when the host names a failed step. The owner's one-time
 //! setup token comes back once, with whichever answer first carries it: the
 //! link `https://<site>.<zone>/admin/setup?token=…` goes out by SMS there and
@@ -176,7 +178,7 @@ impl Follower<'_> {
         if let Some(step) = job.failed_step {
             next.state = RequestState::Failed;
             next.failed_step = Some(step.chars().take(64).collect());
-        } else if job.steps.last().map(String::as_str) == Some("ready") {
+        } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
             next.state = match row.data.state {
                 RequestState::Provisioning if next.link_sent => RequestState::Ready,
                 // Built, but the owner has no way in: a person sends it.
@@ -251,5 +253,14 @@ impl Follower<'_> {
         {
             tracing::warn!(request = %row.id, error = %e.code(), "fleet jobs: state not saved");
         }
+    }
+}
+
+/// The step the job runner writes last when a job of this kind succeeds.
+fn done_step(state: RequestState) -> &'static str {
+    match state {
+        RequestState::Suspending => "suspended",
+        RequestState::Resuming => "resumed",
+        _ => "ready",
     }
 }

@@ -534,7 +534,8 @@ async fn suspend_then_resume() {
         }
     );
     assert_eq!(w.row(&id).await["state"], "suspending");
-    w.agent.set(&s, &["queued", "ready"], None);
+    // The runner's own final steps (deploy/karb-job-runner): not `ready`.
+    w.agent.set(&s, &["queued", "suspended"], None);
     w.follow().await;
     assert_eq!(w.row(&id).await["state"], "suspended");
 
@@ -544,7 +545,7 @@ async fn suspend_then_resume() {
         .to_owned();
     w.follow().await;
     assert_eq!(w.agent.posts().last().unwrap().0, "/v1/resume");
-    w.agent.set(&r, &["queued", "ready"], None);
+    w.agent.set(&r, &["queued", "resumed"], None);
     w.follow().await;
     assert_eq!(w.row(&id).await["state"], "ready");
     assert_eq!(w.sms.sent.lock().unwrap().len(), 1, "one link, ever");
