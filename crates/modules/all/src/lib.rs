@@ -10,6 +10,7 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_crm::Crm));
     modules.push(Box::new(karb_module_fleet::Fleet));
     modules.push(Box::new(karb_module_knowledge::Knowledge));
+    modules.push(Box::new(karb_module_shop::Shop));
     modules
 }
 

@@ -14,6 +14,7 @@ karb-module-crm = { path = "../crm" }
 karb-module-fleet = { path = "../fleet" }
 karb-module-leads = { path = "../leads", optional = true }
 karb-module-knowledge = { path = "../knowledge" }
+karb-module-shop = { path = "../shop" }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
