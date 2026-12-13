@@ -16,7 +16,7 @@ use crate::config::{ConfigHash, ConfigStore, EngineConfig, RiskTier};
 use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
-use crate::identity::{role_actor, tool_permissions};
+use crate::identity::{role_actor, tool_autonomy, tool_permissions};
 use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, run_tool};
 use crate::park::ApprovalStatus;
 use crate::policy::{GateDecision, gate};
@@ -29,7 +29,7 @@ use karb_core::capability::{
     AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use karb_core::clock::Clock;
-use karb_core::command::{CommandError, Commands};
+use karb_core::command::{Autonomy, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
 use serde_json::{Value, json};
@@ -82,6 +82,8 @@ pub struct Runner {
     deps: EngineDeps,
     /// Command name -> required permission, computed once.
     tool_perms: BTreeMap<String, String>,
+    /// Command name -> kernel autonomy, computed once: the gate's floor.
+    autonomy: Arc<BTreeMap<String, Autonomy>>,
 }
 
 /// Whether to keep working on the run after a step.
@@ -102,12 +104,32 @@ struct Claimed {
     ctx: Ctx,
     sender: AiSender,
     tools: Vec<ToolSpec>,
+    /// Command name -> kernel autonomy: the gate's floor.
+    autonomy: Arc<BTreeMap<String, Autonomy>>,
+}
+
+impl Claimed {
+    /// The gate's decision for one of the run's tool calls, with the kernel
+    /// autonomy as the floor.
+    fn gate(&self, command: &str) -> GateDecision {
+        gate(
+            &self.cfg,
+            &self.run.role,
+            command,
+            self.autonomy.get(command).copied(),
+        )
+    }
 }
 
 impl Runner {
     pub fn new(deps: EngineDeps) -> Runner {
         let tool_perms = tool_permissions(&deps.commands);
-        Runner { deps, tool_perms }
+        let autonomy = Arc::new(tool_autonomy(&deps.commands));
+        Runner {
+            deps,
+            tool_perms,
+            autonomy,
+        }
     }
 
     /// Claims due runs one at a time and works each until it leaves
@@ -216,7 +238,10 @@ impl Runner {
             .into_iter()
             .filter(|t| {
                 !matches!(
-                    gate(&cfg, &run.role, &command_name(&t.name)),
+                    {
+                        let name = command_name(&t.name);
+                        gate(&cfg, &run.role, &name, self.autonomy.get(&name).copied())
+                    },
                     GateDecision::Deny { .. }
                 )
             })
@@ -229,6 +254,7 @@ impl Runner {
             ctx,
             sender,
             tools,
+            autonomy: self.autonomy.clone(),
         }))
     }
 
@@ -330,7 +356,7 @@ impl Runner {
         {
             return self.hold(c, &reason, approval).await;
         }
-        let decision = gate(&c.cfg, &c.run.role, &command);
+        let decision = c.gate(&command);
         let input = tool_input(&call.arguments);
         let step_input = json!({
             "call_id": call.id,

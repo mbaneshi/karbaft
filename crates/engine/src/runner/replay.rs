@@ -3,7 +3,7 @@
 
 use super::Claimed;
 use crate::journal::{StepKind, StepRecord, StepStatus};
-use crate::policy::{GateDecision, gate};
+use crate::policy::GateDecision;
 use anyhow::Context as _;
 use karb_core::agent::tools::command_name;
 use karb_core::capability::{AiUsage, Message, ToolCall};
@@ -90,7 +90,7 @@ pub(super) fn tool_result(s: &StepRecord, call: &ToolCall, c: &Claimed) -> Strin
         return s.output.as_ref().map(Value::to_string).unwrap_or_default();
     }
     let error = match s.attrs["error.type"].as_str().unwrap_or("internal") {
-        DENIED => match gate(&c.cfg, &c.run.role, &command_name(&call.name)) {
+        DENIED => match c.gate(&command_name(&call.name)) {
             GateDecision::Deny { reason } => format!("denied by policy: {reason}"),
             _ => "denied by policy".to_owned(),
         },

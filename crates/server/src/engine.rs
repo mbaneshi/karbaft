@@ -9,7 +9,8 @@ use karb_core::clock::Clock;
 use karb_engine::{
     AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
     CreditWatch, EngineConfig, EngineDeps, ExchangeRate, Gateway, GuardLimits, Guarded, Journal,
-    LogAlertSink, ProviderCost, RunStore, Runner, Scheduler, gateway::Jitter,
+    LogAlertSink, ProviderCost, RunStore, Runner, Scheduler, check_against_registry,
+    gateway::Jitter, tool_autonomy,
 };
 use karb_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
@@ -196,6 +197,12 @@ pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
     let Some((cfg, hash)) = engine.loaded.clone() else {
         return;
     };
+    // The kernel's autonomy is a floor under the config's tiers. The error
+    // names a role and a tool only, never a value.
+    if let Err(e) = check_against_registry(&cfg, &tool_autonomy(&state.commands)) {
+        tracing::error!(error = %e, "engine config disagrees with the command registry; agent engine off");
+        return;
+    }
     let tick = match engine_tick(state, &engine, cfg, hash).await {
         Ok(tick) => Arc::new(tick),
         Err(e) => {

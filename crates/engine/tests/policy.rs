@@ -8,11 +8,11 @@ use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_engine::approval::{ApprovalError, ApprovalStore, register_approval_commands};
 use karb_engine::identity::{role_actor, tool_permissions};
-use karb_engine::policy::{GateDecision, RiskTier, gate};
+use karb_engine::policy::{GateDecision, RiskTier, check_against_registry, gate};
 use karb_engine::schema;
 use karb_engine::{
-    AgentDef, ApprovalLookup, ApprovalStatus, Budgets, EngineConfig, Nodes, PolicyFile, Provenance,
-    Routing, RunId,
+    AgentDef, ApprovalLookup, ApprovalStatus, Budgets, ConfigError, EngineConfig, Nodes,
+    PolicyFile, Provenance, Routing, RunId,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -74,17 +74,23 @@ fn cfg() -> EngineConfig {
 #[test]
 fn r3_tool_needs_approval() {
     assert_eq!(
-        gate(&cfg(), "writer", "send_email"),
+        gate(&cfg(), "writer", "send_email", Some(Autonomy::Auto)),
         GateDecision::NeedsApproval
     );
-    assert_eq!(gate(&cfg(), "writer", "read_page"), GateDecision::Run);
-    assert_eq!(gate(&cfg(), "writer", "draft_reply"), GateDecision::Run);
+    assert_eq!(
+        gate(&cfg(), "writer", "read_page", Some(Autonomy::Auto)),
+        GateDecision::Run
+    );
+    assert_eq!(
+        gate(&cfg(), "writer", "draft_reply", Some(Autonomy::Auto)),
+        GateDecision::Run
+    );
 }
 
 #[test]
 fn r4_tool_denied_for_agent() {
     assert!(matches!(
-        gate(&cfg(), "writer", "wire_money"),
+        gate(&cfg(), "writer", "wire_money", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
 }
@@ -93,17 +99,140 @@ fn r4_tool_denied_for_agent() {
 fn tool_outside_role_allow_list_denied() {
     // Tiered R1 but not in the writer's tools; and a tool with no tier at all.
     assert!(matches!(
-        gate(&cfg(), "writer", "unrelated"),
+        gate(&cfg(), "writer", "unrelated", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
     assert!(matches!(
-        gate(&cfg(), "writer", "mystery"),
+        gate(&cfg(), "writer", "mystery", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
     assert!(matches!(
-        gate(&cfg(), "nobody", "read_page"),
+        gate(&cfg(), "nobody", "read_page", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
+}
+
+/// One row of the "Kernel autonomy floor" table: the kernel autonomy (`None`
+/// is not a registered command), the config tier, what the registry check
+/// says at load, and what the gate decides.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Load {
+    Ok,
+    Unknown,
+    Below(&'static str),
+}
+
+const FLOOR_TABLE: [(Option<Autonomy>, RiskTier, Load, GateDecision2); 9] = [
+    (None, RiskTier::R1, Load::Unknown, GateDecision2::Deny),
+    (
+        Some(Autonomy::Never),
+        RiskTier::R4,
+        Load::Ok,
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Never),
+        RiskTier::R3,
+        Load::Below("never"),
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Ask),
+        RiskTier::R4,
+        Load::Ok,
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Ask),
+        RiskTier::R3,
+        Load::Ok,
+        GateDecision2::NeedsApproval,
+    ),
+    (
+        Some(Autonomy::Ask),
+        RiskTier::R1,
+        Load::Below("ask"),
+        GateDecision2::NeedsApproval,
+    ),
+    (
+        Some(Autonomy::Auto),
+        RiskTier::R4,
+        Load::Ok,
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Auto),
+        RiskTier::R3,
+        Load::Ok,
+        GateDecision2::NeedsApproval,
+    ),
+    (
+        Some(Autonomy::Auto),
+        RiskTier::R1,
+        Load::Ok,
+        GateDecision2::Run,
+    ),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum GateDecision2 {
+    Run,
+    NeedsApproval,
+    Deny,
+}
+
+fn floor_cfg(tier: RiskTier) -> EngineConfig {
+    let mut c = cfg();
+    c.agents.clear();
+    c.agents.insert("floor".into(), agent("floor", &["probe"]));
+    c.policy.tiers.insert("probe".into(), tier);
+    c
+}
+
+#[test]
+fn gate_applies_the_kernel_floor() {
+    for (floor, tier, _, want) in FLOOR_TABLE {
+        let got = match gate(&floor_cfg(tier), "floor", "probe", floor) {
+            GateDecision::Run => GateDecision2::Run,
+            GateDecision::NeedsApproval => GateDecision2::NeedsApproval,
+            GateDecision::Deny { .. } => GateDecision2::Deny,
+        };
+        assert_eq!(got, want, "{floor:?} at {tier:?}");
+    }
+    // The other tier rows of the table that the single probe tool does not hit.
+    for (floor, tier, want) in [
+        (Autonomy::Never, RiskTier::R0, GateDecision2::Deny),
+        (Autonomy::Ask, RiskTier::R2, GateDecision2::NeedsApproval),
+        (Autonomy::Auto, RiskTier::R2, GateDecision2::Run),
+    ] {
+        let got = match gate(&floor_cfg(tier), "floor", "probe", Some(floor)) {
+            GateDecision::Run => GateDecision2::Run,
+            GateDecision::NeedsApproval => GateDecision2::NeedsApproval,
+            GateDecision::Deny { .. } => GateDecision2::Deny,
+        };
+        assert_eq!(got, want, "{floor:?} at {tier:?}");
+    }
+}
+
+#[test]
+fn registry_check_follows_the_table() {
+    for (floor, tier, want, _) in FLOOR_TABLE {
+        let registry: BTreeMap<String, Autonomy> = floor
+            .map(|a| ("probe".to_string(), a))
+            .into_iter()
+            .collect();
+        let got = check_against_registry(&floor_cfg(tier), &registry);
+        match (want, &got) {
+            (Load::Ok, Ok(())) => {}
+            (Load::Unknown, Err(ConfigError::UnknownTool { role, tool })) => {
+                assert_eq!((role.as_str(), tool.as_str()), ("floor", "probe"));
+            }
+            (Load::Below(k), Err(ConfigError::TierBelowKernel { tool, kernel })) => {
+                assert_eq!((tool.as_str(), *kernel), ("probe", k));
+            }
+            _ => panic!("{floor:?} at {tier:?}: wanted {want:?}, got {got:?}"),
+        }
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]

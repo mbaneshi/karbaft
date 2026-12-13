@@ -35,6 +35,6 @@ pub use journal::{
     run_tool,
 };
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
-pub use policy::{GateDecision, gate};
+pub use policy::{GateDecision, check_against_registry, gate};
 pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore};
 pub use runner::{EngineDeps, Runner};

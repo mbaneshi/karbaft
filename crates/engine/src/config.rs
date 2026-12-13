@@ -231,6 +231,10 @@ pub enum ConfigError {
     RuleOfTwo { role: String },
     #[error("config: role `{role}` uses tool `{tool}` which has no tier in policy.tiers")]
     UntieredTool { role: String, tool: String },
+    #[error("config: role `{role}` uses tool `{tool}`, which is not a registered command")]
+    UnknownTool { role: String, tool: String },
+    #[error("config: tool `{tool}` is `{kernel}` in the kernel; its tier is too low")]
+    TierBelowKernel { tool: String, kernel: &'static str },
     #[error("config: {file}: `{key}` must be greater than zero")]
     Zero { file: String, key: String },
     #[error("config: {file}: required field `{field}` is missing")]
