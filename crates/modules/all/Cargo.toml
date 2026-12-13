@@ -14,12 +14,16 @@ karb-module-crm = { path = "../crm" }
 karb-module-fleet = { path = "../fleet" }
 karb-module-leads = { path = "../leads", optional = true }
 karb-module-knowledge = { path = "../knowledge" }
+karb-module-shop = { path = "../shop", optional = true }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
 # lead surface (deploy gate, H0-0; issue #22).
-default = ["leads"]
+default = ["leads", "shop"]
 leads = ["dep:karb-module-leads"]
+# `shop` takes purchase requests (personal data) from visitors and adds its
+# screens to the dashboard. A build without it carries neither.
+shop = ["dep:karb-module-shop"]
 
 [dev-dependencies]
 karb-core = { path = "../../core", features = ["testkit"] }

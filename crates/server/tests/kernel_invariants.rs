@@ -487,6 +487,14 @@ fn sample(type_: &str, n: u32) -> Value {
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
         "kb_source" => json!({"title": format!("منبع {n}"), "content": "متن نمونه"}),
+        // `k1-shop-cat` and `k1-shop-product` are made by `shop_parents` (x-ref targets).
+        "shop_category" => json!({"name": format!("دسته {n}"), "slug": format!("k1-cat-{n}"),
+            "position": n, "attributes": [], "published": true}),
+        "shop_product" => json!({"name": format!("کالا {n}"), "slug": format!("k1-product-{n}"),
+            "code": format!("K1-{n}"), "category": "k1-shop-cat", "price_rial": 1_000_000,
+            "in_stock": true, "photos": [], "attributes": [], "published": true}),
+        "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
+            "message": "سلام", "page": "home", "product": "k1-shop-product"}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -516,9 +524,41 @@ async fn crm_parents(w: &World) {
     }
 }
 
+/// The rows the shop samples point at, written directly (setup only): a
+/// published category and a published product in it. Nothing to write in a
+/// build without the shop module: its tables do not exist.
+async fn shop_parents(w: &World) {
+    if !cfg!(feature = "shop") {
+        return;
+    }
+    for (table, id, data) in [
+        (
+            "shop_shop_category",
+            "k1-shop-cat",
+            r#"{"name":"k1","slug":"k1-shop-cat","position":0,"attributes":[],"published":true}"#,
+        ),
+        (
+            "shop_shop_product",
+            "k1-shop-product",
+            r#"{"name":"k1","slug":"k1-shop-product","code":"K1-PARENT","category":"k1-shop-cat","price_rial":1,"in_stock":true,"photos":[],"description":"","attributes":[],"published":true}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
 /// Creates a `type_` row as the owner (setup, before the snapshot).
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
+    shop_parents(w).await;
     let out = w
         .state
         .commands
@@ -654,9 +694,23 @@ async fn prepare(w: &World, name: &str) -> Value {
         "engine.pause_role" => json!({"role": "writer", "on": true}),
         "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
+        // Shop Karb: reads that log only that they read.
+        "shop.catalogue" => {
+            shop_parents(w).await;
+            json!({})
+        }
+        "shop.product" => {
+            shop_parents(w).await;
+            json!({"slug": "k1-shop-product"})
+        }
+        "shop.product.check" => {
+            shop_parents(w).await;
+            json!({"category": "k1-shop-cat", "attributes": []})
+        }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             crm_parents(w).await;
+            shop_parents(w).await;
             match verb {
                 "create" | "intake" => json!({"data": sample(type_, 2)}),
                 "update" => {

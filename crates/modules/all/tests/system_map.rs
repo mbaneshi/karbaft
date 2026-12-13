@@ -4,6 +4,10 @@
 //!
 //! CI fails when `docs/architecture/SYSTEM_MAP.md` is stale. Regenerate it:
 //! `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test system_map`
+//!
+//! The map describes the default build, so it is compared (and written)
+//! only when every module behind a default feature is compiled in.
+#![cfg(all(feature = "leads", feature = "shop"))]
 
 use karb_core::testkit::TestSite;
 use serde_json::Value;
