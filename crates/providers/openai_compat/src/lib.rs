@@ -89,6 +89,9 @@ impl OpenAiCompat {
                 })
                 .collect();
         }
+        if let Some(f) = &req.response_format {
+            body["response_format"] = f.clone();
+        }
         body
     }
 
@@ -147,6 +150,13 @@ fn map_status(id: &str, code: u16) -> CapabilityError {
 pub fn usage(body: &Value, requested_model: &str) -> Option<AiUsage> {
     let u = body.get("usage")?.as_object()?;
     let tokens = |k: &str| u.get(k).and_then(Value::as_i64).unwrap_or(0).max(0);
+    let detail = |obj: &str, k: &str| {
+        u.get(obj)
+            .and_then(|d| d.get(k))
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0)
+    };
     Some(AiUsage {
         prompt_tokens: tokens("prompt_tokens"),
         completion_tokens: tokens("completion_tokens"),
@@ -157,6 +167,9 @@ pub fn usage(body: &Value, requested_model: &str) -> Option<AiUsage> {
             .unwrap_or(requested_model)
             .to_owned(),
         provider: String::new(),
+        cached_tokens: detail("prompt_tokens_details", "cached_tokens"),
+        reasoning_tokens: detail("completion_tokens_details", "reasoning_tokens"),
+        request_id: None,
     })
 }
 
@@ -190,6 +203,10 @@ impl AiProvider for OpenAiCompat {
         if !status.is_success() {
             return Err(map_status(&self.id, status.as_u16()));
         }
+        let request_id = ["avalai-request-id", "x-request-id"]
+            .iter()
+            .find_map(|h| resp.headers().get(*h)?.to_str().ok())
+            .map(str::to_owned);
         let body: Value = resp.json().await.map_err(|e| self.transport(e))?;
         let msg = &body["choices"][0]["message"];
         if !msg.is_object() {
@@ -220,7 +237,7 @@ impl AiProvider for OpenAiCompat {
         Ok(AiResponse {
             content: msg["content"].as_str().unwrap_or_default().to_owned(),
             tool_calls,
-            usage: usage(&body, &self.model),
+            usage: usage(&body, &self.model).map(|u| AiUsage { request_id, ..u }),
         })
     }
 }

@@ -71,6 +71,10 @@ pub struct ToolSpec {
 pub struct AiRequest {
     pub messages: Vec<Message>,
     pub tools: Vec<ToolSpec>,
+    /// Structured output, passed through as given
+    /// (`{"type":"json_schema", ...}`); omitted from the request when `None`.
+    #[serde(default)]
+    pub response_format: Option<Value>,
 }
 
 /// What one completion cost, as the provider reported it.
@@ -86,6 +90,15 @@ pub struct AiUsage {
     /// The provider id that answered; filled in by `AiSender`.
     #[serde(default)]
     pub provider: String,
+    /// Prompt tokens served from the provider's cache (0 when not reported).
+    #[serde(default)]
+    pub cached_tokens: i64,
+    /// Hidden reasoning tokens (0 when not reported).
+    #[serde(default)]
+    pub reasoning_tokens: i64,
+    /// The provider's request id, for support and cost reconciliation.
+    #[serde(default)]
+    pub request_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,7 +222,7 @@ mod tests {
     fn req(text: &str) -> AiRequest {
         AiRequest {
             messages: vec![Message::user(text)],
-            tools: vec![],
+            ..Default::default()
         }
     }
 
@@ -272,7 +285,7 @@ mod tests {
         });
         let rq = AiRequest {
             messages: vec![m, Message::tool("1", "ok 09123456789")],
-            tools: vec![],
+            ..Default::default()
         };
         AiSender::new(vec![f.clone()])
             .complete(rq, &mut Redactor::default())
