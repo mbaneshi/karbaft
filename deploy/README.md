@@ -196,7 +196,11 @@ owns the lifecycle of every site on an on-prem or VPS host. It reads:
   `[a-z0-9-]`; ports are unique.
 - `/etc/karb/ctl.env` (optional): `TRAEFIK_DYNAMIC=<dir>`, the directory
   Traefik's file provider watches, on hosts that already run Traefik (FD-5a).
-  Without it no route is written.
+  Without it no route is written. `PAUSED_URL=http://127.0.0.1:<port>`: a
+  static server on loopback holding `deploy/traefik/paused.html`, which a
+  suspended site's route serves (`suspend` refuses without it when
+  `TRAEFIK_DYNAMIC` is set). The job runner's keys live in the same file
+  (see "Job runner").
 
 Layout:
 
@@ -227,6 +231,9 @@ Layout:
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
+| `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
+| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
+| `pack-apply <site> <pack> [vars-file]` | `karb pack apply --pack <pack>` as the site's own user; the vars file (business name, city) is handed to the site's process as a systemd credential, never read by karb-ctl |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
