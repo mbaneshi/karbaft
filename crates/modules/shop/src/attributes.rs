@@ -42,11 +42,32 @@ pub fn fold(s: &str) -> String {
         .to_lowercase()
 }
 
+/// A folded value with a number's separators as people type them in
+/// Persian: `٫`, or a `/` between two digits, is the decimal point; `٬` or
+/// `,` between two digits groups thousands and is dropped. Only for the
+/// number check: in a text or a choice these characters stay as typed.
+fn number_form(folded: &str) -> String {
+    let chars: Vec<char> = folded.chars().collect();
+    let digit = |i: usize| chars.get(i).is_some_and(char::is_ascii_digit);
+    let between_digits = |i: usize| i > 0 && digit(i - 1) && digit(i + 1);
+    chars
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &c)| match c {
+            '\u{066B}' => Some('.'),
+            '/' if between_digits(i) => Some('.'),
+            '\u{066C}' | ',' if between_digits(i) => None,
+            other => Some(other),
+        })
+        .collect()
+}
+
 /// A plain decimal number: digits, at most one point with digits on both
 /// sides, an optional leading minus. No exponent, `inf` or `nan`.
 fn is_number(folded: &str) -> bool {
+    let number = number_form(folded);
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let unsigned = folded.strip_prefix('-').unwrap_or(folded);
+    let unsigned = number.strip_prefix('-').unwrap_or(&number);
     match unsigned.split_once('.') {
         Some((whole, fraction)) => digits(whole) && digits(fraction),
         None => digits(unsigned),
@@ -207,6 +228,45 @@ mod tests {
         assert_eq!(
             validate_attributes(&set(), &vals(&[("colour", "آبی")])),
             [(String::new(), "required".to_owned())]
+        );
+    }
+
+    /// What is wrong with `value` as a phone's storage (a number).
+    fn storage_errors(value: &str) -> Vec<(String, String)> {
+        validate_attributes(&set(), &vals(&[("brand", "اپل"), ("storage", value)]))
+    }
+
+    #[test]
+    fn persian_decimal_and_thousands_separators_count_as_numbers() {
+        for value in ["۶٫۷", "۶/۷", "6.7", "۱٬۲۵۰", "1,250"] {
+            assert!(storage_errors(value).is_empty(), "{value}");
+        }
+    }
+
+    #[test]
+    fn a_dangling_or_repeated_separator_is_not_a_number() {
+        for value in ["۶٫", "/7", "1/2/3"] {
+            assert_eq!(
+                storage_errors(value),
+                [("/1/value".to_owned(), "type".to_owned())],
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn separators_mean_nothing_special_outside_a_number() {
+        // `fold` itself leaves them alone, so a text or a choice compares as typed.
+        assert_eq!(fold("۶/۷"), "6/7");
+        assert_eq!(fold("۱٬۲۵۰"), "1\u{066C}250");
+        let mut ratio = def("ratio", "نسبت تصویر", AttrKind::Choice, false);
+        ratio.choices = vec![Choice {
+            value: "16/9".to_owned(),
+        }];
+        assert!(validate_attributes(&[ratio.clone()], &vals(&[("ratio", "۱۶/۹")])).is_empty());
+        assert_eq!(
+            validate_attributes(&[ratio], &vals(&[("ratio", "16.9")])),
+            [("/0/value".to_owned(), "enum".to_owned())]
         );
     }
 
