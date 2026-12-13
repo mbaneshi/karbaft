@@ -37,7 +37,10 @@ pub struct Lead {
     pub message: String,
     /// True when the form showed the consent wording and the visitor ticked it.
     #[serde(default)]
-    #[schemars(extend("x-label" = "رضایت به تماس"))]
+    #[schemars(extend(
+        "x-label" = "تیک رضایت در فرم",
+        "x-hint" = "فقط فرم‌هایی که تیک رضایت دارند این را ثبت می‌کنند. خاموش یعنی از بازدیدکننده پرسیده نشده، نه این‌که مخالفت کرده باشد."
+    ))]
     pub consent: bool,
     /// The slug of the page the form was on; set by the server.
     #[schemars(extend("x-label" = "صفحه", "x-widget" = "text"))]
@@ -134,6 +137,17 @@ mod tests {
             serde_json::from_value(json!({"name": "a", "phone": "09123456789", "page": "home"}))
                 .unwrap();
         assert!(!lead.consent);
+    }
+
+    /// Off means the form never asked, not that the visitor refused; the
+    /// owner reading a lead has to be told so.
+    #[test]
+    fn consent_explains_that_off_means_not_asked() {
+        let schema = serde_json::to_value(schemars::schema_for!(Lead)).unwrap();
+        let hint = schema["properties"]["consent"]["x-hint"]
+            .as_str()
+            .unwrap_or("");
+        assert!(hint.contains("پرسیده نشده"), "{hint}");
     }
 
     #[test]
