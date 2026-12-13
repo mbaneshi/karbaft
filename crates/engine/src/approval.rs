@@ -306,7 +306,12 @@ impl Command for ListApprovals {
         _input: ListInput,
     ) -> Result<Vec<PendingApproval>, CommandError> {
         let pending = self.0.pending().await?;
-        let mut tx = self.0.pool.begin().await.map_err(anyhow::Error::from)?;
+        let mut tx = self
+            .0
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
         eventlog::append(
             &mut tx,
             ctx,
