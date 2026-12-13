@@ -223,7 +223,7 @@ pub enum Stage {
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_toman", "next_follow_up", "lost_reason", "notes"
+    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -241,8 +241,10 @@ pub struct Opportunity {
     #[schemars(extend("x-label" = "مرحله"))]
     pub stage: Stage,
     #[serde(default)]
-    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (تومان)"))]
-    pub estimated_value_toman: Option<i64>,
+    /// Whole rials (ADR 0003); the board shows toman. Was `estimated_value_toman`
+    /// until 2026-12-14, renamed while no stored opportunity had a value.
+    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (ریال)"))]
+    pub estimated_value_rial: Option<i64>,
     #[serde(default)]
     #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
     pub next_follow_up: Option<String>,
@@ -270,7 +272,7 @@ impl Entity for Opportunity {
         "business",
         "title",
         "stage",
-        "estimated_value_toman",
+        "estimated_value_rial",
         "next_follow_up",
         "lost_reason",
         "notes",
