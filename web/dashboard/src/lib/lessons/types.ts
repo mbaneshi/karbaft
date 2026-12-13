@@ -2,7 +2,7 @@
 export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai';
 
 export interface LessonMedia {
-	/** The picture or video; the file lives under `src/lib/lessons/media/`. */
+	/** A bare file name (e.g. `domain.webp`) of a file under `src/lib/lessons/media/`. */
 	src: string;
 	kind: 'image' | 'video';
 	/** The text alternative; required, never empty. */

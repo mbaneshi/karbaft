@@ -2,13 +2,25 @@
 	import { base } from '$app/paths';
 	import type { Lesson } from '$lib/lessons/types';
 	import { GUIDE } from '$lib/messages/guide';
+	import { mediaUrl } from '$lib/lessons/mediaUrl';
 	import Link from '../Link.svelte';
 
 	/** One plain-language lesson (#202): the question, its answer, a comparison, steps, who does what, the words, optional media and a link to the real screen. */
-	let { lesson }: { lesson: Lesson } = $props();
+	let { lesson, resolveMedia = mediaUrl }: { lesson: Lesson; resolveMedia?: (name: string) => string | undefined } = $props();
 
 	/** A moving picture does not start by itself when the device asks for less motion. */
-	const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	let reduced = $state(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+	$effect(() => {
+		if (typeof matchMedia !== 'function') return;
+		const q = matchMedia('(prefers-reduced-motion: reduce)');
+		const on = () => (reduced = q.matches);
+		on();
+		q.addEventListener('change', on);
+		return () => q.removeEventListener('change', on);
+	});
+
+	/** A media name that names no file draws nothing (no broken picture). */
+	const mediaSrc = $derived(lesson.media ? resolveMedia(lesson.media.src) : undefined);
 </script>
 
 <article class="lesson">
@@ -16,17 +28,17 @@
 	<p class="answer">{lesson.answer}</p>
 	<p class="comparison">{lesson.comparison}</p>
 
-	{#if lesson.media}
+	{#if lesson.media && mediaSrc}
 		<figure>
 			{#if lesson.media.kind === 'video'}
 				<!-- svelte-ignore a11y_media_has_caption -->
 				{#if reduced}
-					<video src={lesson.media.src} aria-label={lesson.media.alt} controls preload="metadata"></video>
+					<video src={mediaSrc} aria-label={lesson.media.alt} controls preload="metadata"></video>
 				{:else}
-					<video src={lesson.media.src} aria-label={lesson.media.alt} autoplay muted loop playsinline preload="metadata"></video>
+					<video src={mediaSrc} aria-label={lesson.media.alt} autoplay muted loop playsinline preload="metadata"></video>
 				{/if}
 			{:else}
-				<img src={lesson.media.src} alt={lesson.media.alt} />
+				<img src={mediaSrc} alt={lesson.media.alt} />
 			{/if}
 		</figure>
 	{/if}

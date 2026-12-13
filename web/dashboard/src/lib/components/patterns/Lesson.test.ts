@@ -5,8 +5,9 @@ import { website } from '$lib/lessons/website';
 import type { Lesson as LessonT } from '$lib/lessons/types';
 import Lesson from './Lesson.svelte';
 
+const here = (n: string) => `/media/${n}`;
 const bare: LessonT = { ...website, screen: undefined, media: undefined };
-const video: LessonT = { ...bare, media: { src: '/m/a.mp4', kind: 'video', alt: 'نمایش', bytes: 1 } };
+const video: LessonT = { ...bare, media: { src: 'a.mp4', kind: 'video', alt: 'نمایش', bytes: 1 } };
 
 function motion(reduce: boolean) {
 	vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduce && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
@@ -37,15 +38,20 @@ describe('lesson', () => {
 		expect(a.getAttribute('href')).toMatch(/\/settings\/site$/);
 	});
 
+	it('a lesson whose media names no file draws no media', () => {
+		const { container } = render(Lesson, { lesson: { ...bare, media: { src: 'nope.webp', kind: 'image', alt: 'x', bytes: 1 } } });
+		expect(container.querySelector('figure, img, video')).toBeNull();
+	});
+
 	it('a video does not play by itself under reduced motion', () => {
 		motion(true);
-		const { container, unmount } = render(Lesson, { lesson: video });
+		const { container, unmount } = render(Lesson, { lesson: video, resolveMedia: here });
 		let v = container.querySelector('video')!;
 		expect(v.hasAttribute('controls')).toBe(true);
 		expect(v.hasAttribute('autoplay')).toBe(false);
 		unmount();
 		motion(false);
-		const r = render(Lesson, { lesson: video });
+		const r = render(Lesson, { lesson: video, resolveMedia: here });
 		v = r.container.querySelector('video')!;
 		for (const a of ['autoplay', 'loop', 'playsinline']) expect(v.hasAttribute(a), a).toBe(true);
 		expect(v.muted).toBe(true);

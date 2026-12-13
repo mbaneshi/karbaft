@@ -1,6 +1,6 @@
 import type { CatalogEntry } from '../catalog';
 import Lesson from './Lesson.svelte';
-import { PLAIN, WITH_MEDIA } from './Lesson.fixtures';
+import { PLAIN, WITH_MEDIA, resolvePicture } from './Lesson.fixtures';
 
 export const entry: CatalogEntry = {
 	id: 'lesson',
@@ -11,7 +11,10 @@ export const entry: CatalogEntry = {
 	summary:
 		'One plain-language lesson for the site owner: the question, a one-sentence answer, an everyday comparison, 3-5 steps, "your part" and "our part", 2-4 words, then optional media and an optional link to the real screen. Nothing is drawn for media or a screen that is absent. A video does not play by itself under reduced motion.',
 	component: Lesson,
-	props: [{ name: 'lesson', type: 'Lesson', required: true, doc: 'A lesson from $lib/lessons (shape fixed by lessonProblems).' }],
+	props: [
+		{ name: 'resolveMedia', type: '(name: string) => string | undefined', doc: 'Turns a media file name into a URL; defaults to the lessons/media folder. A name that resolves to nothing draws no media.' },
+		{ name: 'lesson', type: 'Lesson', required: true, doc: 'A lesson from $lib/lessons (shape fixed by lessonProblems).' }
+	],
 	variants: ['plain', 'with media', 'with screen link'],
 	slots: [],
 	reads: ['--space-gap-stack', '--font-size-xl', '--font-size-lg', '--color-text-brand', '--color-text-muted'],
@@ -20,7 +23,8 @@ export const entry: CatalogEntry = {
 	permissions: [],
 	keyboard: 'Nothing of its own: the screen link and the video controls are ordinary tab stops.',
 	fixtures: [
-		{ id: 'plain', label: 'بدون تصویر', props: { lesson: { ...PLAIN, screen: undefined } } },
-		{ id: 'with-media', label: 'با تصویر و پیوند', props: { lesson: WITH_MEDIA } }
+		{ id: 'plain', label: 'بدون تصویر و پیوند', props: { lesson: { ...PLAIN, screen: undefined } } },
+		{ id: 'with-screen', label: 'با پیوند به صفحه، بدون تصویر', props: { lesson: PLAIN } },
+		{ id: 'with-media', label: 'با تصویر و پیوند', props: { lesson: WITH_MEDIA, resolveMedia: resolvePicture } }
 	]
 };
