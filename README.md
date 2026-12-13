@@ -2,7 +2,7 @@
 
 **An Iranian CMS in one binary: cheap to run, Persian-first, and able to run on a small machine in your own office.**
 
-> Status: early. Design is done and the first build wave is starting. Join the conversation in [Discussions](https://github.com/mbaneshi/karbaft/discussions).
+> Status: early, and live. [karbaft.ir](https://karbaft.ir) runs on the engine (`karb`), and the first customer sites are in private preview. Releases are tagged `vX.Y.Z`; `main` is always the latest release. Join the conversation in [Discussions](https://github.com/mbaneshi/karbaft/discussions).
 
 Website: https://mbaneshi.github.io/karbaft/
 

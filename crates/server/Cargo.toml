@@ -25,6 +25,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
 karb-core = { path = "../core" }
+karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }

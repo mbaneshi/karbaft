@@ -8,6 +8,13 @@
 //! (not for sale), whatever the pack says: a price is money, so the owner
 //! reviews it and puts the plan on sale in the dashboard. Every write goes through
 //! `Commands::run` as the system actor, so it lands in the event log.
+//!
+//! **Media.** A pack applied from a directory may ship images in `media/`.
+//! A string prop that is exactly `media/<file>`, or a markdown image or link
+//! `](media/<file>)` inside a string, is uploaded as site media when the item
+//! that uses it is added, and rewritten to `/media/<id>`. Each file uploads
+//! once per apply; items already on the site are kept as they are, so a
+//! second apply uploads nothing. Missing files fail before any write.
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
@@ -20,8 +27,9 @@ use karb_core::{
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-use std::path::Path;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +52,10 @@ pub struct Pack {
     /// Plans for `/plans`, added by slug when missing, always archived.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plans: Vec<PackPlan>,
+    /// The directory the pack was loaded from: `media/<file>` references
+    /// resolve against it. `None` for built-in packs.
+    #[serde(skip)]
+    pub dir: Option<PathBuf>,
 }
 
 /// A plan in a pack: what `plans.save` takes, minus `active` (seeded plans
@@ -69,7 +81,7 @@ fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSett
 }
 
 /// One line of the plan: `kind` is `theme`, a settings group, `page`,
-/// `post` or `plan`.
+/// `post`, `plan` or `media` (a file uploaded from the pack).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackChange {
     Added { kind: String, slug: String },
@@ -176,6 +188,191 @@ fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     Ok(())
 }
 
+const MEDIA_PREFIX: &str = "media/";
+
+fn media_name_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
+}
+
+/// The file name of a whole-string `media/<file>` reference.
+fn whole_ref(s: &str) -> Option<&str> {
+    let name = s.strip_prefix(MEDIA_PREFIX)?;
+    let ok = !name.is_empty()
+        && name.len() <= 120
+        && !name.starts_with('.')
+        && name.bytes().all(media_name_char);
+    ok.then_some(name)
+}
+
+/// Every media file a string refers to: the whole string, or each markdown
+/// `](media/<file>` inside it.
+fn refs_in(s: &str) -> Vec<&str> {
+    if let Some(n) = whole_ref(s) {
+        return vec![n];
+    }
+    let needle = "](media/";
+    let mut out = Vec::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(needle) {
+        let tail = &rest[i + needle.len()..];
+        let end = tail
+            .bytes()
+            .position(|b| !media_name_char(b))
+            .unwrap_or(tail.len());
+        let name = &tail[..end];
+        if !name.is_empty() && !name.starts_with('.') {
+            out.push(name);
+        }
+        rest = &tail[end..];
+    }
+    out
+}
+
+fn collect_refs(v: &Value, out: &mut BTreeSet<String>) {
+    match v {
+        Value::String(s) => out.extend(refs_in(s).into_iter().map(str::to_owned)),
+        Value::Array(a) => a.iter().for_each(|x| collect_refs(x, out)),
+        Value::Object(o) => o.values().for_each(|x| collect_refs(x, out)),
+        _ => {}
+    }
+}
+
+fn rewrite_refs(v: &mut Value, urls: &BTreeMap<String, String>) {
+    match v {
+        Value::String(s) => {
+            if let Some(url) = whole_ref(s).and_then(|n| urls.get(n)) {
+                *s = url.clone();
+                return;
+            }
+            for (name, url) in urls {
+                let from = format!("](media/{name}");
+                if s.contains(&from) {
+                    // Only whole names: `](media/a.jpg` must not match `a.jpg.png`.
+                    let mut outs = String::with_capacity(s.len());
+                    let mut rest = s.as_str();
+                    while let Some(i) = rest.find(&from) {
+                        let after = &rest[i + from.len()..];
+                        let whole = after.bytes().next().is_none_or(|b| !media_name_char(b));
+                        outs.push_str(&rest[..i]);
+                        outs.push_str(if whole { "](" } else { "](media/" });
+                        outs.push_str(if whole { url } else { name });
+                        rest = after;
+                    }
+                    outs.push_str(rest);
+                    *s = outs;
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| rewrite_refs(x, urls)),
+        Value::Object(o) => o.values_mut().for_each(|x| rewrite_refs(x, urls)),
+        _ => {}
+    }
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name
+        .rsplit('.')
+        .next()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("avif") => "image/avif",
+        Some("svg") => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Every `media/` file the pack refers to must exist in its directory.
+/// Checked before any write.
+fn check_media(pack: &Pack) -> anyhow::Result<()> {
+    let mut refs = BTreeSet::new();
+    collect_refs(&serde_json::to_value(pack)?, &mut refs);
+    if refs.is_empty() {
+        return Ok(());
+    }
+    let Some(dir) = &pack.dir else {
+        return Err(anyhow!(
+            "pack refers to media ({}) but was not loaded from a directory",
+            refs.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    };
+    let missing: Vec<String> = refs
+        .into_iter()
+        .filter(|n| !dir.join("media").join(n).is_file())
+        .collect();
+    if !missing.is_empty() {
+        return Err(anyhow!(
+            "pack media missing from {}: {}",
+            dir.join("media").display(),
+            missing.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+/// Uploads (once per apply) the media an item refers to and rewrites its
+/// references to `/media/<id>`. In a dry run it only reports the uploads.
+struct Media<'a> {
+    dir: Option<&'a Path>,
+    urls: BTreeMap<String, String>,
+}
+
+impl Media<'_> {
+    async fn resolve(
+        &mut self,
+        state: &AppState,
+        ctx: &Ctx,
+        value: &mut Value,
+        dry_run: bool,
+        out: &mut Vec<PackChange>,
+    ) -> anyhow::Result<()> {
+        let mut refs = BTreeSet::new();
+        collect_refs(value, &mut refs);
+        for name in refs {
+            if self.urls.contains_key(&name) {
+                continue;
+            }
+            let url = if dry_run {
+                format!("{MEDIA_PREFIX}{name}")
+            } else {
+                let dir = self
+                    .dir
+                    .ok_or_else(|| anyhow!("pack media without a directory"))?;
+                let path = dir.join("media").join(&name);
+                let bytes =
+                    std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+                let f = state
+                    .files
+                    .storage
+                    .put_small(
+                        ctx,
+                        karb_core::storage::SITE_SUBJECT,
+                        karb_core::storage::Kind::Media,
+                        &name,
+                        content_type(&name),
+                        bytes,
+                    )
+                    .await
+                    .map_err(|e| anyhow!("uploading media/{name}: {e}"))?;
+                format!("/media/{}", f.id)
+            };
+            out.push(PackChange::Added {
+                kind: "media".into(),
+                slug: name.clone(),
+            });
+            self.urls.insert(name, url);
+        }
+        if !dry_run {
+            rewrite_refs(value, &self.urls);
+        }
+        Ok(())
+    }
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 pub async fn apply(
@@ -184,8 +381,13 @@ pub async fn apply(
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
     check_form_targets(state, pack)?;
+    check_media(pack)?;
     let ctx = seeder(state);
     let mut out = Vec::new();
+    let mut media = Media {
+        dir: pack.dir.as_deref(),
+        urls: BTreeMap::new(),
+    };
 
     let group = ThemeSettings::GROUP;
     let (_, version) = state
@@ -228,7 +430,7 @@ pub async fn apply(
         ),
     ];
     for (kind, group, value) in groups {
-        let Some(value) = value.transpose()? else {
+        let Some(mut value) = value.transpose()? else {
             continue;
         };
         let (_, version) = state
@@ -237,6 +439,9 @@ pub async fn apply(
             .await
             .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
         if version == 0 {
+            media
+                .resolve(state, &ctx, &mut value, dry_run, &mut out)
+                .await?;
             if !dry_run {
                 let input = json!({"group": group, "value": value, "version": 0});
                 run(state, &ctx, "settings.update", input).await?;
@@ -260,8 +465,12 @@ pub async fn apply(
                 slug: page.slug.clone(),
             }
         } else {
+            let mut data = serde_json::to_value(page)?;
+            media
+                .resolve(state, &ctx, &mut data, dry_run, &mut out)
+                .await?;
             if !dry_run {
-                run(state, &ctx, "page.create", json!({"data": page})).await?;
+                run(state, &ctx, "page.create", json!({ "data": data })).await?;
             }
             PackChange::Added {
                 kind: "page".into(),
@@ -278,13 +487,17 @@ pub async fn apply(
                 slug: post.slug.clone(),
             }
         } else {
+            let mut post = post.clone();
+            // A published post without a date is dated when it is seeded.
+            if post.published && post.published_at.is_none() {
+                post.published_at = Some(to_db(state.clock.now()));
+            }
+            let mut data = serde_json::to_value(&post)?;
+            media
+                .resolve(state, &ctx, &mut data, dry_run, &mut out)
+                .await?;
             if !dry_run {
-                let mut post = post.clone();
-                // A published post without a date is dated when it is seeded.
-                if post.published && post.published_at.is_none() {
-                    post.published_at = Some(to_db(state.clock.now()));
-                }
-                run(state, &ctx, "post.create", json!({"data": post})).await?;
+                run(state, &ctx, "post.create", json!({ "data": data })).await?;
             }
             PackChange::Added {
                 kind: "post".into(),
@@ -329,7 +542,10 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     };
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
-    serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))
+    let mut pack: Pack =
+        serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
+    pack.dir = file.parent().map(Path::to_path_buf);
+    Ok(pack)
 }
 
 /// Loads a pack for the CLI: a built-in name, or else a path to a directory
@@ -346,4 +562,31 @@ pub fn load(name_or_path: &str) -> anyhow::Result<Pack> {
         "unknown pack {name_or_path:?}: not a built-in pack ({}) and no such directory",
         names().join(", ")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refs_whole_and_markdown_only() {
+        assert_eq!(refs_in("media/a.jpg"), vec!["a.jpg"]);
+        assert_eq!(
+            refs_in("![x](media/a.jpg) [y](media/b-2.png)"),
+            vec!["a.jpg", "b-2.png"]
+        );
+        assert!(refs_in("see media/a.jpg in prose").is_empty());
+        assert!(refs_in("media/../secret").is_empty(), "no path tricks");
+        assert!(refs_in("media/.hidden").is_empty());
+        assert!(refs_in("](media/../x)").is_empty());
+    }
+
+    #[test]
+    fn rewrite_matches_whole_names_only() {
+        let urls: BTreeMap<String, String> = [("a.jpg".to_owned(), "/media/1".to_owned())].into();
+        let mut v = json!({"src": "media/a.jpg", "md": "![](media/a.jpg) ![](media/a.jpg.png)"});
+        rewrite_refs(&mut v, &urls);
+        assert_eq!(v["src"], "/media/1");
+        assert_eq!(v["md"], "![](/media/1) ![](media/a.jpg.png)");
+    }
 }

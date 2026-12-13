@@ -966,6 +966,7 @@ mod tests {
             cost_rial: cost,
             model: model.into(),
             provider: "avalai".into(),
+            ..Default::default()
         }
     }
 
