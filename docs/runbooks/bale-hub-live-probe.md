@@ -107,6 +107,40 @@ the user get the "resend" message on restart, and is the site NOT called again?
 | Same message delivered again to the site (must be no) | |
 | Hub log shows no token or message text | |
 
+## (d) A message to someone who has been silent
+
+Question (for `docs/superpowers/specs/2026-12-13-bale-code-channel-design.md`,
+§3 and §7 step 0): Bale says a free bot's send capacity depends on how much
+users interact with it, and sells a business API for "re-contacting users
+outside an active conversation". Does a plain `sendMessage` still reach a
+user who started the bot and then stayed silent? What does a burst do?
+
+1. From the test account, open the throwaway bot and press Start. Read the
+   chat id once: `curl -sS -m 10 "$API/getUpdates" | jq '.result[-1].message.chat.id'`
+   then `export CHAT=<that id>`. Do not write to the bot again until step 5.
+2. Baseline, at once:
+   `curl -sS -m 10 "$API/sendMessage" -d chat_id="$CHAT" -d text="probe d: now"`
+3. After 24 hours of silence, the same call with `text="probe d: 24h"`.
+4. After 7 days of silence, the same call with `text="probe d: 7d"`.
+5. Burst: thirty sends in one minute to the same chat:
+   `for i in $(seq 1 30); do curl -sS -m 10 "$API/sendMessage" -d chat_id="$CHAT" -d text="probe d: burst $i" | jq -c '{ok, error_code, retry: .parameters.retry_after}'; sleep 2; done`
+
+For each send record the JSON's `ok`, any `error_code` and
+`parameters.retry_after`, and whether the message appeared in the test
+account. Keep the token out of what you paste.
+
+| Send | `ok` | `error_code` / `retry_after` | Arrived (yes/no, delay) |
+|---|---|---|---|
+| Baseline | | | |
+| After 24 h of silence | | | |
+| After 7 days of silence | | | |
+| Burst: first refused send (number), `retry_after` | | | |
+
+Reading the result: if the 24 h and 7 d sends arrive, pushed sign-in codes
+are viable at small volume and the design's §5.3 stands. If either is
+refused or silently dropped, the design switches to the pull described
+there.
+
 ## Wrap-up
 
 - Revoke or delete the throwaway token; `unset BOT_TOKEN`; remove the scratch

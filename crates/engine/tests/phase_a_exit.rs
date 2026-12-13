@@ -16,10 +16,10 @@ use karb_core::policy::RolePolicy;
 use karb_engine::credit::{Credit, CreditSource, CreditWatch, ExchangeRate};
 use karb_engine::gateway::Jitter;
 use karb_engine::{
-    AgentDef, Alert, ApprovalStore, BudgetGuard, Budgets, ConfigHash, ConfigStore, Control,
-    CostModel, EngineConfig, EngineDeps, FakeAlertSink, Gateway, GuardLimits, Guarded, Journal,
-    NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunStatus, RunStore, Runner, Scheduler,
-    StepKind, StepStatus, schema,
+    AgentDef, Alert, ApprovalStatus, ApprovalStore, BudgetGuard, Budgets, ConfigHash, ConfigStore,
+    Control, CostModel, EngineConfig, EngineDeps, FakeAlertSink, Gateway, GuardLimits, Guarded,
+    Journal, NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunStatus, RunStore, Runner,
+    Scheduler, StepKind, StepStatus, effect_key, schema,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -80,11 +80,10 @@ struct SendIn {
 }
 
 /// The R3 outbound action: writes one `test.sent` event in its own
-/// transaction (K1). With `crash_once` set it panics after the commit, once:
-/// the effect is stored but the runner never hears back.
+/// transaction (K1), and records the kind of the actor that ran it.
 struct TestSend {
     pool: SqlitePool,
-    crash_once: Arc<AtomicBool>,
+    actors: Arc<Mutex<Vec<ActorKind>>>,
 }
 
 #[async_trait]
@@ -92,11 +91,12 @@ impl Command for TestSend {
     const NAME: &'static str = "test.send";
     const DESCRIPTION: &'static str = "Sends a message outside the company.";
     const PERMISSION: &'static str = "test:send";
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SendIn;
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: SendIn) -> Result<Value, CommandError> {
+        self.actors.lock().unwrap().push(ctx.actor.kind);
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
@@ -117,10 +117,55 @@ impl Command for TestSend {
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
+        Ok(json!({"sent": true}))
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct RecordIn {}
+
+/// An R2 tool the agent runs directly: writes one `test.recorded` event in
+/// its own transaction (K1). With `crash_once` set it panics after the
+/// commit, once.
+struct TestRecord {
+    pool: SqlitePool,
+    crash_once: Arc<AtomicBool>,
+}
+
+#[async_trait]
+impl Command for TestRecord {
+    const NAME: &'static str = "test.record";
+    const DESCRIPTION: &'static str = "Records an internal fact.";
+    const PERMISSION: &'static str = "test:record";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = RecordIn;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: RecordIn) -> Result<Value, CommandError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "test_record",
+                entity_id: "r1",
+                event: "test.recorded",
+                before: None,
+                after: None,
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
         if self.crash_once.swap(false, Ordering::SeqCst) {
             panic!("simulated crash after the effect committed");
         }
-        Ok(json!({"sent": true}))
+        Ok(json!({"recorded": true}))
     }
 }
 
@@ -160,7 +205,7 @@ fn config() -> EngineConfig {
                 role: "writer".into(),
                 model_class: "chat".into(),
                 skills: vec![],
-                tools: vec!["test.send".into(), "test.note".into()],
+                tools: vec!["test.send".into(), "test.note".into(), "test.record".into()],
                 max_turns: 30,
                 per_run_usd: 0.3,
                 node: "n1".into(),
@@ -181,6 +226,7 @@ fn config() -> EngineConfig {
             tiers: [
                 ("test.send".to_string(), RiskTier::R3),
                 ("test.note".to_string(), RiskTier::R1),
+                ("test.record".to_string(), RiskTier::R2),
             ]
             .into(),
             outbound_tools: BTreeSet::new(),
@@ -215,6 +261,7 @@ struct T {
     p1: Arc<FakeAi>,
     p2: Arc<FakeAi>,
     crash_once: Arc<AtomicBool>,
+    send_actors: Arc<Mutex<Vec<ActorKind>>>,
     pause_on_run: Arc<AtomicBool>,
 }
 
@@ -268,8 +315,13 @@ async fn setup(cost: FlatCost) -> T {
 
     let crash_once = Arc::new(AtomicBool::new(false));
     let pause_on_run = Arc::new(AtomicBool::new(false));
+    let send_actors = Arc::new(Mutex::new(Vec::new()));
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(TestSend {
+        pool: pool.clone(),
+        actors: send_actors.clone(),
+    });
+    commands.register(TestRecord {
         pool: pool.clone(),
         crash_once: crash_once.clone(),
     });
@@ -278,6 +330,8 @@ async fn setup(cost: FlatCost) -> T {
         human: human.clone(),
         pause_on_run: pause_on_run.clone(),
     });
+    let commands = Arc::new(commands);
+    approvals.bind(&commands);
 
     let deps = EngineDeps {
         runs: runs.clone(),
@@ -286,7 +340,7 @@ async fn setup(cost: FlatCost) -> T {
         budgets,
         control: control.clone(),
         gateway,
-        commands: Arc::new(commands),
+        commands,
         configs,
         owner: founder(),
         clock: clock.clone(),
@@ -310,6 +364,7 @@ async fn setup(cost: FlatCost) -> T {
         p1,
         p2,
         crash_once,
+        send_actors,
         pause_on_run,
     }
 }
@@ -385,6 +440,13 @@ async fn sent_events(t: &T) -> i64 {
         .unwrap()
 }
 
+async fn recorded_events(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'test.recorded'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
 async fn status(t: &T, id: &RunId) -> RunStatus {
     t.runs.get(id).await.unwrap().unwrap().status
 }
@@ -438,13 +500,50 @@ async fn r3_tool_parks_then_runs_once_after_human_approval() {
     assert_eq!(runner.work_once("w1").await.unwrap(), 1);
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert_eq!(sent_events(&t).await, 1);
-    assert!(last_tool_results(&t.p1)[0].contains("sent"));
+    // The approver ran the command, once, as a human; the model received
+    // the command's own output.
+    assert_eq!(*t.send_actors.lock().unwrap(), vec![ActorKind::Human]);
+    assert_eq!(
+        t.approvals.result(&approval).await.unwrap(),
+        Some(json!({"sent": true}))
+    );
+    assert_eq!(
+        last_tool_results(&t.p1),
+        vec![json!({"result": {"sent": true}}).to_string()]
+    );
 
     // Nothing left to do, and nothing runs twice.
     t.clock.advance(Duration::seconds(120));
     t.sched.tick().await.unwrap();
     assert_eq!(runner.work_once("w1").await.unwrap(), 0);
     assert_eq!(sent_events(&t).await, 1);
+}
+
+#[tokio::test]
+async fn approved_step_is_finished_without_calling_the_command_again() {
+    let t = setup(cheap()).await;
+    let first = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    let approval = park_on_send(&t, &first, &id).await;
+
+    t.approvals.decide(&t.human, &approval, true).await.unwrap();
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    // The first worker never works the run again.
+    drop(first);
+    t.clock.advance(Duration::seconds(61));
+    let second = Runner::new(t.deps.clone());
+    assert_eq!(second.work_once("w2").await.unwrap(), 1);
+
+    assert_eq!(t.send_actors.lock().unwrap().len(), 1);
+    assert_eq!(sent_events(&t).await, 1);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Done);
+    assert_eq!(
+        last_tool_results(&t.p1),
+        vec![json!({"result": {"sent": true}}).to_string()]
+    );
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
 }
 
 #[tokio::test]
@@ -471,19 +570,77 @@ async fn r3_tool_does_not_run_after_rejection() {
 }
 
 #[tokio::test]
+async fn expired_approval_fails_the_step_and_tells_the_model() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+
+    park_on_send(&t, &runner, &id).await;
+    t.clock.advance(Duration::hours(24));
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+
+    assert_eq!(sent_events(&t).await, 0);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Failed);
+    assert_eq!(tool.attrs["error.type"], "approval.expired");
+    assert!(last_tool_results(&t.p1)[0].contains("expired"));
+    let expired: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_log WHERE event = 'engine_approval.expired'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(expired, 1);
+}
+
+#[tokio::test]
+async fn expired_approval_whose_effect_happened_is_not_failed() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    let approval = park_on_send(&t, &runner, &id).await;
+
+    // The approver's command committed, but the approval was never marked.
+    let step = t.journal.steps(&id).await.unwrap().last().unwrap().step_no;
+    let crashed = Ctx {
+        cause: Some(effect_key(&id, step)),
+        ..t.human.clone()
+    };
+    t.deps
+        .commands
+        .run(&crashed, "test.send", json!({"to": "customer-1"}))
+        .await
+        .unwrap();
+    t.clock.advance(Duration::hours(24));
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+
+    assert_eq!(sent_events(&t).await, 1);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Done);
+    assert_ne!(tool.attrs["error.type"], "approval.expired");
+    assert_eq!(
+        t.approvals.status(&approval).await.unwrap(),
+        ApprovalStatus::Approved
+    );
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+}
+
+#[tokio::test]
 async fn crash_mid_run_resumes_without_duplicate_effect() {
     let t = setup(cheap()).await;
     let id = new_run(&t, 300_000).await;
-    let approval = park_on_send(&t, &Runner::new(t.deps.clone()), &id).await;
-    t.approvals.decide(&t.human, &approval, true).await.unwrap();
-    t.sched.tick().await.unwrap();
+    script(&t.p1, vec![call("test__record", "{}")]);
 
-    // The worker dies after the send commits, before the step is finished.
+    // The worker dies after the record commits, before the step is finished.
     t.crash_once.store(true, Ordering::SeqCst);
     let doomed = Runner::new(t.deps.clone());
     let crashed = tokio::spawn(async move { doomed.work_once("w1").await }).await;
     assert!(crashed.unwrap_err().is_panic());
-    assert_eq!(sent_events(&t).await, 1);
+    assert_eq!(recorded_events(&t).await, 1);
     let open = t.journal.steps(&id).await.unwrap();
     assert_eq!(open.last().unwrap().status, StepStatus::Started);
     assert_eq!(status(&t, &id).await, RunStatus::Running);
@@ -492,7 +649,7 @@ async fn crash_mid_run_resumes_without_duplicate_effect() {
     t.clock.advance(Duration::seconds(61));
     let runner = Runner::new(t.deps.clone());
     assert_eq!(runner.work_once("w2").await.unwrap(), 1);
-    assert_eq!(sent_events(&t).await, 1);
+    assert_eq!(recorded_events(&t).await, 1);
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert!(last_tool_results(&t.p1)[0].contains("already"));
 }
@@ -827,4 +984,86 @@ async fn run_uses_the_model_routing_of_its_pinned_config() {
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert_eq!(t.p1.seen.lock().unwrap().len(), 1);
     assert!(t.p2.seen.lock().unwrap().is_empty());
+}
+
+async fn approvals_filed(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM engine_approval")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn hold_outbox_holds_an_ask_tool_its_config_tiers_low() {
+    let t = setup(cheap()).await;
+    // An older pinned config tiers the kernel's `Ask` command `test.send` at
+    // R1; the kernel floor still makes it R3, so the outbox hold covers it.
+    let mut old = config();
+    old.policy
+        .tiers
+        .insert("test.send".to_string(), RiskTier::R1);
+    let configs = ConfigStore::new(t.pool.clone(), t.clock.clone());
+    configs
+        .pin(&ConfigHash("cfg-old".into()), &old)
+        .await
+        .unwrap();
+    let id = t
+        .runs
+        .create(
+            &t.human,
+            NewRun {
+                role: "writer".into(),
+                pack: "p".into(),
+                config_hash: "cfg-old".into(),
+                code_version: "v".into(),
+                input: json!({"prompt": "Tell the customer the order shipped."}),
+                max_turns: 30,
+                budget_usd_micros: 300_000,
+            },
+        )
+        .await
+        .unwrap();
+    t.control.hold_outbox(&t.human, true).await.unwrap();
+    let runner = Runner::new(t.deps.clone());
+    script(&t.p1, vec![call("test__send", r#"{"to":"customer-1"}"#)]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    let run = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!(run.status, RunStatus::Waiting);
+    assert_eq!(run.wake_at, Some(t.clock.now() + Duration::seconds(60)));
+    assert_eq!(approvals_filed(&t).await, 0);
+    assert_eq!(sent_events(&t).await, 0);
+}
+
+#[tokio::test]
+async fn a_tool_that_was_not_offered_is_denied_without_an_approval() {
+    let t = setup(cheap()).await;
+    // `test.send` is in the role's allow-list, but the owner lacks
+    // `test:send`, so the model is never offered it.
+    let mut deps = t.deps.clone();
+    deps.owner = Actor {
+        perms: vec!["test:note".into(), "test:record".into()],
+        ..founder()
+    };
+    let runner = Runner::new(deps);
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![call("test__send", r#"{"to":"customer-1"}"#)]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    let offered: Vec<String> = t.p1.seen.lock().unwrap()[0]
+        .tools
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    assert!(!offered.contains(&"test__send".to_string()), "{offered:?}");
+    assert_eq!(approvals_filed(&t).await, 0);
+    assert_eq!(sent_events(&t).await, 0);
+    assert!(t.send_actors.lock().unwrap().is_empty());
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Failed);
+    assert_eq!(tool.attrs["error.type"], "policy.denied");
+    // The model was told, and the run carried on to its final answer.
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 2);
 }

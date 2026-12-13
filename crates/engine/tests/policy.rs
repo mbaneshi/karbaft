@@ -8,11 +8,11 @@ use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_engine::approval::{ApprovalError, ApprovalStore, register_approval_commands};
 use karb_engine::identity::{role_actor, tool_permissions};
-use karb_engine::policy::{GateDecision, RiskTier, gate};
+use karb_engine::policy::{GateDecision, RiskTier, check_against_registry, gate};
 use karb_engine::schema;
 use karb_engine::{
-    AgentDef, ApprovalLookup, ApprovalStatus, Budgets, EngineConfig, Nodes, PolicyFile, Provenance,
-    Routing, RunId,
+    AgentDef, ApprovalLookup, ApprovalStatus, Budgets, ConfigError, EngineConfig, Nodes,
+    PolicyFile, Provenance, Routing, RunId,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -74,17 +74,23 @@ fn cfg() -> EngineConfig {
 #[test]
 fn r3_tool_needs_approval() {
     assert_eq!(
-        gate(&cfg(), "writer", "send_email"),
+        gate(&cfg(), "writer", "send_email", Some(Autonomy::Auto)),
         GateDecision::NeedsApproval
     );
-    assert_eq!(gate(&cfg(), "writer", "read_page"), GateDecision::Run);
-    assert_eq!(gate(&cfg(), "writer", "draft_reply"), GateDecision::Run);
+    assert_eq!(
+        gate(&cfg(), "writer", "read_page", Some(Autonomy::Auto)),
+        GateDecision::Run
+    );
+    assert_eq!(
+        gate(&cfg(), "writer", "draft_reply", Some(Autonomy::Auto)),
+        GateDecision::Run
+    );
 }
 
 #[test]
 fn r4_tool_denied_for_agent() {
     assert!(matches!(
-        gate(&cfg(), "writer", "wire_money"),
+        gate(&cfg(), "writer", "wire_money", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
 }
@@ -93,17 +99,140 @@ fn r4_tool_denied_for_agent() {
 fn tool_outside_role_allow_list_denied() {
     // Tiered R1 but not in the writer's tools; and a tool with no tier at all.
     assert!(matches!(
-        gate(&cfg(), "writer", "unrelated"),
+        gate(&cfg(), "writer", "unrelated", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
     assert!(matches!(
-        gate(&cfg(), "writer", "mystery"),
+        gate(&cfg(), "writer", "mystery", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
     assert!(matches!(
-        gate(&cfg(), "nobody", "read_page"),
+        gate(&cfg(), "nobody", "read_page", Some(Autonomy::Auto)),
         GateDecision::Deny { .. }
     ));
+}
+
+/// One row of the "Kernel autonomy floor" table: the kernel autonomy (`None`
+/// is not a registered command), the config tier, what the registry check
+/// says at load, and what the gate decides.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Load {
+    Ok,
+    Unknown,
+    Below(&'static str),
+}
+
+const FLOOR_TABLE: [(Option<Autonomy>, RiskTier, Load, GateDecision2); 9] = [
+    (None, RiskTier::R1, Load::Unknown, GateDecision2::Deny),
+    (
+        Some(Autonomy::Never),
+        RiskTier::R4,
+        Load::Ok,
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Never),
+        RiskTier::R3,
+        Load::Below("never"),
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Ask),
+        RiskTier::R4,
+        Load::Ok,
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Ask),
+        RiskTier::R3,
+        Load::Ok,
+        GateDecision2::NeedsApproval,
+    ),
+    (
+        Some(Autonomy::Ask),
+        RiskTier::R1,
+        Load::Below("ask"),
+        GateDecision2::NeedsApproval,
+    ),
+    (
+        Some(Autonomy::Auto),
+        RiskTier::R4,
+        Load::Ok,
+        GateDecision2::Deny,
+    ),
+    (
+        Some(Autonomy::Auto),
+        RiskTier::R3,
+        Load::Ok,
+        GateDecision2::NeedsApproval,
+    ),
+    (
+        Some(Autonomy::Auto),
+        RiskTier::R1,
+        Load::Ok,
+        GateDecision2::Run,
+    ),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum GateDecision2 {
+    Run,
+    NeedsApproval,
+    Deny,
+}
+
+fn floor_cfg(tier: RiskTier) -> EngineConfig {
+    let mut c = cfg();
+    c.agents.clear();
+    c.agents.insert("floor".into(), agent("floor", &["probe"]));
+    c.policy.tiers.insert("probe".into(), tier);
+    c
+}
+
+#[test]
+fn gate_applies_the_kernel_floor() {
+    for (floor, tier, _, want) in FLOOR_TABLE {
+        let got = match gate(&floor_cfg(tier), "floor", "probe", floor) {
+            GateDecision::Run => GateDecision2::Run,
+            GateDecision::NeedsApproval => GateDecision2::NeedsApproval,
+            GateDecision::Deny { .. } => GateDecision2::Deny,
+        };
+        assert_eq!(got, want, "{floor:?} at {tier:?}");
+    }
+    // The other tier rows of the table that the single probe tool does not hit.
+    for (floor, tier, want) in [
+        (Autonomy::Never, RiskTier::R0, GateDecision2::Deny),
+        (Autonomy::Ask, RiskTier::R2, GateDecision2::NeedsApproval),
+        (Autonomy::Auto, RiskTier::R2, GateDecision2::Run),
+    ] {
+        let got = match gate(&floor_cfg(tier), "floor", "probe", Some(floor)) {
+            GateDecision::Run => GateDecision2::Run,
+            GateDecision::NeedsApproval => GateDecision2::NeedsApproval,
+            GateDecision::Deny { .. } => GateDecision2::Deny,
+        };
+        assert_eq!(got, want, "{floor:?} at {tier:?}");
+    }
+}
+
+#[test]
+fn registry_check_follows_the_table() {
+    for (floor, tier, want, _) in FLOOR_TABLE {
+        let registry: BTreeMap<String, Autonomy> = floor
+            .map(|a| ("probe".to_string(), a))
+            .into_iter()
+            .collect();
+        let got = check_against_registry(&floor_cfg(tier), &registry);
+        match (want, &got) {
+            (Load::Ok, Ok(())) => {}
+            (Load::Unknown, Err(ConfigError::UnknownTool { role, tool })) => {
+                assert_eq!((role.as_str(), tool.as_str()), ("floor", "probe"));
+            }
+            (Load::Below(k), Err(ConfigError::TierBelowKernel { tool, kernel })) => {
+                assert_eq!((tool.as_str(), *kernel), ("probe", k));
+            }
+            _ => panic!("{floor:?} at {tier:?}: wanted {want:?}, got {got:?}"),
+        }
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -235,6 +364,7 @@ async fn request(t: &T, input: &Value) -> anyhow::Result<String> {
         .request(
             &t.ctx,
             &RunId("r1".into()),
+            1,
             "send_email",
             input,
             "Email the customer",
@@ -327,11 +457,11 @@ async fn decide_flow_events_and_lookup() {
     let id = request(&t, &json!({"secret": "hunter2"})).await.unwrap();
     let lookup: &dyn ApprovalLookup = &t.store;
     assert!(lookup.status("missing").await.is_err());
-    t.store.decide(&t.ctx, &id, true).await.unwrap();
-    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Approved);
+    t.store.decide(&t.ctx, &id, false).await.unwrap();
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Rejected);
     // Already decided: error, state unchanged.
-    assert!(t.store.decide(&t.ctx, &id, false).await.is_err());
-    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Approved);
+    assert!(t.store.decide(&t.ctx, &id, true).await.is_err());
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Rejected);
     assert!(matches!(
         t.store.decide(&t.ctx, "missing", true).await.unwrap_err(),
         CommandError::NotFound(_)
@@ -359,7 +489,7 @@ async fn list_command_returns_pending_oldest_first() {
     let t = setup(20).await;
     let a = request(&t, &json!({"n": 1})).await.unwrap();
     let b = request(&t, &json!({"n": 2})).await.unwrap();
-    t.store.decide(&t.ctx, &a, true).await.unwrap();
+    t.store.decide(&t.ctx, &a, false).await.unwrap();
     let mut cmds = Commands::new(Arc::new(RolePolicy));
     register_approval_commands(&mut cmds, t.store.clone());
     let out = cmds
@@ -412,6 +542,7 @@ async fn same_pending_request_is_not_duplicated() {
         .request(
             &t.ctx,
             &RunId("r2".into()),
+            1,
             "send_email",
             &input,
             "Email the customer",
@@ -421,8 +552,25 @@ async fn same_pending_request_is_not_duplicated() {
         .unwrap();
     assert_ne!(elsewhere, first);
 
+    // The same content at another step is a new approval.
+    let later_step = t
+        .store
+        .request(
+            &t.ctx,
+            &RunId("r1".into()),
+            2,
+            "send_email",
+            &input,
+            "Email the customer",
+            Provenance::Untrusted,
+        )
+        .await
+        .unwrap();
+    assert_ne!(later_step, first);
+    t.store.decide(&t.ctx, &later_step, false).await.unwrap();
+
     // A decided approval never matches: asking again opens a new one.
-    t.store.decide(&t.ctx, &first, true).await.unwrap();
+    t.store.decide(&t.ctx, &first, false).await.unwrap();
     let again = request(&t, &input).await.unwrap();
     assert_ne!(again, first);
     assert_eq!(
@@ -432,5 +580,93 @@ async fn same_pending_request_is_not_duplicated() {
     t.store.decide(&t.ctx, &again, false).await.unwrap();
     let third = request(&t, &input).await.unwrap();
     assert!(third != first && third != again);
-    assert_eq!((count(rows).await, count(events).await), (5, 5));
+    assert_eq!((count(rows).await, count(events).await), (6, 6));
+}
+
+fn t0() -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 13, 9, 0, 0).unwrap()
+}
+
+/// The same database and ids, read at another moment.
+fn store_at(t: &T, at: chrono::DateTime<Utc>) -> ApprovalStore {
+    ApprovalStore::new(t.pool.clone(), Arc::new(FixedClock(at)), 20)
+}
+
+#[tokio::test]
+async fn request_records_its_step_and_expiry() {
+    let t = setup(20).await;
+    let id = t
+        .store
+        .request(
+            &t.ctx,
+            &RunId("r1".into()),
+            7,
+            "send_email",
+            &json!({"to": "a"}),
+            "Email the customer",
+            Provenance::Untrusted,
+        )
+        .await
+        .unwrap();
+    let (step_no, expires_at): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT step_no, expires_at FROM engine_approval WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(step_no, Some(7));
+    assert_eq!(
+        expires_at,
+        Some(karb_core::clock::to_db(t0() + chrono::Duration::hours(24)))
+    );
+    let listed = t.store.pending().await.unwrap();
+    assert_eq!(listed[0].step_no, Some(7));
+    assert_eq!(listed[0].expires_at, expires_at);
+}
+
+#[tokio::test]
+async fn pending_approval_expires_after_its_ttl() {
+    let t = setup(20).await;
+    let id = request(&t, &json!({"to": "a"})).await.unwrap();
+    let status_row = || async {
+        sqlx::query_scalar::<_, String>("SELECT status FROM engine_approval WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap()
+    };
+    let expired_events = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM event_log WHERE event = 'engine_approval.expired'",
+        )
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+    };
+
+    let almost = store_at(
+        &t,
+        t0() + chrono::Duration::hours(24) - chrono::Duration::minutes(1),
+    );
+    assert_eq!(almost.status(&id).await.unwrap(), ApprovalStatus::Pending);
+    // Not yet due: expire changes nothing.
+    almost.expire(&t.ctx, &id).await.unwrap();
+    assert_eq!(
+        (status_row().await, expired_events().await),
+        ("pending".into(), 0)
+    );
+
+    let due = store_at(&t, t0() + chrono::Duration::hours(24));
+    assert_eq!(due.status(&id).await.unwrap(), ApprovalStatus::Expired);
+    assert!(due.pending().await.unwrap().is_empty());
+    // status is read-only.
+    assert_eq!(status_row().await, "pending");
+
+    due.expire(&t.ctx, &id).await.unwrap();
+    due.expire(&t.ctx, &id).await.unwrap();
+    assert_eq!(
+        (status_row().await, expired_events().await),
+        ("expired".into(), 1)
+    );
+    assert_eq!(due.status(&id).await.unwrap(), ApprovalStatus::Expired);
 }

@@ -3,7 +3,7 @@
 
 use crate::config::EngineConfig;
 use karb_core::auth::{Actor, ActorKind};
-use karb_core::command::Commands;
+use karb_core::command::{Autonomy, Commands};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Command name -> the permission that command requires.
@@ -18,6 +18,26 @@ pub fn tool_permissions(commands: &Commands) -> BTreeMap<String, String> {
                 c["name"].as_str()?.to_owned(),
                 c["permission"].as_str()?.to_owned(),
             ))
+        })
+        .collect()
+}
+
+/// Command name -> its kernel autonomy. A command whose autonomy is not one
+/// of `auto`, `ask` or `never` is left out (treated as unregistered).
+pub fn tool_autonomy(commands: &Commands) -> BTreeMap<String, Autonomy> {
+    commands
+        .list()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            let autonomy = match c["autonomy"].as_str()? {
+                "auto" => Autonomy::Auto,
+                "ask" => Autonomy::Ask,
+                "never" => Autonomy::Never,
+                _ => return None,
+            };
+            Some((c["name"].as_str()?.to_owned(), autonomy))
         })
         .collect()
 }

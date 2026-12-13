@@ -299,7 +299,7 @@ test('notifications: get a connection code, see it with copy and the time left',
 	await expect(page).toHaveScreenshot('settings-notify-code-1280-light.png', { fullPage: true });
 });
 
-test('notifications without the site\'s own Bale bot: say where alerts come from, no code, no save', async ({ page, external }) => {
+test('notifications without the site\'s own Bale bot: say where alerts come from, no code, the SMS mobile stays', async ({ page, external }) => {
 	void external;
 	await mock(page);
 	await page.route('**/v1/site/info', (route) =>
@@ -309,7 +309,9 @@ test('notifications without the site\'s own Bale bot: say where alerts come from
 	await open(page, '/settings/notify', 'light');
 	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
 	await expect(page.getByRole('button', { name: 'دریافت کد اتصال' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'ذخیره' })).toHaveCount(0);
+	await expect(page.getByText('گفتگوی بله')).toHaveCount(0);
+	await expect(page.getByLabel('موبایل برای اعلان پیامکی')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'ذخیره' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'رفتن به «حساب»' })).toBeVisible();
 	await expect(page).toHaveScreenshot('settings-notify-official-1280-light.png', { fullPage: true });
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

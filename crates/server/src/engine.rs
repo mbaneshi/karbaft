@@ -6,10 +6,12 @@ use crate::supervise::supervise_on;
 use karb_core::auth::Actor;
 use karb_core::capability::{AiProvider, CapabilityError};
 use karb_core::clock::Clock;
+use karb_core::command::Commands;
 use karb_engine::{
     AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
     CreditWatch, EngineConfig, EngineDeps, ExchangeRate, Gateway, GuardLimits, Guarded, Journal,
-    LogAlertSink, ProviderCost, RunStore, Runner, Scheduler, gateway::Jitter,
+    LogAlertSink, ProviderCost, RunStore, Runner, Scheduler, check_against_registry,
+    gateway::Jitter, tool_autonomy,
 };
 use karb_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
@@ -39,6 +41,14 @@ pub(crate) struct EngineBoot {
     loaded: Option<(EngineConfig, ConfigHash)>,
 }
 
+impl EngineBoot {
+    /// Binds the approval store to the finished registry, so an approved
+    /// command runs through it as the approver.
+    pub(crate) fn bind(&self, commands: &Arc<Commands>) {
+        self.approvals.bind(commands);
+    }
+}
+
 /// Creates the engine's tables and stores. A missing or broken engine
 /// config is logged and leaves the engine off; it never stops the server.
 pub(crate) async fn engine_boot(
@@ -62,9 +72,15 @@ pub(crate) async fn engine_boot(
         .map(|(cfg, _)| cfg.budgets.clone())
         .unwrap_or_default();
     let sink: Arc<dyn AlertSink> = Arc::new(LogAlertSink);
+    let control = Control::new(pool.clone(), clock.clone());
     Ok(EngineBoot {
-        approvals: ApprovalStore::new(pool.clone(), clock.clone(), budgets.max_pending_approvals),
-        control: Control::new(pool.clone(), clock.clone()),
+        // The kill switches hold approved actions too, not only new steps.
+        approvals: ApprovalStore::new(pool.clone(), clock.clone(), budgets.max_pending_approvals)
+            .with_ttl(chrono::Duration::hours(i64::from(
+                budgets.approval_ttl_hours,
+            )))
+            .with_control(control.clone()),
+        control,
         budgets: BudgetGuard::new(pool.clone(), clock.clone(), budgets, sink.clone()),
         sink,
         loaded,
@@ -166,8 +182,10 @@ async fn engine_tick(
         commands: state.commands.clone(),
         configs,
         // Phase A has no owner identity: the system actor holds no
-        // permissions, so every agent tool call is refused (fail closed).
-        // A later phase supplies the real owner.
+        // permissions, so the model is offered no tools, and the runner
+        // denies any call to a tool it was not offered before it can reach
+        // the approval queue (fail closed). A later phase supplies the
+        // real owner.
         owner: Actor::system(),
         clock: clock.clone(),
         ids: state.ids.clone(),
@@ -193,6 +211,12 @@ pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
     let Some((cfg, hash)) = engine.loaded.clone() else {
         return;
     };
+    // The kernel's autonomy is a floor under the config's tiers. The error
+    // names a role and a tool only, never a value.
+    if let Err(e) = check_against_registry(&cfg, &tool_autonomy(&state.commands)) {
+        tracing::error!(error = %e, "engine config disagrees with the command registry; agent engine off");
+        return;
+    }
     let tick = match engine_tick(state, &engine, cfg, hash).await {
         Ok(tick) => Arc::new(tick),
         Err(e) => {

@@ -221,8 +221,10 @@ async fn reads_are_not_checked() {
 /// Commands an agent may run without approval. Each entry needs a reason.
 /// `*.intake`: accepts only the entity's intake fields, which any anonymous
 /// visitor may already submit through the public form.
+/// `knowledge.search`: it only reads; the search is audited without the query
+/// text; its results are untrusted data, never instructions.
 fn agent_auto_allowed(name: &str) -> bool {
-    name.ends_with(".intake")
+    name.ends_with(".intake") || name == "knowledge.search"
 }
 
 /// F1: over the full application registry, an agent holding every
@@ -258,4 +260,80 @@ async fn f1_agent_default_deny_over_every_command() {
         }
     }
     assert!(leaks.is_empty(), "agent ran without approval: {leaks:#?}");
+}
+
+/// Module public pages a visitor can reach (ADR 0026), as
+/// `(module, address, intake entity)`. Each entry was reviewed: its loader
+/// only reads, on a read-only connection, the module's own published rows,
+/// and a POST runs only the named entity's `.intake`. A new page fails
+/// `module_public_pages_are_reviewed` until it is added here with a reason.
+const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
+    // The shop's catalogue: published categories and products only.
+    ("shop", "/products", None, cfg!(feature = "shop")),
+    // One published product; the request form runs `shop_request.intake`.
+    (
+        "shop",
+        "/products/{slug}",
+        Some("shop_request"),
+        cfg!(feature = "shop"),
+    ),
+];
+
+#[tokio::test]
+async fn module_public_pages_are_reviewed() {
+    let (_app, state, _d) = setup().await;
+    let mounted: Vec<(String, &str, Option<&str>)> = state
+        .modules
+        .public_pages()
+        .into_iter()
+        .map(|(m, p)| (m, p.path, p.intake))
+        .collect();
+    let reviewed: Vec<(String, &str, Option<&str>)> = REVIEWED_PUBLIC_PAGES
+        .iter()
+        .filter(|r| r.3)
+        .map(|r| (r.0.to_owned(), r.1, r.2))
+        .collect();
+    assert_eq!(
+        mounted, reviewed,
+        "a module public page changed: review it and update REVIEWED_PUBLIC_PAGES"
+    );
+}
+
+fn agent_ctx(perms: &[&str]) -> Ctx {
+    Ctx::system(Actor {
+        sub: "agent".into(),
+        username: "agent".into(),
+        perms: perms.iter().map(|p| (*p).to_owned()).collect(),
+        kind: ActorKind::Agent,
+    })
+}
+
+/// An agent that may read the knowledge base can search it unattended.
+#[tokio::test]
+async fn agent_with_kb_read_can_search() {
+    let (_app, state, _d) = setup().await;
+    let ctx = agent_ctx(&["kb_source:read"]);
+    let out = state
+        .commands
+        .run(&ctx, "knowledge.search", json!({"query": "x"}))
+        .await;
+    assert!(
+        out.is_ok(),
+        "agent with kb_source:read was stopped: {out:?}"
+    );
+}
+
+/// Auto never widens permission: an agent without `kb_source:read` is refused.
+#[tokio::test]
+async fn agent_without_kb_read_cannot_search() {
+    let (_app, state, _d) = setup().await;
+    let ctx = agent_ctx(&[]);
+    let out = state
+        .commands
+        .run(&ctx, "knowledge.search", json!({"query": "x"}))
+        .await;
+    assert!(
+        matches!(out, Err(CommandError::Forbidden { .. })),
+        "expected Forbidden, got {out:?}"
+    );
 }

@@ -8,6 +8,7 @@
 mod attributes;
 mod catalogue;
 mod category;
+mod pages;
 mod product;
 mod request;
 
@@ -17,6 +18,7 @@ pub use catalogue::{
     load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
+pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 
@@ -46,5 +48,6 @@ impl Module for Shop {
         m.command_with(|db| Catalogue { db });
         m.command_with(|db| ProductPage { db });
         m.command_with(|db| CheckProduct { db });
+        pages::register(m);
     }
 }

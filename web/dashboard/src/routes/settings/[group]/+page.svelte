@@ -16,6 +16,7 @@
 	import { labelsOf } from '../preview';
 	import { SCREEN_LESSONS } from '$lib/lessons';
 	import { LessonLinks } from '$lib/components/patterns';
+	import { withoutBaleChat } from '../notify';
 
 	let group = $state<Group | null>(null);
 	let value = $state<Record<string, unknown>>({});
@@ -85,7 +86,8 @@
 	const isSite = $derived(group?.group === 'site');
 
 	// Notifications (note 37): without the site's own Bale bot, a link code
-	// from here goes nowhere; say where alerts come from instead.
+	// from here goes nowhere; say where alerts come from, and keep the rest of
+	// the form (the SMS mobile) with the Bale chat field left out.
 	let ownBot = $state<boolean | null>(null);
 	$effect(() => {
 		if (group?.group !== 'notify' || ownBot !== null) return;
@@ -98,6 +100,7 @@
 	const waiting = $derived(group?.group === 'notify' && ownBot === null);
 	const screenLessons = $derived(group && group.group in SCREEN_LESSONS ? SCREEN_LESSONS[group.group as keyof typeof SCREEN_LESSONS] : []);
 	const labels = $derived(labelsOf(group?.schema.properties));
+	const formSchema = $derived(group && official ? withoutBaleChat(group.schema) : group?.schema);
 </script>
 
 {#snippet lessonActions()}
@@ -107,8 +110,9 @@
 {#if group}
 	<PageHeader title={group.label} description={SETTINGS.description[group.group]} actions={screenLessons.length ? lessonActions : undefined} />
 	{#if official}
-		<OfficialBotNotice />
-	{:else if waiting}
+		<div class="notice"><OfficialBotNotice /></div>
+	{/if}
+	{#if waiting}
 		<div class="loading" role="status" aria-busy="true">
 			<span class="kit-visually-hidden">{KIT.loading}</span>
 			<Skeleton lines={2} height="var(--size-touch)" />
@@ -122,7 +126,7 @@
 						{#if conflict}<Button onclick={() => void reloadKey++}>{SETTINGS.reload}</Button>{/if}
 					</div>
 				{/if}
-				<SchemaForm schema={group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
+				<SchemaForm schema={formSchema ?? group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
 			</div>
 			{#if isTheme}
 				<div class="side">
@@ -145,6 +149,9 @@
 {/if}
 
 <style>
+	.notice {
+		margin-block-end: var(--space-gap-section);
+	}
 	.screen {
 		display: grid;
 		gap: var(--space-gap-section);
