@@ -15,9 +15,7 @@ use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
 use crate::identity::{role_actor, tool_permissions};
-use crate::journal::{
-    Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, run_tool,
-};
+use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, run_tool};
 use crate::park::ApprovalStatus;
 use crate::policy::{GateDecision, gate};
 use crate::run::{Lease, RunRow, RunStatus, RunStore};
@@ -25,15 +23,22 @@ use anyhow::Context as _;
 use chrono::Duration;
 use karb_core::agent::tools::{command_name, command_tools};
 use karb_core::auth::Actor;
-use karb_core::capability::{AiRequest, AiSender, AiUsage, Message, Redactor, ToolCall, ToolSpec};
+use karb_core::capability::{AiRequest, AiSender, Message, Redactor, ToolCall, ToolSpec};
 use karb_core::clock::Clock;
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+mod replay;
+
+use replay::{
+    BAD_ARGUMENTS, CHANGED, DENIED, OVER_BUDGET, PROVIDER_FAILED, REJECTED, gen_ai_attrs, replay,
+    tool_input,
+};
 
 /// A step held by a control switch is re-checked after this long.
 const HELD_RECHECK_SECS: i64 = 60;
@@ -42,15 +47,6 @@ const QUEUE_FULL_RETRY_MINS: i64 = 5;
 /// What `run_tool` returns when the lease fence fails.
 const LEASE_LOST: &str = "lease lost";
 const APPROVAL_PREFIX: &str = "approval:";
-
-// `error.type` of failed steps. A failed tool step's kind is also how replay
-// tells the model what happened; command errors use `CommandError::code`.
-const DENIED: &str = "policy.denied";
-const REJECTED: &str = "approval.rejected";
-const CHANGED: &str = "approval.content_changed";
-const BAD_ARGUMENTS: &str = "tool.invalid_arguments";
-const OVER_BUDGET: &str = "budget.denied";
-const PROVIDER_FAILED: &str = "provider.failed";
 
 #[derive(Clone)]
 pub struct EngineDeps {
@@ -96,18 +92,6 @@ struct Claimed {
     ctx: Ctx,
     sender: AiSender,
     tools: Vec<ToolSpec>,
-}
-
-/// The run as its journal tells it.
-struct Replay {
-    messages: Vec<Message>,
-    /// The last model reply's tool calls without a finished or failed step.
-    pending: VecDeque<ToolCall>,
-    model_turns: i64,
-    /// The last step is a tool step still `started` (parked, held or cut off).
-    open_tool_step: bool,
-    /// The last model reply called no tool: it is the final answer.
-    answered: bool,
 }
 
 impl Runner {
@@ -516,103 +500,5 @@ impl Runner {
             .runs
             .set_status(&c.lease, status, wake_at, parked_on)
             .await
-    }
-}
-
-/// Rebuilds the conversation from the journal: the prompt, then every
-/// finished model reply and every settled tool result, in step order.
-fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay> {
-    let mut messages = vec![
-        Message::system(&system_prompt(&c.run.role)),
-        Message::user(&c.prompt),
-    ];
-    let mut pending = VecDeque::new();
-    let mut model_turns = 0;
-    let mut answered = false;
-    for s in steps {
-        match (s.kind, s.status) {
-            (StepKind::Model, StepStatus::Done) => {
-                let said: Message = serde_json::from_value(
-                    s.output
-                        .clone()
-                        .context("finished model step has no output")?,
-                )?;
-                pending = said.tool_calls.iter().cloned().collect();
-                answered = pending.is_empty();
-                model_turns += 1;
-                messages.push(said);
-            }
-            (StepKind::Tool, StepStatus::Done | StepStatus::Failed) => {
-                let call = pending
-                    .pop_front()
-                    .context("tool step without a pending tool call")?;
-                let result = tool_result(s, &call, c);
-                messages.push(Message::tool(&call.id, &result));
-            }
-            // A model call cut off before `finish` is begun again with the
-            // same request; an open tool step is the front pending call.
-            _ => {}
-        }
-    }
-    let open_tool_step = steps
-        .last()
-        .is_some_and(|s| s.kind == StepKind::Tool && s.status == StepStatus::Started);
-    Ok(Replay {
-        messages,
-        pending,
-        model_turns,
-        open_tool_step,
-        answered,
-    })
-}
-
-/// What the model is told about a settled tool step.
-fn tool_result(s: &StepRecord, call: &ToolCall, c: &Claimed) -> String {
-    if s.status == StepStatus::Done {
-        return s.output.as_ref().map(Value::to_string).unwrap_or_default();
-    }
-    let error = match s.attrs["error.type"].as_str().unwrap_or("internal") {
-        DENIED => match gate(&c.cfg, &c.run.role, &command_name(&call.name)) {
-            GateDecision::Deny { reason } => format!("denied by policy: {reason}"),
-            _ => "denied by policy".to_owned(),
-        },
-        REJECTED => "a human rejected this action; it was not run".to_owned(),
-        CHANGED => {
-            "refused: the action's content changed after it was approved; it was not run".to_owned()
-        }
-        BAD_ARGUMENTS => "arguments must be a JSON object".to_owned(),
-        code => format!("the tool failed: {code}"),
-    };
-    json!({ "error": error }).to_string()
-}
-
-/// The model's raw arguments as a JSON object, or `None`.
-fn tool_input(raw: &str) -> Option<Value> {
-    if raw.trim().is_empty() {
-        return Some(json!({}));
-    }
-    match serde_json::from_str(raw) {
-        Ok(v @ Value::Object(_)) => Some(v),
-        _ => None,
-    }
-}
-
-fn system_prompt(role: &str) -> String {
-    format!(
-        "You are the `{role}` agent. Act only through the tools you are given. \
-         When the task is done, give your final answer without calling a tool."
-    )
-}
-
-/// OTel GenAI attributes of a model step. Never prompt or reply text.
-fn gen_ai_attrs(usage: Option<&AiUsage>) -> Value {
-    match usage {
-        Some(u) => json!({
-            "gen_ai.system": u.provider,
-            "gen_ai.response.model": u.model,
-            "gen_ai.usage.input_tokens": u.prompt_tokens,
-            "gen_ai.usage.output_tokens": u.completion_tokens,
-        }),
-        None => json!({}),
     }
 }
