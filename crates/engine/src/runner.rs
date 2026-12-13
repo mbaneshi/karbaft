@@ -48,6 +48,12 @@ use replay::{
 const HELD_RECHECK_SECS: i64 = 60;
 /// A full approval queue is retried after this long.
 const QUEUE_FULL_RETRY_MINS: i64 = 5;
+
+/// What the model is told when the effect had already happened.
+fn already_done() -> Value {
+    json!({ "note": "this action was already done; it was not repeated" })
+}
+
 /// What `run_tool` returns when the lease fence fails.
 const LEASE_LOST: &str = "lease lost";
 const APPROVAL_PREFIX: &str = "approval:";
@@ -396,9 +402,7 @@ impl Runner {
         .await
         {
             Ok(ToolOutcome::Ran(v)) => json!({ "result": v }),
-            Ok(ToolOutcome::AlreadyApplied) => {
-                json!({ "note": "this action was already done; it was not repeated" })
-            }
+            Ok(ToolOutcome::AlreadyApplied) => already_done(),
             Err(CommandError::Forbidden { reason }) if reason == LEASE_LOST => {
                 return Ok(Flow::Halt);
             }
@@ -449,8 +453,9 @@ impl Runner {
         Ok(Flow::Halt)
     }
 
-    /// The run was re-queued on a decided approval: run the tool only if it
-    /// was approved and its content is exactly what was approved.
+    /// The run was re-queued on a decided approval: finish the step from the
+    /// approver's stored result, only if the content is exactly what was
+    /// approved. The runner never runs an approval-gated command itself.
     async fn resume_approval(
         &self,
         c: &Claimed,
@@ -474,11 +479,18 @@ impl Runner {
             ApprovalStatus::Rejected => self.fail(c, step_no, REJECTED).await,
             ApprovalStatus::Expired => self.fail(c, step_no, EXPIRED).await,
             ApprovalStatus::Approved => {
-                if approvals.check_unchanged(id, command, &input).await? {
-                    self.execute(c, step_no, command, input).await
-                } else {
-                    self.fail(c, step_no, CHANGED).await
+                if !approvals.check_unchanged(id, command, &input).await? {
+                    return self.fail(c, step_no, CHANGED).await;
                 }
+                // The approver already ran the command; the step finishes
+                // from what it stored. Nothing is stored when the approval
+                // was settled after a crash: the effect happened, its output
+                // was never recorded.
+                let output = match approvals.result(id).await? {
+                    Some(v) if !v.is_null() => json!({ "result": v }),
+                    _ => already_done(),
+                };
+                self.finish(c, step_no, output, 0, json!({})).await
             }
         }
     }

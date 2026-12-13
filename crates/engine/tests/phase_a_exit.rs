@@ -80,11 +80,10 @@ struct SendIn {
 }
 
 /// The R3 outbound action: writes one `test.sent` event in its own
-/// transaction (K1). With `crash_once` set it panics after the commit, once:
-/// the effect is stored but the runner never hears back.
+/// transaction (K1), and records the kind of the actor that ran it.
 struct TestSend {
     pool: SqlitePool,
-    crash_once: Arc<AtomicBool>,
+    actors: Arc<Mutex<Vec<ActorKind>>>,
 }
 
 #[async_trait]
@@ -92,11 +91,12 @@ impl Command for TestSend {
     const NAME: &'static str = "test.send";
     const DESCRIPTION: &'static str = "Sends a message outside the company.";
     const PERMISSION: &'static str = "test:send";
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SendIn;
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: SendIn) -> Result<Value, CommandError> {
+        self.actors.lock().unwrap().push(ctx.actor.kind);
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
@@ -117,9 +117,6 @@ impl Command for TestSend {
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        if self.crash_once.swap(false, Ordering::SeqCst) {
-            panic!("simulated crash after the effect committed");
-        }
         Ok(json!({"sent": true}))
     }
 }
@@ -264,6 +261,7 @@ struct T {
     p1: Arc<FakeAi>,
     p2: Arc<FakeAi>,
     crash_once: Arc<AtomicBool>,
+    send_actors: Arc<Mutex<Vec<ActorKind>>>,
     pause_on_run: Arc<AtomicBool>,
 }
 
@@ -317,10 +315,11 @@ async fn setup(cost: FlatCost) -> T {
 
     let crash_once = Arc::new(AtomicBool::new(false));
     let pause_on_run = Arc::new(AtomicBool::new(false));
+    let send_actors = Arc::new(Mutex::new(Vec::new()));
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(TestSend {
         pool: pool.clone(),
-        crash_once: crash_once.clone(),
+        actors: send_actors.clone(),
     });
     commands.register(TestRecord {
         pool: pool.clone(),
@@ -365,6 +364,7 @@ async fn setup(cost: FlatCost) -> T {
         p1,
         p2,
         crash_once,
+        send_actors,
         pause_on_run,
     }
 }
@@ -500,18 +500,50 @@ async fn r3_tool_parks_then_runs_once_after_human_approval() {
     assert_eq!(runner.work_once("w1").await.unwrap(), 1);
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert_eq!(sent_events(&t).await, 1);
-    // The approver ran the command; the model heard back for its call.
+    // The approver ran the command, once, as a human; the model received
+    // the command's own output.
+    assert_eq!(*t.send_actors.lock().unwrap(), vec![ActorKind::Human]);
     assert_eq!(
         t.approvals.result(&approval).await.unwrap(),
         Some(json!({"sent": true}))
     );
-    assert_eq!(last_tool_results(&t.p1).len(), 1);
+    assert_eq!(
+        last_tool_results(&t.p1),
+        vec![json!({"result": {"sent": true}}).to_string()]
+    );
 
     // Nothing left to do, and nothing runs twice.
     t.clock.advance(Duration::seconds(120));
     t.sched.tick().await.unwrap();
     assert_eq!(runner.work_once("w1").await.unwrap(), 0);
     assert_eq!(sent_events(&t).await, 1);
+}
+
+#[tokio::test]
+async fn approved_step_is_finished_without_calling_the_command_again() {
+    let t = setup(cheap()).await;
+    let first = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    let approval = park_on_send(&t, &first, &id).await;
+
+    t.approvals.decide(&t.human, &approval, true).await.unwrap();
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+    // The first worker never works the run again.
+    drop(first);
+    t.clock.advance(Duration::seconds(61));
+    let second = Runner::new(t.deps.clone());
+    assert_eq!(second.work_once("w2").await.unwrap(), 1);
+
+    assert_eq!(t.send_actors.lock().unwrap().len(), 1);
+    assert_eq!(sent_events(&t).await, 1);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Done);
+    assert_eq!(
+        last_tool_results(&t.p1),
+        vec![json!({"result": {"sent": true}}).to_string()]
+    );
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
 }
 
 #[tokio::test]
