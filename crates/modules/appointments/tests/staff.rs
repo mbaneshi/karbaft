@@ -150,8 +150,10 @@ async fn staff_book_still_refuses_overlap() {
     ));
 }
 
+/// A staff booking never gets a cancel link: the site origin is trusted only
+/// from the booking routes, so one sent by a staff (`/v1`) caller is ignored.
 #[tokio::test]
-async fn book_without_cancel_base_has_no_cancel_link() {
+async fn staff_booking_has_no_cancel_link_even_with_cancel_base() {
     let s = site().await;
     let c = clinic(&s, json!({"self_cancel": true})).await;
     let out = book(&s, book_input(&c, Some(&c.p1), &at(16, "10:00"), "a"))
@@ -161,7 +163,7 @@ async fn book_without_cancel_base_has_no_cancel_link() {
     let mut with = book_input(&c, Some(&c.p1), &at(16, "11:00"), "b");
     with["cancel_base"] = json!("https://x.example");
     let out = book(&s, with).await.unwrap();
-    assert!(data(&s, out["booking"].as_str().unwrap()).await["cancel_token_hash"].is_string());
+    assert!(data(&s, out["booking"].as_str().unwrap()).await["cancel_token_hash"].is_null());
 }
 
 #[tokio::test]

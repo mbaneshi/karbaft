@@ -7,11 +7,12 @@
 //! reaches events, tracing or error text.
 
 use crate::browse::check_slot;
-use crate::confirm::{Finalized, finalize, hook_error};
+use crate::confirm::{CancelLink, Finalized, finalize, hook_error};
 use crate::hold::{
     MAX_KEY_LEN, booked_that_day, clean_answers, field, free_choices, other, root, slot_invalid,
     slot_taken,
 };
+use crate::messages;
 use crate::occupancy::db_time;
 use crate::switches::Assignment;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -120,7 +121,8 @@ struct Place<'a> {
     answers: Value,
     key: &'a str,
     rescheduled_from: Option<&'a str>,
-    cancel_base: &'a str,
+    cancel: CancelLink<'a>,
+    notify: bool,
 }
 
 /// Re-checks the slot as staff, picks who takes it, writes the booking and
@@ -189,7 +191,7 @@ async fn place(
         "switches": serde_json::to_value(&choice.eff).map_err(other)?,
     });
     let (id, _) = tx.create(ctx, "booking", data).await.map_err(hook_error)?;
-    let f = finalize(tx, ctx, &id, p.cancel_base).await?;
+    let f = finalize(tx, ctx, &id, p.cancel, p.notify).await?;
     Ok((id, f))
 }
 
@@ -208,15 +210,11 @@ pub struct BookInput {
     pub answers: Value,
     /// A key made by the caller; a retry with it returns the same booking.
     pub idempotency_key: String,
-    /// Whether the patient is told by SMS (sent from Task 12 on).
+    /// Whether the patient is told by SMS. A staff booking carries no
+    /// cancel link: the site origin is trusted only from the booking routes,
+    /// never from a `/v1` caller (hard gate, #211).
     #[serde(default)]
-    #[allow(dead_code)]
     pub notify: bool,
-    /// The site origin for the cancel link; empty means no link. Set by the
-    /// server, never taken from a form.
-    #[serde(default)]
-    #[schemars(skip)]
-    pub cancel_base: String,
 }
 
 pub struct Book {
@@ -262,7 +260,8 @@ impl Command for Book {
                 answers: Value::Null,
                 key: &key,
                 rescheduled_from: None,
-                cancel_base: &input.cancel_base,
+                cancel: CancelLink::None,
+                notify: input.notify,
             },
             |svc| {
                 // The phone call may not cover every question: none is required.
@@ -297,10 +296,6 @@ pub struct RescheduleInput {
     #[serde(default)]
     pub provider: Option<String>,
     pub idempotency_key: String,
-    /// See [`BookInput::cancel_base`].
-    #[serde(default)]
-    #[schemars(skip)]
-    pub cancel_base: String,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -369,8 +364,11 @@ impl Command for Reschedule {
         let mobile = old["mobile"].as_str().unwrap_or_default().to_owned();
         let answers = old["answers"].clone();
 
+        // The patient's cancel link moves with the booking.
+        let link = old["cancel_token_hash"].as_str().map(str::to_owned);
         // The old cells free first, so a move into an overlapping time works.
         old["status"] = Value::from("cancelled");
+        old["cancel_token_hash"] = Value::Null;
         tx.update(ctx, "booking", &old_id, old, version).await?;
         let (id, f) = place(
             &mut tx,
@@ -384,7 +382,8 @@ impl Command for Reschedule {
                 answers,
                 key: &key,
                 rescheduled_from: Some(&old_id),
-                cancel_base: &input.cancel_base,
+                cancel: link.map_or(CancelLink::None, CancelLink::Keep),
+                notify: true,
             },
             |_| Ok(None),
         )
@@ -445,9 +444,12 @@ impl Command for SetStatus {
             ));
         }
         data["status"] = Value::from(to.as_str());
-        tx.update(ctx, "booking", &id, data, version)
+        tx.update(ctx, "booking", &id, data.clone(), version)
             .await
             .map_err(hook_error)?;
+        if to == "cancelled" {
+            messages::queue_cancelled(&mut tx, ctx, &data, false).await?;
+        }
         tx.commit().await?;
         Ok(StatusSet {
             booking: id,

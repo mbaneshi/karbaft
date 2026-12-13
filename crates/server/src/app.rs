@@ -10,11 +10,12 @@ use crate::{
 use axum::Router;
 use karb_core::{
     agent::{AgentDeps, Brain},
-    auth::PasswordGate,
+    auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
-    command::Commands,
+    command::{CommandError, Commands},
     config::Config,
+    ctx::Ctx,
     db,
     entity::EntityStore,
     events::Bus,
@@ -316,6 +317,60 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
+const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
+/// expire and day-before reminders are queued (the outbox sends them). A
+/// build or site without the appointments module skips quietly; a failure
+/// is retried next tick, a panic restarts the task.
+fn spawn_appointments_due(state: &AppState) {
+    let (commands, clock, ids) = (
+        state.commands.clone(),
+        state.clock.clone(),
+        state.ids.clone(),
+    );
+    supervise_on(&state.tasks, "appointments-due", move || {
+        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
+        async move {
+            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let ctx = Ctx {
+                    actor: Actor {
+                        perms: vec!["appointment:system".into()],
+                        ..Actor::system()
+                    },
+                    clock: clock.clone(),
+                    ids: ids.clone(),
+                    cause: None,
+                };
+                match commands
+                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
+                    .await
+                {
+                    Ok(out) => {
+                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
+                        if n("expired") + n("reminded") > 0 {
+                            tracing::info!(
+                                expired = n("expired"),
+                                reminded = n("reminded"),
+                                "appointments due run"
+                            );
+                        }
+                    }
+                    Err(
+                        CommandError::NotFound(_)
+                        | CommandError::ModuleDisabled
+                        | CommandError::ModuleUnknown,
+                    ) => {}
+                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -366,6 +421,7 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
+    spawn_appointments_due(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(

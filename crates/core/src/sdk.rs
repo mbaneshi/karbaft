@@ -102,7 +102,14 @@ pub use sqlx;
 
 /// Owner notifications, queued on the caller's transaction.
 pub mod notify {
-    pub use crate::notify::owner;
+    pub use crate::notify::{owner, owner_via};
+}
+
+/// The transactional outbox: `enqueue(tx, ctx, "sms" | "bale", recipient,
+/// body)` queues a message that exists only if the caller's transaction
+/// commits. Commands never call a provider themselves (K5).
+pub mod outbox {
+    pub use crate::outbox::enqueue;
 }
 
 /// The Jalali calendar and Persian digits.

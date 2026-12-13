@@ -8,9 +8,10 @@
 
 pub mod browse;
 mod confirm;
+mod due;
 pub mod engine;
 pub mod hold;
-mod messages;
+pub mod messages;
 pub mod model;
 pub mod occupancy;
 mod release;
@@ -47,6 +48,7 @@ impl Module for Appointments {
         m.command_with(|db| staff::Reschedule { db });
         m.command_with(|db| staff::SetStatus { db });
         m.command_with(|db| staff::Day { db });
+        m.command_with(|db| due::RunDue { db });
         m.setup(occupancy::SETUP);
     }
 }

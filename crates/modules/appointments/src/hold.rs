@@ -6,7 +6,7 @@
 //! code never reach the event log (K6).
 
 use crate::browse::{SlotCheck, check_slot, load_units, parse_token};
-use crate::confirm::{finalize, hook_error, sha256_hex};
+use crate::confirm::{CancelLink, finalize, hook_error, sha256_hex};
 use crate::engine::Span;
 use crate::model::Question;
 use crate::occupancy::{OCCUPYING, cells, db_time, is_free};
@@ -39,7 +39,8 @@ pub struct HoldInput {
     #[serde(default)]
     pub idempotency_key: Option<String>,
     /// The site origin for the cancel link. Set by the server route from its
-    /// config, never taken from the form.
+    /// config, never taken from the form; ignored unless the caller is a
+    /// visitor (the booking routes), so a `/v1` caller cannot set it.
     #[serde(default)]
     #[schemars(skip)]
     pub cancel_base: String,
@@ -457,7 +458,14 @@ impl Command for Hold {
             }
         } else {
             // 9. No code: booked in the same transaction.
-            let f = finalize(&mut tx, ctx, &booking, &input.cancel_base).await?;
+            let f = finalize(
+                &mut tx,
+                ctx,
+                &booking,
+                CancelLink::from_route(ctx, &input.cancel_base),
+                true,
+            )
+            .await?;
             Held {
                 booking,
                 status: f.status,

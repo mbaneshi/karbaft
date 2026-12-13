@@ -436,3 +436,129 @@ async fn agent_without_kb_read_cannot_search() {
         "expected Forbidden, got {out:?}"
     );
 }
+
+/// Hard gate (#211): the cancel link's origin is trusted only from the
+/// server's booking routes. A signed-in `/v1` caller that sends
+/// `cancel_base` books, but no SMS points anywhere it chose and no cancel
+/// token is stored.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn v1_caller_cannot_set_cancel_base() {
+    let (app, state, _d) = setup().await;
+    let cookie = login(&app).await;
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let make = |t: &'static str, data: Value| {
+        let (state, owner) = (state.clone(), owner.clone());
+        async move {
+            state
+                .commands
+                .run(&owner, &format!("{t}.create"), json!({ "data": data }))
+                .await
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    make(
+        "booking_settings",
+        json!({"key": "site", "sms_code": false, "min_notice_min": 0}),
+    )
+    .await;
+    let loc = make("location", json!({"name": "کلینیک"})).await;
+    let svc = make(
+        "service",
+        json!({"name": "ویزیت", "duration_min": 30, "location": loc}),
+    )
+    .await;
+    let p = make("provider", json!({"name": "دکتر", "location": loc})).await;
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] {
+        make(
+            "availability_rule",
+            json!({"provider": p, "weekday": wd, "start": "00:00", "end": "23:55"}),
+        )
+        .await;
+    }
+    make("provider_service", json!({"provider": p, "service": svc})).await;
+
+    let run = |name: &'static str, body: Value| {
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let res = app
+                .oneshot(req(
+                    "POST",
+                    &format!("/v1/commands/{name}"),
+                    Some(&cookie),
+                    &[],
+                    Some(body),
+                ))
+                .await
+                .unwrap();
+            let status = res.status();
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let (_, days) = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p}),
+    )
+    .await;
+    let day = days["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["free"] == true)
+        .expect("a free day")["date"]
+        .clone();
+    let (_, slots) = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p, "day": day}),
+    )
+    .await;
+    let token = slots["slots"][0]["token"].clone();
+    let start = slots["slots"][1]["start"].clone();
+    let evil = "https://evil.example";
+    let (s1, held) = run(
+        "appointment.hold",
+        json!({"token": token, "name": "مریم", "mobile": "09121234567", "answers": {},
+               "cancel_base": evil}),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::OK, "{held}");
+    let (s2, booked) = run(
+        "appointment.book",
+        json!({"service": svc, "provider": p, "start": start, "name": "مریم",
+               "mobile": "09121234567", "answers": {}, "idempotency_key": "gate",
+               "notify": true, "cancel_base": evil}),
+    )
+    .await;
+    assert_eq!(s2, StatusCode::OK, "{booked}");
+
+    let bodies: Vec<String> = sqlx::query_scalar("SELECT body FROM outbox WHERE channel = 'sms'")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(bodies.len(), 2, "{bodies:?}");
+    assert!(
+        bodies
+            .iter()
+            .all(|b| !b.contains("evil.example") && !b.contains("/b/cancel/")),
+        "{bodies:?}"
+    );
+    let hashes: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT json_extract(data, '$.cancel_token_hash') FROM appointments_booking",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(hashes, vec![None, None]);
+}

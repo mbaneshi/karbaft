@@ -11,7 +11,8 @@ use chrono::{Datelike, NaiveDate};
 use karb_core::sdk::FieldErrors;
 use karb_core::sdk::jalali::{latin_digits, to_jalali};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait,
+    sqlx,
 };
 use rand::Rng;
 use schemars::JsonSchema;
@@ -28,10 +29,35 @@ pub(crate) struct Finalized {
     pub status: String,
     pub tracking_code: String,
     /// `{cancel_base}/b/cancel/{token}` when self-cancel is on: for the SMS
-    /// only, never stored (the row keeps the token's hash). Task 12's
-    /// messages read it.
+    /// only, never stored (the row keeps the token's hash).
     #[allow(dead_code)]
     pub cancel_url: Option<String>,
+}
+
+/// Where a booking's cancel link comes from.
+pub(crate) enum CancelLink<'a> {
+    /// No link.
+    None,
+    /// A fresh token under this site origin.
+    New(&'a str),
+    /// A moved booking keeps the patient's existing link (its token hash).
+    Keep(String),
+}
+
+impl<'a> CancelLink<'a> {
+    /// The hard gate (#211): the origin is trusted only from the server's
+    /// own booking routes, which run as a visitor. A `/v1` caller is a
+    /// signed-in human or agent and can never be a visitor, so whatever
+    /// `cancel_base` it sends is ignored and no link is made.
+    pub(crate) fn from_route(ctx: &Ctx, cancel_base: &'a str) -> CancelLink<'a> {
+        let base = cancel_base.trim();
+        let web = base.starts_with("https://") || base.starts_with("http://");
+        if ctx.actor.kind == ActorKind::Visitor && web {
+            CancelLink::New(base)
+        } else {
+            CancelLink::None
+        }
+    }
 }
 
 /// Lowercase hex of `bytes`.
@@ -64,12 +90,13 @@ fn other(e: impl Into<anyhow::Error>) -> CommandError {
 /// Books the (held) booking `booking_id` in `tx`: the status its switch
 /// snapshot gives, a fresh tracking code, the cancel-token hash when
 /// self-cancel is on, no hold expiry and no hold code; then queues the
-/// confirmation messages.
+/// confirmation messages (the patient's only when `notify_patient`).
 pub(crate) async fn finalize(
     tx: &mut Tx,
     ctx: &Ctx,
     booking_id: &str,
-    cancel_base: &str,
+    cancel: CancelLink<'_>,
+    notify_patient: bool,
 ) -> Result<Finalized, CommandError> {
     let row: Option<(String, i64)> =
         sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
@@ -97,18 +124,22 @@ pub(crate) async fn finalize(
     let (year, _, _) = to_jalali(day.year(), day.month(), day.day());
     let tracking_code = unused_tracking_code(tx.conn(), year).await?;
 
-    let cancel_url = if eff.self_cancel && !cancel_base.trim().is_empty() {
-        let mut token = [0u8; 32];
-        rand::rng().fill_bytes(&mut token);
-        let token = hex(&token);
-        data["cancel_token_hash"] = Value::from(sha256_hex(&token));
-        Some(format!(
-            "{}/b/cancel/{token}",
-            cancel_base.trim_end_matches('/')
-        ))
-    } else {
-        data["cancel_token_hash"] = Value::Null;
-        None
+    let cancel_url = match cancel {
+        CancelLink::New(base) if eff.self_cancel => {
+            let mut token = [0u8; 32];
+            rand::rng().fill_bytes(&mut token);
+            let token = hex(&token);
+            data["cancel_token_hash"] = Value::from(sha256_hex(&token));
+            Some(format!("{}/b/cancel/{token}", base.trim_end_matches('/')))
+        }
+        CancelLink::Keep(hash) if eff.self_cancel => {
+            data["cancel_token_hash"] = Value::from(hash);
+            None
+        }
+        _ => {
+            data["cancel_token_hash"] = Value::Null;
+            None
+        }
     };
     data["status"] = Value::from(status);
     data["tracking_code"] = Value::from(tracking_code.clone());
@@ -121,7 +152,7 @@ pub(crate) async fn finalize(
         .execute(tx.conn())
         .await
         .map_err(other)?;
-    messages::queue_booked(tx, ctx, &data, cancel_url.as_deref()).await?;
+    messages::queue_booked(tx, ctx, &data, cancel_url.as_deref(), notify_patient).await?;
     Ok(Finalized {
         status: status.to_owned(),
         tracking_code,
@@ -263,7 +294,14 @@ impl Command for Confirm {
             ));
         }
 
-        let f = finalize(&mut tx, ctx, &id, &input.cancel_base).await?;
+        let f = finalize(
+            &mut tx,
+            ctx,
+            &id,
+            CancelLink::from_route(ctx, &input.cancel_base),
+            true,
+        )
+        .await?;
         tx.commit().await?;
         Ok(Confirmed {
             status: f.status,
