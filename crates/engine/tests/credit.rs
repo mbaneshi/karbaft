@@ -1,8 +1,16 @@
 //! Runway arithmetic and the production cost model.
 
-use karb_core::capability::AiUsage;
-use karb_engine::credit::{ExchangeRate, ProviderCost, runway_days};
-use karb_engine::{Budgets, CostModel};
+use async_trait::async_trait;
+use chrono::{DateTime, Duration, TimeZone, Utc};
+use karb_core::capability::{AiUsage, CapabilityError};
+use karb_core::clock::Clock;
+use karb_engine::credit::{
+    Credit, CreditSource, CreditWatch, ExchangeRate, ProviderCost, runway_days,
+};
+use karb_engine::{Budgets, CostModel, FakeAlertSink, schema};
+use sqlx::sqlite::SqlitePoolOptions;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 #[test]
 fn runway_is_remaining_usd_over_daily_spend() {
@@ -84,4 +92,91 @@ fn unusable_estimate_is_refused() {
             "{usd}"
         );
     }
+}
+
+struct ManualClock(Mutex<DateTime<Utc>>);
+
+impl ManualClock {
+    fn advance(&self, d: Duration) {
+        *self.0.lock().unwrap() += d;
+    }
+}
+
+impl Clock for ManualClock {
+    fn now(&self) -> DateTime<Utc> {
+        *self.0.lock().unwrap()
+    }
+}
+
+/// Fails while `down` is set; counts every call.
+#[derive(Default)]
+struct FlakyCredit {
+    down: AtomicBool,
+    calls: AtomicUsize,
+}
+
+impl FlakyCredit {
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl CreditSource for FlakyCredit {
+    async fn credit(&self) -> Result<Credit, CapabilityError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.down.load(Ordering::SeqCst) {
+            return Err(CapabilityError::Unavailable("down".into()));
+        }
+        Ok(Credit {
+            remaining_irt: 500_000,
+            exchange_rate: 100_000.0,
+        })
+    }
+}
+
+#[tokio::test]
+async fn failed_check_is_retried_after_an_hour_successful_one_after_a_day() {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    karb_core::db::MIGRATOR.run(&pool).await.unwrap();
+    schema::setup(&pool).await.unwrap();
+    let clock = Arc::new(ManualClock(Mutex::new(
+        Utc.with_ymd_and_hms(2026, 12, 13, 9, 0, 0).unwrap(),
+    )));
+    let source = Arc::new(FlakyCredit::default());
+    let watch = CreditWatch::new(
+        pool,
+        clock.clone(),
+        source.clone(),
+        Arc::new(FakeAlertSink::default()),
+        7.0,
+        ExchangeRate::default(),
+    );
+
+    // A failing source is asked again after one hour, not before.
+    source.down.store(true, Ordering::SeqCst);
+    assert!(watch.check_due().await.is_err());
+    assert_eq!(source.calls(), 1);
+    clock.advance(Duration::minutes(59));
+    watch.check_due().await.unwrap();
+    assert_eq!(source.calls(), 1);
+    clock.advance(Duration::minutes(1));
+    assert!(watch.check_due().await.is_err());
+    assert_eq!(source.calls(), 2);
+
+    // Once it succeeds, the next check waits a full day.
+    source.down.store(false, Ordering::SeqCst);
+    clock.advance(Duration::hours(1));
+    watch.check_due().await.unwrap();
+    assert_eq!(source.calls(), 3);
+    clock.advance(Duration::hours(23) + Duration::minutes(59));
+    watch.check_due().await.unwrap();
+    assert_eq!(source.calls(), 3);
+    clock.advance(Duration::minutes(1));
+    watch.check_due().await.unwrap();
+    assert_eq!(source.calls(), 4);
 }

@@ -121,6 +121,11 @@ impl CostModel for ProviderCost {
     }
 }
 
+/// Hours between successful balance checks.
+const CHECK_EVERY_HOURS: i64 = 24;
+/// Hours before a failed balance check is tried again.
+const RETRY_AFTER_FAILURE_HOURS: i64 = 1;
+
 /// Watches the provider balance and alerts the owner when the runway is
 /// shorter than `alert_days`.
 pub struct CreditWatch {
@@ -130,8 +135,9 @@ pub struct CreditWatch {
     sink: Arc<dyn AlertSink>,
     alert_days: f64,
     rate: ExchangeRate,
-    /// When `check_due` last started a check, successful or not.
-    last_check: Mutex<Option<DateTime<Utc>>>,
+    /// When `check_due` next runs a check; `None` before the first. Held
+    /// across the check, so two callers never check at once.
+    next_check: tokio::sync::Mutex<Option<DateTime<Utc>>>,
 }
 
 impl CreditWatch {
@@ -150,23 +156,27 @@ impl CreditWatch {
             sink,
             alert_days,
             rate,
-            last_check: Mutex::new(None),
+            next_check: tokio::sync::Mutex::new(None),
         }
     }
 
-    /// Runs `check` on the first call and then at most once per 24 hours of
-    /// clock time. A failed check also waits the 24 hours, so a provider
-    /// outage costs one error a day, not one a minute.
+    /// Runs `check` on the first call and then when due, in clock time: 24
+    /// hours after a successful check, 1 hour after a failed one (so a
+    /// provider outage costs one error an hour, not one a minute).
     pub async fn check_due(&self) -> anyhow::Result<()> {
+        let mut next = self.next_check.lock().await;
         let now = self.clock.now();
-        {
-            let mut last = self.last_check.lock().expect("credit check lock");
-            if last.is_some_and(|at| now < at + Duration::hours(24)) {
-                return Ok(());
-            }
-            *last = Some(now);
+        if next.is_some_and(|at| now < at) {
+            return Ok(());
         }
-        self.check().await
+        let checked = self.check().await;
+        let wait = if checked.is_ok() {
+            CHECK_EVERY_HOURS
+        } else {
+            RETRY_AFTER_FAILURE_HOURS
+        };
+        *next = Some(now + Duration::hours(wait));
+        checked
     }
 
     /// Reads the last 7 days of spend and the balance, remembers the
