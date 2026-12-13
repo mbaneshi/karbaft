@@ -390,3 +390,85 @@ async fn an_unpublished_page_does_not_tick_the_contact_step() {
     let (_, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "contact")["done"], false, "{body}");
 }
+
+/// A site built from the starter pack, as `karb pack apply professional` does.
+#[cfg(feature = "leads")]
+async fn setup_from_pack() -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let pro = karb_server::pack::by_name("professional").unwrap();
+    karb_server::pack::apply(&state, &pro, false).await.unwrap();
+    (app, state, dir)
+}
+
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn a_site_built_from_the_starter_pack_shows_six_open_steps() {
+    let (app, state, _dir) = setup_from_pack().await;
+    let owner = login(&app, "owner").await;
+    let (status, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["done"], 0, "{body}");
+    // The welcome post is published, but the system wrote it.
+    let published: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM site_post WHERE json_extract(data, '$.published') = 1",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert!(published > 0);
+    assert_eq!(step(&body, "first_post")["done"], false, "{body}");
+    let id: String = sqlx::query_scalar(
+        "SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'privacy'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    let href = step(&body, "privacy")["href"].as_str().unwrap().to_owned();
+    assert!(href.ends_with(&id), "{href}");
+}
+
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn the_privacy_draft_is_not_public_until_the_owner_publishes_it() {
+    let (app, state, _dir) = setup_from_pack().await;
+    let owner = login(&app, "owner").await;
+    let (status, _, _) = call(&app, "GET", "/privacy", None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (id, data, version): (String, String, i64) = sqlx::query_as(
+        "SELECT id, data, version FROM site_page WHERE json_extract(data, '$.slug') = 'privacy'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    let mut data: Value = serde_json::from_str(&data).unwrap();
+    data["published"] = json!(true);
+    let (status, _, text) = call(
+        &app,
+        "PUT",
+        &format!("/v1/entities/page/{id}"),
+        Some(&owner),
+        Some(json!({"data": data, "version": version})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+
+    let (status, _, html) = call(&app, "GET", "/privacy", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("حریم خصوصی"), "{html}");
+    assert!(html.contains("<h2"), "{html}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "privacy")["done"], true, "{body}");
+}

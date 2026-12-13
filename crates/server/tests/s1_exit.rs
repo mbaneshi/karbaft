@@ -126,9 +126,9 @@ async fn pack_apply_is_idempotent() {
             .filter(|c| matches!(c, PackChange::Added { kind: k, .. } if k == kind))
             .count()
     };
-    assert_eq!(added("page"), 3, "{first:?}");
+    assert_eq!(added("page"), 4, "{first:?}");
     assert_eq!(added("post"), 1, "{first:?}");
-    assert_eq!(page_count(&t).await, 3);
+    assert_eq!(page_count(&t).await, 4);
 
     let second = pack::apply(&t.state, &professional(), false).await.unwrap();
     assert_eq!(second.len(), first.len());
@@ -136,7 +136,7 @@ async fn pack_apply_is_idempotent() {
         second.iter().all(|c| matches!(c, PackChange::Kept { .. })),
         "{second:?}"
     );
-    assert_eq!(page_count(&t).await, 3);
+    assert_eq!(page_count(&t).await, 4);
     // Every write went through a command as the system actor.
     let kinds: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT actor_kind FROM event_log WHERE entity_type IN ('page', 'post', 'settings')",
@@ -158,7 +158,7 @@ async fn pack_dry_run_writes_nothing() {
     };
     let before = events().await;
     let changes = pack::apply(&t.state, &professional(), true).await.unwrap();
-    assert_eq!(changes.len(), 6, "{changes:?}");
+    assert_eq!(changes.len(), 7, "{changes:?}");
     assert!(
         changes
             .iter()
