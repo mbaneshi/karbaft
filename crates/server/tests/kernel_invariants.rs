@@ -636,6 +636,11 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"id": "k1-failed"})
         }
         // The agent engine's human commands.
+        // K1 exercises only the reject path here: approving runs another
+        // command (like `changeset.approve` does), which this fixture cannot
+        // set up. The approve path is covered by
+        // `crates/engine/tests/approval_exec.rs` and
+        // `crates/server/tests/engine_approval.rs`.
         "engine.approval.decide" => {
             sqlx::query(
                 "INSERT INTO engine_approval (id, run_id, tool, input, content_hash, summary,
@@ -827,9 +832,11 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
 /// prove such a command ran once, so none of these may be offered to an agent.
 const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 
-/// Commands whose fixture changes no business table, so the cause property
-/// has nothing to check. Adding a command here is a reviewed act: it exempts
-/// that command from `k1_every_change_carries_the_callers_cause`.
+/// Commands whose fixture changes no table the probe classes as business
+/// data, so the cause property has nothing to check. Not all of them are read
+/// only: two change tables classed as infrastructure (see their entries).
+/// Adding a command here is a reviewed act: it exempts that command from
+/// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: [&str; 4] = [
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",

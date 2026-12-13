@@ -69,6 +69,10 @@ pub struct ApprovalStore {
     /// Shared by every clone, like the lock below.
     registry: Arc<OnceLock<Bound>>,
     /// Serializes decisions in this process, so no approved command runs twice.
+    /// It is in-process only: the design assumes one server process per
+    /// database. With two processes on one database, each has its own lock,
+    /// so two simultaneous approvals of the same row could both pass the
+    /// "effect applied" check and both run the same approved command.
     decide_lock: Arc<Mutex<()>>,
     /// The kill switches an approval must pass before its command runs.
     /// Shared by every clone, like the registry.
