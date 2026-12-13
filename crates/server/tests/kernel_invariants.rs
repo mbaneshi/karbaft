@@ -827,12 +827,28 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
 /// prove such a command ran once, so none of these may be offered to an agent.
 const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 
+/// Commands whose fixture changes no business table, so the cause property
+/// has nothing to check. Adding a command here is a reviewed act: it exempts
+/// that command from `k1_every_change_carries_the_callers_cause`.
+const CAUSE_NOT_APPLICABLE: [&str; 4] = [
+    // Read only; writes its audit event and nothing else.
+    "engine.approval.list",
+    // Read only; writes its audit event and nothing else.
+    "knowledge.search",
+    // Not read only: requeues an outbox row, a table classed as infrastructure
+    // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
+    "outbox.retry",
+    // Not read only: inserts a notify_link_codes row, classed as infrastructure,
+    // so the probe cannot see it. The cause is unchecked.
+    "notify.link_code",
+];
+
 /// K1 companion: a command that changes business data writes at least one
 /// event carrying the caller's cause. The engine's exactly-once check
 /// (`engine:<run_id>:<step_no>`) depends on it.
 #[tokio::test]
 async fn k1_every_change_carries_the_callers_cause() {
-    let (mut checked, mut skipped) = (0, 0);
+    let (mut checked, mut skipped) = (0, BTreeSet::new());
     for name in command_names().await {
         if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
             continue;
@@ -842,10 +858,23 @@ async fn k1_every_change_carries_the_callers_cause() {
             Some(false) => {
                 panic!("{name} changed business data but no event carries the caller's cause")
             }
-            None => skipped += 1,
+            None => {
+                skipped.insert(name);
+            }
         }
     }
-    eprintln!("cause probe: {checked} checked, {skipped} skipped (no business change)");
+    let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
+        .iter()
+        .map(|n| (*n).to_owned())
+        .collect();
+    let unlisted: Vec<_> = skipped.difference(&listed).collect();
+    let stale: Vec<_> = listed.difference(&skipped).collect();
+    assert!(
+        unlisted.is_empty() && stale.is_empty(),
+        "cause probe skips must equal CAUSE_NOT_APPLICABLE: changed no business table but \
+         not listed: {unlisted:?}; listed but not skipped: {stale:?}"
+    );
+    eprintln!("cause probe: {checked} checked, {} skipped", skipped.len());
     assert!(checked > 10);
 }
 
