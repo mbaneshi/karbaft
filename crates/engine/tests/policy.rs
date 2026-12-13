@@ -382,3 +382,55 @@ async fn list_command_returns_pending_oldest_first() {
     .unwrap();
     assert_eq!(t.store.status(&b).await.unwrap(), ApprovalStatus::Rejected);
 }
+
+#[tokio::test]
+async fn same_pending_request_is_not_duplicated() {
+    let t = setup(20).await;
+    let input = json!({"to": "a"});
+    let count = |sql: &'static str| {
+        let pool = t.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(sql)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let rows = "SELECT COUNT(*) FROM engine_approval";
+    let events = "SELECT COUNT(*) FROM event_log WHERE event = 'engine_approval.requested'";
+
+    // A run that crashed before parking asks again: same row, nothing new.
+    let first = request(&t, &input).await.unwrap();
+    assert_eq!(request(&t, &input).await.unwrap(), first);
+    assert_eq!((count(rows).await, count(events).await), (1, 1));
+
+    // Other content, or another run, is a new approval.
+    let other = request(&t, &json!({"to": "b"})).await.unwrap();
+    assert_ne!(other, first);
+    let elsewhere = t
+        .store
+        .request(
+            &t.ctx,
+            &RunId("r2".into()),
+            "send_email",
+            &input,
+            "Email the customer",
+            Provenance::Untrusted,
+        )
+        .await
+        .unwrap();
+    assert_ne!(elsewhere, first);
+
+    // A decided approval never matches: asking again opens a new one.
+    t.store.decide(&t.ctx, &first, true).await.unwrap();
+    let again = request(&t, &input).await.unwrap();
+    assert_ne!(again, first);
+    assert_eq!(
+        t.store.status(&again).await.unwrap(),
+        ApprovalStatus::Pending
+    );
+    t.store.decide(&t.ctx, &again, false).await.unwrap();
+    let third = request(&t, &input).await.unwrap();
+    assert!(third != first && third != again);
+    assert_eq!((count(rows).await, count(events).await), (5, 5));
+}

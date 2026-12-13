@@ -321,6 +321,10 @@ fn cheap() -> FlatCost {
 }
 
 async fn new_run(t: &T, budget_usd_micros: i64) -> RunId {
+    new_run_with_turns(t, budget_usd_micros, 30).await
+}
+
+async fn new_run_with_turns(t: &T, budget_usd_micros: i64, max_turns: u32) -> RunId {
     t.runs
         .create(
             &t.human,
@@ -330,7 +334,7 @@ async fn new_run(t: &T, budget_usd_micros: i64) -> RunId {
                 config_hash: CFG.into(),
                 code_version: "v".into(),
                 input: json!({"prompt": "Tell the customer the order shipped."}),
-                max_turns: 30,
+                max_turns,
                 budget_usd_micros,
             },
         )
@@ -561,4 +565,58 @@ async fn provider_outage_fails_over_to_next_provider() {
     assert_eq!(attrs["gen_ai.usage.output_tokens"], 3);
     // Attributes never hold prompt or reply text.
     assert!(!attrs.to_string().contains("customer"));
+}
+
+/// Every provider fails (each breaker opens after its 3 attempts).
+fn total_outage(t: &T) {
+    script(&t.p1, vec![unavailable(), unavailable(), unavailable()]);
+    script(&t.p2, vec![unavailable(), unavailable(), unavailable()]);
+}
+
+#[tokio::test]
+async fn total_provider_outage_waits_then_finishes() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    total_outage(&t);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    let run = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!(run.status, RunStatus::Waiting);
+    // Waits as long as a breaker stays open (pinned config: 15 minutes).
+    assert_eq!(run.wake_at, Some(t.clock.now() + Duration::minutes(15)));
+    let steps = t.journal.steps(&id).await.unwrap();
+    assert_eq!(steps[0].kind, StepKind::Model);
+    assert_eq!(steps[0].status, StepStatus::Failed);
+    assert_eq!(steps[0].attrs["error.type"], "provider.unavailable");
+    assert_eq!(run.spent_usd_micros, 0);
+
+    // Not woken early.
+    t.clock.advance(Duration::minutes(14));
+    assert_eq!(t.sched.tick().await.unwrap().woken, 0);
+    // Past the wake time the providers are back.
+    t.clock.advance(Duration::minutes(1));
+    assert_eq!(t.sched.tick().await.unwrap().woken, 1);
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn failed_model_steps_count_against_max_turns() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run_with_turns(&t, 300_000, 1).await;
+    total_outage(&t);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Waiting);
+    t.clock.advance(Duration::minutes(15));
+    assert_eq!(t.sched.tick().await.unwrap().woken, 1);
+
+    // The failed call used the run's only turn: it ends without calling again.
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Failed);
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 3);
+    assert_eq!(t.journal.steps(&id).await.unwrap().len(), 1);
 }

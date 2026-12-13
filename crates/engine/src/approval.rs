@@ -55,8 +55,11 @@ impl ApprovalStore {
         }
     }
 
-    /// Queues an approval and returns its id. The cap check and the insert
-    /// share one write transaction, so the cap cannot be raced past.
+    /// Queues an approval and returns its id. Idempotent while pending: the
+    /// same run asking for the same content again (a crash before it parked)
+    /// gets the pending approval's id, and nothing new is written. The
+    /// lookup, the cap check and the insert share one write transaction, so
+    /// neither can be raced past.
     pub async fn request(
         &self,
         ctx: &Ctx,
@@ -66,9 +69,22 @@ impl ApprovalStore {
         summary: &str,
         provenance: Provenance,
     ) -> anyhow::Result<String> {
-        let id = ctx.ids.new_id();
         let hash = content_hash(tool, input);
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM engine_approval
+             WHERE run_id = ? AND content_hash = ? AND status = 'pending'
+             ORDER BY requested_at, id LIMIT 1",
+        )
+        .bind(&run.0)
+        .bind(&hash)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(id) = existing {
+            tx.commit().await?;
+            return Ok(id);
+        }
+        let id = ctx.ids.new_id();
         let pending: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM engine_approval WHERE status = 'pending'")
                 .fetch_one(&mut *tx)

@@ -18,12 +18,14 @@ pub(super) const CHANGED: &str = "approval.content_changed";
 pub(super) const BAD_ARGUMENTS: &str = "tool.invalid_arguments";
 pub(super) const OVER_BUDGET: &str = "budget.denied";
 pub(super) const PROVIDER_FAILED: &str = "provider.failed";
+pub(super) const PROVIDER_UNAVAILABLE: &str = "provider.unavailable";
 
 /// The run as its journal tells it.
 pub(super) struct Replay {
     pub(super) messages: Vec<Message>,
     /// The last model reply's tool calls without a finished or failed step.
     pub(super) pending: VecDeque<ToolCall>,
+    /// Model steps finished or failed: each one used a turn.
     pub(super) model_turns: i64,
     /// The last step is a tool step still `started` (parked, held or cut off).
     pub(super) open_tool_step: bool,
@@ -54,6 +56,9 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
                 model_turns += 1;
                 messages.push(said);
             }
+            // A model call that failed (an outage the run waited out) still
+            // used a turn.
+            (StepKind::Model, StepStatus::Failed) => model_turns += 1,
             (StepKind::Tool, StepStatus::Done | StepStatus::Failed) => {
                 let call = pending
                     .pop_front()

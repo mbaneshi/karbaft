@@ -6,6 +6,8 @@
 //! conversation from the journal and picks the next step from it, so a run
 //! resumed after a crash, a pause or an approval continues exactly where its
 //! journal stops. Tool effects are exactly-once through `run_tool`'s effect key.
+//! A crash between a model call's `record` and its `finish` makes the resumed
+//! run call (and pay for) that model step again: both calls really happened.
 
 use crate::alert::AlertSink;
 use crate::approval::{ApprovalError, ApprovalStore};
@@ -23,7 +25,9 @@ use anyhow::Context as _;
 use chrono::Duration;
 use karb_core::agent::tools::{command_name, command_tools};
 use karb_core::auth::Actor;
-use karb_core::capability::{AiRequest, AiSender, Message, Redactor, ToolCall, ToolSpec};
+use karb_core::capability::{
+    AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
+};
 use karb_core::clock::Clock;
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
@@ -36,8 +40,8 @@ use std::sync::Arc;
 mod replay;
 
 use replay::{
-    BAD_ARGUMENTS, CHANGED, DENIED, OVER_BUDGET, PROVIDER_FAILED, REJECTED, gen_ai_attrs, replay,
-    tool_input,
+    BAD_ARGUMENTS, CHANGED, DENIED, OVER_BUDGET, PROVIDER_FAILED, PROVIDER_UNAVAILABLE, REJECTED,
+    gen_ai_attrs, replay, tool_input,
 };
 
 /// A step held by a control switch is re-checked after this long.
@@ -268,10 +272,7 @@ impl Runner {
             Ok(resp) => resp,
             Err(e) => {
                 drop(spend);
-                tracing::warn!(run_id = run.id.0, error = %e, "every provider failed");
-                return self
-                    .fail_then_end(c, step_no, PROVIDER_FAILED, RunStatus::Failed)
-                    .await;
+                return self.provider_failed(c, step_no, e).await;
             }
         };
         let (usd_micros, rial) = self.deps.cost.charge(resp.usage.as_ref());
@@ -333,6 +334,34 @@ impl Runner {
                 None => self.request_approval(c, &command, &input).await,
             },
         }
+    }
+
+    /// The model call failed after failover. A provider-level failure
+    /// (`Unavailable`, `Quota`, `Auth`) is an outage the run waits out, for
+    /// as long as a breaker stays open; the failed step still uses a turn, so
+    /// the retries are bounded by `max_turns`. Any other error ends the run.
+    async fn provider_failed(
+        &self,
+        c: &Claimed,
+        step_no: i64,
+        e: CapabilityError,
+    ) -> anyhow::Result<Flow> {
+        tracing::warn!(run_id = c.run.id.0, error = %e, "every provider failed");
+        if !matches!(
+            e,
+            CapabilityError::Unavailable(_) | CapabilityError::Quota | CapabilityError::Auth
+        ) {
+            return self
+                .fail_then_end(c, step_no, PROVIDER_FAILED, RunStatus::Failed)
+                .await;
+        }
+        if let Flow::Halt = self.fail(c, step_no, PROVIDER_UNAVAILABLE).await? {
+            return Ok(Flow::Halt);
+        }
+        let wait = Duration::minutes(i64::from(c.cfg.budgets.breaker_open_minutes));
+        let wake = self.deps.clock.now() + wait;
+        self.set(c, RunStatus::Waiting, Some(wake), None).await?;
+        Ok(Flow::Halt)
     }
 
     /// Runs the command once under the step's effect key.
