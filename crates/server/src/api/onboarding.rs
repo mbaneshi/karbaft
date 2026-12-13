@@ -135,7 +135,7 @@ async fn onboarding(
         href,
         skippable,
     };
-    let steps = vec![
+    let mut steps = vec![
         step(
             "name",
             !site.name.trim().is_empty() && site.name.trim() != SiteSettings::default().name,
@@ -160,7 +160,11 @@ async fn onboarding(
             editor(privacy_page),
             false,
         ),
-        step(
+    ];
+    // Without its own Bale bot the notifications screen has nothing to set up
+    // yet, so the step could never be ticked: leave it out.
+    if state.config.bale.is_some() {
+        steps.push(step(
             "bale",
             notify
                 .bale_chat_id
@@ -168,9 +172,9 @@ async fn onboarding(
                 .is_some_and(|c| !c.is_empty()),
             NOTIFY_SETTINGS.into(),
             false,
-        ),
-        step("first_post", first_post, NEW_POST.into(), true),
-    ];
+        ));
+    }
+    steps.push(step("first_post", first_post, NEW_POST.into(), true));
     let done = steps.iter().filter(|s| s.done).count();
     let total = steps.len();
     Ok(Json(Onboarding { steps, done, total }))

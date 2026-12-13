@@ -9,7 +9,11 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{
-    auth::create_user, capability::Capabilities, config::Config, module::Module, site::SiteModule,
+    auth::create_user,
+    capability::Capabilities,
+    config::{BaleConfig, Config},
+    module::Module,
+    site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -19,11 +23,18 @@ const CHAT_ID: &str = "123456789";
 const PHONE: &str = "07112345678";
 const ADDRESS: &str = "شیراز، معالی‌آباد";
 
-async fn setup() -> (Router, AppState, tempfile::TempDir) {
+/// A site with its own Bale bot (`[bale]` in its config) unless `bot` is false.
+async fn setup_with(bot: bool) -> (Router, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     let (app, state) = build_app_with(
-        Config::minimal(dir.path()),
+        Config {
+            bale: bot.then(|| BaleConfig {
+                token: "1:SECRET".into(),
+                api_base: "https://tapi.bale.ai/".parse().unwrap(),
+            }),
+            ..Config::minimal(dir.path())
+        },
         modules,
         Capabilities::default(),
     )
@@ -42,6 +53,10 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
         .await
         .unwrap();
     (app, state, dir)
+}
+
+async fn setup() -> (Router, AppState, tempfile::TempDir) {
+    setup_with(true).await
 }
 
 async fn login(app: &Router, username: &str) -> String {
@@ -414,12 +429,14 @@ async fn setup_from_pack() -> (Router, AppState, tempfile::TempDir) {
 
 #[cfg(feature = "leads")]
 #[tokio::test]
-async fn a_site_built_from_the_starter_pack_shows_six_open_steps() {
+async fn a_site_built_from_the_starter_pack_shows_its_steps_all_open() {
     let (app, state, _dir) = setup_from_pack().await;
     let owner = login(&app, "owner").await;
     let (status, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["done"], 0, "{body}");
+    // No `[bale]` in this config: five steps.
+    assert_eq!(body["total"], 5, "{body}");
     // The welcome post is published, but the system wrote it.
     let published: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM site_post WHERE json_extract(data, '$.published') = 1",
@@ -467,8 +484,68 @@ async fn the_privacy_draft_is_not_public_until_the_owner_publishes_it() {
 
     let (status, _, html) = call(&app, "GET", "/privacy", None, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("حریم خصوصی"), "{html}");
+    assert!(html.contains("پس از ۳۰ روز پاک می‌شوند"), "{html}");
     assert!(html.contains("<h2"), "{html}");
     let (_, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "privacy")["done"], true, "{body}");
+}
+
+#[tokio::test]
+async fn a_site_without_its_own_bot_has_no_bale_step() {
+    let (app, _state, _dir) = setup_with(false).await;
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(body["total"], 5, "{body}");
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["name", "contact", "logo", "privacy", "first_post"]);
+
+    // Every other step done: the list can reach done == total.
+    set(
+        &app,
+        &owner,
+        "site",
+        json!({"name": "دفتر نمونه", "logo_file": "logo-1"}),
+    )
+    .await;
+    create(
+        &app,
+        &owner,
+        "page",
+        page(
+            "contact",
+            true,
+            vec![contact(json!({"phone": PHONE, "address": ADDRESS}))],
+        ),
+    )
+    .await;
+    create(&app, &owner, "page", page("privacy", true, vec![])).await;
+    create(&app, &owner, "post", post("first", true)).await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(body["done"], 5, "{body}");
+    assert_eq!(body["total"], 5, "{body}");
+}
+
+#[tokio::test]
+async fn deleting_the_only_post_reopens_the_first_post_step() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    let id = create(&app, &owner, "post", post("first", true)).await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "first_post")["done"], true, "{body}");
+    let (status, _, text) = call(
+        &app,
+        "DELETE",
+        &format!("/v1/entities/post/{id}?version=1"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(status.is_success(), "{status}: {text}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "first_post")["done"], false, "{body}");
 }

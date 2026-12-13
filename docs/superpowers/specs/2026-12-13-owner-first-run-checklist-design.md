@@ -47,7 +47,7 @@ At the top of the dashboard's first page, above the status cards, for the owner 
 | Contact details | a published page has a `contact` block with a phone or an address | that page in the editor (the home page if none has the block) |
 | Logo | `site.logo_file` is set | Settings → Site |
 | Privacy notice | the page `privacy` is published | that page in the editor |
-| Bale | `notify.bale_chat_id` is set | Settings → Notifications |
+| Bale | `notify.bale_chat_id` is set. A site without its own Bale bot (no `[bale]` in its config) has no Bale step at all: the notifications screen has nothing to set up there, so the step could never be ticked, and the list is five steps long | Settings → Notifications |
 | First post | at least one published post was written by a person, or the owner skipped the step | new post |
 
 "First edit" in #202 is covered by the rows an owner must do themselves: publishing the privacy notice is a published edit, and so are the name and the contact details when the site was not prepared for them.
