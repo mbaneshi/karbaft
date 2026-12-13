@@ -1,6 +1,6 @@
 # Karbaft platform: an AI-first site and business builder on `ground` — design
 
-Status: **approved by the owner 2026-12-06** · Supersedes the row-based build order in [`docs/PRIMITIVES.md`](../../PRIMITIVES.md) and the surveying-office deadline (see [What this changes](#what-this-changes)).
+Status: **approved by the owner 2026-12-06; partly superseded** (ADR 0023 replaces its `maps` seam; FD-37 and FD-42 replace its phase order; FD-33 renamed `ground` to `karb`) · Supersedes the row-based build order in [`docs/PRIMITIVES.md`](../../PRIMITIVES.md) and the surveying-office deadline (see [What this changes](#what-this-changes)).
 
 > **Amended 2026-12-07 by the Architecture Baseline v1.0** (`docs/architecture/ARCHITECTURE_BASELINE.md`; founder decisions in `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`):
 > - **Brand (FD-12):** the customer brand is **Karbaft** (`karbaft.ir`, `*.karbaft.ir`), replacing Houshkar as a brand only. The Houshkar lead engine and the existing `houshkar.ir` app keep their names. `ground` remains the engine.

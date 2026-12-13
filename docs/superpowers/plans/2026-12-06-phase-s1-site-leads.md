@@ -1,5 +1,7 @@
 # Phase S1: site model, pages + blog, forms → leads → Bale — Implementation Plan
 
+> **Status: executed, merged in #10.** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A site seeded from the professional-services starter pack serves real pages and a blog; its contact form works without JavaScript, creates a lead, and sends the owner a Bale message.

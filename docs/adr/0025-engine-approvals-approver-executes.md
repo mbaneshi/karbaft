@@ -29,4 +29,4 @@ Four options were weighed (full reasoning: [`docs/superpowers/specs/2026-12-13-e
 
 **Reversal.** Execution lives in `crates/engine/src/approval/decide.rs` and the runner's resume path. Moving to generalised changesets or a kernel-gate exception later changes where execution happens; the approval rows, content hashes and stored results stay valid.
 
-**Open work.** #234, #235 (decisions), #236 (two resume edge cases), #237 (deploy check), #238 (follow-ups).
+**Open work.** #234, #235 (decisions), #236 (two resume edge cases; fixed in #247), #237 (deploy check; fixed in #248), #238 (follow-ups).

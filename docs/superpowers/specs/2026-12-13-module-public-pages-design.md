@@ -1,7 +1,7 @@
 # Public pages from a module. Short design
 
-**Status: draft for the founder's approval. Nothing is built.**
-**Box:** 1 (engine). **Kernel change:** yes; needs ADR 0025 and the `core-change` label. **Drives:** shop slice 1 (`docs/superpowers/specs/2026-12-12-commerce-design.md` §5.7, "public surface seam"); booking is the second consumer (`2026-12-12-appointments-design.md` §4, option B).
+**Status: approved 2026-12-13 as ADR 0026; built for the shop in #245.**
+**Box:** 1 (engine). **Kernel change:** yes; needs ADR 0026 and the `core-change` label. **Drives:** shop slice 1 (`docs/superpowers/specs/2026-12-12-commerce-design.md` §5.7, "public surface seam"); booking is the second consumer (`2026-12-12-appointments-design.md` §4, option B).
 
 ## Intent
 

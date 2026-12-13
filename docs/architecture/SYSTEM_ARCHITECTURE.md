@@ -1,6 +1,6 @@
 # ground — System architecture and engineering blueprint
 
-> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0 candidate).** Kept as the research record.
+> **Superseded where it conflicts by `ARCHITECTURE_BASELINE.md` (v1.0, approved FD-1).** Kept as the research record. Names are from before FD-33 (`ground` → `karb`).
 
 > Research and design. H0 scope is unchanged, and no code was changed. Snapshot `feat/phase-s2-agent` @ `98834a9`.
 > Builds on `AUDIT.md` (what exists), `REVIEW_ROUND_2.md` (decisions, H0) and `COMPOSITION.md` (component grammar). Facts already established there are referenced, not repeated.

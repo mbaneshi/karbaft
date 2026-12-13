@@ -1,5 +1,7 @@
 # Host agent + fleet status (RFC step 0) Implementation Plan
 
+> **Status: executed, merged in #206.** The checkboxes below were not ticked during execution; the merged PR is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Code (no production change) for a signed, read-only control channel. The control room (karbaft.ir) polls a `karb-agent` on each site host and shows every customer site's status in the dashboard.
