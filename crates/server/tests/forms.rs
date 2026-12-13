@@ -636,7 +636,10 @@ async fn compact_form_thanks_for_a_request_not_a_message() {
         .unwrap();
     let body = res.into_body().collect().await.unwrap().to_bytes();
     let page = std::str::from_utf8(&body).unwrap();
-    assert!(page.contains("درخواست شما رسید؛ به‌زودی تماس می‌گیریم."), "{page}");
+    assert!(
+        page.contains("درخواست شما رسید؛ به‌زودی تماس می‌گیریم."),
+        "{page}"
+    );
     assert!(!page.contains("پیام شما رسید"), "{page}");
 }
 
