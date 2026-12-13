@@ -36,3 +36,14 @@ impl AlertSink for FakeAlertSink {
         self.sent.lock().expect("alert log lock").push(a);
     }
 }
+
+/// The phase A production sink: every alert becomes a warning in the log.
+/// Delivery to the owner arrives in a later phase.
+pub struct LogAlertSink;
+
+#[async_trait]
+impl AlertSink for LogAlertSink {
+    async fn send(&self, a: Alert) {
+        tracing::warn!(alert = ?a, "owner alert");
+    }
+}

@@ -80,6 +80,10 @@ pub struct Budgets {
     pub runway_alert_days: f64,
     #[serde(default = "d_run_lease_secs")]
     pub run_lease_secs: u32,
+    /// What a model call is charged when its real cost is unknown, and the
+    /// pre-call estimate for the budget preflight.
+    #[serde(default = "d_estimate_per_call_usd")]
+    pub estimate_per_call_usd: f64,
 }
 
 fn d_max_turns() -> u32 {
@@ -121,6 +125,9 @@ fn d_runway_alert_days() -> f64 {
 fn d_run_lease_secs() -> u32 {
     60
 }
+fn d_estimate_per_call_usd() -> f64 {
+    0.01
+}
 
 impl Default for Budgets {
     fn default() -> Budgets {
@@ -138,6 +145,7 @@ impl Default for Budgets {
             max_attempts_per_provider: d_max_attempts_per_provider(),
             runway_alert_days: d_runway_alert_days(),
             run_lease_secs: d_run_lease_secs(),
+            estimate_per_call_usd: d_estimate_per_call_usd(),
         }
     }
 }

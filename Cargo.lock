@@ -1538,6 +1538,7 @@ dependencies = [
  "image",
  "karb-agent",
  "karb-core",
+ "karb-engine",
  "karb-fleet-proto",
  "karb-module-fleet",
  "karb-modules",

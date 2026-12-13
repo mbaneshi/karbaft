@@ -7,12 +7,13 @@ use karb_core::auth::{Actor, ActorKind};
 use karb_core::capability::{
     AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, FakeAi, Role, ToolCall,
 };
-use karb_core::clock::Clock;
+use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
+use karb_engine::credit::{Credit, CreditSource, CreditWatch, ExchangeRate};
 use karb_engine::gateway::Jitter;
 use karb_engine::{
     AgentDef, Alert, ApprovalStore, BudgetGuard, Budgets, ConfigHash, ConfigStore, Control,
@@ -26,7 +27,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const CFG: &str = "cfg-1";
@@ -661,4 +662,131 @@ async fn worker_that_lost_its_lease_waiting_for_the_spend_lock_makes_no_model_ca
     let run = t.runs.get(&id).await.unwrap().unwrap();
     assert_eq!(run.status, RunStatus::Running);
     assert_eq!(run.lease_worker.as_deref(), Some("w2"));
+}
+
+/// A provider balance that answers from a fixed value and counts the calls.
+struct FixedCredit {
+    credit: Credit,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl CreditSource for FixedCredit {
+    async fn credit(&self) -> Result<Credit, CapabilityError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(self.credit)
+    }
+}
+
+async fn spend_at(t: &T, usd_micros: i64, at: DateTime<Utc>) {
+    sqlx::query(
+        "INSERT INTO engine_spend (run_id, role, usd_micros, rial, at) VALUES ('r', 'writer', ?, NULL, ?)",
+    )
+    .bind(usd_micros)
+    .bind(to_db(at))
+    .execute(&t.pool)
+    .await
+    .unwrap();
+}
+
+fn watch(t: &T, credit: Credit) -> (CreditWatch, Arc<FixedCredit>, ExchangeRate) {
+    let source = Arc::new(FixedCredit {
+        credit,
+        calls: AtomicUsize::new(0),
+    });
+    let rate = ExchangeRate::default();
+    let w = CreditWatch::new(
+        t.pool.clone(),
+        t.clock.clone(),
+        source.clone(),
+        t.sink.clone(),
+        Budgets::default().runway_alert_days,
+        rate.clone(),
+    );
+    (w, source, rate)
+}
+
+fn runway_alerts(t: &T) -> Vec<Alert> {
+    t.sink
+        .sent()
+        .into_iter()
+        .filter(|a| matches!(a, Alert::BalanceRunway { .. }))
+        .collect()
+}
+
+#[tokio::test]
+async fn runway_alert_below_7_days() {
+    let t = setup(cheap()).await;
+    let now = t.clock.now();
+    // 7 USD over the last 7 days (1 USD a day); older spend does not count.
+    spend_at(&t, 4_000_000, now - Duration::days(6)).await;
+    spend_at(&t, 3_000_000, now - Duration::hours(1)).await;
+    spend_at(&t, 50_000_000, now - Duration::days(8)).await;
+    // 500,000 toman at 100,000 toman per USD = 5 USD: 5 days left.
+    let (w, source, rate) = watch(
+        &t,
+        Credit {
+            remaining_irt: 500_000,
+            exchange_rate: 100_000.0,
+        },
+    );
+
+    w.check_due().await.unwrap();
+    assert_eq!(runway_alerts(&t), vec![Alert::BalanceRunway { days: 5.0 }]);
+    // The cost model now converts with the rate the watcher saw.
+    assert_eq!(rate.get(), Some(100_000.0));
+
+    // At most once per 24 hours of clock time.
+    t.clock.advance(Duration::hours(23));
+    w.check_due().await.unwrap();
+    assert_eq!(source.calls.load(Ordering::SeqCst), 1);
+    t.clock.advance(Duration::hours(1));
+    w.check_due().await.unwrap();
+    assert_eq!(source.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(runway_alerts(&t).len(), 2);
+}
+
+#[tokio::test]
+async fn runway_of_7_days_or_more_sends_no_alert() {
+    let t = setup(cheap()).await;
+    spend_at(&t, 7_000_000, t.clock.now() - Duration::days(1)).await;
+    let (w, _, _) = watch(
+        &t,
+        Credit {
+            remaining_irt: 700_000,
+            exchange_rate: 100_000.0,
+        },
+    );
+    w.check().await.unwrap();
+    assert!(runway_alerts(&t).is_empty());
+
+    // No spend at all: infinite runway, no alert.
+    let t = setup(cheap()).await;
+    let (w, _, _) = watch(
+        &t,
+        Credit {
+            remaining_irt: 1,
+            exchange_rate: 100_000.0,
+        },
+    );
+    w.check().await.unwrap();
+    assert!(runway_alerts(&t).is_empty());
+}
+
+#[tokio::test]
+async fn runway_check_refuses_an_unusable_exchange_rate() {
+    for bad in [0.0, -5.0, f64::NAN, f64::INFINITY] {
+        let t = setup(cheap()).await;
+        spend_at(&t, 7_000_000, t.clock.now() - Duration::days(1)).await;
+        let (w, _, rate) = watch(
+            &t,
+            Credit {
+                remaining_irt: 500_000,
+                exchange_rate: bad,
+            },
+        );
+        assert!(w.check().await.is_err(), "{bad}");
+        assert!(runway_alerts(&t).is_empty());
+        assert_eq!(rate.get(), None);
+    }
 }

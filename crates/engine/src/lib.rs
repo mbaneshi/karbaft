@@ -3,6 +3,7 @@
 pub mod alert;
 pub mod approval;
 pub mod budget;
+pub mod commands;
 pub mod config;
 pub mod control;
 pub mod credit;
@@ -15,15 +16,18 @@ pub mod run;
 pub mod runner;
 pub mod schema;
 
-pub use alert::{Alert, AlertSink, FakeAlertSink};
+pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
 pub use approval::{ApprovalError, ApprovalStore, PendingApproval, register_approval_commands};
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
+pub use commands::register_engine_commands;
 pub use config::{
     AgentDef, Budgets, ConfigError, ConfigHash, ConfigStore, EngineConfig, Nodes, PolicyFile,
     RiskTier, Routing, load_dir,
 };
 pub use control::{Control, ControlDecision, register_control_commands};
-pub use credit::CostModel;
+pub use credit::{
+    CostModel, Credit, CreditSource, CreditWatch, ExchangeRate, ProviderCost, runway_days,
+};
 pub use gateway::{Gateway, GuardLimits, Guarded};
 pub use identity::{role_actor, tool_permissions};
 pub use journal::{

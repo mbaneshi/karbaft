@@ -298,12 +298,31 @@ impl Command for ListApprovals {
     type Input = ListInput;
     type Output = Vec<PendingApproval>;
 
+    /// Like `knowledge.search`, a read that logs that it read (K1: every
+    /// command is audited); the event holds only the count.
     async fn execute(
         &self,
-        _ctx: &Ctx,
+        ctx: &Ctx,
         _input: ListInput,
     ) -> Result<Vec<PendingApproval>, CommandError> {
-        Ok(self.0.pending().await?)
+        let pending = self.0.pending().await?;
+        let mut tx = self.0.pool.begin().await.map_err(anyhow::Error::from)?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "engine_approval",
+                entity_id: "pending",
+                event: "engine_approval.listed",
+                before: None,
+                after: Some(json!({"count": pending.len()})),
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        Ok(pending)
     }
 }
 
