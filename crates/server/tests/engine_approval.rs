@@ -177,6 +177,9 @@ async fn an_approver_without_the_permission_cannot_approve_it() {
     assert_eq!(events_of(&w, "faq_item").await, 0);
 }
 
+/// `lead.erase` exists only with the leads module; without it the engine-level
+/// `never_command_is_refused_even_when_approved` still covers `Never`.
+#[cfg(feature = "leads")]
 #[tokio::test]
 async fn erase_cannot_be_approved() {
     let w = world("lead.erase", json!({"id": "any-lead"})).await;
