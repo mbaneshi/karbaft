@@ -52,6 +52,7 @@ async fn run(stub: Stub) -> (Result<String, CapabilityError>, usize) {
     let req = AiRequest {
         messages: vec![Message::user("hi")],
         tools: vec![],
+        ..Default::default()
     };
     let r = p.complete(&req).await.map(|r| r.content);
     (r, hits.load(Ordering::SeqCst))

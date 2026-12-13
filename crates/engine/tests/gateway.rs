@@ -109,6 +109,7 @@ fn ask() -> AiRequest {
     AiRequest {
         messages: vec![Message::user("hi")],
         tools: vec![],
+        ..Default::default()
     }
 }
 

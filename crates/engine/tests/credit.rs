@@ -39,6 +39,7 @@ fn usage(cost_rial: Option<i64>) -> AiUsage {
         cost_rial,
         model: "m".into(),
         provider: "avalai".into(),
+        ..Default::default()
     }
 }
 

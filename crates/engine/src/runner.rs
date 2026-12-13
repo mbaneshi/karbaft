@@ -243,6 +243,7 @@ impl Runner {
         let req = AiRequest {
             messages,
             tools: c.tools.clone(),
+            ..Default::default()
         };
         let step_no = self
             .deps

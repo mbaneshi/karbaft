@@ -369,6 +369,7 @@ fn answer(text: &str) -> Result<AiResponse, CapabilityError> {
             cost_rial: None,
             model: "m-2".into(),
             provider: String::new(),
+            ..Default::default()
         }),
     })
 }
