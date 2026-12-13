@@ -586,7 +586,6 @@ async fn an_admin_erases_a_lead_and_agents_cannot() {
     assert!(!names(t.state.commands.list_for(&agent)).contains(&"lead.erase".to_owned()));
 }
 
-
 /// The compact variant shows the consent wording, so it may not be sent
 /// without the tick; what the visitor typed is kept for the second try.
 #[tokio::test]

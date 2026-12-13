@@ -439,7 +439,8 @@ async fn cards_strip_is_a_plain_list_of_short_points() {
     let end = html[start..].find("</ul>").unwrap() + start;
     let strip = &html[start..end];
     assert_eq!(strip.matches("<li>").count(), 3, "{strip}");
-    for title in ["میزبانی ایرانی", "پشتیبان روزانه", "گواهی امن"] {
+    for title in ["میزبانی ایرانی", "پشتیبان روزانه", "گواهی امن"]
+    {
         assert!(
             strip.contains(&format!("<strong>{title}</strong>")),
             "{title} in {strip}"
