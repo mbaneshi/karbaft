@@ -44,3 +44,7 @@ fails validation, so a partial fetch is never committed silently.
   `out-of-scope` bucket next to `generic`.
 - The portal's own tags are rich (about 15 per title) and are the best signal
   for grouping.
+
+## Families (#259, #271)
+
+`data/licenses/families.json` holds the family rules, the use-case catalogue and a product sheet per family. `bun run families` classifies every license and writes `data/licenses/assignments.jsonl` and `coverage.json`. Re-run it after changing the rules or refreshing the catalogue; `bun test` fails if they are stale. Design: `docs/superpowers/specs/2026-12-14-license-families-design.md`.

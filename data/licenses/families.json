@@ -1,0 +1,2368 @@
+{
+ "version": 1,
+ "note": "Draft (#259, #271). Rules are tried in order; a title match wins over a tag match. Keywords are matched after normalising ی/ي, ک/ك and half-spaces. Price and provisioning fields are notes for later, not decisions.",
+ "families": [
+  {
+   "id": "out-of-scope",
+   "fa": "خارج از دامنه",
+   "en": "Out of scope",
+   "reason": "Regulated state, nuclear, banking, defence or extraction permits: not businesses that want a starter site.",
+   "title": [
+    "انرژی اتمی",
+    "پرتو",
+    "رادیواکتیو",
+    "هسته",
+    "بانک",
+    "موسسه اعتباری",
+    "صرافی",
+    "پتروشیمی",
+    "اکتشاف",
+    "استخراج",
+    "سلاح",
+    "مهمات",
+    "اسلحه",
+    "صدا و سیما",
+    "فرکانس",
+    "کارکنان دولت",
+    "دستگاه های اجرایی",
+    "بورس",
+    "سبدگردان",
+    "صندوق سرمایه گذاری",
+    "نیروگاه",
+    "توزیع برق",
+    "آب و فاضلاب",
+    "تاسیس بیمه",
+    "موسسه بیمه",
+    "شرکت بیمه",
+    "نفتی",
+    "پالایش",
+    "خط لوله",
+    "میدان نفتی",
+    "اکتشاف معدن",
+    "بهره برداری معدن",
+    "اپراتور ماهواره"
+   ],
+   "guild_exempt": true
+  },
+  {
+   "id": "dental",
+   "fa": "دندانپزشکی",
+   "en": "Dental clinic and lab",
+   "title": [
+    "دندان"
+   ],
+   "sheet": {
+    "priority": "first-5",
+    "day_one": [
+     "presence",
+     "booking",
+     "leads",
+     "knowledge"
+    ],
+    "later": [
+     "invoicing",
+     "members"
+    ],
+    "gaps": [
+     "booking",
+     "invoicing",
+     "members"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "dental",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'dental'"
+    }
+   }
+  },
+  {
+   "id": "real-estate",
+   "fa": "مشاور املاک",
+   "en": "Real estate agency",
+   "title": [
+    "املاک",
+    "مستغلات",
+    "بنگاه",
+    "مشاور املاک",
+    "شاغلین در مشاور املاک"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "cases"
+    ],
+    "gaps": [
+     "cases"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "real-estate",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'real-estate'"
+    }
+   }
+  },
+  {
+   "id": "mental-health",
+   "fa": "مشاوره و روانشناسی",
+   "en": "Counselling and psychology",
+   "title": [
+    "روانشناسی",
+    "روان شناسی",
+    "مشاوره خانواده",
+    "مددکاری",
+    "اعتیاد",
+    "ترک اعتیاد"
+   ],
+   "tags": [
+    "سلامت روان"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "booking",
+     "leads"
+    ],
+    "later": [
+     "courses"
+    ],
+    "gaps": [
+     "booking",
+     "courses"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "mental-health",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'mental-health'"
+    }
+   }
+  },
+  {
+   "id": "clinic",
+   "fa": "مطب و مراکز درمانی",
+   "en": "Medical clinic and care centre",
+   "title": [
+    "پزشک",
+    "درمانگاه",
+    "مطب",
+    "کلینیک",
+    "بیمارستان",
+    "آزمایشگاه تشخیص",
+    "رادیولوژی",
+    "تصویربرداری",
+    "فیزیوتراپی",
+    "توانبخشی",
+    "کاردرمانی",
+    "گفتاردرمانی",
+    "پرستاری",
+    "مامایی",
+    "بینایی سنجی",
+    "شنوایی",
+    "تغذیه",
+    "سالمندان",
+    "مراقبت در منزل",
+    "اورژانس",
+    "آمبولانس",
+    "طب سنتی",
+    "حجامت",
+    "درمان",
+    "شیمی درمانی",
+    "تصویر برداری",
+    "دیالیز",
+    "اکسیژن",
+    "سلامت"
+   ],
+   "tags": [
+    "خدمات درمانی",
+    "خدمات پزشکی",
+    "خدمات توانبخشی"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "booking",
+     "leads",
+     "knowledge"
+    ],
+    "later": [
+     "invoicing"
+    ],
+    "gaps": [
+     "booking",
+     "invoicing"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "clinic",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'clinic'"
+    }
+   }
+  },
+  {
+   "id": "pharmacy",
+   "fa": "داروخانه و تجهیزات پزشکی",
+   "en": "Pharmacy and medical supplies",
+   "title": [
+    "داروخانه",
+    "دارو",
+    "تجهیزات پزشکی",
+    "لوازم پزشکی",
+    "عینک",
+    "اپتیک",
+    "سمعک",
+    "ارتوپدی فنی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "orders",
+     "delivery",
+     "invoicing"
+    ],
+    "gaps": [
+     "delivery",
+     "invoicing",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "pharmacy",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'pharmacy'"
+    }
+   }
+  },
+  {
+   "id": "veterinary",
+   "fa": "دامپزشکی و حیوانات خانگی",
+   "en": "Veterinary and pets",
+   "title": [
+    "دامپزشک",
+    "حیوانات خانگی",
+    "پت شاپ",
+    "حیوانات زینتی",
+    "پرندگان زینتی",
+    "آبزیان زینتی",
+    "حیوانات زنده",
+    "آکواریوم"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "booking",
+     "catalogue"
+    ],
+    "later": [
+     "orders"
+    ],
+    "gaps": [
+     "booking",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "veterinary",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'veterinary'"
+    }
+   }
+  },
+  {
+   "id": "beauty",
+   "fa": "آرایش و زیبایی",
+   "en": "Beauty and hair salon",
+   "title": [
+    "آرایش",
+    "پیرایش",
+    "زیبایی",
+    "ناخن",
+    "اپیلاسیون",
+    "مژه",
+    "خالکوبی",
+    "تاتو",
+    "حمام",
+    "سونا"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "booking",
+     "portfolio",
+     "leads"
+    ],
+    "later": [
+     "members",
+     "catalogue"
+    ],
+    "gaps": [
+     "booking",
+     "members"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "beauty",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'beauty'"
+    }
+   }
+  },
+  {
+   "id": "fitness",
+   "fa": "ورزش و باشگاه",
+   "en": "Sports and fitness",
+   "title": [
+    "ورزش",
+    "باشگاه",
+    "بدنسازی",
+    "استخر",
+    "یوگا",
+    "شنا=",
+    "رزمی",
+    "تیراندازی",
+    "سوارکاری",
+    "اسکیت",
+    "بولینگ",
+    "بیلیارد"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "booking",
+     "leads"
+    ],
+    "later": [
+     "members",
+     "courses"
+    ],
+    "gaps": [
+     "booking",
+     "courses",
+     "members"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "fitness",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'fitness'"
+    }
+   }
+  },
+  {
+   "id": "legal",
+   "fa": "حقوقی و اسناد",
+   "en": "Law office and notary",
+   "title": [
+    "وکالت",
+    "وکیل",
+    "اسناد رسمی",
+    "دفتر اسناد",
+    "سردفتر",
+    "دفتریار",
+    "ازدواج",
+    "طلاق",
+    "داوری",
+    "میانجی",
+    "کارشناس رسمی",
+    "مترجم رسمی",
+    "ترجمه رسمی",
+    "دادگستری",
+    "خدمات حقوقی",
+    "مشاوره حقوقی",
+    "موسسه حقوقی",
+    "دفتر حقوقی"
+   ],
+   "sheet": {
+    "priority": "first-5",
+    "day_one": [
+     "presence",
+     "leads",
+     "booking",
+     "cases",
+     "knowledge"
+    ],
+    "later": [
+     "invoicing"
+    ],
+    "gaps": [
+     "booking",
+     "cases",
+     "invoicing"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "legal",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'legal'"
+    }
+   }
+  },
+  {
+   "id": "accounting",
+   "fa": "حسابداری، بیمه و مشاوره مالی",
+   "en": "Accounting, tax, insurance agency and finance advice",
+   "title": [
+    "حسابداری",
+    "حسابرسی",
+    "حسابرس",
+    "مالیاتی",
+    "مشاور مالی",
+    "مشاوره مالی",
+    "نمایندگی بیمه",
+    "کارگزاری بیمه",
+    "کارگزار بیمه",
+    "کارگزاران رسمی بیمه",
+    "ارزیابی خسارت",
+    "بیمه"
+   ],
+   "tags": [
+    "خدمات مالی"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "leads",
+     "cases",
+     "knowledge"
+    ],
+    "later": [
+     "invoicing"
+    ],
+    "gaps": [
+     "cases",
+     "invoicing"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "accounting",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'accounting'"
+    }
+   }
+  },
+  {
+   "id": "engineering",
+   "fa": "مهندسی و طراحی",
+   "en": "Engineering, surveying and design office",
+   "title": [
+    "مهندسی",
+    "مهندسین مشاور",
+    "نقشه برداری",
+    "نقشه کشی",
+    "معماری",
+    "طراحی داخلی",
+    "نظارت ساختمان",
+    "طراحی ساختمان",
+    "ژئوتکنیک",
+    "شهرسازی"
+   ],
+   "sheet": {
+    "priority": "first-5",
+    "day_one": [
+     "presence",
+     "portfolio",
+     "leads",
+     "cases"
+    ],
+    "later": [
+     "invoicing"
+    ],
+    "gaps": [
+     "cases",
+     "invoicing"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "engineering",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'engineering'"
+    }
+   }
+  },
+  {
+   "id": "consulting",
+   "fa": "مشاوره و خدمات تخصصی",
+   "en": "Consulting and professional services",
+   "title": [
+    "مشاوره",
+    "مشاور",
+    "کاریابی",
+    "منابع انسانی",
+    "بازاریابی",
+    "پژوهش",
+    "تحقیقات",
+    "نیروی انسانی",
+    "تامین نیرو"
+   ],
+   "sheet": {
+    "priority": "first-5",
+    "day_one": [
+     "presence",
+     "leads",
+     "booking",
+     "knowledge"
+    ],
+    "later": [
+     "invoicing",
+     "courses"
+    ],
+    "gaps": [
+     "booking",
+     "courses",
+     "invoicing"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "professional",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'consulting'"
+    }
+   }
+  },
+  {
+   "id": "education",
+   "fa": "آموزشگاه و مدرسه",
+   "en": "School, academy and tutoring",
+   "title": [
+    "آموزشگاه",
+    "آموزش",
+    "مدرسه",
+    "دبستان",
+    "دبیرستان",
+    "مهد کودک",
+    "مهدکودک",
+    "پیش دبستان",
+    "زبان خارجه",
+    "کنکور",
+    "دانشگاه",
+    "موسسه آموزش",
+    "کودکستان",
+    "قرآن",
+    "خوابگاه دانشجویی",
+    "دانشجو",
+    "پردیس"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "leads",
+     "knowledge"
+    ],
+    "later": [
+     "courses",
+     "members"
+    ],
+    "gaps": [
+     "courses",
+     "members"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "education",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'education'"
+    }
+   }
+  },
+  {
+   "id": "restaurant",
+   "fa": "رستوران و کافه",
+   "en": "Restaurant, café and food service",
+   "title": [
+    "رستوران",
+    "چلوکباب",
+    "چلوخورش",
+    "غذا",
+    "کافه",
+    "کافی شاپ",
+    "قهوه",
+    "فست فود",
+    "ساندویچ",
+    "پیتزا",
+    "کترینگ",
+    "طباخی",
+    "اغذیه",
+    "آش=",
+    "حلیم",
+    "کله پزی",
+    "جگرکی",
+    "بستنی",
+    "آبمیوه",
+    "سفره خانه",
+    "چایخانه",
+    "قهوه خانه",
+    "کبابی",
+    "دیزی",
+    "سالاد",
+    "تالار پذیرایی",
+    "همبرگر",
+    "پذیرایی",
+    "ذرت",
+    "سیرابی",
+    "بریانی",
+    "آش و"
+   ],
+   "tags": [
+    "خدمات غذایی"
+   ],
+   "late": [
+    "پزی",
+    "پز=",
+    "بریانی",
+    "کباب"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "menu",
+     "leads"
+    ],
+    "later": [
+     "orders",
+     "delivery",
+     "events"
+    ],
+    "gaps": [
+     "delivery",
+     "events",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "restaurant",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'restaurant'"
+    }
+   }
+  },
+  {
+   "id": "bakery",
+   "fa": "نانوایی و شیرینی",
+   "en": "Bakery and confectionery",
+   "title": [
+    "نانوایی",
+    "نان=",
+    "شیرینی",
+    "قنادی",
+    "کیک",
+    "شکلات",
+    "باقلوا",
+    "سوهان",
+    "گز="
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "menu",
+     "catalogue"
+    ],
+    "later": [
+     "orders",
+     "delivery"
+    ],
+    "gaps": [
+     "delivery",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "bakery",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'bakery'"
+    }
+   }
+  },
+  {
+   "id": "grocery",
+   "fa": "سوپرمارکت و مواد غذایی",
+   "en": "Grocery and fresh food",
+   "title": [
+    "سوپرمارکت",
+    "خواربار",
+    "لبنیات",
+    "میوه",
+    "تره بار",
+    "سبزی",
+    "گوشت",
+    "مرغ=",
+    "ماهی=",
+    "میگو",
+    "آجیل",
+    "خشکبار",
+    "عطاری",
+    "ادویه",
+    "برنج",
+    "حبوبات",
+    "عسل",
+    "تخم مرغ",
+    "کالاهای اساسی",
+    "فروشگاه زنجیره",
+    "گوشت مرغ",
+    "ماهی و میگو",
+    "بازارروز",
+    "بازار روز"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue"
+    ],
+    "later": [
+     "orders",
+     "delivery",
+     "invoicing"
+    ],
+    "gaps": [
+     "delivery",
+     "invoicing",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "grocery",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'grocery'"
+    }
+   }
+  },
+  {
+   "id": "food-production",
+   "fa": "تولید مواد غذایی",
+   "en": "Food production and packing",
+   "title": [
+    "ترشی",
+    "مربا",
+    "رب=",
+    "کنسرو",
+    "بسته بندی",
+    "تولید فرآورده",
+    "فرآوری",
+    "آسیاب",
+    "روغن"
+   ],
+   "tags": [
+    "صنایع غذایی",
+    "تولید مواد غذایی",
+    "بسته‌بندی مواد غذایی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "wholesale",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "wholesale"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "food-production",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'food-production'"
+    }
+   }
+  },
+  {
+   "id": "mobile-electronics",
+   "fa": "موبایل و الکترونیک",
+   "en": "Mobile, computer and electronics",
+   "title": [
+    "موبایل",
+    "تلفن همراه",
+    "سیم کارت",
+    "رایانه",
+    "کامپیوتر",
+    "لپ تاپ",
+    "الکترونیک",
+    "ماشین های اداری",
+    "دوربین",
+    "صوتی و تصویری",
+    "ماهواره"
+   ],
+   "sheet": {
+    "priority": "first-5",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "orders",
+     "invoicing",
+     "jobs"
+    ],
+    "gaps": [
+     "invoicing",
+     "jobs",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "mobile-electronics",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'mobile-electronics'"
+    }
+   }
+  },
+  {
+   "id": "it-software",
+   "fa": "نرم‌افزار و خدمات دیجیتال",
+   "en": "Software, IT and digital services",
+   "title": [
+    "نرم افزار",
+    "فناوری اطلاعات",
+    "اینترنت",
+    "شبکه",
+    "وب",
+    "دیجیتال",
+    "داده",
+    "هوش مصنوعی",
+    "رمز",
+    "امنیت اطلاعات",
+    "کافی نت",
+    "فن آوری",
+    "سکو",
+    "اپلیکیشن",
+    "فضای کار اشتراکی",
+    "نوآوری",
+    "فناوری"
+   ],
+   "tags": [
+    "فناوری اطلاعات"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "portfolio",
+     "leads",
+     "knowledge"
+    ],
+    "later": [
+     "invoicing",
+     "members"
+    ],
+    "gaps": [
+     "invoicing",
+     "members"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "it-software",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'it-software'"
+    }
+   }
+  },
+  {
+   "id": "appliances-home",
+   "fa": "لوازم خانگی و خانه",
+   "en": "Home appliances and furnishing",
+   "title": [
+    "لوازم خانگی",
+    "لوازم منزل",
+    "مبلمان",
+    "مبل",
+    "فرش ماشینی",
+    "پرده",
+    "روشنایی",
+    "لوستر",
+    "ظروف",
+    "چینی",
+    "بلور",
+    "آشپزخانه",
+    "سرویس خواب",
+    "تشک",
+    "دکوراسیون",
+    "کابینت",
+    "ماشین لباسشویی",
+    "ظرفشویی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "orders",
+     "delivery",
+     "jobs"
+    ],
+    "gaps": [
+     "delivery",
+     "jobs",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "appliances-home",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'appliances-home'"
+    }
+   }
+  },
+  {
+   "id": "clothing",
+   "fa": "پوشاک، کیف و کفش",
+   "en": "Clothing, bags and shoes",
+   "title": [
+    "پوشاک",
+    "لباس",
+    "خیاط",
+    "دوزند",
+    "دوخت",
+    "کیف",
+    "کفش",
+    "چرم",
+    "پارچه",
+    "پرده دوز",
+    "مانتو",
+    "پیراهن",
+    "جوراب",
+    "زیرپوش",
+    "کلاه",
+    "بافند",
+    "بافتنی",
+    "تریکو",
+    "عروس",
+    "دامن",
+    "کاپشن",
+    "بارانی",
+    "پتوبافی",
+    "پتو"
+   ],
+   "tags": [
+    "تولید پوشاک",
+    "صنعت پوشاک"
+   ],
+   "late": [
+    "دوزی",
+    "دوز=",
+    "دوخت"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "portfolio"
+    ],
+    "later": [
+     "orders",
+     "delivery"
+    ],
+    "gaps": [
+     "delivery",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "clothing",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'clothing'"
+    }
+   }
+  },
+  {
+   "id": "jewelry",
+   "fa": "طلا، جواهر و ساعت",
+   "en": "Gold, jewellery and watches",
+   "title": [
+    "طلا",
+    "جواهر",
+    "زرگر",
+    "نقره",
+    "سکه",
+    "ساعت",
+    "بدلیجات",
+    "سنگ های قیمتی",
+    "عقیق",
+    "فیروزه"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "orders",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "jewelry",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'jewelry'"
+    }
+   }
+  },
+  {
+   "id": "handicrafts",
+   "fa": "صنایع دستی و هنر",
+   "en": "Handicrafts and art",
+   "title": [
+    "صنایع دستی",
+    "هنر",
+    "نقاشی",
+    "خوشنویسی",
+    "سفال",
+    "سرامیک دستی",
+    "گلیم",
+    "قالی",
+    "فرش دستباف",
+    "مینیاتور",
+    "منبت",
+    "معرق",
+    "خاتم",
+    "قلمزنی",
+    "میناکاری",
+    "ملیله",
+    "تذهیب",
+    "نگارگری",
+    "شیشه گری",
+    "عروسک",
+    "سوزن دوزی",
+    "سرمه دوزی",
+    "گلدوزی",
+    "پته",
+    "ترمه",
+    "جاجیم",
+    "حصیر",
+    "سبد",
+    "موسیقی",
+    "ساز=",
+    "خراطی",
+    "زری دوزی",
+    "گل دوزی",
+    "گلابگیری",
+    "سازهای",
+    "ساز سازی"
+   ],
+   "tags": [
+    "صنایع دستی",
+    "هنرهای سنتی",
+    "هنر ایرانی",
+    "هنرهای دستی",
+    "صنایع دستی ایرانی",
+    "هنرهای تجسمی"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "portfolio"
+    ],
+    "later": [
+     "orders",
+     "delivery",
+     "courses"
+    ],
+    "gaps": [
+     "courses",
+     "delivery",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "handicrafts",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'handicrafts'"
+    }
+   }
+  },
+  {
+   "id": "florist",
+   "fa": "گل و گیاه",
+   "en": "Florist and plants",
+   "title": [
+    "گل فروشی",
+    "گل و گیاه",
+    "گل آرایی",
+    "گیاهان آپارتمانی",
+    "نهال",
+    "بذر",
+    "کود",
+    "سموم"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue"
+    ],
+    "later": [
+     "orders",
+     "delivery",
+     "events"
+    ],
+    "gaps": [
+     "delivery",
+     "events",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "florist",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'florist'"
+    }
+   }
+  },
+  {
+   "id": "events",
+   "fa": "تالار و مراسم",
+   "en": "Event halls and ceremonies",
+   "title": [
+    "تالار",
+    "مجالس",
+    "عروسی",
+    "تشریفات",
+    "مراسم",
+    "جشن",
+    "برگزاری همایش",
+    "نمایشگاه"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "booking",
+     "portfolio",
+     "leads"
+    ],
+    "later": [
+     "events"
+    ],
+    "gaps": [
+     "booking",
+     "events"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "events",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'events'"
+    }
+   }
+  },
+  {
+   "id": "cleaning-laundry",
+   "fa": "خشکشویی و نظافت",
+   "en": "Laundry and cleaning",
+   "title": [
+    "خشکشویی",
+    "لباسشویی",
+    "قالیشویی",
+    "نظافت",
+    "سمپاشی",
+    "ضدعفونی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "jobs",
+     "leads"
+    ],
+    "later": [
+     "delivery",
+     "members"
+    ],
+    "gaps": [
+     "delivery",
+     "jobs",
+     "members"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "cleaning-laundry",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'cleaning-laundry'"
+    }
+   }
+  },
+  {
+   "id": "auto-services",
+   "fa": "خدمات خودرو",
+   "en": "Car repair and services",
+   "title": [
+    "خودرو",
+    "اتومبیل",
+    "مکانیک",
+    "تعمیرگاه",
+    "لاستیک",
+    "باطری",
+    "صافکار",
+    "نقاشی اتومبیل",
+    "کارواش",
+    "موتورسیکلت",
+    "موتور سیکلت",
+    "دوچرخه",
+    "تنظیم موتور",
+    "جلوبندی",
+    "اگزوز",
+    "رادیاتور",
+    "تودوزی",
+    "پنچرگیری",
+    "یدکی",
+    "معاینه فنی",
+    "آموزش رانندگی",
+    "لنت",
+    "ترمز",
+    "کمک فنر",
+    "شیشه اتومبیل"
+   ],
+   "tags": [
+    "خدمات خودرو",
+    "قطعات خودرو",
+    "تعمیرات خودرو",
+    "خدمات فنی خودرو"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "booking",
+     "jobs",
+     "leads"
+    ],
+    "later": [
+     "catalogue",
+     "invoicing"
+    ],
+    "gaps": [
+     "booking",
+     "invoicing",
+     "jobs"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "auto-services",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'auto-services'"
+    }
+   }
+  },
+  {
+   "id": "tourism",
+   "fa": "گردشگری و اقامت",
+   "en": "Tourism and accommodation",
+   "title": [
+    "هتل",
+    "مسافرخانه",
+    "مهمانپذیر",
+    "مهمانسرا",
+    "اقامتگاه",
+    "بوم گردی",
+    "گردشگری",
+    "تور=",
+    "دفتر خدمات مسافرتی",
+    "راهنمای گردشگری",
+    "زیارتی",
+    "اردوگاه",
+    "کمپ",
+    "موزه",
+    "تورهای",
+    "آژانس مسافرتی",
+    "خدمات مسافرتی",
+    "آژانس هواپیمایی",
+    "بلیط"
+   ],
+   "tags": [
+    "گردشگری",
+    "خدمات گردشگری"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "leads",
+     "portfolio"
+    ],
+    "later": [
+     "lodging",
+     "events",
+     "orders"
+    ],
+    "gaps": [
+     "events",
+     "lodging",
+     "orders"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "tourism",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'tourism'"
+    }
+   }
+  },
+  {
+   "id": "transport",
+   "fa": "حمل‌ونقل و پیک",
+   "en": "Transport, delivery and storage",
+   "title": [
+    "حمل و نقل",
+    "حمل ونقل",
+    "باربری",
+    "پیک",
+    "تاکسی",
+    "آژانس",
+    "اتوبوس",
+    "مسافربری",
+    "کرایه",
+    "انبار",
+    "سردخانه",
+    "ترخیص",
+    "گمرک",
+    "پست=",
+    "اسباب کشی",
+    "جرثقیل",
+    "خدمات پستی",
+    "پیک موتوری"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "leads",
+     "jobs"
+    ],
+    "later": [
+     "delivery",
+     "invoicing"
+    ],
+    "gaps": [
+     "delivery",
+     "invoicing",
+     "jobs"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "transport",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'transport'"
+    }
+   }
+  },
+  {
+   "id": "media-print",
+   "fa": "چاپ، نشر و رسانه",
+   "en": "Print, publishing and media",
+   "title": [
+    "چاپ",
+    "نشر",
+    "ناشر",
+    "کتاب",
+    "روزنامه",
+    "نشریه",
+    "مجله",
+    "تبلیغات",
+    "عکاسی",
+    "فیلمبرداری",
+    "فیلم",
+    "سینما",
+    "رسانه",
+    "تولید محتوا",
+    "استودیو",
+    "تئاتر",
+    "کانون آگهی",
+    "تابلو",
+    "لیتوگرافی",
+    "صحافی",
+    "تکثیر",
+    "فتوکپی",
+    "انتشارات",
+    "نوشت افزار",
+    "لوازم التحریر",
+    "تایپ",
+    "حکاکی",
+    "لیزر",
+    "موسیقایی",
+    "موسقایی",
+    "اثر موسیقی"
+   ],
+   "tags": [
+    "صنایع فرهنگی",
+    "تولید محتوا",
+    "محصولات فرهنگی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "portfolio",
+     "leads",
+     "catalogue"
+    ],
+    "later": [
+     "orders",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "media-print",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'media-print'"
+    }
+   }
+  },
+  {
+   "id": "construction",
+   "fa": "ساختمان و مصالح",
+   "en": "Construction and building materials",
+   "title": [
+    "مصالح",
+    "ساختمان",
+    "ساختمانی",
+    "کاشی",
+    "سرامیک",
+    "سیمان",
+    "آجر",
+    "گچ",
+    "آهن",
+    "میلگرد",
+    "تاسیسات",
+    "لوله",
+    "شیرآلات",
+    "رنگ",
+    "ایزوگام",
+    "سنگ",
+    "شیشه",
+    "آلومینیوم",
+    "در و پنجره",
+    "پیمانکار",
+    "انبوه سازی",
+    "بتن",
+    "آسانسور",
+    "پله برقی",
+    "کف پوش",
+    "کناف",
+    "عایق",
+    "سازنده مسکن",
+    "انبوه مسکن",
+    "مسکن"
+   ],
+   "tags": [
+    "مصالح ساختمانی",
+    "تجهیزات ساختمانی",
+    "صنعت ساختمان",
+    "خدمات ساختمانی"
+   ],
+   "late": [
+    "بندی=",
+    "آرماتوربندی",
+    "نما=",
+    "نماسازی"
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "portfolio",
+     "leads"
+    ],
+    "later": [
+     "wholesale",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "wholesale"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "construction",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'construction'"
+    }
+   }
+  },
+  {
+   "id": "home-services",
+   "fa": "خدمات فنی و تعمیرات",
+   "en": "Technical services and repairs",
+   "title": [
+    "تعمیر",
+    "لوله کش",
+    "برق کار",
+    "برقکار",
+    "نقاش ساختمان",
+    "نجار",
+    "جوشکار",
+    "کلید سازی",
+    "قفل",
+    "تراشکاری",
+    "سرویس",
+    "نصب",
+    "گازکشی",
+    "شوفاژ",
+    "کولر",
+    "پکیج",
+    "آبگرمکن",
+    "یخچال"
+   ],
+   "tags": [
+    "خدمات فنی"
+   ],
+   "late": [
+    "تیزکنی",
+    "کاری="
+   ],
+   "sheet": {
+    "priority": "wave-2",
+    "day_one": [
+     "presence",
+     "jobs",
+     "leads"
+    ],
+    "later": [
+     "booking",
+     "invoicing"
+    ],
+    "gaps": [
+     "booking",
+     "invoicing",
+     "jobs"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "home-services",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'home-services'"
+    }
+   }
+  },
+  {
+   "id": "agriculture",
+   "fa": "کشاورزی و دامپروری",
+   "en": "Farming, livestock and fisheries",
+   "title": [
+    "کشاورزی",
+    "دامپروری",
+    "دامداری",
+    "دام=",
+    "طیور",
+    "مرغداری",
+    "زنبور",
+    "پرورش",
+    "شیلات",
+    "آبزی",
+    "گلخانه",
+    "باغ",
+    "قارچ",
+    "زراعت",
+    "علوفه",
+    "خوراک دام",
+    "کشتارگاه",
+    "جنگل",
+    "مرتع",
+    "آبیاری",
+    "ماشین آلات کشاورزی",
+    "دامی",
+    "مرغداری",
+    "ماهیان"
+   ],
+   "tags": [
+    "کشاورزی",
+    "محصولات کشاورزی",
+    "دامپروری"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "wholesale",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "wholesale"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "agriculture",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'agriculture'"
+    }
+   }
+  },
+  {
+   "id": "manufacturing",
+   "fa": "تولید و صنعت",
+   "en": "Manufacturing and industry",
+   "title": [
+    "تولید",
+    "کارخانه",
+    "صنعتی",
+    "صنایع",
+    "ریخته گری",
+    "قالب سازی",
+    "پرس",
+    "ماشین سازی",
+    "فلز",
+    "پلاستیک",
+    "شیمیایی",
+    "بهداشتی و آرایشی",
+    "شوینده",
+    "بازیافت",
+    "کارگاه"
+   ],
+   "tags": [
+    "صنایع فلزی",
+    "تولید صنعتی",
+    "تجهیزات صنعتی",
+    "صنایع تولیدی",
+    "صنایع شیمیایی",
+    "قطعات صنعتی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "leads"
+    ],
+    "later": [
+     "wholesale",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "wholesale"
+    ],
+    "tier_note": "business",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "manufacturing",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'manufacturing'"
+    }
+   }
+  },
+  {
+   "id": "social-care",
+   "fa": "خدمات اجتماعی و رفاهی",
+   "en": "Social and welfare services",
+   "title": [
+    "بهزیستی",
+    "معلولین",
+    "کودکان",
+    "خیریه",
+    "رفاه",
+    "شبانه روزی",
+    "نگهداری"
+   ],
+   "tags": [
+    "خدمات اجتماعی",
+    "خدمات حمایتی",
+    "خدمات رفاهی"
+   ],
+   "sheet": {
+    "priority": "wave-3",
+    "day_one": [
+     "presence",
+     "leads",
+     "knowledge"
+    ],
+    "later": [
+     "members",
+     "booking"
+    ],
+    "gaps": [
+     "booking",
+     "members"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "social-care",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'social-care'"
+    }
+   }
+  },
+  {
+   "id": "institution",
+   "fa": "نهادها و فعالیت‌های تنظیم‌گری",
+   "en": "Institutions, funds, associations and regulated activities (review)",
+   "guild_exempt": true,
+   "reason": "Non-guild permits for institutions, funds, cooperatives, certification and infrastructure. Some may later become families (cooperatives, associations).",
+   "late": [
+    "تاسیس",
+    "تأسیس",
+    "گواهی",
+    "گواهینامه",
+    "صلاحیت",
+    "فعالیت",
+    "موافقت اصولی",
+    "احداث",
+    "مجوز",
+    "اجازه",
+    "پروانه",
+    "ثبت",
+    "کارگزار",
+    "صندوق",
+    "انجمن",
+    "تعاونی",
+    "مرکز",
+    "خانه",
+    "موسسه",
+    "مؤسسه",
+    "شرکت"
+   ],
+   "catch_all": true
+  },
+  {
+   "id": "retail-general",
+   "fa": "فروشگاه عمومی",
+   "en": "General shop (catch-all for guild sales licences)",
+   "late": [
+    "فروش",
+    "عرضه",
+    "فروشگاه",
+    "بنکداری",
+    "عمده",
+    "خرده"
+   ],
+   "catch_all": true,
+   "sheet": {
+    "priority": "catch-all",
+    "day_one": [
+     "presence",
+     "catalogue"
+    ],
+    "later": [
+     "orders",
+     "invoicing"
+    ],
+    "gaps": [
+     "invoicing",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "retail-general",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'retail-general'"
+    }
+   }
+  },
+  {
+   "id": "home-business",
+   "fa": "کسب‌وکار خانگی",
+   "en": "Home business (catch-all)",
+   "late": [
+    "کسب و کار خانگی"
+   ],
+   "catch_all": true,
+   "sheet": {
+    "priority": "catch-all",
+    "day_one": [
+     "presence",
+     "catalogue",
+     "portfolio"
+    ],
+    "later": [
+     "orders",
+     "delivery"
+    ],
+    "gaps": [
+     "delivery",
+     "orders"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage",
+     "payments"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "home-business",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'home-business'"
+    }
+   }
+  },
+  {
+   "id": "services-general",
+   "fa": "خدمات عمومی",
+   "en": "General services (catch-all)",
+   "late": [
+    "خدمات",
+    "پروانه کسب"
+   ],
+   "catch_all": true,
+   "sheet": {
+    "priority": "catch-all",
+    "day_one": [
+     "presence",
+     "leads"
+    ],
+    "later": [
+     "booking",
+     "invoicing"
+    ],
+    "gaps": [
+     "booking",
+     "invoicing"
+    ],
+    "tier_note": "starter",
+    "metered": [
+     "sms",
+     "storage"
+    ],
+    "price_note": "band TBD by the founder (#175, #197); tier names follow #200",
+    "provisioning": {
+     "pack": "services-general",
+     "variables": [
+      "business_name",
+      "license_title",
+      "services",
+      "city"
+     ],
+     "sample_data": "#261 set 'services-general'"
+    }
+   }
+  }
+ ],
+ "use_cases": {
+  "presence": {
+   "fa": "معرفی کسب‌وکار",
+   "modules": [
+    "pages",
+    "posts",
+    "faq",
+    "bazdid"
+   ],
+   "status": "built"
+  },
+  "leads": {
+   "fa": "جذب مشتری و پیگیری",
+   "modules": [
+    "leads",
+    "crm"
+   ],
+   "status": "built"
+  },
+  "booking": {
+   "fa": "نوبت‌دهی",
+   "modules": [
+    "appointments"
+   ],
+   "status": "in flight (#211)"
+  },
+  "catalogue": {
+   "fa": "کاتالوگ و ویترین",
+   "modules": [
+    "shop"
+   ],
+   "status": "built (catalogue-first)"
+  },
+  "menu": {
+   "fa": "منوی غذا",
+   "modules": [
+    "shop"
+   ],
+   "status": "built as a catalogue variant"
+  },
+  "orders": {
+   "fa": "سفارش و پرداخت آنلاین",
+   "modules": [
+    "shop",
+    "zibal"
+   ],
+   "status": "gap: checkout"
+  },
+  "invoicing": {
+   "fa": "پیش‌فاکتور، فاکتور و سامانه مودیان",
+   "modules": [],
+   "status": "gap"
+  },
+  "portfolio": {
+   "fa": "نمونه‌کار و گالری",
+   "modules": [
+    "pages",
+    "files"
+   ],
+   "status": "built (basic)"
+  },
+  "knowledge": {
+   "fa": "راهنما و پاسخ به پرسش‌ها",
+   "modules": [
+    "knowledge",
+    "faq"
+   ],
+   "status": "built"
+  },
+  "courses": {
+   "fa": "دوره و ثبت‌نام",
+   "modules": [],
+   "status": "gap"
+  },
+  "lodging": {
+   "fa": "رزرو اتاق و اقامت",
+   "modules": [],
+   "status": "gap"
+  },
+  "delivery": {
+   "fa": "ارسال و پیک",
+   "modules": [],
+   "status": "gap"
+  },
+  "members": {
+   "fa": "عضویت و اشتراک",
+   "modules": [],
+   "status": "gap"
+  },
+  "events": {
+   "fa": "رویداد و بلیت",
+   "modules": [],
+   "status": "gap"
+  },
+  "wholesale": {
+   "fa": "فروش عمده و لیست قیمت مشتری",
+   "modules": [],
+   "status": "gap"
+  },
+  "cases": {
+   "fa": "پرونده و پیگیری کار مشتری",
+   "modules": [
+    "crm"
+   ],
+   "status": "partial (crm opportunities)"
+  },
+  "jobs": {
+   "fa": "درخواست خدمت در محل و اعزام",
+   "modules": [
+    "leads",
+    "crm"
+   ],
+   "status": "partial"
+  }
+ }
+}
