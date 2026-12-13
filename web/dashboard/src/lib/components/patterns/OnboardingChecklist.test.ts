@@ -83,6 +83,23 @@ describe('onboarding checklist', () => {
 		expect(screen.queryByText(T.finished)).toBeNull();
 	});
 
+	it('finishing while hidden still shows the line next time', async () => {
+		sessionStorage.setItem(LATER_KEY, '1');
+		const hiddenCard = render(OnboardingChecklist, { steps: steps(ORDER) });
+		expect(hiddenCard.container.querySelector('[data-testid="onboarding"]')).toBeNull();
+		await Promise.resolve();
+		expect(localStorage.getItem(CHEERED_KEY)).toBeNull();
+		hiddenCard.unmount();
+		sessionStorage.clear();
+		render(OnboardingChecklist, { steps: steps(ORDER) });
+		expect(screen.getByText(T.finished)).toBeInTheDocument();
+	});
+
+	it('five steps (a site without its own bot) reach the finished line', () => {
+		render(OnboardingChecklist, { steps: steps(ORDER).filter((s) => s.key !== 'bale') });
+		expect(screen.getByText(T.finished)).toBeInTheDocument();
+	});
+
 	it('a step that reopens brings the card back', async () => {
 		localStorage.setItem(CHEERED_KEY, '1');
 		render(OnboardingChecklist, { steps: steps(ORDER.filter((k) => k !== 'privacy')) });

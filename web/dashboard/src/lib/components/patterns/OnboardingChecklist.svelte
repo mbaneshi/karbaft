@@ -33,7 +33,8 @@
 
 	$effect(() => {
 		if (allClosed) {
-			if (persist) setCheered(true);
+			// Only once it was really drawn, not while «بعداً» hides it.
+			if (persist && !hidden) setCheered(true);
 		} else {
 			// A step reopened (page unpublished, post deleted): the list returns.
 			if (persist) setCheered(false);

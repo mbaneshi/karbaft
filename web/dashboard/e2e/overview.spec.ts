@@ -14,7 +14,6 @@ for (const size of SIZES) {
 			void external;
 			await page.setViewportSize(size);
 			await mock(page);
-		await page.addInitScript((k) => localStorage.setItem(k, '1'), CHEERED_KEY);
 			await page.addInitScript((k) => localStorage.setItem(k, '1'), CHEERED_KEY);
 			await open(page, '/', mode);
 			await expect(page.getByTestId('services')).toBeVisible();
