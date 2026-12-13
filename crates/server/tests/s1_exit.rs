@@ -119,7 +119,9 @@ fn professional() -> pack::Pack {
 #[tokio::test]
 async fn pack_apply_is_idempotent() {
     let t = setup().await;
-    let first = pack::apply(&t.state, &professional(), false).await.unwrap();
+    let first = pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let added = |kind: &str| {
         first
             .iter()
@@ -130,7 +132,9 @@ async fn pack_apply_is_idempotent() {
     assert_eq!(added("post"), 1, "{first:?}");
     assert_eq!(page_count(&t).await, 4);
 
-    let second = pack::apply(&t.state, &professional(), false).await.unwrap();
+    let second = pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     assert_eq!(second.len(), first.len());
     assert!(
         second.iter().all(|c| matches!(c, PackChange::Kept { .. })),
@@ -157,7 +161,9 @@ async fn pack_dry_run_writes_nothing() {
             .unwrap()
     };
     let before = events().await;
-    let changes = pack::apply(&t.state, &professional(), true).await.unwrap();
+    let changes = pack::apply(&t.state, &professional(), &pack::PackVars::default(), true)
+        .await
+        .unwrap();
     assert_eq!(changes.len(), 7, "{changes:?}");
     assert!(
         changes
@@ -198,7 +204,9 @@ async fn pack_keeps_an_owner_edited_page_and_theme() {
     .await;
     assert!(status.is_success(), "{body}");
 
-    let changes = pack::apply(&t.state, &professional(), false).await.unwrap();
+    let changes = pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     assert!(changes.contains(&PackChange::Kept {
         kind: "page".into(),
         slug: "about".into()
@@ -223,7 +231,9 @@ async fn pack_seeds_brain_once() {
     let t = setup().await;
     let name = professional().brain.expect("pack has a brain").name;
     assert!(!name.is_empty());
-    pack::apply(&t.state, &professional(), false).await.unwrap();
+    pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let (v, version) = t.state.settings.get("brain").await.unwrap();
     assert_eq!(v["name"], name.as_str());
 
@@ -243,7 +253,9 @@ async fn pack_seeds_brain_once() {
     .await;
     assert!(status.is_success(), "{body}");
 
-    let changes = pack::apply(&t.state, &professional(), false).await.unwrap();
+    let changes = pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     assert!(changes.contains(&PackChange::Kept {
         kind: "brain".into(),
         slug: "brain".into()
@@ -256,7 +268,9 @@ async fn pack_seeds_brain_once() {
 async fn north_star_slice() {
     let t = setup().await;
     // 1. Seed the site.
-    pack::apply(&t.state, &professional(), false).await.unwrap();
+    pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
 
     // 2. Link the owner's chat: a code from the dashboard command, sent to the bot.
     let admin = login(&t.app).await;
@@ -394,7 +408,9 @@ async fn north_star_slice() {
 #[tokio::test]
 async fn blog_post_from_pack_renders() {
     let t = setup().await;
-    pack::apply(&t.state, &professional(), false).await.unwrap();
+    pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let (status, body) = get(&t.app, "/blog/welcome").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, _) = get(&t.app, "/contact").await;
