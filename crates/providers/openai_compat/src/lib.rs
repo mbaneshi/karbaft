@@ -279,6 +279,8 @@ impl AiProvider for OpenAiCompat {
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {
         let mut resp = self.send(req).await?;
         if let Some(wait) = retry_wait(&resp) {
+            // Release the pooled connection before waiting, not after.
+            drop(resp);
             tokio::time::sleep(wait).await;
             resp = self.send(req).await?;
         }
