@@ -393,6 +393,8 @@ async fn menu_lists_published_pages_and_footer_links_privacy_and_sign_in() {
         )
         .await;
     }
+    // The blog joins the automatic menu once it has a published post (#188).
+    create(&app, &c, "post", post("first", Some("2026-01-01"))).await;
     let (_, body) = get(&app, "/").await;
     let nav = &body[body.find("<nav").unwrap()..body.find("</nav>").unwrap()];
     assert!(nav.contains(r#"href="/about""#), "{nav}");
