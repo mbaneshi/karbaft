@@ -1,13 +1,18 @@
-//! The v1 verb registry and its handlers. All v1 verbs are reads.
+//! The v1 verb registry and its handlers. `ping`, `status`, `capabilities`
+//! and `job` are reads; `provision`, `suspend` and `resume` are lifecycle
+//! verbs that only write a job file into the spool (see `spool`).
 
+use crate::spool::{JobRequest, SpoolError};
 use crate::{AGENT_VERSION, AgentState};
 use axum::Json;
-use axum::extract::State;
+use axum::body::Bytes;
+use axum::extract::{RawQuery, State};
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat};
 use karb_fleet_proto::{
-    Capabilities, OffsiteStatus, PROTOCOL, Pong, SideEffect, SiteStatus, StatusReport, VerbInfo,
+    Capabilities, JobAccepted, OffsiteStatus, PROTOCOL, Pong, ProvisionRequest, SideEffect,
+    SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -41,6 +46,34 @@ pub const VERBS: &[Verb] = &[
         class: SideEffect::Read,
         method: Method::GET,
         path: "/v1/capabilities",
+    },
+    Verb {
+        name: "provision",
+        version: 1,
+        class: SideEffect::Lifecycle,
+        method: Method::POST,
+        path: "/v1/provision",
+    },
+    Verb {
+        name: "suspend",
+        version: 1,
+        class: SideEffect::Lifecycle,
+        method: Method::POST,
+        path: "/v1/suspend",
+    },
+    Verb {
+        name: "resume",
+        version: 1,
+        class: SideEffect::Lifecycle,
+        method: Method::POST,
+        path: "/v1/resume",
+    },
+    Verb {
+        name: "job",
+        version: 1,
+        class: SideEffect::Read,
+        method: Method::GET,
+        path: "/v1/job",
     },
 ];
 
@@ -119,6 +152,103 @@ fn ops_failed() -> Response {
         body.to_string(),
     )
         .into_response()
+}
+
+/// A problem+json answer with no detail beyond its type.
+fn problem(status: StatusCode, kind: &str, title: &str) -> Response {
+    let body = serde_json::json!({
+        "type": format!("urn:karb:agent:{kind}"),
+        "title": title,
+        "status": status.as_u16(),
+    });
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/problem+json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// `Invalid` 422, `Full` 503, `Io` 502. The cause (a path, an errno) is
+/// logged by kind only and never sent.
+fn spool_failed(verb: &str, e: SpoolError) -> Response {
+    match e {
+        SpoolError::Invalid => problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid",
+            "invalid request",
+        ),
+        SpoolError::Full => {
+            tracing::warn!(verb, outcome = "spool_full", "job refused: spool full");
+            problem(StatusCode::SERVICE_UNAVAILABLE, "spool_full", "host busy")
+        }
+        SpoolError::Io(kind) => {
+            tracing::warn!(verb, kind = ?kind, outcome = "spool_failed", "spool i/o failed");
+            problem(
+                StatusCode::BAD_GATEWAY,
+                "spool_failed",
+                "host operations failed",
+            )
+        }
+    }
+}
+
+/// Run a spool submit off the async runtime and answer `202 {job_id}`.
+async fn submit(st: AgentState, verb: &'static str, body: Bytes) -> Response {
+    let spool = st.spool.clone();
+    let res = tokio::task::spawn_blocking(move || match verb {
+        "provision" => {
+            let req: ProvisionRequest =
+                serde_json::from_slice(&body).map_err(|_| SpoolError::Invalid)?;
+            spool.submit(verb, JobRequest::Provision(&req))
+        }
+        _ => {
+            let req: SiteJobRequest =
+                serde_json::from_slice(&body).map_err(|_| SpoolError::Invalid)?;
+            spool.submit(verb, JobRequest::Site(&req))
+        }
+    })
+    .await
+    .unwrap_or(Err(SpoolError::Io(std::io::ErrorKind::Other)));
+    match res {
+        Ok(job_id) => {
+            // Never the business name or city: the job id is enough to trace.
+            tracing::info!(verb, job_id = %job_id, outcome = "queued", "job accepted");
+            (StatusCode::ACCEPTED, Json(JobAccepted { job_id })).into_response()
+        }
+        Err(e) => spool_failed(verb, e),
+    }
+}
+
+pub async fn provision(State(st): State<AgentState>, body: Bytes) -> Response {
+    submit(st, "provision", body).await
+}
+
+pub async fn suspend(State(st): State<AgentState>, body: Bytes) -> Response {
+    submit(st, "suspend", body).await
+}
+
+pub async fn resume(State(st): State<AgentState>, body: Bytes) -> Response {
+    submit(st, "resume", body).await
+}
+
+/// `GET /v1/job?id=<job id>`. Unknown id: bare 404. The setup token, when
+/// present, is in this answer once and never logged.
+pub async fn job(State(st): State<AgentState>, RawQuery(query): RawQuery) -> Response {
+    let id = query
+        .as_deref()
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("id=")))
+        .unwrap_or("")
+        .to_string();
+    let spool = st.spool.clone();
+    let res = tokio::task::spawn_blocking(move || spool.read(&id))
+        .await
+        .unwrap_or(Err(SpoolError::Io(std::io::ErrorKind::Other)));
+    match res {
+        Ok(Some(state)) => Json(state).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => spool_failed("job", e),
+    }
 }
 
 pub async fn status(State(st): State<AgentState>) -> Response {
@@ -316,9 +446,40 @@ mod tests {
     #[test]
     fn registry_paths_are_v1_and_unique() {
         let mut names: Vec<_> = VERBS.iter().map(|v| v.name).collect();
+        names.sort();
         names.dedup();
         assert_eq!(names.len(), VERBS.len());
         assert!(VERBS.iter().all(|v| v.path.starts_with("/v1/")));
-        assert!(VERBS.iter().all(|v| v.class == SideEffect::Read));
+    }
+
+    #[test]
+    fn registry_has_lifecycle_verbs() {
+        let class = |n: &str| find(n).map(|v| (v.class, v.method.clone(), v.path));
+        for read in ["ping", "status", "capabilities"] {
+            assert_eq!(class(read).unwrap().0, SideEffect::Read, "{read}");
+        }
+        assert_eq!(
+            class("job"),
+            Some((SideEffect::Read, Method::GET, "/v1/job"))
+        );
+        for (name, path) in [
+            ("provision", "/v1/provision"),
+            ("suspend", "/v1/suspend"),
+            ("resume", "/v1/resume"),
+        ] {
+            assert_eq!(
+                class(name),
+                Some((SideEffect::Lifecycle, Method::POST, path)),
+                "{name}"
+            );
+        }
+        // Every write goes through POST; every read through GET.
+        for v in VERBS {
+            let want = match v.class {
+                SideEffect::Read => Method::GET,
+                SideEffect::Lifecycle => Method::POST,
+            };
+            assert_eq!(v.method, want, "{}", v.name);
+        }
     }
 }
