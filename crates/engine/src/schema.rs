@@ -80,6 +80,12 @@ CREATE TABLE IF NOT EXISTS engine_cap_raise (
     by TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS engine_cap_raise_key ON engine_cap_raise (role_or_global, day);
+CREATE TABLE IF NOT EXISTS engine_control (
+    key TEXT PRIMARY KEY,
+    value INTEGER NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at TEXT NOT NULL
+);
 ";
 
 pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
