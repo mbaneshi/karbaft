@@ -59,7 +59,7 @@ At the top of the dashboard's first page, above the status cards, for the owner 
 ## Approaches
 
 1. **In the dashboard only.** The page works the steps out from calls it can already make (site settings, notification settings, page and post lists). No server change. Cheapest, but the rules live in the browser, cost five requests per visit, and the customer portal would have to repeat them.
-2. **One read endpoint on the site (chosen).** `GET /v1/onboarding` in the server crate answers `{steps: [{key, done, skipped, href}], done, total}`, worked out in SQL from existing tables; the dashboard only draws it. One place for the rules, tested in Rust, and the control room can read it through the site's API, which is the only way it may talk to a site (FD-24).
+2. **One read endpoint on the site (chosen).** `GET /v1/onboarding` in the server crate answers `{steps: [{key, done, href, skippable}], done, total}`, worked out from existing tables (the skip lives in the browser, so the answer says which step may be skipped and the dashboard merges its own skips; pages and posts open at `/e/page/<id>` and `/e/post/new`); the dashboard only draws it. One place for the rules, tested in Rust, and the control room can read it through the site's API, which is the only way it may talk to a site (FD-24).
 3. **A kernel primitive with steps contributed by modules** (booking adds "set your working hours", and so on). The right shape later, but it has one consumer today, so by the kernel rule (two consumers to enter) it waits. It would also need a `core-change`.
 
 Chosen: **2**. It is my call, on the founder's "do what you recommend"; the founder can overrule it here.
