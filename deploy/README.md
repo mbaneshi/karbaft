@@ -521,6 +521,21 @@ exposing the `ETag` header. With `local`, the site signs its own part and
 download URLs (`/blob/part`, `/blob/get`) with a key it creates in
 `storage/signing.key`.
 
+**Uploading from a script** (onboarding scripts do this for a site's media),
+with a signed-in session that has `storage:write`:
+
+1. `POST /v1/storage/uploads` with `{"filename", "content_type", "size_bytes"}`
+   (optional: `kind`, `subject_id`, `expires_in_hours`). The answer carries the
+   upload's id and one URL per part, each with its part number.
+2. `PUT` each part to its URL and keep the `ETag` header of every answer.
+3. `POST /v1/storage/uploads/{id}/complete` with
+   `{"parts": [{"part_number": <number from step 1>, "etag": "<ETag>"}]}`.
+   The field names are exactly `part_number` and `etag`; anything else in the
+   body is refused with `422`.
+
+A file no larger than `max_small_bytes` can skip the three steps:
+`POST /v1/storage/small?filename=&kind=&subject=` with the file as the raw body.
+
 Each owner has a quota (unfinished uploads count against it until they
 finish or the hourly sweep aborts them after 24 hours). Files with an expiry
 and spent or expired share links are removed by the same sweep. Usage is

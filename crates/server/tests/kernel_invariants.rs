@@ -635,6 +635,25 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"id": "k1-failed"})
         }
+        // The agent engine's human commands.
+        "engine.approval.decide" => {
+            sqlx::query(
+                "INSERT INTO engine_approval (id, run_id, tool, input, content_hash, summary,
+                                              provenance, requested_at)
+                 VALUES ('k1-approval', 'k1-run', 'test.send', '{}', 'h', 'خلاصه',
+                         'untrusted', ?)",
+            )
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": "k1-approval", "approve": true})
+        }
+        // A read that logs only that it listed.
+        "engine.approval.list" => json!({}),
+        "engine.pause_role" => json!({"role": "writer", "on": true}),
+        "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
+        "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             crm_parents(w).await;

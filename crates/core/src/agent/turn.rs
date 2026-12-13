@@ -710,6 +710,7 @@ async fn run_turn_inner(
                 AiRequest {
                     messages,
                     tools: tools.specs.clone(),
+                    ..Default::default()
                 },
                 &mut redactor,
             )

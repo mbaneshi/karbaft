@@ -1316,6 +1316,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-engine"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "chrono-tz",
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "karb-fleet-proto"
 version = "0.1.0"
 dependencies = [
@@ -1419,6 +1440,9 @@ dependencies = [
  "karb-module-fleet",
  "karb-module-knowledge",
  "karb-module-leads",
+ "serde_json",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -1514,6 +1538,7 @@ dependencies = [
  "image",
  "karb-agent",
  "karb-core",
+ "karb-engine",
  "karb-fleet-proto",
  "karb-module-fleet",
  "karb-modules",

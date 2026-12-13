@@ -3,7 +3,7 @@
 > **Status: v1.0, approved by the founder on 2026-12-07** (FD-1). Tagged `arch-baseline-v1.0` when this file merges. It is frozen: changes need a concrete requirement, implementation evidence or a new ADR.
 > **Verified against commit `1ef5c169`** (review tag `arch-review-v1.0-rc.1`). Items that landed later are tagged by their state at that commit; the deploy gate (H0-0, PR #14) is therefore [T].
 > This file is the **single current architecture source**. Detail lives in the files it references (`docs/architecture/*.md`, `docs/architecture/reviews/2026-12-07-fable/`, `docs/adr/*`, `KERNEL.md`, `PRINCIPLES.md`); where they disagree, this file wins.
-> Founder decisions: `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md` (FD-1 to FD-16). Accepted corrections: `…/ERRATA.md`.
+> Founder decisions: `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md` (FD-1 to FD-16, and the later decisions listed there). Accepted corrections: `…/ERRATA.md`.
 >
 > **Every statement carries one tag:**
 > - **[I] implemented:** in the code at the verified commit and covered by tests;
@@ -198,6 +198,13 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
   - F4 no provider calls in commands;
   - F5 restore;
   - **F19:** a terminal outbox failure appears in the failures list and can be retried.
+- **Guardrails (ADR 0024):**
+  - **F20 [I]** kernel line budget, ratchet (`crates/core/tests/architecture.rs`);
+  - **F21 [I]** no industry terms in kernel code, ratchet;
+  - **F22 [I]** module-to-module dependencies only from an allow-list;
+  - **F23 [I]** kernel changes carry a founder-applied `core-change` label (`.github/workflows/core-change.yml`; limit while agents share the founder's account: ADR 0024);
+  - the generated system map `docs/architecture/SYSTEM_MAP.md` **[I]**, failing when stale;
+  - one-way doors and the definition of *organization*: ADR 0024.
 
 ## 13. Stress-test status
 `FINAL_REVIEW.md` Part C, corrected: **nothing counts as "supported" without an executable acceptance test.**
@@ -217,6 +224,8 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
 | **H2: configurable CRM** | Configuration documents (fields, views, automations) under R1–R7, `x-ref`, filters, saved views, due jobs, per-key overrides | First CRM-type customer runs on configuration only |
 | **H3: composable business runtime** | Kernel nouns (Party, Item, Document), extension slots, state machines, money in documents, Zibal with payment intent rows, Kavenegar + second SMS gateway, storage adapter | Second real business type; every adapter's contract suite green |
 | **H4: module ecosystem** | `karb-sdk` crate + CLA, third-party modules after review, private registry if needed | First outside module merged |
+
+**H0 status (2026-12-11):** the exit test passed in the drills recorded on #93 and the founder approved it (FD-39). Two follow-ups stay open on #93 and block nothing: mapping F2, F4 and F5 to their tests, and the drill for a terminal outbox failure showing in `karb status` within 15 minutes.
 
 **Local AI [T] H1:**
 - **Contract:** a provider-neutral OpenAI-compatible client [I].
@@ -280,7 +289,7 @@ This list governs over the reject lists in `FINAL_REVIEW.md` E13/Part D and `rev
 
 ## 18. Founder decisions
 All sixteen items were decided on 2026-12-07 (`reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). **Still open:**
-1. **Off-host backup destination inside Iran** (FD-8): ArvanCloud object storage or a second VPS.
+1. **Off-host backup destination inside Iran** (FD-8): ArvanCloud object storage or a second VPS. *Interim answer (FD-39):* each nightly backup is posted, encrypted, to a private Bale group by `karb-offsite` (#186). The long-term destination stays open.
 2. **Toman or rial display default** (FD-14): with the first commerce consumer.
 3. **Not decidable from the repository:** pricing; whether Bale-only notifications are acceptable before SMS; which local model and machine serve on-premises AI during cutoffs; whether brochure sites need media uploads first; the candidate primitive library's RTL keyboard behaviour, Persian-calendar support and licence.
 

@@ -1,0 +1,50 @@
+name: core-change
+
+# F23 (ADR 0024): a pull request that changes the kernel's code must carry the
+# `core-change` label, applied by an authorizer. The label is the founder's
+# explicit authorization; coding agents never apply it (see ADR 0024 for the
+# limit of this check while agents share the founder's GitHub account).
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: kernel changes carry a founder-applied core-change label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          # Comma-separated GitHub logins allowed to authorize kernel changes.
+          AUTHORIZERS: ${{ vars.CORE_CHANGE_AUTHORIZERS || 'mbaneshi' }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD -- crates/core/src crates/core/migrations)
+          if [ -z "$changed" ]; then
+            echo "no kernel code changed"
+            exit 0
+          fi
+          echo "kernel files changed:"
+          echo "$changed"
+          # Who applied the label most recently (the timeline records the actor).
+          actor=$(gh api "repos/$REPO/issues/$PR/events" --paginate \
+            --jq '[.[] | select(.event=="labeled" and .label.name=="core-change")] | last | .actor.login // ""')
+          still=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name] | index("core-change") != null')
+          if [ "$still" != "true" ] || [ -z "$actor" ]; then
+            echo "::error::This PR changes the kernel. The founder must add the 'core-change' label; the PR body says why the change is kernel (KERNEL.md)."
+            exit 1
+          fi
+          case ",$AUTHORIZERS," in
+            *",$actor,"*) echo "core-change authorized by $actor" ;;
+            *) echo "::error::'core-change' was applied by '$actor', who is not an authorizer ($AUTHORIZERS)."; exit 1 ;;
+          esac

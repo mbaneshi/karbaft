@@ -96,6 +96,18 @@ async fn setup() -> T {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    // One published post: the automatic menu links to the blog only then
+    // (#188), and the previewed chrome should show a full menu.
+    let post = json!({"slug": "first", "title": "نوشته", "body": "متن", "published": true});
+    let (post_status, _, post_body) = call(
+        &app,
+        "POST",
+        "/v1/entities/post",
+        Some(&admin),
+        Some(json!({"data": post})),
+    )
+    .await;
+    assert_eq!(post_status, StatusCode::OK, "{post_body}");
     let page_id = serde_json::from_str::<Value>(&body).unwrap()["id"]
         .as_str()
         .unwrap()

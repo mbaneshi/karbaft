@@ -1,0 +1,143 @@
+//! Architecture fitness functions (baseline §12, F20–F22; ADR 0024).
+//!
+//! These are ratchets: each one records today's state and fails when it gets
+//! worse. Loosening a ratchet means editing this file, which shows up in the
+//! pull request and, under `crates/core/`, needs the `core-change` label.
+
+use std::path::{Path, PathBuf};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|n| n == "target") {
+                continue;
+            }
+            files(&path, ext, out);
+        } else if path.extension().is_some_and(|e| e == ext) {
+            out.push(path);
+        }
+    }
+}
+
+fn core_sources() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    files(&repo_root().join("crates/core/src"), "rs", &mut out);
+    out.sort();
+    out
+}
+
+/// F20: the kernel's size budget, in lines of Rust under `crates/core/src`.
+/// It was 24,177 lines on 2026-12-11. New capability belongs in a module;
+/// raising this number is a decision, not a side effect.
+const CORE_LINE_BUDGET: usize = 24_500;
+
+#[test]
+fn f20_core_stays_within_its_line_budget() {
+    let lines: usize = core_sources()
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap().lines().count())
+        .sum();
+    assert!(
+        lines <= CORE_LINE_BUDGET,
+        "crates/core/src has {lines} lines, over the budget of {CORE_LINE_BUDGET}. \
+         Move the new capability into a module, or raise the budget in a PR \
+         labelled `core-change` that says why it is kernel (KERNEL.md)."
+    );
+}
+
+/// Words that name an industry. The kernel knows nothing about any one
+/// industry (KERNEL.md), so none may appear in its Rust code.
+const INDUSTRY_TERMS: &[&str] = &[
+    "dental",
+    "dentist",
+    "clinic",
+    "patient",
+    "tooth",
+    "doctor",
+    "restaurant",
+    "salon",
+    "دندان",
+    "کلینیک",
+    "بیمار",
+    "پزشک",
+    "مطب",
+];
+
+/// Known occurrences on 2026-12-11, as (file under crates/core/src, term).
+/// Both are example wording in block descriptions; remove an entry when the
+/// wording is made industry-neutral. Never add one.
+const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] =
+    &[("site/blocks.rs", "clinic"), ("site/blocks.rs", "patient")];
+
+#[test]
+fn f21_no_industry_terms_in_core() {
+    let root = repo_root().join("crates/core/src");
+    let mut found = Vec::new();
+    for path in core_sources() {
+        let rel = path
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(&path).unwrap().to_lowercase();
+        for term in INDUSTRY_TERMS {
+            if text.contains(term) && !KNOWN_INDUSTRY_TERMS.contains(&(rel.as_str(), *term)) {
+                found.push(format!("{rel}: {term}"));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "industry terms in the kernel (put them in a pack or module):\n{}",
+        found.join("\n")
+    );
+}
+
+/// Direct dependencies between module crates, as (module, depends on).
+/// Modules talk through kernel commands and events (baseline K8); every edge
+/// here is a recorded exception. `all` is the build list, not a module.
+const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
+    // Test-only: fleet's tests boot a site with CRM enabled beside it (PR #206).
+    // The fleet crate itself does not use CRM code.
+    ("fleet", "crm"),
+];
+
+#[test]
+fn f22_module_dependencies_are_allow_listed() {
+    let modules = repo_root().join("crates/modules");
+    let mut unexpected = Vec::new();
+    for entry in std::fs::read_dir(&modules).unwrap() {
+        let dir = entry.unwrap().path();
+        let name = dir.file_name().unwrap().to_string_lossy().to_string();
+        let manifest = dir.join("Cargo.toml");
+        if name == "all" || !manifest.exists() {
+            continue;
+        }
+        let cargo: toml::Value =
+            toml::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+        for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+            let Some(deps) = cargo.get(section).and_then(|d| d.as_table()) else {
+                continue;
+            };
+            for dep in deps.keys() {
+                let Some(target) = dep.strip_prefix("karb-module-") else {
+                    continue;
+                };
+                if target != name && !ALLOWED_MODULE_EDGES.contains(&(name.as_str(), target)) {
+                    unexpected.push(format!("{name} -> {target} ({section})"));
+                }
+            }
+        }
+    }
+    assert!(
+        unexpected.is_empty(),
+        "module-to-module dependencies outside the allow-list (use kernel \
+         commands/events, or record the edge in ALLOWED_MODULE_EDGES with a reason):\n{}",
+        unexpected.join("\n")
+    );
+}

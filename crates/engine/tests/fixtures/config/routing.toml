@@ -1,0 +1,4 @@
+[classes.writer]
+hub = ["avalai", "local"]
+[classes.cheap]
+hub = ["local"]

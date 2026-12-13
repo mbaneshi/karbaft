@@ -515,6 +515,7 @@ fn priced(s: &str, cost_rial: i64) -> Result<AiResponse, CapabilityError> {
             cost_rial: Some(cost_rial),
             model: "gpt-4o-mini".into(),
             provider: String::new(),
+            ..Default::default()
         }),
     })
 }
@@ -654,6 +655,7 @@ fn usage_with_calls(
             cost_rial: Some(cost_rial),
             model: "gpt-4o-mini".into(),
             provider: String::new(),
+            ..Default::default()
         }),
     })
 }

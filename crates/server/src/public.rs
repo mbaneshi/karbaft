@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     Router,
     extract::{DefaultBodyLimit, Path, Query, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
@@ -34,6 +34,65 @@ pub fn public_router() -> Router<AppState> {
             post(forms::submit).layer(DefaultBodyLimit::max(forms::BODY_LIMIT)),
         )
         .route("/{slug}", get(page_by_slug))
+}
+
+/// Every request no route matched (#214). Without it such a request got the
+/// framework's empty 404, so `/about/` or an old nested address showed a
+/// blank page.
+///
+/// - The API, the dashboard and static files keep their bare 404: their
+///   clients expect JSON or a file, never the site's HTML.
+/// - A read whose address only differs by trailing slashes moves, for good,
+///   to the address without them (sites moved from other stacks are linked
+///   that way).
+/// - Any other read gets the site's not-found page.
+pub(crate) async fn fallback(State(state): State<AppState>, method: Method, uri: Uri) -> Response {
+    let path = uri.path();
+    let reserved = ["/v1", "/admin", "/static"].iter().any(|p| {
+        path == *p
+            || path
+                .strip_prefix(p)
+                .is_some_and(|rest| rest.starts_with('/'))
+    });
+    if reserved || !matches!(method, Method::GET | Method::HEAD) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if let Some(to) = without_trailing_slash(&uri)
+        && let Ok(location) = HeaderValue::try_from(to)
+    {
+        return (
+            StatusCode::MOVED_PERMANENTLY,
+            [(header::LOCATION, location)],
+        )
+            .into_response();
+    }
+    not_found(&state).await
+}
+
+/// The same address without its trailing slashes, or `None` when there is
+/// nothing to trim or the result is not plainly an address on this site.
+///
+/// The result becomes a `Location` header, so it must never point elsewhere:
+/// `//host` is a protocol-relative address and browsers read `\` as `/`.
+/// Only unreserved characters, `/` and percent-escapes (Persian slugs) pass,
+/// and an escaped slash or backslash is refused too.
+fn without_trailing_slash(uri: &Uri) -> Option<String> {
+    let path = uri.path();
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.len() == path.len() || trimmed.is_empty() {
+        return None;
+    }
+    let plain = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~' | b'%'));
+    let lower = trimmed.to_ascii_lowercase();
+    if !plain || trimmed.contains("//") || lower.contains("%2f") || lower.contains("%5c") {
+        return None;
+    }
+    Some(match uri.query() {
+        Some(q) => format!("{trimmed}?{q}"),
+        None => trimmed.to_owned(),
+    })
 }
 
 /// What a form re-render needs (Task 6 passes the errors and values of the
@@ -98,14 +157,16 @@ pub(crate) async fn base_ctx_drafts(
     site_draft: Option<&SiteSettings>,
 ) -> (Value, Value) {
     let nav_pages = nav_pages(state).await;
+    let has_posts = has_published_post(state).await;
     let chrome = chrome(state).await;
     let site_info = match site_draft {
         Some(s) => Value::from(Serde(s)),
         None => Value::from(Serde(&*state.live.site())),
     };
-    let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages);
+    let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages, has_posts);
     let site = context! {
         nav_pages => nav_pages,
+        has_posts => has_posts,
         header => header,
         footer => footer,
         ..site_info
@@ -139,8 +200,9 @@ async fn chrome(state: &AppState) -> ChromeSettings {
 }
 
 /// The menu the header shows: the owner's items, or the automatic one
-/// (published pages, then the blog).
-fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value]) -> Vec<Value> {
+/// (published pages, then the blog once it has a published post: a link to
+/// an empty blog only makes a new site look unfinished).
+fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value], has_posts: bool) -> Vec<Value> {
     if !chrome.menu.is_empty() {
         return chrome
             .menu
@@ -158,9 +220,7 @@ fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value]) -> Vec<Value> {
                 .unwrap_or_default();
             context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
         })
-        .chain(std::iter::once(
-            context! { label => "وبلاگ", href => "/blog" },
-        ))
+        .chain(has_posts.then(|| context! { label => "وبلاگ", href => "/blog" }))
         .collect()
 }
 
@@ -194,8 +254,9 @@ fn render_chrome(
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
+    has_posts: bool,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages);
+    let menu = menu_items(chrome, nav_pages, has_posts);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu
@@ -519,6 +580,20 @@ fn date_key(post: &Post) -> Option<&str> {
         && b[7] == b'-'
         && b[8..10].iter().all(u8::is_ascii_digit);
     ok.then_some(s)
+}
+
+/// Whether the blog has anything to show (the automatic menu links to it
+/// only then). If the lookup fails the link stays, as it always was.
+async fn has_published_post(state: &AppState) -> bool {
+    let found: Result<bool, sqlx::Error> = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1)",
+    )
+    .fetch_one(&state.pool)
+    .await;
+    found.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "published-post lookup failed");
+        true
+    })
 }
 
 async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {

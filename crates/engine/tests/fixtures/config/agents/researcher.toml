@@ -1,0 +1,9 @@
+role = "researcher"
+model_class = "cheap"
+skills = ["web-research"]
+tools = ["read_kb"]
+max_turns = 30
+per_run_usd = 0.3
+node = "hub"
+reads_untrusted = true
+reads_sensitive = false

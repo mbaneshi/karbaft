@@ -109,3 +109,117 @@ async fn karbaft_pack_applies_by_path_without_the_leads_module() {
     );
     assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
 }
+
+/// A directory pack with one page that uses `media/hero.png` twice (a prop
+/// and a markdown image) and one post that uses it again.
+fn media_pack(with_file: bool) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = serde_json::json!({
+        "id": "m", "version": 1,
+        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+        "pages": [{"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [
+            {"blocks": [{"id": "hero", "type": "hero", "props": {"title": "t", "image_src": "media/hero.png", "image_alt": "a"}}]},
+            {"blocks": [{"id": "body", "type": "text", "props": {"markdown": "![x](media/hero.png) and media/hero.png stays"}}]}
+        ]}}],
+        "posts": [{"slug": "p", "title": "p", "published": true, "published_at": null, "body": "![y](media/hero.png)"}]
+    });
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    if with_file {
+        std::fs::create_dir(dir.path().join("media")).unwrap();
+        let img = image::RgbImage::from_pixel(64, 32, image::Rgb([10, 120, 200]));
+        img.save(dir.path().join("media/hero.png")).unwrap();
+    }
+    dir
+}
+
+async fn media_count(state: &karb_server::app::AppState) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM storage_object")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+async fn page_json(state: &karb_server::app::AppState, table: &str, slug: &str) -> String {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT data FROM {table} WHERE json_extract(data, '$.slug') = ?"
+    )))
+    .bind(slug)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn pack_media_is_uploaded_once_and_rewritten() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let dir = media_pack(true);
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    let changes: Vec<String> = pack::apply(&state, &p, false)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert_eq!(
+        changes.iter().filter(|c| *c == "+ media hero.png").count(),
+        1,
+        "{changes:?}"
+    );
+    assert_eq!(media_count(&state).await, 1);
+    let home = page_json(&state, "site_page", "home").await;
+    assert!(!home.contains("\"media/hero.png\""), "{home}");
+    assert!(!home.contains("](media/"), "{home}");
+    assert!(home.contains("\"/media/"), "{home}");
+    assert!(home.contains("](/media/"), "{home}");
+    assert!(
+        home.contains("and media/hero.png stays"),
+        "plain prose is untouched: {home}"
+    );
+    let post = page_json(&state, "site_post", "p").await;
+    assert!(post.contains("](/media/"), "{post}");
+
+    // A second apply keeps everything and uploads nothing.
+    let again: Vec<String> = pack::apply(&state, &p, false)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert!(!again.iter().any(|c| c.starts_with('+')), "{again:?}");
+    assert_eq!(media_count(&state).await, 1);
+}
+
+#[tokio::test]
+async fn pack_media_dry_run_reports_and_writes_nothing() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let dir = media_pack(true);
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    let changes: Vec<String> = pack::apply(&state, &p, true)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert!(
+        changes.iter().any(|c| c == "+ media hero.png"),
+        "{changes:?}"
+    );
+    assert_eq!(media_count(&state).await, 0);
+}
+
+#[tokio::test]
+async fn missing_pack_media_fails_before_any_write() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let dir = media_pack(false);
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    for dry_run in [true, false] {
+        let err = pack::apply(&state, &p, dry_run)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("hero.png"), "{err}");
+    }
+    let (_, version) = state.settings.get("theme").await.unwrap();
+    assert_eq!(version, 0, "nothing written");
+    assert_eq!(media_count(&state).await, 0);
+}

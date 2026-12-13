@@ -1,0 +1,4 @@
+outbound_tools = ["send_message"]
+[tiers]
+read_kb = "R0"
+send_message = "R3"
