@@ -36,7 +36,16 @@ async fn a_visitor_request_keeps_only_the_intake_fields() {
     .unwrap();
     let row = s.get("shop_request", &id).await.unwrap();
     assert_eq!(row["data"]["status"], "new");
-    assert!(row["data"].get("admin_note").is_none());
+    // it is the visitor's path that drops it: the owner may set a status
+    let id = s
+        .create(
+            "shop_request",
+            json!({"name": "مریم", "phone": "09121234567", "status": "done"}),
+        )
+        .await
+        .unwrap();
+    let row = s.get("shop_request", &id).await.unwrap();
+    assert_eq!(row["data"]["status"], "done");
 }
 
 #[tokio::test]
@@ -96,21 +105,54 @@ async fn the_owner_is_told_without_personal_details() {
 }
 
 #[tokio::test]
-async fn a_visitor_cannot_read_or_change_requests() {
+async fn a_visitor_can_only_send_a_request() {
+    let s = site().await;
+    let form = json!({"name": "مریم", "phone": "09121234567", "message": ""});
+    let id = intake(&s, form.clone()).await.unwrap();
+    for (command, input) in [
+        ("shop_request.create", json!({"data": form})),
+        (
+            "shop_request.update",
+            json!({"id": id, "data": form, "version": 1}),
+        ),
+        ("shop_request.delete", json!({"id": id, "version": 1})),
+        ("shop_request.erase", json!({"id": id})),
+        ("shop.catalogue", json!({})),
+    ] {
+        let out = s.run_as(&s.visitor(), command, input).await;
+        assert!(
+            matches!(out, Err(CommandError::Forbidden { .. })),
+            "{command}: {out:?}"
+        );
+    }
+    // nothing above touched the request
+    assert_eq!(s.get("shop_request", &id).await.unwrap()["version"], 1);
+}
+
+/// Name, phone and message are personal: the log holds that a request was
+/// made and its audited fields, never those values (K6).
+#[tokio::test]
+async fn no_personal_value_of_a_request_reaches_the_event_log() {
     let s = site().await;
     let id = intake(
         &s,
-        json!({"name": "مریم", "phone": "09121234567", "message": ""}),
+        json!({"name": "مریم", "phone": "09121234567", "message": "راز", "page": "contact"}),
     )
     .await
     .unwrap();
-    let e = s
-        .run_as(
-            &s.visitor(),
-            "shop_request.update",
-            json!({"id": id, "data": {}, "version": 1}),
-        )
-        .await
-        .unwrap_err();
-    assert!(matches!(e, CommandError::Forbidden { .. }), "{e:?}");
+    let events = s.events(&id).await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].0, "shop_request.created");
+    let after = events[0].1.clone().unwrap_or_default();
+    for personal in ["مریم", "0912", "راز"] {
+        assert!(
+            !after.contains(personal),
+            "{personal} is in the log: {after}"
+        );
+    }
+    let logged: Value = serde_json::from_str(&after).unwrap();
+    assert_eq!(
+        logged,
+        json!({"status": "new", "product": null, "page": "contact"})
+    );
 }

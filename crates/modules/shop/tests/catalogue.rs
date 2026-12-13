@@ -228,10 +228,10 @@ async fn a_price_is_whole_rials_and_never_negative() {
     );
 }
 
-#[tokio::test]
-async fn the_catalogue_shows_only_what_is_published() {
-    let s = site().await;
-    let cat = phones(&s).await;
+/// A published phone (`galaxy-s24`), an unpublished one (`hidden`), and a
+/// published case (`case`) in an unpublished category (`draft`).
+async fn a_shop_with_things_not_to_show(s: &Site) {
+    let cat = phones(s).await;
     s.create("shop_product", s24(&cat)).await.unwrap();
     let mut hidden = s24(&cat);
     hidden["slug"] = json!("hidden");
@@ -254,6 +254,12 @@ async fn the_catalogue_shows_only_what_is_published() {
     )
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn the_catalogue_shows_only_what_is_published() {
+    let s = site().await;
+    a_shop_with_things_not_to_show(&s).await;
 
     let out = s.run("shop.catalogue", json!({})).await.unwrap();
     assert_eq!(
@@ -271,6 +277,25 @@ async fn the_catalogue_shows_only_what_is_published() {
         s.run("shop.catalogue", json!({"category": "draft"})).await,
         Err(CommandError::NotFound(_))
     ));
+}
+
+#[tokio::test]
+async fn a_product_page_exists_only_for_what_is_published() {
+    let s = site().await;
+    a_shop_with_things_not_to_show(&s).await;
+    assert!(
+        s.run("shop.product", json!({"slug": "galaxy-s24"}))
+            .await
+            .is_ok()
+    );
+    // an unpublished product; a published product in an unpublished category
+    for slug in ["hidden", "case"] {
+        let out = s.run("shop.product", json!({"slug": slug})).await;
+        assert!(
+            matches!(out, Err(CommandError::NotFound(_))),
+            "{slug}: {out:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -302,15 +327,44 @@ async fn the_catalogue_pages_through_products() {
         .await
         .unwrap();
     assert_eq!(second["products"][0]["slug"], "p3");
-    assert_eq!(
-        s.run("shop.catalogue", json!({"limit": 500}))
-            .await
-            .unwrap()["products"]
-            .as_array()
-            .unwrap()
-            .len(),
-        5
-    );
+    assert_eq!(second["next"], "p2");
+    // the last page holds what is left and ends the walk
+    let third = s
+        .run(
+            "shop.catalogue",
+            json!({"limit": 2, "after": second["next"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(third["products"].as_array().unwrap().len(), 1);
+    assert_eq!(third["products"][0]["slug"], "p1");
+    assert_eq!(third["next"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_page_holds_between_one_and_sixty_products() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    for n in 1..=61 {
+        let mut p = s24(&cat);
+        p["slug"] = json!(format!("p{n}"));
+        p["code"] = json!(format!("P{n}"));
+        s.create("shop_product", p).await.unwrap();
+    }
+    let page = |input: Value| {
+        let s = &s;
+        async move {
+            let out = s.run("shop.catalogue", input).await.unwrap();
+            (
+                out["products"].as_array().unwrap().len(),
+                out["next"].clone(),
+            )
+        }
+    };
+    // 24 when not asked; never more than 60 (`MAX_PAGE`), never fewer than one
+    assert_eq!(page(json!({})).await, (24, json!("p38")));
+    assert_eq!(page(json!({"limit": 500})).await, (60, json!("p2")));
+    assert_eq!(page(json!({"limit": 0})).await, (1, json!("p61")));
 }
 
 #[tokio::test]
