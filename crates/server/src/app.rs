@@ -340,6 +340,7 @@ pub async fn build_app_with(
         state.live.clone(),
         state.settings.clone(),
         &state.bus,
+        crate::live::POLL,
     );
     crate::health::spawn_audit_verifier(state.clone());
     spawn_analytics_flush(state.clone());
