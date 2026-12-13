@@ -48,7 +48,7 @@
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
 | `modules.set_enabled` | `modules:write` | ask | Enable or disable a module for this site. |
-| `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products (by name), optionally of one category; `next` is the cursor for the following page. |
+| `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products (newest first), optionally of one category; `next` is the cursor for the following page. |
 | `shop.product` | `shop_product:read` | ask | Show one published product by slug: price, photos, description, its category and the attributes its category marks for the site, in the category's order. |
 | `shop.product.check` | `shop_product:read` | ask | Check a product's attribute values against its category's attribute set; returns `errors` as JSON pointers into the product (`/attributes/2/value`) with a code each. |
 | `shop_category.create` | `shop_category:write` | ask | Create a shop_category (دسته); returns its id and version. |

@@ -284,8 +284,16 @@ async fn the_catalogue_pages_through_products() {
         p["code"] = json!(format!("P{n}"));
         s.create("shop_product", p).await.unwrap();
     }
+    // newest first: p5 was created last
     let first = s.run("shop.catalogue", json!({"limit": 2})).await.unwrap();
-    assert_eq!(first["products"].as_array().unwrap().len(), 2);
+    let slugs: Vec<&str> = first["products"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(slugs, ["p5", "p4"]);
+    assert_eq!(first["next"], "p4");
     let second = s
         .run(
             "shop.catalogue",
@@ -303,6 +311,19 @@ async fn the_catalogue_pages_through_products() {
             .len(),
         5
     );
+}
+
+#[tokio::test]
+async fn a_cursor_that_names_no_product_is_refused() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    s.create("shop_product", s24(&cat)).await.unwrap();
+    // not a silent restart at the first page
+    assert!(matches!(
+        s.run("shop.catalogue", json!({"after": "no-such-product"}))
+            .await,
+        Err(CommandError::NotFound(_))
+    ));
 }
 
 #[tokio::test]

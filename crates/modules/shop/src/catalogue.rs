@@ -53,7 +53,8 @@ pub struct CatalogueInput {
     /// Products per page: 24 when omitted, at most 60.
     #[serde(default)]
     pub limit: Option<u32>,
-    /// The slug of the last product already seen (`next` of the page before).
+    /// The slug of the last product already seen (`next` of the page
+    /// before); a slug that names no product is refused.
     #[serde(default)]
     pub after: Option<String>,
 }
@@ -68,7 +69,7 @@ pub struct Catalogue {
 impl Command for Catalogue {
     const NAME: &'static str = "shop.catalogue";
     const DESCRIPTION: &'static str = "List the store's published categories and a page of its published products \
-         (by name), optionally of one category; `next` is the cursor for the following page.";
+         (newest first), optionally of one category; `next` is the cursor for the following page.";
     const PERMISSION: &'static str = READ;
     /// `Ask` for now: `Auto` (spec §5.9, R0) needs a reviewed entry in the
     /// F1 allowlist (`crates/server/tests/h0_safety.rs`).
@@ -92,19 +93,24 @@ impl Command for Catalogue {
         {
             return Err(CommandError::NotFound(format!("category {slug}")));
         }
-        // The cursor is a product's slug; the page order is (name, slug). A
-        // cursor that names no product starts again at the first page.
-        let after_name: Option<String> = match &input.after {
-            Some(slug) => sqlx::query_scalar(
-                "SELECT json_extract(data, '$.name') FROM shop_shop_product
-                 WHERE json_extract(data, '$.slug') = ?",
-            )
-            .bind(slug)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(anyhow::Error::from)?,
+        // Newest first. The cursor is the slug of the last product seen,
+        // resolved to where that row stands in the order; ids are
+        // time-ordered, so they settle two rows created in one millisecond.
+        let cursor: Option<(String, String)> = match &input.after {
+            Some(slug) => Some(
+                sqlx::query_as(
+                    "SELECT created_at, id FROM shop_shop_product
+                     WHERE json_extract(data, '$.slug') = ?",
+                )
+                .bind(slug)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?
+                .ok_or_else(|| CommandError::NotFound(format!("product {slug}")))?,
+            ),
             None => None,
         };
+        let (after_at, after_id) = cursor.unzip();
         type Row = (String, String, String, i64, i64, Option<String>, String);
         let mut rows: Vec<Row> = sqlx::query_as(
             "SELECT json_extract(p.data, '$.slug'), json_extract(p.data, '$.name'),
@@ -116,15 +122,13 @@ impl Command for Catalogue {
              WHERE json_extract(p.data, '$.published') = 1
                AND json_extract(c.data, '$.published') = 1
                AND (?1 IS NULL OR json_extract(c.data, '$.slug') = ?1)
-               AND (?2 IS NULL OR json_extract(p.data, '$.name') > ?2
-                    OR (json_extract(p.data, '$.name') = ?2
-                        AND json_extract(p.data, '$.slug') > ?3))
-             ORDER BY json_extract(p.data, '$.name'), json_extract(p.data, '$.slug')
+               AND (?2 IS NULL OR p.created_at < ?2 OR (p.created_at = ?2 AND p.id < ?3))
+             ORDER BY p.created_at DESC, p.id DESC
              LIMIT ?4",
         )
         .bind(&input.category)
-        .bind(&after_name)
-        .bind(&input.after)
+        .bind(&after_at)
+        .bind(&after_id)
         .bind(i64::from(limit) + 1)
         .fetch_all(tx.conn())
         .await
