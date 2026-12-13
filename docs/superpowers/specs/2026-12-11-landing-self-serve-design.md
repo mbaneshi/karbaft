@@ -219,7 +219,7 @@ FD-42 puts the founder's own sales demos before customer self-serve, and allows 
 
 ### 9.4 Work in flight
 
-- #209 adds a page and owner alerts to the same site pack (`sites/karbaft.ir/pack.json`). Step 1 touches a different page and no file #209 changes in the kernel, so the two are independent; whichever lands second rebases.
+- #209 adds a page with a lead form, and owner alerts, to the same site pack (`sites/karbaft.ir/pack.json`). Both changes make karbaft.ir's pack need the leads module and so change the same two tests. Step 1 is therefore stacked on #209 and lands after it.
 - The trial banner in `/admin` (§5.5) and the first-run checklist want the same place at the top of the owner's dashboard. They become one surface; decided when step 5 is planned.
 
 ### 9.5 Rollout
