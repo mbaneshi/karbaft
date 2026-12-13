@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { onboarding, type OnboardingStep } from '$lib/api/onboarding';
 	import { overview as bazdidOverview, type Overview as Visits } from '$lib/api/bazdid';
 	import { siteOverview, type SiteOverview } from '$lib/api/overview';
 	import { siteInfo } from '$lib/api/site';
 	import { wallet } from '$lib/api/wallet';
 	import { Badge, ErrorPanel, Icon, Link, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { BarChart, StatCard } from '$lib/components/data';
+	import { OnboardingChecklist } from '$lib/components/patterns';
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
@@ -30,6 +32,8 @@
 	let moneyError = $state('');
 	let visits = $state<Visits | null>(null);
 	let visitsError = $state('');
+	/** The first-run checklist is help: it draws only once it has loaded, and never an error. */
+	let checklist = $state<OnboardingStep[] | null>(null);
 	let attempt = $state(0);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -47,6 +51,10 @@
 				if (e instanceof Problem && e.status === 403) ownerOnly = true;
 				else ovError = message(e);
 			}
+		);
+		onboarding().then(
+			(o) => (checklist = o.steps),
+			() => (checklist = null)
 		);
 		wallet().then(
 			(w) => (money = w),
@@ -124,6 +132,10 @@
 </script>
 
 <PageHeader title={site || T.title} description={T.intro} />
+
+{#if checklist}
+	<OnboardingChecklist steps={checklist} />
+{/if}
 
 <section aria-labelledby="ov-status" class="block">
 	<h2 id="ov-status" class="kit-visually-hidden">{T.statusHeading}</h2>
