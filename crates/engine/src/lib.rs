@@ -29,12 +29,12 @@ pub use credit::{
     CostModel, Credit, CreditSource, CreditWatch, ExchangeRate, ProviderCost, runway_days,
 };
 pub use gateway::{Gateway, GuardLimits, Guarded};
-pub use identity::{role_actor, tool_permissions};
+pub use identity::{role_actor, tool_autonomy, tool_permissions};
 pub use journal::{
     Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied, effect_key,
     run_tool,
 };
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
-pub use policy::{GateDecision, gate};
+pub use policy::{GateDecision, check_against_registry, gate};
 pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore};
 pub use runner::{EngineDeps, Runner};

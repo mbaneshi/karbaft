@@ -60,6 +60,7 @@ fn loads_fixture_and_hash_is_stable() {
     assert_eq!(cfg.budgets.per_role_day_usd, 2.0);
     assert_eq!(cfg.budgets.alert_percents, vec![50, 80, 100]);
     assert_eq!(cfg.budgets.run_lease_secs, 60);
+    assert_eq!(cfg.budgets.approval_ttl_hours, 24);
     assert_eq!(
         cfg.routing.classes["writer"]["hub"],
         vec!["avalai", "local"]
@@ -228,6 +229,22 @@ fn zero_run_lease_is_rejected() {
         ConfigError::Zero { file, key } => {
             assert_eq!(file, "budgets.toml");
             assert_eq!(key, "run_lease_secs");
+        }
+        e => panic!("wrong error: {e}"),
+    }
+}
+
+#[test]
+fn zero_approval_ttl_is_rejected() {
+    let tmp = copy_fixture();
+    let p = tmp.path().join("budgets.toml");
+    let mut s = std::fs::read_to_string(&p).unwrap();
+    s.push_str("approval_ttl_hours = 0\n");
+    std::fs::write(&p, s).unwrap();
+    match load_dir(tmp.path()).unwrap_err() {
+        ConfigError::Zero { file, key } => {
+            assert_eq!(file, "budgets.toml");
+            assert_eq!(key, "approval_ttl_hours");
         }
         e => panic!("wrong error: {e}"),
     }
