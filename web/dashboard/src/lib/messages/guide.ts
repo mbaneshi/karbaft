@@ -11,5 +11,6 @@ export const GUIDE = {
 	notFound: 'این درس پیدا نشد',
 	back: 'بازگشت به راهنما',
 	whatIsThis: 'این چیست؟',
-	helpLabel: 'راهنما:'
+	helpLabel: 'راهنما:',
+	currentAddress: 'نشانی فعلی سایت شما:'
 };

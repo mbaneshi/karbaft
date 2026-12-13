@@ -13,6 +13,7 @@ export const entry: CatalogEntry = {
 	component: Lesson,
 	props: [
 		{ name: 'resolveMedia', type: '(name: string) => string | undefined', doc: 'Turns a media file name into a URL; defaults to the lessons/media folder. A name that resolves to nothing draws no media.' },
+		{ name: 'host', type: 'string', doc: 'The address the dashboard is served from. Only the domain lesson uses it: one line after the answer shows it as the site\'s current address.' },
 		{ name: 'lesson', type: 'Lesson', required: true, doc: 'A lesson from $lib/lessons (shape fixed by lessonProblems).' }
 	],
 	variants: ['plain', 'with media', 'with screen link'],

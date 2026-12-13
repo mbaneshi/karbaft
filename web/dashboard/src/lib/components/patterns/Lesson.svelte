@@ -4,9 +4,14 @@
 	import { GUIDE } from '$lib/messages/guide';
 	import { mediaUrl } from '$lib/lessons/mediaUrl';
 	import Link from '../Link.svelte';
+	import Ltr from '../Ltr.svelte';
 
 	/** One plain-language lesson (#202): the question, its answer, a comparison, steps, who does what, the words, optional media and a link to the real screen. */
-	let { lesson, resolveMedia = mediaUrl }: { lesson: Lesson; resolveMedia?: (name: string) => string | undefined } = $props();
+	let {
+		lesson,
+		resolveMedia = mediaUrl,
+		host
+	}: { lesson: Lesson; resolveMedia?: (name: string) => string | undefined; /** The address this dashboard is served from; the domain lesson shows it as the site's current address. */ host?: string } = $props();
 
 	/** A moving picture does not start by itself when the device asks for less motion. */
 	let reduced = $state(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -26,6 +31,9 @@
 <article class="lesson">
 	<h1 class="title">{lesson.title}</h1>
 	<p class="answer">{lesson.answer}</p>
+	{#if lesson.id === 'domain' && host}
+		<p class="address">{GUIDE.currentAddress} <Ltr text={host} /></p>
+	{/if}
 	<p class="comparison">{lesson.comparison}</p>
 
 	{#if lesson.media && mediaSrc}
@@ -94,8 +102,8 @@
 		font-size: var(--font-size-lg);
 	}
 	p,
-	ol,
 	ul,
+	ol,
 	dl,
 	dd,
 	figure {
@@ -103,6 +111,9 @@
 	}
 	.answer {
 		font-size: var(--font-size-lg);
+	}
+	.steps {
+		list-style-type: persian;
 	}
 	.comparison {
 		color: var(--color-text-muted);

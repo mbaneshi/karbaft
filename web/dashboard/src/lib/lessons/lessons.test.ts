@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { budgetProblems } from './budget';
 import { LESSONS, lessonById } from './index';
-import { lessonProblems, type Lesson } from './types';
+import { lessonProblems, ltr, type Lesson } from './types';
 
 type Fs = {
 	existsSync(p: string): boolean;
@@ -35,6 +35,14 @@ describe('lessons', () => {
 		expect(lessonProblems({ ...base, steps: ['یک', 'دو'] })).not.toEqual([]);
 		expect(lessonProblems({ ...base, words: Array.from({ length: 6 }, () => word) })).not.toEqual([]);
 		expect(lessonProblems({ ...base, media: { src: 'x.png', kind: 'image', alt: ' ', bytes: 1 } })).not.toEqual([]);
+	});
+
+	it('a Latin run must be isolated (LRI to PDI)', () => {
+		const bare = lessonProblems({ ...base, answer: 'سایت example.ir شما' });
+		expect(bare.join()).toMatch(/Latin run/);
+		expect(lessonProblems({ ...base, answer: `سایت ${ltr('example.ir')} شما` })).toEqual([]);
+		expect(lessonProblems({ ...base, words: [{ term: '.ir', meaning: 'ب' }, ...base.words.slice(1)] }).join()).toMatch(/Latin run/);
+		expect(lessonProblems({ ...base, words: [{ term: ltr('.ir'), meaning: 'ب' }, ...base.words.slice(1)] })).toEqual([]);
 	});
 
 	it('media stays within the budget (the real files)', () => {

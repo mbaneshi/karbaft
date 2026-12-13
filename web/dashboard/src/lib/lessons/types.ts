@@ -34,6 +34,16 @@ export interface Lesson {
 	screen?: { href: string; label: string };
 }
 
+/** Wraps a Latin run (a domain, `.ir`) in Unicode isolates (LRI ... PDI) so it keeps its order inside Persian text. */
+export const ltr = (s: string): string => `\u2066${s}\u2069`;
+
+const ISOLATED = /\u2066[^\u2069]*\u2069/g;
+
+/** Every text a lesson shows. */
+function texts(l: Lesson): string[] {
+	return [l.title, l.short, l.answer, l.comparison, ...l.steps, ...l.yours, ...l.ours, ...l.words.flatMap((w) => [w.term, w.meaning]), ...(l.media ? [l.media.alt] : []), ...(l.screen ? [l.screen.label] : [])];
+}
+
 /** What is wrong with a lesson, in words; empty when it keeps the spec's shape. */
 export function lessonProblems(l: Lesson): string[] {
 	const out: string[] = [];
@@ -45,5 +55,6 @@ export function lessonProblems(l: Lesson): string[] {
 	for (const w of l.words) if (w.term.trim() === '' || w.meaning.trim() === '') out.push('a word has no term or meaning');
 	if (l.media && l.media.alt.trim() === '') out.push('media has no alt text');
 	if (l.screen && (l.screen.href.trim() === '' || l.screen.label.trim() === '')) out.push('screen has no href or label');
+	for (const t of texts(l)) if (/[A-Za-z0-9]/.test(t.replace(ISOLATED, ''))) out.push(`a Latin run is not isolated (LRI to PDI): ${t}`);
 	return out;
 }

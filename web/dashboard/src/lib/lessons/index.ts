@@ -15,12 +15,12 @@ export function lessonById(id: string): Lesson | undefined {
 export type { Lesson, LessonId, LessonMedia } from './types';
 
 /**
- * Which lessons a dashboard screen links to. The notifications screen is about
- * Bale alerts, not SMS, so it links to none; the sms lesson is reached from the guide.
+ * Which lessons a dashboard screen links to. The notifications screen links to
+ * the sms lesson (owner alerts can go out by SMS once a mobile number is set).
  */
 export const SCREEN_LESSONS: Record<'site' | 'notify' | 'brain' | 'wallet', LessonId[]> = {
 	site: ['website', 'domain'],
-	notify: [],
+	notify: ['sms'],
 	brain: ['ai'],
 	wallet: ['payment']
 };

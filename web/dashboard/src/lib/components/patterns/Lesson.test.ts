@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GUIDE } from '$lib/messages/guide';
 import { website } from '$lib/lessons/website';
+import { domain } from '$lib/lessons/domain';
 import type { Lesson as LessonT } from '$lib/lessons/types';
 import Lesson from './Lesson.svelte';
 
@@ -36,6 +37,19 @@ describe('lesson', () => {
 		render(Lesson, { lesson: website });
 		const a = screen.getByRole('link', { name: GUIDE.goTo('تنظیمات سایت') });
 		expect(a.getAttribute('href')).toMatch(/\/settings\/site$/);
+	});
+
+	it('the domain lesson shows the address it is served from, only when a host is given', () => {
+		const { container, unmount } = render(Lesson, { lesson: { ...domain, screen: undefined }, host: 'demo.karbaft.ir' });
+		expect(container.textContent).toContain(GUIDE.currentAddress);
+		expect(container.querySelector('.address bdi')?.textContent).toBe('demo.karbaft.ir');
+		expect(container.querySelector('.address bdi')?.getAttribute('dir')).toBe('ltr');
+		unmount();
+		const r = render(Lesson, { lesson: { ...domain, screen: undefined } });
+		expect(r.container.textContent).not.toContain(GUIDE.currentAddress);
+		r.unmount();
+		const other = render(Lesson, { lesson: bare, host: 'demo.karbaft.ir' });
+		expect(other.container.textContent).not.toContain(GUIDE.currentAddress);
 	});
 
 	it('a lesson whose media names no file draws no media', () => {

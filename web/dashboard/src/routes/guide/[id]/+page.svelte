@@ -10,7 +10,7 @@
 </script>
 
 {#if lesson}
-	<Lesson {lesson} />
+	<Lesson {lesson} host={page.url.host} />
 	<p class="back"><Link href="{base}/guide">{GUIDE.back}</Link></p>
 {:else}
 	<PageHeader title={GUIDE.title} />

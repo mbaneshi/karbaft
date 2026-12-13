@@ -69,11 +69,12 @@ test('the settings page for the site links to two lessons', async ({ page, exter
 	await expect(page).toHaveURL(/\/admin\/guide\/domain$/);
 });
 
-test('the notifications settings page shows no lesson link', async ({ page, external }) => {
+test('the notifications settings page links to the sms lesson', async ({ page, external }) => {
 	void external;
 	await mockSettings(page);
 	await open(page, '/settings/notify', 'light');
 	await page.waitForSelector('form.schema-form');
-	await expect(page.locator('header.page-header').getByRole('link')).toHaveCount(0);
-	await expect(page.locator('a[href*="/guide/"]')).toHaveCount(0);
+	const link = page.locator('header.page-header').getByRole('link', { name: 'این چیست؟' });
+	await expect(link).toHaveCount(1);
+	await expect(link).toHaveAttribute('href', /\/guide\/sms$/);
 });
