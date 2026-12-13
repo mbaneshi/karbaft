@@ -11,6 +11,7 @@ repository.workspace = true
 karb-core = { path = "../../core" }
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 
 [dev-dependencies]
 karb-core = { path = "../../core", features = ["testkit"] }

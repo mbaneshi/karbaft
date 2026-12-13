@@ -6,10 +6,14 @@
 //! enforces it). Guide: docs/guides/new-karb.md.
 
 mod attributes;
+mod catalogue;
 mod category;
 mod product;
 
 pub use attributes::{AttrValue, fold, validate_attributes};
+pub use catalogue::{
+    Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
+};
 pub use category::{AttrKind, AttributeDef, Category};
 pub use product::{Photo, Product};
 
@@ -35,5 +39,8 @@ impl Module for Shop {
         m.entity::<Category>();
         m.entity::<Product>();
         m.setup(SETUP);
+        m.command_with(|db| Catalogue { db });
+        m.command_with(|db| ProductPage { db });
+        m.command_with(|db| CheckProduct { db });
     }
 }

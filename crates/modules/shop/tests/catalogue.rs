@@ -222,3 +222,167 @@ async fn a_price_is_whole_rials_and_never_negative() {
         "/data/price_rial"
     );
 }
+
+#[tokio::test]
+async fn the_catalogue_shows_only_what_is_published() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    s.create("shop_product", s24(&cat)).await.unwrap();
+    let mut hidden = s24(&cat);
+    hidden["slug"] = json!("hidden");
+    hidden["code"] = json!("H");
+    hidden["published"] = json!(false);
+    s.create("shop_product", hidden).await.unwrap();
+    let draft_cat = s
+        .create(
+            "shop_category",
+            json!({"name": "پیش‌نویس", "slug": "draft", "position": 2,
+                "attributes": [], "published": false}),
+        )
+        .await
+        .unwrap();
+    s.create(
+        "shop_product",
+        json!({"name": "قاب", "slug": "case", "code": "C1", "category": draft_cat,
+            "price_rial": 1_000_000, "in_stock": true, "photos": [{"image": "img-1", "alt": "قاب"}],
+            "description": "", "attributes": [], "published": true}),
+    )
+    .await
+    .unwrap();
+
+    let out = s.run("shop.catalogue", json!({})).await.unwrap();
+    assert_eq!(
+        out["categories"],
+        json!([{"slug": "phones", "name": "گوشی موبایل"}])
+    );
+    assert_eq!(out["products"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        out["products"][0],
+        json!({"slug": "galaxy-s24", "name": "گلکسی S24", "code": "SM-S921",
+            "price_rial": 520_000_000_i64, "in_stock": true, "photo": null, "category": "phones"})
+    );
+    assert_eq!(out["next"], Value::Null);
+    assert!(matches!(
+        s.run("shop.catalogue", json!({"category": "draft"})).await,
+        Err(CommandError::NotFound(_))
+    ));
+}
+
+#[tokio::test]
+async fn the_catalogue_pages_through_products() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    for n in 1..=5 {
+        let mut p = s24(&cat);
+        p["name"] = json!(format!("گوشی {n}"));
+        p["slug"] = json!(format!("p{n}"));
+        p["code"] = json!(format!("P{n}"));
+        s.create("shop_product", p).await.unwrap();
+    }
+    let first = s.run("shop.catalogue", json!({"limit": 2})).await.unwrap();
+    assert_eq!(first["products"].as_array().unwrap().len(), 2);
+    let second = s
+        .run(
+            "shop.catalogue",
+            json!({"limit": 2, "after": first["next"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second["products"][0]["slug"], "p3");
+    assert_eq!(
+        s.run("shop.catalogue", json!({"limit": 500}))
+            .await
+            .unwrap()["products"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+}
+
+#[tokio::test]
+async fn a_product_page_shows_the_set_attributes_marked_for_the_site() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    let mut p = s24(&cat);
+    p["attributes"] = json!([{"key": "imei_tracked", "value": "بله"}, {"key": "storage", "value": "256"},
+        {"key": "brand", "value": "سامسونگ"}, {"key": "gone", "value": "x"}]);
+    s.create("shop_product", p).await.unwrap();
+    let out = s
+        .run("shop.product", json!({"slug": "galaxy-s24"}))
+        .await
+        .unwrap();
+    // the set's order; `imei_tracked` is not for the site; `gone` is not in the set
+    assert_eq!(
+        out["attributes"],
+        json!([
+            {"key": "brand", "label": "برند", "value": "سامسونگ", "unit": null},
+            {"key": "storage", "label": "حافظه", "value": "256", "unit": "گیگابایت"}])
+    );
+    assert_eq!(
+        out["category"],
+        json!({"slug": "phones", "name": "گوشی موبایل"})
+    );
+    assert!(matches!(
+        s.run("shop.product", json!({"slug": "nope"})).await,
+        Err(CommandError::NotFound(_))
+    ));
+}
+
+// Review Focus 1.
+#[tokio::test]
+async fn a_set_that_changed_later_does_not_break_existing_products() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    s.create("shop_product", s24(&cat)).await.unwrap();
+    // the owner now requires a warranty and drops `storage` from the set
+    let row = s.get("shop_category", &cat).await.unwrap();
+    let mut data = row["data"].clone();
+    let mut attrs: Vec<Value> = data["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["key"] != "storage")
+        .cloned()
+        .collect();
+    attrs.push(
+        json!({"key": "warranty", "label": "گارانتی", "kind": "number", "unit": "ماه",
+        "choices": [], "required": true, "on_site": true, "varies": false}),
+    );
+    data["attributes"] = json!(attrs);
+    s.run(
+        "shop_category.update",
+        json!({"id": cat, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+
+    let page = s
+        .run("shop.product", json!({"slug": "galaxy-s24"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        page["attributes"],
+        json!([{"key": "brand", "label": "برند", "value": "سامسونگ", "unit": null}])
+    );
+    assert_eq!(
+        s.run("shop.catalogue", json!({})).await.unwrap()["products"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let check = s
+        .run(
+            "shop.product.check",
+            json!({"category": cat,
+                "attributes": [{"key": "brand", "value": "سامسونگ"}, {"key": "storage", "value": "256"}]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        check["errors"],
+        json!([{"pointer": "/attributes/1/key", "code": "additionalProperties"},
+            {"pointer": "/attributes", "code": "required"}])
+    );
+}
