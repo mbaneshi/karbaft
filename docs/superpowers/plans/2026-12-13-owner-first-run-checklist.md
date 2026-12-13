@@ -30,11 +30,11 @@
 {
   "steps": [
     { "key": "name",       "done": false, "href": "/settings/site",   "skippable": false },
-    { "key": "contact",    "done": false, "href": "/e/site_page/<id>", "skippable": false },
+    { "key": "contact",    "done": false, "href": "/e/page/<id>", "skippable": false },
     { "key": "logo",       "done": false, "href": "/settings/site",   "skippable": false },
-    { "key": "privacy",    "done": false, "href": "/e/site_page/<id>", "skippable": false },
+    { "key": "privacy",    "done": false, "href": "/e/page/<id>", "skippable": false },
     { "key": "bale",       "done": false, "href": "/settings/notify", "skippable": false },
-    { "key": "first_post", "done": false, "href": "/e/site_post/new", "skippable": true }
+    { "key": "first_post", "done": false, "href": "/e/post/new", "skippable": true }
   ],
   "done": 0,
   "total": 6
@@ -47,13 +47,13 @@
 | key | `done` when | `href` |
 |---|---|---|
 | `name` | the stored `site` settings' `name`, trimmed, is not empty and differs from `SiteSettings::default().name` | `/settings/site` |
-| `contact` | a published page has a block of type `contact` whose `phone`, `mobile` or `address` is not empty | the editor of: the oldest page that has a `contact` block; else the page with slug `contact`; else slug `home`; else `/e/site_page/new` |
+| `contact` | a published page has a block of type `contact` whose `phone`, `mobile` or `address` is not empty | the editor of: the oldest page that has a `contact` block; else the page with slug `contact`; else slug `home`; else `/e/page/new` |
 | `logo` | the stored `site` settings' `logo_file` is set and not empty | `/settings/site` |
-| `privacy` | the page with slug `privacy` is published | that page's editor, or `/e/site_page/new` when no such page exists |
+| `privacy` | the page with slug `privacy` is published | that page's editor, or `/e/page/new` when no such page exists |
 | `bale` | the stored `notify` settings' `bale_chat_id` is set and not empty | `/settings/notify` |
-| `first_post` | a published row in `site_post` whose `COALESCE(updated_by, created_by)` is not null and not `'system'` | `/e/site_post/new` |
+| `first_post` | a published row in `site_post` whose `COALESCE(updated_by, created_by)` is not null and not `'system'` | `/e/post/new` |
 
-A page editor's path is `/e/site_page/<row id>`, the same form the dashboard uses for every entity (`/e/<type>/<id>`). Before writing code, confirm the two type names (`site_page`, `site_post`) against what the dashboard's content screens link to (`web/dashboard/e2e/content.spec.ts`); if they differ, use the real ones everywhere this plan says `site_page` or `site_post`. The contact button opens the page's editor at its top; scrolling to the block is not built. Read the stored settings (`state.settings`), not the live copy, which may lag another process by up to 30 seconds.
+A page editor's path is `/e/page/<row id>`, the same form the dashboard uses for every entity (`/e/<type>/<id>`). The entity types are `page` and `post` (their tables are `site_page` and `site_post`); Task 1 confirmed this against the dashboard's routes and the entities API (`/v1/entities/page`). The contact button opens the page's editor at its top; scrolling to the block is not built. Read the stored settings (`state.settings`), not the live copy, which may lag another process by up to 30 seconds.
 
 ## Review Focus
 
@@ -84,7 +84,7 @@ pub fn routes() -> Router<AppState>;            // GET /onboarding
 ```
 
 - [ ] **Step 1: Write the failing tests** in `crates/server/tests/onboarding.rs`. Copy `setup` and `login` from `crates/server/tests/overview.rs` (owner `owner`, an `editor` with `page:*`). Create pages and posts through the entities API as the logged-in owner, so `created_by` is a person; seed the system rows with `Actor::system()` the way `crates/server/src/pack.rs` does. Tests and what each asserts:
-  - `a_blank_site_shows_six_open_steps`: 200; `total == 6`, `done == 0`; keys in the contract's order; `href`s are `/settings/site`, `/e/site_page/new`, `/settings/site`, `/e/site_page/new`, `/settings/notify`, `/e/site_post/new`; only `first_post` has `skippable: true`.
+  - `a_blank_site_shows_six_open_steps`: 200; `total == 6`, `done == 0`; keys in the contract's order; `href`s are `/settings/site`, `/e/page/new`, `/settings/site`, `/e/page/new`, `/settings/notify`, `/e/post/new`; only `first_post` has `skippable: true`.
   - `each_step_ticks_from_the_sites_own_state`: after setting the name to `"دفتر نمونه"`, `logo_file` to `"logo-1"`, `notify.bale_chat_id` to `"123456789"`, publishing a page with a `contact` block (`phone: "07112345678"`), publishing a `privacy` page and publishing a post as the owner: `done == 6`, every step `done`.
   - `what_the_system_seeded_does_not_tick_the_first_post`: a published post written by the system actor leaves `first_post.done == false`; after the owner edits that same post through the API it is `true`.
   - `a_contact_block_with_nothing_in_it_does_not_count`: a published page whose `contact` block has only a `title` leaves `contact.done == false`, and `contact.href` ends with that page's id.
