@@ -7,9 +7,10 @@
 
 	/**
 	 * Polish note 37 (quick fix): a site without its own Bale bot cannot
-	 * link a chat for notifications from here, so no code and no save are
-	 * offered; alerts are to come through the official bot, in the chat
-	 * the owner linked on the account page.
+	 * link a chat for notifications from here, so no code is offered;
+	 * alerts are to come through the official bot, in the chat the owner
+	 * linked on the account page. That is not live yet: until then the
+	 * settings form below (SMS mobile only) carries owner alerts.
 	 */
 </script>
 
