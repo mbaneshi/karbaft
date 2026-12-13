@@ -9,6 +9,7 @@ mod attributes;
 mod catalogue;
 mod category;
 mod product;
+mod request;
 
 pub use attributes::{AttrValue, fold, validate_attributes};
 pub use catalogue::{
@@ -16,6 +17,7 @@ pub use catalogue::{
 };
 pub use category::{AttrKind, AttributeDef, Category};
 pub use product::{Photo, Product};
+pub use request::{Request, RequestStatus, owner_text};
 
 use karb_core::sdk::{Module, ModuleBuilder};
 
@@ -38,6 +40,7 @@ impl Module for Shop {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Category>();
         m.entity::<Product>();
+        m.entity::<Request>();
         m.setup(SETUP);
         m.command_with(|db| Catalogue { db });
         m.command_with(|db| ProductPage { db });
