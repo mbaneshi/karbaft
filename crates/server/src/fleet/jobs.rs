@@ -1,0 +1,255 @@
+//! The job follower: run by `fleet-poller` after each status round. For
+//! every site request with a host job in flight it asks the host:
+//!
+//! - `accepted`: posts `/v1/provision` (the job id makes a repeat the same
+//!   job), then the request is `provisioning`;
+//! - `provisioning`, `suspending`, `resuming`: `GET /v1/job?id=`; a job the
+//!   host does not know (404) is posted again, same id.
+//!
+//! A job has succeeded when its last step is `ready` (for all three verbs);
+//! it has failed when the host names a failed step. The owner's one-time
+//! setup token comes back once, with whichever answer first carries it: the
+//! link `https://<site>.<zone>/admin/setup?token=…` goes out by SMS there and
+//! then, straight through the sms capability and never through the outbox,
+//! so the token is never written anywhere. A send that fails marks the
+//! request `link_failed` for a person. Nothing is retried on its own.
+//!
+//! State changes go through `fleet_site_request.update` as the system actor
+//! with exactly that permission and cause `fleet:job`, so each is in the
+//! audit log. Errors are logged by kind; no body, phone or token is logged.
+
+use super::settings::ControlRoomSettings;
+use super::transport::{Transport, TransportError};
+use crate::app::AppState;
+use karb_core::auth::Actor;
+use karb_core::capability::SmsSender;
+use karb_core::config::FleetHost;
+use karb_core::ctx::Ctx;
+use karb_fleet_proto::{JobState, ProvisionRequest, SiteJobRequest};
+use karb_module_fleet::{RequestRow, RequestState, active_requests};
+use serde_json::json;
+
+/// `event_log.cause` of every write the follower makes.
+pub const JOB_CAUSE: &str = "fleet:job";
+/// The step stored when the host refuses the request itself (422).
+pub const REFUSED: &str = "refused";
+/// The step stored when the request names a host the config does not list.
+pub const NO_HOST: &str = "host";
+
+/// One round over every request in flight. Errors are logged per request
+/// and never stop the others.
+pub async fn follow_jobs(
+    state: &AppState,
+    t: &dyn Transport,
+    hosts: &[FleetHost],
+    sms: &SmsSender,
+) {
+    let rows = match active_requests(&state.pool).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!(error = %e, "fleet jobs: requests not read");
+            return;
+        }
+    };
+    if rows.is_empty() {
+        return;
+    }
+    let zone = state
+        .settings
+        .get_typed::<ControlRoomSettings>()
+        .await
+        .ok()
+        .and_then(|s| s.provision_zone);
+    let f = Follower {
+        state,
+        t,
+        sms,
+        zone: zone.as_deref(),
+    };
+    for row in rows {
+        let Some(host) = hosts.iter().find(|h| h.id == row.data.host_id) else {
+            f.fail(&row, NO_HOST).await;
+            continue;
+        };
+        f.one(&row, host).await;
+    }
+}
+
+struct Follower<'a> {
+    state: &'a AppState,
+    t: &'a dyn Transport,
+    sms: &'a SmsSender,
+    zone: Option<&'a str>,
+}
+
+impl Follower<'_> {
+    async fn one(&self, row: &RequestRow, host: &FleetHost) {
+        let Some(job_id) = row.data.job_id.as_deref() else {
+            tracing::warn!(request = %row.id, "fleet jobs: in flight without a job id");
+            return;
+        };
+        if row.data.state == RequestState::Accepted {
+            self.post(row, host, job_id).await;
+            return;
+        }
+        match self.t.get(host, &format!("/v1/job?id={job_id}")).await {
+            Ok(body) => match serde_json::from_slice::<JobState>(&body) {
+                Ok(job) if job.job_id == job_id => self.apply(row, job).await,
+                Ok(_) => tracing::warn!(request = %row.id, "fleet jobs: answer for another job"),
+                Err(_) => tracing::warn!(request = %row.id, "fleet jobs: job answer unreadable"),
+            },
+            // The host lost or never took the job: post it again, same id.
+            Err(TransportError::Status(404)) => self.post(row, host, job_id).await,
+            Err(e) => {
+                tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: job not read")
+            }
+        }
+    }
+
+    /// Posts the verb the request's state asks for.
+    async fn post(&self, row: &RequestRow, host: &FleetHost, job_id: &str) {
+        let r = &row.data;
+        let (path, body) = match r.state {
+            RequestState::Accepted | RequestState::Provisioning => {
+                // No token is minted while the link would have nowhere to
+                // point, or no way to reach the owner.
+                if self.zone.is_none() || !self.sms.configured() {
+                    tracing::warn!(
+                        request = %row.id,
+                        "fleet jobs: provision waits for control_room.provision_zone and an sms provider"
+                    );
+                    return;
+                }
+                let req = ProvisionRequest {
+                    job_id: job_id.to_owned(),
+                    site: r.site.clone(),
+                    pack: r.pack.clone(),
+                    release: r.release.clone(),
+                    business_name: r.business_name.clone(),
+                    city: r.city.clone(),
+                };
+                ("/v1/provision", serde_json::to_vec(&req))
+            }
+            RequestState::Suspending | RequestState::Resuming => {
+                let req = SiteJobRequest {
+                    job_id: job_id.to_owned(),
+                    site: r.site.clone(),
+                };
+                let path = if r.state == RequestState::Suspending {
+                    "/v1/suspend"
+                } else {
+                    "/v1/resume"
+                };
+                (path, serde_json::to_vec(&req))
+            }
+            _ => return,
+        };
+        let Ok(body) = body else { return };
+        match self.t.post(host, path, &body).await {
+            Ok(_) if r.state == RequestState::Accepted => {
+                let mut next = r.clone();
+                next.state = RequestState::Provisioning;
+                self.save(row, next).await;
+            }
+            Ok(_) => {}
+            Err(TransportError::Status(422)) => self.fail(row, REFUSED).await,
+            Err(e) => {
+                tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed")
+            }
+        }
+    }
+
+    /// What the host says about the job.
+    async fn apply(&self, row: &RequestRow, mut job: JobState) {
+        let mut next = row.data.clone();
+        if let Some(token) = job.setup_token.take() {
+            match self.send_link(&next, &token).await {
+                Ok(()) => next.link_sent = true,
+                Err(kind) => {
+                    tracing::warn!(request = %row.id, error = kind, "fleet jobs: setup link not sent");
+                    next.state = RequestState::LinkFailed;
+                    self.save(row, next).await;
+                    return;
+                }
+            }
+        }
+        if let Some(step) = job.failed_step {
+            next.state = RequestState::Failed;
+            next.failed_step = Some(step.chars().take(64).collect());
+        } else if job.steps.last().map(String::as_str) == Some("ready") {
+            next.state = match row.data.state {
+                RequestState::Provisioning if next.link_sent => RequestState::Ready,
+                // Built, but the owner has no way in: a person sends it.
+                RequestState::Provisioning => RequestState::LinkFailed,
+                RequestState::Suspending => RequestState::Suspended,
+                RequestState::Resuming => RequestState::Ready,
+                other => other,
+            };
+        }
+        if next != row.data {
+            self.save(row, next).await;
+        }
+    }
+
+    /// Texts the owner the link. The token lives only in this call.
+    async fn send_link(
+        &self,
+        r: &karb_module_fleet::SiteRequest,
+        token: &str,
+    ) -> Result<(), &'static str> {
+        let zone = self.zone.ok_or("no zone")?;
+        if !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b))
+        {
+            return Err("token unusable");
+        }
+        let text = format!(
+            "کاربافت: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
+            r.business_name, r.site
+        );
+        // The error's kind only: a provider message could echo the text.
+        self.sms
+            .send(&r.phone, &text)
+            .await
+            .map(|_| ())
+            .map_err(|e| match e {
+                karb_core::capability::CapabilityError::InvalidRecipient => "invalid recipient",
+                karb_core::capability::CapabilityError::Quota => "quota",
+                karb_core::capability::CapabilityError::Auth => "auth",
+                _ => "unavailable",
+            })
+    }
+
+    async fn fail(&self, row: &RequestRow, step: &str) {
+        let mut next = row.data.clone();
+        next.state = RequestState::Failed;
+        next.failed_step = Some(step.to_owned());
+        self.save(row, next).await;
+    }
+
+    /// `fleet_site_request.update` as the system actor, cause `fleet:job`.
+    async fn save(&self, row: &RequestRow, next: karb_module_fleet::SiteRequest) {
+        let mut actor = Actor::system();
+        actor.perms = vec!["fleet_site_request:write".to_owned()];
+        let ctx = Ctx {
+            actor,
+            clock: self.state.clock.clone(),
+            ids: self.state.ids.clone(),
+            cause: Some(JOB_CAUSE.to_owned()),
+        };
+        let data = match serde_json::to_value(&next) {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        let input = json!({"id": row.id, "data": data, "version": row.version});
+        if let Err(e) = self
+            .state
+            .commands
+            .run(&ctx, "fleet_site_request.update", input)
+            .await
+        {
+            tracing::warn!(request = %row.id, error = %e.code(), "fleet jobs: state not saved");
+        }
+    }
+}
