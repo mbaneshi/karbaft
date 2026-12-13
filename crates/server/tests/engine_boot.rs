@@ -2,7 +2,7 @@
 //! tick runs only when `<data_dir>/engine/` holds a valid config. A missing
 //! or broken config never stops the server.
 
-use karb_core::config::Config;
+use karb_core::config::{AiConfig, Config};
 use karb_server::app::{AppState, build_app};
 use std::path::Path;
 
@@ -50,6 +50,21 @@ fn valid_engine_config(data_dir: &Path) {
 
 async fn boot(data_dir: &Path) -> AppState {
     let (_app, state) = build_app(Config::minimal(data_dir)).await.unwrap();
+    state
+}
+
+/// Boots with an AvalAI `[[ai]]` entry, so the balance runway watch has a
+/// provider. Port 1 refuses at once: the test never reaches AvalAI.
+async fn boot_with_avalai(data_dir: &Path) -> AppState {
+    let mut config = Config::minimal(data_dir);
+    config.ai = vec![AiConfig {
+        id: "avalai".into(),
+        api_base: "https://api.avalai.ir:1/v1".parse().unwrap(),
+        model: "m".into(),
+        token: None,
+        timeout_secs: 1,
+    }];
+    let (_app, state) = build_app(config).await.unwrap();
     state
 }
 
@@ -142,4 +157,33 @@ async fn engine_tiering_a_never_command_below_r4_does_not_start() {
     let state = boot(dir.path()).await;
     assert!(has_engine_commands(&state));
     assert!(!state.tasks.is_started("engine-tick"));
+}
+
+/// #237: a config the registry refuses stops the engine tick, but not the
+/// balance runway watch, so a config mistake cannot silence the alert.
+#[tokio::test]
+async fn balance_watch_runs_when_the_registry_refuses_the_engine_config() {
+    let dir = tempfile::tempdir().unwrap();
+    valid_engine_config(dir.path());
+    use_tool(dir.path(), "no.such.command");
+    let state = boot_with_avalai(dir.path()).await;
+    assert!(!state.tasks.is_started("engine-tick"));
+    assert!(state.tasks.is_started("balance-watch"));
+}
+
+#[tokio::test]
+async fn balance_watch_runs_beside_a_started_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    valid_engine_config(dir.path());
+    let state = boot_with_avalai(dir.path()).await;
+    assert!(state.tasks.is_started("engine-tick"));
+    assert!(state.tasks.is_started("balance-watch"));
+}
+
+#[tokio::test]
+async fn no_balance_watch_without_an_avalai_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    valid_engine_config(dir.path());
+    let state = boot(dir.path()).await;
+    assert!(!state.tasks.is_started("balance-watch"));
 }

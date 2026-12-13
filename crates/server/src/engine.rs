@@ -113,25 +113,58 @@ impl CreditSource for AvalaiCreditSource {
 struct EngineTick {
     runner: Runner,
     scheduler: Scheduler,
-    /// `None` when no `[[ai]]` entry is AvalAI.
-    credit: Option<CreditWatch>,
 }
 
-/// Pins the loaded config and builds the runner, the scheduler and the
-/// balance watcher. The gateway uses fresh providers built from `[[ai]]`
-/// (core does not hand back the ones in `caps`), each behind `Guarded`.
+/// The balance runway watch, when an `[[ai]]` entry is AvalAI. It shares
+/// `rate` with the engine's cost model, which charges in dollars at the
+/// rate the last balance check read.
+fn credit_watch(
+    state: &AppState,
+    engine: &EngineBoot,
+    cfg: &EngineConfig,
+    rate: ExchangeRate,
+) -> anyhow::Result<Option<CreditWatch>> {
+    let Some(a) = state
+        .config
+        .ai
+        .iter()
+        .find(|a| a.api_base.host_str() == Some(AVALAI_HOST))
+    else {
+        tracing::info!("no AvalAI [[ai]] provider; balance runway check off");
+        return Ok(None);
+    };
+    let p = Arc::new(OpenAiCompat::new(
+        a.id.clone(),
+        a.api_base.clone(),
+        a.token.clone(),
+        a.model.clone(),
+        Duration::from_secs(a.timeout_secs),
+    )?);
+    Ok(Some(CreditWatch::new(
+        state.pool.clone(),
+        state.clock.clone(),
+        Arc::new(AvalaiCreditSource(p)),
+        engine.sink.clone(),
+        cfg.budgets.runway_alert_days,
+        rate,
+    )))
+}
+
+/// Pins the loaded config and builds the runner and the scheduler. The
+/// gateway uses fresh providers built from `[[ai]]` (core does not hand
+/// back the ones in `caps`), each behind `Guarded`.
 async fn engine_tick(
     state: &AppState,
     engine: &EngineBoot,
     cfg: EngineConfig,
     hash: ConfigHash,
+    rate: ExchangeRate,
 ) -> anyhow::Result<EngineTick> {
     let (pool, clock) = (&state.pool, &state.clock);
     let configs = ConfigStore::new(pool.clone(), clock.clone());
     configs.pin(&hash, &cfg).await?;
     let jitter: Jitter = Arc::new(engine_backoff);
     let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
-    let mut avalai = None;
     for a in &state.config.ai {
         let p = Arc::new(OpenAiCompat::new(
             a.id.clone(),
@@ -140,9 +173,6 @@ async fn engine_tick(
             a.model.clone(),
             Duration::from_secs(a.timeout_secs),
         )?);
-        if avalai.is_none() && a.api_base.host_str() == Some(AVALAI_HOST) {
-            avalai = Some(p.clone());
-        }
         providers.entry(a.id.clone()).or_insert_with(|| {
             Arc::new(Guarded::new(
                 p,
@@ -154,22 +184,7 @@ async fn engine_tick(
         });
     }
     let gateway = Gateway::new(cfg.routing.clone(), &cfg.nodes.this_node, providers);
-    let rate = ExchangeRate::default();
-    let cost = ProviderCost::new(&cfg.budgets, rate.clone())?;
-    let credit = match avalai {
-        Some(p) => Some(CreditWatch::new(
-            pool.clone(),
-            clock.clone(),
-            Arc::new(AvalaiCreditSource(p)),
-            engine.sink.clone(),
-            cfg.budgets.runway_alert_days,
-            rate,
-        )),
-        None => {
-            tracing::info!("no AvalAI [[ai]] provider; balance runway check off");
-            None
-        }
-    };
+    let cost = ProviderCost::new(&cfg.budgets, rate)?;
     let runs =
         RunStore::new(pool.clone(), clock.clone()).with_lease_secs(cfg.budgets.run_lease_secs);
     let runner = Runner::new(EngineDeps {
@@ -194,30 +209,35 @@ async fn engine_tick(
         cost: Arc::new(cost),
     });
     let scheduler = Scheduler::new(runs, Arc::new(engine.approvals.clone()), clock.clone());
-    Ok(EngineTick {
-        runner,
-        scheduler,
-        credit,
-    })
+    Ok(EngineTick { runner, scheduler })
 }
 
 /// Every minute, one pass: wake and resume runs, then work due runs (so a
-/// run approved or woken this tick is worked in the same tick), then (once a
-/// day) check the balance runway. The passes run one after another,
-/// so `work_once` never overlaps itself. Errors are logged and retried at
-/// the next tick; a panic restarts it (H0-5). Not started without a valid
-/// engine config.
+/// run approved or woken this tick is worked in the same tick). The passes
+/// run one after another, so `work_once` never overlaps itself. Errors are
+/// logged and retried at the next tick; a panic restarts it (H0-5). Not
+/// started without a valid engine config.
+///
+/// The balance runway watch (once a day) is its own task, started before
+/// the registry check: a config the registry refuses stops the tick but
+/// cannot silence the balance alert (#237).
 pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
     let Some((cfg, hash)) = engine.loaded.clone() else {
         return;
     };
+    let rate = ExchangeRate::default();
+    match credit_watch(state, &engine, &cfg, rate.clone()) {
+        Ok(Some(watch)) => spawn_balance_watch(state, Arc::new(watch)),
+        Ok(None) => {}
+        Err(e) => tracing::error!(error = %e, "balance runway check not started"),
+    }
     // The kernel's autonomy is a floor under the config's tiers. The error
     // names a role and a tool only, never a value.
     if let Err(e) = check_against_registry(&cfg, &tool_autonomy(&state.commands)) {
         tracing::error!(error = %e, "engine config disagrees with the command registry; agent engine off");
         return;
     }
-    let tick = match engine_tick(state, &engine, cfg, hash).await {
+    let tick = match engine_tick(state, &engine, cfg, hash, rate).await {
         Ok(tick) => Arc::new(tick),
         Err(e) => {
             tracing::error!(error = %e, "agent engine not started");
@@ -237,9 +257,22 @@ pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
                 if let Err(e) = tick.runner.work_once(ENGINE_WORKER).await {
                     tracing::warn!(error = %e, "engine runner failed; will retry");
                 }
-                if let Some(credit) = &tick.credit
-                    && let Err(e) = credit.check_due().await
-                {
+            }
+        }
+    });
+}
+
+/// Every minute, asks the watch whether a balance check is due; it checks
+/// once a day (an hour after a failure). A panic restarts it (H0-5).
+fn spawn_balance_watch(state: &AppState, watch: Arc<CreditWatch>) {
+    supervise_on(&state.tasks, "balance-watch", move || {
+        let watch = watch.clone();
+        async move {
+            let mut every = tokio::time::interval(ENGINE_TICK_EVERY);
+            every.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                every.tick().await;
+                if let Err(e) = watch.check_due().await {
                     tracing::warn!(error = %e, "balance runway check failed");
                 }
             }
