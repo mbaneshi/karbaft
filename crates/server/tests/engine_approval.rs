@@ -185,3 +185,30 @@ async fn erase_cannot_be_approved() {
     assert_eq!(status(&w).await, "pending");
     assert_eq!(events_of(&w, "lead").await, 0);
 }
+
+async fn pause_agents(w: &World, on: bool) {
+    w.state
+        .commands
+        .run(&owner(&w.state), "engine.pause_agents", json!({"on": on}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn approval_is_refused_while_agents_are_paused() {
+    let w = world("faq_item.create", faq_input()).await;
+    pause_agents(&w, true).await;
+    let err = decide(&w, &owner(&w.state)).await.unwrap_err();
+    let code = match &err {
+        CommandError::Invalid(fe) => fe.codes.get("").cloned(),
+        _ => None,
+    };
+    assert_eq!(code.as_deref(), Some("approval.held"), "{err:?}");
+    assert_eq!(status(&w).await, "pending");
+    assert_eq!(events_of(&w, "faq_item").await, 0);
+
+    pause_agents(&w, false).await;
+    let out = decide(&w, &owner(&w.state)).await.unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(events_of(&w, "faq_item").await, 1);
+}

@@ -11,8 +11,8 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_engine::{
-    ApprovalStatus, ApprovalStore, Journal, Lease, NewRun, Provenance, RunId, RunStatus, RunStore,
-    StepKind, effect_key, schema,
+    ApprovalStatus, ApprovalStore, Control, Journal, Lease, NewRun, Provenance, RunId, RunStatus,
+    RunStore, StepKind, effect_key, schema,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -690,6 +690,77 @@ async fn rejecting_after_the_effect_happened_settles_as_approved() {
     .await
     .unwrap();
     assert_eq!(rejected, 0);
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+}
+
+/// One of the three kill switches.
+#[derive(Clone, Copy, Debug)]
+enum Switch {
+    PauseAgents,
+    PauseRole(&'static str),
+    HoldOutbox,
+}
+
+async fn flip(control: &Control, human: &Ctx, switch: Switch, on: bool) {
+    match switch {
+        Switch::PauseAgents => control.pause_agents(human, on).await,
+        Switch::PauseRole(role) => control.pause_role(human, role, on).await,
+        Switch::HoldOutbox => control.hold_outbox(human, on).await,
+    }
+    .unwrap();
+}
+
+fn message_of(e: &CommandError) -> Option<&str> {
+    match e {
+        CommandError::Invalid(fe) => fe.messages.get("").map(String::as_str),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn approve_is_refused_while_a_switch_covers_the_run() {
+    for (switch, key) in [
+        (Switch::PauseAgents, "pause_agents"),
+        (Switch::PauseRole("writer"), "pause_role:writer"),
+        (Switch::HoldOutbox, "hold_outbox"),
+    ] {
+        let t = setup().await;
+        let control = Control::new(t.pool.clone(), t.clock.clone());
+        // Attached through a clone: every clone of the store shares it.
+        let _attached = t.store.clone().with_control(control.clone());
+        let held = parked(&t, "test.write", write_input()).await;
+        let other = parked(&t, "test.write", write_input()).await;
+        flip(&control, &t.human, switch, true).await;
+
+        let err = t.store.decide(&t.human, &held.id, true).await.unwrap_err();
+        assert_eq!(code_of(&err), Some("approval.held"), "{switch:?}");
+        let message = message_of(&err).unwrap();
+        assert!(message.contains(key), "{switch:?}: {message}");
+        assert!(!message.contains("input-marker"), "{switch:?}: {message}");
+        assert_eq!(status_of(&t, &held.id).await, "pending", "{switch:?}");
+        assert_eq!(count(&t, "test_thing.created").await, 0, "{switch:?}");
+        assert_eq!(count(&t, "engine_approval.decided").await, 0, "{switch:?}");
+
+        // Rejecting is always allowed.
+        let out = t.store.decide(&t.human, &other.id, false).await.unwrap();
+        assert_eq!(out["status"], "rejected", "{switch:?}");
+
+        flip(&control, &t.human, switch, false).await;
+        let out = t.store.decide(&t.human, &held.id, true).await.unwrap();
+        assert_eq!(out["status"], "approved", "{switch:?}");
+        assert_eq!(count(&t, "test_thing.created").await, 1, "{switch:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_paused_role_does_not_hold_another_roles_approval() {
+    let t = setup().await;
+    let control = Control::new(t.pool.clone(), t.clock.clone());
+    let store = t.store.clone().with_control(control.clone());
+    let p = parked(&t, "test.write", write_input()).await;
+    flip(&control, &t.human, Switch::PauseRole("reader"), true).await;
+    let out = store.decide(&t.human, &p.id, true).await.unwrap();
+    assert_eq!(out["status"], "approved");
     assert_eq!(count(&t, "test_thing.created").await, 1);
 }
 

@@ -2,6 +2,8 @@
 //! approving human, under the step's effect key.
 
 use super::{ApprovalStore, DecideApproval, Settling};
+use crate::config::RiskTier;
+use crate::control::ControlDecision;
 use crate::identity::tool_autonomy;
 use crate::journal::{effect_applied, effect_key};
 use crate::park::ApprovalStatus;
@@ -21,6 +23,7 @@ const DECIDED: &str = "approval.decided";
 const EXPIRED: &str = "approval.expired";
 const STALE: &str = "approval.stale";
 const LEGACY: &str = "approval.legacy";
+const HELD: &str = "approval.held";
 
 fn refused(code: &str, message: String) -> CommandError {
     CommandError::Invalid(FieldErrors::root(code, message))
@@ -160,8 +163,9 @@ impl ApprovalStore {
         })
     }
 
-    /// The checks before an approved command runs; returns the registry and
-    /// the step's effect key.
+    /// The checks before an approved command runs (the run is parked on this
+    /// approval, no kill switch covers it, the command may be approved);
+    /// returns the registry and the step's effect key.
     async fn guard_approve(&self, row: &Deciding) -> Result<(Arc<Commands>, String), CommandError> {
         let id = &row.id;
         let step_no = row.step_no.ok_or_else(|| {
@@ -170,18 +174,28 @@ impl ApprovalStore {
                 format!("approval {id} has no step; it can only be rejected"),
             )
         })?;
-        let run: Option<(String, Option<String>)> =
-            sqlx::query_as("SELECT status, parked_on FROM engine_run WHERE id = ?")
+        let run: Option<(String, Option<String>, String)> =
+            sqlx::query_as("SELECT status, parked_on, role FROM engine_run WHERE id = ?")
                 .bind(&row.run_id)
                 .fetch_optional(&self.pool)
                 .await
                 .map_err(anyhow::Error::from)?;
         let parked_here = format!("approval:{id}");
-        if !run.is_some_and(|(s, on)| s == "parked" && on.as_deref() == Some(&parked_here)) {
-            return Err(refused(
-                STALE,
-                format!("approval {id}: its run no longer waits on it"),
-            ));
+        let role = match run {
+            Some((s, on, role)) if s == "parked" && on.as_deref() == Some(&parked_here) => role,
+            _ => {
+                return Err(refused(
+                    STALE,
+                    format!("approval {id}: its run no longer waits on it"),
+                ));
+            }
+        };
+        // An emergency stop stops approved actions too. Every approval-gated
+        // action is at least R3 in effect. The message names the switch only.
+        if let Some(control) = self.control.get()
+            && let ControlDecision::Stop { reason } = control.check(&role, RiskTier::R3).await?
+        {
+            return Err(refused(HELD, reason));
         }
         let bound = self
             .registry

@@ -72,12 +72,15 @@ pub(crate) async fn engine_boot(
         .map(|(cfg, _)| cfg.budgets.clone())
         .unwrap_or_default();
     let sink: Arc<dyn AlertSink> = Arc::new(LogAlertSink);
+    let control = Control::new(pool.clone(), clock.clone());
     Ok(EngineBoot {
+        // The kill switches hold approved actions too, not only new steps.
         approvals: ApprovalStore::new(pool.clone(), clock.clone(), budgets.max_pending_approvals)
             .with_ttl(chrono::Duration::hours(i64::from(
                 budgets.approval_ttl_hours,
-            ))),
-        control: Control::new(pool.clone(), clock.clone()),
+            )))
+            .with_control(control.clone()),
+        control,
         budgets: BudgetGuard::new(pool.clone(), clock.clone(), budgets, sink.clone()),
         sink,
         loaded,

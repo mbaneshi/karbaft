@@ -19,7 +19,7 @@ use crate::gateway::Gateway;
 use crate::identity::{role_actor, tool_autonomy, tool_permissions};
 use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, run_tool};
 use crate::park::ApprovalStatus;
-use crate::policy::{GateDecision, gate};
+use crate::policy::{GateDecision, floored_tier, gate};
 use crate::run::{Lease, RunRow, RunStatus, RunStore};
 use anyhow::Context as _;
 use chrono::Duration;
@@ -335,8 +335,9 @@ impl Runner {
         self.finish(c, step_no, output, usd_micros, attrs).await
     }
 
-    /// One tool call: kill switch at the tool's configured tier, then the
-    /// gate. `approval` is the decided approval the run was parked on.
+    /// One tool call: kill switch at the tool's governed tier (config tier
+    /// floored by the kernel), then the gate. `approval` is the decided
+    /// approval the run was parked on.
     async fn tool_step(
         &self,
         c: &Claimed,
@@ -344,14 +345,13 @@ impl Runner {
         approval: Option<&str>,
     ) -> anyhow::Result<Flow> {
         let command = command_name(&call.name);
-        // An untiered tool is denied by the gate; the switch treats it as R4.
-        let tier = c
-            .cfg
-            .policy
-            .tiers
-            .get(&command)
-            .copied()
-            .unwrap_or(RiskTier::R4);
+        // The tier the gate decides on: the config tier, floored by the
+        // kernel's autonomy. An untiered or unregistered tool is denied by
+        // the gate; the switch treats it as R4.
+        let tier = match (c.cfg.policy.tiers.get(&command), c.autonomy.get(&command)) {
+            (Some(&tier), Some(&autonomy)) => floored_tier(tier, autonomy),
+            _ => RiskTier::R4,
+        };
         if let ControlDecision::Stop { reason } = self.deps.control.check(&c.run.role, tier).await?
         {
             return self.hold(c, &reason, approval).await;

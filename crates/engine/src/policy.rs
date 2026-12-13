@@ -24,6 +24,13 @@ fn kernel_floor(autonomy: Autonomy) -> RiskTier {
     }
 }
 
+/// The tier a tool is governed at: the stricter of its config tier and the
+/// kernel's floor for its autonomy. The gate decides on it, and the runner's
+/// kill-switch check uses it, so the two never disagree.
+pub fn floored_tier(tier: RiskTier, autonomy: Autonomy) -> RiskTier {
+    tier.max(kernel_floor(autonomy))
+}
+
 fn kernel_word(autonomy: Autonomy) -> &'static str {
     match autonomy {
         Autonomy::Auto => "auto",
@@ -52,7 +59,7 @@ pub fn gate(cfg: &EngineConfig, role: &str, tool: &str, floor: Option<Autonomy>)
     let Some(floor) = floor else {
         return deny(format!("tool `{tool}` is not a registered command"));
     };
-    match tier.max(kernel_floor(floor)) {
+    match floored_tier(tier, floor) {
         RiskTier::R4 => deny(format!("tool `{tool}` is R4 and never runs for an agent")),
         RiskTier::R3 => GateDecision::NeedsApproval,
         RiskTier::R0 | RiskTier::R1 | RiskTier::R2 => GateDecision::Run,

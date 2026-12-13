@@ -985,3 +985,52 @@ async fn run_uses_the_model_routing_of_its_pinned_config() {
     assert_eq!(t.p1.seen.lock().unwrap().len(), 1);
     assert!(t.p2.seen.lock().unwrap().is_empty());
 }
+
+async fn approvals_filed(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM engine_approval")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn hold_outbox_holds_an_ask_tool_its_config_tiers_low() {
+    let t = setup(cheap()).await;
+    // An older pinned config tiers the kernel's `Ask` command `test.send` at
+    // R1; the kernel floor still makes it R3, so the outbox hold covers it.
+    let mut old = config();
+    old.policy
+        .tiers
+        .insert("test.send".to_string(), RiskTier::R1);
+    let configs = ConfigStore::new(t.pool.clone(), t.clock.clone());
+    configs
+        .pin(&ConfigHash("cfg-old".into()), &old)
+        .await
+        .unwrap();
+    let id = t
+        .runs
+        .create(
+            &t.human,
+            NewRun {
+                role: "writer".into(),
+                pack: "p".into(),
+                config_hash: "cfg-old".into(),
+                code_version: "v".into(),
+                input: json!({"prompt": "Tell the customer the order shipped."}),
+                max_turns: 30,
+                budget_usd_micros: 300_000,
+            },
+        )
+        .await
+        .unwrap();
+    t.control.hold_outbox(&t.human, true).await.unwrap();
+    let runner = Runner::new(t.deps.clone());
+    script(&t.p1, vec![call("test__send", r#"{"to":"customer-1"}"#)]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    let run = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!(run.status, RunStatus::Waiting);
+    assert_eq!(run.wake_at, Some(t.clock.now() + Duration::seconds(60)));
+    assert_eq!(approvals_filed(&t).await, 0);
+    assert_eq!(sent_events(&t).await, 0);
+}

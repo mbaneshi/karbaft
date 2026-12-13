@@ -3,6 +3,7 @@
 //! runs at decision time, as the approving human, never as the agent.
 //! Events carry names, ids and hashes only, never the input or summary.
 
+use crate::control::Control;
 use crate::journal::{Provenance, effect_key, input_hash};
 use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
@@ -69,6 +70,9 @@ pub struct ApprovalStore {
     registry: Arc<OnceLock<Bound>>,
     /// Serializes decisions in this process, so no approved command runs twice.
     decide_lock: Arc<Mutex<()>>,
+    /// The kill switches an approval must pass before its command runs.
+    /// Shared by every clone, like the registry.
+    control: Arc<OnceLock<Control>>,
 }
 
 impl ApprovalStore {
@@ -80,12 +84,23 @@ impl ApprovalStore {
             ttl: Duration::hours(DEFAULT_TTL_HOURS),
             registry: Arc::new(OnceLock::new()),
             decide_lock: Arc::new(Mutex::new(())),
+            control: Arc::new(OnceLock::new()),
         }
     }
 
     /// How long a pending approval waits for a decision before it expires.
     pub fn with_ttl(mut self, ttl: Duration) -> ApprovalStore {
         self.ttl = ttl;
+        self
+    }
+
+    /// Attaches the kill switches: while one covers an approval's run, it
+    /// cannot be approved (it can still be rejected). A store without one
+    /// does not check. Clones of this store, earlier ones included, share
+    /// it. Panics when called twice: a wiring bug, caught at startup.
+    pub fn with_control(self, control: Control) -> ApprovalStore {
+        let fresh = self.control.set(control).is_ok();
+        assert!(fresh, "approvals given a control twice");
         self
     }
 
