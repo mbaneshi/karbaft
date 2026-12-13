@@ -5,7 +5,7 @@ use super::{ApprovalStore, DecideApproval, Settling};
 use crate::config::RiskTier;
 use crate::control::ControlDecision;
 use crate::identity::tool_autonomy;
-use crate::journal::{effect_applied, effect_key};
+use crate::journal::effect_key;
 use crate::park::ApprovalStatus;
 use crate::run::RunId;
 use karb_core::auth::ActorKind;
@@ -76,27 +76,28 @@ impl ApprovalStore {
         if !approve {
             return self.reject(ctx, &row).await;
         }
+        // A crash after the command committed and before the mark: the
+        // approval is settled as its first approver, before any guard, so
+        // neither a kill switch nor this decider is put on an action that
+        // already happened.
+        if self.settle_applied(ctx, &row).await? {
+            return Ok(json!({"id": row.id, "status": "approved", "result": Value::Null}));
+        }
         let (commands, key) = self.guard_approve(&row).await?;
-        let result = if effect_applied(&self.pool, &key).await? {
-            // A crash after the command committed and before the mark.
-            Value::Null
-        } else {
-            let as_approver = Ctx {
-                cause: Some(key),
-                ..ctx.clone()
-            };
-            commands
-                .run(&as_approver, &row.tool, row.input.clone())
-                .await?
+        let as_approver = Ctx {
+            cause: Some(key),
+            ..ctx.clone()
         };
+        let result = commands
+            .run(&as_approver, &row.tool, row.input.clone())
+            .await?;
         self.mark(ctx, &row, "approved", Some(&result)).await
     }
 
-    /// Marks the row `rejected`, unless the step's effect already happened
-    /// (an approval's command committed, its mark did not): then the row is
-    /// settled as approved, as its approver, and the caller is told it was
-    /// already decided. A rejection never overwrites an action that ran.
-    async fn reject(&self, ctx: &Ctx, row: &Deciding) -> Result<Value, CommandError> {
+    /// Settles the row as approved, as the approver whose command ran, when
+    /// the step's effect already happened (its command committed, its mark
+    /// did not); returns whether it did.
+    async fn settle_applied(&self, ctx: &Ctx, row: &Deciding) -> Result<bool, CommandError> {
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
@@ -112,11 +113,20 @@ impl ApprovalStore {
                     run_id: &row.run_id,
                     content_hash: &row.content_hash,
                     step_no: row.step_no,
+                    command: Some(DecideApproval::NAME),
                 },
             )
             .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        if settled {
+        Ok(settled)
+    }
+
+    /// Marks the row `rejected`, unless the step's effect already happened
+    /// (an approval's command committed, its mark did not): then the row is
+    /// settled as approved, as its approver, and the caller is told it was
+    /// already decided. A rejection never overwrites an action that ran.
+    async fn reject(&self, ctx: &Ctx, row: &Deciding) -> Result<Value, CommandError> {
+        if self.settle_applied(ctx, row).await? {
             return Err(refused(
                 DECIDED,
                 format!("approval {} is already decided", row.id),

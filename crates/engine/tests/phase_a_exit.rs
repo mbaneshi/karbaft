@@ -1067,3 +1067,63 @@ async fn a_tool_that_was_not_offered_is_denied_without_an_approval() {
     assert_eq!(status(&t, &id).await, RunStatus::Done);
     assert_eq!(t.p1.seen.lock().unwrap().len(), 2);
 }
+
+/// A runner whose owner lacks `test:send`: the model is not offered it.
+fn runner_without_send(t: &T) -> Runner {
+    let mut deps = t.deps.clone();
+    deps.owner = Actor {
+        perms: vec!["test:note".into(), "test:record".into()],
+        ..founder()
+    };
+    Runner::new(deps)
+}
+
+#[tokio::test]
+async fn an_approved_step_finishes_from_its_result_after_the_owner_lost_the_tool() {
+    let t = setup(cheap()).await;
+    let first = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    let approval = park_on_send(&t, &first, &id).await;
+    t.approvals.decide(&t.human, &approval, true).await.unwrap();
+    assert_eq!(sent_events(&t).await, 1);
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+
+    // The owner lost `test:send` before the run was claimed again.
+    drop(first);
+    let runner = runner_without_send(&t);
+    assert_eq!(runner.work_once("w2").await.unwrap(), 1);
+
+    // The action happened, so the step is done from its stored result and
+    // the model is told what happened, never that the tool was denied.
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Done);
+    assert_eq!(
+        last_tool_results(&t.p1),
+        vec![json!({"result": {"sent": true}}).to_string()]
+    );
+    assert_eq!(sent_events(&t).await, 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+}
+
+#[tokio::test]
+async fn a_rejected_step_whose_tool_is_no_longer_offered_stays_denied() {
+    let t = setup(cheap()).await;
+    let first = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    let approval = park_on_send(&t, &first, &id).await;
+    t.approvals
+        .decide(&t.human, &approval, false)
+        .await
+        .unwrap();
+    assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
+
+    drop(first);
+    let runner = runner_without_send(&t);
+    assert_eq!(runner.work_once("w2").await.unwrap(), 1);
+    let steps = t.journal.steps(&id).await.unwrap();
+    let tool = steps.iter().find(|s| s.kind == StepKind::Tool).unwrap();
+    assert_eq!(tool.status, StepStatus::Failed);
+    assert_eq!(tool.attrs["error.type"], "policy.denied");
+    assert_eq!(sent_events(&t).await, 0);
+}

@@ -781,3 +781,70 @@ async fn mark_reports_the_real_status_when_the_row_moved() {
     assert_eq!(code_of(&err), Some("approval.decided"));
     assert_eq!(count(&t, "engine_approval.decided").await, 0);
 }
+
+fn as_b(t: &T) -> Ctx {
+    Ctx {
+        actor: Actor {
+            sub: "uB".into(),
+            ..human_actor()
+        },
+        ..t.human.clone()
+    }
+}
+
+/// The `command` column of the approval's `engine_approval.decided` events.
+async fn decided_commands(t: &T, id: &str) -> Vec<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT command FROM event_log WHERE event = 'engine_approval.decided' AND entity_id = ?",
+    )
+    .bind(id)
+    .fetch_all(&t.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn reapproving_after_the_effect_happened_keeps_the_first_approver() {
+    let t = setup().await;
+    let p = parked(&t, "test.write", write_input()).await;
+    // Human A's approval ran the command; the mark never happened.
+    ran_as(&t, &p, "uA").await;
+
+    let out = t.store.decide(&as_b(&t), &p.id, true).await.unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(status_of(&t, &p.id).await, "approved");
+    assert_eq!(decided_by(&t, &p.id).await.as_deref(), Some("uA"));
+    assert_eq!(t.store.result(&p.id).await.unwrap(), Some(Value::Null));
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+    assert_eq!(count(&t, "engine_approval.decided").await, 1);
+}
+
+#[tokio::test]
+async fn reapproving_after_the_effect_happened_is_not_held_by_a_switch() {
+    let t = setup().await;
+    let control = Control::new(t.pool.clone(), t.clock.clone());
+    let _attached = t.store.clone().with_control(control.clone());
+    let p = parked(&t, "test.write", write_input()).await;
+    ran_as(&t, &p, "uA").await;
+    flip(&control, &t.human, Switch::PauseAgents, true).await;
+
+    // Nothing would run: the approval is settled, not held.
+    let out = t.store.decide(&as_b(&t), &p.id, true).await.unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(status_of(&t, &p.id).await, "approved");
+    assert_eq!(decided_by(&t, &p.id).await.as_deref(), Some("uA"));
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+}
+
+#[tokio::test]
+async fn a_settled_decision_names_the_decide_command() {
+    let t = setup().await;
+    let p = parked(&t, "test.write", write_input()).await;
+    ran_as(&t, &p, "uA").await;
+    let err = t.store.decide(&as_b(&t), &p.id, false).await.unwrap_err();
+    assert_eq!(code_of(&err), Some("approval.decided"));
+    assert_eq!(
+        decided_commands(&t, &p.id).await,
+        vec![Some("engine.approval.decide".to_owned())]
+    );
+}

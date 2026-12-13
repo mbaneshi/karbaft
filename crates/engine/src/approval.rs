@@ -41,6 +41,9 @@ struct Settling<'a> {
     run_id: &'a str,
     content_hash: &'a str,
     step_no: Option<i64>,
+    /// The command the settling happens under, named on its event: the
+    /// decide command for a decision, none for an expiry.
+    command: Option<&'static str>,
 }
 
 /// The default wait for a decision; `budgets.approval_ttl_hours` overrides it.
@@ -246,6 +249,7 @@ impl ApprovalStore {
                     run_id: &run_id,
                     content_hash: &hash,
                     step_no,
+                    command: None,
                 },
             )
             .await?;
@@ -282,8 +286,8 @@ impl ApprovalStore {
     /// mark did not), and returns whether it did. The decider recorded is the
     /// actor of the effect's own event: the person whose approval ran the
     /// command, whoever settles it. Takes no lock: every caller already holds
-    /// the decision lock. The one place this settling is written; expiry and
-    /// a late rejection both use it.
+    /// the decision lock. The one place this settling is written; expiry, a
+    /// late rejection and a repeated approval all use it.
     async fn settle_if_applied(
         &self,
         conn: &mut SqliteConnection,
@@ -320,7 +324,7 @@ impl ApprovalStore {
         eventlog::append(
             conn,
             ctx,
-            None,
+            a.command,
             NewEvent {
                 entity_type: "engine_approval",
                 entity_id: a.id,

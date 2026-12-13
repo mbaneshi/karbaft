@@ -1,6 +1,7 @@
 //! Three-level emergency stop, flipped by a human: pause one role, pause all
 //! agents, or hold everything that would send outside the company (R3 and
-//! above). The runner calls `check` before every step.
+//! above). The runner calls `check` before every step, and the approval
+//! store before an approved command runs.
 //!
 //! Limit, stated plainly: sends queued directly in core's outbox by
 //! non-engine code are not held in phase A. Holding them needs a core change,
