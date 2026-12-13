@@ -12,6 +12,7 @@ repository.workspace = true
 anyhow = "1.0.105"
 async-trait = "0.1.92"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono-tz = "0.10.4"
 karb-core = { path = "../core" }
 serde_json = "1.0.154"
 schemars = "1"

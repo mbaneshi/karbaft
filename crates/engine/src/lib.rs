@@ -1,6 +1,8 @@
 //! Durable, governed AI agent runs (engine phase A).
 
+pub mod alert;
 pub mod approval;
+pub mod budget;
 pub mod config;
 pub mod identity;
 pub mod journal;
@@ -9,7 +11,9 @@ pub mod policy;
 pub mod run;
 pub mod schema;
 
+pub use alert::{Alert, AlertSink, FakeAlertSink};
 pub use approval::{ApprovalError, ApprovalStore, PendingApproval, register_approval_commands};
+pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
 pub use config::{
     AgentDef, Budgets, ConfigError, ConfigHash, ConfigStore, EngineConfig, Nodes, PolicyFile,
     RiskTier, Routing, load_dir,

@@ -57,6 +57,29 @@ CREATE TABLE IF NOT EXISTS engine_config_version (
     body TEXT NOT NULL,
     loaded_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS engine_spend (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    usd_micros INTEGER NOT NULL,
+    rial INTEGER,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS engine_spend_at ON engine_spend (at);
+CREATE TABLE IF NOT EXISTS engine_alert_sent (
+    \"window\" TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    threshold INTEGER NOT NULL,
+    PRIMARY KEY (\"window\", kind, threshold)
+);
+CREATE TABLE IF NOT EXISTS engine_cap_raise (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role_or_global TEXT NOT NULL,
+    day TEXT NOT NULL,
+    usd_micros INTEGER NOT NULL,
+    by TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS engine_cap_raise_key ON engine_cap_raise (role_or_global, day);
 ";
 
 pub async fn setup(pool: &SqlitePool) -> anyhow::Result<()> {
