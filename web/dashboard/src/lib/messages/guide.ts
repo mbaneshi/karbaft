@@ -9,5 +9,7 @@ export const GUIDE = {
 	steps: 'قدم‌ها',
 	goTo: (label: string) => `برو به ${label}`,
 	notFound: 'این درس پیدا نشد',
-	back: 'بازگشت به راهنما'
+	back: 'بازگشت به راهنما',
+	whatIsThis: 'این چیست؟',
+	helpLabel: 'راهنما:'
 };

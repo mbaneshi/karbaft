@@ -8,3 +8,4 @@ export { matches, page as localPage, select as localSelect } from './local';
 export type * from './types';
 export { default as Lesson } from './Lesson.svelte';
 export { default as OnboardingChecklist } from './OnboardingChecklist.svelte';
+export { default as LessonLinks } from './LessonLinks.svelte';

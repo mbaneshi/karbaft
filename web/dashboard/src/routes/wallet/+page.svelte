@@ -3,6 +3,8 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { topup } from '$lib/api/wallet';
 	import { Button, NumberField, PageHeader } from '$lib/components';
+	import { LessonLinks } from '$lib/components/patterns';
+	import { SCREEN_LESSONS } from '$lib/lessons';
 	import { problemMessage } from '$lib/messages';
 	import { goToGateway, MAX_TOPUP_RIAL, MIN_TOPUP_RIAL, WALLET } from '$lib/wallet';
 
@@ -37,7 +39,11 @@
 	}
 </script>
 
-<PageHeader title={WALLET.title} />
+<PageHeader title={WALLET.title}>
+	{#snippet actions()}
+		<LessonLinks ids={SCREEN_LESSONS.wallet} />
+	{/snippet}
+</PageHeader>
 
 {#if returnedMessage}
 	<p role="status" class="returned" class:bad={returned !== 'ok'}>{returnedMessage}</p>

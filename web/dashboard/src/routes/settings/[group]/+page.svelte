@@ -14,6 +14,8 @@
 	import HeaderPreview from '../HeaderPreview.svelte';
 	import OfficialBotNotice from '../OfficialBotNotice.svelte';
 	import { labelsOf } from '../preview';
+	import { SCREEN_LESSONS } from '$lib/lessons';
+	import { LessonLinks } from '$lib/components/patterns';
 
 	let group = $state<Group | null>(null);
 	let value = $state<Record<string, unknown>>({});
@@ -98,7 +100,13 @@
 </script>
 
 {#if group}
-	<PageHeader title={group.label} description={SETTINGS.description[group.group]} />
+	<PageHeader title={group.label} description={SETTINGS.description[group.group]}>
+		{#snippet actions()}
+			{#if group && group.group in SCREEN_LESSONS}
+				<LessonLinks ids={SCREEN_LESSONS[group.group as keyof typeof SCREEN_LESSONS]} />
+			{/if}
+		{/snippet}
+	</PageHeader>
 	{#if official}
 		<OfficialBotNotice />
 	{:else if waiting}

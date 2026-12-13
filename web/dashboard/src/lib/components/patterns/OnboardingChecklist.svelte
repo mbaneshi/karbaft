@@ -91,6 +91,7 @@
 					</li>
 				{/each}
 			</ul>
+			<a class="guide" href="{base}/guide">{T.guide}</a>
 		{/if}
 	</div>
 {/if}
@@ -200,6 +201,15 @@
 		background: var(--color-surface-hover);
 	}
 	.do:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.guide {
+		color: var(--color-text-brand);
+		font-size: var(--font-size-sm);
+		overflow-wrap: anywhere;
+	}
+	.guide:focus-visible {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
