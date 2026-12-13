@@ -83,7 +83,7 @@ pub fn validate_attributes(set: &[AttributeDef], values: &[AttrValue]) -> Vec<(S
                 }
             }
             AttrKind::Choice => {
-                if !def.choices.iter().any(|c| fold(c) == value) {
+                if !def.choices.iter().any(|c| fold(&c.value) == value) {
                     errors.push(at("value", "enum"));
                 }
             }
@@ -103,7 +103,7 @@ pub fn validate_attributes(set: &[AttributeDef], values: &[AttrValue]) -> Vec<(S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::category::{AttrKind, AttributeDef};
+    use crate::category::{AttrKind, AttributeDef, Choice};
 
     fn def(key: &str, label: &str, kind: AttrKind, required: bool) -> AttributeDef {
         AttributeDef {
@@ -121,7 +121,11 @@ mod tests {
     /// The phone set of `tests/catalogue.rs`.
     fn set() -> Vec<AttributeDef> {
         let mut brand = def("brand", "برند", AttrKind::Choice, true);
-        brand.choices = ["سامسونگ", "اپل", "شیائومی"].map(str::to_owned).to_vec();
+        brand.choices = ["سامسونگ", "اپل", "شیائومی"]
+            .map(|value| Choice {
+                value: value.to_owned(),
+            })
+            .to_vec();
         let mut storage = def("storage", "حافظه", AttrKind::Number, true);
         storage.unit = Some("گیگابایت".to_owned());
         storage.varies = true;

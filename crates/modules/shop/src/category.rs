@@ -17,6 +17,16 @@ pub enum AttrKind {
     Boolean,
 }
 
+/// One value of a choice attribute. An object, not a bare string, and
+/// inline in the schema: the dashboard's generated form edits lists of
+/// objects and follows no `$ref` inside a nested form.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
+pub struct Choice {
+    #[schemars(length(min = 1, max = 60), extend("x-label" = "گزینه", "x-widget" = "text"))]
+    pub value: String,
+}
+
 /// One attribute of a category's set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
@@ -44,7 +54,7 @@ pub struct AttributeDef {
     pub unit: Option<String>,
     /// The values to pick from; only for [`AttrKind::Choice`].
     #[schemars(length(max = 50), extend("x-label" = "گزینه‌ها"))]
-    pub choices: Vec<String>,
+    pub choices: Vec<Choice>,
     #[schemars(extend("x-label" = "پر کردنش لازم است"))]
     pub required: bool,
     /// Shown on the public product page.
@@ -116,5 +126,24 @@ impl Entity for Category {
             }
         }
         errors
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use karb_core::sdk::json;
+
+    /// The dashboard's nested form follows no `$ref`, so a choice's schema
+    /// sits inline in the list: that is what lets the generated form edit it.
+    #[test]
+    fn the_choice_list_holds_inline_objects_the_form_can_edit() {
+        let schema = serde_json::to_value(schemars::schema_for!(Category)).unwrap();
+        let items = &schema["$defs"]["AttributeDef"]["properties"]["choices"]["items"];
+        assert!(items.get("$ref").is_none(), "{items}");
+        assert_eq!(items["type"], "object");
+        assert_eq!(items["required"], json!(["value"]));
+        assert_eq!(items["properties"]["value"]["x-label"], "گزینه");
+        assert_eq!(items["properties"]["value"]["maxLength"], 60);
     }
 }

@@ -15,7 +15,7 @@ pub use attributes::{AttrValue, fold, validate_attributes};
 pub use catalogue::{
     Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
 };
-pub use category::{AttrKind, AttributeDef, Category};
+pub use category::{AttrKind, AttributeDef, Category, Choice};
 pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 

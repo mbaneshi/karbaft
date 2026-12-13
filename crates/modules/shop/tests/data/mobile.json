@@ -13,9 +13,15 @@
           "kind": "choice",
           "unit": null,
           "choices": [
-            "سامسونگ",
-            "اپل",
-            "شیائومی"
+            {
+              "value": "سامسونگ"
+            },
+            {
+              "value": "اپل"
+            },
+            {
+              "value": "شیائومی"
+            }
           ],
           "required": true,
           "on_site": true,
@@ -86,10 +92,18 @@
           "kind": "choice",
           "unit": null,
           "choices": [
-            "قاب",
-            "شارژر",
-            "هندزفری",
-            "محافظ صفحه"
+            {
+              "value": "قاب"
+            },
+            {
+              "value": "شارژر"
+            },
+            {
+              "value": "هندزفری"
+            },
+            {
+              "value": "محافظ صفحه"
+            }
           ],
           "required": true,
           "on_site": true,

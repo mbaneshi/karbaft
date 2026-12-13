@@ -12,7 +12,8 @@ async fn site() -> Site {
 pub fn phone_set() -> Value {
     json!([
         {"key": "brand", "label": "برند", "kind": "choice", "unit": null,
-         "choices": ["سامسونگ", "اپل", "شیائومی"], "required": true, "on_site": true, "varies": false},
+         "choices": [{"value": "سامسونگ"}, {"value": "اپل"}, {"value": "شیائومی"}],
+         "required": true, "on_site": true, "varies": false},
         {"key": "storage", "label": "حافظه", "kind": "number", "unit": "گیگابایت",
          "choices": [], "required": true, "on_site": true, "varies": true},
         {"key": "colour", "label": "رنگ", "kind": "text", "unit": null,
@@ -48,6 +49,10 @@ async fn a_category_keeps_its_attribute_set() {
     let row = s.get("shop_category", &id).await.unwrap();
     assert_eq!(row["data"]["attributes"].as_array().unwrap().len(), 5);
     assert_eq!(row["data"]["attributes"][1]["unit"], "گیگابایت");
+    assert_eq!(
+        row["data"]["attributes"][0]["choices"][2],
+        json!({"value": "شیائومی"})
+    );
 }
 
 #[tokio::test]
@@ -113,7 +118,7 @@ async fn an_attribute_set_must_make_sense() {
     let e = s
         .create(
             "shop_category",
-            make(json!([attr("a", "number", json!(["۱"]))])),
+            make(json!([attr("a", "number", json!([{"value": "۱"}]))])),
         )
         .await
         .unwrap_err();
