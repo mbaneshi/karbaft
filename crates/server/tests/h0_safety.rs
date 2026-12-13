@@ -259,3 +259,40 @@ async fn f1_agent_default_deny_over_every_command() {
     }
     assert!(leaks.is_empty(), "agent ran without approval: {leaks:#?}");
 }
+
+/// Module public pages a visitor can reach (ADR 0026), as
+/// `(module, address, intake entity)`. Each entry was reviewed: its loader
+/// only reads, on a read-only connection, the module's own published rows,
+/// and a POST runs only the named entity's `.intake`. A new page fails
+/// `module_public_pages_are_reviewed` until it is added here with a reason.
+const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
+    // The shop's catalogue: published categories and products only.
+    ("shop", "/products", None, cfg!(feature = "shop")),
+    // One published product; the request form runs `shop_request.intake`.
+    (
+        "shop",
+        "/products/{slug}",
+        Some("shop_request"),
+        cfg!(feature = "shop"),
+    ),
+];
+
+#[tokio::test]
+async fn module_public_pages_are_reviewed() {
+    let (_app, state, _d) = setup().await;
+    let mounted: Vec<(String, &str, Option<&str>)> = state
+        .modules
+        .public_pages()
+        .into_iter()
+        .map(|(m, p)| (m, p.path, p.intake))
+        .collect();
+    let reviewed: Vec<(String, &str, Option<&str>)> = REVIEWED_PUBLIC_PAGES
+        .iter()
+        .filter(|r| r.3)
+        .map(|r| (r.0.to_owned(), r.1, r.2))
+        .collect();
+    assert_eq!(
+        mounted, reviewed,
+        "a module public page changed: review it and update REVIEWED_PUBLIC_PAGES"
+    );
+}
