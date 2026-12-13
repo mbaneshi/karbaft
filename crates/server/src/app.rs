@@ -375,6 +375,7 @@ pub async fn build_app_with(
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
         .merge(public::public_router())
+        .fallback(public::fallback)
         .with_state(state.clone());
     Ok((app, state))
 }
