@@ -1,5 +1,7 @@
 # Wave 0 / Milestone 1: Walking Skeleton Implementation Plan
 
+> **Status: executed, merged in #4.** The checkboxes below were not ticked during execution; the merged PR is the record. Names are from before FD-33 (`ground` → `karb`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One Rust binary serves a public page and an embedded Svelte dashboard. An admin logs in, renames the site in a schema-generated form, and the public page shows the new name without a restart, with the change recorded in the audit log.

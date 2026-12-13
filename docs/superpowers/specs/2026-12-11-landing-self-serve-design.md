@@ -1,6 +1,6 @@
 # Landing page, self-serve trial sites and claim-by-payment — design
 
-**Date:** 2026-12-11 · **Status:** approved by the founder on 2026-12-13 with the amendments in §9, which win where they differ from §1–§8. The approval covers the direction and delivery step 1; the designer's calls for steps 4–5 (§7) are confirmed at the host-agent RFC amendment · **Issues:** #195 (landing, self-serve), #194 (demo links), #197 (billing), #198 (portal) · **Builds on:** host agent RFC `2026-12-11-host-agent-wireguard-rfc.md` (#191), `docs/KARBAFT_MASTER_REFERENCE.md`
+**Date:** 2026-12-11 · **Status:** approved by the founder on 2026-12-13 with the amendments in §9, which win where they differ from §1–§8. Delivery step 1 is built (#231). The approval covers the direction and delivery step 1; the designer's calls for steps 4–5 (§7) are confirmed at the host-agent RFC amendment · **Issues:** #195 (landing, self-serve), #194 (demo links), #197 (billing), #198 (portal) · **Builds on:** host agent RFC `2026-12-11-host-agent-wireguard-rfc.md` (#191), `docs/KARBAFT_MASTER_REFERENCE.md`
 
 ## 1. Intent
 
@@ -218,6 +218,8 @@ Recording leads on karbaft.ir needs a build with the leads module there (today's
 FD-42 puts the founder's own sales demos before customer self-serve, and allows no link to a customer before owner onboarding exists (#202). FD-43 (2026-12-13) moves the whole visitor-to-customer path ahead of FD-42's order of work, in three lanes, without lifting those two rules. So the outbound demo (§5.7) moves from step 5 into step 4 and is built before `site.request` is opened to visitors, and an owner's admin link (§5.3, step 5 of the flow) waits for the first-run checklist (`2026-12-13-owner-first-run-checklist-design.md`).
 
 ### 9.4 Work in flight
+
+> **Update 2026-12-14:** both landed: #209 (owner alerts, dental landing) and step 1 (#231). This section is history.
 
 - #209 adds a page with a lead form, and owner alerts, to the same site pack (`sites/karbaft.ir/pack.json`). Both changes make karbaft.ir's pack need the leads module and so change the same two tests. Step 1 is therefore stacked on #209 and lands after it.
 - The trial banner in `/admin` (§5.5) and the first-run checklist want the same place at the top of the owner's dashboard. They become one surface; decided when step 5 is planned.

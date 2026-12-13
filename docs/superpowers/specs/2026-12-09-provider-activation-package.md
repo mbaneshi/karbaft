@@ -27,7 +27,7 @@ the founder extends the package with new numbers, or the keys come off (rollback
 
 ## 3. Security controls
 
-1. **Where keys live:** only in `/etc/ground/karbaft.toml` on the karbaft host (mode 0600,
+1. **Where keys live:** only in `/etc/karb/karbaft.toml` on the karbaft host (mode 0600,
    root), handed to the app as a systemd credential. Never in the repo, chat, issues,
    logs or backups' file names. The repo's local `.env` is never printed.
 2. **Prerequisite engine fix (before SMS):** the Kavenegar key is read from a separate
@@ -41,7 +41,7 @@ the founder extends the package with new numbers, or the keys come off (rollback
 5. **Personal data:** only the founder's own data during the test. Redaction before any AI
    call stays on (H0-3). No real lead or customer data is sent to AvalAI.
 6. **Watching:** daily check of wallet balance, AI invocations (lane B's observability
-   page once released) and `journalctl -u ground@karbaft -p warning`. Any surprise → rollback.
+   page once released) and `journalctl -u karb@karbaft -p warning`. Any surprise → rollback.
 7. **Server:** key-only SSH, root locked, fail2ban, ufw (80/443/22), nightly backup plus
    off-host copy (done 2026-12-09).
 
@@ -49,9 +49,9 @@ the founder extends the package with new numbers, or the keys come off (rollback
 
 | Situation | Action | Time |
 |---|---|---|
-| A provider misbehaves or costs jump | Remove its section from `/etc/ground/karbaft.toml`, `systemctl restart ground@karbaft` | 1 minute |
+| A provider misbehaves or costs jump | Remove its section from `/etc/karb/karbaft.toml`, `systemctl restart karb@karbaft` | 1 minute |
 | A key may have leaked | Revoke it in the provider's panel, then the step above | 5 minutes |
-| A release with providers breaks the site | `ground-ctl rollback karbaft` (previous binary and pre-upgrade database) | 2 minutes |
+| A release with providers breaks the site | `sudo /usr/local/sbin/karb-ctl rollback karbaft` (previous binary and pre-upgrade database) | 2 minutes |
 | End of the test (day 14, not extended) | Remove all provider sections, restart, revoke keys | 10 minutes |
 
 ## 5. Order of activation (one at a time, verified before the next)
