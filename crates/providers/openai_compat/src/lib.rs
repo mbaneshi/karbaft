@@ -92,6 +92,14 @@ impl OpenAiCompat {
         body
     }
 
+    async fn send(&self, req: &AiRequest) -> Result<reqwest::Response, CapabilityError> {
+        let mut rb = self.client.post(self.url()).json(&self.body(req));
+        if let Some(t) = &self.token {
+            rb = rb.bearer_auth(t);
+        }
+        rb.send().await.map_err(|e| self.transport(e))
+    }
+
     fn transport(&self, e: reqwest::Error) -> CapabilityError {
         if e.is_decode() {
             return CapabilityError::Other(anyhow::anyhow!("ai {}: unreadable response", self.id));
@@ -130,6 +138,26 @@ fn message_json(m: &Message) -> Value {
         v["tool_call_id"] = json!(id);
     }
     v
+}
+
+/// Longest `Retry-After` worth waiting out inside one `complete`.
+const MAX_RETRY_AFTER_SECS: u64 = 10;
+
+/// How long to wait before the one retry: only for a 429 or 503 whose
+/// `Retry-After` is a whole number of seconds, at most
+/// `MAX_RETRY_AFTER_SECS`. Anything else maps as usual.
+fn retry_wait(resp: &reqwest::Response) -> Option<Duration> {
+    if !matches!(resp.status().as_u16(), 429 | 503) {
+        return None;
+    }
+    let secs: u64 = resp
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()?;
+    (secs <= MAX_RETRY_AFTER_SECS).then(|| Duration::from_secs(secs))
 }
 
 fn map_status(id: &str, code: u16) -> CapabilityError {
@@ -181,11 +209,11 @@ impl AiProvider for OpenAiCompat {
     }
 
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {
-        let mut rb = self.client.post(self.url()).json(&self.body(req));
-        if let Some(t) = &self.token {
-            rb = rb.bearer_auth(t);
+        let mut resp = self.send(req).await?;
+        if let Some(wait) = retry_wait(&resp) {
+            tokio::time::sleep(wait).await;
+            resp = self.send(req).await?;
         }
-        let resp = rb.send().await.map_err(|e| self.transport(e))?;
         let status = resp.status();
         if !status.is_success() {
             return Err(map_status(&self.id, status.as_u16()));

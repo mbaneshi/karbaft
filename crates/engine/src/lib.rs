@@ -5,6 +5,7 @@ pub mod approval;
 pub mod budget;
 pub mod config;
 pub mod control;
+pub mod gateway;
 pub mod identity;
 pub mod journal;
 pub mod park;
@@ -20,6 +21,7 @@ pub use config::{
     RiskTier, Routing, load_dir,
 };
 pub use control::{Control, ControlDecision, register_control_commands};
+pub use gateway::{Gateway, GuardLimits, Guarded};
 pub use identity::{role_actor, tool_permissions};
 pub use journal::{
     Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied, effect_key,
