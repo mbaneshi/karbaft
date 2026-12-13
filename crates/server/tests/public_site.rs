@@ -528,6 +528,20 @@ async fn set_site(app: &Router, cookie: &str, key: &str, value: Value) {
     assert_eq!(res.status(), StatusCode::OK, "set site.{key}");
 }
 
+/// The public site reads the `site` settings from a copy that a background
+/// task refreshes after a change (`live.rs`), so the first page after a
+/// change may still show the old value: ask again until the new one shows.
+async fn page_eventually_contains(app: &Router, uri: &str, needle: &str) -> String {
+    for _ in 0..100 {
+        let (_, body) = get(app, uri).await;
+        if body.contains(needle) {
+            return body;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("{uri} never showed {needle:?}");
+}
+
 /// The header and footer show the site's own logo once one is set; until
 /// then they keep the built-in mark.
 #[tokio::test]
@@ -545,7 +559,7 @@ async fn the_brand_shows_the_sites_own_logo() {
     assert!(!body.contains("brand-logo\" src"));
 
     set_site(&app, &c, "logo_file", json!("logo-1")).await;
-    let (_, body) = get(&app, "/blog").await;
+    let body = page_eventually_contains(&app, "/blog", own).await;
     assert_eq!(
         body.matches(own).count(),
         2,
