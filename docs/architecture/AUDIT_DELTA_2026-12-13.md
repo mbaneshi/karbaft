@@ -22,10 +22,10 @@ Ranked by how much each costs more the longer it waits.
 | 1 | **Atomic changesets**: an approval applies every operation or none; remove the `partial` status | Since ADR 0025 the approver executes, so a half-applied approval leaves wrong data. `run_in` and module `Tx` already exist | Correctness |
 | 2 | **Module-qualified ids** (ADR 0022): `<module>.<type>` with aliases; `lead` and `faq_item` get a prefix | ADR 0022 says "before `/v1` is frozen"; seven modules now use ad-hoc prefixes (`shop_shop_product`) | Rename; needs an RFC (stored data) |
 | 3 | **Open capability registry** in place of one `Capabilities` field per seam | A seam costs ~18 Rust/deploy files + 6 dashboard files today; Connections (#199) adds several | Extension point |
-| 4 | **F23 fitness rule**: a module's runtime SQL touches only its own tables | Passes today; `reserved::check_module_ddl` checks setup SQL only | Guardrail |
+| 4 | **F24 fitness rule** (F23 is taken: the `core-change` label check): a module's runtime SQL touches only its own tables | Passes today; `reserved::check_module_ddl` checks setup SQL only | Guardrail |
 | 5 | **Generated `/v1/describe`** and fix docs status rot | `docs/PRIMITIVES.md` is already wrong about menus, sitemap and CRM | Docs and tooling |
 
-Suggested order: 4 → 1 → 2 (RFC first) → 3 together with #199.
+Suggested order: 4 (F24) → 1 → 2 (RFC first) → 3 together with #199.
 
 Not worth refactoring now:
 - `server/src/app.rs`: 15 recent edits added 117 lines in total, all from kernel features; module PRs did not touch it.
@@ -109,7 +109,7 @@ Accesses across a boundary:
 - Generic kernel code writes module tables by design (entity store, `daftar put`, retention sweep).
 - Every raw SQL statement in shop, crm, knowledge and fleet targets that module's own tables.
 
-Existing rules: F20–F22 (`crates/core/tests/architecture.rs`), `sdk_boundary.rs` and K1–K3 do not cover table ownership. `reserved::check_module_ddl` (`crates/core/src/reserved.rs:181`) enforces the module prefix on setup SQL only. An F23 rule "a module writes only its own tables" would pass today for all six module crates.
+Existing rules: F20–F22 (`crates/core/tests/architecture.rs`), `sdk_boundary.rs` and K1–K3 do not cover table ownership. `reserved::check_module_ddl` (`crates/core/src/reserved.rs:181`) enforces the module prefix on setup SQL only. An F24 rule "a module writes only its own tables" would pass today for all six module crates.
 
 ## 7. Decisions for the founder
 
