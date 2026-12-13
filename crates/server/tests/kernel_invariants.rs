@@ -891,11 +891,22 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// only: two change tables classed as infrastructure (see their entries).
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
-const CAUSE_NOT_APPLICABLE: [&str; 4] = [
+const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
     "knowledge.search",
+    // The shop's three reads exist only in a build with the `shop` feature
+    // (CI also runs this test without it). Each is read only and writes its
+    // audit event and nothing else: the store's public catalogue, one
+    // published product, and a check of attribute values against the
+    // category's set.
+    #[cfg(feature = "shop")]
+    "shop.catalogue",
+    #[cfg(feature = "shop")]
+    "shop.product",
+    #[cfg(feature = "shop")]
+    "shop.product.check",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",

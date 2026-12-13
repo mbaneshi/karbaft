@@ -166,7 +166,49 @@ Never call a provider while holding `tx`; queue effects (e.g.
 command needs a fixture in `crates/server/tests/kernel_invariants.rs`
 (`prepare()`), or K1 fails and tells you so.
 
-## 6. Test on the kit
+## 6. Public pages (optional)
+
+A module can serve its own pages on the public site (ADR 0026). Declare
+each page, ship its templates and list its addresses for the sitemap:
+
+```rust
+use karb_core::sdk::{PageFuture, PageInput, PublicPage, Read, SitemapFuture};
+
+m.public_page(PublicPage {
+    path: "/products/{slug}",       // the first segment is your public prefix
+    load: product_page,             // read-only; its output is the template's `data`
+    template: "shop/product.html",  // `<module id>/...`
+    intake: Some("shop_request"),   // a POST to the same address runs `shop_request.intake`
+});
+m.templates(&[("shop/product.html", include_str!("../templates/product.html"))]);
+m.sitemap(addresses);               // `[SitemapEntry { path, lastmod }]` while enabled
+
+fn product_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let slug = input.params.get("slug").cloned().unwrap_or_default();
+        Ok(load_product(read.conn(), &slug).await?) // CommandError::NotFound -> not-found page
+    })
+}
+```
+
+- A loader is a plain read on a `query_only` connection, never a command: a
+  page view writes nothing. Put the query in a function your read command
+  wraps too, so a page and a tool show the same thing.
+- A template extends `base.html` and gets `site`, `theme`, `data`,
+  `page.path` and the form state (`sent`, `errors`, `values`); the filters
+  `toman` (rials to toman in Persian digits) and `fa_digits` are there. A
+  site replaces it with `<data dir>/themes/active/<module>/<name>.html`.
+- A form posts to the page's own address with a `website` honeypot; only
+  the intake entity's `INTAKE_FIELDS` are passed (and `page` = the address).
+- The boot refuses a prefix the kernel or another module owns, a template
+  outside `<module id>/`, a page without its template, or an `intake` that
+  is not an intake entity of your module. Your prefix can never be an
+  owner's page slug, even while the module is off.
+- Add the page to `REVIEWED_PUBLIC_PAGES` in
+  `crates/server/tests/h0_safety.rs` with a reason; the test fails until
+  you do.
+
+## 7. Test on the kit
 
 ```rust
 use karb_core::sdk::testkit::TestSite;
@@ -187,7 +229,7 @@ notifications, `events(id)` for the audit trail, and `pool()` for anything
 else. Enable it with the dev-dependency
 `karb-core = { path = "../../core", features = ["testkit"] }`.
 
-## 7. Before the PR
+## 8. Before the PR
 
 - `cargo test --workspace` (the boundary test and your tests), clippy, fmt.
 - Count the files you touched outside `crates/modules/<name>/`: the target

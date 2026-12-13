@@ -10,6 +10,7 @@ pub mod forms;
 pub mod health;
 pub mod live;
 pub mod markdown;
+pub mod module_pages;
 pub mod origin;
 pub mod pack;
 pub mod pay;

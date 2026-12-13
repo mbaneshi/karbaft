@@ -11,15 +11,25 @@ use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
 use crate::module_db::Db;
+use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
-use anyhow::{Context, bail};
+use crate::site::{page::RESERVED, slug_ok};
+use anyhow::{Context, bail, ensure};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
+
+/// Every compiled module's public prefix, enabled or not: no owner's page
+/// may take one (ADR 0026).
+static PUBLIC_PREFIXES: RwLock<BTreeSet<String>> = RwLock::new(BTreeSet::new());
+
+pub(crate) fn is_public_prefix(slug: &str) -> bool {
+    PUBLIC_PREFIXES.read().expect("prefix lock").contains(slug)
+}
 
 /// Tables owned by the kernel; an entity may never map onto them.
 const RESERVED_TABLES: &[&str] = &[
@@ -105,6 +115,9 @@ pub struct ModuleBuilder {
     store_commands: Vec<StoreCommands>,
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
+    pages: Vec<PublicPage>,
+    templates: Vec<(&'static str, &'static str)>,
+    sitemaps: Vec<Sitemap>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -155,6 +168,48 @@ impl ModuleBuilder {
     pub fn setup(&mut self, sql: &'static str) {
         self.setup.push(sql);
     }
+
+    /// A page on the public site (ADR 0026); checked at boot.
+    pub fn public_page(&mut self, page: PublicPage) {
+        self.pages.push(page);
+    }
+
+    /// `(name, source)`; every name starts `<module id>/`.
+    pub fn templates(&mut self, templates: &[(&'static str, &'static str)]) {
+        self.templates.extend_from_slice(templates);
+    }
+
+    /// Addresses for the sitemap while the module is enabled.
+    pub fn sitemap(&mut self, f: Sitemap) {
+        self.sitemaps.push(f);
+    }
+}
+
+/// The boot checks on a module's public pages (ADR 0026).
+fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow::Result<()> {
+    let id = &b.module;
+    for (name, _) in &b.templates {
+        let mine = name.starts_with(&format!("{id}/"));
+        ensure!(mine, "module {id}: template {name} not under {id}/");
+    }
+    for p in &b.pages {
+        let (path, template) = (p.path, p.template);
+        let prefix = path.trim_start_matches('/').split('/').next().unwrap_or("");
+        let ok = path.starts_with('/') && slug_ok(prefix) && !RESERVED.contains(&prefix);
+        ensure!(ok, "module {id}: page {path}: reserved or bad address");
+        if let Some(other) = claimed.insert(prefix, id.clone()).filter(|o| o != id) {
+            bail!("module {id}: /{prefix} is already claimed by module {other}");
+        }
+        let has = b.templates.iter().any(|(n, _)| *n == template);
+        ensure!(has, "module {id}: page {path} has no template {template}");
+        let is = |t| b.entities.iter().any(|d| d.type_ == t && d.is_intake());
+        ensure!(
+            p.intake.is_none_or(is),
+            "module {id}: page {path}: bad intake {:?}",
+            p.intake
+        );
+    }
+    Ok(())
 }
 
 /// Points every `x-ref` field at its target table and records, on each
@@ -218,6 +273,9 @@ struct ModuleInfo {
     manifest: Manifest,
     entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
+    pages: Vec<PublicPage>,
+    templates: Vec<(&'static str, &'static str)>,
+    sitemaps: Vec<Sitemap>,
 }
 
 struct Inner {
@@ -318,6 +376,7 @@ impl ModuleRegistry {
         }
         let mut collected: Vec<Collected> = Vec::new();
         let mut ids = HashSet::new();
+        let mut claimed = HashMap::new();
         for (index, module) in modules.iter().enumerate() {
             let raw = module.manifest();
             let manifest: Manifest = toml::from_str(raw).with_context(|| {
@@ -345,8 +404,12 @@ impl ModuleRegistry {
                 store_commands: Vec::new(),
                 setup: Vec::new(),
                 db_commands: Vec::new(),
+                pages: Vec::new(),
+                templates: Vec::new(),
+                sitemaps: Vec::new(),
             };
             module.register(&mut builder);
+            check_pages(&builder, &mut claimed)?;
             for sql in &builder.setup {
                 crate::reserved::check_module_ddl(&manifest.id, sql)
                     .map_err(|e| anyhow::anyhow!(e))?;
@@ -389,6 +452,10 @@ impl ModuleRegistry {
             }
         }
 
+        PUBLIC_PREFIXES
+            .write()
+            .expect("prefix lock")
+            .extend(claimed.into_keys().map(str::to_owned));
         resolve_refs(
             &mut collected
                 .iter_mut()
@@ -527,6 +594,9 @@ impl ModuleRegistry {
                 manifest,
                 entities,
                 settings,
+                pages: builder.pages,
+                templates: builder.templates,
+                sitemaps: builder.sitemaps,
             });
         }
 
@@ -614,6 +684,30 @@ impl ModuleRegistry {
             .filter(|d| d.is_intake())
             .map(|d| format!("{}:intake", d.type_))
             .collect()
+    }
+
+    /// Every module's public pages as `(module, page)`, enabled or not: the
+    /// server mounts them all and answers not-found while one is off.
+    pub fn public_pages(&self) -> Vec<(String, PublicPage)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.pages.iter().map(|p| (m.manifest.id.clone(), *p)))
+            .collect()
+    }
+
+    /// Every module's templates, `(name, source)`.
+    pub fn templates(&self) -> Vec<(&'static str, &'static str)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.templates.iter().copied()).collect()
+    }
+
+    /// The sitemap functions of the enabled modules.
+    pub fn sitemaps(&self) -> Vec<Sitemap> {
+        let on = self
+            .inner
+            .modules
+            .iter()
+            .filter(|m| self.is_enabled(&m.manifest.id));
+        on.flat_map(|m| m.sitemaps.iter().copied()).collect()
     }
 
     /// `[{id, version, label, enabled, reason, entities, settings}]`.

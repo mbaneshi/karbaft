@@ -281,3 +281,135 @@ Made before any agent was deployed, so no compatibility cost:
 - **Timeouts:** the control room's transport timeout (30 s) is longer than the agent's ops timeout (20 s), so a slow `karb-ctl` is not misread as an unreachable host.
 - **The fleet page and `/v1/fleet/status` exist only on the control room** (`[control_room]` configured). Elsewhere the API answers 404 and the menu hides the entry.
 - **The offsite status file is world-readable** (`0644`, names and hashes only), so the unprivileged agent can report it.
+
+## §10 — Amendment, DRAFT for the founder's review (2026-12-13): the first write verb, `provision`, and `job`
+
+**Status:** draft, open for input. **Not approved; no code is written under it.** **Decision owner:** the founder. **Drives:** #191, #201 and step 4 of the landing design (`2026-12-11-landing-self-serve-design.md`, §5.3 and §9.3). §7 said the lifecycle verbs need their own approval; this section is that request, for two verbs only.
+
+### 10.1 Verified current state (2026-12-13)
+
+From the code on `dev`. **The hosts were not looked at for this draft:** whether steps 1–3 of §7 (tunnel, agent, control room) are installed, what the inventory holds, and how much disk is free must be checked on the hosts before approval, with the founder's go.
+
+| Fact | Where |
+|---|---|
+| The agent serves three verbs, all reads, all `GET`: `ping`, `status`, `capabilities` | `crates/agent/src/verbs.rs` |
+| The agent's only path to root is `sudo -n /usr/local/sbin/karb-agent-ops status`. The sudoers line names that exact argument; the wrapper accepts exactly one argument, `status`, closes stdin and runs `karb-ctl` under a clean environment | `deploy/karb-agent.sudoers`, `deploy/karb-agent-ops` |
+| The agent gives a root operation 20 s; the control room gives the agent 30 s | §9, `crates/agent/src/lib.rs` |
+| `karb-ctl provision <site> <binary> [label]` needs the site to be in `/etc/karb/instances` already (`site host port`), refuses a site that is already provisioned, installs the binary, writes the config, units and key directory, starts the unit, waits up to 60 s for readiness, and writes the Traefik route | `deploy/karb-ctl` |
+| It does **not** add the inventory line, choose a port, apply a pack, upload media or create the owner's account. Those are still the hand steps of the runbook | `deploy/karb-ctl`, runbook of 2026-12-11 |
+| A site name must match `^[a-z0-9][a-z0-9-]*$`. `karb-ctl remove` exists and does not delete a database | `deploy/karb-ctl` |
+| `karb pack apply` has `--dry-run` and no way to pass a business name into a pack | `crates/server/src/main.rs` |
+| karb has no one-time "set your password" link for an operator account | `crates/core/src/auth.rs`, `crates/server/src/api/` |
+| The only pack directory in the repository is `packs/professional` | `packs/` |
+
+### 10.2 Why this needs its own decision
+
+"Create site" turns values typed by a stranger on a public page (a site name, a business name) into work done as root on the host that holds every customer's data. The obvious ways to build it each have a failure that is easy to miss:
+
+- widening the sudoers line to accept arguments lets the agent's user run the wrapper with anything;
+- putting a business name on a command line, or into a shell variable that is later expanded, is command injection waiting for the right apostrophe;
+- holding the HTTP request open while the site is built runs into the 20 s and 30 s limits and leaves no record when it is cut;
+- two requests at once can be given the same port;
+- a build that fails half-way leaves a name taken and a unit half-installed.
+
+### 10.3 Open decision points
+
+Each has a recommendation. They are open: say which you disagree with.
+
+**Q8. How does the request reach root?**
+
+| Option | For | Against |
+|---|---|---|
+| A. Arguments to the wrapper; sudoers names the wrapper with no argument list | The pattern Q4 described | Any argument is allowed by sudo; every check rests on the wrapper's parsing of a command line |
+| **B. A spool directory, and a root service that reads it (recommended)** | The agent gets **no new sudo right**: sudoers stays exactly as it is. Nothing a visitor typed is ever on a root command line. The spool is also the record of what was asked | One more unit to install; the root service must treat every file in the spool as hostile |
+| C. The request on the wrapper's stdin | No spool | Needs a new sudoers line and a parser for stdin in a root shell script |
+
+With B: the agent writes one small job file to `/var/lib/karb-agent/jobs/`. A systemd path unit owned by root starts a root service, the **job runner**, which checks the file (a regular file, owned by the agent's user, under a size cap, not a link) and its contents, then does the work. The agent never calls `sudo` for a write.
+
+**Q9. What is in a job file, and who reads the free text?**
+
+Recommended: the job file is a few `key=value` lines with a fixed set of keys, each value matched against its own pattern by the runner: `id` (32 hex digits), `verb` (`provision`), `site` (`^[a-z][a-z0-9-]{2,30}$`, not in a root-owned list of reserved names), `pack` (`^[a-z][a-z0-9-]{1,30}$`, and a directory of that name must exist under the root-owned packs directory). An unknown key, a repeated key or a value that does not match refuses the whole job.
+
+The business name and the city are free text in Persian. **The root runner never reads them.** The agent writes them to a second file beside the job, and the runner passes only that file's path, built from the job id, to `karb pack apply --vars <file>`, which runs as the site's own unprivileged user and parses it as data. No shell ever sees the text.
+
+**Q10. How does a long job report back?**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the HTTP request open | Simple | Breaks the 20 s and 30 s limits; nothing is recorded if it is cut |
+| **B. `provision` answers at once with a job id; a read verb `job` reports the state (recommended)** | Fits the signed request/response model; the control room's poller already exists | Two verbs instead of one |
+| C. The host pulls jobs from the control room | No inbound write | A second direction in the protocol; kept as the fallback |
+
+With B: `POST /v1/provision` returns `202` and the job id. The control room supplies the id, so sending the same request twice gives the same job, not two sites. `GET /v1/job?id=…` returns the runner's state file: `queued`, then one line per finished step (`allocated`, `provisioned`, `pack_applied`, `owner_created`, `ready`), or `failed` with the step's name. The state file holds no personal data.
+
+**Q11. Who chooses the address, the port and the inventory line?**
+
+Recommended: the runner, never the caller. Under a lock on the inventory it refuses a name that is already there, takes the lowest free port in a range fixed in the root-owned `ctl.env`, and appends `site site.<zone> port`, where the zone is also fixed in `ctl.env`. The caller cannot supply a host, a port or a path.
+
+**Q12. Which binary and which pack?**
+
+Recommended: the job never names a file. The binary is the version a root-owned pointer on the host names as "for new sites", set by the operator when a release is installed. The pack is a directory under a root-owned packs directory on the host, put there by the operator.
+
+**Q13. What happens when a step fails?**
+
+Recommended: nothing is deleted and nothing is retried on its own. The runner stops the unit if it was started, writes `failed` and the step, and leaves everything in place. The name stays taken until the operator clears it by hand, following a runbook entry. A new attempt is a new request.
+
+**Q14. What limits live on the host?**
+
+The control room already caps requests (landing design §5.2–§5.3). Recommended, in addition, on the host and in root-owned `ctl.env`, so that a compromised control room cannot fill the server: a maximum number of sites, a minimum of free disk before a job starts, a maximum number of jobs per hour, a cap on the spool's size, and one job at a time.
+
+**Q15. How does the owner get in, and where does the phone number go?**
+
+Recommended: the owner's phone number **does not go to the host**. The runner creates the owner's account with a new one-time setup link (a small engine addition with its own test) and writes the link's token to a result file that only the agent's user can read. The `job` verb returns the token once, over the signed channel, and the file is removed. The control room, which already holds the phone number, sends the link. The token is a credential: it is never logged and never written to the state file.
+
+**Q16. Which verbs does this amendment cover?**
+
+Recommended: only `provision` (a write) and `job` (a read). `suspend` and `resume` (landing design §5.5) are asked for separately when step 5 is planned; `upgrade`, `backup` and `restart` stay as §7 left them.
+
+### 10.4 Already decided, not open here
+
+- No shell, no deletion, no reading of site data, no change to the firewall or to users (§7, Q5).
+- Requests are signed, bound to one host, and refused when replayed (§7, §9). A `POST`'s body is covered by the signature.
+- Each production step needs the founder's go, with the exact commands shown first.
+- In its first version every request waits for the founder's accept, and the founder's own demo is built before the public path is opened (landing design §5.4, §9.3; FD-44).
+
+### 10.5 Prompt for an outside review
+
+```
+Context: two Linux servers in one country. Server 1 runs a web "control room". Server 2 hosts many small
+customer websites, one systemd unit and one SQLite database each, managed by a root shell script
+("ctl"). An unprivileged agent on server 2 answers Ed25519-signed, host-bound HTTP requests from server 1
+over WireGuard. Today it only reads status, through one sudo rule that names an exact command line.
+
+We want one write: "create a site" from {site name, pack name, business name, city}. The site name and
+the business name are typed by a member of the public. Our preferred design: the agent writes a job file
+(key=value lines, each value regex-checked) into a spool directory; a root systemd path unit starts a
+root runner that validates the file and its ownership, allocates a port under a lock, appends to the
+inventory, runs ctl, and writes a state file the agent can read. Free text goes in a second file that
+root never parses; it is handed by path to the site's own unprivileged process. The agent gains no new
+sudo right. Nothing is ever deleted; a failed job is left for a person.
+
+Questions:
+1. Is a root-watched spool directory a sound privilege boundary here, compared with a sudo rule that
+   accepts arguments? What are the classic mistakes (symlink and hardlink races, time-of-check to
+   time-of-use, world-writable parents, partial writes) and the checks that close them?
+2. Is a systemd path unit reliable for this, or should the runner be a small long-running root service
+   with a socket? What happens when files arrive while the runner is busy?
+3. Is key=value with one regex per key safer than JSON parsed by jq in a root shell script?
+4. What would you add to the host-side limits (site count, free disk, jobs per hour, one at a time)?
+5. Returning a one-time setup token through the agent: acceptable, or should the site deliver it itself?
+
+Constraints: one operator, no configuration-management system, Ubuntu LTS, bash for the root side by
+choice (short, reviewable), Rust for the agent.
+```
+
+### 10.6 Outline, once approved (each step can be checked and undone on its own)
+
+0. **Code (pull requests to `dev`, no production change):** the two verbs and their types; the job runner with a refusal test suite like `deploy/test-agent-ops.sh` (wrong owner, link, oversized file, unknown key, bad name, reserved name, taken name, full host); the path and service units; `pack apply --vars`; the one-time setup link; the control-room commands `site.request` and `site.provision`. **Check:** CI green; every refusal has a test; a job run twice makes one site.
+1. **Site host (production, founder's go):** install the runner, the units, the packs directory, the pointer to the binary for new sites, and the limits in `ctl.env`. **Check:** a job file written by hand as the agent's user makes a site on a test name; a job file owned by another user is refused; the agent's sudo rights are unchanged (`sudo -l`). **Undo:** disable the two units.
+2. **Agent (production):** the release with the two verbs. **Check:** a signed `provision` from the control room returns a job id and the site answers over HTTPS; an unsigned one gets 401; `capabilities` lists the verbs.
+3. **Control room:** the founder's "make demo" first. **Check:** the provisioning time from accept to healthy HTTPS is recorded (the landing design's metric).
+
+### 10.7 How to respond
+
+Answer Q8–Q16 with "agreed" or what to change. If you want the outside review of §10.5 first, say so and paste the answer back; each claim in it is checked against the code and the hosts before it is used. Nothing is built until this section is marked approved.

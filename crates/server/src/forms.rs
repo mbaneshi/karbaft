@@ -240,7 +240,7 @@ async fn notice(
     }
 }
 
-async fn closed(state: &AppState) -> Response {
+pub(crate) async fn closed(state: &AppState) -> Response {
     notice(
         state,
         StatusCode::NOT_FOUND,
@@ -263,6 +263,93 @@ fn sent(state: &AppState, slug: &str, block_id: &str) -> Response {
     match HeaderValue::try_from(format!("{path}?sent=1#{block_id}")) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
         Err(e) => server_error(state, "form redirect", &e),
+    }
+}
+
+/// `None` when `client` may submit now; else the 429 notice. Every
+/// submission past the honeypot counts.
+pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Response> {
+    if state.intake_limiter.allow(client, state.clock.now()) {
+        return None;
+    }
+    let mut res = notice(
+        state,
+        StatusCode::TOO_MANY_REQUESTS,
+        "intake.rate_limited",
+        "تلاش‌ها زیاد بود",
+        "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+    )
+    .await;
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    Some(res)
+}
+
+/// The target's intake fields present in the form (first value wins,
+/// trimmed), as text. `page` (set from the address) and `consent` (a
+/// checkbox) are the caller's; anything else the visitor sent is dropped.
+pub(crate) fn intake_values(
+    state: &AppState,
+    target: &str,
+    fields: &[(String, String)],
+) -> BTreeMap<String, String> {
+    let def = state.modules.entity(target);
+    let names = def.iter().flat_map(|d| d.intake_fields.iter());
+    names
+        .filter(|n| !matches!(n.as_str(), "page" | "consent"))
+        .filter_map(|n| {
+            let (_, v) = fields.iter().find(|(k, _)| k == n)?;
+            Some((n.clone(), v.trim().to_owned()))
+        })
+        .collect()
+}
+
+/// What running `<target>.intake` as an anonymous visitor came to.
+pub(crate) enum Intake {
+    Created,
+    /// Field errors to show on the form, by field.
+    Fields(BTreeMap<String, String>),
+    /// Anything else, already answered.
+    Answer(Response),
+}
+
+/// Runs `<target>.intake` with `data` as an anonymous visitor holding only
+/// the intake permissions of enabled modules (the core normalizes the
+/// phone: `x-type: phone`).
+pub(crate) async fn run_intake(state: &AppState, target: &str, data: serde_json::Value) -> Intake {
+    let perms = state.modules.intake_perms();
+    if !perms.iter().any(|p| *p == format!("{target}:intake")) {
+        return Intake::Answer(closed(state).await);
+    }
+    let ctx = Ctx {
+        actor: Actor::visitor(perms),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let input = json!({ "data": data });
+    match state
+        .commands
+        .run(&ctx, &format!("{target}.intake"), input)
+        .await
+    {
+        Ok(_) => Intake::Created,
+        Err(CommandError::Invalid(e)) => {
+            let errors = field_errors(&e);
+            if errors.is_empty() {
+                // Codes only: messages may quote what the visitor typed.
+                tracing::warn!(target_type = %target, codes = ?e.codes, "form intake rejected at the root");
+                return Intake::Answer(server_error(state, "form intake", &"invalid input"));
+            }
+            Intake::Fields(errors)
+        }
+        Err(
+            CommandError::Forbidden { .. }
+            | CommandError::NotFound(_)
+            | CommandError::ModuleDisabled
+            | CommandError::ModuleUnknown,
+        ) => Intake::Answer(closed(state).await),
+        Err(e) => Intake::Answer(server_error(state, "form intake", &e)),
     }
 }
 
@@ -293,13 +380,15 @@ pub async fn submit(
     let Some(target) = target else {
         return closed(&state).await;
     };
-    let perms = state.modules.intake_perms();
-    if !perms.iter().any(|p| *p == format!("{target}:intake")) {
+    if !state
+        .modules
+        .intake_perms()
+        .contains(&format!("{target}:intake"))
+    {
         return closed(&state).await;
     }
 
-    // First value wins; everything is trimmed. Only these three are read:
-    // `page` comes from the URL, anything else (e.g. `status`) is ignored.
+    // First value wins; everything is trimmed.
     let field = |name: &str| {
         fields
             .iter()
@@ -314,78 +403,41 @@ pub async fn submit(
     }
 
     // 3. Per-IP limit; every submission past the honeypot counts.
-    if !state.intake_limiter.allow(&client, state.clock.now()) {
-        let mut res = notice(
-            &state,
-            StatusCode::TOO_MANY_REQUESTS,
-            "intake.rate_limited",
-            "تلاش‌ها زیاد بود",
-            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
-        )
-        .await;
-        res.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    if let Some(res) = rate_limited(&state, &client).await {
         return res;
     }
 
+    // Only the target's intake fields are read; `page` comes from the URL.
     let consent = asks_consent && !field("consent").is_empty();
-    let mut values: BTreeMap<String, String> = ["name", "phone", "message"]
-        .into_iter()
-        .map(|k| (k.to_owned(), field(k)))
-        .collect();
-    if consent {
-        values.insert("consent".to_owned(), "1".to_owned());
-    }
-    let rerender = |errors: BTreeMap<String, String>| FormState {
+    let mut values = intake_values(&state, &target, &fields);
+    let rerender = |errors: BTreeMap<String, String>, values: BTreeMap<String, String>| FormState {
         sent: false,
         block_id: Some(block_id.clone()),
         errors,
-        values: values.clone(),
+        values,
     };
 
     // 4. A form that asks for consent is not sent without it.
     if asks_consent && !consent {
         let errors = BTreeMap::from([("consent".to_owned(), CONSENT_ERROR.to_owned())]);
-        return render_page(&state, &page, &rerender(errors), false, None).await;
+        return render_page(&state, &page, &rerender(errors, values), false, None).await;
     }
 
-    // 5. Intake (the core normalizes the phone: `x-type: phone`) as an anonymous visitor.
-    let ctx = Ctx {
-        actor: Actor::visitor(perms),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
-    let input = json!({"data": {
-        "name": values["name"],
-        "phone": values["phone"],
-        "message": values["message"],
-        "consent": consent,
-        "page": page.slug,
-    }});
-    match state
-        .commands
-        .run(&ctx, &format!("{target}.intake"), input)
-        .await
-    {
+    // 5. Intake as an anonymous visitor.
+    let mut data: serde_json::Map<String, serde_json::Value> =
+        values.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+    data.insert("consent".to_owned(), json!(consent));
+    data.insert("page".to_owned(), json!(page.slug));
+    if consent {
+        values.insert("consent".to_owned(), "1".to_owned());
+    }
+    match run_intake(&state, &target, data.into()).await {
         // 6. POST/redirect/GET.
-        Ok(_) => sent(&state, &page.slug, &block_id),
-        Err(CommandError::Invalid(e)) => {
-            let errors = field_errors(&e);
-            if errors.is_empty() {
-                // Codes only: messages may quote what the visitor typed.
-                tracing::warn!(target_type = %target, codes = ?e.codes, "form intake rejected at the root");
-                return server_error(&state, "form intake", &"invalid input");
-            }
-            render_page(&state, &page, &rerender(errors), false, None).await
+        Intake::Created => sent(&state, &page.slug, &block_id),
+        Intake::Fields(errors) => {
+            render_page(&state, &page, &rerender(errors, values), false, None).await
         }
-        Err(
-            CommandError::Forbidden { .. }
-            | CommandError::NotFound(_)
-            | CommandError::ModuleDisabled
-            | CommandError::ModuleUnknown,
-        ) => closed(&state).await,
-        Err(e) => server_error(&state, "form intake", &e),
+        Intake::Answer(res) => res,
     }
 }
 

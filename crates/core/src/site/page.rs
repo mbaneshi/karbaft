@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// Slugs the public router owns.
-const RESERVED: [&str; 7] = ["admin", "v1", "static", "blog", "f", "healthz", "plans"];
+pub(crate) const RESERVED: [&str; 7] = ["admin", "v1", "static", "blog", "f", "healthz", "plans"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Block {
@@ -144,7 +144,7 @@ impl Entity for Page {
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         let slug = data["slug"].as_str().unwrap_or("");
-        if !slug_ok(slug) || RESERVED.contains(&slug) {
+        if !slug_ok(slug) || RESERVED.contains(&slug) || crate::module::is_public_prefix(slug) {
             out.push(("/slug".to_owned(), "slug".to_owned()));
         }
         let mut seen = HashSet::new();
