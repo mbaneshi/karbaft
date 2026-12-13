@@ -904,6 +904,11 @@ const CAUSE_NOT_APPLICABLE: [&str; 4] = [
     "notify.link_code",
 ];
 
+/// The shop module's reads, in a build with the shop: each writes its audit
+/// event and nothing else.
+const SHOP_CAUSE_NOT_APPLICABLE: [&str; 3] =
+    ["shop.catalogue", "shop.product", "shop.product.check"];
+
 /// K1 companion: a command that changes business data writes at least one
 /// event carrying the caller's cause. The engine's exactly-once check
 /// (`engine:<run_id>:<step_no>`) depends on it.
@@ -924,8 +929,14 @@ async fn k1_every_change_carries_the_callers_cause() {
             }
         }
     }
+    let shop: &[&str] = if cfg!(feature = "shop") {
+        &SHOP_CAUSE_NOT_APPLICABLE
+    } else {
+        &[]
+    };
     let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
         .iter()
+        .chain(shop)
         .map(|n| (*n).to_owned())
         .collect();
     let unlisted: Vec<_> = skipped.difference(&listed).collect();
