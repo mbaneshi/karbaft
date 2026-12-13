@@ -1,0 +1,6 @@
+id = "shop"
+version = "0.1.0"
+label = "فروشگاه"
+kernel = ">=0.0.1"
+requires = []
+provides = ["shop"]

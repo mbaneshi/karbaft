@@ -21,16 +21,18 @@ source "$envfile"
 : "${DEPLOY_HOST:?set DEPLOY_HOST in $envfile}" "${PORT:?set PORT in $envfile}"
 if [[ ! $PORT =~ ^[0-9]+$ ]] || ((PORT < 1 || PORT > 65535)); then echo "PORT must be a number 1-65535 (got: $PORT)" >&2; exit 2; fi
 
-# Cargo features of the build. Default: everything, including the leads module.
-# `FEATURES=` (empty) builds without leads: no visitor intake of personal data.
+# Cargo features of the build. Default: the leads module. The shop is asked for
+# by name (`FEATURES=leads,shop`). `FEATURES=` (empty) builds neither: no
+# visitor intake of personal data.
 features=${FEATURES-leads}
 [[ $features =~ ^[a-z0-9,_-]*$ ]] || { echo "FEATURES must be a comma list of feature names" >&2; exit 2; }
 
-# Release gate (H0-0, baseline §10): a build that accepts leads must not reach
-# any server until event payloads are privacy-safe (H0-3). H0-3 adds
+# Release gate (H0-0, baseline §10): a build that accepts personal data from
+# visitors (leads, or the shop's purchase requests) must not reach any server
+# until event payloads are privacy-safe (H0-3). H0-3 adds
 # crates/core/tests/event_privacy.rs; its presence lifts the gate.
-if [[ ,$features, == *,leads,* && ! -f $root/crates/core/tests/event_privacy.rs ]]; then
-  echo "refusing to deploy: this build accepts leads but event payloads are not yet privacy-safe (H0-3); set FEATURES= to build without leads" >&2
+if [[ (,$features, == *,leads,* || ,$features, == *,shop,*) && ! -f $root/crates/core/tests/event_privacy.rs ]]; then
+  echo "refusing to deploy: this build accepts personal data from visitors (leads or shop) but event payloads are not yet privacy-safe (H0-3); set FEATURES= to build without them" >&2
   exit 3
 fi
 
