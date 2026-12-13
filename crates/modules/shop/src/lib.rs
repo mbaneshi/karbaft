@@ -7,9 +7,11 @@
 
 mod attributes;
 mod category;
+mod product;
 
 pub use attributes::{AttrValue, fold, validate_attributes};
 pub use category::{AttrKind, AttributeDef, Category};
+pub use product::{Photo, Product};
 
 use karb_core::sdk::{Module, ModuleBuilder};
 
@@ -17,7 +19,11 @@ use karb_core::sdk::{Module, ModuleBuilder};
 /// `<table>_<field>_uq` as `<field>.taken` on that field.
 const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS shop_shop_category_slug_uq
-        ON shop_shop_category (json_extract(data, '$.slug'));";
+        ON shop_shop_category (json_extract(data, '$.slug'));
+    CREATE UNIQUE INDEX IF NOT EXISTS shop_shop_product_slug_uq
+        ON shop_shop_product (json_extract(data, '$.slug'));
+    CREATE UNIQUE INDEX IF NOT EXISTS shop_shop_product_code_uq
+        ON shop_shop_product (json_extract(data, '$.code'));";
 
 pub struct Shop;
 
@@ -27,6 +33,7 @@ impl Module for Shop {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Category>();
+        m.entity::<Product>();
         m.setup(SETUP);
     }
 }

@@ -134,3 +134,91 @@ async fn an_attribute_set_must_make_sense() {
         .unwrap_err();
     assert_eq!(codes(e)[0].1, "pattern");
 }
+
+fn s24(cat: &str) -> Value {
+    json!({"name": "گلکسی S24", "slug": "galaxy-s24", "code": "SM-S921", "category": cat,
+        "price_rial": 520_000_000_i64, "in_stock": true, "photos": [], "description": "",
+        "attributes": [{"key": "brand", "value": "سامسونگ"}, {"key": "storage", "value": "256"}],
+        "published": true})
+}
+
+#[tokio::test]
+async fn a_product_belongs_to_a_category() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    let id = s.create("shop_product", s24(&cat)).await.unwrap();
+    assert_eq!(
+        s.get("shop_product", &id).await.unwrap()["data"]["price_rial"],
+        520_000_000_i64
+    );
+    let mut orphan = s24(&cat);
+    orphan["category"] = json!("no-such-id");
+    orphan["slug"] = json!("x");
+    orphan["code"] = json!("x");
+    assert_eq!(
+        codes(s.create("shop_product", orphan).await.unwrap_err()),
+        [("/data/category".to_owned(), "ref".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn code_and_slug_are_unique_and_freed_by_a_delete() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    let id = s.create("shop_product", s24(&cat)).await.unwrap();
+    let mut twin = s24(&cat);
+    twin["slug"] = json!("other");
+    assert_eq!(
+        codes(s.create("shop_product", twin).await.unwrap_err()),
+        [("/data/code".to_owned(), "code.taken".to_owned())]
+    );
+    let mut twin = s24(&cat);
+    twin["code"] = json!("OTHER");
+    assert_eq!(
+        codes(s.create("shop_product", twin).await.unwrap_err()),
+        [("/data/slug".to_owned(), "slug.taken".to_owned())]
+    );
+    let version = s.get("shop_product", &id).await.unwrap()["version"].clone();
+    s.run("shop_product.delete", json!({"id": id, "version": version}))
+        .await
+        .unwrap();
+    s.create("shop_product", s24(&cat)).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_category_in_use_cannot_be_deleted() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    let id = s.create("shop_product", s24(&cat)).await.unwrap();
+    let version = s.get("shop_category", &cat).await.unwrap()["version"].clone();
+    let err = s
+        .run(
+            "shop_category.delete",
+            json!({"id": cat, "version": version}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, CommandError::EntityReferenced { count: 1, .. }),
+        "{err:?}"
+    );
+    assert!(s.get("shop_product", &id).await.is_some());
+}
+
+#[tokio::test]
+async fn a_price_is_whole_rials_and_never_negative() {
+    let s = site().await;
+    let cat = phones(&s).await;
+    let mut p = s24(&cat);
+    p["price_rial"] = json!(-1);
+    assert_eq!(
+        codes(s.create("shop_product", p).await.unwrap_err()),
+        [("/data/price_rial".to_owned(), "minimum".to_owned())]
+    );
+    let mut p = s24(&cat);
+    p["price_rial"] = json!(1.5);
+    assert_eq!(
+        codes(s.create("shop_product", p).await.unwrap_err())[0].0,
+        "/data/price_rial"
+    );
+}
