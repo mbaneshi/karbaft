@@ -720,6 +720,55 @@ async fn run_ok(name: &str) -> Run {
     }
 }
 
+/// What one run of `name` did when the caller supplied a cause.
+struct CauseRun {
+    changed_business: bool,
+    /// Causes of the `event_log` rows this run wrote.
+    causes: Vec<Option<String>>,
+}
+
+/// Like `run_ok`, but the owner's context carries `probe:<name>` as its cause.
+async fn run_with_cause(name: &str) -> CauseRun {
+    let w = world().await;
+    let input = prepare(&w, name).await;
+    let ctx = Ctx {
+        cause: Some(format!("probe:{name}")),
+        ..w.owner.clone()
+    };
+    let before = snapshot(&w.state.pool).await;
+    let mark: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event_log")
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+    let out = w.state.commands.run(&ctx, name, input).await;
+    assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
+    let after = snapshot(&w.state.pool).await;
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE seq > ? ORDER BY seq")
+            .bind(mark)
+            .fetch_all(&w.state.pool)
+            .await
+            .unwrap();
+    CauseRun {
+        changed_business: changed_tables(&before, &after)
+            .iter()
+            .any(|t| is_business(t)),
+        causes,
+    }
+}
+
+/// Whether `name`, run with a cause, leaves it on at least one event. A
+/// command that changes no business table has nothing to prove: `None`.
+async fn carries_cause(name: &str) -> Option<bool> {
+    let run = run_with_cause(name).await;
+    let probe = format!("probe:{name}");
+    run.changed_business.then(|| {
+        run.causes
+            .iter()
+            .any(|c| c.as_deref() == Some(probe.as_str()))
+    })
+}
+
 /// Runs `name` with a failure at the `at`-th insert into `target`; the
 /// command must fail and the database must be exactly as before.
 async fn assert_atomic(name: &str, target: &str, at: usize) {
@@ -772,6 +821,44 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
         checked += 1;
     }
     assert!(checked > 10);
+}
+
+/// Commands whose events do not carry the caller's cause. The engine cannot
+/// prove such a command ran once, so none of these may be offered to an agent.
+const KNOWN_CAUSE_GAPS: [&str; 0] = [];
+
+/// K1 companion: a command that changes business data writes at least one
+/// event carrying the caller's cause. The engine's exactly-once check
+/// (`engine:<run_id>:<step_no>`) depends on it.
+#[tokio::test]
+async fn k1_every_change_carries_the_callers_cause() {
+    let (mut checked, mut skipped) = (0, 0);
+    for name in command_names().await {
+        if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
+            continue;
+        }
+        match carries_cause(&name).await {
+            Some(true) => checked += 1,
+            Some(false) => {
+                panic!("{name} changed business data but no event carries the caller's cause")
+            }
+            None => skipped += 1,
+        }
+    }
+    eprintln!("cause probe: {checked} checked, {skipped} skipped (no business change)");
+    assert!(checked > 10);
+}
+
+/// The gap list cannot go stale: each listed command still fails the property.
+#[tokio::test]
+async fn known_cause_gaps_are_still_gaps() {
+    for name in KNOWN_CAUSE_GAPS {
+        assert_eq!(
+            carries_cause(name).await,
+            Some(false),
+            "{name} now carries the cause (or changes nothing): remove it from KNOWN_CAUSE_GAPS"
+        );
+    }
 }
 
 /// The fault switch itself works: armed, it fails a write that otherwise
