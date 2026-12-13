@@ -15,7 +15,7 @@ use karb_core::eventlog::{self, NewEvent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{Row as _, SqlitePool};
+use sqlx::{Row as _, SqliteConnection, SqlitePool};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::Mutex;
 
@@ -31,6 +31,15 @@ pub enum ApprovalError {
 
 fn content_hash(tool: &str, input: &Value) -> String {
     input_hash(&json!({"tool": tool, "input": input}))
+}
+
+/// What settling an approval needs to know of it.
+struct Settling<'a> {
+    id: &'a str,
+    tool: &'a str,
+    run_id: &'a str,
+    content_hash: &'a str,
+    step_no: Option<i64>,
 }
 
 /// The default wait for a decision; `budgets.approval_ttl_hours` overrides it.
@@ -208,38 +217,27 @@ impl ApprovalStore {
             tx.commit().await?;
             return self.status(id).await;
         };
-        let applied = match step_no {
-            Some(n) => sqlx::query("SELECT 1 FROM event_log WHERE cause = ? LIMIT 1")
-                .bind(effect_key(&RunId(run_id.clone()), n))
-                .fetch_optional(&mut *tx)
-                .await?
-                .is_some(),
-            None => false,
-        };
-        let (settled, event, after) = if applied {
-            sqlx::query(
-                "UPDATE engine_approval SET status = 'approved', result = 'null', decided_at = ?
-                 WHERE id = ?",
+        let applied = self
+            .settle_if_applied(
+                &mut tx,
+                ctx,
+                Settling {
+                    id,
+                    tool: &tool,
+                    run_id: &run_id,
+                    content_hash: &hash,
+                    step_no,
+                },
             )
-            .bind(&now)
+            .await?;
+        if applied {
+            tx.commit().await?;
+            return Ok(ApprovalStatus::Approved);
+        }
+        sqlx::query("UPDATE engine_approval SET status = 'expired' WHERE id = ?")
             .bind(id)
             .execute(&mut *tx)
             .await?;
-            let after = json!({
-                "tool": tool, "run_id": run_id, "content_hash": hash,
-                "status": "approved", "decided_by": null,
-            });
-            (ApprovalStatus::Approved, "engine_approval.decided", after)
-        } else {
-            sqlx::query("UPDATE engine_approval SET status = 'expired' WHERE id = ?")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
-            let after = json!({
-                "tool": tool, "run_id": run_id, "content_hash": hash, "status": "expired",
-            });
-            (ApprovalStatus::Expired, "engine_approval.expired", after)
-        };
         eventlog::append(
             &mut tx,
             ctx,
@@ -247,15 +245,77 @@ impl ApprovalStore {
             NewEvent {
                 entity_type: "engine_approval",
                 entity_id: id,
-                event,
+                event: "engine_approval.expired",
                 before: None,
-                after: Some(after),
+                after: Some(json!({
+                    "tool": tool, "run_id": run_id, "content_hash": hash, "status": "expired",
+                })),
                 changed: None,
             },
         )
         .await?;
         tx.commit().await?;
-        Ok(settled)
+        Ok(ApprovalStatus::Expired)
+    }
+
+    /// Settles a pending approval as `approved`, with a null result, when its
+    /// step's effect already happened (the approver's command committed, the
+    /// mark did not), and returns whether it did. The decider recorded is the
+    /// actor of the effect's own event: the person whose approval ran the
+    /// command, whoever settles it. Takes no lock: every caller already holds
+    /// the decision lock. The one place this settling is written; expiry and
+    /// a late rejection both use it.
+    async fn settle_if_applied(
+        &self,
+        conn: &mut SqliteConnection,
+        ctx: &Ctx,
+        a: Settling<'_>,
+    ) -> anyhow::Result<bool> {
+        let Some(step_no) = a.step_no else {
+            return Ok(false);
+        };
+        // Every event under one effect key comes from one command run, so
+        // they share an actor; the first is taken.
+        let ran_by: Option<Option<String>> =
+            sqlx::query_scalar("SELECT actor FROM event_log WHERE cause = ? ORDER BY seq LIMIT 1")
+                .bind(effect_key(&RunId(a.run_id.to_owned()), step_no))
+                .fetch_optional(&mut *conn)
+                .await?;
+        let Some(ran_by) = ran_by else {
+            return Ok(false);
+        };
+        let updated = sqlx::query(
+            "UPDATE engine_approval
+             SET status = 'approved', result = 'null', decided_at = ?, decided_by = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(to_db(self.clock.now()))
+        .bind(&ran_by)
+        .bind(a.id)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+        if updated == 0 {
+            return Ok(false);
+        }
+        eventlog::append(
+            conn,
+            ctx,
+            None,
+            NewEvent {
+                entity_type: "engine_approval",
+                entity_id: a.id,
+                event: "engine_approval.decided",
+                before: None,
+                after: Some(json!({
+                    "tool": a.tool, "run_id": a.run_id, "content_hash": a.content_hash,
+                    "status": "approved", "decided_by": ran_by,
+                })),
+                changed: None,
+            },
+        )
+        .await?;
+        Ok(true)
     }
 
     /// True when `tool` and `input` are exactly what was approved.

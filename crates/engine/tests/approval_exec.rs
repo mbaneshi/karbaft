@@ -340,6 +340,31 @@ async fn status_of(t: &T, id: &str) -> String {
         .unwrap()
 }
 
+async fn decided_by(t: &T, id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT decided_by FROM engine_approval WHERE id = ?")
+        .bind(id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
+/// Commits the step's effect as human `sub`, the way an approval by `sub`
+/// would, without marking the approval: a crash between the two.
+async fn ran_as(t: &T, p: &Parked, sub: &str) {
+    let crashed = Ctx {
+        actor: Actor {
+            sub: sub.into(),
+            ..human_actor()
+        },
+        cause: Some(effect_key(&p.run, p.step_no)),
+        ..t.human.clone()
+    };
+    t.commands
+        .run(&crashed, "test.write", write_input())
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn agent_actor_cannot_run_the_ask_command_directly() {
     let t = setup().await;
@@ -601,22 +626,17 @@ async fn approval_cannot_expire_while_its_command_is_running() {
 async fn approval_whose_effect_already_happened_is_settled_not_expired() {
     let t = setup().await;
     let p = parked(&t, "test.write", write_input()).await;
-    // The approver's command committed; the approval was never marked.
-    let crashed = Ctx {
-        cause: Some(effect_key(&p.run, p.step_no)),
-        ..t.human.clone()
-    };
-    t.commands
-        .run(&crashed, "test.write", write_input())
-        .await
-        .unwrap();
+    // Human A's approval ran the command; the approval was never marked.
+    ran_as(&t, &p, "uA").await;
     t.clock.advance(Duration::hours(24));
 
+    // The expiry runs as someone else; the decider recorded is A.
     assert_eq!(
         t.store.expire(&t.human, &p.id).await.unwrap(),
         ApprovalStatus::Approved
     );
     assert_eq!(status_of(&t, &p.id).await, "approved");
+    assert_eq!(decided_by(&t, &p.id).await.as_deref(), Some("uA"));
     assert_eq!(t.store.result(&p.id).await.unwrap(), Some(Value::Null));
     assert_eq!(count(&t, "engine_approval.decided").await, 1);
     assert_eq!(count(&t, "engine_approval.expired").await, 0);
@@ -626,6 +646,50 @@ async fn approval_whose_effect_already_happened_is_settled_not_expired() {
         ApprovalStatus::Approved
     );
     assert_eq!(count(&t, "engine_approval.decided").await, 1);
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+}
+
+#[tokio::test]
+async fn rejecting_after_the_effect_happened_settles_as_approved() {
+    let t = setup().await;
+    let p = parked(&t, "test.write", write_input()).await;
+    // Human A's approval ran the command; the mark never happened.
+    ran_as(&t, &p, "uA").await;
+    assert_eq!(status_of(&t, &p.id).await, "pending");
+
+    // Human B, who saw an error, rejects.
+    let b = Ctx {
+        actor: Actor {
+            sub: "uB".into(),
+            ..human_actor()
+        },
+        ..t.human.clone()
+    };
+    let err = t.store.decide(&b, &p.id, false).await.unwrap_err();
+    assert_eq!(code_of(&err), Some("approval.decided"));
+    assert_eq!(status_of(&t, &p.id).await, "approved");
+    assert_eq!(decided_by(&t, &p.id).await.as_deref(), Some("uA"));
+    assert_eq!(t.store.result(&p.id).await.unwrap(), Some(Value::Null));
+
+    let afters: Vec<String> = sqlx::query_scalar(
+        "SELECT after FROM event_log WHERE event = 'engine_approval.decided' AND entity_id = ?",
+    )
+    .bind(&p.id)
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(afters.len(), 1);
+    let after: Value = serde_json::from_str(&afters[0]).unwrap();
+    assert_eq!(after["status"], "approved");
+    assert_eq!(after["decided_by"], "uA");
+    let rejected: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_log WHERE entity_id = ? AND after LIKE '%rejected%'",
+    )
+    .bind(&p.id)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(rejected, 0);
     assert_eq!(count(&t, "test_thing.created").await, 1);
 }
 

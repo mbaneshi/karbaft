@@ -1,7 +1,7 @@
 //! The decision path: an approved command runs at decision time, as the
 //! approving human, under the step's effect key.
 
-use super::{ApprovalStore, DecideApproval};
+use super::{ApprovalStore, DecideApproval, Settling};
 use crate::identity::tool_autonomy;
 use crate::journal::{effect_applied, effect_key};
 use crate::park::ApprovalStatus;
@@ -57,7 +57,8 @@ impl ApprovalStore {
         assert!(fresh, "approvals bound to commands twice");
     }
 
-    /// Human actors only, one decision at a time. A rejection runs nothing.
+    /// Human actors only, one decision at a time. A rejection runs nothing,
+    /// and cannot overwrite an action that already happened (`reject`).
     /// An approval runs the command as the approver, with the step's effect
     /// key as its cause, then marks the row; a failed command changes
     /// nothing. Returns `{"id", "status"}`, plus `"result"` when approved.
@@ -70,7 +71,7 @@ impl ApprovalStore {
         let _one_at_a_time = self.decide_lock.lock().await;
         let row = self.load_pending(ctx, id).await?;
         if !approve {
-            return self.mark(ctx, &row, "rejected", None).await;
+            return self.reject(ctx, &row).await;
         }
         let (commands, key) = self.guard_approve(&row).await?;
         let result = if effect_applied(&self.pool, &key).await? {
@@ -86,6 +87,39 @@ impl ApprovalStore {
                 .await?
         };
         self.mark(ctx, &row, "approved", Some(&result)).await
+    }
+
+    /// Marks the row `rejected`, unless the step's effect already happened
+    /// (an approval's command committed, its mark did not): then the row is
+    /// settled as approved, as its approver, and the caller is told it was
+    /// already decided. A rejection never overwrites an action that ran.
+    async fn reject(&self, ctx: &Ctx, row: &Deciding) -> Result<Value, CommandError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
+        let settled = self
+            .settle_if_applied(
+                &mut tx,
+                ctx,
+                Settling {
+                    id: &row.id,
+                    tool: &row.tool,
+                    run_id: &row.run_id,
+                    content_hash: &row.content_hash,
+                    step_no: row.step_no,
+                },
+            )
+            .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        if settled {
+            return Err(refused(
+                DECIDED,
+                format!("approval {} is already decided", row.id),
+            ));
+        }
+        self.mark(ctx, row, "rejected", None).await
     }
 
     /// The row, if it can still be decided. A due row is settled here: it
