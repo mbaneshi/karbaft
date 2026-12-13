@@ -138,7 +138,7 @@ async fn onboarding(
     let steps = vec![
         step(
             "name",
-            !site.name.trim().is_empty() && site.name != SiteSettings::default().name,
+            !site.name.trim().is_empty() && site.name.trim() != SiteSettings::default().name,
             SITE_SETTINGS.into(),
             false,
         ),

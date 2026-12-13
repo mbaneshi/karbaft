@@ -346,3 +346,47 @@ async fn the_answer_carries_no_personal_data() {
         assert!(!text.contains(secret), "leaked {secret}: {text}");
     }
 }
+
+#[tokio::test]
+async fn a_default_name_with_spaces_around_it_is_still_not_done() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    // The default name with a trailing space: the name is compared trimmed.
+    set(&app, &owner, "site", json!({"name": "سایت من "})).await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "name")["done"], false, "{body}");
+}
+
+#[tokio::test]
+async fn the_contact_button_falls_back_to_the_contact_page_then_home() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    let home = create(&app, &owner, "page", page("home", true, vec![])).await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let href = step(&body, "contact")["href"].as_str().unwrap().to_owned();
+    assert!(href.ends_with(&home), "{href}");
+
+    let contact_page = create(&app, &owner, "page", page("contact", true, vec![])).await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let href = step(&body, "contact")["href"].as_str().unwrap().to_owned();
+    assert!(href.ends_with(&contact_page), "{href}");
+}
+
+#[tokio::test]
+async fn an_unpublished_page_does_not_tick_the_contact_step() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    create(
+        &app,
+        &owner,
+        "page",
+        page(
+            "contact",
+            false,
+            vec![contact(json!({"phone": PHONE, "address": ADDRESS}))],
+        ),
+    )
+    .await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "contact")["done"], false, "{body}");
+}
