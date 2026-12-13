@@ -28,5 +28,5 @@ export const ai: Lesson = {
 		{ term: 'پوشاندن', meaning: 'برداشتن اطلاعات شخصی از متن پیش از فرستادن، و گذاشتن نشانه‌ای به جایش.' },
 		{ term: 'پیشنهاد', meaning: 'تغییری که دستیار در سایت می‌خواهد بدهد و منتظر تأیید شماست.' }
 	],
-	screen: { href: '/settings/brain', label: 'تنظیمات دستیار' }
+	screen: { href: '/settings/brain', label: 'اطلاعات کسب‌وکار' }
 };
