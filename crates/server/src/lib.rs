@@ -20,6 +20,7 @@ pub mod problem;
 pub mod public;
 pub mod render;
 pub mod seo;
+pub mod sms_alarm;
 pub mod status;
 pub mod storage;
 pub mod supervise;

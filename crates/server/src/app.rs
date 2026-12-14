@@ -7,6 +7,7 @@ use crate::{
     public,
     render::Renderer,
 };
+use anyhow::Context;
 use axum::Router;
 use karb_core::{
     agent::{AgentDeps, Brain},
@@ -33,6 +34,7 @@ use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_kavenegar::Kavenegar;
 use karb_provider_openai_compat::OpenAiCompat;
+use karb_provider_smsgate::{Limits, SmsGate};
 use karb_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -97,20 +99,31 @@ pub struct AppState {
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    let caps = capabilities(&config)?;
-    build_app_with(config, modules, caps).await
+    let (caps, gates) = capabilities_and_gates(&config)?;
+    let (app, state) = build_app_with(config, modules, caps).await?;
+    crate::sms_alarm::spawn(&state, gates);
+    Ok((app, state))
 }
 
 /// Providers from the site config: Bale when `[bale]` is present, each
 /// `[[sms]]` and then each `[[ai]]` in file order (failover order), then
 /// Zibal when `[zibal]` is.
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
+    Ok(capabilities_and_gates(config)?.0)
+}
+
+/// [`capabilities`], plus a handle on each smsgate provider for the
+/// silent-gateway alarm (`sms_alarm`).
+pub fn capabilities_and_gates(
+    config: &Config,
+) -> anyhow::Result<(Capabilities, Vec<Arc<SmsGate>>)> {
     let mut caps = Capabilities::default();
+    let mut gates = Vec::new();
     if let Some(b) = &config.bale {
         caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
     }
     for s in &config.sms {
-        // The key lives in a file, never in the config; errors name the path only.
+        // The secret lives in a file, never in the config; errors name the path only.
         let key = std::fs::read_to_string(&s.key_file).map_err(|e| {
             anyhow::anyhow!(
                 "reading [[sms]] key_file {}: {}",
@@ -118,13 +131,32 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
                 e.kind()
             )
         })?;
+        let timeout = Duration::from_secs(s.timeout_secs);
+        if s.provider == "smsgate" {
+            let d = Limits::default();
+            let gate = Arc::new(SmsGate::new(
+                s.api_base
+                    .clone()
+                    .context("[[sms]] smsgate needs api_base")?,
+                s.user.clone().context("[[sms]] smsgate needs user")?,
+                key,
+                Limits {
+                    timeout,
+                    daily_cap: s.daily_cap.unwrap_or(d.daily_cap),
+                    cooldown: s.cooldown_secs.map_or(d.cooldown, Duration::from_secs),
+                },
+            )?);
+            gates.push(gate.clone());
+            caps = caps.with_sms(gate);
+            continue;
+        }
         caps = caps.with_sms(Arc::new(Kavenegar::new(
             key,
             s.api_base
                 .clone()
                 .unwrap_or_else(Kavenegar::default_api_base),
             s.sender.clone(),
-            Some(Duration::from_secs(s.timeout_secs)),
+            Some(timeout),
         )?));
     }
     for a in &config.ai {
@@ -145,7 +177,7 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
             Duration::from_secs(z.timeout_secs),
         )?));
     }
-    Ok(caps)
+    Ok((caps, gates))
 }
 
 /// A startup warning when the config looks like it sits behind a local
@@ -636,6 +668,9 @@ mod tests {
             key_file: key_file.clone(),
             api_base: None,
             sender: None,
+            user: None,
+            daily_cap: None,
+            cooldown_secs: None,
             timeout_secs: 10,
         }];
         let caps = capabilities(&c).unwrap();
@@ -644,6 +679,21 @@ mod tests {
         c.sms[0].key_file = dir.path().join("missing");
         let e = capabilities(&c).unwrap_err();
         assert!(format!("{e:#}").contains("key_file"));
+
+        // smsgate first, kavenegar second: one gate handle for the alarm
+        let gate_key = dir.path().join("sg.key");
+        std::fs::write(&gate_key, "SECRETPASS\n").unwrap();
+        c.sms[0].key_file = key_file;
+        let mut gate = c.sms[0].clone();
+        gate.provider = "smsgate".into();
+        gate.key_file = gate_key;
+        gate.api_base = Some("http://192.0.2.1:8080".parse().unwrap());
+        gate.user = Some("u".into());
+        c.sms.insert(0, gate);
+        let (caps, gates) = capabilities_and_gates(&c).unwrap();
+        assert_eq!(gates.len(), 1);
+        assert!(!format!("{caps:?} {:?}", gates[0]).contains("SECRET"));
+        assert!(format!("{caps:?}").contains("[\"smsgate\", \"kavenegar\"]"));
     }
 
     #[test]
