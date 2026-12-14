@@ -177,6 +177,8 @@ pub async fn collect(
         ),
     );
 
+    sms(&mut r, pool, config).await;
+
     key_files(&mut r, config);
 
     r.push(
@@ -282,6 +284,34 @@ async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messe
         Level::Healthy
     };
     r.push("outbox", level, detail);
+}
+
+/// The `sms` line: providers in failover order, and since when the phone
+/// gateway has been failing (#318, recorded by `sms_alarm`).
+async fn sms(r: &mut Report, pool: &SqlitePool, config: &Config) {
+    if config.sms.is_empty() {
+        r.push("sms", Level::Healthy, "none");
+        return;
+    }
+    let order: Vec<&str> = config.sms.iter().map(|s| s.provider.as_str()).collect();
+    let mut detail = format!("{} (failover order)", order.join(", "));
+    let mut level = Level::Healthy;
+    if order.contains(&"smsgate") {
+        match crate::sms_alarm::recorded_failing(pool, "smsgate").await {
+            Ok(None) => {}
+            Ok(Some(since)) => {
+                level = Level::Degraded;
+                detail.push_str(&format!(
+                    "; smsgate failing since {since}: check the phone (battery, network, app)"
+                ));
+            }
+            Err(e) => {
+                level = Level::Degraded;
+                detail.push_str(&format!("; smsgate state unreadable: {e}"));
+            }
+        }
+    }
+    r.push("sms", level, detail);
 }
 
 /// Each provider key file (#128) must be readable and non-empty, or that

@@ -42,7 +42,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// helpers; 24,786 with both.
 /// Raised to 24,900 by #276 (owner setup link, `core-change`): the one-time
 /// setup token in `core::auth` and migration 0023; 24,865 with #211 and #256.
-const CORE_LINE_BUDGET: usize = 24_900;
+/// Raised to 25,000 by #318 (`core-change`): `[[sms]] provider = "smsgate"`
+/// (user, daily cap, cooldown) in `core::config`, where every provider's
+/// config is parsed, and its parse test; 24,969 with it.
+const CORE_LINE_BUDGET: usize = 25_000;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

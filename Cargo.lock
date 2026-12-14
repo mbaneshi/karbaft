@@ -1608,6 +1608,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-smsgate"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "karb-core",
+ "karb-provider-kavenegar",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-zibal"
 version = "0.1.0"
 dependencies = [
@@ -1647,6 +1662,7 @@ dependencies = [
  "karb-provider-kavenegar",
  "karb-provider-openai-compat",
  "karb-provider-s3",
+ "karb-provider-smsgate",
  "karb-provider-zibal",
  "mime_guess",
  "minijinja",

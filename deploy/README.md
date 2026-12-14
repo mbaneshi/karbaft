@@ -140,6 +140,50 @@ and the running site can no longer write (logins fail with a server error and
 the journal says `attempt to write a readonly database`). If that already
 happened, `sudo systemctl restart karb@<site>` hands the directory back.
 
+### SMS through a phone (smsgate, #318)
+
+`smsgate` sends through an Android phone with its own SIM running the "SMS
+Gateway for Android" app (SMSGate) in **Local server** mode (port 8080 by
+default, HTTP Basic auth). karb reaches the phone over a private overlay
+network (WireGuard) at a private address. The `[[sms]]` entries are tried in
+file order, so put Kavenegar second: the phone must never be the only path
+(FD-21).
+
+```toml
+[[sms]]
+provider = "smsgate"
+api_base = "http://<phone-private-ip>:8080"
+user = "<gateway-user>"
+key_file = "smsgate.key"     # /etc/karb/<site>.d/smsgate.key: the gateway password
+# daily_cap = 20             # messages per Tehran day; past it, the next provider
+# cooldown_secs = 600        # after a failure the phone is skipped this long
+# timeout_secs = 2           # per call
+
+[[sms]]
+provider = "kavenegar"
+key_file = "kavenegar.key"
+```
+
+Store the password the same way as any provider key (`install -m 600
+/dev/stdin /etc/karb/<site>.d/smsgate.key`, then restart). Never write the
+phone's address, user or password into this repo.
+
+The daily cap, the cooldown and the "failing since" time are kept in memory:
+a restart resets the day's count and ends a cooldown early.
+
+**Silent-gateway alarm.** A phone can stop sending without a sound (battery
+optimisation, lost network). When smsgate sends start failing, the server
+writes an `sms_gateway.failing` event and tells the owner once through
+`notify` (the linked Bale chat, and an SMS that goes out through the next
+provider); when a send succeeds again it writes `sms_gateway.recovered` and
+tells the owner once more. `karb status` has an `sms` line listing the
+providers in failover order; it is `degraded` with `smsgate failing since
+<time>` while the last record says failing. After a restart the record stays
+until a send through the phone succeeds.
+
+Use it for alerts and sign-in codes at low volume, never for marketing: it is
+a personal SIM, and operators limit what it may send.
+
 ## Two targets
 
 | Target | Where | How it runs | Command |

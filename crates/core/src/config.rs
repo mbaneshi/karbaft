@@ -520,37 +520,55 @@ impl std::fmt::Debug for AiConfig {
     }
 }
 
-/// One `[[sms]]` entry. The API key is never in the config: `key_file` names a
-/// file holding it. Hand-deserialized so no error quotes a value.
+/// One `[[sms]]` entry. The secret (Kavenegar's API key, SMSGate's
+/// password) is never in the config: `key_file` names a file holding it.
+/// Hand-deserialized so no error quotes a value.
 #[derive(Clone)]
 pub struct SmsConfig {
-    /// Only `"kavenegar"` for now.
+    /// `"kavenegar"` or `"smsgate"` (a phone running SMSGate's local server).
     pub provider: String,
-    /// File holding the provider API key. A bare file name is a per-site
+    /// File holding the provider secret. A bare file name is a per-site
     /// key file (see [`resolve_key_file`]); `Config::load` stores the
     /// resolved path here.
     pub key_file: PathBuf,
+    /// Required for smsgate (the phone's address, e.g. `http://<ip>:8080`).
     pub api_base: Option<url::Url>,
-    /// Sender line number; absent: the account default.
+    /// Kavenegar's sender line number; absent: the account default.
     pub sender: Option<String>,
+    /// smsgate only, required: the Basic-auth user.
+    pub user: Option<String>,
+    /// smsgate only: messages per day (provider default 20).
+    pub daily_cap: Option<u32>,
+    /// smsgate only: seconds the phone is skipped after a failure (default 600).
+    pub cooldown_secs: Option<u64>,
+    /// Default 10 for kavenegar, 2 for smsgate.
     pub timeout_secs: u64,
 }
 
 impl<'de> Deserialize<'de> for SmsConfig {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<SmsConfig, D::Error> {
         use serde::de::Error;
+        const KEYS: &str = "`provider`, `key_file`, `api_base`, `sender`, `user`, \
+                            `daily_cap`, `cooldown_secs` or `timeout_secs`";
         let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
             return Err(D::Error::custom("[[sms]] entry must be a table"));
         };
         if let Some(k) = t.keys().find(|k| {
             !matches!(
                 k.as_str(),
-                "provider" | "key_file" | "api_base" | "sender" | "timeout_secs"
+                "provider"
+                    | "key_file"
+                    | "api_base"
+                    | "sender"
+                    | "user"
+                    | "daily_cap"
+                    | "cooldown_secs"
+                    | "timeout_secs"
             )
         }) {
             let k: String = k.chars().take(32).collect();
             return Err(D::Error::custom(format!(
-                "unknown key `{k}` in [[sms]]; expected `provider`, `key_file`, `api_base`, `sender` or `timeout_secs`"
+                "unknown key `{k}` in [[sms]]; expected {KEYS}"
             )));
         }
         let string = |key: &str| -> Result<Option<String>, D::Error> {
@@ -563,34 +581,66 @@ impl<'de> Deserialize<'de> for SmsConfig {
                 Some(_) => Err(D::Error::custom(format!("[[sms]] {key} must be a string"))),
             }
         };
+        // `min` is 0 or 1; never quotes the value.
+        let int = |key: &str, min: i64| -> Result<Option<u64>, D::Error> {
+            match t.get(key) {
+                None => Ok(None),
+                Some(toml::Value::Integer(n)) if *n >= min => Ok(Some(*n as u64)),
+                Some(_) => Err(D::Error::custom(format!(
+                    "[[sms]] {key} must be an integer of at least {min}"
+                ))),
+            }
+        };
         let provider =
             string("provider")?.ok_or_else(|| D::Error::custom("[[sms]] provider is missing"))?;
-        if provider != "kavenegar" {
-            return Err(D::Error::custom(
-                "[[sms]] provider is not supported; expected `kavenegar`",
-            ));
+        let gate = match provider.as_str() {
+            "kavenegar" => false,
+            "smsgate" => true,
+            _ => {
+                return Err(D::Error::custom(
+                    "[[sms]] provider is not supported; expected `kavenegar` or `smsgate`",
+                ));
+            }
+        };
+        let only = |key: &str, for_gate: bool| -> Result<(), D::Error> {
+            if t.contains_key(key) && gate != for_gate {
+                return Err(D::Error::custom(format!(
+                    "[[sms]] {key} applies only to provider `{}`",
+                    if for_gate { "smsgate" } else { "kavenegar" }
+                )));
+            }
+            Ok(())
+        };
+        for k in ["user", "daily_cap", "cooldown_secs"] {
+            only(k, true)?;
         }
+        only("sender", false)?;
         let key_file =
             string("key_file")?.ok_or_else(|| D::Error::custom("[[sms]] key_file is missing"))?;
         let api_base = string("api_base")?
             .map(|s| url::Url::parse(&s))
             .transpose()
             .map_err(|e| D::Error::custom(format!("[[sms]] api_base is not a valid url: {e}")))?;
-        let timeout_secs = match t.get("timeout_secs") {
-            None => 10,
-            Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
-            Some(_) => {
-                return Err(D::Error::custom(
-                    "[[sms]] timeout_secs must be a positive integer",
-                ));
-            }
-        };
+        let user = string("user")?;
+        if gate && (api_base.is_none() || user.is_none()) {
+            return Err(D::Error::custom(
+                "[[sms]] provider `smsgate` needs `api_base` and `user`",
+            ));
+        }
+        let daily_cap = int("daily_cap", 1)?
+            .map(|n| {
+                u32::try_from(n).map_err(|_| D::Error::custom("[[sms]] daily_cap is too large"))
+            })
+            .transpose()?;
         Ok(SmsConfig {
             provider,
             key_file: PathBuf::from(key_file),
             api_base,
             sender: string("sender")?,
-            timeout_secs,
+            user,
+            daily_cap,
+            cooldown_secs: int("cooldown_secs", 0)?,
+            timeout_secs: int("timeout_secs", 1)?.unwrap_or(if gate { 2 } else { 10 }),
         })
     }
 }
@@ -602,6 +652,9 @@ impl std::fmt::Debug for SmsConfig {
             .field("key_file", &self.key_file)
             .field("api_base", &self.api_base.as_ref().map(|u| u.as_str()))
             .field("sender", &self.sender)
+            .field("user", &self.user)
+            .field("daily_cap", &self.daily_cap)
+            .field("cooldown_secs", &self.cooldown_secs)
             .field("timeout_secs", &self.timeout_secs)
             .finish()
     }
@@ -853,6 +906,57 @@ mod ai_tests {
         assert!(format!("{e:#}").contains("not supported"));
         assert!(load("[[sms]]\nprovider = \"kavenegar\"\n").is_err());
         assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\nbogus = 1\n").is_err());
+    }
+
+    #[test]
+    fn smsgate_entries_parse_and_reject_bad_input() {
+        const GATE: &str = "[[sms]]\nprovider = \"smsgate\"\nkey_file = \"/k/sg\"\n\
+                            api_base = \"http://10.0.0.2:8080\"\nuser = \"u\"\n";
+        let c = load(&format!(
+            "{GATE}[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k/kv\"\n"
+        ))
+        .unwrap();
+        let ids: Vec<_> = c.sms.iter().map(|s| s.provider.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["smsgate", "kavenegar"],
+            "file order is failover order"
+        );
+        let g = &c.sms[0];
+        assert_eq!(g.user.as_deref(), Some("u"));
+        assert_eq!(
+            (g.timeout_secs, g.daily_cap, g.cooldown_secs),
+            (2, None, None)
+        );
+        assert_eq!(c.sms[1].timeout_secs, 10);
+        let c = load(&format!(
+            "{GATE}daily_cap = 5\ncooldown_secs = 60\ntimeout_secs = 3\n"
+        ))
+        .unwrap();
+        let g = &c.sms[0];
+        assert_eq!(
+            (g.timeout_secs, g.daily_cap, g.cooldown_secs),
+            (3, Some(5), Some(60))
+        );
+        assert!(load(&format!("{GATE}cooldown_secs = 0\n")).is_ok());
+        for bad in [
+            "daily_cap = 0\n",
+            "daily_cap = \"x-secret\"\n",
+            "cooldown_secs = -1\n",
+            "sender = \"1000\"\n",
+        ] {
+            let e = load(&format!("{GATE}{bad}")).unwrap_err();
+            assert!(!format!("{e:#}").contains("secret"), "{e:#}");
+        }
+        // smsgate needs its address and user; kavenegar takes neither user nor cap
+        let no_base = "[[sms]]\nprovider = \"smsgate\"\nkey_file = \"/k\"\nuser = \"u\"\n";
+        assert!(load(no_base).is_err());
+        let no_user =
+            "[[sms]]\nprovider = \"smsgate\"\nkey_file = \"/k\"\napi_base = \"http://h\"\n";
+        assert!(load(no_user).is_err());
+        let kv = "[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\n";
+        assert!(load(&format!("{kv}user = \"u\"\n")).is_err());
+        assert!(load(&format!("{kv}daily_cap = 3\n")).is_err());
     }
 
     #[test]
