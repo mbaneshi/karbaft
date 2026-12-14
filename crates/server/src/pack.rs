@@ -20,7 +20,9 @@
 //! filled from [`PackVars`] before anything else, in one pass: a value is
 //! never expanded again, so a name holding `{{city}}`, quotes or `$(…)` lands
 //! verbatim. A missing value fills with nothing, so a pack must read well
-//! either way. Any other `{{…}}` is left as it is.
+//! either way; `{{business_name|text}}` fills with `text` instead when the
+//! value is missing or blank (the fallback is the pack's own text, copied
+//! as it is). Any other `{{…}}` is left as it is.
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
@@ -429,12 +431,16 @@ impl PackVars {
         Ok(vars)
     }
 
-    fn value(&self, key: &str) -> Option<&str> {
-        match key {
-            "business_name" => Some(self.business_name.as_deref().unwrap_or("")),
-            "city" => Some(self.city.as_deref().unwrap_or("")),
-            _ => None,
-        }
+    /// `key` or `key|fallback`: the value, or the fallback (empty for a bare
+    /// key) when the value is missing or blank. `None` for an unknown key.
+    fn value<'a>(&'a self, inner: &'a str) -> Option<&'a str> {
+        let (key, fallback) = inner.split_once('|').unwrap_or((inner, ""));
+        let value = match key {
+            "business_name" => self.business_name.as_deref(),
+            "city" => self.city.as_deref(),
+            _ => return None,
+        };
+        Some(value.filter(|v| !v.trim().is_empty()).unwrap_or(fallback))
     }
 
     /// One pass over `s`: each known placeholder becomes its value, which is
@@ -732,6 +738,28 @@ mod tests {
             "{{city}} $(x)/شیراز/{{other}}/{{"
         );
         assert_eq!(PackVars::default().fill_str("a{{city}}b"), "ab");
+    }
+
+    #[test]
+    fn fill_falls_back_when_missing_or_blank() {
+        let none = PackVars::default();
+        assert_eq!(
+            none.fill_str("{{business_name|دفتر}} در {{city|شهر شما}}"),
+            "دفتر در شهر شما"
+        );
+        let blank = PackVars {
+            business_name: Some("  ".into()),
+            city: Some(String::new()),
+        };
+        assert_eq!(blank.fill_str("{{business_name|ما}}/{{city|x}}"), "ما/x");
+        let given = PackVars {
+            business_name: Some("تابان|{{city|y}}".into()),
+            city: Some("شیراز".into()),
+        };
+        assert_eq!(
+            given.fill_str("{{business_name|ما}}/{{city|x}}/{{other|z}}"),
+            "تابان|{{city|y}}/شیراز/{{other|z}}"
+        );
     }
 
     #[test]

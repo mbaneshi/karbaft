@@ -207,3 +207,42 @@ fn a_bad_vars_file_fails_before_writing() {
     // Refused before the site was opened: not even a database was made.
     assert!(!tmp.path().join("data").exists());
 }
+
+/// G8 (runbook of #282): the built-in starter pack names the business and its
+/// city when they are given, and reads as before when they are not.
+#[test]
+fn professional_pack_names_the_business() {
+    let pro = pack::by_name("professional").unwrap();
+    let vars = PackVars {
+        business_name: Some("دفتر فنی تابان".into()),
+        city: Some("شیراز".into()),
+    };
+    let filled = serde_json::to_string(&pack::fill(&pro, &vars).unwrap()).unwrap();
+    assert!(!filled.contains("{{"), "{filled}");
+    assert!(
+        filled.contains(r#""title":"دفتر فنی تابان""#),
+        "hero: {filled}"
+    );
+    assert!(
+        filled.contains("پرونده‌های ملکی شیراز"),
+        "subtitle: {filled}"
+    );
+    assert!(
+        filled.contains("## درباره دفتر فنی تابان"),
+        "about: {filled}"
+    );
+    assert!(
+        filled.contains("به وب‌سایت دفتر فنی تابان خوش آمدید"),
+        "post: {filled}"
+    );
+
+    let plain = serde_json::to_string(&pack::fill(&pro, &PackVars::default()).unwrap()).unwrap();
+    assert!(!plain.contains("{{"), "{plain}");
+    assert!(
+        plain.contains(r#""title":"دفتر خدمات مهندسی""#),
+        "hero: {plain}"
+    );
+    assert!(plain.contains("## درباره ما"), "about: {plain}");
+    assert!(plain.contains("در شهر شما"), "about: {plain}");
+    assert!(plain.contains("به وب‌سایت دفتر خوش آمدید"), "post: {plain}");
+}
