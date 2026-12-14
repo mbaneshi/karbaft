@@ -95,6 +95,14 @@ pub enum CommandError {
     /// The payment gateway could not open a payment (C4).
     #[error("payment gateway unavailable")]
     PaymentUnavailable,
+    /// One op of an approved changeset failed, so none was applied. The
+    /// code is the op's own.
+    #[error("operation {op} ({command}) failed, nothing was applied: {source}")]
+    ChangesetOp {
+        op: usize,
+        command: String,
+        source: Box<CommandError>,
+    },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -119,6 +127,7 @@ impl CommandError {
             CommandError::ChangesetDecided => "changeset.decided",
             CommandError::ChangesetStale => "changeset.stale",
             CommandError::PaymentUnavailable => "payment.unavailable",
+            CommandError::ChangesetOp { source, .. } => source.code(),
             CommandError::Other(_) => "internal",
         }
     }
@@ -131,6 +140,10 @@ pub trait Command: Send + Sync {
     const DESCRIPTION: &'static str;
     const PERMISSION: &'static str;
     const AUTONOMY: Autonomy;
+    /// An anonymous visitor may run this command when it holds the
+    /// permission. The reviewed list lives in
+    /// `crates/server/tests/h0_safety.rs` (`VISITOR_COMMANDS`).
+    const VISITOR: bool = false;
     type Input: DeserializeOwned + JsonSchema + Send;
     type Output: Serialize + Send;
 
@@ -146,6 +159,11 @@ pub trait ErasedCommand: Send + Sync {
     fn permission(&self) -> &str;
     fn autonomy(&self) -> Autonomy;
     fn input_schema(&self) -> Value;
+    /// True when an anonymous visitor may run this command (with the
+    /// permission) even though it is not `Auto`. See `Command::VISITOR`.
+    fn visitor(&self) -> bool {
+        false
+    }
     /// False while the command cannot run (e.g. its module is disabled);
     /// such commands are left out of `list_for`.
     fn available(&self) -> bool {
@@ -167,6 +185,9 @@ impl<C: Command + 'static> ErasedCommand for C {
     }
     fn autonomy(&self) -> Autonomy {
         C::AUTONOMY
+    }
+    fn visitor(&self) -> bool {
+        C::VISITOR
     }
     fn input_schema(&self) -> Value {
         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
@@ -216,6 +237,14 @@ impl Commands {
     /// Policy runs before deserialization so an unauthorised caller learns
     /// nothing about the input shape.
     pub async fn run(&self, ctx: &Ctx, name: &str, input: Value) -> Result<Value, CommandError> {
+        self.authorize(ctx, name)?.run(ctx, input).await
+    }
+
+    /// The checks [`Commands::run`] makes before it executes: not-found,
+    /// policy, agent/visitor autonomy. For a caller that applies a
+    /// command's effect itself on its own transaction (an approved
+    /// changeset), so the registry's checks keep applying to it.
+    pub fn authorize(&self, ctx: &Ctx, name: &str) -> Result<&dyn ErasedCommand, CommandError> {
         let cmd = self
             .by_name
             .get(name)
@@ -235,8 +264,10 @@ impl Commands {
                     });
                 }
             },
-            // Fail closed: an anonymous visitor runs only `Auto` commands,
-            // whatever permissions it was handed.
+            // Fail closed: an anonymous visitor runs only `Auto` commands
+            // and the reviewed allowlist (`Command::VISITOR`), whatever
+            // permissions it was handed.
+            ActorKind::Visitor if cmd.visitor() => {}
             ActorKind::Visitor => match cmd.autonomy() {
                 Autonomy::Auto => {}
                 Autonomy::Ask | Autonomy::Never => {
@@ -246,7 +277,7 @@ impl Commands {
                 }
             },
         }
-        cmd.run(ctx, input).await
+        Ok(cmd.as_ref())
     }
 
     /// The input schema of a registered command (whether or not it is
@@ -255,7 +286,7 @@ impl Commands {
         self.by_name.get(name).map(|c| c.input_schema())
     }
 
-    /// `[{ name, description, permission, autonomy, input_schema }]`, sorted by name.
+    /// `[{ name, description, permission, autonomy, visitor, input_schema }]`, sorted by name.
     pub fn list(&self) -> Value {
         self.describe(|_| true)
     }
@@ -286,6 +317,7 @@ impl Commands {
                         "description": c.description(),
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
+                        "visitor": c.visitor(),
                         "input_schema": c.input_schema(),
                     })
                 })

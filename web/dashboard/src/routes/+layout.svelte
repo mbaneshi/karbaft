@@ -31,7 +31,10 @@
 	let loadError = $state('');
 	let attempt = $state(0);
 
-	const onLogin = $derived(page.url.pathname.replace(/\/$/, '') === `${base}/login`);
+	// Sign-in and the owner's first-password page stand alone: no session yet.
+	const onLogin = $derived(
+		[`${base}/login`, `${base}/setup`].includes(page.url.pathname.replace(/\/$/, ''))
+	);
 	// Entries come from each route's own `menu.ts` (see `$lib/menu`).
 	const menu = $derived(buildMenu(routeMenus, ctx));
 	const path = $derived(page.url.pathname.slice(base.length));

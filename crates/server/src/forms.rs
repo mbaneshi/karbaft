@@ -64,6 +64,13 @@ impl RateLimiter {
         RateLimiter::new(5, Duration::minutes(10), 10_000)
     }
 
+    /// Booking holds and code confirms: 30 per 10 minutes per address,
+    /// generous because one visitor may retry a typo or a code, and many
+    /// users share one IPv4 behind carrier NAT (spec §5.5).
+    pub fn booking() -> RateLimiter {
+        RateLimiter::new(30, Duration::minutes(10), 10_000)
+    }
+
     /// Failed sign-ins: 10 per 15 minutes per client address (#53).
     pub fn login_by_ip() -> RateLimiter {
         RateLimiter::new(10, Duration::minutes(15), 10_000)
@@ -97,6 +104,10 @@ impl RateLimiter {
             q.pop_front();
         }
         if q.len() >= self.limit {
+            if q.is_empty() {
+                // A zero limit: leave no empty entry behind.
+                h.by_key.remove(key);
+            }
             return false;
         }
         q.push_back(now);
@@ -107,6 +118,10 @@ impl RateLimiter {
     /// Records nothing: pair with [`RateLimiter::record`] to count only
     /// some outcomes (e.g. failed logins).
     pub fn retry_after(&self, key: &str, now: DateTime<Utc>) -> Option<Duration> {
+        if self.limit == 0 {
+            // A zero limit refuses everything: there is never a free slot.
+            return Some(self.window);
+        }
         let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         let cutoff = now - self.window;
         let q = h.by_key.get_mut(key)?;
@@ -136,6 +151,18 @@ impl RateLimiter {
             }
         }
         h.by_key.entry(key.to_owned()).or_default().push_back(now);
+    }
+
+    /// Takes back the most recent hit for `key` (a reservation by
+    /// [`RateLimiter::allow`] that was not used). No-op when there is none.
+    pub fn refund(&self, key: &str) {
+        let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(q) = h.by_key.get_mut(key) {
+            q.pop_back();
+            if q.is_empty() {
+                h.by_key.remove(key);
+            }
+        }
     }
 
     /// Number of keys held (for tests and metrics).
@@ -202,7 +229,7 @@ fn ip_key(ip: IpAddr) -> String {
 
 /// Persian copy for the validation codes a lead form can produce (mirrors
 /// the dashboard's `fieldMessage`).
-fn field_message(code: &str) -> &'static str {
+pub(crate) fn field_message(code: &str) -> &'static str {
     match code {
         "required" => "این خانه لازم است.",
         "minLength" => "این خانه نباید خالی باشد.",
@@ -415,6 +442,7 @@ pub async fn submit(
         block_id: Some(block_id.clone()),
         errors,
         values,
+        ..Default::default()
     };
 
     // 4. A form that asks for consent is not sent without it.
@@ -461,6 +489,35 @@ mod tests {
         assert!(!l.allow("a", t(599)));
         assert!(l.allow("a", t(600)));
         assert!(!l.allow("a", t(600)), "window full again");
+    }
+
+    #[test]
+    fn refund_takes_back_the_latest_hit() {
+        let l = RateLimiter::new(2, Duration::minutes(10), 10);
+        l.refund("a"); // nothing to take back
+        assert!(l.is_empty());
+        assert!(l.allow("a", t(0)));
+        assert!(l.allow("a", t(5)));
+        assert!(!l.allow("a", t(6)));
+        l.refund("a");
+        assert!(l.allow("a", t(7)), "the refunded slot is free again");
+        assert!(!l.allow("a", t(8)));
+        // The oldest hit stays: the window still slides from t=0.
+        l.refund("a");
+        assert!(l.retry_after("a", t(8)).is_none());
+        l.refund("a");
+        l.refund("a");
+        assert!(l.is_empty(), "an emptied key is dropped");
+    }
+
+    #[test]
+    fn zero_limit_refuses_always() {
+        let l = RateLimiter::new(0, Duration::hours(1), 10);
+        assert!(!l.allow("site", t(0)));
+        assert!(!l.allow("site", t(1)));
+        assert_eq!(l.retry_after("site", t(2)), Some(Duration::hours(1)));
+        assert_eq!(l.retry_after("never-seen", t(2)), Some(Duration::hours(1)));
+        assert!(l.is_empty());
     }
 
     #[test]

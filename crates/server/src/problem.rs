@@ -182,6 +182,11 @@ impl From<AuthError> for Problem {
             AuthError::WeakPassword(why) => {
                 Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "auth.weak_password", why)
             }
+            AuthError::Expired => Problem::new(
+                StatusCode::GONE,
+                "auth.link_expired",
+                "the setup link has expired",
+            ),
             AuthError::Other(err) => Problem::internal(&err),
         }
     }
@@ -258,6 +263,15 @@ impl From<CommandError> for Problem {
                 "payment.unavailable",
                 "the payment gateway is unavailable; try again shortly",
             ),
+            CommandError::ChangesetOp {
+                op,
+                command,
+                source,
+            } => {
+                let mut p = Problem::from(*source);
+                p.detail = format!("operation {op} ({command}): {}", p.detail);
+                p
+            }
             CommandError::Other(err) => Problem::internal(&err),
         }
     }

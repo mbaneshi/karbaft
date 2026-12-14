@@ -107,6 +107,7 @@
   },
   "posts": { "title": "آخرین نوشته‌ها", "count": 3 },
   "form": { "title": "درخواست نوبت", "target": "lead", "submit_label": "ارسال درخواست" },
+  "booking": { "title": "نوبت آنلاین", "submit_label": "گرفتن نوبت" },
   "header": { "cta_label": "تماس", "cta_href": "tel:02100000000" },
   "footer": { "note": "کلینیک دندان‌پزشکی نمونه، از ۱۳۹۰." }
 }

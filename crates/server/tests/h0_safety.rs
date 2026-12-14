@@ -221,10 +221,17 @@ async fn reads_are_not_checked() {
 /// Commands an agent may run without approval. Each entry needs a reason.
 /// `*.intake`: accepts only the entity's intake fields, which any anonymous
 /// visitor may already submit through the public form.
+/// `appointment.find_slots`: a read of free times; no personal data, and a
+/// visitor may already run it.
+/// `appointment.day`: a read (`Auto`); an agent sees no patient name and only the
+/// last four digits of a mobile.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
 fn agent_auto_allowed(name: &str) -> bool {
-    name.ends_with(".intake") || name == "knowledge.search"
+    name.ends_with(".intake")
+        || name == "appointment.find_slots"
+        || name == "appointment.day"
+        || name == "knowledge.search"
 }
 
 /// F1: over the full application registry, an agent holding every
@@ -260,6 +267,102 @@ async fn f1_agent_default_deny_over_every_command() {
         }
     }
     assert!(leaks.is_empty(), "agent ran without approval: {leaks:#?}");
+}
+
+/// The reviewed list of non-`Auto` commands an anonymous visitor may run
+/// (`Command::VISITOR`). Adding a name here is a security review.
+/// `appointment.hold`: re-checks the slot in its write transaction, one
+/// live hold per mobile, a per-mobile cap; `Never`, so no agent runs it.
+const VISITOR_COMMANDS: &[&str] = &[
+    "appointment.find_slots",
+    "appointment.hold",
+    "appointment.confirm",
+    // `appointment.cancel_by_link`: looks a booking up only by the sha256 of
+    // a 256-bit token from the patient's SMS; cancels only inside the
+    // self-cancel window; `Never`, so no agent runs it (Task 13).
+    "appointment.cancel_by_link",
+];
+
+/// F1 for visitors: a visitor holding every permission runs only the
+/// lead-form intake commands and the reviewed `VISITOR_COMMANDS`; every
+/// other command is forbidden.
+#[tokio::test]
+async fn f1_visitor_runs_only_the_reviewed_list() {
+    let (_app, state, _d) = setup().await;
+    let visitor = Actor {
+        sub: "visitor".into(),
+        username: "visitor".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Visitor,
+    };
+    let ctx = Ctx::system(visitor);
+    let list = state.commands.list();
+    let entries = list.as_array().unwrap();
+    let names: Vec<String> = entries
+        .iter()
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(names.len() > 5, "registry looks empty: {names:?}");
+
+    let mut marked: Vec<&str> = entries
+        .iter()
+        .filter(|c| c["visitor"].as_bool().expect("list entry has `visitor`"))
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    marked.sort_unstable();
+    let mut reviewed = VISITOR_COMMANDS.to_vec();
+    // A build without the appointments module registers none of its commands.
+    reviewed.retain(|n| cfg!(feature = "appointments") || !n.starts_with("appointment."));
+    reviewed.sort_unstable();
+    assert_eq!(
+        marked, reviewed,
+        "commands marked VISITOR must equal the reviewed VISITOR_COMMANDS"
+    );
+
+    let mut leaks = vec![];
+    for name in &names {
+        // `knowledge.search` refuses `{}` at its schema, before its own
+        // visitor check; `visitor_cannot_search_knowledge` covers it.
+        if name.ends_with(".intake")
+            || VISITOR_COMMANDS.contains(&name.as_str())
+            || name == "knowledge.search"
+        {
+            continue;
+        }
+        match state.commands.run(&ctx, name, json!({})).await {
+            Err(CommandError::Forbidden { .. }) => {}
+            other => leaks.push(format!("{name}: {other:?}")),
+        }
+    }
+    assert!(
+        leaks.is_empty(),
+        "visitor ran an unlisted command: {leaks:#?}"
+    );
+}
+
+/// `knowledge.search` is `Auto`, which lets a visitor through the autonomy
+/// gate; the command itself refuses any visitor, whatever it holds.
+#[tokio::test]
+async fn visitor_cannot_search_knowledge() {
+    let (_app, state, _d) = setup().await;
+    let visitor = Actor {
+        sub: "visitor".into(),
+        username: "visitor".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Visitor,
+    };
+    let out = state
+        .commands
+        .run(
+            &Ctx::system(visitor),
+            "knowledge.search",
+            json!({"query": "x"}),
+        )
+        .await;
+    assert!(
+        matches!(out, Err(CommandError::Forbidden { .. })),
+        "expected Forbidden, got {out:?}"
+    );
 }
 
 /// Module public pages a visitor can reach (ADR 0026), as
@@ -336,4 +439,130 @@ async fn agent_without_kb_read_cannot_search() {
         matches!(out, Err(CommandError::Forbidden { .. })),
         "expected Forbidden, got {out:?}"
     );
+}
+
+/// Hard gate (#211): the cancel link's origin is trusted only from the
+/// server's booking routes. A signed-in `/v1` caller that sends
+/// `cancel_base` books, but no SMS points anywhere it chose and no cancel
+/// token is stored.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn v1_caller_cannot_set_cancel_base() {
+    let (app, state, _d) = setup().await;
+    let cookie = login(&app).await;
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let make = |t: &'static str, data: Value| {
+        let (state, owner) = (state.clone(), owner.clone());
+        async move {
+            state
+                .commands
+                .run(&owner, &format!("{t}.create"), json!({ "data": data }))
+                .await
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    make(
+        "booking_settings",
+        json!({"key": "site", "sms_code": false, "min_notice_min": 0}),
+    )
+    .await;
+    let loc = make("location", json!({"name": "کلینیک"})).await;
+    let svc = make(
+        "service",
+        json!({"name": "ویزیت", "duration_min": 30, "location": loc}),
+    )
+    .await;
+    let p = make("provider", json!({"name": "دکتر", "location": loc})).await;
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] {
+        make(
+            "availability_rule",
+            json!({"provider": p, "weekday": wd, "start": "00:00", "end": "23:55"}),
+        )
+        .await;
+    }
+    make("provider_service", json!({"provider": p, "service": svc})).await;
+
+    let run = |name: &'static str, body: Value| {
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let res = app
+                .oneshot(req(
+                    "POST",
+                    &format!("/v1/commands/{name}"),
+                    Some(&cookie),
+                    &[],
+                    Some(body),
+                ))
+                .await
+                .unwrap();
+            let status = res.status();
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let (_, days) = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p}),
+    )
+    .await;
+    let day = days["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["free"] == true)
+        .expect("a free day")["date"]
+        .clone();
+    let (_, slots) = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p, "day": day}),
+    )
+    .await;
+    let token = slots["slots"][0]["token"].clone();
+    let start = slots["slots"][1]["start"].clone();
+    let evil = "https://evil.example";
+    let (s1, held) = run(
+        "appointment.hold",
+        json!({"token": token, "name": "مریم", "mobile": "09121234567", "answers": {},
+               "cancel_base": evil}),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::OK, "{held}");
+    let (s2, booked) = run(
+        "appointment.book",
+        json!({"service": svc, "provider": p, "start": start, "name": "مریم",
+               "mobile": "09121234567", "answers": {}, "idempotency_key": "gate",
+               "notify": true, "cancel_base": evil}),
+    )
+    .await;
+    assert_eq!(s2, StatusCode::OK, "{booked}");
+
+    let bodies: Vec<String> = sqlx::query_scalar("SELECT body FROM outbox WHERE channel = 'sms'")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(bodies.len(), 2, "{bodies:?}");
+    assert!(
+        bodies
+            .iter()
+            .all(|b| !b.contains("evil.example") && !b.contains("/b/cancel/")),
+        "{bodies:?}"
+    );
+    let hashes: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT json_extract(data, '$.cancel_token_hash') FROM appointments_booking",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(hashes, vec![None, None]);
 }

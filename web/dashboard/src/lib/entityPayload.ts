@@ -17,6 +17,8 @@ export function entityPayload(
 		const known = schema.properties?.[k] !== undefined;
 		if (known) {
 			if (v === '' || v === undefined) continue;
+			// A nullable field left empty (or cleared) is absent: the server reads it as «inherit».
+			if (v === null && isNullable(schema.properties![k]) && !required.has(k)) continue;
 			if (!required.has(k) && v === 0 && !(k in original)) continue;
 		}
 		out[k] = schema.properties?.[k]?.['x-widget'] === 'blocks' ? pruneEmpty(v) : v;
@@ -24,10 +26,13 @@ export function entityPayload(
 	return out;
 }
 
+export const isNullable = (f: FieldSchema) => Array.isArray(f.type) && f.type.includes('null');
+
 /** A value of the right type for a widget-bound field that has none yet. */
 export function emptyFor(f: FieldSchema): unknown {
 	if (f['x-widget'] === 'blocks') return { sections: [] };
 	if (f['x-widget'] === 'bale_link') return null;
+	if (isNullable(f) && f['x-widget'] === undefined && !(f.type as string[]).includes('string')) return null;
 	if (f.type === 'array') return [];
 	return f.type === 'boolean' ? false : f.type === 'number' || f.type === 'integer' ? 0 : '';
 }

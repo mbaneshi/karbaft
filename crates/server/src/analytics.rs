@@ -212,9 +212,13 @@ pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
 }
 
 /// Strips query and fragment, drops a trailing slash (except the root), and
-/// caps the length.
+/// caps the length. A booking cancel link (`/b/cancel/{token}`) is kept as
+/// `/b/cancel`: its token is a secret.
 pub fn normalize_path(raw: &str) -> String {
     let p = raw.split(['?', '#']).next().unwrap_or("");
+    if p.starts_with("/b/cancel/") {
+        return "/b/cancel".to_owned();
+    }
     let p = if p.len() > 1 {
         p.trim_end_matches('/')
     } else {
@@ -356,6 +360,16 @@ mod tests {
         assert_eq!(normalize_path("?x"), "/");
         let long = format!("/{}", "ا".repeat(500));
         assert_eq!(normalize_path(&long).chars().count(), MAX_PATH);
+    }
+
+    /// A cancel link's token is a secret: analytics keeps only the route.
+    #[test]
+    fn cancel_link_tokens_are_not_kept() {
+        let t = "ab".repeat(32);
+        assert_eq!(normalize_path(&format!("/b/cancel/{t}")), "/b/cancel");
+        assert_eq!(normalize_path(&format!("/b/cancel/{t}/?x")), "/b/cancel");
+        assert_eq!(normalize_path("/b/cancel"), "/b/cancel");
+        assert_eq!(normalize_path("/b/cancelled"), "/b/cancelled");
     }
 
     #[test]
