@@ -31,7 +31,7 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
         .unwrap(),
     ];
     for dry_run in [true, false] {
-        let err = pack::apply(&state, &p, dry_run)
+        let err = pack::apply(&state, &p, &karb_server::pack::PackVars::default(), dry_run)
             .await
             .unwrap_err()
             .to_string();

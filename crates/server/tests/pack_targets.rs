@@ -426,7 +426,14 @@ mod seed {
     #[tokio::test]
     async fn seed_rows_are_created_and_refs_resolved() {
         let (state, _d) = clinic_site().await;
-        let changes = pack::apply(&state, &fixture(), false).await.unwrap();
+        let changes = pack::apply(
+            &state,
+            &fixture(),
+            &karb_server::pack::PackVars::default(),
+            false,
+        )
+        .await
+        .unwrap();
         let l = lines(&changes);
         for want in [
             "+ seed location clinic",
@@ -455,8 +462,24 @@ mod seed {
     #[tokio::test]
     async fn seed_is_idempotent_on_second_apply() {
         let (state, _d) = clinic_site().await;
-        pack::apply(&state, &fixture(), false).await.unwrap();
-        let again = lines(&pack::apply(&state, &fixture(), false).await.unwrap());
+        pack::apply(
+            &state,
+            &fixture(),
+            &karb_server::pack::PackVars::default(),
+            false,
+        )
+        .await
+        .unwrap();
+        let again = lines(
+            &pack::apply(
+                &state,
+                &fixture(),
+                &karb_server::pack::PackVars::default(),
+                false,
+            )
+            .await
+            .unwrap(),
+        );
         assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
         assert!(
             again
@@ -496,7 +519,14 @@ mod seed {
     #[tokio::test]
     async fn owner_edits_and_deletes_survive_reapply() {
         let (state, _d) = clinic_site().await;
-        pack::apply(&state, &fixture(), false).await.unwrap();
+        pack::apply(
+            &state,
+            &fixture(),
+            &karb_server::pack::PackVars::default(),
+            false,
+        )
+        .await
+        .unwrap();
         // The owner renames the doctor and drops the Saturday morning rule.
         let (id, data, version): (String, String, i64) =
             sqlx::query_as("SELECT id, data, version FROM appointments_provider")
@@ -531,7 +561,16 @@ mod seed {
             .unwrap();
 
         for dry_run in [true, false] {
-            let again = lines(&pack::apply(&state, &fixture(), dry_run).await.unwrap());
+            let again = lines(
+                &pack::apply(
+                    &state,
+                    &fixture(),
+                    &karb_server::pack::PackVars::default(),
+                    dry_run,
+                )
+                .await
+                .unwrap(),
+            );
             assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
         }
         assert_eq!(
@@ -556,12 +595,28 @@ mod seed {
     #[tokio::test]
     async fn sites_seeded_before_the_ledger_match_by_data() {
         let (state, _d) = clinic_site().await;
-        pack::apply(&state, &fixture(), false).await.unwrap();
+        pack::apply(
+            &state,
+            &fixture(),
+            &karb_server::pack::PackVars::default(),
+            false,
+        )
+        .await
+        .unwrap();
         sqlx::query("DELETE FROM pack_seed")
             .execute(&state.pool)
             .await
             .unwrap();
-        let again = lines(&pack::apply(&state, &fixture(), false).await.unwrap());
+        let again = lines(
+            &pack::apply(
+                &state,
+                &fixture(),
+                &karb_server::pack::PackVars::default(),
+                false,
+            )
+            .await
+            .unwrap(),
+        );
         assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
         assert_eq!(count(&state, "appointments_provider").await, 1);
         // The ledger is filled in on the way.
@@ -577,10 +632,15 @@ mod seed {
             }
             let bad = with_seed(json!([{"type": t, "key": "x", "data": {"name": "الف"}}]));
             for dry_run in [true, false] {
-                let err = pack::apply(&state, &bad, dry_run)
-                    .await
-                    .unwrap_err()
-                    .to_string();
+                let err = pack::apply(
+                    &state,
+                    &bad,
+                    &karb_server::pack::PackVars::default(),
+                    dry_run,
+                )
+                .await
+                .unwrap_err()
+                .to_string();
                 assert_eq!(err, format!("pack may not seed personal data: {t}"));
             }
         }
@@ -591,7 +651,16 @@ mod seed {
     #[tokio::test]
     async fn seed_dry_run_writes_nothing() {
         let (state, _d) = clinic_site().await;
-        let l = lines(&pack::apply(&state, &fixture(), true).await.unwrap());
+        let l = lines(
+            &pack::apply(
+                &state,
+                &fixture(),
+                &karb_server::pack::PackVars::default(),
+                true,
+            )
+            .await
+            .unwrap(),
+        );
         assert!(l.iter().any(|a| a == "+ seed location clinic"), "{l:?}");
         assert!(
             l.iter().any(|a| a == "+ seed availability_rule dr-sat-pm"),
@@ -611,10 +680,15 @@ mod seed {
             {"type": "provider", "key": "dr", "data": {"name": "ب", "location": "@nowhere"}}
         ]));
         for dry_run in [true, false] {
-            let err = pack::apply(&state, &bad, dry_run)
-                .await
-                .unwrap_err()
-                .to_string();
+            let err = pack::apply(
+                &state,
+                &bad,
+                &karb_server::pack::PackVars::default(),
+                dry_run,
+            )
+            .await
+            .unwrap_err()
+            .to_string();
             assert!(err.contains("@nowhere"), "{err}");
         }
         assert_eq!(count(&state, "appointments_location").await, 0);
@@ -630,7 +704,7 @@ mod seed {
         v["chrome"] = Value::Null;
         let p: pack::Pack = serde_json::from_value(v).unwrap();
         for dry_run in [true, false] {
-            let err = pack::apply(&state, &p, dry_run)
+            let err = pack::apply(&state, &p, &karb_server::pack::PackVars::default(), dry_run)
                 .await
                 .unwrap_err()
                 .to_string();
@@ -643,7 +717,14 @@ mod seed {
     #[tokio::test]
     async fn clinic_fixture_pack_gives_bookable_slots() {
         let (state, _d) = clinic_site().await;
-        pack::apply(&state, &fixture(), false).await.unwrap();
+        pack::apply(
+            &state,
+            &fixture(),
+            &karb_server::pack::PackVars::default(),
+            false,
+        )
+        .await
+        .unwrap();
         // Saturday 2026-12-12, 07:00 Tehran: the day before the target.
         let now: DateTime<Utc> = "2026-12-12T03:30:00Z".parse().unwrap();
         let visitor = Ctx {
