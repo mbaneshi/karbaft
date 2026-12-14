@@ -36,6 +36,13 @@ PrivateTmp=true
 # The offsite status file is only read.
 # The leading "-" lets a host without offsite copies start the unit.
 ReadOnlyPaths=-/var/lib/karb-offsite
+# The write verbs (provision, suspend, resume; README "Job runner"): the agent
+# writes job and vars files into the spool (spool_dir) and deletes a setup
+# token from results (result_dir) once the `job` verb has returned it. The
+# runner's state directory (state_dir) is only read, so it stays read-only.
+# The leading "-" lets a status-only host, without the runner's directories,
+# start the unit. Change these with spool_dir / result_dir in agent.toml.
+ReadWritePaths=-/var/lib/karb-agent/jobs -/var/lib/karb-agent/results
 PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
