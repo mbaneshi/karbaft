@@ -60,7 +60,7 @@
 	}
 
 	function bump(dir: 1 | -1) {
-		let n = (value ?? min ?? 0) + dir * step;
+		let n = (typeof value === 'number' ? value : (min ?? 0)) + dir * step;
 		if (min != null) n = Math.max(min, n);
 		if (max != null) n = Math.min(max, n);
 		value = n;

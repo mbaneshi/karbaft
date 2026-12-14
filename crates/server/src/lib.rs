@@ -3,6 +3,7 @@ pub mod analytics;
 pub mod api;
 pub mod app;
 pub mod bazdid;
+pub mod booking;
 pub mod end_users;
 mod engine;
 pub mod fleet;

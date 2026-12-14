@@ -12,10 +12,12 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "shop"]
+default = ["leads", "appointments", "shop"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships `leads` without `shop`.
 leads = ["karb-modules/leads"]
+# Slot booking for clinics; holds visitor names and mobiles.
+appointments = ["karb-modules/appointments"]
 # The shop module (catalogue, purchase requests from visitors). Off unless a store's build asks for it.
 shop = ["karb-modules/shop"]
 

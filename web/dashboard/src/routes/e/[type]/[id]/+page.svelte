@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { createEntity, deleteEntity, getEntity, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
+	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
@@ -11,6 +11,7 @@
 	import { ENTITIES } from '$lib/messages/entities';
 	import Revisions from '$lib/Revisions.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
+	import { withSiteHints } from '$lib/switchHints';
 
 	/**
 	 * One entity's editor on the kit: the EntityForm pattern over the
@@ -38,7 +39,13 @@
 		history = [];
 		info = null;
 		try {
-			const found = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
+			const mods = (await modules()).filter((m) => m.enabled);
+			let found = mods.flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
+			if (found && (type === 'service' || type === 'provider') && mods.some((m) => m.id === 'appointments' && m.entities.includes(found!))) {
+				// Under each empty override, what it inherits from the site's switches.
+				const site = await listEntities('booking_settings', { limit: 1 }).then((r) => r.items[0]?.data ?? {}, () => ({}));
+				found = { ...found, schema: withSiteHints(found.schema, site) };
+			}
 			if (!found) {
 				failure = ENTITIES.notFound;
 				return;

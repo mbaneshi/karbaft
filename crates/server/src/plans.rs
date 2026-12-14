@@ -128,54 +128,17 @@ pub fn toman(rial: i64) -> String {
     format!("{} تومان", fa_number(rial / 10))
 }
 
-const JALALI_MONTHS: [&str; 12] = [
-    "فروردین",
-    "اردیبهشت",
-    "خرداد",
-    "تیر",
-    "مرداد",
-    "شهریور",
-    "مهر",
-    "آبان",
-    "آذر",
-    "دی",
-    "بهمن",
-    "اسفند",
-];
-
-/// Gregorian to Jalali (the 33-year arithmetic rule, exact for 1800–2200).
-pub fn to_jalali(gy: i32, gm: u32, gd: u32) -> (i32, u32, u32) {
-    const G_D_M: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-    let (gy, gm, gd) = (gy as i64, gm as i64, gd as i64);
-    let gy2 = if gm > 2 { gy + 1 } else { gy };
-    let mut days = 355_666 + 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100
-        + (gy2 + 399) / 400
-        + gd
-        + G_D_M[(gm - 1) as usize];
-    let mut jy = -1595 + 33 * (days / 12_053);
-    days %= 12_053;
-    jy += 4 * (days / 1461);
-    days %= 1461;
-    if days > 365 {
-        jy += (days - 1) / 365;
-        days = (days - 1) % 365;
-    }
-    let (jm, jd) = if days < 186 {
-        (1 + days / 31, 1 + days % 31)
-    } else {
-        (7 + (days - 186) / 30, 1 + (days - 186) % 30)
-    };
-    (jy as i32, jm as u32, jd as u32)
-}
-
 /// A stored UTC time as a Jalali day in the site's zone: `۱۶ آذر ۱۴۰۵`.
 pub fn jalali_day(at: &str, tz: chrono_tz::Tz) -> String {
     let Ok(t) = DateTime::parse_from_rfc3339(at) else {
         return String::new();
     };
     let local = t.with_timezone(&tz);
-    let (y, m, d) = to_jalali(local.year(), local.month(), local.day());
-    fa_digits(&format!("{d} {} {y}", JALALI_MONTHS[(m - 1) as usize]))
+    let (y, m, d) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
+    fa_digits(&format!(
+        "{d} {} {y}",
+        karb_core::jalali::MONTHS[(m - 1) as usize]
+    ))
 }
 
 fn bytes_label(n: i64) -> String {
@@ -439,14 +402,6 @@ pub fn receipt_path(purchase_id: &str, status: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn jalali_known_days() {
-        assert_eq!(to_jalali(2024, 3, 20), (1403, 1, 1));
-        assert_eq!(to_jalali(2026, 12, 7), (1405, 9, 16));
-        assert_eq!(to_jalali(2025, 3, 20), (1403, 12, 30));
-        assert_eq!(to_jalali(2025, 3, 21), (1404, 1, 1));
-    }
 
     #[test]
     fn jalali_day_uses_the_site_zone() {

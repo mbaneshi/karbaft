@@ -274,13 +274,30 @@ async fn read_group<G: SettingsGroup>(tx: &mut SqliteConnection) -> anyhow::Resu
 /// chat, the SMS number), on the caller's transaction. Returns false (and
 /// writes nothing) when no channel is set up.
 pub async fn owner(tx: &mut SqliteConnection, ctx: &Ctx, text: &str) -> anyhow::Result<bool> {
+    owner_via(tx, ctx, text, true, true).await
+}
+
+/// Like [`owner`], limited to the channels asked for (`bale`, `sms`); a
+/// channel that is asked for but not set up is skipped.
+pub async fn owner_via(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    text: &str,
+    bale: bool,
+    sms: bool,
+) -> anyhow::Result<bool> {
     let settings = read_group::<NotifySettings>(tx).await?.unwrap_or_default();
     let mut queued = false;
-    if let Some(chat) = settings.bale_chat_id.filter(|c| !c.is_empty()) {
+    if let Some(chat) = settings.bale_chat_id.filter(|c| bale && !c.is_empty()) {
         outbox::enqueue(tx, ctx, "bale", &chat, text).await?;
         queued = true;
     }
-    if let Some(phone) = settings.sms_phone.as_deref().and_then(normalize_ir_mobile) {
+    if let Some(phone) = settings
+        .sms_phone
+        .as_deref()
+        .filter(|_| sms)
+        .and_then(normalize_ir_mobile)
+    {
         outbox::enqueue(tx, ctx, "sms", &phone, text).await?;
         queued = true;
     }

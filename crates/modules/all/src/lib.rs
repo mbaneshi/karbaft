@@ -10,9 +10,25 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_crm::Crm));
     modules.push(Box::new(karb_module_fleet::Fleet));
     modules.push(Box::new(karb_module_knowledge::Knowledge));
+    #[cfg(feature = "appointments")]
+    modules.push(Box::new(karb_module_appointments::Appointments));
     #[cfg(feature = "shop")]
     modules.push(Box::new(karb_module_shop::Shop));
     modules
+}
+
+/// The service id a booking slot token names; `None` for a malformed token
+/// or in a build without the appointments module.
+pub fn booking_token_service(token: &str) -> Option<String> {
+    #[cfg(feature = "appointments")]
+    {
+        karb_module_appointments::browse::parse_token(token).map(|(service, _, _)| service)
+    }
+    #[cfg(not(feature = "appointments"))]
+    {
+        let _ = token;
+        None
+    }
 }
 
 /// Whether this build can accept leads (personal data) from visitors.
