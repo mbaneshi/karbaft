@@ -1,0 +1,660 @@
+{
+  "id": "handicrafts",
+  "version": 1,
+  "theme": {
+    "preset": "custom",
+    "primary": "#8A4B2A",
+    "accent": "#2E7D7A",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|کارگاه صنایع دستی}}",
+    "industry": "صنایع دستی و کسب‌وکار خانگی",
+    "services": [
+      {
+        "name": "سفال و سرامیک",
+        "price": null,
+        "note": "ظروف و دکور دست‌ساز."
+      },
+      {
+        "name": "گلیم و دستبافت",
+        "price": null,
+        "note": "گلیم، ترمه و جاجیم."
+      },
+      {
+        "name": "زیورآلات",
+        "price": null,
+        "note": "نقره و مس دست‌ساز."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "سفارش آنلاین در همهٔ روزها",
+    "tone": "گرم، اصیل و ساده",
+    "audience": "خریداران هدیه و دوستداران هنر دستی",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|کارگاه صنایع دستی}}",
+    "tagline": "ساخت دست، از کارگاه تا خانهٔ شما",
+    "primary_color": "#8A4B2A",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "محصولات",
+        "href": "/products"
+      },
+      {
+        "label": "دربارهٔ ما",
+        "href": "/about"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "footer_links": [
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** کارگاه، کالاها، قیمت‌ها و نام‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|کارگاه صنایع دستی}}",
+                  "subtitle": "سفال، گلیم و زیورآلات دست‌ساز از {{city|کارگاه ما}}",
+                  "cta_label": "دیدن محصولات",
+                  "cta_href": "/products"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "why",
+                "type": "cards",
+                "props": {
+                  "title": "چرا دست‌ساز",
+                  "items": [
+                    {
+                      "title": "هر قطعه یکتاست",
+                      "body": "هیچ دو قطعه‌ای کاملاً مثل هم نیست."
+                    },
+                    {
+                      "title": "مواد طبیعی",
+                      "body": "پشم، رنگ گیاهی و نقرهٔ عیار ۹۲۵."
+                    },
+                    {
+                      "title": "بسته‌بندی هدیه",
+                      "body": "هر سفارش آمادهٔ هدیه دادن فرستاده می‌شود."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "how",
+                "type": "text",
+                "props": {
+                  "markdown": "## چطور سفارش بدهم؟\n\nکالا را در [محصولات](/products) انتخاب کنید و «درخواست خرید» را بزنید. برای هماهنگی رنگ، اندازه و ارسال با شما تماس می‌گیریم."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "سفارش ویژه دارید؟",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این کارگاه}} در {{city|شهر شما}} سفال، دستبافت و زیورآلات دست‌ساز می‌سازد. این متن را از پیشخوان به داستان کارگاه خودتان تغییر دهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "برای سفارش ویژه یا خرید عمده فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به کارگاه",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "real-kilim",
+      "title": "گلیم دستباف را از ماشینی چطور تشخیص دهیم؟",
+      "published": true,
+      "published_at": null,
+      "body": "سه نشانهٔ ساده:\n\n1. **پشت گلیم** همان نقش روی آن را دارد.\n2. **ریشه‌ها** ادامهٔ تار گلیم‌اند، نه دوخته‌شده.\n3. **نقش‌ها** کمی نامنظم‌اند؛ دست انسان کامل تکرار نمی‌کند.\n\nگلیم‌های ما را در [محصولات](/products) ببینید."
+    }
+  ],
+  "seed": [
+    {
+      "type": "shop_category",
+      "key": "pottery",
+      "data": {
+        "name": "سفال و سرامیک",
+        "slug": "pottery",
+        "position": 1,
+        "published": true,
+        "attributes": [
+          {
+            "key": "technique",
+            "label": "روش ساخت",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "چرخ‌کاری"
+              },
+              {
+                "value": "دست‌ساز"
+              },
+              {
+                "value": "قالبی"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "height",
+            "label": "ارتفاع",
+            "kind": "number",
+            "unit": "سانتی‌متر",
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "glaze",
+            "label": "لعاب",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "textile",
+      "data": {
+        "name": "گلیم و دستبافت",
+        "slug": "textile",
+        "position": 2,
+        "published": true,
+        "attributes": [
+          {
+            "key": "material",
+            "label": "جنس",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "پشم"
+              },
+              {
+                "value": "پنبه"
+              },
+              {
+                "value": "ابریشم"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "size",
+            "label": "اندازه",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "dye",
+            "label": "رنگ‌آمیزی",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "گیاهی"
+              },
+              {
+                "value": "شیمیایی"
+              }
+            ],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "jewelry",
+      "data": {
+        "name": "زیورآلات دست‌ساز",
+        "slug": "jewelry",
+        "position": 3,
+        "published": true,
+        "attributes": [
+          {
+            "key": "metal",
+            "label": "فلز",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "نقره"
+              },
+              {
+                "value": "مس"
+              },
+              {
+                "value": "برنج"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "stone",
+            "label": "سنگ",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "bowl-turquoise",
+      "data": {
+        "name": "کاسهٔ سفالی لعاب‌دار فیروزه‌ای",
+        "slug": "bowl-turquoise",
+        "code": "HC-P-01",
+        "category": "@pottery",
+        "price_rial": 18000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "کاسهٔ چرخ‌کاری با لعاب فیروزه‌ای، مناسب سرو و دکور.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "چرخ‌کاری"
+          },
+          {
+            "key": "height",
+            "value": "9"
+          },
+          {
+            "key": "glaze",
+            "value": "فیروزه‌ای"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "vase-handmade",
+      "data": {
+        "name": "گلدان سفالی دست‌ساز",
+        "slug": "vase-handmade",
+        "code": "HC-P-02",
+        "category": "@pottery",
+        "price_rial": 32000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گلدان دست‌ساز با نقش ساده، بدون لعاب داخلی.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "دست‌ساز"
+          },
+          {
+            "key": "height",
+            "value": "28"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "cup-set-2",
+      "data": {
+        "name": "ست فنجان سفالی دو نفره",
+        "slug": "cup-set-2",
+        "code": "HC-P-03",
+        "category": "@pottery",
+        "price_rial": 24000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "دو فنجان و نعلبکی با لعاب کرم.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "چرخ‌کاری"
+          },
+          {
+            "key": "height",
+            "value": "8"
+          },
+          {
+            "key": "glaze",
+            "value": "کرم"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "wall-plate",
+      "data": {
+        "name": "بشقاب دیواری نقاشی‌شده",
+        "slug": "wall-plate",
+        "code": "HC-P-04",
+        "category": "@pottery",
+        "price_rial": 45000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "بشقاب دیواری با نقش گل و مرغ.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "قالبی"
+          },
+          {
+            "key": "height",
+            "value": "30"
+          },
+          {
+            "key": "glaze",
+            "value": "چندرنگ"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "kilim-1x15",
+      "data": {
+        "name": "گلیم دستباف ۱ در ۱٫۵ متر",
+        "slug": "kilim-1x15",
+        "code": "HC-T-01",
+        "category": "@textile",
+        "price_rial": 120000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گلیم پشمی با رنگ گیاهی و نقش عشایری.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "پشم"
+          },
+          {
+            "key": "size",
+            "value": "۱ × ۱٫۵ متر"
+          },
+          {
+            "key": "dye",
+            "value": "گیاهی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "termeh-table",
+      "data": {
+        "name": "رومیزی ترمه",
+        "slug": "termeh-table",
+        "code": "HC-T-02",
+        "category": "@textile",
+        "price_rial": 68000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "رومیزی ترمه با حاشیهٔ دوخته.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "ابریشم"
+          },
+          {
+            "key": "size",
+            "value": "۱ × ۱ متر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "jajim-cushion",
+      "data": {
+        "name": "کوسن جاجیم",
+        "slug": "jajim-cushion",
+        "code": "HC-T-03",
+        "category": "@textile",
+        "price_rial": 21000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "روکش کوسن از جاجیم دستباف.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "پشم"
+          },
+          {
+            "key": "size",
+            "value": "۴۵ × ۴۵ سانتی‌متر"
+          },
+          {
+            "key": "dye",
+            "value": "گیاهی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "necklace-turquoise",
+      "data": {
+        "name": "گردنبند نقره با فیروزه",
+        "slug": "necklace-turquoise",
+        "code": "HC-J-01",
+        "category": "@jewelry",
+        "price_rial": 54000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گردنبند نقرهٔ دست‌ساز با فیروزهٔ نیشابور.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "فیروزه"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "bracelet-copper",
+      "data": {
+        "name": "دستبند مسی قلمزنی",
+        "slug": "bracelet-copper",
+        "code": "HC-J-02",
+        "category": "@jewelry",
+        "price_rial": 16000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "دستبند مسی با قلمزنی نقش اسلیمی.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "مس"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "earrings-agate",
+      "data": {
+        "name": "گوشوارهٔ نقره با عقیق",
+        "slug": "earrings-agate",
+        "code": "HC-J-03",
+        "category": "@jewelry",
+        "price_rial": 29000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گوشوارهٔ نقره با عقیق قرمز.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "عقیق"
+          }
+        ],
+        "published": true
+      }
+    }
+  ]
+}

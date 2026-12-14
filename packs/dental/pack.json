@@ -1,0 +1,642 @@
+{
+  "id": "dental",
+  "version": 1,
+  "theme": {
+    "preset": "custom",
+    "primary": "#0E6E6E",
+    "accent": "#E4A11B",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|کلینیک دندانپزشکی}}",
+    "industry": "دندانپزشکی",
+    "services": [
+      {
+        "name": "معاینه و مشاوره",
+        "price": null,
+        "note": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان."
+      },
+      {
+        "name": "جرم‌گیری و بروساژ",
+        "price": null,
+        "note": "پاک‌سازی جرم و رنگ دندان‌ها."
+      },
+      {
+        "name": "ترمیم (پرکردن)",
+        "price": null,
+        "note": "ترمیم کامپوزیت هم‌رنگ دندان."
+      },
+      {
+        "name": "درمان ریشه",
+        "price": null,
+        "note": "عصب‌کشی با دستگاه روتاری."
+      },
+      {
+        "name": "بلیچینگ (سفید کردن)",
+        "price": null,
+        "note": "سفید کردن دندان در مطب."
+      },
+      {
+        "name": "مشاورهٔ ایمپلنت",
+        "price": null,
+        "note": "بررسی شرایط و برآورد هزینهٔ ایمپلنت."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰",
+    "tone": "آرام، دقیق و اطمینان‌بخش",
+    "audience": "خانواده‌ها و بزرگسالان {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|کلینیک دندانپزشکی}}",
+    "tagline": "نوبت آنلاین، بدون انتظار پشت تلفن",
+    "primary_color": "#0E6E6E",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "نوبت آنلاین",
+        "href": "/nobat"
+      },
+      {
+        "label": "خدمات",
+        "href": "/services"
+      },
+      {
+        "label": "دربارهٔ ما",
+        "href": "/about"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "header_cta_label": "نوبت بگیرید",
+    "header_cta_href": "/nobat",
+    "footer_links": [
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** کلینیک، پزشکان، قیمت‌ها و نوبت‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|کلینیک دندانپزشکی}}",
+                  "subtitle": "دندانپزشکی خانواده در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
+                  "cta_label": "نوبت آنلاین",
+                  "cta_href": "/nobat"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "why",
+                "type": "cards",
+                "props": {
+                  "title": "چرا ما",
+                  "items": [
+                    {
+                      "title": "نوبت آنلاین",
+                      "body": "زمان خالی را ببینید و همان لحظه نوبت بگیرید."
+                    },
+                    {
+                      "title": "قیمت روشن",
+                      "body": "بازهٔ قیمت هر خدمت را پیش از مراجعه می‌دانید."
+                    },
+                    {
+                      "title": "تجهیزات به‌روز",
+                      "body": "عصب‌کشی روتاری و رادیوگرافی دیجیتال."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "team",
+                "type": "text",
+                "props": {
+                  "markdown": "## پزشکان ما\n\n- **دکتر سارا نمونه**، دندانپزشک عمومی\n- **دکتر علی نمونه**، متخصص درمان ریشه"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "نوبت آنلاین چطور است؟",
+                      "answer": "در صفحهٔ «نوبت آنلاین» خدمت، پزشک و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود."
+                    },
+                    {
+                      "question": "اگر نتوانم بیایم؟",
+                      "answer": "با مطب تماس بگیرید تا نوبت را جابه‌جا کنیم."
+                    },
+                    {
+                      "question": "بیمه قبول می‌کنید؟",
+                      "answer": "فهرست بیمه‌های طرف قرارداد را از مطب بپرسید."
+                    },
+                    {
+                      "question": "هزینه‌ها ثابت است؟",
+                      "answer": "قیمت‌ها حدودی است؛ هزینهٔ دقیق پس از معاینه گفته می‌شود."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "سؤالی دارید؟",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "nobat",
+      "title": "نوبت آنلاین",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "nobat",
+                "type": "booking",
+                "props": {
+                  "title": "نوبت بگیرید"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "خدمات",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات و قیمت‌ها",
+                  "intro": "قیمت‌ها حدودی و به تومان است.",
+                  "items": [
+                    {
+                      "name": "معاینه و مشاوره",
+                      "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان.",
+                      "price": "رایگان برای مراجعهٔ اول"
+                    },
+                    {
+                      "name": "جرم‌گیری و بروساژ",
+                      "description": "پاک‌سازی جرم و رنگ دندان‌ها.",
+                      "price": "از ۸۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "ترمیم (پرکردن)",
+                      "description": "ترمیم کامپوزیت هم‌رنگ دندان.",
+                      "price": "از ۱٫۵ میلیون تومان"
+                    },
+                    {
+                      "name": "درمان ریشه",
+                      "description": "عصب‌کشی با دستگاه روتاری.",
+                      "price": "از ۴ میلیون تومان"
+                    },
+                    {
+                      "name": "بلیچینگ (سفید کردن)",
+                      "description": "سفید کردن دندان در مطب.",
+                      "price": "از ۶ میلیون تومان"
+                    },
+                    {
+                      "name": "مشاورهٔ ایمپلنت",
+                      "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
+                      "price": "رایگان"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این کلینیک}} در {{city|شهر شما}} خدمات دندانپزشکی عمومی و تخصصی ارائه می‌دهد. این متن را از پیشخوان به معرفی کلینیک خودتان تغییر دهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "**ساعت کار:** شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰\n\nبرای نوبت از [نوبت آنلاین](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به کلینیک",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "brush-right",
+      "title": "مسواک زدن درست در سه دقیقه",
+      "published": true,
+      "published_at": null,
+      "body": "بیشتر ما مسواک می‌زنیم، ولی نه درست.\n\n1. **دو دقیقه، دو بار در روز.**\n2. **زاویهٔ ۴۵ درجه** رو به لثه.\n3. **نخ دندان** پیش از خواب.\n\nاگر لثه‌تان خونریزی می‌کند، یک [نوبت معاینه](/nobat) بگیرید."
+    }
+  ],
+  "seed": [
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|کلینیک دندانپزشکی}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "dr1",
+      "data": {
+        "name": "دکتر سارا نمونه",
+        "title": "دندانپزشک عمومی",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "dr2",
+      "data": {
+        "name": "دکتر علی نمونه",
+        "title": "متخصص درمان ریشه",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "checkup",
+      "data": {
+        "name": "معاینه و مشاوره",
+        "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان.",
+        "duration_min": 20,
+        "price_text": "رایگان برای مراجعهٔ اول",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "cleaning",
+      "data": {
+        "name": "جرم‌گیری و بروساژ",
+        "description": "پاک‌سازی جرم و رنگ دندان‌ها.",
+        "duration_min": 40,
+        "price_text": "از ۸۰۰ هزار تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "filling",
+      "data": {
+        "name": "ترمیم (پرکردن)",
+        "description": "ترمیم کامپوزیت هم‌رنگ دندان.",
+        "duration_min": 45,
+        "price_text": "از ۱٫۵ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "rootcanal",
+      "data": {
+        "name": "درمان ریشه",
+        "description": "عصب‌کشی با دستگاه روتاری.",
+        "duration_min": 60,
+        "price_text": "از ۴ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "whitening",
+      "data": {
+        "name": "بلیچینگ (سفید کردن)",
+        "description": "سفید کردن دندان در مطب.",
+        "duration_min": 60,
+        "price_text": "از ۶ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "implant",
+      "data": {
+        "name": "مشاورهٔ ایمپلنت",
+        "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
+        "duration_min": 30,
+        "price_text": "رایگان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-checkup",
+      "data": {
+        "provider": "@dr1",
+        "service": "@checkup"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-cleaning",
+      "data": {
+        "provider": "@dr1",
+        "service": "@cleaning"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-filling",
+      "data": {
+        "provider": "@dr1",
+        "service": "@filling"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-whitening",
+      "data": {
+        "provider": "@dr1",
+        "service": "@whitening"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-implant",
+      "data": {
+        "provider": "@dr1",
+        "service": "@implant"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr2-checkup",
+      "data": {
+        "provider": "@dr2",
+        "service": "@checkup"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr2-rootcanal",
+      "data": {
+        "provider": "@dr2",
+        "service": "@rootcanal"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr2-implant",
+      "data": {
+        "provider": "@dr2",
+        "service": "@implant"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-sat-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "sat",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-sun-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "sun",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-mon-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "mon",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-tue-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "tue",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-wed-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "wed",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-sat-16",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "sat",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-mon-16",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "mon",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-wed-16",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "wed",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr2-sun-16",
+      "data": {
+        "provider": "@dr2",
+        "weekday": "sun",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr2-tue-16",
+      "data": {
+        "provider": "@dr2",
+        "weekday": "tue",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr2-thu-16",
+      "data": {
+        "provider": "@dr2",
+        "weekday": "thu",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false
+      }
+    }
+  ]
+}
