@@ -157,7 +157,7 @@ async fn opportunity_moves_to_proposal_with_an_audit_trail() {
         &app,
         &c,
         "crm_opportunity",
-        json!({"business": biz, "title": "سایت و نوبت‌دهی", "estimated_value_toman": 30_000_000}),
+        json!({"business": biz, "title": "سایت و نوبت‌دهی", "estimated_value_rial": 300_000_000}),
     )
     .await;
     let (_, got, _) = call(
@@ -169,6 +169,9 @@ async fn opportunity_moves_to_proposal_with_an_audit_trail() {
     )
     .await;
     assert_eq!(got["data"]["stage"], "discovered");
+    // Money is whole rials (ADR 0003); toman exists only on screen.
+    assert_eq!(got["data"]["estimated_value_rial"], 300_000_000);
+    assert!(got["data"].get("estimated_value_toman").is_none(), "{got}");
 
     // Each pipeline move is a plain audited update (what the board sends).
     let mut version = 1;

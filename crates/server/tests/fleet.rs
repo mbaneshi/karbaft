@@ -83,6 +83,10 @@ impl Transport for FakeTransport {
             .cloned()
             .unwrap_or_else(|| Err(TransportError::Unreachable("no answer".into())))
     }
+
+    async fn post(&self, _: &FleetHost, _: &str, _: &[u8]) -> Result<Vec<u8>, TransportError> {
+        Err(TransportError::Unreachable("the poller never posts".into()))
+    }
 }
 
 async fn store() -> (SqliteFleetStore, tempfile::TempDir) {

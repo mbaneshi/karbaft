@@ -27,6 +27,7 @@ describe('menu registry', () => {
 			'/end-users',
 			'/fleet',
 			'/usage',
+			'/fleet/requests',
 			'/wallet',
 			'/plans',
 			'/account'
@@ -55,6 +56,9 @@ describe('menu registry', () => {
 		expect(hrefs({ ...ctx, controlRoom: undefined })).not.toContain('/fleet');
 		expect(hrefs({ ...ctx, perms: ['page:*'] })).not.toContain('/fleet');
 		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).toContain('/fleet');
+		// Making demos needs its own grant (owner only today).
+		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).not.toContain('/fleet/requests');
+		expect(hrefs({ ...ctx, controlRoom: false })).not.toContain('/fleet/requests');
 	});
 
 	it('no two static or control-room entries share an order', () => {
@@ -86,7 +90,7 @@ describe('menu registry', () => {
 			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
 			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
 			['assistant', ['/agent', '/settings/brain']],
-			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet']],
+			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet', '/fleet/requests']],
 			['money', ['/usage', '/wallet', '/plans']],
 			['system', ['/outbox', '/daftar', '/account']]
 		]);

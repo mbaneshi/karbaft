@@ -184,7 +184,7 @@ For each new request: identify customer outcome â†’ map to existing capability â
 
 ## 16. Repository evidence and unresolved questions
 
-Prior reported references (verify before relying on them): issue #93, OPS-1 PR #166, `AUDIT.md`, `REVIEW_ROUND_2.md`, `FINAL_REVIEW.md`, `KARBAFT_PROJECT_STATE_REPORT.md`. Competitor teardowns and operational procedures live in the operator's private notes, outside this public repository; do not copy raw competitor content or sensitive operational details into it.
+Prior reported references (verify before relying on them): issue #93, OPS-1 PR #166, `AUDIT.md`, `REVIEW_ROUND_2.md`, `FINAL_REVIEW.md`. (A `KARBAFT_PROJECT_STATE_REPORT.md` was also cited; it is not in this repository.) Competitor teardowns and operational procedures live in the operator's private notes, outside this public repository; do not copy raw competitor content or sensitive operational details into it.
 
 Open questions: exact current module inventory and schema; authoritative decision ledger; actual production version and H0 evidence; current payment/license readiness; approved pricing; feature-to-industry evidence; SDK stability boundary; metadata vs typed domain tradeoffs; workflow durability; goal metric semantics; extension threat model; localization compliance; customer outcomes. Reconcile with repository and private research before converting proposals into decisions.
 

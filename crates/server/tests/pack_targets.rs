@@ -37,7 +37,7 @@ async fn pack_with_a_form_for_a_missing_entity_is_refused_before_writing() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let pro = pack::by_name("professional").unwrap();
     for dry_run in [true, false] {
-        let err = pack::apply(&state, &pro, dry_run)
+        let err = pack::apply(&state, &pro, &pack::PackVars::default(), dry_run)
             .await
             .unwrap_err()
             .to_string();
@@ -56,7 +56,9 @@ async fn pack_with_forms_applies_when_the_target_exists() {
     modules.extend(karb_modules::all());
     let (state, _d) = site_with(modules).await;
     let pro = pack::by_name("professional").unwrap();
-    pack::apply(&state, &pro, false).await.unwrap();
+    pack::apply(&state, &pro, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
 }
 
 /// karbaft.ir takes leads (the dental page's form), so its pack needs the
@@ -66,7 +68,7 @@ async fn karbaft_pack_is_refused_without_the_leads_module() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
     let kb = pack::load(dir).unwrap();
-    let err = pack::apply(&state, &kb, true)
+    let err = pack::apply(&state, &kb, &pack::PackVars::default(), true)
         .await
         .unwrap_err()
         .to_string();
@@ -83,7 +85,9 @@ async fn karbaft_pack_applies_by_path() {
     assert!(pack::by_name("karbaft").is_none());
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
     let kb = pack::load(dir).unwrap();
-    let changes = pack::apply(&state, &kb, false).await.unwrap();
+    let changes = pack::apply(&state, &kb, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let added: Vec<String> = changes.iter().map(|c| c.to_string()).collect();
     for want in [
         "+ theme theme",
@@ -143,7 +147,9 @@ async fn karbaft_pack_applies_by_path() {
             .is_empty()
     );
     // Applying again keeps the plans as they are (the owner owns them).
-    let again = pack::apply(&state, &kb, false).await.unwrap();
+    let again = pack::apply(&state, &kb, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
     let again: Vec<String> = again.iter().map(|c| c.to_string()).collect();
     assert!(
         again.iter().any(|a| a == "= plan consult-session"),
@@ -166,9 +172,14 @@ async fn karbaft_site() -> (Router, AppState, tempfile::TempDir) {
     .await
     .unwrap();
     let site = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/karbaft.ir");
-    pack::apply(&state, &pack::load(site).unwrap(), false)
-        .await
-        .unwrap();
+    pack::apply(
+        &state,
+        &pack::load(site).unwrap(),
+        &pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
     (app, state, dir)
 }
 
@@ -301,7 +312,7 @@ async fn pack_media_is_uploaded_once_and_rewritten() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let dir = media_pack(true);
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
-    let changes: Vec<String> = pack::apply(&state, &p, false)
+    let changes: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), false)
         .await
         .unwrap()
         .iter()
@@ -326,7 +337,7 @@ async fn pack_media_is_uploaded_once_and_rewritten() {
     assert!(post.contains("](/media/"), "{post}");
 
     // A second apply keeps everything and uploads nothing.
-    let again: Vec<String> = pack::apply(&state, &p, false)
+    let again: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), false)
         .await
         .unwrap()
         .iter()
@@ -341,7 +352,7 @@ async fn pack_media_dry_run_reports_and_writes_nothing() {
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let dir = media_pack(true);
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
-    let changes: Vec<String> = pack::apply(&state, &p, true)
+    let changes: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), true)
         .await
         .unwrap()
         .iter()
@@ -360,7 +371,7 @@ async fn missing_pack_media_fails_before_any_write() {
     let dir = media_pack(false);
     let p = pack::load(dir.path().to_str().unwrap()).unwrap();
     for dry_run in [true, false] {
-        let err = pack::apply(&state, &p, dry_run)
+        let err = pack::apply(&state, &p, &pack::PackVars::default(), dry_run)
             .await
             .unwrap_err()
             .to_string();

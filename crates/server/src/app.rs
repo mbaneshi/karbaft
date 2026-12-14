@@ -329,11 +329,11 @@ pub async fn build_app_with(
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
         crate::fleet::spawn_poller(
-            &state.tasks,
+            &state,
             cr,
             transport,
             Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
-            state.clock.clone(),
+            caps.sms(),
         );
     }
     crate::pay::spawn_reconciler(state.clone());
@@ -409,6 +409,9 @@ async fn build_parts(
     registry.register::<ChromeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
+    if config.control_room.is_some() {
+        registry.register::<crate::fleet::ControlRoomSettings>();
+    }
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());

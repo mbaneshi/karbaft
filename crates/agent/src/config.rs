@@ -20,7 +20,9 @@ pub struct Config {
     pub listen: SocketAddr,
     /// Base64 Ed25519 public keys of the control room; at least one.
     pub trusted_keys: Vec<String>,
-    /// Verbs this host answers; anything else is 404. Default: all v1 verbs.
+    /// Verbs this host answers; anything else is 404. Default: the read
+    /// verbs only (`ping`, `status`, `capabilities`); a lifecycle verb
+    /// (`provision`, `suspend`, `resume`) and `job` must be listed.
     #[serde(default = "default_allowed_verbs")]
     pub allowed_verbs: Vec<String>,
     /// argv prefix of the root wrapper; the verb (`status`) is appended.
@@ -32,10 +34,21 @@ pub struct Config {
     /// Filesystem whose free space is reported.
     #[serde(default = "default_disk_path")]
     pub disk_path: PathBuf,
+    /// Where lifecycle verbs write job files for the root job runner.
+    #[serde(default = "default_spool_dir")]
+    pub spool_dir: PathBuf,
+    /// Where the job runner writes one state file per job.
+    #[serde(default = "default_state_dir")]
+    pub state_dir: PathBuf,
+    /// Where the job runner leaves a one-time setup token for `job`.
+    #[serde(default = "default_result_dir")]
+    pub result_dir: PathBuf,
 }
 
 fn default_allowed_verbs() -> Vec<String> {
-    verbs::VERBS.iter().map(|v| v.name.to_string()).collect()
+    ["ping", "status", "capabilities"]
+        .map(String::from)
+        .to_vec()
 }
 
 fn default_ops_command() -> Vec<String> {
@@ -52,6 +65,18 @@ fn default_disk_path() -> PathBuf {
     PathBuf::from("/var/lib")
 }
 
+fn default_spool_dir() -> PathBuf {
+    PathBuf::from("/var/lib/karb-agent/jobs")
+}
+
+fn default_state_dir() -> PathBuf {
+    PathBuf::from("/var/lib/karb-agent/state")
+}
+
+fn default_result_dir() -> PathBuf {
+    PathBuf::from("/var/lib/karb-agent/results")
+}
+
 impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Config")
@@ -62,6 +87,9 @@ impl fmt::Debug for Config {
             .field("ops_command", &self.ops_command)
             .field("offsite_status", &self.offsite_status)
             .field("disk_path", &self.disk_path)
+            .field("spool_dir", &self.spool_dir)
+            .field("state_dir", &self.state_dir)
+            .field("result_dir", &self.result_dir)
             .finish()
     }
 }

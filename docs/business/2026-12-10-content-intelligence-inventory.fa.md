@@ -53,7 +53,7 @@
 1. **هسته (یک PR، با RFC کوتاه چون قرارداد provider تغییر می‌کند):** `AiRequest.model`، رجیستری `[[ai.models]]`، ستون‌های تازهٔ `ai_invocation` (migration `0022`) و `image()` در `openai_compat` (`/v1/images/generations` با b64 که در `storage` ذخیره و در قالب media شمرده می‌شود). قیمت واحد تصویر در `PriceList` تعریف شود.
 2. **Karb `content`:** brief ← `knowledge.search` ← `context_pack` ← تولید مقالهٔ فارسی ← تولید یا ورود تصویر ← artifact با منبع‌ها، مدل، مصرف و هزینه ← بازبینی و اصلاح (نسخهٔ تازه با `parent_id`) ← تأیید ← changeset `post.create` ← انتشار یا «دانلود» برای انتشار دستی. برای این کار `post.create` و `post.update` به `SIMULATED_COMMANDS` اضافه شوند (`changeset.rs:32`).
 3. **فایل‌های احتمالی:** `capability/ai.rs`، `providers/openai_compat/src/lib.rs`، `config.rs`، `wallet.rs`، `agent/telemetry.rs`، `changeset.rs`، `site/post.rs` (افزودن `cover_media_id` و `excerpt`)، `crates/modules/{knowledge,content}/` و یک route داشبورد.
-4. **پذیرش:** سند ۲.۷ در `KARBAFT_NEXT_PHASE_PLAN.fa.md` (۴ پست در یک ماه با هزینهٔ AI ثبت‌شده برای هر پست).
+4. **پذیرش:** سند ۲.۷ در برنامهٔ فاز بعد (۲۰۲۶-۱۲-۱۰؛ در یادداشت‌های خصوصی اپراتور، بیرون از این مخزن) (۴ پست در یک ماه با هزینهٔ AI ثبت‌شده برای هر پست).
 
 ## ۴. راستی‌آزمایی قابلیت‌های AvalAI
 

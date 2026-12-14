@@ -196,7 +196,11 @@ owns the lifecycle of every site on an on-prem or VPS host. It reads:
   `[a-z0-9-]`; ports are unique.
 - `/etc/karb/ctl.env` (optional): `TRAEFIK_DYNAMIC=<dir>`, the directory
   Traefik's file provider watches, on hosts that already run Traefik (FD-5a).
-  Without it no route is written.
+  Without it no route is written. `PAUSED_URL=http://127.0.0.1:<port>`: a
+  static server on loopback holding `deploy/traefik/paused.html`, which a
+  suspended site's route serves (`suspend` refuses without it when
+  `TRAEFIK_DYNAMIC` is set). The job runner's keys live in the same file
+  (see "Job runner").
 
 Layout:
 
@@ -227,6 +231,9 @@ Layout:
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
+| `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
+| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
+| `pack-apply <site> <pack> [vars-file]` | `karb pack apply --pack <pack>` as the site's own user; the vars file (business name, city) is handed to the site's process as a systemd credential, never read by karb-ctl |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
@@ -690,6 +697,98 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 (`StateDirectoryMode=0755`); it holds only site names, backup file names and
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
+
+### Job runner: provision, suspend, resume (#191)
+
+The agent gains **no sudo right** for writes (`karb-agent.sudoers` is
+unchanged). It writes a job file `<id>.job` (and, for `provision`, a vars
+file `<id>.vars` with the business name and city) into
+`/var/lib/karb-agent/jobs`; `karb-job-runner.path` starts the root
+`karb-job-runner`, which treats every file there as hostile (RFC
+`2026-12-11-host-agent-wireguard-rfc.md` §10, FD-48):
+
+- a job is taken by a hard link into its root-only work directory
+  (`/var/lib/karb-agent/runner`), never by opening the spool name: a
+  symlink, fifo, directory, second hard link, other owner or file over
+  1024 bytes (vars: 2048) is refused unopened. Only a byte-capped copy is
+  parsed, lines in fixed order, one pattern per key; an unknown or
+  repeated key refuses the whole job;
+- the vars file is never parsed by root: its bytes are copied, the copy
+  (root, 0600) is handed to `karb-ctl pack-apply` and so to `karb pack
+  apply --vars` as a systemd credential of the site's own process, and is
+  deleted once the pack step ends, whatever the outcome;
+- preflight before any change: name free (inventory, `provisioned`, config,
+  data and route), not reserved (built-in list plus
+  `/etc/karb/reserved-sites`, one name per line), pack directory with a
+  `pack.json`, the release binary (root's, not writable by others), site
+  count, free disk, jobs per hour and per day, spool size;
+- then, one job at a time under `runner.lock`, oldest first, until the
+  spool holds no job: inventory line `site site.<zone> port` (lowest free
+  port) → `karb-ctl provision` → `karb-ctl pack-apply` → `karb user
+  create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
+  site's user (the token goes to `/var/lib/karb-agent/results/<id>.token`,
+  the agent's, 0600, by rename) → `karb-ctl smoke` → the site is added to
+  `/var/lib/karb-agent/provisioned`;
+- the state file `/var/lib/karb-agent/state/<id>` (root, 0644) says
+  `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
+  (`queued,suspended` / `queued,resumed` for the other verbs) and, on
+  failure, `failed=<step>`; a refusal before any change is
+  `steps=queued` and `failed=preflight` (the reason goes to the journal).
+  No token and no personal data are ever in it;
+- a failure after preflight stops: the site is put behind its paused page
+  (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
+  directory, nothing is retried. A person clears it (inventory line, then
+  `karb-ctl remove`); a new attempt is a new job id. A job id that already
+  has a state file is dropped (a retry after a timeout makes one site);
+- `suspend` and `resume` act only on sites listed in `provisioned`, never on
+  a site provisioned by hand.
+
+Keys in `/etc/karb/ctl.env` (root-owned, not writable by others; the runner
+parses only these, each against its own pattern, and never sources the
+file; `"..."` around a value is allowed, a repeated key is an error):
+
+| Key | Meaning |
+|---|---|
+| `PROVISION_ZONE` | new sites are `<site>.<zone>`, e.g. `karbaft.ir` |
+| `PROVISION_PORT_MIN`, `PROVISION_PORT_MAX` | the range the lowest free port is taken from |
+| `PROVISION_MAX_SITES` | inventory lines (hand-made sites included) above which a provision is refused |
+| `PROVISION_MIN_FREE_MB` | free MB on `/var/lib` needed before a provision starts |
+| `PROVISION_MAX_JOBS_PER_HOUR`, `PROVISION_MAX_JOBS_PER_DAY` | provisions that passed preflight in the last hour / day |
+| `SPOOL_MAX_FILES` | a job is refused while the spool holds more files than this |
+| `PACKS_DIR` | root-owned directory of packs; a job's `pack` is a directory name in it (`0755`, so the site's user can read it) |
+| `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |
+| `PAUSED_URL` | as for `karb-ctl suspend`; required here because a failed job is suspended |
+| `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision |
+
+A bad or missing key makes the runner exit 4 and leave every job queued; the
+path unit's trigger limit then stops it until the operator fixes `ctl.env`
+and runs `systemctl reset-failed karb-job-runner.path`.
+
+Install (as root; a production step, only with the founder's go):
+
+```sh
+install -m 0755 -o root -g root deploy/karb-job-runner /usr/local/sbin/karb-job-runner
+install -m 0755 -o root -g root deploy/karb-ctl /usr/local/sbin/karb-ctl
+install -d -m 0755 -o root -g root /var/lib/karb-agent
+install -d -m 0770 -o root -g karb-agent /var/lib/karb-agent/jobs /var/lib/karb-agent/results
+install -m 0644 deploy/karb-job-runner.path deploy/karb-job-runner.service /etc/systemd/system/
+install -d -m 0755 /usr/local/share/karb/paused
+install -m 0644 deploy/traefik/paused.html /usr/local/share/karb/paused/
+$EDITOR /etc/karb/ctl.env          # the keys above
+systemctl daemon-reload && systemctl enable --now karb-job-runner.path
+```
+
+The spool and results directories must be on the same filesystem as
+`/var/lib/karb-agent/runner` (all under `/var/lib/karb-agent`). The agent's
+unit needs write access to `jobs` and `results` (`ReadWritePaths=`). The
+paused page needs a static server on `PAUSED_URL`, for example a unit
+running `python3 -m http.server --bind 127.0.0.1 18999 --directory
+/usr/local/share/karb/paused` with `DynamicUser=yes`.
+
+`deploy/test-job-runner.sh` (run in CI; the behaviour part needs Linux)
+builds a copy of the runner with only the root prefix and uid changed, and
+covers every refusal above, the vars hand-over, the token, the same id twice,
+two queued jobs, a runner waiting on the lock, and a failure at each step.
 
 ### Control room
 

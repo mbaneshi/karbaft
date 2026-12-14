@@ -65,11 +65,11 @@ COPY packs ./packs
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads
 # The release tag (`karb --version`, `karb-hub --version`, H0-14); .git
-# is not in the build context. Only the two binary crates read it (build.rs),
-# so a new tag recompiles those two, not the dependency graph.
+# is not in the build context. Only the three binary crates read it (build.rs),
+# so a new tag recompiles those three, not the dependency graph.
 ARG KARB_VERSION=
 # The commit the binary is built from (`/v1/version`, the dashboard's "build"); the
-# release script passes `git rev-parse --short=12 HEAD`. Empty = "unknown".
+# release scripts pass `git rev-parse --short=12 HEAD`. Empty = "unknown".
 ARG KARB_BUILD=
 # Incremental release build: the cargo registry and the build folder live in
 # BuildKit caches that outlast this layer. Sources are mirrored into the cache

@@ -12,6 +12,7 @@ New ideas land here the moment they appear: recorded, not built. Something moves
 | 2026-12-07 | Per-skill agent autonomy | S2 queues every agent write into a changeset (S2-R2). Autonomy per skill needs skills as data, which is Phase W. |
 | 2026-12-07 | Agent conversations on the Party timeline | Conversations live in deletable `agent_message` rows plus a metadata-only `agent.turn` event (S2-R4). Backfill once Party exists in Phase W. |
 | 2026-12-07 | Transaction-threaded changeset apply | Approval runs commands one by one (S2-R3), so a write landing mid-apply can leave status `partial`. Thread one transaction through `Commands::run` later. |
+| 2026-12-14 | In-app feedback, feature requests and bug reports, ending up as GitHub issues | Owners (and maybe visitors) reach us from inside the product, and their requests join the same list as the rest of the work. Not designed yet. Two constraints already known: the repo is public, so reports carry personal data and need a human or redaction step before they become issues; GitHub is a foreign service, so a report is first stored in karb (the control room on karbaft.ir) and copied to GitHub as an optional, server-side extra. |
 
 ## Pluggable database for customer data (2026-12-08, FD-24)
 A config-selected second engine (e.g. Postgres) for a customer site. Parked: each customer keeps its own SQLite; the control room (box 2) may use Postgres on its own without the engine supporting it. **Returns when** one real customer outgrows a single SQLite file (the ERP stage). Until then all SQL stays behind the stores.
