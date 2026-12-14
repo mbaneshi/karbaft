@@ -1,0 +1,59 @@
+# systemd unit for the paused-page server (#191; install: deploy/README.md,
+# "Job runner"). Serves /usr/local/share/karb/paused (deploy/traefik/paused.html)
+# on loopback only; PAUSED_URL in /etc/karb/ctl.env points at it, and the route
+# `karb-ctl suspend` writes (deploy/traefik/karb-paused.yml.example) sends every
+# path of a suspended or failed site to /paused.html here.
+#
+# Why python3 and not karb: karb cannot serve a plain directory, and python3 is
+# already on the host (no new package, nothing fetched). `-I` keeps Python from
+# reading the environment, the user's site-packages or the working directory.
+#
+# Port: 18999 by default. To change it, a drop-in with
+#   [Service]
+#   Environment=PAUSED_PORT=<port>
+# and the same port in PAUSED_URL=http://127.0.0.1:<port>.
+[Unit]
+Description=karb paused page (static, loopback only)
+After=network.target
+
+[Service]
+Environment=PAUSED_PORT=18999
+ExecStart=/usr/bin/python3 -I -m http.server --bind 127.0.0.1 --directory /usr/local/share/karb/paused ${PAUSED_PORT}
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+# The content is root's and read-only: the server can read it, never change it.
+ProtectSystem=strict
+ReadOnlyPaths=/usr/local/share/karb/paused
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateUsers=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+UMask=0077
+# Loopback only: bound to 127.0.0.1, and every other address is dropped.
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=64M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

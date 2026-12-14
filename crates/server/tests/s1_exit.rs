@@ -229,8 +229,10 @@ async fn pack_keeps_an_owner_edited_page_and_theme() {
 #[tokio::test]
 async fn pack_seeds_brain_once() {
     let t = setup().await;
-    let name = professional().brain.expect("pack has a brain").name;
-    assert!(!name.is_empty());
+    // The name as seeded: the pack's `{{business_name|…}}` filled with no vars.
+    let filled = pack::fill(&professional(), &pack::PackVars::default()).unwrap();
+    let name = filled.brain.expect("pack has a brain").name;
+    assert!(!name.is_empty() && !name.contains("{{"), "{name}");
     pack::apply(&t.state, &professional(), &pack::PackVars::default(), false)
         .await
         .unwrap();

@@ -737,8 +737,11 @@ file `<id>.vars` with the business name and city) into
   No token and no personal data are ever in it;
 - a failure after preflight stops: the site is put behind its paused page
   (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
-  directory, nothing is retried. A person clears it (inventory line, then
-  `karb-ctl remove`); a new attempt is a new job id. A job id that already
+  directory, nothing is retried. A person clears it, in this order:
+  `karb-ctl remove <site>` first (it looks the site up in the inventory and
+  refuses once the line is gone), then the site's line out of
+  `/etc/karb/instances`, then out of `/var/lib/karb-agent/provisioned`; a new
+  attempt is a new job id. A job id that already
   has a state file is dropped (a retry after a timeout makes one site);
 - `suspend` and `resume` act only on sites listed in `provisioned`, never on
   a site provisioned by hand.
@@ -772,18 +775,34 @@ install -m 0755 -o root -g root deploy/karb-ctl /usr/local/sbin/karb-ctl
 install -d -m 0755 -o root -g root /var/lib/karb-agent
 install -d -m 0770 -o root -g karb-agent /var/lib/karb-agent/jobs /var/lib/karb-agent/results
 install -m 0644 deploy/karb-job-runner.path deploy/karb-job-runner.service /etc/systemd/system/
-install -d -m 0755 /usr/local/share/karb/paused
-install -m 0644 deploy/traefik/paused.html /usr/local/share/karb/paused/
-$EDITOR /etc/karb/ctl.env          # the keys above
-systemctl daemon-reload && systemctl enable --now karb-job-runner.path
+install -d -m 0755 -o root -g root /usr/local/share/karb/paused
+install -m 0644 -o root -g root deploy/traefik/paused.html /usr/local/share/karb/paused/
+install -m 0644 deploy/karb-paused.service /etc/systemd/system/
+$EDITOR /etc/karb/ctl.env          # the keys above; PAUSED_URL=http://127.0.0.1:18999
+systemctl daemon-reload && systemctl enable --now karb-paused.service
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18999/paused.html   # 200
+systemctl restart karb-agent       # picks up the shipped unit's ReadWritePaths=
+systemctl enable --now karb-job-runner.path
 ```
 
 The spool and results directories must be on the same filesystem as
 `/var/lib/karb-agent/runner` (all under `/var/lib/karb-agent`). The agent's
-unit needs write access to `jobs` and `results` (`ReadWritePaths=`). The
-paused page needs a static server on `PAUSED_URL`, for example a unit
-running `python3 -m http.server --bind 127.0.0.1 18999 --directory
-/usr/local/share/karb/paused` with `DynamicUser=yes`.
+unit (`deploy/karb-agent.service`) gives the agent write access to `jobs`
+and `results` only (`ReadWritePaths=`, each with a leading `-` so a
+status-only host without them still starts); `state` stays read-only to it.
+If `spool_dir` or `result_dir` in `agent.toml` are moved, change those lines
+with a drop-in to match.
+
+The paused page. `deploy/karb-paused.service` serves
+`/usr/local/share/karb/paused` with `python3 -I -m http.server` bound to
+`127.0.0.1:18999`, as a `DynamicUser` with `ProtectSystem=strict`, the
+directory read-only, no capabilities, and `IPAddressAllow=localhost` /
+`IPAddressDeny=any`. It uses python3 because `karb` cannot serve a plain
+directory and python3 is already on the host: nothing new is installed and
+nothing is fetched. Check `python3 --version` on the host first. To use
+another port, add a drop-in with `Environment=PAUSED_PORT=<port>` and set the
+same port in `PAUSED_URL`. Traefik reaches it on `127.0.0.1`, as it reaches
+the sites themselves.
 
 `deploy/test-job-runner.sh` (run in CI; the behaviour part needs Linux)
 builds a copy of the runner with only the root prefix and uid changed, and
