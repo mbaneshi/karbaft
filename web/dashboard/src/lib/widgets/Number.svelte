@@ -12,4 +12,4 @@
 	}: { id: string; label: string; field: FieldSchema; value: number | null; error?: string } = $props();
 </script>
 
-<NumberField {id} {label} bind:value {error} min={field.minimum} max={field.maximum} />
+<NumberField {id} {label} bind:value {error} min={field.minimum} max={field.maximum} hint={field['x-hint']} />

@@ -2,6 +2,7 @@ use karb_core::auth::{Actor, ActorKind, create_user};
 use karb_core::changeset::{Changesets, Op};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
+use karb_core::entity::EntityStore;
 use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
@@ -50,7 +51,10 @@ async fn setup() -> T {
     )
     .await
     .unwrap();
-    let changesets = Changesets::new(pool.clone(), modules.entity("page"));
+    let changesets = Changesets::new(
+        EntityStore::new(pool.clone(), Bus::new()),
+        modules.entity("page"),
+    );
     changesets.register_commands(&mut commands);
     let commands = Arc::new(commands);
     changesets.bind(&commands);

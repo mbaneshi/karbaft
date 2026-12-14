@@ -246,3 +246,121 @@ fn duplicate_registration_panics() {
     commands.register(UpdateSettings::new(store.clone()));
     commands.register(UpdateSettings::new(store));
 }
+
+// --- Visitor allowlist (`Command::VISITOR`) ---
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+struct Empty {}
+
+/// `Ask`, but on the reviewed visitor allowlist.
+struct Listed;
+
+#[async_trait::async_trait]
+impl karb_core::command::Command for Listed {
+    const NAME: &'static str = "t.listed";
+    const DESCRIPTION: &'static str = "Test command a visitor may run.";
+    const PERMISSION: &'static str = "t:visit";
+    const AUTONOMY: karb_core::command::Autonomy = karb_core::command::Autonomy::Ask;
+    const VISITOR: bool = true;
+    type Input = Empty;
+    type Output = Value;
+
+    async fn execute(&self, _ctx: &Ctx, _input: Empty) -> Result<Value, CommandError> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
+/// The same command, not on the allowlist.
+struct Unlisted;
+
+#[async_trait::async_trait]
+impl karb_core::command::Command for Unlisted {
+    const NAME: &'static str = "t.unlisted";
+    const DESCRIPTION: &'static str = "Test command a visitor may not run.";
+    const PERMISSION: &'static str = "t:visit";
+    const AUTONOMY: karb_core::command::Autonomy = karb_core::command::Autonomy::Ask;
+    type Input = Empty;
+    type Output = Value;
+
+    async fn execute(&self, _ctx: &Ctx, _input: Empty) -> Result<Value, CommandError> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
+fn visitor_commands() -> Commands {
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    commands.register(Listed);
+    commands.register(Unlisted);
+    commands
+}
+
+#[tokio::test]
+async fn visitor_runs_a_listed_command_that_is_not_auto() {
+    let out = visitor_commands()
+        .run(
+            &ctx(actor(&["t:visit"], ActorKind::Visitor)),
+            "t.listed",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out, json!({ "ok": true }));
+}
+
+#[tokio::test]
+async fn listed_command_still_needs_its_permission() {
+    let r = visitor_commands()
+        .run(&ctx(actor(&[], ActorKind::Visitor)), "t.listed", json!({}))
+        .await;
+    assert!(
+        matches!(r, Err(CommandError::Forbidden { .. })),
+        "expected Forbidden, got {r:?}"
+    );
+}
+
+#[tokio::test]
+async fn visitor_refused_an_unlisted_ask_command() {
+    let r = visitor_commands()
+        .run(
+            &ctx(actor(&["t:visit"], ActorKind::Visitor)),
+            "t.unlisted",
+            json!({}),
+        )
+        .await;
+    match r {
+        Err(CommandError::Forbidden { reason }) => {
+            assert_eq!(reason, "visitors may not run t.unlisted")
+        }
+        other => panic!("expected Forbidden, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn agent_still_needs_approval_for_a_listed_ask_command() {
+    let r = visitor_commands()
+        .run(
+            &ctx(actor(&["*:*"], ActorKind::Agent)),
+            "t.listed",
+            json!({}),
+        )
+        .await;
+    assert!(
+        matches!(r, Err(CommandError::NeedsApproval)),
+        "expected NeedsApproval, got {r:?}"
+    );
+}
+
+#[tokio::test]
+async fn list_marks_visitor_commands() {
+    let list = visitor_commands().list();
+    let by_name = |n: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == n)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(by_name("t.listed")["visitor"], true);
+    assert_eq!(by_name("t.unlisted")["visitor"], false);
+}

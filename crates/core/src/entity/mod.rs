@@ -426,6 +426,10 @@ impl EntityStore {
         EntityStore { pool, bus }
     }
 
+    pub(crate) fn pool(&self) -> &SqlitePool {
+        &self.pool
+    }
+
     pub(crate) fn changed(&self, def: &EntityDef, id: &str, event: &str) {
         self.bus.emit(Event::EntityChanged {
             type_: def.type_.clone(),

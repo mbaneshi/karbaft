@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}نوبت شما · {{ site.name }}{% endblock %}
+{% block main %}<main class="centered" data-code="booking.{{ status }}"><div><p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ status_label }}</p>
+<ul class="price-list">{% if service %}<li><span>خدمت</span><strong>{{ service }}</strong></li>{% endif %}{% if day %}<li><span>روز</span><strong>{{ day }}</strong></li>{% endif %}{% if time %}<li><span>ساعت</span><strong>{{ time }}</strong></li>{% endif %}<li><span>کد پیگیری</span><strong><bdi dir="ltr">{{ tracking_code }}</bdi></strong></li></ul>
+<p class="note muted">کد پیگیری را نگه دارید؛ برای پیگیری یا تغییر نوبت آن را به ما بگویید.</p><p><a href="{{ home }}">بازگشت</a></p></div></main>{% endblock %}

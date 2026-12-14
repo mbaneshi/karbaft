@@ -107,6 +107,21 @@ impl TestSite {
             .await
     }
 
+    /// Like [`TestSite::run_as`], with the clock frozen at `now`.
+    pub async fn run_at(
+        &self,
+        actor: &Actor,
+        command: &str,
+        input: Value,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Value, CommandError> {
+        let ctx = Ctx {
+            clock: Arc::new(crate::clock::FixedClock(now)),
+            ..Ctx::system(actor.clone())
+        };
+        self.commands.run(&ctx, command, input).await
+    }
+
     /// `<type>.create` as the owner; returns the new id.
     pub async fn create(&self, type_: &str, data: Value) -> Result<String, CommandError> {
         let out = self

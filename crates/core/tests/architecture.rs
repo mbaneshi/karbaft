@@ -33,8 +33,14 @@ fn core_sources() -> Vec<PathBuf> {
 
 /// F20: the kernel's size budget, in lines of Rust under `crates/core/src`.
 /// It was 24,177 lines on 2026-12-11. New capability belongs in a module;
-/// raising this number is a decision, not a side effect.
-const CORE_LINE_BUDGET: usize = 24_500;
+/// raising this number is a decision, not a side effect. 24,550: atomic
+/// changeset approval (audit delta 2026-12-13, item 1). Raised to 24,800 by
+/// #211 (clinic booking, `core-change`): +256 lines for the Jalali calendar
+/// moved into core so modules share it (the server's copies were removed),
+/// `Command::VISITOR`, the `booking` page block, the `[appointments]` config,
+/// `notify::owner_via` and the SDK re-exports of the outbox and Jalali
+/// helpers; 24,786 with both.
+const CORE_LINE_BUDGET: usize = 24_800;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
