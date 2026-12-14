@@ -7,6 +7,7 @@ use karb_core::changeset::{Changesets, Op};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
+use karb_core::entity::EntityStore;
 use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 
 struct T {
     _dir: tempfile::TempDir,
+    pool: sqlx::SqlitePool,
     commands: Arc<Commands>,
     changesets: Changesets,
     store: SettingsStore,
@@ -49,8 +51,11 @@ async fn setup() -> T {
     .unwrap();
     let store = SettingsStore::new(pool.clone(), Arc::new(registry), Bus::new());
     commands.register(UpdateSettings::new(store.clone()));
-    let changesets =
-        Changesets::new(pool.clone(), modules.entity("page")).with_settings(store.clone());
+    let changesets = Changesets::new(
+        EntityStore::new(pool.clone(), Bus::new()),
+        modules.entity("page"),
+    )
+    .with_settings(store.clone());
     changesets.register_commands(&mut commands);
     let commands = Arc::new(commands);
     changesets.bind(&commands);
@@ -62,6 +67,7 @@ async fn setup() -> T {
     };
     T {
         _dir: dir,
+        pool,
         commands,
         changesets,
         store,
@@ -182,4 +188,120 @@ async fn invalid_or_other_groups_are_refused_with_pointers() {
         )
         .await
         .unwrap();
+}
+
+fn home() -> Value {
+    json!({
+        "slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [
+            {"blocks": [{"id": "hero", "type": "hero", "props": {"title": "سلام"}}]},
+        ]}
+    })
+}
+
+/// Audit delta 2026-12-13 item 1: approval applies every op or none. The
+/// approver may edit pages but not settings, so op 1 is refused after op 0
+/// has run; op 0's edit and its event must be rolled back with it.
+#[tokio::test]
+async fn a_failing_second_op_leaves_nothing_applied() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.human, "page.create", json!({"data": home()}))
+        .await
+        .unwrap();
+    let page_id = out["id"].as_str().unwrap().to_owned();
+    let set_title = Op {
+        command: "page.set_block".into(),
+        input: json!({"page_id": page_id, "version": 1, "block_id": "hero",
+                      "props": {"title": "تیتر تازه"}}),
+    };
+    let id = t
+        .changesets
+        .propose(
+            &t.agent,
+            "تیتر و رنگ",
+            vec![set_title, set_theme("#2E7D32", 0)],
+            None,
+        )
+        .await
+        .unwrap();
+    let editor = Ctx::system(Actor {
+        sub: t.human.actor.sub.clone(),
+        username: "editor".into(),
+        perms: vec!["changeset:approve".into(), "page:write".into()],
+        kind: ActorKind::Human,
+    });
+
+    let err = t
+        .commands
+        .run(&editor, "changeset.approve", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "auth.forbidden", "{err:?}");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("operation 1") && msg.contains("settings.update"),
+        "the error names the failing op: {msg}"
+    );
+
+    // Op 0's edit is not there.
+    let (version, data): (i64, String) =
+        sqlx::query_as("SELECT version, data FROM site_page WHERE id = ?")
+            .bind(&page_id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(version, 1);
+    assert_eq!(
+        data["doc"]["sections"][0]["blocks"][0]["props"]["title"],
+        "سلام"
+    );
+    let live: ThemeSettings = t.store.get_typed().await.unwrap();
+    assert_eq!(live.preset, karb_core::site::theme::BrandPreset::Orosi);
+    // Still proposed, so a person with both permissions can approve it.
+    let status: String = sqlx::query_scalar("SELECT status FROM changeset WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "proposed");
+    // No event for the rolled-back op, and no decision event.
+    let caused: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE cause = ?")
+        .bind(format!("changeset:{id}"))
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(caused, 0);
+    let decided: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_log WHERE entity_type = 'changeset' AND event <> 'changeset.proposed'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(decided, 0);
+    assert_eq!(
+        karb_core::eventlog::verify(&t.pool)
+            .await
+            .unwrap()
+            .first_bad_seq,
+        None
+    );
+
+    // The owner, who holds both, applies both in one go.
+    let out = t
+        .commands
+        .run(&t.human, "changeset.approve", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(out["status"], "applied");
+    let live: ThemeSettings = t.store.get_typed().await.unwrap();
+    assert_eq!(live.primary, "#2E7D32");
+    let caused: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE cause = ?")
+        .bind(format!("changeset:{id}"))
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(caused, 2, "page.updated and settings.updated");
 }

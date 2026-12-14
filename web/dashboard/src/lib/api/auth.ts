@@ -14,3 +14,6 @@ export const changePassword = (current: string, next: string) =>
 	request<void>('POST', '/v1/auth/password', { current, new: next });
 export const revokeSessions = () =>
 	request<{ revoked: number }>('POST', '/v1/auth/sessions/revoke');
+/** #201: the new owner's one-time setup link sets the first password and signs in. */
+export const setupPassword = (token: string, password: string) =>
+	request<{ username: string }>('POST', '/v1/auth/setup', { token, password });

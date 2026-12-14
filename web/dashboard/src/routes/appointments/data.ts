@@ -1,0 +1,75 @@
+/** The appointment screens' I/O: commands for the day, the generic entity API for the switches row. */
+import { runCommand } from '$lib/api/commands';
+import { createEntity, listEntities, updateEntity } from '$lib/api/entities';
+import { modules } from '$lib/api/modules';
+import type { EntityInfo, EntityRow } from '$lib/types';
+
+export interface DayBooking {
+	id: string;
+	start_label: string;
+	end_label: string;
+	service: string;
+	service_id: string;
+	status: string;
+	name: string;
+	mobile: string;
+	tracking_code: string;
+	allowed: string[];
+	/** `appointment.reschedule` can move it (booked, confirmed, pending approval). */
+	movable: boolean;
+}
+export interface DayProvider {
+	id: string;
+	name: string;
+	bookings: DayBooking[];
+}
+export interface DayOut {
+	date_label: string;
+	providers: DayProvider[];
+}
+export interface SlotsOut {
+	services: { id: string; name: string; duration_min: number }[];
+	providers: { id: string; name: string; title: string }[];
+	any_provider: boolean;
+	slots: { start: string; label: string; token: string }[];
+	empty_note: boolean;
+}
+
+/** The module's entity types when it is enabled; null when it is off or absent. */
+export async function apptInfo(): Promise<Record<string, EntityInfo> | null> {
+	const m = (await modules()).find((x) => x.id === 'appointments' && x.enabled);
+	return m ? Object.fromEntries(m.entities.map((e) => [e.type, e])) : null;
+}
+
+export const loadDay = (date: string) => runCommand<DayOut>('appointment.day', { date });
+export const setStatus = (booking: string, status: string) => runCommand('appointment.set_status', { booking, status });
+/** The staff view of free times: the online switches, notice and horizon do not apply. */
+export const findSlots = (input: { service?: string; provider?: string; day?: string }) =>
+	runCommand<SlotsOut>('appointment.find_slots', { ...input, staff: true });
+/** Moves a booking to `start` (with `provider`, or the same one); a fresh key per attempt. */
+export const reschedule = (m: { booking: string; start: string; provider?: string }) =>
+	runCommand<{ booking: string; tracking_code?: string }>('appointment.reschedule', {
+		...m,
+		idempotency_key: crypto.randomUUID()
+	});
+export const book = (b: { service: string; provider?: string; start: string; name: string; mobile: string; notify: boolean }) =>
+	runCommand<{ id?: string; tracking_code?: string }>('appointment.book', {
+		...b,
+		answers: {},
+		idempotency_key: crypto.randomUUID()
+	});
+
+/** The one `booking_settings` row, or null before the first save. */
+export async function loadSettings(): Promise<EntityRow | null> {
+	return (await listEntities('booking_settings', { limit: 1 })).items[0] ?? null;
+}
+
+/** Creates the row on first save, updates it after; returns what to hold for the next save. */
+export async function saveSettings(
+	row: { id: string; version: number } | null,
+	data: Record<string, unknown>
+): Promise<{ id: string; version: number }> {
+	if (!row) return createEntity('booking_settings', data);
+	const r = await updateEntity('booking_settings', row.id, data, row.version);
+	return { id: row.id, version: r.version };
+}

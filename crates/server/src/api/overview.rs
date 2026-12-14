@@ -13,7 +13,7 @@
 use crate::{
     api::{auth::CurrentUser, site},
     app::AppState,
-    health, plans,
+    health,
     problem::Problem,
     status::{self, BACKUP_MAX_AGE_HOURS},
 };
@@ -245,7 +245,7 @@ async fn overview(
 /// the instant its midnight begins.
 pub fn jalali_month_start(now: DateTime<Utc>, tz: chrono_tz::Tz) -> (NaiveDate, DateTime<Utc>) {
     let local = now.with_timezone(&tz).date_naive();
-    let (_, _, jd) = plans::to_jalali(local.year(), local.month(), local.day());
+    let (_, _, jd) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
     let first = local - Duration::days(i64::from(jd) - 1);
     let midnight = first.and_hms_opt(0, 0, 0).expect("midnight exists");
     let start = tz

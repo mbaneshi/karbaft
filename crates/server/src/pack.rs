@@ -60,6 +60,10 @@ pub struct Pack {
     /// Plans for `/plans`, added by slug when missing, always archived.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plans: Vec<PackPlan>,
+    /// Rows of any entity type, added after posts and plans (see
+    /// [`SeedRow`]); this is how an industry pack ships its booking setup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seed: Vec<SeedRow>,
     /// The directory the pack was loaded from: `media/<file>` references
     /// resolve against it. `None` for built-in packs.
     #[serde(skip)]
@@ -81,6 +85,33 @@ pub struct PackPlan {
     pub quotas: std::collections::BTreeMap<String, i64>,
     #[serde(default)]
     pub position: i64,
+}
+
+/// One row of an entity type, seeded through `<type>.create`.
+///
+/// `key` names the row inside the pack. Any string in `data` that is exactly
+/// `"@<key>"` becomes the id of the row seeded (or found) under that key,
+/// which must come earlier in the list.
+///
+/// **Identity.** Each `(pack id, key)` is recorded in the `pack_seed` ledger
+/// with the row it made or found. A key in the ledger is "already there":
+/// its row is kept as the owner left it (edits included), and if the owner
+/// deleted it, it is not brought back (nor is a new row that refers to it).
+/// Only for a key the ledger does not know yet (a site seeded before the
+/// ledger existed) is a row "already there" when an existing row of the same
+/// type has an equal value for every key present in `data` (after `@key`
+/// resolution; a `null` equals a missing field); keep seed `data` to what
+/// identifies the row.
+///
+/// Types that hold personal data (a retention rule or intake fields, e.g.
+/// bookings and leads) cannot be seeded.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedRow {
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub key: String,
+    pub data: Value,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -124,11 +155,14 @@ pub fn by_name(name: &str) -> Option<Pack> {
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
-fn seeder(state: &AppState) -> Ctx {
+fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     let mut actor = Actor::system();
     actor.perms = ["page:write", "post:write", "settings:write", "plans:write"]
         .map(String::from)
         .to_vec();
+    actor
+        .perms
+        .extend(pack.seed.iter().map(|r| format!("{}:write", r.type_)));
     Ctx {
         actor,
         clock: state.clock.clone(),
@@ -163,15 +197,24 @@ async fn run(
 
 /// Every form block must target an enabled intake entity in this build, or
 /// it would render and silently store nothing (for example the professional
-/// pack in a build without the leads module). Checked before any write.
+/// pack in a build without the leads module). Likewise a booking block needs
+/// the appointments module. Checked before any write.
 fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     let accepted = state.modules.intake_perms();
+    let bookings = state.modules.is_enabled(crate::booking::MODULE);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
         while let Some(v) = stack.pop() {
             match v {
                 serde_json::Value::Object(o) => {
+                    if o.get("type").and_then(|t| t.as_str()) == Some("booking") && !bookings {
+                        return Err(anyhow!(
+                            "page `{}`: booking block needs the `appointments` module, which this build \
+                             does not have enabled; remove the block or build with that module",
+                            page.slug
+                        ));
+                    }
                     if o.get("type").and_then(|t| t.as_str()) == Some("form") {
                         let target = o
                             .get("props")
@@ -528,7 +571,8 @@ pub async fn apply(
     let pack = &fill(pack, vars)?;
     check_form_targets(state, pack)?;
     check_media(pack)?;
-    let ctx = seeder(state);
+    check_seed(state, pack)?;
+    let ctx = seeder(state, pack);
     let mut out = Vec::new();
     let mut media = Media {
         dir: pack.dir.as_deref(),
@@ -676,7 +720,208 @@ pub async fn apply(
         };
         out.push(change);
     }
+
+    let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    // Keys whose row the owner deleted: not re-made, nor what refers to them.
+    let mut gone: BTreeSet<String> = BTreeSet::new();
+    for row in &pack.seed {
+        let def = state
+            .modules
+            .entity(&row.type_)
+            .ok_or_else(|| anyhow!("seed `{}`: unknown entity type", row.key))?;
+        let slug = format!("{} {}", row.type_, row.key);
+        let kept = PackChange::Kept {
+            kind: "seed".into(),
+            slug: slug.clone(),
+        };
+        if seed_keys_in(&row.data).iter().any(|k| gone.contains(*k)) {
+            gone.insert(row.key.clone());
+            out.push(kept);
+            continue;
+        }
+        if let Some(id) = ledger_get(state, &pack.id, &row.key).await? {
+            if row_exists(state, &def.table, &id).await? {
+                ids.insert(row.key.clone(), id);
+            } else {
+                gone.insert(row.key.clone());
+            }
+            out.push(kept);
+            continue;
+        }
+        let mut data = row.data.clone();
+        resolve_keys(&mut data, &ids, &row.key)?;
+        let (id, change) = match find_seeded(state, &def.table, &data).await? {
+            Some(id) => {
+                if !dry_run {
+                    ledger_put(state, &pack.id, &row.key, &row.type_, &id).await?;
+                }
+                (id, "=")
+            }
+            None if dry_run => (format!("@new:{}", row.key), "+"),
+            None => {
+                let name = format!("{}.create", row.type_);
+                let made = state
+                    .commands
+                    .run(&ctx, &name, json!({ "data": data }))
+                    .await
+                    .map_err(|e| anyhow!("{name} (seed `{}`): {e}", row.key))?;
+                let id = made["id"]
+                    .as_str()
+                    .ok_or_else(|| anyhow!("{name} returned no id"))?
+                    .to_owned();
+                ledger_put(state, &pack.id, &row.key, &row.type_, &id).await?;
+                (id, "+")
+            }
+        };
+        ids.insert(row.key.clone(), id);
+        out.push(if change == "+" {
+            PackChange::Added {
+                kind: "seed".into(),
+                slug,
+            }
+        } else {
+            kept
+        });
+    }
     Ok(out)
+}
+
+/// The `@key` names a seed row's data refers to.
+fn seed_keys_in(v: &Value) -> Vec<&str> {
+    match v {
+        Value::String(s) => s.strip_prefix('@').into_iter().collect(),
+        Value::Array(a) => a.iter().flat_map(seed_keys_in).collect(),
+        Value::Object(o) => o.values().flat_map(seed_keys_in).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The row a pack's seed key made or found earlier (`pack_seed`).
+async fn ledger_get(state: &AppState, pack: &str, key: &str) -> anyhow::Result<Option<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT entity_id FROM pack_seed WHERE pack_id = ? AND key = ?")
+            .bind(pack)
+            .bind(key)
+            .fetch_optional(&state.pool)
+            .await?,
+    )
+}
+
+async fn ledger_put(
+    state: &AppState,
+    pack: &str,
+    key: &str,
+    type_: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT OR IGNORE INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, ?, ?)",
+    )
+    .bind(pack)
+    .bind(key)
+    .bind(type_)
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
+    Ok(())
+}
+
+async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<bool> {
+    // `table` comes from the module registry, never from the pack.
+    let sql = format!("SELECT COUNT(*) FROM {table} WHERE id = ?");
+    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(n > 0)
+}
+
+/// Every seed row names a known entity type of an enabled module, keys are
+/// unique, and each `@key` names an earlier row. Checked before any write.
+fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let mut seen = BTreeSet::new();
+    for row in &pack.seed {
+        let def = state.modules.entity(&row.type_).ok_or_else(|| {
+            anyhow!(
+                "pack needs module: no module of this build has entity type `{}` (seed `{}`)",
+                row.type_,
+                row.key
+            )
+        })?;
+        if !state.modules.is_enabled(&def.module) {
+            return Err(anyhow!("pack needs module {}", def.module));
+        }
+        if def.retention_days.is_some() || !def.intake_fields.is_empty() {
+            return Err(anyhow!("pack may not seed personal data: {}", row.type_));
+        }
+        if !row.data.is_object() {
+            return Err(anyhow!("seed `{}`: data must be an object", row.key));
+        }
+        if !seen.insert(row.key.as_str()) {
+            return Err(anyhow!("seed key `{}` is used twice", row.key));
+        }
+        let known: BTreeMap<String, String> = pack
+            .seed
+            .iter()
+            .take_while(|r| r.key != row.key)
+            .map(|r| (r.key.clone(), String::new()))
+            .collect();
+        resolve_keys(&mut row.data.clone(), &known, &row.key)?;
+    }
+    Ok(())
+}
+
+/// Replaces each string that is exactly `@<key>` with that key's id.
+fn resolve_keys(v: &mut Value, ids: &BTreeMap<String, String>, row: &str) -> anyhow::Result<()> {
+    match v {
+        Value::String(s) => {
+            if let Some(key) = s.strip_prefix('@') {
+                let id = ids
+                    .get(key)
+                    .ok_or_else(|| anyhow!("seed `{row}`: `@{key}` names no earlier seed row"))?;
+                *s = id.clone();
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                resolve_keys(x, ids, row)?;
+            }
+        }
+        Value::Object(o) => {
+            for x in o.values_mut() {
+                resolve_keys(x, ids, row)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The id of a row of `table` whose data equals `want` on every key of
+/// `want` (a `null` equals a missing field).
+async fn find_seeded(
+    state: &AppState,
+    table: &str,
+    want: &Value,
+) -> anyhow::Result<Option<String>> {
+    let Some(want) = want.as_object() else {
+        return Ok(None);
+    };
+    // `table` comes from the module registry, never from the pack.
+    let sql = format!("SELECT id, data FROM {table} ORDER BY created_at, id");
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(&state.pool)
+        .await?;
+    for (id, data) in rows {
+        let have: Value = serde_json::from_str(&data)?;
+        let same = want
+            .iter()
+            .all(|(k, v)| have.get(k).unwrap_or(&Value::Null) == v);
+        if same {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// A pack from a directory holding `pack.json`, or from that file itself.

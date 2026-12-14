@@ -4,13 +4,14 @@
 		label,
 		checked = $bindable(false),
 		disabled = false,
-		hint
-	}: { id: string; label: string; checked?: boolean; disabled?: boolean; hint?: string } = $props();
+		hint,
+		onchange
+	}: { id: string; label: string; checked?: boolean; disabled?: boolean; hint?: string; onchange?: (checked: boolean) => void } = $props();
 </script>
 
 <!-- The whole row is the label, so the touch target is the row (44 px high). -->
 <label class="check" class:disabled for={id}>
-	<input {id} type="checkbox" bind:checked {disabled} aria-describedby={hint ? `${id}-hint` : undefined} />
+	<input {id} type="checkbox" bind:checked {disabled} onchange={() => onchange?.(checked)} aria-describedby={hint ? `${id}-hint` : undefined} />
 	<span class="text">
 		<span>{label}</span>
 		{#if hint}<small id="{id}-hint">{hint}</small>{/if}
