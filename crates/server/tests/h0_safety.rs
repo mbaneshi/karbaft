@@ -516,10 +516,13 @@ async fn v1_caller_cannot_set_cancel_base() {
         json!({"service": svc, "provider": p}),
     )
     .await;
+    // Not today: late in the Tehran evening today has fewer than two slots
+    // left (#351). Tomorrow is a full day, as in kernel_invariants.
     let day = days["days"]
         .as_array()
         .unwrap()
         .iter()
+        .skip(1)
         .find(|d| d["free"] == true)
         .expect("a free day")["date"]
         .clone();
