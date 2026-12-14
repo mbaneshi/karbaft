@@ -258,6 +258,15 @@ impl From<CommandError> for Problem {
                 "payment.unavailable",
                 "the payment gateway is unavailable; try again shortly",
             ),
+            CommandError::ChangesetOp {
+                op,
+                command,
+                source,
+            } => {
+                let mut p = Problem::from(*source);
+                p.detail = format!("operation {op} ({command}): {}", p.detail);
+                p
+            }
             CommandError::Other(err) => Problem::internal(&err),
         }
     }

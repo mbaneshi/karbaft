@@ -4,14 +4,16 @@
 //!
 //! Simulation replays page ops through the same pure functions and the same
 //! entity validation the commands use, so the preview is what approval does.
-//! Approval runs each op through `Commands::run` as the approver. That makes
-//! `changeset.approve` a command that calls the registry it is registered
-//! in, so `Changesets` holds a late-bound, weak handle to `Commands`, set by
-//! [`Changesets::bind`] once the registry is behind its `Arc`.
+//! Approval applies every op or none (audit delta 2026-12-13, item 1): the
+//! ops, the `applied` status and its event share one `BEGIN IMMEDIATE`
+//! transaction. Each op passes [`Commands::authorize`] as the approver, then
+//! is written through the stores' `*_in` functions. `Changesets` holds a
+//! late-bound, weak handle to that registry, set by [`Changesets::bind`].
+//! `partial` is no longer written; older rows keep it (CHECK in 0008).
 
 use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
-use crate::entity::EntityDef;
+use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
@@ -182,6 +184,14 @@ fn parse<T: DeserializeOwned>(op: usize, input: &Value) -> Result<T, Fail> {
     })
 }
 
+/// An op's input for [`Changesets::apply_op`] (already checked by `replay`).
+fn input<T: DeserializeOwned>(op: &Op) -> Result<T, CommandError> {
+    parse(0, &op.input).map_err(|f| match f {
+        Fail::At(e) => CommandError::Invalid(e.errors),
+        Fail::Other(e) => CommandError::Other(e),
+    })
+}
+
 #[derive(Deserialize)]
 struct CreateIn {
     data: Value,
@@ -269,6 +279,8 @@ fn stored(r: Row) -> anyhow::Result<ChangesetView> {
 #[derive(Clone)]
 pub struct Changesets {
     pool: SqlitePool,
+    /// Announces approved page writes after commit.
+    entities: EntityStore,
     /// The `page` entity; `None` when the site module is not installed
     /// (page ops are then unknown commands).
     page: Option<Arc<EntityDef>>,
@@ -281,9 +293,10 @@ pub struct Changesets {
 }
 
 impl Changesets {
-    pub fn new(pool: SqlitePool, page: Option<Arc<EntityDef>>) -> Changesets {
+    pub fn new(entities: EntityStore, page: Option<Arc<EntityDef>>) -> Changesets {
         Changesets {
-            pool,
+            pool: entities.pool().clone(),
+            entities,
             page,
             settings: None,
             commands: Arc::new(OnceLock::new()),
@@ -787,11 +800,12 @@ impl Changesets {
         })
     }
 
-    /// Sets the decision on a still-proposed row and logs `event`, under one
-    /// write lock.
+    /// Sets the decision on a still-proposed row and logs `event`, on the
+    /// caller's transaction (which holds the write lock).
     #[allow(clippy::too_many_arguments)]
     async fn decide(
         &self,
+        tx: &mut SqliteConnection,
         ctx: &Ctx,
         id: &str,
         status: &str,
@@ -801,11 +815,6 @@ impl Changesets {
         after: Value,
     ) -> Result<(), CommandError> {
         let now = crate::clock::to_db(ctx.clock.now());
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(anyhow::Error::from)?;
         let affected = sqlx::query(
             "UPDATE changeset SET status = ?, decided_at = ?, decided_by = ?, result = ?
              WHERE id = ? AND status = 'proposed'",
@@ -823,7 +832,7 @@ impl Changesets {
             return Err(CommandError::ChangesetDecided);
         }
         eventlog::append(
-            &mut tx,
+            tx,
             ctx,
             Some(command),
             NewEvent {
@@ -836,55 +845,64 @@ impl Changesets {
             },
         )
         .await?;
-        tx.commit().await.map_err(anyhow::Error::from)?;
         Ok(())
     }
 
+    async fn begin(&self) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, CommandError> {
+        Ok(self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
+    /// All ops, the `applied` status and its event in one transaction, or
+    /// nothing: on any error the transaction is dropped (rolled back), the
+    /// changeset stays `proposed` and the error names the failing op.
     async fn approve(&self, ctx: &Ctx, id: &str) -> Result<Value, CommandError> {
         let _one_at_a_time = self.decide.lock().await;
         let row = self.load_row(id).await?;
         if row.status != "proposed" {
             return Err(CommandError::ChangesetDecided);
         }
-        {
-            let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-            if self.is_stale(&mut conn, &row.base).await? {
-                return Err(CommandError::ChangesetStale);
-            }
-            self.replay(&mut conn, &row.ops)
-                .await
-                .map_err(Fail::into_command_error)?;
-        }
         let commands = self.registry()?;
-        let mut results = Vec::with_capacity(row.ops.len());
         // Each op runs as the approver, and its events say why (H0-3).
         let op_ctx = Ctx {
             cause: Some(format!("changeset:{id}")),
             ..ctx.clone()
         };
+        let mut tx = self.begin().await?;
+        // Under the write lock, so nothing can change between the check,
+        // the simulation and the writes.
+        if self.is_stale(&mut tx, &row.base).await? {
+            return Err(CommandError::ChangesetStale);
+        }
+        self.replay(&mut tx, &row.ops)
+            .await
+            .map_err(Fail::into_command_error)?;
+        let mut results = Vec::with_capacity(row.ops.len());
+        let mut announce = Vec::with_capacity(row.ops.len());
         for (n, op) in row.ops.iter().enumerate() {
-            match commands.run(&op_ctx, &op.command, op.input.clone()).await {
-                Ok(out) => results.push(out),
-                // Nothing applied yet: the changeset stays proposed.
-                Err(e) if n == 0 => return Err(e),
-                Err(e) => {
-                    let result = json!({"applied": n, "error": e.code()});
-                    self.decide(
-                        ctx,
-                        id,
-                        "partial",
-                        Some(result.clone()),
-                        Approve::NAME,
-                        "changeset.partial",
-                        json!({"id": id, "proposed_by": row.proposed_by, "results": results,
-                               "error": e.code()}),
-                    )
-                    .await?;
-                    return Ok(json!({"id": id, "status": "partial", "result": result}));
-                }
+            let applied = async {
+                commands.authorize(&op_ctx, &op.command)?;
+                self.apply_op(&mut tx, &op_ctx, op).await
             }
+            .await;
+            let (out, changed) = applied.map_err(|e| match e {
+                CommandError::Invalid(errors) => {
+                    FieldErrorsAt { op: n, errors }.into_command_error()
+                }
+                e => CommandError::ChangesetOp {
+                    op: n,
+                    command: op.command.clone(),
+                    source: Box::new(e),
+                },
+            })?;
+            results.push(out);
+            announce.push(changed);
         }
         self.decide(
+            &mut tx,
             ctx,
             id,
             "applied",
@@ -894,7 +912,91 @@ impl Changesets {
             json!({"id": id, "proposed_by": row.proposed_by, "results": results}),
         )
         .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        for changed in announce {
+            match (changed, &self.page, &self.settings) {
+                (Changed::Page(id, event), Some(def), _) => self.entities.changed(def, &id, event),
+                (Changed::Settings(group), _, Some(store)) => store.changed(&group),
+                _ => {}
+            }
+        }
         Ok(json!({"id": id, "status": "applied", "results": results}))
+    }
+
+    /// One op's write on the approval's transaction, with the output its
+    /// command returns. Exactly the commands [`Self::replay`] accepts.
+    async fn apply_op(
+        &self,
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        op: &Op,
+    ) -> Result<(Value, Changed), CommandError> {
+        let unknown = || CommandError::NotFound(op.command.clone());
+        if op.command == "settings.update" {
+            let store = self.settings.as_ref().ok_or_else(unknown)?;
+            let i: SettingsIn = input(op)?;
+            let cmd = Some("settings.update");
+            let version = store
+                .put_in_tx(tx, ctx, cmd, &i.group, i.value, i.version)
+                .await?;
+            return Ok((json!({"version": version}), Changed::Settings(i.group)));
+        }
+        let def = self.page.as_deref().ok_or_else(unknown)?;
+        // Block edits save through the page update, so their events carry
+        // `page.update`, as when `page.set_block` runs on its own.
+        let (id, data, version) = match op.command.as_str() {
+            "page.set_block" => {
+                let i: SetBlockInput = input(op)?;
+                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page =
+                    set_block(&page, &i.block_id, &i.props).map_err(CommandError::Invalid)?;
+                (i.page_id, json!(page), i.version)
+            }
+            "page.add_block" => {
+                let i: AddBlockInput = input(op)?;
+                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page = add_block(&page, i.after.as_deref(), &i.block)
+                    .map_err(CommandError::Invalid)?;
+                (i.page_id, json!(page), i.version)
+            }
+            "page.update" => {
+                let i: UpdateIn = input(op)?;
+                let version =
+                    entity::update_in(tx, ctx, def, &i.id, i.data, i.version, "page.update")
+                        .await?;
+                return Ok((json!({"version": version}), Changed::Page(i.id, "updated")));
+            }
+            "page.create" => {
+                let i: CreateIn = input(op)?;
+                let (id, version) = entity::create_in(tx, ctx, def, i.data, "page.create").await?;
+                return Ok((
+                    json!({"id": id, "version": version}),
+                    Changed::Page(id, "created"),
+                ));
+            }
+            // `replay` refuses anything else before this point.
+            _ => return Err(unknown()),
+        };
+        let version = entity::update_in(tx, ctx, def, &id, data, version, "page.update").await?;
+        Ok((
+            json!({"id": id, "version": version}),
+            Changed::Page(id, "updated"),
+        ))
+    }
+
+    async fn load_page(
+        tx: &mut SqliteConnection,
+        def: &EntityDef,
+        id: &str,
+    ) -> Result<Page, CommandError> {
+        let sql = format!("SELECT data FROM {} WHERE id = ?", def.table);
+        let data: Option<String> = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let data = data.ok_or(CommandError::EntityNotFound)?;
+        Ok(serde_json::from_str(&data).map_err(|e| anyhow!("stored page corrupt: {e}"))?)
     }
 
     async fn reject(&self, ctx: &Ctx, id: &str) -> Result<Value, CommandError> {
@@ -903,7 +1005,9 @@ impl Changesets {
         if row.status != "proposed" {
             return Err(CommandError::ChangesetDecided);
         }
+        let mut tx = self.begin().await?;
         self.decide(
+            &mut tx,
             ctx,
             id,
             "rejected",
@@ -913,8 +1017,15 @@ impl Changesets {
             json!({"id": id, "proposed_by": row.proposed_by}),
         )
         .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
         Ok(json!({"id": id, "status": "rejected"}))
     }
+}
+
+/// What an applied op announces once the approval commits.
+enum Changed {
+    Page(String, &'static str),
+    Settings(String),
 }
 
 #[derive(Deserialize, JsonSchema)]

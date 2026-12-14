@@ -63,11 +63,6 @@ const INFRASTRUCTURE: &[&str] = &[
 /// The audit trail itself (append-only).
 const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 
-/// Commands made of other commands, each committing on its own. Only the
-/// first injected failure is checked: atomic changesets are H1 (FD-9), and
-/// until then a later failure leaves the changeset `partial`, by design.
-const COMPOSITE: &[&str] = &["changeset.approve"];
-
 /// Commands allowed to call a provider, and the one call each may make.
 /// `wallet.topup_request`: the gateway handshake is interactive (the payer
 /// is redirected now, so it cannot wait for the outbox). The call happens
@@ -894,12 +889,9 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
             "K1 broken: {name} changed {:?} without an event",
             run.business
         );
-        let events = if COMPOSITE.contains(&name.as_str()) {
-            1
-        } else {
-            run.events
-        };
-        for at in 1..=events {
+        // Every event, `changeset.approve` included: an approval applies
+        // all its ops or none (audit delta 2026-12-13, item 1).
+        for at in 1..=run.events {
             assert_atomic(&name, "event_log", at).await;
         }
         for at in 1..=run.outbox {

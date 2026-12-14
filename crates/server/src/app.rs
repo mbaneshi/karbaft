@@ -447,8 +447,9 @@ async fn build_parts(
     commands.register(TopupRequest::new(payments.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
-    let changesets =
-        Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
+    let entities = EntityStore::new(pool.clone(), bus.clone());
+    let changesets = Changesets::new(entities.clone(), modules.entity("page"))
+        .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
     let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock).await?;
     register_engine_commands(
@@ -462,7 +463,6 @@ async fn build_parts(
     changesets.bind(&commands);
     // An approved engine command runs through the registry too.
     engine.bind(&commands);
-    let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
