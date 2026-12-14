@@ -381,3 +381,308 @@ async fn missing_pack_media_fails_before_any_write() {
     assert_eq!(version, 0, "nothing written");
     assert_eq!(media_count(&state).await, 0);
 }
+
+// ---- seed rows: generic entity seeding (appointments is the first user)
+
+#[cfg(feature = "appointments")]
+mod seed {
+    use super::*;
+    use chrono::{DateTime, Utc};
+    use karb_core::{auth::Actor, clock::FixedClock, ctx::Ctx};
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+
+    async fn clinic_site() -> (AppState, tempfile::TempDir) {
+        let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        modules.extend(karb_modules::all());
+        site_with(modules).await
+    }
+
+    fn fixture() -> pack::Pack {
+        pack::from_path(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/clinic-pack"
+        )))
+        .unwrap()
+    }
+
+    fn with_seed(seed: Value) -> pack::Pack {
+        let mut v = serde_json::to_value(fixture()).unwrap();
+        v["seed"] = seed;
+        serde_json::from_value(v).unwrap()
+    }
+
+    async fn count(state: &AppState, table: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(&state.pool)
+            .await
+            .unwrap()
+    }
+
+    fn lines(changes: &[pack::PackChange]) -> Vec<String> {
+        changes.iter().map(|c| c.to_string()).collect()
+    }
+
+    #[tokio::test]
+    async fn seed_rows_are_created_and_refs_resolved() {
+        let (state, _d) = clinic_site().await;
+        let changes = pack::apply(&state, &fixture(), false).await.unwrap();
+        let l = lines(&changes);
+        for want in [
+            "+ seed location clinic",
+            "+ seed provider dr",
+            "+ seed provider_service dr-visit",
+            "+ seed availability_rule dr-sat-pm",
+            "+ seed booking_settings site",
+        ] {
+            assert!(l.iter().any(|a| a == want), "{want} not in {l:?}");
+        }
+        assert_eq!(count(&state, "appointments_availability_rule").await, 2);
+        // `@clinic` became the location's real id.
+        let loc: String = sqlx::query_scalar("SELECT id FROM appointments_location")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+        let at: String = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.location') FROM appointments_provider",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        assert_eq!(loc, at);
+    }
+
+    #[tokio::test]
+    async fn seed_is_idempotent_on_second_apply() {
+        let (state, _d) = clinic_site().await;
+        pack::apply(&state, &fixture(), false).await.unwrap();
+        let again = lines(&pack::apply(&state, &fixture(), false).await.unwrap());
+        assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
+        assert!(
+            again
+                .iter()
+                .any(|a| a == "= seed availability_rule dr-sat-am")
+        );
+        assert!(
+            again
+                .iter()
+                .any(|a| a == "= seed availability_rule dr-sat-pm")
+        );
+        for t in [
+            "location",
+            "provider",
+            "service",
+            "provider_service",
+            "availability_rule",
+        ] {
+            let want = if t == "availability_rule" { 2 } else { 1 };
+            assert_eq!(
+                count(&state, &format!("appointments_{t}")).await,
+                want,
+                "{t}"
+            );
+        }
+    }
+
+    fn owner() -> Ctx {
+        Ctx::system(Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: karb_core::auth::ActorKind::Human,
+        })
+    }
+
+    #[tokio::test]
+    async fn owner_edits_and_deletes_survive_reapply() {
+        let (state, _d) = clinic_site().await;
+        pack::apply(&state, &fixture(), false).await.unwrap();
+        // The owner renames the doctor and drops the Saturday morning rule.
+        let (id, data, version): (String, String, i64) =
+            sqlx::query_as("SELECT id, data, version FROM appointments_provider")
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        let mut data: Value = serde_json::from_str(&data).unwrap();
+        data["name"] = json!("دکتر تازه");
+        state
+            .commands
+            .run(
+                &owner(),
+                "provider.update",
+                json!({"id": id, "data": data, "version": version}),
+            )
+            .await
+            .unwrap();
+        let (am, am_version): (String, i64) = sqlx::query_as(
+            "SELECT id, version FROM appointments_availability_rule WHERE json_extract(data, '$.start') = '09:00'",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        state
+            .commands
+            .run(
+                &owner(),
+                "availability_rule.delete",
+                json!({"id": am, "version": am_version}),
+            )
+            .await
+            .unwrap();
+
+        for dry_run in [true, false] {
+            let again = lines(&pack::apply(&state, &fixture(), dry_run).await.unwrap());
+            assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
+        }
+        assert_eq!(
+            count(&state, "appointments_provider").await,
+            1,
+            "no duplicate"
+        );
+        let name: String =
+            sqlx::query_scalar("SELECT json_extract(data, '$.name') FROM appointments_provider")
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        assert_eq!(name, "دکتر تازه", "the owner's edit is kept");
+        assert_eq!(
+            count(&state, "appointments_availability_rule").await,
+            1,
+            "the deleted rule is not recreated"
+        );
+        assert_eq!(count(&state, "appointments_provider_service").await, 1);
+    }
+
+    #[tokio::test]
+    async fn sites_seeded_before_the_ledger_match_by_data() {
+        let (state, _d) = clinic_site().await;
+        pack::apply(&state, &fixture(), false).await.unwrap();
+        sqlx::query("DELETE FROM pack_seed")
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        let again = lines(&pack::apply(&state, &fixture(), false).await.unwrap());
+        assert!(!again.iter().any(|a| a.starts_with('+')), "{again:?}");
+        assert_eq!(count(&state, "appointments_provider").await, 1);
+        // The ledger is filled in on the way.
+        assert_eq!(count(&state, "pack_seed").await, 7);
+    }
+
+    #[tokio::test]
+    async fn personal_data_types_cannot_be_seeded() {
+        let (state, _d) = clinic_site().await;
+        for t in ["booking", "lead"] {
+            if state.modules.entity(t).is_none() {
+                continue;
+            }
+            let bad = with_seed(json!([{"type": t, "key": "x", "data": {"name": "الف"}}]));
+            for dry_run in [true, false] {
+                let err = pack::apply(&state, &bad, dry_run)
+                    .await
+                    .unwrap_err()
+                    .to_string();
+                assert_eq!(err, format!("pack may not seed personal data: {t}"));
+            }
+        }
+        let (_, version) = state.settings.get("theme").await.unwrap();
+        assert_eq!(version, 0, "nothing written");
+    }
+
+    #[tokio::test]
+    async fn seed_dry_run_writes_nothing() {
+        let (state, _d) = clinic_site().await;
+        let l = lines(&pack::apply(&state, &fixture(), true).await.unwrap());
+        assert!(l.iter().any(|a| a == "+ seed location clinic"), "{l:?}");
+        assert!(
+            l.iter().any(|a| a == "+ seed availability_rule dr-sat-pm"),
+            "{l:?}"
+        );
+        assert_eq!(count(&state, "appointments_location").await, 0);
+        assert_eq!(count(&state, "appointments_availability_rule").await, 0);
+        let (_, version) = state.settings.get("theme").await.unwrap();
+        assert_eq!(version, 0);
+    }
+
+    #[tokio::test]
+    async fn unknown_seed_ref_fails_before_any_write() {
+        let (state, _d) = clinic_site().await;
+        let bad = with_seed(json!([
+            {"type": "location", "key": "clinic", "data": {"name": "الف"}},
+            {"type": "provider", "key": "dr", "data": {"name": "ب", "location": "@nowhere"}}
+        ]));
+        for dry_run in [true, false] {
+            let err = pack::apply(&state, &bad, dry_run)
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("@nowhere"), "{err}");
+        }
+        assert_eq!(count(&state, "appointments_location").await, 0);
+        let (_, version) = state.settings.get("theme").await.unwrap();
+        assert_eq!(version, 0);
+    }
+
+    #[tokio::test]
+    async fn seed_for_absent_module_fails_before_any_write() {
+        let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+        let mut v = serde_json::to_value(fixture()).unwrap();
+        v["pages"] = json!([]);
+        v["chrome"] = Value::Null;
+        let p: pack::Pack = serde_json::from_value(v).unwrap();
+        for dry_run in [true, false] {
+            let err = pack::apply(&state, &p, dry_run)
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("pack needs module"), "{err}");
+        }
+        let (_, version) = state.settings.get("theme").await.unwrap();
+        assert_eq!(version, 0);
+    }
+
+    #[tokio::test]
+    async fn clinic_fixture_pack_gives_bookable_slots() {
+        let (state, _d) = clinic_site().await;
+        pack::apply(&state, &fixture(), false).await.unwrap();
+        // Saturday 2026-12-12, 07:00 Tehran: the day before the target.
+        let now: DateTime<Utc> = "2026-12-12T03:30:00Z".parse().unwrap();
+        let visitor = Ctx {
+            clock: Arc::new(FixedClock(now)),
+            ..Ctx::system(Actor::visitor(vec!["appointment:visit".into()]))
+        };
+        let run = |input: Value| {
+            let (state, visitor) = (state.clone(), visitor.clone());
+            async move {
+                state
+                    .commands
+                    .run(&visitor, "appointment.find_slots", input)
+                    .await
+                    .unwrap()
+            }
+        };
+        let services = run(json!({})).await;
+        let svc = services["services"][0]["id"].as_str().unwrap().to_owned();
+        assert_eq!(services["services"][0]["name"], "ویزیت");
+        let who = run(json!({"service": svc})).await;
+        let dr = who["providers"][0]["id"].as_str().unwrap().to_owned();
+        let day = run(json!({"service": svc, "provider": dr, "day": "2026-12-12"})).await;
+        let slots = day["slots"].as_array().unwrap();
+        // 09:00-13:00 and 16:00-20:00 on a 15-minute step, 30-minute visits.
+        assert!(!slots.is_empty(), "{day}");
+        assert!(
+            slots.iter().any(|s| s["start"] == "2026-12-12T05:30:00Z"),
+            "09:00"
+        );
+        assert!(
+            slots.iter().any(|s| s["start"] == "2026-12-12T05:45:00Z"),
+            "09:15"
+        );
+        assert!(
+            slots.iter().any(|s| s["start"] == "2026-12-12T12:30:00Z"),
+            "16:00"
+        );
+        // Friday is closed by default; Sunday has no rule here.
+        let fri = run(json!({"service": svc, "provider": dr, "day": "2026-12-18"})).await;
+        assert!(fri["slots"].as_array().unwrap().is_empty());
+    }
+}

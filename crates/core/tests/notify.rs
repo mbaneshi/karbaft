@@ -407,6 +407,55 @@ async fn owner_with_only_sms_still_notifies() {
 }
 
 #[tokio::test]
+async fn owner_via_limits_the_channels() {
+    let t = setup().await;
+    seed_notify(
+        &t,
+        json!({"bale_chat_id": "777", "sms_phone": "09123456789"}),
+    )
+    .await;
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(
+        notify::owner_via(&mut tx, &t.ctx, "b", true, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        notify::owner_via(&mut tx, &t.ctx, "s", false, true)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !notify::owner_via(&mut tx, &t.ctx, "x", false, false)
+            .await
+            .unwrap()
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(
+        outbox_rows(&t).await,
+        vec![
+            ("bale".into(), "777".into(), "b".into()),
+            ("sms".into(), "09123456789".into(), "s".into()),
+        ]
+    );
+}
+
+/// Asking for a channel that is not set up queues nothing.
+#[tokio::test]
+async fn owner_via_skips_a_channel_not_set_up() {
+    let t = setup().await;
+    seed_notify(&t, json!({"sms_phone": "09123456789"})).await;
+    let mut tx = t.pool.begin().await.unwrap();
+    assert!(
+        !notify::owner_via(&mut tx, &t.ctx, "b", true, false)
+            .await
+            .unwrap()
+    );
+    tx.commit().await.unwrap();
+    assert!(outbox_rows(&t).await.is_empty());
+}
+
+#[tokio::test]
 async fn linking_bale_keeps_the_sms_number() {
     let t = setup().await;
     seed_notify(&t, json!({"sms_phone": "09123456789"})).await;

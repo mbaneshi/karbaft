@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}کد تأیید · {{ site.name }}{% endblock %}
+{% block main %}<main class="centered" data-code="booking.code"><div><h1>کد تأیید را وارد کنید</h1><p>کد ۶ رقمی‌ای را که با پیامک فرستادیم وارد کنید. این وقت چند دقیقه برای شما نگه داشته می‌شود.</p>
+{% if service or day or time %}<ul class="price-list">{% if service %}<li><span>خدمت</span><strong>{{ service }}</strong></li>{% endif %}{% if day %}<li><span>روز</span><strong>{{ day }}</strong></li>{% endif %}{% if time %}<li><span>ساعت</span><strong>{{ time }}</strong></li>{% endif %}</ul>{% endif %}
+<form class="lead" method="post" action="{{ action }}"><input type="hidden" name="booking" value="{{ booking }}">
+<label>کد تأیید<input type="text" name="code" value="" maxlength="12" required autocomplete="one-time-code" inputmode="numeric" dir="ltr" autofocus{% if error %} aria-invalid="true" aria-describedby="code-error"{% endif %}>{% if error %}<span class="field-error" id="code-error">{{ error }}</span>{% endif %}</label>
+<button type="submit">تأیید نوبت</button>
+</form></div></main>{% endblock %}

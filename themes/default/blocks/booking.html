@@ -1,0 +1,27 @@
+{#- No-JS booking: every choice is a button in a GET form (?s=&p=&d=&w= on this page), and each time is a submit button of the POST form that holds it. Choices already made travel as hidden fields. The POST form opens with a hidden, disabled submit button: Enter in a text field submits with the form's first button, and a disabled one blocks it, so only a time the patient presses is ever booked. -#}
+{%- set b = booking -%}
+{%- set empty -%}<p class="thanks" role="status">{{ icon("calendar") }}فعلاً نوبت آزادی نیست؛ لطفاً با ما تماس بگیرید.</p>{%- endset -%}
+<div id="{{ block.id }}" class="block booking">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if not b or b.closed %}<p class="note muted">نوبت‌دهی آنلاین فعلاً در دسترس نیست.</p>
+{% elif b.no_sms %}<p class="note muted">نوبت‌دهی آنلاین فعلاً در دسترس نیست؛ لطفاً تماس بگیرید.</p>
+{% elif not b.s %}{% if b.services %}<form method="get" action="{{ b.path }}#{{ block.id }}"><p>خدمت را انتخاب کنید:</p><div class="buttons">{% for s in b.services %}<button name="s" value="{{ s.id }}">{{ s.name }}</button>{% endfor %}</div></form>{% else %}{{ empty }}{% endif %}
+{% else %}<ul class="price-list">
+{% if b.service %}<li><span>خدمت: <strong>{{ b.service.name }}</strong>{% if b.service.price_text %} <span class="muted">({{ b.service.price_text }})</span>{% endif %}</span>{% if not b.fixed %}<a href="{{ b.change_service }}">تغییر</a>{% endif %}</li>{% endif %}
+{% if b.provider_name %}<li><span>با: <strong>{{ b.provider_name }}</strong></span><a href="{{ b.change_provider }}">تغییر</a></li>{% endif %}
+{% if b.day_label %}<li><span>روز: <strong>{{ b.day_label }}</strong></span><a href="{{ b.change_day }}">تغییر</a></li>{% endif %}
+</ul>
+{% if b.empty_note %}{{ empty }}
+{% elif not b.p %}<form method="get" action="{{ b.path }}#{{ block.id }}"><input type="hidden" name="s" value="{{ b.s }}"><p>نوبت با چه کسی باشد؟</p><div class="buttons">{% if b.any_provider %}<button name="p" value="any">هر کدام (زودترین وقت)</button>{% endif %}{% for p in b.providers %}<button name="p" value="{{ p.id }}">{{ p.name }}{% if p.title %} <span class="note">{{ p.title }}</span>{% endif %}</button>{% endfor %}</div></form>
+{% else %}<form method="get" action="{{ b.path }}#{{ block.id }}"><input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><p>روز را انتخاب کنید:</p><div class="buttons">{% for day in b.days %}<button name="d" value="{{ day.date }}"{% if not day.free %} disabled{% endif %}{% if day.date == b.d %} aria-pressed="true"{% endif %}>{{ day.label }}</button>{% endfor %}</div>{% if b.earlier or b.later %}<p class="note">{% if b.earlier %}<a href="{{ b.earlier }}">روزهای قبل</a>{% endif %}{% if b.later %} <a href="{{ b.later }}">روزهای بعد</a>{% endif %}</p>{% endif %}</form>
+{% if b.d %}{% if b.slots %}
+{%- set first = "name" if errors.name else ("mobile" if errors.mobile else "") -%}
+<form class="lead" method="post" action="{{ b.action }}"><button type="submit" disabled hidden tabindex="-1" aria-hidden="true">{{ block.props.submit_label|default("گرفتن نوبت") }}</button>
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><input type="hidden" name="d" value="{{ b.d }}"><input type="hidden" name="k" value="{{ b.key }}">
+<label>نام و نام خانوادگی<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="{{ block.id }}-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="{{ block.id }}-name-error">{{ errors.name }}</span>{% endif %}</label>
+<label>موبایل<input type="tel" name="mobile" value="{{ values.mobile|default("") }}" maxlength="20" required autocomplete="tel" inputmode="tel" dir="ltr"{% if errors.mobile %} aria-invalid="true" aria-describedby="{{ block.id }}-mobile-error"{% endif %}{% if first == "mobile" %} autofocus{% endif %}>{% if errors.mobile %}<span class="field-error" id="{{ block.id }}-mobile-error">{{ errors.mobile }}</span>{% endif %}</label>
+{% if b.service %}{% for q in b.service.questions %}{% set f = "q_" ~ loop.index0 %}<label>{{ q.label }}<input type="text" name="{{ f }}" value="{{ values[f]|default("") }}" maxlength="500"{% if q.required %} required{% endif %}{% if errors[f] %} aria-invalid="true" aria-describedby="{{ block.id }}-{{ f }}-error"{% endif %}>{% if errors[f] %}<span class="field-error" id="{{ block.id }}-{{ f }}-error">{{ errors[f] }}</span>{% endif %}</label>
+{% endfor %}{% endif %}<p>{{ block.props.submit_label|default("گرفتن نوبت") }}: ساعت را بزنید.</p>
+<div class="buttons">{% for slot in b.slots %}<button name="token" value="{{ slot.token }}">{{ slot.label }}</button>{% endfor %}</div>
+</form>{% else %}<p class="note muted">این روز وقت آزاد ندارد؛ روز دیگری را انتخاب کنید.</p>{% endif %}{% endif %}
+{% endif %}{% endif %}</div>

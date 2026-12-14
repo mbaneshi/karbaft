@@ -85,6 +85,9 @@ pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
 pub use crate::types::PHONE;
+/// The canonical Iranian mobile (`0912…`) of any accepted spelling; the
+/// normalizer behind `x-type phone`.
+pub use crate::types::phone::normalize_ir_mobile;
 
 /// The connection an entity hook (`Entity::on_created`) writes through: the
 /// create's own transaction.
@@ -99,8 +102,18 @@ pub use sqlx;
 
 /// Owner notifications, queued on the caller's transaction.
 pub mod notify {
-    pub use crate::notify::owner;
+    pub use crate::notify::{owner, owner_via};
 }
+
+/// The transactional outbox: `enqueue(tx, ctx, "sms" | "bale", recipient,
+/// body)` queues a message that exists only if the caller's transaction
+/// commits. Commands never call a provider themselves (K5).
+pub mod outbox {
+    pub use crate::outbox::enqueue;
+}
+
+/// The Jalali calendar and Persian digits.
+pub use crate::jalali;
 
 /// A throwaway site for module tests (feature `testkit`).
 #[cfg(feature = "testkit")]

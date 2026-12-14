@@ -79,6 +79,7 @@ h3 { font-size: var(--font-size-lg); }
   font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
   transition: transform var(--motion-fast) ease-out, box-shadow var(--motion-fast) ease-out;
 }
+.btn[hidden], button[hidden] { display: none; }
 .btn:hover, button:hover { transform: translateY(calc(-1 * var(--motion-distance))); box-shadow: 0 var(--motion-distance) 0 var(--color-accent-edge); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-gap-stack); }
 .card { background: var(--color-surface-raised); padding: var(--space-inset-card); border-radius: var(--radius-card); border: 1px solid var(--color-border-default); transition: transform var(--motion-base) ease-out; }

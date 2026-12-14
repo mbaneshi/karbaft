@@ -17,7 +17,7 @@ pub mod store;
 pub use store::{Filters, Hit, UNTRUSTED_NOTICE, retrieve};
 
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder,
     SqliteConnection, Value, anyhow, async_trait, json,
 };
 use schemars::JsonSchema;
@@ -226,6 +226,14 @@ impl Command for Search {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: SearchInput) -> Result<Value, CommandError> {
+        // `Auto` lets a visitor through the autonomy gate; the knowledge base
+        // is the business's own, so it fails closed here whatever
+        // permissions a visitor holds (F1 for visitors, `h0_safety.rs`).
+        if ctx.actor.kind == ActorKind::Visitor {
+            return Err(CommandError::Forbidden {
+                reason: "visitors may not search the knowledge base".to_owned(),
+            });
+        }
         let budget = input
             .budget_chars
             .unwrap_or(4000)

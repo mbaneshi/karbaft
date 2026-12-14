@@ -140,6 +140,10 @@ pub trait Command: Send + Sync {
     const DESCRIPTION: &'static str;
     const PERMISSION: &'static str;
     const AUTONOMY: Autonomy;
+    /// An anonymous visitor may run this command when it holds the
+    /// permission. The reviewed list lives in
+    /// `crates/server/tests/h0_safety.rs` (`VISITOR_COMMANDS`).
+    const VISITOR: bool = false;
     type Input: DeserializeOwned + JsonSchema + Send;
     type Output: Serialize + Send;
 
@@ -155,6 +159,11 @@ pub trait ErasedCommand: Send + Sync {
     fn permission(&self) -> &str;
     fn autonomy(&self) -> Autonomy;
     fn input_schema(&self) -> Value;
+    /// True when an anonymous visitor may run this command (with the
+    /// permission) even though it is not `Auto`. See `Command::VISITOR`.
+    fn visitor(&self) -> bool {
+        false
+    }
     /// False while the command cannot run (e.g. its module is disabled);
     /// such commands are left out of `list_for`.
     fn available(&self) -> bool {
@@ -176,6 +185,9 @@ impl<C: Command + 'static> ErasedCommand for C {
     }
     fn autonomy(&self) -> Autonomy {
         C::AUTONOMY
+    }
+    fn visitor(&self) -> bool {
+        C::VISITOR
     }
     fn input_schema(&self) -> Value {
         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
@@ -252,8 +264,10 @@ impl Commands {
                     });
                 }
             },
-            // Fail closed: an anonymous visitor runs only `Auto` commands,
-            // whatever permissions it was handed.
+            // Fail closed: an anonymous visitor runs only `Auto` commands
+            // and the reviewed allowlist (`Command::VISITOR`), whatever
+            // permissions it was handed.
+            ActorKind::Visitor if cmd.visitor() => {}
             ActorKind::Visitor => match cmd.autonomy() {
                 Autonomy::Auto => {}
                 Autonomy::Ask | Autonomy::Never => {
@@ -272,7 +286,7 @@ impl Commands {
         self.by_name.get(name).map(|c| c.input_schema())
     }
 
-    /// `[{ name, description, permission, autonomy, input_schema }]`, sorted by name.
+    /// `[{ name, description, permission, autonomy, visitor, input_schema }]`, sorted by name.
     pub fn list(&self) -> Value {
         self.describe(|_| true)
     }
@@ -303,6 +317,7 @@ impl Commands {
                         "description": c.description(),
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
+                        "visitor": c.visitor(),
                         "input_schema": c.input_schema(),
                     })
                 })

@@ -51,6 +51,10 @@ pub struct Config {
     /// Absent: the `/u/` pages answer 404.
     #[serde(default)]
     pub end_users: Option<EndUsersConfig>,
+    /// `[appointments]`: limits for the public booking flow. Absent: the
+    /// defaults.
+    #[serde(default)]
+    pub appointments: AppointmentsConfig,
     /// `[bot]`: the chat link for an external chat client. Absent: the
     /// defaults (wallet required, prefix from `base_url`).
     #[serde(default)]
@@ -256,6 +260,28 @@ impl Default for EndUsersConfig {
     fn default() -> Self {
         EndUsersConfig {
             codes_per_hour: default_codes_per_hour(),
+        }
+    }
+}
+
+/// `[appointments]`. Booking codes also need an `[[sms]]` provider.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppointmentsConfig {
+    /// Site-wide cap on booking codes sent by SMS per hour (an SMS costs
+    /// money); separate from `[end_users] codes_per_hour`.
+    #[serde(default = "default_booking_codes_per_hour")]
+    pub codes_per_hour: u32,
+}
+
+fn default_booking_codes_per_hour() -> u32 {
+    30
+}
+
+impl Default for AppointmentsConfig {
+    fn default() -> Self {
+        AppointmentsConfig {
+            codes_per_hour: default_booking_codes_per_hour(),
         }
     }
 }
@@ -906,6 +932,22 @@ mod operator_tests {
         assert!(m.ai.is_empty() && m.sms.is_empty() && m.bale.is_none());
         assert!(m.zibal.is_none() && m.wallet.is_none());
         assert_eq!(m.bind.port(), 0);
+        assert_eq!(m.appointments, f.appointments);
+    }
+
+    #[test]
+    fn appointments_codes_per_hour_defaults_to_30() {
+        assert_eq!(Config::minimal("/d").appointments.codes_per_hour, 30);
+        assert_eq!(
+            load("[appointments]\n")
+                .unwrap()
+                .appointments
+                .codes_per_hour,
+            30
+        );
+        let c = load("[appointments]\ncodes_per_hour = 5\n").unwrap();
+        assert_eq!(c.appointments.codes_per_hour, 5);
+        assert!(load("[appointments]\nbogus = 1\n").is_err());
     }
 
     #[test]

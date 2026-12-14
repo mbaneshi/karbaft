@@ -1,0 +1,21 @@
+{
+  "id": "clinic-fixture",
+  "version": 1,
+  "theme": {"preset": "custom", "primary": "#1F6FB5", "accent": "#FF9D8A", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+  "pages": [
+    {"slug": "nobat", "title": "نوبت‌دهی", "published": true, "doc": {"sections": [
+      {"blocks": [{"id": "nobat", "type": "booking", "props": {"title": "نوبت بگیرید"}}]}
+    ]}}
+  ],
+  "posts": [],
+  "chrome": {"menu": [{"label": "نوبت‌دهی", "href": "/nobat"}], "footer_links": []},
+  "seed": [
+    {"type": "location", "key": "clinic", "data": {"name": "کلینیک آزمایشی", "address": "شیراز", "timezone": "Asia/Tehran"}},
+    {"type": "provider", "key": "dr", "data": {"name": "دکتر آزمایشی", "title": "دندان‌پزشک", "location": "@clinic"}},
+    {"type": "service", "key": "visit", "data": {"name": "ویزیت", "duration_min": 30, "location": "@clinic", "start_step_min": 15, "buffer_after_min": 10}},
+    {"type": "provider_service", "key": "dr-visit", "data": {"provider": "@dr", "service": "@visit"}},
+    {"type": "availability_rule", "key": "dr-sat-am", "data": {"provider": "@dr", "weekday": "sat", "start": "09:00", "end": "13:00"}},
+    {"type": "availability_rule", "key": "dr-sat-pm", "data": {"provider": "@dr", "weekday": "sat", "start": "16:00", "end": "20:00"}},
+    {"type": "booking_settings", "key": "site", "data": {"key": "site", "online": true, "sms_code": false}}
+  ]
+}

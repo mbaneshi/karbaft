@@ -10,11 +10,12 @@ use crate::{
 use axum::Router;
 use karb_core::{
     agent::{AgentDeps, Brain},
-    auth::PasswordGate,
+    auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
-    command::Commands,
+    command::{CommandError, Commands},
     config::Config,
+    ctx::Ctx,
     db,
     entity::EntityStore,
     events::Bus,
@@ -63,6 +64,11 @@ pub struct AppState {
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// Per-IP limit for booking holds and code confirms (separate budget).
+    pub booking_limiter: Arc<RateLimiter>,
+    /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
+    /// address (the per-phone limit is `end_users.codes_by_phone`).
+    pub booking_limits: Arc<crate::booking::BookingLimits>,
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
@@ -311,6 +317,60 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
+const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
+/// expire and day-before reminders are queued (the outbox sends them). A
+/// build or site without the appointments module skips quietly; a failure
+/// is retried next tick, a panic restarts the task.
+fn spawn_appointments_due(state: &AppState) {
+    let (commands, clock, ids) = (
+        state.commands.clone(),
+        state.clock.clone(),
+        state.ids.clone(),
+    );
+    supervise_on(&state.tasks, "appointments-due", move || {
+        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
+        async move {
+            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let ctx = Ctx {
+                    actor: Actor {
+                        perms: vec!["appointment:system".into()],
+                        ..Actor::system()
+                    },
+                    clock: clock.clone(),
+                    ids: ids.clone(),
+                    cause: None,
+                };
+                match commands
+                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
+                    .await
+                {
+                    Ok(out) => {
+                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
+                        if n("expired") + n("reminded") > 0 {
+                            tracing::info!(
+                                expired = n("expired"),
+                                reminded = n("reminded"),
+                                "appointments due run"
+                            );
+                        }
+                    }
+                    Err(
+                        CommandError::NotFound(_)
+                        | CommandError::ModuleDisabled
+                        | CommandError::ModuleUnknown,
+                    ) => {}
+                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -361,6 +421,7 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
+    spawn_appointments_due(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
@@ -492,6 +553,9 @@ async fn build_parts(
             clock: clock.clone(),
         }));
     }
+    let booking_limits = Arc::new(crate::booking::BookingLimits::new(
+        config.appointments.codes_per_hour,
+    ));
     let state = AppState {
         files,
         pool,
@@ -516,6 +580,8 @@ async fn build_parts(
         changesets,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
+        booking_limiter: Arc::new(RateLimiter::booking()),
+        booking_limits,
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
