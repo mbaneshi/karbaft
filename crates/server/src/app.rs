@@ -155,15 +155,17 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const OUTBOX_BATCH: u32 = 20;
 
-/// Delivers due outbox rows every 5 s. Not started when no messenger is
-/// configured (rows wait); errors are logged, panics restart it (H0-5).
+/// Delivers due outbox rows every 5 s. Not started when the site can send
+/// on no outbox channel, Bale or SMS (rows wait); errors are logged, panics
+/// restart it (H0-5). An SMS-only site needs it too: owner alerts go out by
+/// SMS since #209.
 fn spawn_outbox_worker(
     tasks: &Arc<TaskBoard>,
     pool: SqlitePool,
     caps: Capabilities,
     clock: Arc<dyn Clock>,
 ) {
-    if !caps.has("messenger") {
+    if !caps.has("messenger") && !caps.has("sms") {
         return;
     }
     supervise_on(tasks, "outbox", move || {
