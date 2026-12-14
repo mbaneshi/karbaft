@@ -40,7 +40,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// `Command::VISITOR`, the `booking` page block, the `[appointments]` config,
 /// `notify::owner_via` and the SDK re-exports of the outbox and Jalali
 /// helpers; 24,786 with both.
-const CORE_LINE_BUDGET: usize = 24_800;
+/// Raised to 24,900 by #276 (owner setup link, `core-change`): the one-time
+/// setup token in `core::auth` and migration 0023; 24,865 with #211 and #256.
+const CORE_LINE_BUDGET: usize = 24_900;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

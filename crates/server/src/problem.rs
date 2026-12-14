@@ -182,6 +182,11 @@ impl From<AuthError> for Problem {
             AuthError::WeakPassword(why) => {
                 Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "auth.weak_password", why)
             }
+            AuthError::Expired => Problem::new(
+                StatusCode::GONE,
+                "auth.link_expired",
+                "the setup link has expired",
+            ),
             AuthError::Other(err) => Problem::internal(&err),
         }
     }

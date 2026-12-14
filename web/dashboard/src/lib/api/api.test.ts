@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { changePassword, login, logout, me, revokeSessions } from './auth';
+import { changePassword, login, logout, me, revokeSessions, setupPassword } from './auth';
 import { Problem } from './core';
 import { createEntity, deleteEntity, getEntity, listEntities, revisions, updateEntity } from './entities';
 import { modules } from './modules';
@@ -31,6 +31,13 @@ describe('api routes', () => {
 			{ current: 'old-pass', new: 'new-pass-1' }
 		],
 		['revokeSessions', () => revokeSessions(), 'POST', '/v1/auth/sessions/revoke'],
+		[
+			'setupPassword',
+			() => setupPassword('tok', 'first-pass-1'),
+			'POST',
+			'/v1/auth/setup',
+			{ token: 'tok', password: 'first-pass-1' }
+		],
 		['schema', () => schema(), 'GET', '/v1/schema'],
 		['getSettings', () => getSettings('site'), 'GET', '/v1/settings/site'],
 		[

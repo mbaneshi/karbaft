@@ -18,6 +18,7 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/me", get(me))
         .route("/auth/password", post(change_password))
         .route("/auth/sessions/revoke", post(revoke_sessions))
+        .route("/auth/setup", post(setup))
 }
 
 /// The authenticated user, resolved from the session cookie.
@@ -178,4 +179,40 @@ async fn revoke_sessions(
         .await
         .map_err(|e| Problem::internal(&e))?;
     Ok(Json(serde_json::json!({ "revoked": revoked })))
+}
+
+#[derive(Deserialize)]
+struct SetupBody {
+    token: String,
+    password: String,
+}
+
+/// #201: the new owner sets a first password with the one-time setup link
+/// and is signed in. The token is a credential: never logged. An unknown or
+/// used link is `auth.link_invalid`, an expired one `auth.link_expired`.
+async fn setup(
+    State(state): State<AppState>,
+    body: Result<Json<SetupBody>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(body) = body?;
+    let username = auth::redeem_setup_link(&state.pool, &body.token, &body.password)
+        .await
+        .map_err(|e| match e {
+            auth::AuthError::InvalidCredentials => Problem::new(
+                StatusCode::BAD_REQUEST,
+                "auth.link_invalid",
+                "this setup link is not valid or was already used",
+            ),
+            e => e.into(),
+        })?;
+    let token = state
+        .passwords
+        .login(&state.pool, &username, &body.password)
+        .await?;
+    Ok((
+        StatusCode::OK,
+        [(header::SET_COOKIE, cookie_header(&state, &token, false))],
+        Json(serde_json::json!({ "username": username })),
+    )
+        .into_response())
 }
