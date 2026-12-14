@@ -1,0 +1,774 @@
+{
+  "id": "mobile-shop",
+  "version": 1,
+  "theme": {
+    "preset": "custom",
+    "primary": "#0F3D5E",
+    "accent": "#E07A1F",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|فروشگاه موبایل}}",
+    "industry": "فروش گوشی موبایل، لوازم جانبی و تعمیرات",
+    "services": [
+      {
+        "name": "فروش گوشی",
+        "price": null,
+        "note": "گوشی‌های نو با گارانتی و رجیستری."
+      },
+      {
+        "name": "لوازم جانبی",
+        "price": null,
+        "note": "قاب، محافظ صفحه، شارژر و هندزفری."
+      },
+      {
+        "name": "تعمیرات",
+        "price": null,
+        "note": "تعویض صفحه و باتری و عیب‌یابی."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "شنبه تا پنجشنبه ۱۰ تا ۲۱",
+    "tone": "صمیمی و روشن، بدون اغراق",
+    "audience": "خریداران گوشی و لوازم جانبی در {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|فروشگاه موبایل}}",
+    "tagline": "گوشی، لوازم جانبی و تعمیرات",
+    "primary_color": "#0F3D5E",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "محصولات",
+        "href": "/products"
+      },
+      {
+        "label": "دربارهٔ ما",
+        "href": "/about"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "footer_links": [
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** فروشگاه، کالاها، قیمت‌ها و نام‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. چیزی فروخته یا فرستاده نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|فروشگاه موبایل}}",
+                  "subtitle": "گوشی نو با گارانتی، لوازم جانبی اصل و تعمیر سریع در {{city|شهر شما}}",
+                  "cta_label": "دیدن محصولات",
+                  "cta_href": "/products"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "why",
+                "type": "cards",
+                "props": {
+                  "title": "چرا از ما بخرید",
+                  "items": [
+                    {
+                      "title": "گارانتی و رجیستری",
+                      "body": "همهٔ گوشی‌ها رجیستر شده و با گارانتی معتبر فروخته می‌شوند."
+                    },
+                    {
+                      "title": "قیمت روشن",
+                      "body": "قیمت هر کالا روی سایت است؛ پیش از خرید غافلگیر نمی‌شوید."
+                    },
+                    {
+                      "title": "تعمیر در محل",
+                      "body": "تعویض صفحه و باتری بیشتر مدل‌ها همان روز انجام می‌شود."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "how",
+                "type": "text",
+                "props": {
+                  "markdown": "## چطور بخرم؟\n\nکالای مورد نظرتان را در صفحهٔ [محصولات](/products) پیدا کنید و «درخواست خرید» را بزنید. همکاران ما تماس می‌گیرند، موجودی و رنگ را تأیید می‌کنند و زمان تحویل را هماهنگ می‌کنند."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "سؤالی دارید؟",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این فروشگاه}} در {{city|شهر شما}} گوشی موبایل، لوازم جانبی و خدمات تعمیر ارائه می‌دهد. این متن را از پیشخوان به معرفی فروشگاه خودتان تغییر دهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "برای پرسش دربارهٔ قیمت، موجودی یا تعمیر، فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم.\n\n**ساعت کار:** شنبه تا پنجشنبه، ۱۰ تا ۲۱"
+                }
+              },
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به فروشگاه",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "buy-a-phone",
+      "title": "پیش از خرید گوشی این پنج نکته را بپرسید",
+      "published": true,
+      "published_at": null,
+      "body": "خرید گوشی تصمیم کوچکی نیست. پیش از پرداخت این‌ها را بپرسید:\n\n1. **رجیستری:** آیا گوشی رجیستر شده است؟\n2. **گارانتی:** چه شرکتی و چند ماه؟\n3. **نسخه و حافظه:** حافظه و رم دقیق چقدر است؟\n4. **جعبه و لوازم:** شارژر و کابل همراهش هست؟\n5. **مهلت تست:** اگر ایرادی داشت تا کی می‌توانید برگردانید؟\n\nدر {{business_name|فروشگاه ما}} پاسخ همهٔ این‌ها را پیش از خرید می‌گوییم."
+    }
+  ],
+  "seed": [
+    {
+      "type": "shop_category",
+      "key": "phones",
+      "data": {
+        "name": "گوشی موبایل",
+        "slug": "phones",
+        "position": 1,
+        "published": true,
+        "attributes": [
+          {
+            "key": "brand",
+            "label": "برند",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "سامسونگ"
+              },
+              {
+                "value": "اپل"
+              },
+              {
+                "value": "شیائومی"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "storage",
+            "label": "حافظه",
+            "kind": "number",
+            "unit": "گیگابایت",
+            "choices": [],
+            "required": true,
+            "on_site": true,
+            "varies": true
+          },
+          {
+            "key": "colour",
+            "label": "رنگ",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": true
+          },
+          {
+            "key": "dual_sim",
+            "label": "دو سیم‌کارت",
+            "kind": "boolean",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "imei_tracked",
+            "label": "ثبت IMEI",
+            "kind": "boolean",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": false,
+            "varies": false
+          },
+          {
+            "key": "warranty",
+            "label": "گارانتی",
+            "kind": "number",
+            "unit": "ماه",
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "accessories",
+      "data": {
+        "name": "لوازم جانبی",
+        "slug": "accessories",
+        "position": 2,
+        "published": true,
+        "attributes": [
+          {
+            "key": "kind",
+            "label": "نوع",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "قاب"
+              },
+              {
+                "value": "شارژر"
+              },
+              {
+                "value": "هندزفری"
+              },
+              {
+                "value": "محافظ صفحه"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "compatible_with",
+            "label": "سازگار با",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "repairs",
+      "data": {
+        "name": "تعمیرات",
+        "slug": "repairs",
+        "position": 3,
+        "published": true,
+        "attributes": [
+          {
+            "key": "duration",
+            "label": "مدت انجام",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "galaxy-a55-128",
+      "data": {
+        "name": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت",
+        "slug": "galaxy-a55-128",
+        "code": "SM-A55-128",
+        "category": "@phones",
+        "price_rial": 315000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "صفحه‌نمایش ۶٫۶ اینچی، دوربین ۵۰ مگاپیکسلی و باتری ۵۰۰۰ میلی‌آمپرساعتی.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "سامسونگ"
+          },
+          {
+            "key": "storage",
+            "value": "128"
+          },
+          {
+            "key": "colour",
+            "value": "سرمه‌ای"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "galaxy-a55-256",
+      "data": {
+        "name": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت",
+        "slug": "galaxy-a55-256",
+        "code": "SM-A55-256",
+        "category": "@phones",
+        "price_rial": 365000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "همان گلکسی A55 با حافظهٔ بیشتر برای عکس‌ها و فیلم‌ها.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "سامسونگ"
+          },
+          {
+            "key": "storage",
+            "value": "۲۵۶"
+          },
+          {
+            "key": "colour",
+            "value": "مشکی"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "iphone-13-128",
+      "data": {
+        "name": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت",
+        "slug": "iphone-13-128",
+        "code": "IP13-128",
+        "category": "@phones",
+        "price_rial": 540000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "آیفون ۱۳ با یک سیم‌کارت و باتری سالم؛ جعبه و شارژر اصلی همراه گوشی است.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "اپل"
+          },
+          {
+            "key": "storage",
+            "value": "128"
+          },
+          {
+            "key": "colour",
+            "value": "سفید"
+          },
+          {
+            "key": "dual_sim",
+            "value": "خیر"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "12"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "iphone-15-256",
+      "data": {
+        "name": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت",
+        "slug": "iphone-15-256",
+        "code": "IP15-256",
+        "category": "@phones",
+        "price_rial": 920000000,
+        "in_stock": false,
+        "photos": [],
+        "description": "آیفون ۱۵ با درگاه Type-C و دوربین ۴۸ مگاپیکسلی.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "اپل"
+          },
+          {
+            "key": "storage",
+            "value": "256"
+          },
+          {
+            "key": "colour",
+            "value": "آبی"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "redmi-note-13-128",
+      "data": {
+        "name": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت",
+        "slug": "redmi-note-13-128",
+        "code": "RN13-128",
+        "category": "@phones",
+        "price_rial": 125000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گوشی اقتصادی با صفحه‌نمایش امولد و شارژ سریع ۳۳ وات.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "شیائومی"
+          },
+          {
+            "key": "storage",
+            "value": "128"
+          },
+          {
+            "key": "colour",
+            "value": "سبز"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "poco-x6-pro-256",
+      "data": {
+        "name": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت",
+        "slug": "poco-x6-pro-256",
+        "code": "POCO-X6P-256",
+        "category": "@phones",
+        "price_rial": 225000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "شیائومی"
+          },
+          {
+            "key": "storage",
+            "value": "256"
+          },
+          {
+            "key": "colour",
+            "value": "زرد"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "case-galaxy-a55",
+      "data": {
+        "name": "قاب سیلیکونی گلکسی A55",
+        "slug": "case-galaxy-a55",
+        "code": "CASE-A55-SIL",
+        "category": "@accessories",
+        "price_rial": 2500000,
+        "in_stock": true,
+        "photos": [],
+        "description": "قاب نرم و ضدلغزش با لبهٔ برجسته دور دوربین.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "قاب"
+          },
+          {
+            "key": "compatible_with",
+            "value": "سامسونگ گلکسی A55"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "charger-samsung-25w",
+      "data": {
+        "name": "شارژر ۲۵ وات سامسونگ",
+        "slug": "charger-samsung-25w",
+        "code": "CHG-SM-25W",
+        "category": "@accessories",
+        "price_rial": 6900000,
+        "in_stock": true,
+        "photos": [],
+        "description": "شارژر دیواری اصلی با کابل Type-C به Type-C.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "شارژر"
+          },
+          {
+            "key": "compatible_with",
+            "value": "گوشی‌های دارای درگاه Type-C"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "redmi-buds-5",
+      "data": {
+        "name": "هندزفری بلوتوثی ردمی بادز ۵",
+        "slug": "redmi-buds-5",
+        "code": "RB5-BLK",
+        "category": "@accessories",
+        "price_rial": 14500000,
+        "in_stock": true,
+        "photos": [],
+        "description": "هندزفری بی‌سیم با حذف نویز و تا ۱۰ ساعت پخش با هر بار شارژ.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "هندزفری"
+          },
+          {
+            "key": "compatible_with",
+            "value": "همهٔ گوشی‌های بلوتوث‌دار"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "glass-iphone-13",
+      "data": {
+        "name": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳",
+        "slug": "glass-iphone-13",
+        "code": "GLS-IP13",
+        "category": "@accessories",
+        "price_rial": 1800000,
+        "in_stock": true,
+        "photos": [],
+        "description": "شیشهٔ ضدخش تمام‌صفحه؛ نصب در مغازه رایگان است.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "محافظ صفحه"
+          },
+          {
+            "key": "compatible_with",
+            "value": "آیفون ۱۳ و ۱۳ پرو"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "screen-replacement",
+      "data": {
+        "name": "تعویض صفحه‌نمایش گوشی",
+        "slug": "screen-replacement",
+        "code": "REP-LCD",
+        "category": "@repairs",
+        "price_rial": 0,
+        "in_stock": true,
+        "photos": [],
+        "description": "هزینه به مدل گوشی بستگی دارد؛ برای اطلاع از قیمت تماس بگیرید.",
+        "attributes": [
+          {
+            "key": "duration",
+            "value": "یک تا دو روز کاری"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "battery-replacement",
+      "data": {
+        "name": "تعویض باتری گوشی",
+        "slug": "battery-replacement",
+        "code": "REP-BAT",
+        "category": "@repairs",
+        "price_rial": 0,
+        "in_stock": true,
+        "photos": [],
+        "description": "باتری با سه ماه ضمانت تعویض؛ برای اطلاع از قیمت تماس بگیرید.",
+        "attributes": [
+          {
+            "key": "duration",
+            "value": "همان روز"
+          }
+        ],
+        "published": true
+      }
+    }
+  ]
+}
