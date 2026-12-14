@@ -21,7 +21,7 @@ use karb_core::{
     module::Module,
     site::SiteModule,
 };
-use karb_server::app::{AppState, build_app_with};
+use karb_server::app::{AppState, build_state};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -162,7 +162,11 @@ pub async fn setup(o: Setup) -> T {
     } else {
         Capabilities::default().with_sms(sms.clone())
     };
-    let (_app, state) = build_app_with(config, modules, caps).await.unwrap();
+    // No background tasks: they would run on the real clock while the router
+    // runs on a frozen one, and the bookings due runner would expire holds
+    // made at the frozen time mid-test (a flake on slow CI). The tests drive
+    // the router and commands directly; `run_due` is called by hand.
+    let state = build_state(config, modules, caps).await.unwrap();
     let mut settings = json!({"key": "site", "sms_code": false});
     for (k, v) in o.settings.as_object().unwrap() {
         settings[k] = v.clone();
