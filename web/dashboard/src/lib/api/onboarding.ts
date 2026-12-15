@@ -10,6 +10,12 @@ export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'first_
 export interface OnboardingStep {
 	key: StepKey;
 	done: boolean;
+	/**
+	 * The content is there but not the owner's yet (#365): what a pack seeded,
+	 * or a privacy text not confirmed. The owner edits it (`href`) or keeps it
+	 * as it is (`confirmStep`).
+	 */
+	review?: boolean;
 	href: string;
 	skippable: boolean;
 }
@@ -21,3 +27,6 @@ export interface Onboarding {
 }
 
 export const onboarding = () => request<Onboarding>('GET', '/v1/onboarding');
+
+/** The owner keeps a step's content as it is («همین بماند»); answers the new checklist. */
+export const confirmStep = (key: StepKey) => request<Onboarding>('POST', `/v1/onboarding/confirm/${encodeURIComponent(key)}`);

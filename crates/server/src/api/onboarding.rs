@@ -5,8 +5,16 @@
 //! carries a chat id, a phone number or an address.
 //!
 //! The skip lives in the browser, so the answer only says which step may be
-//! skipped (`skippable`). Seeded content does not count: a post ticks the
-//! first-post step only when its last writer is a person, not `system`.
+//! skipped (`skippable`).
+//!
+//! **Sample content (#365).** What a pack seeded is not the owner's yet: a
+//! step whose content was last written by the system actor (a pack apply)
+//! is `review` ("sample — review it"), not `done`. It ticks once the owner
+//! saves it (a person becomes its last writer), replaces it, or confirms it
+//! as it is: `POST /v1/onboarding/confirm/{step}`, recorded in the event
+//! log as `onboarding.confirmed`. The privacy text is a legal promise made in
+//! the owner's name, so it ticks only after that explicit confirmation, on a
+//! published page, whoever wrote it.
 
 use crate::{
     api::{auth::CurrentUser, overview::PERMISSION},
@@ -14,14 +22,32 @@ use crate::{
     problem::Problem,
     public::lenient_page,
 };
-use axum::{Json, Router, extract::State, routing::get};
-use karb_core::{notify::NotifySettings, policy::Decision, settings::site::SiteSettings};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    routing::{get, post},
+};
+use karb_core::{
+    ctx::Ctx,
+    eventlog::{self, NewEvent},
+    notify::NotifySettings,
+    policy::Decision,
+    settings::{SettingsGroup, site::SiteSettings},
+};
 use serde::Serialize;
 use serde_json::Value;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/onboarding", get(onboarding))
+    Router::new()
+        .route("/onboarding", get(onboarding))
+        .route("/onboarding/confirm/{step}", post(confirm))
 }
+
+/// The event an owner's "keep as is" writes (entity `onboarding`, id = step).
+const CONFIRMED: &str = "onboarding.confirmed";
+/// Confirming writes in the owner's name: it needs a write grant too.
+const CONFIRM_PERMISSION: &str = "settings:write";
 
 const SITE_SETTINGS: &str = "/settings/site";
 const NOTIFY_SETTINGS: &str = "/settings/notify";
@@ -39,6 +65,9 @@ pub struct Onboarding {
 pub struct Step {
     pub key: &'static str,
     pub done: bool,
+    /// The content is there but not the owner's yet (a pack's sample, or a
+    /// privacy text not confirmed): edit it, or confirm it as it is.
+    pub review: bool,
     /// A dashboard path without the `/admin` base.
     pub href: String,
     pub skippable: bool,
@@ -47,6 +76,8 @@ pub struct Step {
 /// What the checklist needs to know about one stored page.
 struct PageFacts {
     id: String,
+    /// The system actor wrote it last (a pack seeded it, no one saved it since).
+    seeded: bool,
     slug: String,
     published: bool,
     has_contact_block: bool,
@@ -57,7 +88,7 @@ fn filled(v: &Value) -> bool {
     v.as_str().is_some_and(|s| !s.trim().is_empty())
 }
 
-fn page_facts(id: String, data: &str) -> Option<PageFacts> {
+fn page_facts(id: String, data: &str, writer: Option<&str>) -> Option<PageFacts> {
     let value: Value = serde_json::from_str(data).ok()?;
     let page = lenient_page(&value)?;
     let contacts: Vec<_> = page
@@ -69,6 +100,7 @@ fn page_facts(id: String, data: &str) -> Option<PageFacts> {
         .collect();
     Some(PageFacts {
         id,
+        seeded: writer == Some(SYSTEM),
         slug: page.slug,
         published: page.published,
         has_contact_block: !contacts.is_empty(),
@@ -87,6 +119,9 @@ fn editor(page: Option<&PageFacts>) -> String {
     }
 }
 
+/// The `sub` the system actor writes under (`created_by` / `updated_by`).
+const SYSTEM: &str = "system";
+
 async fn onboarding(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -94,21 +129,128 @@ async fn onboarding(
     if let Decision::Deny { .. } = state.policy.check(&user, PERMISSION) {
         return Err(Problem::forbidden());
     }
+    let steps = steps(&state).await?;
+    let done = steps.iter().filter(|s| s.done).count();
+    let total = steps.len();
+    Ok(Json(Onboarding { steps, done, total }))
+}
+
+/// `POST /v1/onboarding/confirm/{step}`: the owner keeps a step's content as
+/// it is ("keep as is"; for privacy "I have read it"). Only a step in
+/// `review` can be confirmed (409 otherwise); answers the new checklist.
+async fn confirm(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(step): Path<String>,
+) -> Result<Json<Onboarding>, Problem> {
+    for perm in [PERMISSION, CONFIRM_PERMISSION] {
+        if let Decision::Deny { .. } = state.policy.check(&user, perm) {
+            return Err(Problem::forbidden());
+        }
+    }
+    let internal = |e: anyhow::Error| Problem::internal(&e);
+    let current = steps(&state).await?;
+    let Some(found) = current.iter().find(|s| s.key == step) else {
+        return Err(Problem::new(
+            StatusCode::NOT_FOUND,
+            "onboarding.step_unknown",
+            "no such step",
+        ));
+    };
+    if !found.review {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "onboarding.nothing_to_confirm",
+            "this step has nothing to confirm",
+        ));
+    }
+    let key = found.key;
+    let ctx = Ctx {
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut tx = state
+        .pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|e| internal(e.into()))?;
+    eventlog::append(
+        &mut tx,
+        &ctx,
+        None,
+        NewEvent {
+            entity_type: "onboarding",
+            entity_id: key,
+            event: CONFIRMED,
+            before: None,
+            after: None,
+            changed: None,
+        },
+    )
+    .await
+    .map_err(internal)?;
+    tx.commit().await.map_err(|e| internal(e.into()))?;
+    let steps = steps(&state).await?;
+    let done = steps.iter().filter(|s| s.done).count();
+    let total = steps.len();
+    Ok(Json(Onboarding { steps, done, total }))
+}
+
+/// Whether the owner confirmed `step` as it is.
+async fn confirmed(state: &AppState, step: &str) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM event_log \
+         WHERE entity_type = 'onboarding' AND entity_id = ? AND event = ?)",
+    )
+    .bind(step)
+    .bind(CONFIRMED)
+    .fetch_one(&state.pool)
+    .await?)
+}
+
+/// Whether the last write of `field` in settings group `group` was the
+/// system actor's (a pack). A field no event names (older sites) counts as
+/// the owner's.
+async fn seeded_setting(state: &AppState, group: &str, field: &str) -> anyhow::Result<bool> {
+    let kind: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT actor_kind FROM event_log \
+         WHERE entity_type = 'settings' AND entity_id = ? \
+         AND EXISTS (SELECT 1 FROM json_each(COALESCE(changed, '[]')) WHERE value = ?) \
+         ORDER BY seq DESC LIMIT 1",
+    )
+    .bind(group)
+    .bind(field)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(kind.flatten().as_deref() == Some(SYSTEM))
+}
+
+/// `done` and `review` from whether the content is there, whether the system
+/// seeded it, and whether the owner confirmed it.
+fn judged(present: bool, seeded: bool, confirmed: bool) -> (bool, bool) {
+    let done = present && (!seeded || confirmed);
+    (done, present && !done)
+}
+
+async fn steps(state: &AppState) -> Result<Vec<Step>, Problem> {
     let internal = |e: anyhow::Error| Problem::internal(&e);
 
     // The stored settings, not the live copy (which may lag another process).
     let site: SiteSettings = state.settings.get_typed().await.map_err(internal)?;
     let notify: NotifySettings = state.settings.get_typed().await.map_err(internal)?;
 
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, data FROM site_page ORDER BY created_at, id")
-            .fetch_all(&state.pool)
-            .await
-            .map_err(|e| internal(e.into()))?;
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, data, COALESCE(updated_by, created_by) FROM site_page ORDER BY created_at, id",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|e| internal(e.into()))?;
     // A row that cannot be read is skipped, never an error.
     let pages: Vec<PageFacts> = rows
         .into_iter()
-        .filter_map(|(id, data)| page_facts(id, &data))
+        .filter_map(|(id, data, writer)| page_facts(id, &data, writer.as_deref()))
         .collect();
     let by_slug = |slug: &str| pages.iter().find(|p| p.slug == slug);
 
@@ -119,63 +261,91 @@ async fn onboarding(
         .or_else(|| by_slug("home"));
     let privacy_page = by_slug("privacy");
 
-    let first_post: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM site_post \
-         WHERE json_extract(data, '$.published') = 1 \
-         AND COALESCE(updated_by, created_by) IS NOT NULL \
-         AND COALESCE(updated_by, created_by) <> 'system')",
+    // (owner's published post, system's published post)
+    let (owner_post, sample_post): (bool, bool) = sqlx::query_as(
+        "SELECT \
+           EXISTS (SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1 \
+             AND COALESCE(updated_by, created_by) IS NOT NULL \
+             AND COALESCE(updated_by, created_by) <> 'system'), \
+           EXISTS (SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1 \
+             AND COALESCE(updated_by, created_by) = 'system')",
     )
     .fetch_one(&state.pool)
     .await
     .map_err(|e| internal(e.into()))?;
 
-    let step = |key, done, href: String, skippable| Step {
+    let ok = |r: anyhow::Result<bool>| r.map_err(internal);
+    let has_name = !site.name.trim().is_empty() && site.name.trim() != SiteSettings::default().name;
+    let has_logo = site.logo_file.as_deref().is_some_and(|f| !f.is_empty());
+    let contacts: Vec<&PageFacts> = pages
+        .iter()
+        .filter(|p| p.published && p.has_contact_details)
+        .collect();
+    let privacy_published = privacy_page.is_some_and(|p| p.published);
+
+    let name = judged(
+        has_name,
+        has_name && ok(seeded_setting(state, SiteSettings::GROUP, "name").await)?,
+        ok(confirmed(state, "name").await)?,
+    );
+    let contact = judged(
+        !contacts.is_empty(),
+        contacts.iter().all(|p| p.seeded),
+        ok(confirmed(state, "contact").await)?,
+    );
+    let logo = judged(
+        has_logo,
+        has_logo && ok(seeded_setting(state, SiteSettings::GROUP, "logo_file").await)?,
+        ok(confirmed(state, "logo").await)?,
+    );
+    // Always the owner's explicit word, whoever wrote the text.
+    let privacy = judged(
+        privacy_published,
+        true,
+        ok(confirmed(state, "privacy").await)?,
+    );
+    let first_post = if owner_post {
+        (true, false)
+    } else {
+        judged(sample_post, true, ok(confirmed(state, "first_post").await)?)
+    };
+
+    let step = |key, (done, review): (bool, bool), href: String, skippable| Step {
         key,
         done,
+        review,
         href,
         skippable,
     };
     let mut steps = vec![
-        step(
-            "name",
-            !site.name.trim().is_empty() && site.name.trim() != SiteSettings::default().name,
-            SITE_SETTINGS.into(),
-            false,
-        ),
-        step(
-            "contact",
-            pages.iter().any(|p| p.published && p.has_contact_details),
-            editor(contact_page),
-            false,
-        ),
-        step(
-            "logo",
-            site.logo_file.as_deref().is_some_and(|f| !f.is_empty()),
-            SITE_SETTINGS.into(),
-            false,
-        ),
-        step(
-            "privacy",
-            privacy_page.is_some_and(|p| p.published),
-            editor(privacy_page),
-            false,
-        ),
+        step("name", name, SITE_SETTINGS.into(), false),
+        step("contact", contact, editor(contact_page), false),
+        step("logo", logo, SITE_SETTINGS.into(), false),
+        step("privacy", privacy, editor(privacy_page), false),
     ];
     // Without its own Bale bot the notifications screen has nothing to set up
     // yet, so the step could never be ticked: leave it out.
     if state.config.bale.is_some() {
-        steps.push(step(
-            "bale",
-            notify
-                .bale_chat_id
-                .as_deref()
-                .is_some_and(|c| !c.is_empty()),
-            NOTIFY_SETTINGS.into(),
-            false,
-        ));
+        let linked = notify
+            .bale_chat_id
+            .as_deref()
+            .is_some_and(|c| !c.is_empty());
+        steps.push(step("bale", (linked, false), NOTIFY_SETTINGS.into(), false));
     }
-    steps.push(step("first_post", first_post, NEW_POST.into(), true));
-    let done = steps.iter().filter(|s| s.done).count();
-    let total = steps.len();
-    Ok(Json(Onboarding { steps, done, total }))
+    let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
+        (true, Some(id)) => format!("/e/post/{id}"),
+        _ => NEW_POST.into(),
+    };
+    steps.push(step("first_post", first_post, post_href, true));
+    Ok(steps)
+}
+
+/// The newest published post the system wrote: the sample to review.
+async fn sample_post_id(state: &AppState) -> anyhow::Result<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM site_post WHERE json_extract(data, '$.published') = 1 \
+         AND COALESCE(updated_by, created_by) = 'system' ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .fetch_optional(&state.pool)
+    .await?)
 }

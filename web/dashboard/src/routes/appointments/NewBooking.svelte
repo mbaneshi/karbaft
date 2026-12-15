@@ -41,6 +41,9 @@
 	let notify = $state(false);
 	let busy = $state(false);
 	let failure = $state('');
+	/** The site's own term for whom a booking is with (booking settings). */
+	let label = $state<string | undefined>(undefined);
+	const words = $derived(APPT.words(label));
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -55,7 +58,9 @@
 
 	$effect(() => {
 		void guard(async () => {
-			services = (await findSlots({})).services;
+			const first = await findSlots({});
+			services = first.services;
+			label = first.provider_label;
 			if (moving) {
 				await pickService(moving.service);
 				provider = moving.provider;
@@ -134,13 +139,13 @@
 			</div>
 		</fieldset>
 		<fieldset>
-			<legend>{APPT.provider}</legend>
+			<legend>{words.provider}</legend>
 			<div class="chips">
 				{#each providers as p (p.id)}
 					<Button variant={provider === p.id ? 'primary' : 'secondary'} aria-pressed={provider === p.id} onclick={() => pickProvider(p.id)}>{p.name}</Button>
 				{/each}
 				{#if anyProvider}
-					<Button variant={provider === 'any' ? 'primary' : 'secondary'} aria-pressed={provider === 'any'} onclick={() => pickProvider('any')}>{APPT.anyProvider}</Button>
+					<Button variant={provider === 'any' ? 'primary' : 'secondary'} aria-pressed={provider === 'any'} onclick={() => pickProvider('any')}>{words.any}</Button>
 				{:else if !service}
 					<p class="muted">{APPT.pickService}</p>
 				{/if}
@@ -153,7 +158,7 @@
 				{#each slots as s (s.start)}
 					<Button variant={start === s.start ? 'primary' : 'secondary'} aria-pressed={start === s.start} onclick={() => (start = s.start)}>{s.label}</Button>
 				{:else}
-					<p class="muted">{provider ? APPT.noSlots : service ? APPT.pickProvider : ''}</p>
+					<p class="muted">{provider ? APPT.noSlots : service ? words.pick : ''}</p>
 				{/each}
 			</div>
 		</fieldset>

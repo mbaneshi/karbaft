@@ -744,7 +744,9 @@
         "online": true,
         "sms_code": false,
         "reminder": false,
-        "self_cancel": false
+        "self_cancel": false,
+        "provider_label": "آرایشگر",
+        "provider_question": "کدام آرایشگر؟"
       }
     }
   ]

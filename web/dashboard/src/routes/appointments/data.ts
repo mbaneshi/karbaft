@@ -26,11 +26,15 @@ export interface DayProvider {
 export interface DayOut {
 	date_label: string;
 	providers: DayProvider[];
+	/** The site's word for whom a booking is with (booking settings); older servers omit it. */
+	provider_label?: string;
 }
 export interface SlotsOut {
 	services: { id: string; name: string; duration_min: number }[];
 	providers: { id: string; name: string; title: string }[];
 	any_provider: boolean;
+	/** As `DayOut.provider_label`. */
+	provider_label?: string;
 	slots: { start: string; label: string; token: string }[];
 	empty_note: boolean;
 }

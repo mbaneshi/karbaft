@@ -636,7 +636,9 @@
         "online": true,
         "sms_code": false,
         "reminder": false,
-        "self_cancel": false
+        "self_cancel": false,
+        "provider_label": "پزشک",
+        "provider_question": "نوبت با کدام پزشک باشد؟"
       }
     }
   ]
