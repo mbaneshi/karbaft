@@ -15,6 +15,7 @@ pub mod module_pages;
 pub mod origin;
 pub mod pack;
 pub mod pay;
+pub mod phone_codes;
 pub mod plans;
 pub mod problem;
 pub mod public;

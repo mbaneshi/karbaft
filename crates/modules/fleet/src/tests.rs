@@ -128,6 +128,29 @@ async fn requests_site() -> TestSite {
     site
 }
 
+/// Someone who may ask for a site but not accept one (self-serve).
+fn requester() -> karb_core::sdk::Actor {
+    karb_core::sdk::Actor {
+        sub: "asker".into(),
+        username: "asker".into(),
+        perms: vec!["fleet:request".into()],
+        kind: karb_core::sdk::ActorKind::Human,
+    }
+}
+
+#[tokio::test]
+async fn the_operator_is_not_throttled_by_phone() {
+    // #373: the operator makes demos with their own number.
+    let site = requests_site().await;
+    site.run("fleet.site.request", ask("demo-one", "09121234567"))
+        .await
+        .unwrap();
+    site.run("fleet.site.request", ask("demo-two", "09121234567"))
+        .await
+        .unwrap();
+    assert_eq!(site.list("fleet_site_request").await.len(), 2);
+}
+
 fn ask(site: &str, phone: &str) -> serde_json::Value {
     json!({"site": site, "pack": "professional", "business_name": "کلینیک «لبخند» $(x)",
            "city": "شیراز", "phone": phone, "consent": true, "host_id": "arvan-box"})
@@ -152,12 +175,17 @@ async fn request_records_a_requested_row() {
 #[tokio::test]
 async fn second_request_same_phone_within_24h_is_refused() {
     let site = requests_site().await;
-    site.run("fleet.site.request", ask("demo-one", "09121234567"))
+    let asker = requester();
+    site.run_as(&asker, "fleet.site.request", ask("demo-one", "09121234567"))
         .await
         .unwrap();
     // The same number written another way is the same person.
     let e = site
-        .run("fleet.site.request", ask("demo-two", "+989121234567"))
+        .run_as(
+            &asker,
+            "fleet.site.request",
+            ask("demo-two", "+989121234567"),
+        )
         .await
         .unwrap_err();
     match e {
@@ -166,16 +194,20 @@ async fn second_request_same_phone_within_24h_is_refused() {
     }
     assert_eq!(site.list("fleet_site_request").await.len(), 1);
     // Another number is fine; a day later the same number is too.
-    site.run("fleet.site.request", ask("demo-two", "09129999999"))
+    site.run_as(&asker, "fleet.site.request", ask("demo-two", "09129999999"))
         .await
         .unwrap();
     sqlx::query("UPDATE fleet_fleet_site_request SET created_at = '2026-01-01T00:00:00.000Z'")
         .execute(site.pool())
         .await
         .unwrap();
-    site.run("fleet.site.request", ask("demo-three", "09121234567"))
-        .await
-        .unwrap();
+    site.run_as(
+        &asker,
+        "fleet.site.request",
+        ask("demo-three", "09121234567"),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

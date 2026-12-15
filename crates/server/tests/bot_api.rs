@@ -348,6 +348,9 @@ fn only_the_bot_routes_read_authorization() {
 /// Routes that answer the same with or without a session. A bot token must
 /// make no difference on them either.
 const PUBLIC: &[(&str, &str)] = &[
+    // Phone-code sign-in (#192): the code is the credential, like a password.
+    ("POST", "/v1/auth/code"),
+    ("POST", "/v1/auth/code/verify"),
     ("POST", "/v1/auth/login"),
     ("POST", "/v1/auth/logout"),
     // The one-time owner setup link (#201): the token in the body is the

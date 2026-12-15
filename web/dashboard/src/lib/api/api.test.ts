@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { changePassword, login, logout, me, revokeSessions, setupPassword } from './auth';
+import {
+	changePassword,
+	login,
+	logout,
+	me,
+	requestCode,
+	requestPhoneCode,
+	revokeSessions,
+	setupPassword,
+	verifyCode,
+	verifyPhone
+} from './auth';
 import { Problem } from './core';
 import { createEntity, deleteEntity, getEntity, listEntities, revisions, updateEntity } from './entities';
 import { modules } from './modules';
@@ -37,6 +48,29 @@ describe('api routes', () => {
 			'POST',
 			'/v1/auth/setup',
 			{ token: 'tok', password: 'first-pass-1' }
+		],
+		['requestCode', () => requestCode('09121234567'), 'POST', '/v1/auth/code', { phone: '09121234567' }],
+		[
+			'verifyCode',
+			() => verifyCode('09121234567', '123456'),
+			'POST',
+			'/v1/auth/code/verify',
+			{ phone: '09121234567', code: '123456' }
+		],
+		[
+			'verifyCode operator',
+			() => verifyCode('09121234567', '123456', 'pw'),
+			'POST',
+			'/v1/auth/code/verify',
+			{ phone: '09121234567', code: '123456', password: 'pw' }
+		],
+		['requestPhoneCode', () => requestPhoneCode('09121234567'), 'POST', '/v1/auth/phone', { phone: '09121234567' }],
+		[
+			'verifyPhone',
+			() => verifyPhone('09121234567', '123456'),
+			'POST',
+			'/v1/auth/phone/verify',
+			{ phone: '09121234567', code: '123456' }
 		],
 		['schema', () => schema(), 'GET', '/v1/schema'],
 		['getSettings', () => getSettings('site'), 'GET', '/v1/settings/site'],

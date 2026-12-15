@@ -94,6 +94,8 @@ pub struct AppState {
     pub files: Arc<crate::storage::Files>,
     /// End-user SMS sign-in: config, sender and throttles (#91).
     pub end_users: Arc<crate::end_users::EndUsers>,
+    /// Dashboard sign-in by phone code: senders and throttles (#192).
+    pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -328,6 +330,7 @@ fn spawn_retention_sweep(
                         end_user_codes = r.end_users.codes,
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
+                        user_codes = r.user_codes,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -604,6 +607,12 @@ async fn build_parts(
     )
     .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
+    let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
+        caps.sms(),
+        caps.messenger(),
+        config.auth.sign_in_codes_per_day,
+        config.control_room.is_some(),
+    ));
     let end_users = Arc::new(crate::end_users::EndUsers::new(
         config.end_users.clone(),
         caps.sms(),
@@ -655,6 +664,7 @@ async fn build_parts(
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,
+        phone_codes,
     };
     Ok((state, engine))
 }

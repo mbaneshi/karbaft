@@ -5,7 +5,7 @@ import { request } from './core';
  * fixed order; `href` is a dashboard path without the `/admin` base. A skip is
  * the browser's own business, so the server only says which step may be skipped.
  */
-export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'first_post';
+export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'phone' | 'first_post';
 
 export interface OnboardingStep {
 	key: StepKey;

@@ -423,7 +423,7 @@ for (const s of SCREENS) {
 async function openLogin(page: Page, mode: 'light' | 'dark') {
 	await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
 	await page.goto('/admin/login');
-	await page.waitForSelector('#username');
+	await page.waitForSelector('#phone');
 	await page.evaluate(() => document.fonts.ready);
 }
 

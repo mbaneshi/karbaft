@@ -1,3 +1,4 @@
+use crate::phone_codes::{self, RESEND_SECS};
 use crate::{app::AppState, forms::ClientKey, problem::Problem};
 use axum::{
     Json, Router,
@@ -7,6 +8,8 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::auth::{self, User};
+use karb_core::phone_signin::{self, CodeError, Purpose};
+use karb_core::types::phone::normalize_ir_mobile;
 use serde::Deserialize;
 
 const COOKIE_NAME: &str = "karb_session";
@@ -19,6 +22,10 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/password", post(change_password))
         .route("/auth/sessions/revoke", post(revoke_sessions))
         .route("/auth/setup", post(setup))
+        .route("/auth/code", post(ask_code))
+        .route("/auth/code/verify", post(verify_code))
+        .route("/auth/phone", post(ask_phone_code))
+        .route("/auth/phone/verify", post(verify_phone))
 }
 
 /// The authenticated user, resolved from the session cookie.
@@ -137,12 +144,21 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
         .into_response())
 }
 
-async fn me(CurrentUser(user): CurrentUser) -> Json<serde_json::Value> {
-    Json(serde_json::json!({
+async fn me(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<serde_json::Value>, Problem> {
+    // The verified phone as a hint only: the last four digits.
+    let phone = phone_signin::phone_of(&state.pool, &user.sub)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .map(|p| karb_core::end_user::phone_hint(&p));
+    Ok(Json(serde_json::json!({
         "sub": user.sub,
         "username": user.username,
         "perms": user.perms,
-    }))
+        "phone": phone,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -215,4 +231,249 @@ async fn setup(
         Json(serde_json::json!({ "username": username })),
     )
         .into_response())
+}
+
+// ------------------------------------------------- phone codes (#192)
+
+#[derive(Deserialize)]
+struct PhoneBody {
+    phone: String,
+}
+
+#[derive(Deserialize)]
+struct CodeBody {
+    phone: String,
+    code: String,
+    /// Operators only: the second factor.
+    #[serde(default)]
+    password: Option<String>,
+}
+
+fn invalid_phone() -> Problem {
+    Problem::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "auth.invalid_phone",
+        "not an Iranian mobile number",
+    )
+}
+
+fn code_problem(e: CodeError) -> Problem {
+    match e {
+        CodeError::InvalidPhone => invalid_phone(),
+        CodeError::NoCode => Problem::new(
+            StatusCode::BAD_REQUEST,
+            "auth.code_invalid",
+            "this code is not valid; ask for a new one",
+        ),
+        CodeError::WrongCode { left } => Problem::new(
+            StatusCode::BAD_REQUEST,
+            "auth.code_wrong",
+            "the code is wrong",
+        )
+        .with_left(left),
+        CodeError::Burnt => Problem::new(
+            StatusCode::BAD_REQUEST,
+            "auth.code_burnt",
+            "too many wrong tries; ask for a new code",
+        ),
+        CodeError::PhoneTaken => Problem::new(
+            StatusCode::CONFLICT,
+            "auth.phone_taken",
+            "another user has this phone",
+        ),
+        CodeError::TooSoon { .. } => too_many_codes(),
+        CodeError::Other(e) => Problem::internal(&e),
+    }
+}
+
+fn too_many_codes() -> Problem {
+    Problem::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        "auth.too_many_codes",
+        "too many codes asked for; try again later",
+    )
+}
+
+fn retry_after(wait: chrono::Duration, p: Problem) -> Response {
+    let secs = wait.num_seconds().max(1).to_string();
+    (
+        [(
+            header::RETRY_AFTER,
+            HeaderValue::from_str(&secs).expect("digits"),
+        )],
+        p,
+    )
+        .into_response()
+}
+
+/// The answer to every accepted code request, known number or not.
+fn code_sent() -> Response {
+    Json(serde_json::json!({
+        "sent": true,
+        "resend_after": RESEND_SECS,
+        "ttl": phone_signin::CODE_TTL_SECS,
+    }))
+    .into_response()
+}
+
+/// Throttles, then the normalized phone; `Err` is the response to give.
+fn admit(state: &AppState, client: &str, raw: &str) -> Result<String, Response> {
+    let phone = normalize_ir_mobile(raw).ok_or_else(|| invalid_phone().into_response())?;
+    let pc = &state.phone_codes;
+    if !pc.ready() {
+        return Err(Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "auth.code_unavailable",
+            "this site cannot send codes; sign in with the password",
+        )
+        .into_response());
+    }
+    let now = state.clock.now();
+    if let Some(wait) = pc.wait(client, &phone, now) {
+        tracing::warn!(client = %client, "sign-in code throttled");
+        return Err(retry_after(wait, too_many_codes()));
+    }
+    pc.count_request(client, &phone, now);
+    Ok(phone)
+}
+
+/// #192: asks for a sign-in code. The same answer whether or not the
+/// number has an account; only a known number gets a code.
+async fn ask_code(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    body: Result<Json<PhoneBody>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(body) = body?;
+    let phone = match admit(&state, &client, &body.phone) {
+        Ok(p) => p,
+        Err(res) => return Ok(res),
+    };
+    let now = state.clock.now();
+    if let Some(r) = phone_signin::request_sign_in(&state.pool, &phone, now)
+        .await
+        .map_err(code_problem)?
+    {
+        state.phone_codes.count_site(now);
+        phone_codes::deliver(&state, r, Purpose::SignIn);
+    }
+    Ok(code_sent())
+}
+
+/// #192: signs in with the code; an operator also gives the password (a
+/// missing one leaves the code usable, a wrong one spends a try).
+async fn verify_code(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    body: Result<Json<CodeBody>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(body) = body?;
+    let phone = normalize_ir_mobile(&body.phone).ok_or_else(invalid_phone)?;
+    let pc = &state.phone_codes;
+    let now = state.clock.now();
+    if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {
+        tracing::warn!(client = %client, "sign-in code check throttled");
+        return Ok(retry_after(wait, Problem::too_many_attempts()));
+    }
+    let user_id = match phone_signin::check_sign_in(&state.pool, &phone, &body.code, now).await {
+        Ok(u) => u,
+        Err(e) => {
+            if !matches!(e, CodeError::Other(_)) {
+                pc.wrong_by_ip.record(&client, now);
+            }
+            return Err(code_problem(e));
+        }
+    };
+    let user = auth::user_by_id(&state.pool, &user_id)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .ok_or_else(|| code_problem(CodeError::NoCode))?;
+    let operator = phone_codes::is_operator(&user, pc.control_room);
+    if operator {
+        let Some(password) = body.password.as_deref().filter(|p| !p.is_empty()) else {
+            return Err(Problem::new(
+                StatusCode::UNAUTHORIZED,
+                "auth.password_required",
+                "this account also needs its password",
+            ));
+        };
+        if !state
+            .passwords
+            .check_password(&state.pool, &user_id, password)
+            .await?
+        {
+            pc.wrong_by_ip.record(&client, now);
+            return Err(
+                match phone_signin::miss(&state.pool, &phone, &user_id, now).await {
+                    CodeError::WrongCode { left } => Problem::new(
+                        StatusCode::BAD_REQUEST,
+                        "auth.password_wrong",
+                        "the password is wrong",
+                    )
+                    .with_left(left),
+                    e => code_problem(e),
+                },
+            );
+        }
+    }
+    let token = phone_signin::finish_sign_in(&state.pool, &phone, &user_id, operator, now)
+        .await
+        .map_err(code_problem)?;
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, cookie_header(&state, &token, false))],
+    )
+        .into_response())
+}
+
+/// #192: a signed-in user asks for a code to the phone they want to add.
+async fn ask_phone_code(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    CurrentUser(user): CurrentUser,
+    body: Result<Json<PhoneBody>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(body) = body?;
+    if !state.phone_codes.sms.configured() {
+        return Err(Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "auth.code_unavailable",
+            "this site cannot send text messages",
+        ));
+    }
+    let phone = match admit(&state, &client, &body.phone) {
+        Ok(p) => p,
+        Err(res) => return Ok(res),
+    };
+    let now = state.clock.now();
+    let r = phone_signin::request_verify(&state.pool, &user.sub, &phone, now)
+        .await
+        .map_err(code_problem)?;
+    state.phone_codes.count_site(now);
+    phone_codes::deliver(&state, r, Purpose::Verify);
+    Ok(code_sent())
+}
+
+/// #192: the code sent to the new phone makes it the user's.
+async fn verify_phone(
+    State(state): State<AppState>,
+    ClientKey(client): ClientKey,
+    CurrentUser(user): CurrentUser,
+    body: Result<Json<CodeBody>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(body) = body?;
+    let pc = &state.phone_codes;
+    let now = state.clock.now();
+    if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {
+        return Ok(retry_after(wait, Problem::too_many_attempts()));
+    }
+    match phone_signin::confirm_verify(&state.pool, &user.sub, &body.phone, &body.code, now).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),
+        Err(e) => {
+            if matches!(e, CodeError::WrongCode { .. } | CodeError::Burnt) {
+                pc.wrong_by_ip.record(&client, now);
+            }
+            Err(code_problem(e))
+        }
+    }
 }

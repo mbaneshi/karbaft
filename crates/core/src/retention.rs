@@ -45,6 +45,8 @@ pub struct Report {
     pub end_users: crate::end_user::Swept,
     /// Stale chat-link codes and ended links.
     pub chat_links: crate::bot_link::Swept,
+    /// Expired dashboard sign-in codes (#192).
+    pub user_codes: u64,
 }
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
@@ -134,6 +136,7 @@ pub async fn sweep(
 
     report.end_users = crate::end_user::sweep(pool, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
+    report.user_codes = crate::phone_signin::sweep(pool, now).await?;
     // Last: the table's append-only trigger aborts a delete of rows younger
     // than SQLite's own 400 days, which only an injected clock running ahead
     // of the real one can ask for. Running last, that abort cannot skip the

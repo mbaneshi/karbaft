@@ -11,6 +11,7 @@ const HREFS: Record<StepKey, string> = {
 	logo: '/settings/site',
 	privacy: '/e/page/p2',
 	bale: '/settings/notify',
+	phone: '/account',
 	first_post: '/e/post/new'
 };
 const ORDER: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];

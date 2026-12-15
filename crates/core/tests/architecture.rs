@@ -45,7 +45,14 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 25,000 by #318 (`core-change`): `[[sms]] provider = "smsgate"`
 /// (user, daily cap, cooldown) in `core::config`, where every provider's
 /// config is parsed, and its parse test; 24,969 with it.
-const CORE_LINE_BUDGET: usize = 25_000;
+/// Raised to 25,650 by #192 (phone-code sign-in for dashboard users,
+/// `core-change`): sign-in is kernel auth. `core::phone_signin` (the verified
+/// `users.phone`, codes, the operator's password check, audit events) and
+/// `core::otp` (the code primitives end users already had, moved out of
+/// `end_user` so both share one tested implementation), `[auth]` in config
+/// and migration 0024, and the data browser hiding `user_code.code_hash`;
+/// 25,649 with them.
+const CORE_LINE_BUDGET: usize = 25_650;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
