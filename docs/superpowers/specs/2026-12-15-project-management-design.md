@@ -29,11 +29,22 @@ One place where the founder sees **what is live, what is next, what waits on the
 
 ## 3. Status flow (one field, mirrors how we really ship)
 
-`Inbox → Backlog → Ready → In progress → In review → Merged → Live`, plus `Parked`.
+`Inbox → Backlog → Ready → In progress → In review → Merged → Released → Live`, plus `Parked` and `Done`.
 
-- **Ready** = has a spec/acceptance line and a Box and a Lane (the agent can pick it up).
-- **Merged** = on `dev`. **Live** = running on karbaft.ir (and demos). The gap between them is exactly the release step, which today is invisible.
-- **Parked** = deliberately not now, with a `Gate` saying what unblocks it (today: UI, AI, rebranding for #377, #378, #380, #381, #198).
+- **Ready** = meets the Definition of Ready (§14).
+- **Merged** = the PR is on `dev`. **Released** = a version was cut (`ship-karb`). **Live** = deployed and **verified** on karbaft.ir or the demo hosts (smoke test passed). A published release does not prove a successful deployment, so Live is set only after the upgrade check.
+- **Done** = finished without code (research, docs, an ops step). **Parked** = deliberately not now, with a `Gate` saying what unblocks it.
+- A closed issue is **not** automatically Merged: issues are also rejected, duplicated or superseded. Only the built-in *pull request merged* workflow sets Merged. A rejected or duplicate issue is closed with its reason and archived.
+
+```mermaid
+flowchart TD
+    A[Inbox] --> B[Ready] --> C[In progress] --> D[In review]
+    D -->|changes requested| C
+    D --> E[Merged] --> F[Released] --> G{Deploy verified?}
+    G -->|yes| H[Live]
+    G -->|no| I[Investigate] --> G
+    A --> J[Parked] --> B
+```
 
 ## 4. Fields
 
@@ -49,6 +60,8 @@ One place where the founder sees **what is live, what is next, what waits on the
 | Iteration | iteration | weekly |
 | Target release | built-in Milestone | vX.Y.Z |
 | Spec | text | link to the spec or ADR |
+| Who | single select | Founder · Claude · Codex · Other (agents share the founder's GitHub account, so this field is the only record of who is on it) |
+| Outcome | single select | Cost per site · RAM per site · Qualified leads · Time to first site · Reliability · AI cost per operation · Paying customers · none |
 
 Built-in fields stay: Assignees, Labels, Linked PRs, Milestone, Repository, Parent issue, Sub-issues progress.
 
@@ -60,34 +73,30 @@ Built-in fields stay: Assignees, Labels, Linked PRs, Milestone, Repository, Pare
 
 Priority, status, lane and gate live in **fields, not labels**, so views and charts can use them.
 
-## 6. Saved views
+## 6. Saved views (the founder's five-minute morning)
 
 | View | Layout | Filter / group |
 |---|---|---|
-| **Waiting on founder** | Table | `Gate` in founder-go, founder-review; sorted by Priority |
-| **This week** | Board | current Iteration, grouped by Status |
-| **Roadmap** | Roadmap | by Milestone, grouped by Lane |
-| **Now / Next / Later** | Board | grouped by Horizon |
-| **Triage inbox** | Table | Status = Inbox or no Lane/Box |
-| **Parked and why** | Table | Status = Parked, grouped by Gate |
-| **Security & P0** | Table | label `security` or Priority P0 |
-| **Release** | Table | Milestone = next, grouped by Status (Merged vs Live) |
-| **Ready for an agent** | Table | Status = Ready, Gate = none |
+| 🎯 Today | Board | `iteration:@current status:"In progress","In review"` (at most 3 deliverables in progress) |
+| 🔴 Waiting on me | Table | `gate:founder-go,founder-review -status:Live,Done` |
+| 🤖 Agent work | Table | `who:Claude,Codex -status:Live,Done`, grouped by Who |
+| 🔍 Needs review | Table | `is:pr is:open` |
+| 🚧 Blocked | Table | blocked-by links (`is:blocked` if the project filter accepts it) or `-gate:none` |
+| 🚀 Ready to ship | Table | `status:Merged,Released` (merged or released, not yet verified Live) |
+| 📈 Business outcomes | Table | `-no:outcome`, grouped by Outcome |
+| 🅿️ Parking lot | Table | `status:Parked`, grouped by Gate |
+| 🗺️ Roadmap | Roadmap | by Milestone, grouped by Lane |
+| 📥 Triage inbox | Table | `status:Inbox` or `no:lane` |
 
-## 7. Automation
+## 7. Automation (start small)
 
-**Built-in project workflows (no code):** auto-add issues and PRs from the repo; item closed → Merged; PR merged → Merged; reopened → In progress; auto-archive Live items after 14 days.
+Automating a personal project from Actions needs a token with project access (the built-in `GITHUB_TOKEN` cannot reach user projects). That is a credential to keep and rotate, so **we start without it** and automate only what proves repetitive.
 
-**Repo files (a PR, reviewed like code):**
-- `.github/ISSUE_TEMPLATE/*.yml` issue forms: bug, feature (asks Box, Lane, acceptance), decision-needed, security-pointer (points to private reporting), plus `config.yml` with contact links.
-- `.github/CODEOWNERS`: `crates/core/**`, `deploy/**`, `.github/**` → the founder (matches ADR 0024 and FD-50).
-- `.github/dependabot.yml`: cargo, pnpm (`web/*`), github-actions; weekly, grouped.
-- `.github/release.yml`: release-note categories from labels.
-- `SECURITY.md`: how to report privately.
-- `.github/workflows/project-sync.yml`: sets Box/Lane defaults from labels and moves cards on `release published` → Live (via the GraphQL API; token scoped to the project).
-- `.github/workflows/codeql.yml` and `dependency-review.yml`.
+**Built-in project workflows (no code, no token):** *pull request merged* → Merged; *item reopened* → In progress; auto-add from the repo (plan-limited, so the first fill is *import by query*); auto-archive Live after 14 days and Done after 7. **Not** *item closed → anything* (see §3).
 
-**Done by hand once (settings):** private vulnerability reporting, secret scanning + push protection, Dependabot alerts, and converting branch protection to a **ruleset** (same required checks: `check`, `dashboard-e2e`, `site-e2e`, `label`).
+**Repo files (a PR, reviewed like code):** issue forms (bug, feature, decision), CODEOWNERS, Dependabot, release-note categories, SECURITY.md. **Later, if needed:** a workflow that sets Released/Live from the release and upgrade steps (needs the token above).
+
+**Settings (founder, once):** private vulnerability reporting, secret scanning + push protection, Dependabot alerts, CodeQL default setup. **Auto-merge** is enabled as a separate step after CI has proved reliable; the ruleset conversion is its own change.
 
 ## 8. Rituals (light)
 
@@ -146,3 +155,14 @@ Method: API probes on this repo (read-only) plus GitHub's own docs and changelog
 | Existing projects | 26 on the account | includes "Master Roadmap — Foundation / Product / Ventures" (#14) |
 
 Sources: GitHub changelog (issue fields GA 2026-07-02; hierarchy view GA 2026-03-19; dependencies 2025-08-21; multi-select and "Relates to" 2026-08-06; statuses and repository boards 2026-11-23) and docs on projects, merge queue, auto-add limits and issue types.
+
+## 14. Definitions, outcomes and agents
+
+**Definition of Ready** (an agent can pick the issue up without asking): the business problem; what is in and out; acceptance criteria; dependencies and approvals (Gate); how it will be tested; how it will be verified in production; Box and Lane set.
+**Definition of Done:** merged with CI green; the acceptance criteria met; docs and the kernel ledger updated if touched; released; **verified Live** (or Done for non-code).
+
+**Business outcomes.** Merged PRs are not progress by themselves. Each deliverable may name one **Outcome** (cost per site, RAM per site, qualified leads, time to first site, reliability, AI cost per operation, paying customers); the 📈 view shows work tied to a measurable result. Principle to defend in review: build shared capability from real use, and do not widen the product faster than customers can validate it.
+
+**Agents.** One lane per worktree (FD-23). The `Who` field records who is on an item. An independent second reviewer (a different agent or model) on risky changes reduces self-confirmation, but all agents share the founder's GitHub account, so the `core-change` label and FD-50 stay the real control.
+
+*Revision note:* §3, §4, §6, §7 and §14 were revised after an independent review of this proposal on 2026-12-15 (closed ≠ merged, released ≠ live, less automation first, definitions, outcomes, founder views).
