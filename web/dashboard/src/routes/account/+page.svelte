@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { changePassword, revokeSessions } from '$lib/api/auth';
+	import { changePassword, me, requestPhoneCode, revokeSessions, verifyPhone } from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { botLinks, issueLinkCode, revokeBotLink, type BotLink, type LinkCode } from '$lib/api/bot';
 	import { Button, Ltr, PageHeader, TextField } from '$lib/components';
@@ -7,6 +7,7 @@
 	import { jalali } from '$lib/jalali';
 	import { ACCOUNT } from '$lib/messages/account';
 	import { problemMessage } from '$lib/messages';
+	import { codeDigits, normalizeMobile } from '$lib/phone';
 
 	let current = $state('');
 	let next = $state('');
@@ -53,6 +54,64 @@
 			devicesError = message(err);
 		} finally {
 			devicesBusy = false;
+		}
+	}
+
+	/** #192: the verified phone used for code sign-in. */
+	let phoneHint = $state<string | null>(null);
+	let phoneInput = $state('');
+	let phonePending = $state('');
+	let phoneCode = $state('');
+	let phoneBusy = $state(false);
+	let phoneError = $state('');
+	let phoneNote = $state('');
+
+	async function loadMe() {
+		try {
+			phoneHint = (await me())?.phone ?? null;
+		} catch (err) {
+			phoneError = message(err);
+		}
+	}
+	$effect(() => {
+		void loadMe();
+	});
+
+	async function sendPhoneCode(e: SubmitEvent) {
+		e.preventDefault();
+		phoneError = '';
+		phoneNote = '';
+		const p = normalizeMobile(phoneInput);
+		if (!p) {
+			phoneError = ACCOUNT.phoneBad;
+			return;
+		}
+		phoneBusy = true;
+		try {
+			await requestPhoneCode(p);
+			phonePending = p;
+			phoneCode = '';
+			phoneNote = ACCOUNT.phoneSent;
+		} catch (err) {
+			phoneError = message(err);
+		} finally {
+			phoneBusy = false;
+		}
+	}
+
+	async function confirmPhone(e: SubmitEvent) {
+		e.preventDefault();
+		phoneError = '';
+		phoneBusy = true;
+		try {
+			await verifyPhone(phonePending, codeDigits(phoneCode));
+			phonePending = phoneInput = phoneCode = '';
+			phoneNote = ACCOUNT.phoneDone;
+			await loadMe();
+		} catch (err) {
+			phoneError = message(err);
+		} finally {
+			phoneBusy = false;
 		}
 	}
 
@@ -137,6 +196,27 @@
 			{#if done}<p class="ok" role="status">{done}</p>{/if}
 			<Button type="submit" variant="primary" loading={busy}>{ACCOUNT.save}</Button>
 		</form>
+	</section>
+
+	<section class="card" aria-labelledby="account-phone">
+		<h2 id="account-phone">{ACCOUNT.phoneTitle}</h2>
+		<p class="hint">{ACCOUNT.phoneHint}</p>
+		<p>{phoneHint ? ACCOUNT.phoneCurrent(phoneHint) : ACCOUNT.phoneNone}</p>
+		{#if phonePending}
+			<form onsubmit={confirmPhone}>
+				<TextField id="phone-code" label={ACCOUNT.phoneCode} bind:value={phoneCode} autocomplete="one-time-code" inputmode="numeric" dir="ltr" required />
+				{#if phoneError}<p class="error" role="alert">{phoneError}</p>{/if}
+				{#if phoneNote}<p class="ok" role="status">{phoneNote}</p>{/if}
+				<Button type="submit" variant="primary" loading={phoneBusy}>{ACCOUNT.phoneVerify}</Button>
+			</form>
+		{:else}
+			<form onsubmit={sendPhoneCode}>
+				<TextField id="phone-new" type="tel" label={ACCOUNT.phoneNew} bind:value={phoneInput} autocomplete="tel" inputmode="tel" dir="ltr" required />
+				{#if phoneError}<p class="error" role="alert">{phoneError}</p>{/if}
+				{#if phoneNote}<p class="ok" role="status">{phoneNote}</p>{/if}
+				<Button type="submit" variant="primary" loading={phoneBusy}>{ACCOUNT.phoneSend}</Button>
+			</form>
+		{/if}
 	</section>
 
 	<section class="card" aria-labelledby="account-devices">

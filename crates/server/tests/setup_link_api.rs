@@ -185,3 +185,126 @@ fn cli_create_owner_needs_setup_link() {
         .assert()
         .failure();
 }
+
+/// #192: `create-owner --phone` makes the owner with a verified phone, so
+/// the owner signs in by code; no setup link is needed and none is printed.
+#[tokio::test]
+async fn cli_create_owner_with_a_phone_needs_no_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args([
+            "user",
+            "create-owner",
+            "owner",
+            "--phone",
+            "+989121234567",
+            "--config",
+        ])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    assert!(out.stdout.is_empty(), "no token without --setup-link");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        !stderr.contains("9121234567"),
+        "no number in the log: {stderr}"
+    );
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let phone: Option<String> =
+        sqlx::query_scalar("SELECT phone FROM users WHERE username = 'owner'")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(phone.as_deref(), Some("09121234567"));
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(links, 0);
+}
+
+#[tokio::test]
+async fn cli_create_owner_with_a_phone_and_a_link_prints_the_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args([
+            "user",
+            "create-owner",
+            "owner",
+            "--phone",
+            "09121234567",
+            "--setup-link",
+            "--config",
+        ])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.trim().len() >= 43, "{stdout:?}");
+}
+
+#[test]
+fn cli_create_owner_refuses_a_bad_phone_and_creates_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args([
+            "user",
+            "create-owner",
+            "owner",
+            "--phone",
+            "021-1234",
+            "--config",
+        ])
+        .arg(&cfg)
+        .assert()
+        .failure();
+    // The name is still free.
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args(["user", "create-owner", "owner", "--setup-link", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+}
+
+/// #192 break-glass: `user set-phone <username> <phone>` on the host.
+#[tokio::test]
+async fn cli_set_phone() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args(["user", "create-owner", "owner", "--setup-link", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args(["user", "set-phone", "owner", "۰۹۱۲۱۲۳۴۵۶۷", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args(["user", "set-phone", "nobody", "09121234567", "--config"])
+        .arg(&cfg)
+        .assert()
+        .failure();
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let phone: Option<String> =
+        sqlx::query_scalar("SELECT phone FROM users WHERE username = 'owner'")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(phone.as_deref(), Some("09121234567"));
+}

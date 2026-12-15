@@ -1,0 +1,462 @@
+//! #192: dashboard sign-in with a phone code over `/v1/auth/code*`, and a
+//! user adding a verified phone over `/v1/auth/phone*`. Limits: per phone
+//! 3 codes per 15 minutes and 10 a day, one per 60 s, per address 10 an
+//! hour, a per-site daily cap; no account enumeration; operators need the
+//! code and the password; Bale gets the code too when the user linked it.
+
+use async_trait::async_trait;
+use axum::{
+    Router,
+    body::Body,
+    extract::ConnectInfo,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::create_user,
+    capability::{Capabilities, CapabilityError, FakeMessenger, SmsProvider},
+    clock::SystemClock,
+    config::{AuthConfig, Config},
+    module::Module,
+    phone_signin,
+    site::SiteModule,
+};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tower::ServiceExt;
+
+const PHONE: &str = "09121234567";
+
+#[derive(Default)]
+struct Sms {
+    sent: Mutex<Vec<(String, String)>>,
+    down: AtomicBool,
+}
+
+#[async_trait]
+impl SmsProvider for Sms {
+    fn id(&self) -> &'static str {
+        "test"
+    }
+    async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(CapabilityError::Unavailable("down".into()));
+        }
+        let mut s = self.sent.lock().unwrap();
+        s.push((to.to_owned(), text.to_owned()));
+        Ok(format!("m{}", s.len()))
+    }
+}
+
+struct T {
+    app: Router,
+    state: AppState,
+    sms: Arc<Sms>,
+    bale: Arc<FakeMessenger>,
+    _dir: tempfile::TempDir,
+}
+
+async fn setup_with(per_day: u32) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        auth: AuthConfig {
+            sign_in_codes_per_day: per_day,
+        },
+        ..Config::minimal(dir.path())
+    };
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let sms = Arc::new(Sms::default());
+    let bale = Arc::new(FakeMessenger::default());
+    let caps = Capabilities::default()
+        .with_sms(sms.clone())
+        .with_messenger(bale.clone());
+    let (app, state) = build_app_with(config, modules, caps).await.unwrap();
+    create_user(&state.pool, "owner", "owner-pass-1", "admin")
+        .await
+        .unwrap();
+    phone_signin::set_phone(&state.pool, "owner", PHONE)
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        sms,
+        bale,
+        _dir: dir,
+    }
+}
+
+async fn setup() -> T {
+    setup_with(100).await
+}
+
+struct Res {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Value,
+}
+
+impl Res {
+    fn cookie(&self) -> Option<String> {
+        self.headers
+            .get(header::SET_COOKIE)
+            .map(|v| v.to_str().unwrap().split(';').next().unwrap().to_owned())
+    }
+    fn code(&self) -> &str {
+        self.body["code"].as_str().unwrap_or("")
+    }
+}
+
+async fn call(
+    t: &T,
+    method: &str,
+    uri: &str,
+    from: &str,
+    cookie: Option<&str>,
+    body: Value,
+) -> Res {
+    let peer: SocketAddr = format!("{from}:40000").parse().unwrap();
+    let mut b = Request::builder()
+        .method(method)
+        .uri(uri)
+        .extension(ConnectInfo(peer))
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    let res = t
+        .app
+        .clone()
+        .oneshot(b.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    Res {
+        status,
+        headers,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    }
+}
+
+/// Asks for a code, then lets the background delivery finish.
+async fn ask(t: &T, from: &str, phone: &str) -> Res {
+    let r = call(
+        t,
+        "POST",
+        "/v1/auth/code",
+        from,
+        None,
+        json!({"phone": phone}),
+    )
+    .await;
+    settle().await;
+    r
+}
+
+async fn settle() {
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+}
+
+async fn verify(t: &T, from: &str, phone: &str, code: &str, password: Option<&str>) -> Res {
+    let mut body = json!({"phone": phone, "code": code});
+    if let Some(p) = password {
+        body["password"] = json!(p);
+    }
+    call(t, "POST", "/v1/auth/code/verify", from, None, body).await
+}
+
+fn last_code(t: &T) -> String {
+    let sent = t.sms.sent.lock().unwrap();
+    let text = &sent.last().expect("an sms").1;
+    text.chars().filter(char::is_ascii_digit).take(6).collect()
+}
+
+fn sms_count(t: &T) -> usize {
+    t.sms.sent.lock().unwrap().len()
+}
+
+/// Moves the per-phone resend gap out of the way.
+fn other_ip(n: u32) -> String {
+    format!("10.0.{}.{}", n / 250, n % 250 + 1)
+}
+
+#[tokio::test]
+async fn a_code_by_sms_signs_in() {
+    let t = setup().await;
+    let r = ask(&t, "10.0.0.1", "۰۹۱۲۱۲۳۴۵۶۷").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["resend_after"], 60);
+    assert_eq!(sms_count(&t), 1);
+    let (to, text) = t.sms.sent.lock().unwrap()[0].clone();
+    assert_eq!(to, PHONE);
+    assert!(text.contains("کد ورود"), "{text}");
+    let r = verify(&t, "10.0.0.1", PHONE, &last_code(&t), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let cookie = r.cookie().expect("a session");
+    assert!(cookie.starts_with("karb_session="));
+    let me = call(
+        &t,
+        "GET",
+        "/v1/auth/me",
+        "10.0.0.1",
+        Some(&cookie),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(me.status, StatusCode::OK);
+    assert_eq!(me.body["username"], "owner");
+    assert_eq!(me.body["phone"], "•••4567");
+}
+
+#[tokio::test]
+async fn an_unknown_number_looks_the_same_and_gets_no_sms() {
+    let t = setup().await;
+    let known = ask(&t, "10.0.0.1", PHONE).await;
+    let unknown = ask(&t, "10.0.0.2", "09351112233").await;
+    assert_eq!(known.status, unknown.status);
+    assert_eq!(known.body, unknown.body);
+    assert_eq!(sms_count(&t), 1, "only the known number got a text");
+    let r = verify(&t, "10.0.0.2", "09351112233", "123456", None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.code(), "auth.code_invalid");
+    let bad = ask(&t, "10.0.0.3", "02112345678").await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(bad.code(), "auth.invalid_phone");
+}
+
+#[tokio::test]
+async fn wrong_codes_count_down_then_burn() {
+    let t = setup().await;
+    ask(&t, "10.0.0.1", PHONE).await;
+    let right = last_code(&t);
+    let wrong = format!("{:06}", (right.parse::<u32>().unwrap() + 1) % 1_000_000);
+    for left in (1..5).rev() {
+        let r = verify(&t, "10.0.0.1", PHONE, &wrong, None).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+        assert_eq!(r.code(), "auth.code_wrong");
+        assert_eq!(r.body["left"], left);
+    }
+    let r = verify(&t, "10.0.0.1", PHONE, &wrong, None).await;
+    assert_eq!(r.code(), "auth.code_burnt");
+    let r = verify(&t, "10.0.0.1", PHONE, &right, None).await;
+    assert_eq!(r.code(), "auth.code_invalid");
+    assert!(r.cookie().is_none());
+}
+
+#[tokio::test]
+async fn per_phone_limits_resend_gap_and_window() {
+    let t = setup().await;
+    assert_eq!(ask(&t, "10.0.0.1", PHONE).await.status, StatusCode::OK);
+    // A second ask within 60 s: refused, same for an unknown number.
+    let r = ask(&t, "10.0.0.2", PHONE).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r.code(), "auth.too_many_codes");
+    assert!(r.headers.get(header::RETRY_AFTER).is_some());
+    ask(&t, "10.0.0.3", "09351112233").await;
+    let u = ask(&t, "10.0.0.4", "09351112233").await;
+    assert_eq!(u.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(sms_count(&t), 1);
+}
+
+#[tokio::test]
+async fn per_phone_three_per_fifteen_minutes() {
+    let t = setup().await;
+    let limits = &t.state.phone_codes;
+    let now = karb_core::clock::Clock::now(&SystemClock);
+    // Three codes already went out to this phone in the window.
+    for i in 1..=3 {
+        limits.count_sent(PHONE, now - chrono::Duration::minutes(i * 2));
+    }
+    let r = ask(&t, "10.0.0.9", PHONE).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{}", r.body);
+    assert_eq!(sms_count(&t), 0);
+}
+
+#[tokio::test]
+async fn per_address_ten_an_hour() {
+    let t = setup().await;
+    for n in 0..10 {
+        let r = ask(&t, "10.9.9.9", &format!("0935111{:04}", n)).await;
+        assert_eq!(r.status, StatusCode::OK, "{n}: {}", r.body);
+    }
+    let r = ask(&t, "10.9.9.9", PHONE).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(sms_count(&t), 0);
+}
+
+#[tokio::test]
+async fn the_site_daily_cap_holds_for_everyone() {
+    let t = setup_with(1).await;
+    create_user(&t.state.pool, "editor", "editor-pass-1", "admin")
+        .await
+        .unwrap();
+    phone_signin::set_phone(&t.state.pool, "editor", "09351112233")
+        .await
+        .unwrap();
+    assert_eq!(ask(&t, &other_ip(1), PHONE).await.status, StatusCode::OK);
+    let r = ask(&t, &other_ip(2), "09351112233").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    let u = ask(&t, &other_ip(3), "09191112233").await;
+    assert_eq!(
+        u.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "unknown numbers too"
+    );
+    assert_eq!(sms_count(&t), 1);
+}
+
+#[tokio::test]
+async fn bale_gets_the_code_too_when_linked() {
+    let t = setup().await;
+    let owner: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let issued = karb_core::bot_link::issue_code(&t.state.pool, &SystemClock, &owner, "kb")
+        .await
+        .unwrap();
+    karb_core::bot_link::redeem(&t.state.pool, &SystemClock, &issued.code, "bale:4242")
+        .await
+        .unwrap();
+    // SMS down: the Bale copy alone is enough.
+    t.sms.down.store(true, Ordering::SeqCst);
+    let r = ask(&t, "10.0.0.1", PHONE).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let (chat, text) = t.bale.sent.lock().unwrap().last().cloned().expect("bale");
+    assert_eq!(chat, "4242");
+    let code: String = text.chars().filter(char::is_ascii_digit).take(6).collect();
+    let r = verify(&t, "10.0.0.1", PHONE, &code, None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+}
+
+#[tokio::test]
+async fn operators_need_the_code_and_the_password() {
+    let t = setup().await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-op', 'operator', '[\"fleet:accept\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    create_user(&t.state.pool, "op", "op-password-1", "operator")
+        .await
+        .unwrap();
+    phone_signin::set_phone(&t.state.pool, "op", "09351112233")
+        .await
+        .unwrap();
+    ask(&t, "10.0.0.1", "09351112233").await;
+    let code = last_code(&t);
+    let r = verify(&t, "10.0.0.1", "09351112233", &code, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{}", r.body);
+    assert_eq!(r.code(), "auth.password_required");
+    assert!(r.cookie().is_none());
+    let r = verify(&t, "10.0.0.1", "09351112233", &code, Some("wrong-pass")).await;
+    assert_eq!(r.code(), "auth.password_wrong");
+    assert_eq!(r.body["left"], 4);
+    let r = verify(&t, "10.0.0.1", "09351112233", &code, Some("op-password-1")).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert!(r.cookie().is_some());
+}
+
+#[tokio::test]
+async fn a_user_adds_a_phone_with_a_code() {
+    let t = setup().await;
+    create_user(&t.state.pool, "editor", "editor-pass-1", "admin")
+        .await
+        .unwrap();
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/login",
+        "10.0.0.1",
+        None,
+        json!({"username": "editor", "password": "editor-pass-1"}),
+    )
+    .await;
+    let cookie = r.cookie().unwrap();
+    // Not signed in: refused.
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/phone",
+        "10.0.0.1",
+        None,
+        json!({"phone": "09351112233"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    // The owner's number is taken.
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/phone",
+        "10.0.0.1",
+        Some(&cookie),
+        json!({"phone": PHONE}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.code(), "auth.phone_taken");
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/phone",
+        "10.0.0.1",
+        Some(&cookie),
+        json!({"phone": "09351112233"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    settle().await;
+    let code = last_code(&t);
+    let r = call(
+        &t,
+        "POST",
+        "/v1/auth/phone/verify",
+        "10.0.0.1",
+        Some(&cookie),
+        json!({"phone": "09351112233", "code": code}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let me = call(
+        &t,
+        "GET",
+        "/v1/auth/me",
+        "10.0.0.1",
+        Some(&cookie),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(me.body["phone"], "•••2233");
+    // The verify code shares the per-phone budget: no new code within 60 s.
+    let r = ask(&t, "10.0.0.2", "09351112233").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // The number now signs the editor in.
+    let now = chrono::Utc::now();
+    let r = phone_signin::request_sign_in(&t.state.pool, "09351112233", now)
+        .await
+        .unwrap()
+        .expect("known now");
+    let r = verify(&t, "10.0.0.2", "09351112233", &r.code, None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+}
+
+#[tokio::test]
+async fn nothing_sent_means_the_code_is_dropped() {
+    let t = setup().await;
+    t.sms.down.store(true, Ordering::SeqCst);
+    let r = ask(&t, "10.0.0.1", PHONE).await;
+    // Same answer as ever: no hint whether the number has an account.
+    assert_eq!(r.status, StatusCode::OK);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM user_code")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+}

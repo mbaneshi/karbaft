@@ -41,6 +41,36 @@ A signed-in user changes their own password on the dashboard's Account page
 (at least 8 characters); that signs out their other devices and keeps this
 one. The same page has "sign out of all other devices".
 
+**Sign-in by phone code (#192).** A dashboard user with a verified phone
+signs in with a 6-digit code sent by SMS (and by Bale too, when they linked
+the bot): the «کد پیامکی» tab, the default; «رمز عبور» stays as the second
+tab. A code lives 5 minutes and allows 5 wrong tries. Limits: per phone one
+code a minute, 3 per 15 minutes and 10 a day; per client address 10 code
+requests an hour; per site `[auth] sign_in_codes_per_day` (default 100). An
+operator (anyone granted `fleet:accept`, or `*:*` on the control room) gives
+the code **and** the password. A user adds a phone on the Account page (a
+code is sent to it). A new site's owner can be created with a phone, so a
+lost setup SMS is no longer a dead end:
+
+```sh
+karb user create-owner --config /etc/karb/<site>.toml owner --phone 09121234567
+```
+
+(`--setup-link` still prints a one-time setup token as before; give both to
+get both.)
+
+**Break-glass** (root on the host only, never day to day): when a user lost
+their number, or SMS and Bale are both down and they have no password, set
+the phone or the password from the host. Each is an audit event; `set-phone`
+refuses a number another user has.
+
+```sh
+karb user set-phone --config /etc/karb/<site>.toml <username> 09121234567
+read -rs PASSWORD
+printf '%s\n' "$PASSWORD" | karb user set-password --config /etc/karb/<site>.toml --username <username>
+unset PASSWORD
+```
+
 That is the on-prem form (the binary is installed). In cloud mode there is no
 shell on the VM's image, so run the same subcommands through the image, with
 the same mounts as the container (`-i` keeps stdin open for the password):

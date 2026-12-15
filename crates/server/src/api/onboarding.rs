@@ -129,7 +129,7 @@ async fn onboarding(
     if let Decision::Deny { .. } = state.policy.check(&user, PERMISSION) {
         return Err(Problem::forbidden());
     }
-    let steps = steps(&state).await?;
+    let steps = steps(&state, &user).await?;
     let done = steps.iter().filter(|s| s.done).count();
     let total = steps.len();
     Ok(Json(Onboarding { steps, done, total }))
@@ -149,7 +149,7 @@ async fn confirm(
         }
     }
     let internal = |e: anyhow::Error| Problem::internal(&e);
-    let current = steps(&state).await?;
+    let current = steps(&state, &user).await?;
     let Some(found) = current.iter().find(|s| s.key == step) else {
         return Err(Problem::new(
             StatusCode::NOT_FOUND,
@@ -166,7 +166,7 @@ async fn confirm(
     }
     let key = found.key;
     let ctx = Ctx {
-        actor: user,
+        actor: user.clone(),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: None,
@@ -192,7 +192,7 @@ async fn confirm(
     .await
     .map_err(internal)?;
     tx.commit().await.map_err(|e| internal(e.into()))?;
-    let steps = steps(&state).await?;
+    let steps = steps(&state, &user).await?;
     let done = steps.iter().filter(|s| s.done).count();
     let total = steps.len();
     Ok(Json(Onboarding { steps, done, total }))
@@ -234,7 +234,7 @@ fn judged(present: bool, seeded: bool, confirmed: bool) -> (bool, bool) {
     (done, present && !done)
 }
 
-async fn steps(state: &AppState) -> Result<Vec<Step>, Problem> {
+async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Step>, Problem> {
     let internal = |e: anyhow::Error| Problem::internal(&e);
 
     // The stored settings, not the live copy (which may lag another process).
@@ -331,6 +331,15 @@ async fn steps(state: &AppState) -> Result<Vec<Step>, Problem> {
             .as_deref()
             .is_some_and(|c| !c.is_empty());
         steps.push(step("bale", (linked, false), NOTIFY_SETTINGS.into(), false));
+    }
+    // #192: where the site can send SMS, the owner adds a phone to sign in
+    // with a code. Done for whoever looks once their own phone is verified.
+    if state.phone_codes.sms.configured() {
+        let has_phone = karb_core::phone_signin::phone_of(&state.pool, &user.sub)
+            .await
+            .map_err(internal)?
+            .is_some();
+        steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),

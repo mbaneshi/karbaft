@@ -676,3 +676,40 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         }
     }
 }
+
+/// #192: where the site can send SMS, the owner is asked to add a phone
+/// for code sign-in; the step is done once the viewer's phone is verified.
+#[tokio::test]
+async fn the_phone_step_asks_for_a_sign_in_phone_where_sms_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let caps = Capabilities::default().with_sms(std::sync::Arc::new(
+        karb_core::capability::FakeSms::default(),
+    ));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
+        .await
+        .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        ["name", "contact", "logo", "privacy", "phone", "first_post"]
+    );
+    assert_eq!(step(&body, "phone")["done"], false);
+    assert_eq!(step(&body, "phone")["href"], "/account");
+    karb_core::phone_signin::set_phone(&state.pool, "owner", "09121234567")
+        .await
+        .unwrap();
+    let (_, body, raw) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "phone")["done"], true);
+    assert!(!raw.contains("4567"), "no number in the checklist: {raw}");
+}

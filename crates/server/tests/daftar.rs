@@ -387,7 +387,7 @@ async fn hidden_columns_never_leave_the_server() {
     for sql in [
         "SELECT * FROM users",
         "SELECT password_hash FROM users",
-        "WITH t(a, b, c, d, e) AS (SELECT * FROM users) SELECT c FROM t",
+        "WITH t(a, b, c, d, e, f) AS (SELECT * FROM users) SELECT c FROM t",
         "SELECT * FROM (SELECT * FROM sessions)",
         "SELECT substr(token_hash, 1, 8) AS x FROM sessions",
         "SELECT count(*) FROM users WHERE password_hash LIKE '$argon2%'",
