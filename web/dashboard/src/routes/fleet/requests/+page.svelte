@@ -5,6 +5,7 @@
 		Badge,
 		Button,
 		Checkbox,
+		Combobox,
 		EmptyState,
 		ErrorPanel,
 		Ltr,
@@ -16,12 +17,18 @@
 	} from '$lib/components';
 	import { fieldMessage, problemMessage } from '$lib/messages';
 	import { REQUESTS, stateTone } from '$lib/messages/fleet';
+	import { CITIES, PACKS, checkSite, latinOnly, normalMobile, suggestSite } from './form';
 
 	type Row = { id: string; version: number; data: SiteRequest };
 
 	let rows = $state<Row[] | null>(null);
 	let hosts = $state<string[]>([]);
+	/** Site names already in use: earlier requests (not failed) and every host's sites. */
+	let taken = $state<string[]>([]);
 	let loadError = $state('');
+	/** The operator typed a site name: stop suggesting one from the business name. */
+	let siteEdited = $state(false);
+	let cityQuery = $state('');
 
 	let site = $state('');
 	let pack = $state('professional');
@@ -41,6 +48,10 @@
 			const [list, status] = await Promise.all([listSiteRequests(), fleetStatus()]);
 			rows = list.items;
 			hosts = status.hosts.map((h) => h.host_id);
+			taken = [
+				...list.items.filter((r) => r.data.state !== 'failed').map((r) => r.data.site),
+				...status.hosts.flatMap((h) => h.report?.sites.map((s) => s.site) ?? [])
+			];
 			if (!hostId && hosts.length > 0) hostId = hosts[0];
 		} catch (e) {
 			loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -49,6 +60,24 @@
 
 	$effect(() => {
 		load();
+	});
+
+	// The site name follows the business name until the operator types one.
+	$effect(() => {
+		const suggested = suggestSite(businessName);
+		if (!siteEdited) site = suggested;
+	});
+	const siteState = $derived(checkSite(site, taken));
+	const siteError = $derived(
+		site.trim() === '' || siteState === 'ok' || siteState === 'empty' ? undefined : REQUESTS.siteChecks[siteState]
+	);
+	const mobileOk = $derived(phone.trim() === '' || normalMobile(phone) !== null);
+	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
+	const packOptions = PACKS.map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }));
+	const cityOptions = $derived.by(() => {
+		const q = cityQuery.trim();
+		const found = (q ? CITIES.filter((c) => c.includes(q)) : CITIES).slice(0, 50).map((c) => ({ value: c, label: c }));
+		return q && !CITIES.includes(q) ? [...found, { value: q, label: REQUESTS.otherCity(q) }] : found;
 	});
 
 	/** Field errors by field name, from the command's `error_codes` (pointers like `/phone`). */
@@ -65,8 +94,15 @@
 		e.preventDefault();
 		errors = {};
 		formError = '';
-		if (!consent) {
-			errors = { consent: REQUESTS.fieldCodes.consent };
+		const mobile = normalMobile(phone);
+		const local: Record<string, string> = {};
+		if (siteState !== 'ok') local.site = REQUESTS.siteChecks[siteState];
+		if (!mobile) local.phone = REQUESTS.fieldCodes.phone;
+		if (!city.trim()) local.city = REQUESTS.cityRequired;
+		if (!businessName.trim()) local.business_name = REQUESTS.businessRequired;
+		if (!consent) local.consent = REQUESTS.fieldCodes.consent;
+		if (Object.keys(local).length > 0) {
+			errors = local;
 			return;
 		}
 		saving = true;
@@ -76,12 +112,13 @@
 				pack: pack.trim(),
 				business_name: businessName.trim(),
 				city: city.trim(),
-				phone: phone.trim(),
+				phone: mobile ?? phone.trim(),
 				consent,
 				host_id: hostId
 			});
 			toasts.show(REQUESTS.created, 'success');
-			site = businessName = city = phone = '';
+			site = businessName = city = phone = cityQuery = '';
+			siteEdited = false;
 			consent = false;
 			await load();
 		} catch (err) {
@@ -121,11 +158,53 @@
 	<h2 id="new-request">{REQUESTS.formTitle}</h2>
 	<form onsubmit={submit} novalidate data-testid="request-form">
 		<div class="grid">
-			<TextField id="rq-site" label={REQUESTS.site} hint={REQUESTS.siteHint} bind:value={site} error={errors.site} required dir="ltr" autocomplete="off" />
-			<TextField id="rq-pack" label={REQUESTS.pack} hint={REQUESTS.packHint} bind:value={pack} error={errors.pack} required dir="ltr" />
-			<TextField id="rq-business" label={REQUESTS.businessName} bind:value={businessName} error={errors.business_name} required maxlength={100} />
-			<TextField id="rq-city" label={REQUESTS.city} bind:value={city} error={errors.city} required maxlength={100} />
-			<TextField id="rq-phone" label={REQUESTS.phone} hint={REQUESTS.phoneHint} type="tel" bind:value={phone} error={errors.phone} required dir="ltr" />
+			<Select id="rq-pack" label={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required />
+			<TextField
+				id="rq-business"
+				label={REQUESTS.businessName}
+				hint={nameWarning}
+				bind:value={businessName}
+				error={errors.business_name}
+				required
+				maxlength={100}
+			/>
+			<TextField
+				id="rq-site"
+				label={REQUESTS.site}
+				hint={siteState === 'ok' ? REQUESTS.siteFree : REQUESTS.siteHint}
+				bind:value={site}
+				oninput={() => (siteEdited = true)}
+				error={errors.site ?? siteError}
+				required
+				dir="ltr"
+				autocomplete="off"
+			/>
+			<Combobox
+				id="rq-city"
+				label={REQUESTS.city}
+				hint={REQUESTS.cityHint}
+				options={cityOptions}
+				bind:value={city}
+				onsearch={(q) => {
+					// What is typed counts as the city (a city not in the list too); a pick replaces it.
+					cityQuery = q;
+					city = q.trim();
+				}}
+				error={errors.city}
+				required
+			/>
+			<TextField
+				id="rq-phone"
+				label={REQUESTS.phone}
+				hint={REQUESTS.phoneHint}
+				type="tel"
+				bind:value={phone}
+				error={errors.phone ?? (mobileOk ? undefined : REQUESTS.fieldCodes.phone)}
+				required
+				dir="ltr"
+				inputmode="tel"
+				placeholder="09xxxxxxxxx"
+			/>
 			<Select
 				id="rq-host"
 				label={REQUESTS.host}

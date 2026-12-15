@@ -66,16 +66,28 @@ describe('make a demo', () => {
 		await waitFor(() => expect(api.listSiteRequests).toHaveBeenCalledTimes(2));
 	});
 
-	it('submits a request with the chosen host', async () => {
+	/** Types a city and picks the option that holds `pick`. */
+	async function chooseCity(typed: string, pick: string | RegExp) {
+		const input = screen.getByRole('combobox', { name: new RegExp(`^${REQUESTS.city}`) });
+		await fireEvent.input(input, { target: { value: typed } });
+		const option = await screen.findByRole('option', { name: pick });
+		await fireEvent.click(option);
+	}
+
+	async function fillValid() {
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.businessName)), { target: { value: 'کلینیک «لبخند»' } });
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
+		await chooseCity('شیراز', 'شیراز');
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '۰۹۱۲ ۱۲۳ ۴۵۶۷' } });
+		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
+	}
+
+	it('submits a request with the chosen pack, city and host, the mobile normalised', async () => {
 		setRows([]);
 		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
 		render(Page);
 		await screen.findByTestId('empty');
-		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
-		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.businessName)), { target: { value: 'کلینیک «لبخند»' } });
-		await fireEvent.input(screen.getByLabelText(new RegExp(`^${REQUESTS.city}`)), { target: { value: 'شیراز' } });
-		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '09121234567' } });
-		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
+		await fillValid();
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
 		await waitFor(() =>
 			expect(api.requestSite).toHaveBeenCalledWith({
@@ -88,6 +100,46 @@ describe('make a demo', () => {
 				host_id: 'arvan-box'
 			})
 		);
+	});
+
+	it('suggests the site name from the business name until the operator types one (#363)', async () => {
+		setRows([req('a', 'kelinik-tabn', 'requested')]);
+		render(Page);
+		await screen.findByText('kelinik-tabn');
+		const site = screen.getByLabelText(new RegExp(REQUESTS.site)) as HTMLInputElement;
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.businessName)), { target: { value: 'کلینیک تابان' } });
+		await waitFor(() => expect(site.value).toBe('klinik-taban'));
+		expect(screen.getByText(REQUESTS.siteFree)).toBeInTheDocument();
+		await fireEvent.input(site, { target: { value: 'kelinik-tabn' } });
+		expect(await screen.findByText(REQUESTS.siteChecks.taken)).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.businessName)), { target: { value: 'کلینیک نو' } });
+		expect(site.value).toBe('kelinik-tabn');
+		await fireEvent.input(site, { target: { value: 'admin' } });
+		expect(await screen.findByText(REQUESTS.siteChecks.reserved)).toBeInTheDocument();
+	});
+
+	it('refuses a bad mobile and warns on a Latin business name, without sending', async () => {
+		setRows([]);
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '0912' } });
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.businessName)), { target: { value: 'Clinic' } });
+		expect(await screen.findByText(REQUESTS.latinName)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect((await screen.findAllByText(REQUESTS.fieldCodes.phone)).length).toBeGreaterThan(0);
+		expect(api.requestSite).not.toHaveBeenCalled();
+	});
+
+	it('takes a city that is not in the list', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		await chooseCity('ده‌بید', REQUESTS.otherCity('ده‌بید'));
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'ده‌بید' })));
 	});
 
 	it('without consent nothing is sent', async () => {
@@ -106,7 +158,7 @@ describe('make a demo', () => {
 		);
 		render(Page);
 		await screen.findByTestId('empty');
-		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
+		await fillValid();
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
 		expect(await screen.findByText(REQUESTS.fieldCodes.throttle)).toBeInTheDocument();
 	});
