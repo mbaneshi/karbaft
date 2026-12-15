@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Adds issues to the project and sets their fields from a mapping file.
+
+  scripts/gh-project-triage [--apply] [mapping.json]
+
+Default is a DRY RUN. Needs `scripts/gh-project-setup --apply` to have created the
+fields first, and a gh token with the `project` scope. Idempotent: adding an issue
+that is already on the board returns the existing item, and field values are set again.
+Mapping: docs/runbooks/github-project-triage-2026-12-15.json (a proposal: edit it first).
+"""
+import json, subprocess, sys
+
+OWNER, REPO, PROJECT = "mbaneshi", "mbaneshi/karbaft", "25"
+FIELDS = {"status": "Status", "horizon": "Horizon", "lane": "Lane", "box": "Box", "priority": "Priority", "gate": "Gate"}
+
+
+def gh(*args):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"gh {' '.join(args[:3])} failed: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def main():
+    args = [a for a in sys.argv[1:] if a != "--apply"]
+    apply = "--apply" in sys.argv
+    path = args[0] if args else "docs/runbooks/github-project-triage-2026-12-15.json"
+    rows = json.load(open(path))
+    meta = json.loads(gh("project", "view", PROJECT, "--owner", OWNER, "--format", "json"))
+    fields = {f["name"]: f for f in json.loads(gh("project", "field-list", PROJECT, "--owner", OWNER, "--format", "json"))["fields"]}
+    missing = [n for n in FIELDS.values() if n not in fields]
+    if missing:
+        raise SystemExit(f"missing project fields {missing}: run scripts/gh-project-setup --apply first")
+    print(("APPLYING" if apply else "DRY RUN (add --apply)"), f"- {len(rows)} issues from {path}")
+    for i, row in enumerate(rows, 1):
+        url = f"https://github.com/{REPO}/issues/{row['number']}"
+        plan = {FIELDS[k]: row[k] for k in FIELDS}
+        for name, val in plan.items():
+            opts = {o["name"]: o["id"] for o in fields[name].get("options", [])}
+            if val not in opts:
+                raise SystemExit(f"#{row['number']}: {name} has no option '{val}' (have {sorted(opts)})")
+        if not apply:
+            print(f"  #{row['number']:<4} {plan}")
+            continue
+        item = json.loads(gh("project", "item-add", PROJECT, "--owner", OWNER, "--url", url, "--format", "json"))["id"]
+        for name, val in plan.items():
+            opt = {o["name"]: o["id"] for o in fields[name]["options"]}[val]
+            gh("project", "item-edit", "--id", item, "--project-id", meta["id"], "--field-id", fields[name]["id"], "--single-select-option-id", opt)
+        print(f"  [{i}/{len(rows)}] #{row['number']} ok")
+
+
+main()

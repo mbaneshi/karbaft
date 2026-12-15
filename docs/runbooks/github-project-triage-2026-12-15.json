@@ -1,0 +1,1312 @@
+[
+ {
+  "number": 394,
+  "title": "Research (on hold): outcome-based pricing on top of the prepaid wallet",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 393,
+  "title": "First outcome trial: fewer missed dental appointments, from suggestions to approved actions to ",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 392,
+  "title": "Packs suggest default goals: `goals` and `metrics` in the pack manifest (part of #326)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 391,
+  "title": "RFC: content engine slice 5: relay publisher to an in-house multi-channel publisher on ger",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 390,
+  "title": "Content engine slice 4: content runs started from goals, and results measured per post and chan",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 389,
+  "title": "Content engine slice 3: prompt packs with evaluation, and a content_writer engine role",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 388,
+  "title": "Content engine slice 2: channel profiles and a publisher port (site + Bale channel), manual con",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 387,
+  "title": "Content engine slice 1: read-only business-context tools for the AI, plus post fields and SEO b",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 386,
+  "title": "Shop: per-site wording for the request form (order food, ask for a quote, not only buy)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Packs",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 385,
+  "title": "Booking: per-site label for the provider question (hall, station, court, not only a person)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Packs",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 384,
+  "title": "Demo pack: tutoring / education (class booking + leads)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Packs",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 383,
+  "title": "Demo pack: counselling / consulting (booking + leads)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Packs",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 382,
+  "title": "Engine: close the phase-A gaps before any production role runs (wallet hold on model calls, rea",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 381,
+  "title": "VISION (on hold): a personal digital operating system for human life — Karbaft Core, Karbaft Bu",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 380,
+  "title": "EPIC (proposal, on hold): a personal AI assistant that becomes your own software — a consumer p",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 378,
+  "title": "Server dashboard: live state, charts, logs and alerts for every host, through our own agent (ap",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Platform ops",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 377,
+  "title": "Sales loop in karbaft.ir's own dashboard: clinic pipeline, KPI board, demo from a lead, assisti",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 361,
+  "title": "Content engine: each site plans, writes, publishes (site + Bale) and measures its own content",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 359,
+  "title": "AvalAI multimodal: voice, images, OCR, PDFs, extraction and embeddings through the provider we ",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 356,
+  "title": "SMS reliability: two paths to the phone gateway, active health checks, non-SMS alerts, Kavenega",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Payments and SMS",
+  "box": "Control room",
+  "priority": "P1",
+  "gate": "none"
+ },
+ {
+  "number": 355,
+  "title": "fleet: resend the owner setup link when SMS failed (link_failed), and a phone-gateway timeout t",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P1",
+  "gate": "none"
+ },
+ {
+  "number": 354,
+  "title": "fleet: show why an approved request is waiting (missing domain setting, no SMS provider) on the",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P1",
+  "gate": "none"
+ },
+ {
+  "number": 353,
+  "title": "Realtime provisioning: push, not poll — instant dispatch, live progress events, polling only as",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 352,
+  "title": "fleet: «تأیید» sends the provision job at once, not at the next status poll",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P1",
+  "gate": "none"
+ },
+ {
+  "number": 345,
+  "title": "Tracking: founder priorities of 2026-12-14 — payment, provisioning, SMS log, phone sign-in, acc",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Payments and SMS",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 344,
+  "title": "EPIC (to design): a personal AI assistant for individuals in Iran, on Karbaft's own stack",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 343,
+  "title": "SMS log and per-customer metering: every SMS a site sends, who it went to, which provider, did ",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Payments and SMS",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 342,
+  "title": "Karbaft owner app for Android and iOS, released on Cafe Bazaar and Myket (and an iOS route that",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 341,
+  "title": "Connections: Google account (Gmail invites, Calendar) per business, through the server abroad (",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 340,
+  "title": "Demos we can provision today, and a 'see it working' section on the karbaft.ir home page",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 338,
+  "title": "Idea (parked): passive capture browser/desktop extension — turn what the owner sees into leads ",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 337,
+  "title": "Idea (parked): Karbaft companion app for Android/iOS — SMS gateway, notification capture, brand",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 335,
+  "title": "RFC: host operations in Rust with dashboard actions (upgrade, backup, logs), replacing the bash",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 334,
+  "title": "Camera capture and receipt reading: supplier invoices, card-to-card receipts, POS slips, expens",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Shop",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 333,
+  "title": "The assistant interviews the business: a conversation that builds its profile, goals and site, ",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Onboarding",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 331,
+  "title": "Import contacts from the owner's phone, Google, Excel and messengers into the CRM",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Shop",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 330,
+  "title": "Decide when to integrate with سامانه مودیان (national e-invoicing): the gap that blocks the mos",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Payments and SMS",
+  "box": "Engine",
+  "priority": "P2",
+  "gate": "founder-review"
+ },
+ {
+  "number": 329,
+  "title": "Commerce after slice 1a: sale and purchase invoices, stock movements and simple books (as desig",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Shop",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 328,
+  "title": "Map of the founder's notes (2026-12-14): what we have, what we need, where it is tracked",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 327,
+  "title": "Capability gaps from the founder's notes: realtime updates, notes, video call, AI content gener",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 326,
+  "title": "Goals and a background agent per business: the AI pursues the owner's goals, proposes work, a h",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 325,
+  "title": "Dynamic build in provisioning: a binary per feature set, built once and cached, so sites start ",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 324,
+  "title": "Unified inbox: two-way messages with customers over SMS, Bale, Telegram, Instagram and WhatsApp",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Shop",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 323,
+  "title": "Data in and out: import a business's existing data, and export everything it owns",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Shop",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 321,
+  "title": "fix(status): warn when requests arrive but no owner alert target is set; list SMS providers",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P1",
+  "gate": "none"
+ },
+ {
+  "number": 320,
+  "title": "content(karbaft.ir): get the site ready for Zibal's gateway review",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Payments and SMS",
+  "box": "Engine",
+  "priority": "P2",
+  "gate": "Enamad-Zibal"
+ },
+ {
+  "number": 319,
+  "title": "ops(karbaft.ir): activate the SMS sender line, visitor sign-in and the Zibal merchant",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Payments and SMS",
+  "box": "Engine",
+  "priority": "P1",
+  "gate": "Enamad-Zibal"
+ },
+ {
+  "number": 317,
+  "title": "ops(host-agent): production setup as a few idempotent scripts (runbook #282)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 316,
+  "title": "research(wp-gap): WordPress ecosystem gap map (tracking)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 315,
+  "title": "research(wp-gap): Developer ecosystem and marketplaces",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 314,
+  "title": "research(wp-gap): Migration from WordPress (WXR import)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 313,
+  "title": "research(wp-gap): Multi-site management and hosting",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 312,
+  "title": "research(wp-gap): AI features",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 311,
+  "title": "research(wp-gap): Multilingual",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 310,
+  "title": "research(wp-gap): Membership and online courses",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 309,
+  "title": "research(wp-gap): CRM, email/SMS marketing and automation",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 308,
+  "title": "research(wp-gap): Analytics",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 307,
+  "title": "research(wp-gap): Security and backups",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 306,
+  "title": "research(wp-gap): Speed and caching",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 305,
+  "title": "research(wp-gap): Booking and appointments",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 304,
+  "title": "research(wp-gap): SMS login and SMS",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 303,
+  "title": "research(wp-gap): SEO tooling",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 302,
+  "title": "research(wp-gap): Form builder",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 301,
+  "title": "research(wp-gap): Commerce (WooCommerce ecosystem)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 300,
+  "title": "research(wp-gap): Custom fields and content types (ACF and peers)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 299,
+  "title": "research(wp-gap): Core CMS and editor (Gutenberg, FSE, REST, WP-CLI)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 298,
+  "title": "research(wp-gap): Page builder (Elementor and peers)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 297,
+  "title": "Assistant: accept voice, images and files in the dashboard chat (not just text)",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 293,
+  "title": "RFC: media pipeline v2: any file in, AI-understood, served by intent (research)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 292,
+  "title": "Research: close the gaps in our design-award research",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 291,
+  "title": "Research: break the five-year UI feature list into issues",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 290,
+  "title": "RFC: modern UX patterns for the owner dashboard (research)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 289,
+  "title": "Research: a Persian/RTL design language that could win internationally",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 288,
+  "title": "RFC: AI-generated UI — state of the art vs our catalog (research)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Research",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 287,
+  "title": "Research: critical review of the 38 license families (PR #278)",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 286,
+  "title": "Research: the Iranian market for SMB software (accounting, CRM, site builders, booking, مودیان)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Packs",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 285,
+  "title": "Research: how global platforms model core, modules, packs and provisioning",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Packs",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 284,
+  "title": "Research (RFC): business profiles for the first five families, as they work in Iran",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Packs",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 283,
+  "title": "Research (RFC): business classification standards and a backbone for Karbaft",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Packs",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 281,
+  "title": "Prior-art radar: companies, ERPs and open-source projects that already model businesses, packs ",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Packs",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 280,
+  "title": "Business knowledge map: how every type of business works (goals, environment, interactions, fea",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Packs",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 271,
+  "title": "Karbaft as the digital starter kit for every license on rah-andaz: industry and use-case map → ",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 265,
+  "title": "Founder decisions for the license-demo epic (#257): families, demo exemption, explore model, de",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "founder-review"
+ },
+ {
+  "number": 264,
+  "title": "karbaft.ir: 'find your license' search → family demo → start trial",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 263,
+  "title": "Explore mode: visitors walk a demo's admin without signing up",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 262,
+  "title": "Demo fleet: one explorable demo per family on arvan-box, reset nightly, no side effects",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 261,
+  "title": "Synthetic Persian sample data per family, for demos",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 260,
+  "title": "Family packs: one industry pack per business family, generated from the taxonomy",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 259,
+  "title": "Spec: map every license to a business family (the taxonomy behind packs and demos)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 257,
+  "title": "EPIC: a demo for every licensed business in Iran (mojavez.ir catalogue → industry packs → demo ",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 249,
+  "title": "CI: from ~20 minutes to ~2 for releases, ~1 for docs PRs, ~8 for code PRs",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Platform ops",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 238,
+  "title": "Engine approvals: follow-ups from the #227 reviews",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 235,
+  "title": "Engine: risk tier R3 means two things, so a role reading untrusted and sensitive data cannot ho",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P2",
+  "gate": "founder-review"
+ },
+ {
+  "number": 234,
+  "title": "Engine: decide which commands may never be agent tools (approved commands run with the approver",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P2",
+  "gate": "founder-review"
+ },
+ {
+  "number": 203,
+  "title": "Advertising our work: showcase of customer sites, case studies, 'made with Karbaft",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Landing and sign-up",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 202,
+  "title": "Onboarding, in-product guidance and the academy on karbaft.ir",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Landing and sign-up",
+  "box": "Customer space",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 201,
+  "title": "Sites on demand from a specification: industry × modules × tier → one provisioning job",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 200,
+  "title": "Feature gates and tiers: the plan decides what each site can do (checked by a gate)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 199,
+  "title": "Connections: backup, SMS, payment, Bale, domain: through us by default, bring-your-own optional",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Payments and SMS",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 198,
+  "title": "The customer's own dashboard on karbaft.ir (portal), apart from each site's /admin",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 197,
+  "title": "How customers pay us: plans, trial, prepaid wallet top-up, invoices",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Payments and SMS",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 196,
+  "title": "Domains at scale: wildcard certificate via DNS-01 (Arvan) and custom domains with ownership che",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Platform ops",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 195,
+  "title": "Brand landing pages with self-serve sign-up (karbaft, houshkar; aiautobiz later)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Landing and sign-up",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 194,
+  "title": "Demo links: a per-prospect demo site from the CRM, sent by SMS or Bale (with consent)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 193,
+  "title": "One user manager across karbaft / houshkar / aiautobiz, with SSO into a customer's site admin",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 190,
+  "title": "Control room: customer-site registry and live status",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 189,
+  "title": "EPIC: customer sites as a product: control room ↔ sites, sign-up, demos, three brands",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Control room",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 187,
+  "title": "Taban clinic: restore an off-site backup copy (paused since 2026-11-21)",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Platform ops",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "none"
+ },
+ {
+  "number": 184,
+  "title": "Roadmap: cover segments × geographies × markets gradually (individuals → SMB → companies → orga",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 183,
+  "title": "AI-OS: provenance and audit for AI actions: who asked, which model and prompt, which sources, w",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 182,
+  "title": "AI-OS: preview and approval UX: Bale summary + one-tap approval link; decide on in-Bale approva",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 181,
+  "title": "AI-OS: personal-data placeholders: the AI sees [phone-1], and the system fills real values on a",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 180,
+  "title": "AI-OS: Bale multimodal intake: files, photos, voice notes into the conversational loop",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Content",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 179,
+  "title": "AI-OS: universal changesets: the assistant can propose create/update on any entity, not only pa",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 178,
+  "title": "EPIC: AI-native business OS: the conversational operations loop (understand → propose → human a",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 177,
+  "title": "Dashboard menu needs plain-language help: what each item is, how items relate, when to use it",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Onboarding",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 176,
+  "title": "Dashboard polish: native file input on CRM import, hour/minute pickers without hover feedback, ",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Onboarding",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 175,
+  "title": "Founder checklist: commercial launch (prices, legal texts, Zibal documents, Kavenegar)",
+  "status": "Ready",
+  "horizon": "Now",
+  "lane": "Payments and SMS",
+  "box": "Engine",
+  "priority": "P1",
+  "gate": "Enamad-Zibal"
+ },
+ {
+  "number": 173,
+  "title": "After 2026-12-16: remove ground rollback resources from the karbaft host",
+  "status": "Backlog",
+  "horizon": "Next",
+  "lane": "Platform ops",
+  "box": "Control room",
+  "priority": "P2",
+  "gate": "founder-go"
+ },
+ {
+  "number": 172,
+  "title": "Bale assistant: stray * in replies; generic, over-claiming self-description",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Landing and sign-up",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 171,
+  "title": "Wave 2 re-plan: build and run the business by conversation (draft rejected)",
+  "status": "Parked",
+  "horizon": "Later",
+  "lane": "Personal AI",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "UI-AI-rebrand"
+ },
+ {
+  "number": 170,
+  "title": "Rework pricing: done-for-you setup (one-time, vs agencies) + maintenance subscription",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Payments and SMS",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 169,
+  "title": "Competitor UX/copy/component teardown (Playwright): Wepido + Vibesite pilot, then 6 more",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Platform ops",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 147,
+  "title": "bazdid: count likely bots separately and let the dashboard show or hide them",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 117,
+  "title": "Wire the signed-in end user into storage and plans; quotas from plans",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Customer space",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 95,
+  "title": "W3: Rangnameh R2 blocks and R3 composer",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 94,
+  "title": "W3: move filetransfer.ir onto ground (first customer)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 93,
+  "title": "W2-G: H0 exit exam drills",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 27,
+  "title": "Move public sites off the lab host (ubu) to arvan-box, as they are (ADR 0018)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Platform ops",
+  "box": "Control room",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 13,
+  "title": "Phase S2: deferred review findings (tracking)",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ },
+ {
+  "number": 3,
+  "title": "Rung 1: core CMS — pages, posts, Persian SEO, media, admin login, one-command deploy",
+  "status": "Backlog",
+  "horizon": "Later",
+  "lane": "Engine",
+  "box": "Engine",
+  "priority": "P3",
+  "gate": "none"
+ }
+]

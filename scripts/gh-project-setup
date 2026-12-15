@@ -56,7 +56,7 @@ if want fields; then
 		fi
 	}
 	sel Horizon "Now,Next,Later"
-	sel Lane "Engine,Control room,Packs,Landing and sign-up,Onboarding,Payments and SMS,Content,Platform ops,Personal AI"
+	sel Lane "Engine,Control room,Packs,Shop,Landing and sign-up,Onboarding,Payments and SMS,Content,Platform ops,Personal AI,Research"
 	sel Box "Engine,Control room,Customer space"
 	sel Priority "P0,P1,P2,P3"
 	sel Size "XS,S,M,L,XL"
