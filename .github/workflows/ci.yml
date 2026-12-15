@@ -153,7 +153,7 @@ jobs:
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: shellcheck deploy scripts
-        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner
+        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
       - name: karbaft-ops
@@ -164,6 +164,8 @@ jobs:
         run: bash deploy/test-agent-ops.sh
       - name: karb-job-runner
         run: bash deploy/test-job-runner.sh
+      - name: karb-host-ops
+        run: bash deploy/test-host-ops.sh
 
   # The required status. Passes only when `changes` succeeded and every other
   # job succeeded or was skipped because the change is docs only.
