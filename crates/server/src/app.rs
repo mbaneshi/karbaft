@@ -328,6 +328,7 @@ fn spawn_retention_sweep(
                         end_user_codes = r.end_users.codes,
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
+                        user_codes = r.user_codes,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
