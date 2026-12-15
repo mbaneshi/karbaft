@@ -63,7 +63,7 @@ if want fields; then
 	sel Box "Engine,Control room,Customer space"
 	sel Priority "P0,P1,P2,P3"
 	sel Size "XS,S,M,L,XL"
-	sel Gate "none,founder-go,founder-review,UI-AI-rebrand,Enamad-Zibal,external"
+	sel Gate "none,founder-go,founder-review,Enamad-Zibal,external"
 	sel Who "Founder,Claude,Codex,Other"
 	sel Outcome "Cost per site,RAM per site,Qualified leads,Time to first site,Reliability,AI cost per operation,Paying customers"
 	if have_field Spec; then echo "   exists: Spec"; else

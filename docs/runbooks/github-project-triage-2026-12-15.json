@@ -2,22 +2,22 @@
  {
   "number": 394,
   "title": "Research (on hold): outcome-based pricing on top of the prepaid wallet",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 393,
   "title": "First outcome trial: fewer missed dental appointments, from suggestions to approved actions to ",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Customer space",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 392,
@@ -132,42 +132,42 @@
  {
   "number": 381,
   "title": "VISION (on hold): a personal digital operating system for human life — Karbaft Core, Karbaft Bu",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 380,
   "title": "EPIC (proposal, on hold): a personal AI assistant that becomes your own software — a consumer p",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 378,
   "title": "Server dashboard: live state, charts, logs and alerts for every host, through our own agent (ap",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Platform ops",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 377,
   "title": "Sales loop in karbaft.ir's own dashboard: clinic pipeline, KPI board, demo from a lead, assisti",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Control room",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 361,
@@ -182,12 +182,12 @@
  {
   "number": 359,
   "title": "AvalAI multimodal: voice, images, OCR, PDFs, extraction and embeddings through the provider we ",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Content",
   "box": "Customer space",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 356,
@@ -252,12 +252,12 @@
  {
   "number": 344,
   "title": "EPIC (to design): a personal AI assistant for individuals in Iran, on Karbaft's own stack",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 343,
@@ -272,22 +272,22 @@
  {
   "number": 342,
   "title": "Karbaft owner app for Android and iOS, released on Cafe Bazaar and Myket (and an iOS route that",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 341,
   "title": "Connections: Google account (Gmail invites, Calendar) per business, through the server abroad (",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 340,
@@ -302,22 +302,22 @@
  {
   "number": 338,
   "title": "Idea (parked): passive capture browser/desktop extension — turn what the owner sees into leads ",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 337,
   "title": "Idea (parked): Karbaft companion app for Android/iOS — SMS gateway, notification capture, brand",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 335,
@@ -342,12 +342,12 @@
  {
   "number": 333,
   "title": "The assistant interviews the business: a conversation that builds its profile, goals and site, ",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Onboarding",
   "box": "Customer space",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 331,
@@ -382,32 +382,32 @@
  {
   "number": 328,
   "title": "Map of the founder's notes (2026-12-14): what we have, what we need, where it is tracked",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 327,
   "title": "Capability gaps from the founder's notes: realtime updates, notes, video call, AI content gener",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 326,
   "title": "Goals and a background agent per business: the AI pursues the owner's goals, proposes work, a h",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Customer space",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 325,
@@ -672,12 +672,12 @@
  {
   "number": 297,
   "title": "Assistant: accept voice, images and files in the dashboard chat (not just text)",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Content",
   "box": "Customer space",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 293,
@@ -697,7 +697,7 @@
   "lane": "Research",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 291,
@@ -707,7 +707,7 @@
   "lane": "Research",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 290,
@@ -717,7 +717,7 @@
   "lane": "Research",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 289,
@@ -727,7 +727,7 @@
   "lane": "Research",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 288,
@@ -737,17 +737,17 @@
   "lane": "Research",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 287,
   "title": "Research: critical review of the 38 license families (PR #278)",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Control room",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 286,
@@ -992,12 +992,12 @@
  {
   "number": 198,
   "title": "The customer's own dashboard on karbaft.ir (portal), apart from each site's /admin",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Control room",
   "box": "Control room",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 197,
@@ -1092,62 +1092,62 @@
  {
   "number": 183,
   "title": "AI-OS: provenance and audit for AI actions: who asked, which model and prompt, which sources, w",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 182,
   "title": "AI-OS: preview and approval UX: Bale summary + one-tap approval link; decide on in-Bale approva",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 181,
   "title": "AI-OS: personal-data placeholders: the AI sees [phone-1], and the system fills real values on a",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 180,
   "title": "AI-OS: Bale multimodal intake: files, photos, voice notes into the conversational loop",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Content",
   "box": "Customer space",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 179,
   "title": "AI-OS: universal changesets: the assistant can propose create/update on any entity, not only pa",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 178,
   "title": "EPIC: AI-native business OS: the conversational operations loop (understand → propose → human a",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 177,
@@ -1202,12 +1202,12 @@
  {
   "number": 171,
   "title": "Wave 2 re-plan: build and run the business by conversation (draft rejected)",
-  "status": "Parked",
+  "status": "Backlog",
   "horizon": "Later",
   "lane": "Personal AI",
   "box": "Engine",
   "priority": "P3",
-  "gate": "UI-AI-rebrand"
+  "gate": "none"
  },
  {
   "number": 170,
