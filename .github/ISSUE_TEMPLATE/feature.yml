@@ -26,6 +26,10 @@ body:
       label: How will we know it is done? (acceptance, one line each)
     validations:
       required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: How will we verify it in production? (what proves it works for a real site)
   - type: input
     id: spec
     attributes:

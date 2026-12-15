@@ -8,12 +8,13 @@ Order: (1) run `scripts/gh-project-setup` (dry run first, then `--apply`); (2) d
 
 **Add the Iteration field:** Project → ⋯ → Settings → New field → *Iteration*, 1 week, starting on Monday.
 
-**Built-in workflows** (Project → ⋯ → Workflows), switch on:
-- *Item closed* → Status = **Merged**
-- *Pull request merged* → Status = **Merged**
+**Built-in workflows** (Project → ⋯ → Workflows). Start small, no token needed:
+- *Pull request merged* → Status = **Merged**. (Not *item closed*: an issue can be rejected, duplicated or superseded without code.)
 - *Item reopened* → Status = **In progress**
 - *Auto-add to project* (repo `mbaneshi/karbaft`, filter `is:issue,pr is:open`) → Status = **Inbox**. Free plan allows 1 auto-add workflow, Pro 5.
-- *Auto-archive* (filter `status:Live updated:<@today-14d`)
+- *Auto-archive*: `status:Live updated:<@today-14d`, and a second one for `status:Done updated:<@today-7d`.
+
+**Released and Live are set by hand** (or by the agent when the founder hands it a go-ahead): Released when `ship-karb` cuts the version, **Live only after the upgrade smoke test passes**. A published release does not prove a successful deployment.
 
 **Import what exists:** Add item → *Import from query* → `repo:mbaneshi/karbaft is:open` (issues and PRs).
 
@@ -21,16 +22,16 @@ Order: (1) run `scripts/gh-project-setup` (dry run first, then `--apply`); (2) d
 
 | View | Layout | Filter | Group / sort |
 |---|---|---|---|
-| Waiting on founder | Table | `gate:founder-go,founder-review -status:Live,Merged` | sort Priority |
-| This week | Board | `iteration:@current` | columns: Status |
-| Now | Table | `horizon:Now -status:Live,Merged,Parked` | group Lane; show at most 3 "In progress" |
-| Roadmap | Roadmap | `-status:Live,Parked` | group Lane; dates: Iteration or Target date |
-| Next and Later | Board | `horizon:Next,Later` | columns: Horizon |
-| Triage inbox | Table | `status:Inbox` or `no:lane` | sort Created |
-| Parked and why | Table | `status:Parked` | group Gate |
-| Security and P0 | Table | `label:security` or `priority:P0` | sort Updated |
-| Release | Table | `milestone:v0.19.0` | group Status |
-| Ready for an agent | Table | `status:Ready gate:none` | sort Priority |
+| 🎯 Today | Board | `iteration:@current status:"In progress","In review"` | columns: Status. Keep at most 3 in progress |
+| 🔴 Waiting on me | Table | `gate:founder-go,founder-review -status:Live,Done` | sort Priority |
+| 🤖 Agent work | Table | `who:Claude,Codex -status:Live,Done` | group Who |
+| 🔍 Needs review | Table | `is:pr is:open` | sort Updated |
+| 🚧 Blocked | Table | `is:blocked` (if the project filter accepts it; otherwise `-gate:none`) | group Gate |
+| 🚀 Ready to ship | Table | `status:Merged,Released` | sort Updated |
+| 📈 Business outcomes | Table | `-no:outcome` | group Outcome |
+| 🅿️ Parking lot | Table | `status:Parked` | group Gate |
+| 🗺️ Roadmap | Roadmap | `-status:Live,Done,Parked` | group Lane; dates: Iteration or Target date |
+| 📥 Triage inbox | Table | `status:Inbox` or `no:lane` | sort Created |
 
 Turn on **Hierarchy** in the table views (View menu): epics → features → tasks through sub-issues.
 
@@ -45,12 +46,12 @@ Turn on **Hierarchy** in the table views (View menu): epics → features → tas
 
 ## 3. In the repo (Settings)
 
-- **Code security:** turn on *CodeQL default setup* (Rust and JavaScript/TypeScript), and *Dependency graph*. (`scripts/gh-project-setup security` already sets secret scanning, push protection, Dependabot updates, private vulnerability reporting, auto-merge, and delete-branch-on-merge.)
+- **Code security:** turn on *CodeQL default setup* (Rust and JavaScript/TypeScript), and *Dependency graph*. (`scripts/gh-project-setup security` already sets secret scanning, push protection, Dependabot updates, private vulnerability reporting and delete-branch-on-merge. **Auto-merge** is a separate step, `scripts/gh-project-setup --apply automerge`, to run once CI has proved reliable.)
 - **Discussions:** keep *Ideas* for the parking lot; pin one Discussion: "How we work" linking the project and this runbook.
 - Do **not** convert branch protection to a ruleset yet; do it as its own change, with the same four required checks (`check`, `dashboard-e2e`, `site-e2e`, `label`).
 
 ## 4. Check
 
-- `gh project field-list 25 --owner mbaneshi` shows Horizon, Lane, Box, Priority, Size, Gate, Spec and Iteration.
+- `gh project field-list 25 --owner mbaneshi` shows Horizon, Lane, Box, Priority, Size, Gate, Who, Outcome, Spec and Iteration.
 - A test issue opened with the *Feature* form lands in the project as **Inbox**.
-- Closing that issue moves it to **Merged**.
+- Merging a PR that closes it moves it to **Merged**; closing an issue by hand does not.
