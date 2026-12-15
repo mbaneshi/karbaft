@@ -31,6 +31,9 @@ writeFileSync(
 );
 const pack = JSON.parse(readFileSync(join(ROOT, 'packs/professional/pack.json'), 'utf8'));
 pack.theme = theme;
+// Every module stays on: the block catalogue (catalogue.spec.ts) renders the
+// booking block too, which needs appointments (the pack would switch it off, #366).
+delete pack.modules;
 // The menu the automatic one would show, set explicitly: the catalogue page
 // (catalogue.spec.ts) is published at test time and must not change the
 // home page's menu.

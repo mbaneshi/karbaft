@@ -4,6 +4,8 @@ export const APPT = {
 	intro: 'نوبت‌های یک روز، به تفکیک پزشک. وضعیت هر نوبت را با دکمه‌های زیرش عوض کنید.',
 	off: 'بخش نوبت‌دهی برای این سایت روشن نیست.',
 	settings: 'تنظیمات نوبت‌دهی',
+	/** The full list of bookings (the `booking` entity), one click from the day view. */
+	allBookings: 'همهٔ نوبت‌ها',
 	newBooking: 'نوبت جدید',
 	today: 'امروز',
 	previousDay: 'روز قبل',

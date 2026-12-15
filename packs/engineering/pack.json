@@ -1,6 +1,7 @@
 {
   "id": "engineering",
   "version": 1,
+  "modules": ["leads"],
   "theme": {
     "preset": "custom",
     "primary": "#2E4057",

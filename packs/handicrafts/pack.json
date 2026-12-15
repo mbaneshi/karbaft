@@ -1,6 +1,7 @@
 {
   "id": "handicrafts",
   "version": 1,
+  "modules": ["shop", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#8A4B2A",

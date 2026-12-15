@@ -25,6 +25,8 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
     let mut p = pack::by_name("professional").unwrap();
     p.posts.clear();
     p.plans.clear();
+    // This build has no modules at all; the booking block is what is refused.
+    p.modules = None;
     p.pages = vec![
         serde_json::from_value(json!({"slug": "book", "title": "نوبت", "published": true,
             "doc": {"sections": [{"blocks": [{"id": "bk", "type": "booking", "props": {}}]}]}}))

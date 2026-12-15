@@ -101,8 +101,37 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     modules.extend(karb_modules::all());
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, modules, caps).await?;
+    fleet_only_on_control_room(&state).await?;
     crate::sms_alarm::spawn(&state, gates);
     Ok((app, state))
+}
+
+/// The control room's `fleet` module is on only where `[control_room]` is
+/// configured (#366): on any other site it is switched off at boot, as the
+/// system actor (so the event log shows it). A business's owner never needs
+/// it, and its screens would only show internals. The control room keeps
+/// whatever its owner set.
+async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
+    let fleet = crate::pack::FLEET_MODULE;
+    if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
+        return Ok(());
+    }
+    let mut actor = Actor::system();
+    actor.perms = vec!["modules:write".into()];
+    let ctx = Ctx {
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let input = serde_json::json!({"module": fleet, "enabled": false});
+    state
+        .commands
+        .run(&ctx, "modules.set_enabled", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("switching the {fleet} module off: {e}"))?;
+    tracing::info!("{fleet} module switched off: this site has no [control_room]");
+    Ok(())
 }
 
 /// Providers from the site config: Bale when `[bale]` is present, each

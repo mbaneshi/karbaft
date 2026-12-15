@@ -1,6 +1,7 @@
 {
   "id": "dental",
   "version": 1,
+  "modules": ["appointments", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#0E6E6E",

@@ -1,6 +1,7 @@
 {
   "id": "restaurant",
   "version": 1,
+  "modules": ["appointments", "shop", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#7A2E1F",

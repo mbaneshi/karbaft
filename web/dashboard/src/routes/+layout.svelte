@@ -16,7 +16,7 @@
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
-	import { buildMenu, isCurrent, routeMenus, type MenuContext } from '$lib/menu';
+	import { buildMenu, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 
@@ -39,7 +39,7 @@
 	const menu = $derived(buildMenu(routeMenus, ctx));
 	const path = $derived(page.url.pathname.slice(base.length));
 	const crumbs = $derived.by((): Crumb[] => {
-		const entry = menu.find((e) => isCurrent(e, path));
+		const entry = currentEntry(menu, path);
 		const home: Crumb = { label: siteName, href: `${base}/` };
 		// The home entry is the site name's own crumb.
 		if (!entry || entry.href === '/') return [home];
