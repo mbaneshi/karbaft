@@ -4,7 +4,7 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use karb_core::{auth, config::Config, db, eventlog};
 use std::io::BufRead;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(
@@ -162,9 +162,14 @@ enum PackCommand {
         /// `pack.json` (a customer's own pack, e.g. `sites/<domain>`).
         #[arg(long, value_name = "NAME|DIR")]
         pack: String,
-        /// Report what would change without writing anything.
+        /// Report what would change without writing anything; with
+        /// `--vars`, also the filled text of the pages and posts it would add.
         #[arg(long)]
         dry_run: bool,
+        /// A file of `business_name=…` and `city=…` lines that fill the
+        /// pack's `{{business_name}}` and `{{city}}` (as data, in one pass).
+        #[arg(long, value_name = "FILE")]
+        vars: Option<PathBuf>,
     },
 }
 
@@ -187,6 +192,30 @@ enum UserCommand {
         #[arg(long)]
         username: String,
     },
+    /// Add the site's owner (role `admin`) with no usable password. With
+    /// `--phone` the owner signs in by a code sent to that phone (#192);
+    /// with `--setup-link` a one-time setup token is printed on stdout, and
+    /// nothing else: the owner sets a first password with it within 72
+    /// hours (`/admin/setup`). At least one of the two is required.
+    CreateOwner {
+        username: String,
+        #[arg(long)]
+        config: PathBuf,
+        /// Print a one-time setup token (#201).
+        #[arg(long)]
+        setup_link: bool,
+        /// The owner's mobile, stored as verified: sign-in by code.
+        #[arg(long)]
+        phone: Option<String>,
+    },
+    /// Break-glass (#192): set a user's verified phone without a code, so
+    /// they can sign in by code. Refuses a number another user has.
+    SetPhone {
+        username: String,
+        phone: String,
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Add a user. The password is read from stdin, never from arguments.
     Add {
         #[arg(long)]
@@ -197,6 +226,9 @@ enum UserCommand {
         role: String,
     },
 }
+
+/// How long an owner's setup link works (RFC §10.8).
+const SETUP_LINK_TTL: std::time::Duration = std::time::Duration::from_secs(72 * 3600);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -293,6 +325,63 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Command::User {
+            command:
+                UserCommand::CreateOwner {
+                    username,
+                    config,
+                    setup_link,
+                    phone,
+                },
+        } => {
+            anyhow::ensure!(
+                setup_link || phone.is_some(),
+                "create-owner needs --phone or --setup-link"
+            );
+            let phone = phone
+                .map(|p| {
+                    karb_core::types::phone::normalize_ir_mobile(&p)
+                        .ok_or_else(|| anyhow::anyhow!("--phone is not an Iranian mobile number"))
+                })
+                .transpose()?;
+            let config = Config::load(&config)?;
+            let pool = db::open(&config.data_dir).await?;
+            // A random password nobody sees; the setup link replaces it.
+            let unusable: String = rand::random::<[u8; 32]>()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let user = auth::create_user(&pool, &username, &unusable, "admin").await?;
+            if let Some(phone) = &phone {
+                karb_core::phone_signin::set_phone(&pool, &user.username, phone).await?;
+                eprintln!("created owner {}; signs in by phone code", user.username);
+            }
+            if setup_link {
+                let token = auth::issue_setup_link(&pool, &user.sub, SETUP_LINK_TTL).await?;
+                eprintln!(
+                    "created owner {} with a setup link (72 hours)",
+                    user.username
+                );
+                println!("{token}");
+            }
+            Ok(())
+        }
+        Command::User {
+            command:
+                UserCommand::SetPhone {
+                    username,
+                    phone,
+                    config,
+                },
+        } => {
+            let config = Config::load(&config)?;
+            let db_file = config.data_dir.join(db::DB_FILE);
+            anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+            let pool = db::open(&config.data_dir).await?;
+            karb_core::phone_signin::set_phone(&pool, &username, &phone).await?;
+            eprintln!("phone set for {username}; they can sign in by code");
+            Ok(())
+        }
+        Command::User {
             command: UserCommand::SetPassword { config, username },
         } => {
             let config = Config::load(&config)?;
@@ -310,8 +399,9 @@ async fn main() -> anyhow::Result<()> {
                     config,
                     pack,
                     dry_run,
+                    vars,
                 },
-        } => pack_apply(Config::load(&config)?, &pack, dry_run).await,
+        } => pack_apply(Config::load(&config)?, &pack, vars.as_deref(), dry_run).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
     }
@@ -452,17 +542,44 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn pack_apply(config: Config, name: &str, dry_run: bool) -> anyhow::Result<()> {
-    let pack = karb_server::pack::load(name)?;
+async fn pack_apply(
+    config: Config,
+    name: &str,
+    vars: Option<&Path>,
+    dry_run: bool,
+) -> anyhow::Result<()> {
+    use karb_server::pack::{self, PackChange, PackVars};
+    // Both are read before the site is opened: a bad file changes nothing.
+    let pack = pack::load(name)?;
+    let vars = match vars {
+        Some(path) => PackVars::from_file(path)?,
+        None => PackVars::default(),
+    };
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    for change in karb_server::pack::apply(&state, &pack, dry_run).await? {
+    let changes = pack::apply(&state, &pack, &vars, dry_run).await?;
+    for change in &changes {
         println!("{change}");
     }
     if dry_run {
+        let added: Vec<String> = changes
+            .iter()
+            .filter_map(|c| match c {
+                PackChange::Added { kind, slug } => Some(format!("{kind} {slug}:")),
+                PackChange::Kept { .. } => None,
+            })
+            .collect();
+        for line in pack::preview(&pack, &vars)? {
+            if added
+                .iter()
+                .any(|a| line.trim_start().starts_with(a.as_str()))
+            {
+                println!("{line}");
+            }
+        }
         eprintln!("dry run: nothing written");
     }
     Ok(())

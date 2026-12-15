@@ -63,10 +63,11 @@ const INFRASTRUCTURE: &[&str] = &[
 /// The audit trail itself (append-only).
 const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 
-/// Commands made of other commands, each committing on its own. Only the
-/// first injected failure is checked: atomic changesets are H1 (FD-9), and
-/// until then a later failure leaves the changeset `partial`, by design.
-const COMPOSITE: &[&str] = &["changeset.approve"];
+/// Pure reads: they write nothing, so K1 holds for them trivially and the
+/// fault injection has nothing to bite on. K3 still runs them.
+/// `appointment.find_slots`: free times only, no personal data, no event.
+/// `appointment.day`: the schedule, read-only.
+const READS: &[&str] = &["appointment.find_slots", "appointment.day"];
 
 /// Commands allowed to call a provider, and the one call each may make.
 /// `wallet.topup_request`: the gateway handshake is interactive (the payer
@@ -485,8 +486,31 @@ fn sample(type_: &str, n: u32) -> Value {
             "summary": format!("تماس {n}")}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
+        "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
+            "business_name": "کلینیک", "city": "شیراز", "phone": "09121234567",
+            "consent": true, "host_id": "host-1"}),
         "probe_note" => json!({"title": format!("یادداشت {n}")}),
         "kb_source" => json!({"title": format!("منبع {n}"), "content": "متن نمونه"}),
+        // `k1-loc`, `k1-svc`, `k1-prov`, `k1-pool` are made by
+        // `crm_parents` (x-ref targets).
+        "location" => json!({"name": format!("شعبه {n}")}),
+        "service" => json!({"name": format!("ویزیت {n}"), "duration_min": 30,
+            "location": "k1-loc"}),
+        "provider" => json!({"name": format!("دکتر {n}"), "location": "k1-loc"}),
+        "provider_service" => json!({"provider": "k1-prov", "service": "k1-svc"}),
+        "resource_pool" => json!({"name": format!("صندلی {n}"), "location": "k1-loc"}),
+        "resource_unit" => json!({"pool": "k1-pool", "label": format!("صندلی {n}")}),
+        "service_requirement" => json!({"service": "k1-svc", "pool": "k1-pool", "quantity": 1}),
+        "availability_rule" => json!({"provider": "k1-prov", "weekday": "sat",
+            "start": "09:00", "end": "13:00"}),
+        "availability_override" => json!({"location": "k1-loc", "from": "2026-12-20",
+            "until": "2026-12-21", "kind": "closed", "note": format!("تعطیلی {n}")}),
+        "booking" => json!({"service": "k1-svc", "provider": "k1-prov", "location": "k1-loc",
+            "location_mode": "in_person", "start_at": "2026-12-20T06:00:00Z",
+            "end_at": "2026-12-20T06:30:00Z", "local_date": "2026-12-20", "status": "booked",
+            "tracking_code": format!("K{n}"), "name": format!("مریم {n}"),
+            "mobile": "09121234567", "source": "web"}),
+        "booking_settings" => json!({"key": "site", "hold_min": 10 + n}),
         // `k1-shop-cat` and `k1-shop-product` are made by `shop_parents` (x-ref targets).
         "shop_category" => json!({"name": format!("دسته {n}"), "slug": format!("k1-cat-{n}"),
             "position": n, "attributes": [], "published": true}),
@@ -512,6 +536,44 @@ async fn crm_parents(w: &World) {
             r#"{"business":"k1-biz","title":"k1"}"#,
         ),
     ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+    // The appointments module is optional in a build: skip when it is absent.
+    for (table, id, data) in [
+        ("appointments_location", "k1-loc", r#"{"name":"k1"}"#),
+        (
+            "appointments_service",
+            "k1-svc",
+            r#"{"name":"k1","duration_min":30,"location":"k1-loc"}"#,
+        ),
+        (
+            "appointments_provider",
+            "k1-prov",
+            r#"{"name":"k1","location":"k1-loc"}"#,
+        ),
+        (
+            "appointments_resource_pool",
+            "k1-pool",
+            r#"{"name":"k1","location":"k1-loc"}"#,
+        ),
+    ] {
+        let exists: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?")
+                .bind(table)
+                .fetch_one(&w.state.pool)
+                .await
+                .unwrap();
+        if exists == 0 {
+            continue;
+        }
         sqlx::query(AssertSqlSafe(format!(
             "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
              VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
@@ -572,6 +634,23 @@ async fn create(w: &World, type_: &str) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A `fleet_site_request` row in `state`, made by the owner (setup).
+async fn site_request(w: &World, state: &str) -> String {
+    let mut data = sample("fleet_site_request", 1);
+    data["state"] = json!(state);
+    let out = w
+        .state
+        .commands
+        .run(
+            &w.owner,
+            "fleet_site_request.create",
+            json!({ "data": data }),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("creating a site request: {e:?}"));
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// A changeset an agent proposed: one block edit on a fresh page.
 async fn proposal(w: &World) -> String {
     let page = create(w, "page").await;
@@ -600,6 +679,118 @@ async fn prepare(w: &World, name: &str) -> Value {
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
+        "appointment.find_slots" => json!({}),
+        "appointment.day" => json!({"date": "2026-12-12"}),
+        // A staff booking into a free slot of its own clinic.
+        "appointment.book" => {
+            let c = appointment_clinic(w).await;
+            json!({"service": c.svc, "provider": c.provider, "start": c.last,
+                   "name": "بیمار", "mobile": "09121234567",
+                   "idempotency_key": "k1-book", "notify": false})
+        }
+        // A booked one, moved to the clinic's first slot.
+        "appointment.reschedule" => {
+            let c = appointment_clinic(w).await;
+            let b = staff_book(w, &c, "09131234567", "k1-resched-src").await;
+            json!({"booking": b, "start": c.first, "idempotency_key": "k1-resched"})
+        }
+        "appointment.set_status" => {
+            let c = appointment_clinic(w).await;
+            let b = staff_book(w, &c, "09141234567", "k1-status-src").await;
+            json!({"booking": b, "status": "confirmed"})
+        }
+        // A clinic open all day but Friday; the last free start of the
+        // first free day after today (clear of the notice, whatever the
+        // wall clock says).
+        "appointment.hold" => json!({"token": appointment_token(w).await,
+                                     "name": "بیمار", "mobile": "09121234567"}),
+        // A held booking (its own clinic) and the code the hold returned.
+        "appointment.confirm" => {
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09351234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            json!({"booking": held["booking"], "code": held["code"]})
+        }
+        // A held booking whose code SMS could not be sent.
+        "appointment.release_hold" => {
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09191234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            json!({"booking": held["booking"]})
+        }
+        // A held booking whose hold lapsed long ago: the run expires it.
+        "appointment.run_due" => {
+            crm_parents(w).await;
+            let mut d = sample("booking", 9);
+            d["status"] = json!("held");
+            d["hold_expires_at"] = json!("2020-01-01T00:00:00.000Z");
+            w.state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            json!({})
+        }
+        // A booking a visitor made through the booking routes (the only
+        // path that makes a cancel link), cancelled from its link.
+        "appointment.cancel_by_link" => {
+            let visitor = Ctx::system(Actor::visitor(vec!["appointment:visit".into()]));
+            let base = "https://k1.example";
+            // No cancellation window, whatever the wall clock says.
+            w.state
+                .commands
+                .run(
+                    &w.owner,
+                    "booking_settings.create",
+                    json!({"data": {"key": "site", "cancel_window_hours": 0}}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("booking_settings.create: {e:?}"));
+            let held = w
+                .state
+                .commands
+                .run(
+                    &visitor,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await, "name": "بیمار",
+                           "mobile": "09171234567", "cancel_base": base}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            w.state
+                .commands
+                .run(
+                    &visitor,
+                    "appointment.confirm",
+                    json!({"booking": held["booking"], "code": held["code"], "cancel_base": base}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.confirm: {e:?}"));
+            let body: String = sqlx::query_scalar(
+                "SELECT body FROM outbox WHERE body LIKE '%/b/cancel/%' ORDER BY rowid DESC LIMIT 1",
+            )
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            let token = body.split("/b/cancel/").nth(1).unwrap().trim().to_owned();
+            json!({"token": token, "cancel": true})
+        }
         // An activity that also moves `k1-opp`'s follow-up (two entity writes).
         "crm.log_activity" => {
             crm_parents(w).await;
@@ -656,6 +847,14 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "changeset.approve" | "changeset.reject" => json!({"id": proposal(w).await}),
         "probe.pin" => json!({"note": create(w, "probe_note").await}),
+        // The control room's site requests: a new one, then each verb on a
+        // row in the state it acts on.
+        "fleet.site.request" => json!({"site": "k1-new", "pack": "professional",
+            "business_name": "کلینیک", "city": "شیراز", "phone": "09125550000",
+            "consent": true, "host_id": "host-1"}),
+        "fleet.site.accept" => json!({"id": site_request(w, "requested").await}),
+        "fleet.site.suspend" => json!({"id": site_request(w, "ready").await}),
+        "fleet.site.resume" => json!({"id": site_request(w, "suspended").await}),
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;
@@ -730,6 +929,104 @@ async fn prepare(w: &World, name: &str) -> Value {
                 ),
             }
         }
+    }
+}
+
+async fn appointment_token(w: &World) -> String {
+    appointment_clinic(w).await.token
+}
+
+/// A clinic and two of its free slots on the first free day after today.
+struct Clinic {
+    svc: Value,
+    provider: Value,
+    first: String,
+    last: String,
+    token: String,
+}
+
+async fn staff_book(w: &World, c: &Clinic, mobile: &str, key: &str) -> String {
+    let out = w
+        .state
+        .commands
+        .run(
+            &w.owner,
+            "appointment.book",
+            json!({"service": c.svc, "provider": c.provider, "start": c.last,
+                   "name": "بیمار", "mobile": mobile, "idempotency_key": key}),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("appointment.book: {e:?}"));
+    out["booking"].as_str().unwrap().to_owned()
+}
+
+async fn appointment_clinic(w: &World) -> Clinic {
+    let run = |cmd: &str, input: Value| {
+        let (w, cmd) = (w, cmd.to_owned());
+        async move {
+            w.state
+                .commands
+                .run(&w.owner, &cmd, input)
+                .await
+                .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
+        }
+    };
+    let loc = run(
+        "location.create",
+        json!({"data": {"name": "k1", "timezone": "Asia/Tehran"}}),
+    )
+    .await["id"]
+        .clone();
+    let svc = run(
+        "service.create",
+        json!({"data": {"name": "k1", "duration_min": 30, "location": loc}}),
+    )
+    .await["id"]
+        .clone();
+    let p = run(
+        "provider.create",
+        json!({"data": {"name": "k1", "location": loc}}),
+    )
+    .await["id"]
+        .clone();
+    run(
+        "provider_service.create",
+        json!({"data": {"provider": p, "service": svc}}),
+    )
+    .await;
+    for wd in ["sat", "sun", "mon", "tue", "wed", "thu"] {
+        run(
+            "availability_rule.create",
+            json!({"data": {"provider": p, "weekday": wd, "start": "08:00", "end": "20:00"}}),
+        )
+        .await;
+    }
+    let days = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p}),
+    )
+    .await;
+    let day = days["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .skip(1)
+        .find(|d| d["free"] == true)
+        .expect("a free day")["date"]
+        .clone();
+    let slots = run(
+        "appointment.find_slots",
+        json!({"service": svc, "provider": p, "day": day}),
+    )
+    .await;
+    let slots = slots["slots"].as_array().unwrap();
+    let (first, last) = (slots.first().unwrap(), slots.last().unwrap());
+    Clinic {
+        svc,
+        provider: p,
+        first: first["start"].as_str().unwrap().to_owned(),
+        last: last["start"].as_str().unwrap().to_owned(),
+        token: last["token"].as_str().unwrap().to_owned(),
     }
 }
 
@@ -857,6 +1154,13 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
     let mut checked = 0;
     for name in command_names().await {
         let run = run_ok(&name).await;
+        if READS.contains(&name.as_str()) {
+            assert!(
+                run.business.is_empty() && run.events == 0 && run.outbox == 0,
+                "{name} is listed as a read but wrote"
+            );
+            continue;
+        }
         assert!(
             !run.business.is_empty() || run.events > 0,
             "{name}: the fixture wrote nothing, so a fault proves nothing"
@@ -866,12 +1170,9 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
             "K1 broken: {name} changed {:?} without an event",
             run.business
         );
-        let events = if COMPOSITE.contains(&name.as_str()) {
-            1
-        } else {
-            run.events
-        };
-        for at in 1..=events {
+        // Every event, `changeset.approve` included: an approval applies
+        // all its ops or none (audit delta 2026-12-13, item 1).
+        for at in 1..=run.events {
             assert_atomic(&name, "event_log", at).await;
         }
         for at in 1..=run.outbox {
@@ -907,6 +1208,13 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop.product",
     #[cfg(feature = "shop")]
     "shop.product.check",
+    // The appointments reads exist only in a build with the `appointments`
+    // feature. Each is read only and writes nothing: free times, and one
+    // day's schedule.
+    #[cfg(feature = "appointments")]
+    "appointment.day",
+    #[cfg(feature = "appointments")]
+    "appointment.find_slots",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",

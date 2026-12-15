@@ -1,0 +1,57 @@
+//! Appointments: slot booking for clinics and other businesses with
+//! providers, services and shared resources. This crate holds the eleven
+//! entity types and the runtime-switch resolution; the availability engine,
+//! the occupancy grid and the booking commands build on top of them.
+//!
+//! A booking is personal data: kept for `RETENTION_DAYS` after its start and
+//! never written to the event log (K6). Built only on `karb_core::sdk`.
+
+pub mod browse;
+mod cancel;
+mod confirm;
+mod due;
+pub mod engine;
+pub mod hold;
+pub mod messages;
+pub mod model;
+pub mod occupancy;
+mod release;
+mod staff;
+pub mod switches;
+pub mod tracking;
+
+use karb_core::sdk::{Module, ModuleBuilder};
+use model::*;
+
+pub struct Appointments;
+
+impl Module for Appointments {
+    fn manifest(&self) -> &'static str {
+        include_str!("../module.toml")
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Location>();
+        m.entity::<Service>();
+        m.entity::<Provider>();
+        m.entity::<ProviderService>();
+        m.entity::<ResourcePool>();
+        m.entity::<ResourceUnit>();
+        m.entity::<ServiceRequirement>();
+        m.entity::<AvailabilityRule>();
+        m.entity::<AvailabilityOverride>();
+        m.entity::<Booking>();
+        m.entity::<switches::BookingSettings>();
+        m.command_with(|db| browse::FindSlots { db });
+        m.command_with(|db| hold::Hold { db });
+        m.command_with(|db| confirm::Confirm { db });
+        m.command_with(|db| release::ReleaseHold { db });
+        m.command_with(|db| staff::Book { db });
+        m.command_with(|db| staff::Reschedule { db });
+        m.command_with(|db| staff::SetStatus { db });
+        m.command_with(|db| staff::Day { db });
+        m.command_with(|db| due::RunDue { db });
+        m.command_with(|db| cancel::CancelByLink { db });
+        m.setup(occupancy::SETUP);
+        m.setup(cancel::SETUP);
+    }
+}

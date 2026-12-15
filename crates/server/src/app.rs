@@ -7,14 +7,16 @@ use crate::{
     public,
     render::Renderer,
 };
+use anyhow::Context;
 use axum::Router;
 use karb_core::{
     agent::{AgentDeps, Brain},
-    auth::PasswordGate,
+    auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
-    command::Commands,
+    command::{CommandError, Commands},
     config::Config,
+    ctx::Ctx,
     db,
     entity::EntityStore,
     events::Bus,
@@ -32,6 +34,7 @@ use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_kavenegar::Kavenegar;
 use karb_provider_openai_compat::OpenAiCompat;
+use karb_provider_smsgate::{Limits, SmsGate};
 use karb_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -63,6 +66,11 @@ pub struct AppState {
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// Per-IP limit for booking holds and code confirms (separate budget).
+    pub booking_limiter: Arc<RateLimiter>,
+    /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
+    /// address (the per-phone limit is `end_users.codes_by_phone`).
+    pub booking_limits: Arc<crate::booking::BookingLimits>,
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
@@ -86,25 +94,67 @@ pub struct AppState {
     pub files: Arc<crate::storage::Files>,
     /// End-user SMS sign-in: config, sender and throttles (#91).
     pub end_users: Arc<crate::end_users::EndUsers>,
+    /// Dashboard sign-in by phone code: senders and throttles (#192).
+    pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    let caps = capabilities(&config)?;
-    build_app_with(config, modules, caps).await
+    let (caps, gates) = capabilities_and_gates(&config)?;
+    let (app, state) = build_app_with(config, modules, caps).await?;
+    fleet_only_on_control_room(&state).await?;
+    crate::sms_alarm::spawn(&state, gates);
+    Ok((app, state))
+}
+
+/// The control room's `fleet` module is on only where `[control_room]` is
+/// configured (#366): on any other site it is switched off at boot, as the
+/// system actor (so the event log shows it). A business's owner never needs
+/// it, and its screens would only show internals. The control room keeps
+/// whatever its owner set.
+async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
+    let fleet = crate::pack::FLEET_MODULE;
+    if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
+        return Ok(());
+    }
+    let mut actor = Actor::system();
+    actor.perms = vec!["modules:write".into()];
+    let ctx = Ctx {
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let input = serde_json::json!({"module": fleet, "enabled": false});
+    state
+        .commands
+        .run(&ctx, "modules.set_enabled", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("switching the {fleet} module off: {e}"))?;
+    tracing::info!("{fleet} module switched off: this site has no [control_room]");
+    Ok(())
 }
 
 /// Providers from the site config: Bale when `[bale]` is present, each
 /// `[[sms]]` and then each `[[ai]]` in file order (failover order), then
 /// Zibal when `[zibal]` is.
 pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
+    Ok(capabilities_and_gates(config)?.0)
+}
+
+/// [`capabilities`], plus a handle on each smsgate provider for the
+/// silent-gateway alarm (`sms_alarm`).
+pub fn capabilities_and_gates(
+    config: &Config,
+) -> anyhow::Result<(Capabilities, Vec<Arc<SmsGate>>)> {
     let mut caps = Capabilities::default();
+    let mut gates = Vec::new();
     if let Some(b) = &config.bale {
         caps = caps.with_messenger(Arc::new(Bale::new(b.token.clone(), b.api_base.clone())?));
     }
     for s in &config.sms {
-        // The key lives in a file, never in the config; errors name the path only.
+        // The secret lives in a file, never in the config; errors name the path only.
         let key = std::fs::read_to_string(&s.key_file).map_err(|e| {
             anyhow::anyhow!(
                 "reading [[sms]] key_file {}: {}",
@@ -112,13 +162,32 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
                 e.kind()
             )
         })?;
+        let timeout = Duration::from_secs(s.timeout_secs);
+        if s.provider == "smsgate" {
+            let d = Limits::default();
+            let gate = Arc::new(SmsGate::new(
+                s.api_base
+                    .clone()
+                    .context("[[sms]] smsgate needs api_base")?,
+                s.user.clone().context("[[sms]] smsgate needs user")?,
+                key,
+                Limits {
+                    timeout,
+                    daily_cap: s.daily_cap.unwrap_or(d.daily_cap),
+                    cooldown: s.cooldown_secs.map_or(d.cooldown, Duration::from_secs),
+                },
+            )?);
+            gates.push(gate.clone());
+            caps = caps.with_sms(gate);
+            continue;
+        }
         caps = caps.with_sms(Arc::new(Kavenegar::new(
             key,
             s.api_base
                 .clone()
                 .unwrap_or_else(Kavenegar::default_api_base),
             s.sender.clone(),
-            Some(Duration::from_secs(s.timeout_secs)),
+            Some(timeout),
         )?));
     }
     for a in &config.ai {
@@ -139,7 +208,7 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
             Duration::from_secs(z.timeout_secs),
         )?));
     }
-    Ok(caps)
+    Ok((caps, gates))
 }
 
 /// A startup warning when the config looks like it sits behind a local
@@ -155,15 +224,17 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const OUTBOX_BATCH: u32 = 20;
 
-/// Delivers due outbox rows every 5 s. Not started when no messenger is
-/// configured (rows wait); errors are logged, panics restart it (H0-5).
+/// Delivers due outbox rows every 5 s. Not started when the site can send
+/// on no outbox channel, Bale or SMS (rows wait); errors are logged, panics
+/// restart it (H0-5). An SMS-only site needs it too: owner alerts go out by
+/// SMS since #209.
 fn spawn_outbox_worker(
     tasks: &Arc<TaskBoard>,
     pool: SqlitePool,
     caps: Capabilities,
     clock: Arc<dyn Clock>,
 ) {
-    if !caps.has("messenger") {
+    if !caps.has("messenger") && !caps.has("sms") {
         return;
     }
     supervise_on(tasks, "outbox", move || {
@@ -259,6 +330,7 @@ fn spawn_retention_sweep(
                         end_user_codes = r.end_users.codes,
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
+                        user_codes = r.user_codes,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -311,6 +383,60 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
+const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
+/// expire and day-before reminders are queued (the outbox sends them). A
+/// build or site without the appointments module skips quietly; a failure
+/// is retried next tick, a panic restarts the task.
+fn spawn_appointments_due(state: &AppState) {
+    let (commands, clock, ids) = (
+        state.commands.clone(),
+        state.clock.clone(),
+        state.ids.clone(),
+    );
+    supervise_on(&state.tasks, "appointments-due", move || {
+        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
+        async move {
+            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let ctx = Ctx {
+                    actor: Actor {
+                        perms: vec!["appointment:system".into()],
+                        ..Actor::system()
+                    },
+                    clock: clock.clone(),
+                    ids: ids.clone(),
+                    cause: None,
+                };
+                match commands
+                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
+                    .await
+                {
+                    Ok(out) => {
+                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
+                        if n("expired") + n("reminded") > 0 {
+                            tracing::info!(
+                                expired = n("expired"),
+                                reminded = n("reminded"),
+                                "appointments due run"
+                            );
+                        }
+                    }
+                    Err(
+                        CommandError::NotFound(_)
+                        | CommandError::ModuleDisabled
+                        | CommandError::ModuleUnknown,
+                    ) => {}
+                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -329,11 +455,11 @@ pub async fn build_app_with(
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
         crate::fleet::spawn_poller(
-            &state.tasks,
+            &state,
             cr,
             transport,
             Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
-            state.clock.clone(),
+            caps.sms(),
         );
     }
     crate::pay::spawn_reconciler(state.clone());
@@ -361,6 +487,7 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
+    spawn_appointments_due(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
@@ -409,6 +536,9 @@ async fn build_parts(
     registry.register::<ChromeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
+    if config.control_room.is_some() {
+        registry.register::<crate::fleet::ControlRoomSettings>();
+    }
     let bus = Bus::new();
     let policy: Arc<dyn Policy> = Arc::new(RolePolicy);
     let mut commands = Commands::new(policy.clone());
@@ -444,8 +574,9 @@ async fn build_parts(
     commands.register(TopupRequest::new(payments.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
-    let changesets =
-        Changesets::new(pool.clone(), modules.entity("page")).with_settings((*settings).clone());
+    let entities = EntityStore::new(pool.clone(), bus.clone());
+    let changesets = Changesets::new(entities.clone(), modules.entity("page"))
+        .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
     let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock).await?;
     register_engine_commands(
@@ -459,7 +590,6 @@ async fn build_parts(
     changesets.bind(&commands);
     // An approved engine command runs through the registry too.
     engine.bind(&commands);
-    let entities = EntityStore::new(pool.clone(), bus.clone());
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
@@ -477,6 +607,12 @@ async fn build_parts(
     )
     .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
+    let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
+        caps.sms(),
+        caps.messenger(),
+        config.auth.sign_in_codes_per_day,
+        config.control_room.is_some(),
+    ));
     let end_users = Arc::new(crate::end_users::EndUsers::new(
         config.end_users.clone(),
         caps.sms(),
@@ -489,6 +625,9 @@ async fn build_parts(
             clock: clock.clone(),
         }));
     }
+    let booking_limits = Arc::new(crate::booking::BookingLimits::new(
+        config.appointments.codes_per_hour,
+    ));
     let state = AppState {
         files,
         pool,
@@ -513,6 +652,8 @@ async fn build_parts(
         changesets,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
+        booking_limiter: Arc::new(RateLimiter::booking()),
+        booking_limits,
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
@@ -523,6 +664,7 @@ async fn build_parts(
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,
+        phone_codes,
     };
     Ok((state, engine))
 }
@@ -565,6 +707,9 @@ mod tests {
             key_file: key_file.clone(),
             api_base: None,
             sender: None,
+            user: None,
+            daily_cap: None,
+            cooldown_secs: None,
             timeout_secs: 10,
         }];
         let caps = capabilities(&c).unwrap();
@@ -573,6 +718,21 @@ mod tests {
         c.sms[0].key_file = dir.path().join("missing");
         let e = capabilities(&c).unwrap_err();
         assert!(format!("{e:#}").contains("key_file"));
+
+        // smsgate first, kavenegar second: one gate handle for the alarm
+        let gate_key = dir.path().join("sg.key");
+        std::fs::write(&gate_key, "SECRETPASS\n").unwrap();
+        c.sms[0].key_file = key_file;
+        let mut gate = c.sms[0].clone();
+        gate.provider = "smsgate".into();
+        gate.key_file = gate_key;
+        gate.api_base = Some("http://192.0.2.1:8080".parse().unwrap());
+        gate.user = Some("u".into());
+        c.sms.insert(0, gate);
+        let (caps, gates) = capabilities_and_gates(&c).unwrap();
+        assert_eq!(gates.len(), 1);
+        assert!(!format!("{caps:?} {:?}", gates[0]).contains("SECRET"));
+        assert!(format!("{caps:?}").contains("[\"smsgate\", \"kavenegar\"]"));
     }
 
     #[test]

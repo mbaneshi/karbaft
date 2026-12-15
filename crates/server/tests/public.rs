@@ -206,7 +206,7 @@ async fn runaway_template_hits_fuel_limit() {
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
     let (status, _) = get_page(&app, "/static/nope.css").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = get_page(&app, "/static/..%2F..%2Fgrounds.db").await;
+    let (status, _) = get_page(&app, "/static/..%2F..%2Fkarb.db").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 

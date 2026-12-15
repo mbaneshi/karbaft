@@ -10,9 +10,9 @@
 //!   hidden columns; every other column of a listed table is masked;
 //! - any other table: read-only and masked entirely.
 //!
-//! Hidden columns (`users.password_hash`, `sessions.token_hash`,
+//! Hidden columns (`users.password_hash`, `sessions.token_hash`, `setup_link.token_hash`,
 //! `notify_link_codes.code`, `chat_link.token_hash`,
-//! `chat_link.external_ref`, `chat_link_code.code_hash`) are never read by
+//! `chat_link.external_ref`, `chat_link_code.code_hash`, `user_code.code_hash`) are never read by
 //! browse, reveal or export, and the query box reads them as NULL.
 
 use super::types::{Column, ColumnKind, ForeignKey, Mask, Table, TableClass};
@@ -65,6 +65,13 @@ const RULES: &[Rule] = &[
         Infra,
         Some("/account"),
         &["user_id", "created_at", "expires_at"],
+        &["token_hash"],
+    ),
+    rule(
+        "setup_link",
+        Infra,
+        None,
+        &["user_id", "expires_at"],
         &["token_hash"],
     ),
     rule("roles", Infra, None, &["id", "name", "perms"], &[]),
@@ -156,6 +163,13 @@ const RULES: &[Rule] = &[
             "last_used_at",
         ],
         &["token_hash", "external_ref"],
+    ),
+    rule(
+        "user_code",
+        Infra,
+        None,
+        &["purpose", "user_id", "sent_at", "expires_at", "attempts"],
+        &["code_hash"],
     ),
     rule(
         "chat_link_code",
@@ -794,6 +808,7 @@ mod tests {
         let hidden: Vec<_> = hidden_pairs().collect();
         assert!(hidden.contains(&("users", "password_hash")));
         assert!(hidden.contains(&("sessions", "token_hash")));
+        assert!(hidden.contains(&("setup_link", "token_hash")));
         assert!(hidden.contains(&("chat_link", "token_hash")));
         assert!(hidden.contains(&("chat_link", "external_ref")));
         assert!(hidden.contains(&("chat_link_code", "code_hash")));

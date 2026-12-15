@@ -64,7 +64,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
     let page = modules.entity("page");
-    let changesets = Changesets::new(pool.clone(), page.clone());
+    let changesets = Changesets::new(EntityStore::new(pool.clone(), bus.clone()), page.clone());
     changesets.register_commands(&mut commands);
     let commands = Arc::new(commands);
     changesets.bind(&commands);

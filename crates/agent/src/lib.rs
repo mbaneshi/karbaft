@@ -1,9 +1,12 @@
 //! `karb-agent`: the host agent. It runs unprivileged on a host of customer
 //! sites, listens only on a tunnel address, answers signed requests from
 //! the control room, and reaches root only through
-//! `sudo -n /usr/local/sbin/karb-agent-ops status`.
+//! `sudo -n /usr/local/sbin/karb-agent-ops status` (reads) and through job
+//! files in the spool, which a root job runner takes (lifecycle verbs; it
+//! gains no sudo right for them).
 
 pub mod config;
+pub mod spool;
 pub mod verbs;
 pub mod verify;
 
@@ -86,17 +89,24 @@ pub struct AgentState {
     pub(crate) keys: Vec<PublicKey>,
     pub(crate) nonces: Arc<Mutex<NonceCache>>,
     pub(crate) ops: Arc<dyn Ops>,
+    pub(crate) spool: Arc<spool::Spool>,
     pub(crate) clock: Clock,
 }
 
 impl AgentState {
     pub fn new(cfg: Config, ops: Arc<dyn Ops>, clock: Clock) -> anyhow::Result<AgentState> {
         let keys = cfg.public_keys()?;
+        let spool = Arc::new(spool::Spool::new(
+            &cfg.spool_dir,
+            &cfg.state_dir,
+            &cfg.result_dir,
+        ));
         Ok(AgentState {
             cfg: Arc::new(cfg),
             keys,
             nonces: Arc::new(Mutex::new(NonceCache::default())),
             ops,
+            spool,
             clock,
         })
     }
@@ -121,6 +131,10 @@ pub fn router(state: AgentState) -> Router {
             "ping" => on(filter, verbs::ping),
             "status" => on(filter, verbs::status),
             "capabilities" => on(filter, verbs::capabilities),
+            "provision" => on(filter, verbs::provision),
+            "suspend" => on(filter, verbs::suspend),
+            "resume" => on(filter, verbs::resume),
+            "job" => on(filter, verbs::job),
             _ => continue,
         };
         r = r.route(v.path, route);

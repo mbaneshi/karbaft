@@ -9,13 +9,50 @@ on:
 permissions:
   contents: read
 
+# Was one `check` job running everything in a row (~19 min, #249). Now the
+# work runs as parallel jobs, and `check` (the required status) only collects
+# their results. A pull request that changes nothing but docs skips them all.
 jobs:
-  check:
+  # Does this change need the code checks? Pushes to dev always do. A pull
+  # request does not when every changed file is under docs/ or a top-level
+  # *.md, except docs/architecture/SYSTEM_MAP.md, which a test compares with
+  # the code.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                docs/architecture/SYSTEM_MAP.md) code=true ;;
+                docs/*) ;;
+                */*) code=true ;;
+                *.md) ;;
+                *) code=true ;;
+              esac
+            done < <(git diff --name-only "$BASE...$HEAD")
+          fi
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+          echo "code checks needed: $code"
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      # The server embeds the dashboard build, so it must exist before any cargo step.
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.4
@@ -34,33 +71,89 @@ jobs:
         run: pnpm -C web/dashboard check
       - name: dashboard test
         run: pnpm -C web/dashboard test
+
+  # The three feature sets, side by side, each with its own cache.
+  rust:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: rust (${{ matrix.set }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [default, without-leads, release]
+    steps:
+      - uses: actions/checkout@v4
+
+      # The server embeds the dashboard build, so it must exist before any cargo step.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/dashboard/pnpm-lock.yaml
+      - name: dashboard install
+        run: pnpm -C web/dashboard install --frozen-lockfile
       - name: dashboard build
         run: pnpm -C web/dashboard build
 
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.set }}
+
       - name: fmt
+        if: matrix.set == 'default'
         run: cargo fmt --all --check
       - name: clippy
+        if: matrix.set == 'default'
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: test
+        if: matrix.set == 'default'
         run: cargo test --workspace --locked
+      # The default-feature binary, for the site-e2e job.
+      - name: build karb binary
+        if: matrix.set == 'default'
+        run: cargo build -p karb-server --locked
+      - name: upload karb binary
+        if: matrix.set == 'default'
+        uses: actions/upload-artifact@v4
+        with:
+          name: karb-debug
+          path: target/debug/karb
+          retention-days: 3
+
       - name: clippy (build without leads)
+        if: matrix.set == 'without-leads'
         run: cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
       - name: test (build without leads)
+        if: matrix.set == 'without-leads'
         run: cargo test -p karb-server --locked --no-default-features
+
       # What a release ships: deploy builds with `--no-default-features
       # --features "$FEATURES"`, and FEATURES defaults to `leads` (no shop).
       - name: test (release build, leads without shop)
+        if: matrix.set == 'release'
         run: cargo test -p karb-server --locked --no-default-features --features leads
       # Runs the "feature off" side of crates/modules/all/tests/features.rs.
       - name: test (module list without default features)
+        if: matrix.set == 'release'
         run: cargo test -p karb-modules --locked --no-default-features
+
+  # Deploy scripts: no Rust needed (test-ctl stubs cargo).
+  deploy:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: shellcheck deploy scripts
-        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops
+        run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
       - name: karbaft-ops
@@ -69,16 +162,28 @@ jobs:
         run: bash deploy/test-offsite.sh
       - name: karb-agent-ops
         run: bash deploy/test-agent-ops.sh
-      # The default-feature binary (the no-leads test above replaced the one
-      # `cargo test` built; this relinks from cache), for the conformance job.
-      - name: build karb binary
-        run: cargo build -p karb-server --locked
-      - name: upload karb binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: karb-debug
-          path: target/debug/karb
-          retention-days: 3
+      - name: karb-job-runner
+        run: bash deploy/test-job-runner.sh
+      - name: karb-host-ops
+        run: bash deploy/test-host-ops.sh
+
+  # The required status. Passes only when `changes` succeeded and every other
+  # job succeeded or was skipped because the change is docs only.
+  check:
+    if: ${{ !cancelled() }}
+    needs: [changes, web, rust, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: all parts passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "$NEEDS" | jq -e --arg code "$CODE" '
+            .changes.result == "success"
+            and (del(.changes) | to_entries
+                 | all(.value.result == "success"
+                       or ($code == "false" and .value.result == "skipped")))'
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built
@@ -86,6 +191,8 @@ jobs:
   # request. Runs in the Playwright image so fonts render like the baselines
   # (`pnpm -C web/dashboard e2e:update` regenerates them the same way).
   dashboard-e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
@@ -118,14 +225,15 @@ jobs:
           retention-days: 14
 
   # Public-site conformance (FD-27, "two brands, one page"): the real binary
-  # from the check job serves the home page under three brands; screenshots
+  # from the rust (default) job serves the home page under three brands; screenshots
   # at 360/1280 px in light and dark with motion none and full, axe, the
   # accessibility tree and a keyboard walk through the lead form identical
   # across brands, and the draft → preview → publish flow. Offline, in the
   # Playwright image (`pnpm -C web/dashboard e2e:site:update` regenerates the
   # baselines the same way).
   site-e2e:
-    needs: check
+    needs: [changes, rust]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble

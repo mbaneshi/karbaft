@@ -41,6 +41,36 @@ A signed-in user changes their own password on the dashboard's Account page
 (at least 8 characters); that signs out their other devices and keeps this
 one. The same page has "sign out of all other devices".
 
+**Sign-in by phone code (#192).** A dashboard user with a verified phone
+signs in with a 6-digit code sent by SMS (and by Bale too, when they linked
+the bot): the «کد پیامکی» tab, the default; «رمز عبور» stays as the second
+tab. A code lives 5 minutes and allows 5 wrong tries. Limits: per phone one
+code a minute, 3 per 15 minutes and 10 a day; per client address 10 code
+requests an hour; per site `[auth] sign_in_codes_per_day` (default 100). An
+operator (anyone granted `fleet:accept`, or `*:*` on the control room) gives
+the code **and** the password. A user adds a phone on the Account page (a
+code is sent to it). A new site's owner can be created with a phone, so a
+lost setup SMS is no longer a dead end:
+
+```sh
+karb user create-owner --config /etc/karb/<site>.toml owner --phone 09121234567
+```
+
+(`--setup-link` still prints a one-time setup token as before; give both to
+get both.)
+
+**Break-glass** (root on the host only, never day to day): when a user lost
+their number, or SMS and Bale are both down and they have no password, set
+the phone or the password from the host. Each is an audit event; `set-phone`
+refuses a number another user has.
+
+```sh
+karb user set-phone --config /etc/karb/<site>.toml <username> 09121234567
+read -rs PASSWORD
+printf '%s\n' "$PASSWORD" | karb user set-password --config /etc/karb/<site>.toml --username <username>
+unset PASSWORD
+```
+
 That is the on-prem form (the binary is installed). In cloud mode there is no
 shell on the VM's image, so run the same subcommands through the image, with
 the same mounts as the container (`-i` keeps stdin open for the password):
@@ -140,6 +170,50 @@ and the running site can no longer write (logins fail with a server error and
 the journal says `attempt to write a readonly database`). If that already
 happened, `sudo systemctl restart karb@<site>` hands the directory back.
 
+### SMS through a phone (smsgate, #318)
+
+`smsgate` sends through an Android phone with its own SIM running the "SMS
+Gateway for Android" app (SMSGate) in **Local server** mode (port 8080 by
+default, HTTP Basic auth). karb reaches the phone over a private overlay
+network (WireGuard) at a private address. The `[[sms]]` entries are tried in
+file order, so put Kavenegar second: the phone must never be the only path
+(FD-21).
+
+```toml
+[[sms]]
+provider = "smsgate"
+api_base = "http://<phone-private-ip>:8080"
+user = "<gateway-user>"
+key_file = "smsgate.key"     # /etc/karb/<site>.d/smsgate.key: the gateway password
+# daily_cap = 20             # messages per Tehran day; past it, the next provider
+# cooldown_secs = 600        # after a failure the phone is skipped this long
+# timeout_secs = 2           # per call
+
+[[sms]]
+provider = "kavenegar"
+key_file = "kavenegar.key"
+```
+
+Store the password the same way as any provider key (`install -m 600
+/dev/stdin /etc/karb/<site>.d/smsgate.key`, then restart). Never write the
+phone's address, user or password into this repo.
+
+The daily cap, the cooldown and the "failing since" time are kept in memory:
+a restart resets the day's count and ends a cooldown early.
+
+**Silent-gateway alarm.** A phone can stop sending without a sound (battery
+optimisation, lost network). When smsgate sends start failing, the server
+writes an `sms_gateway.failing` event and tells the owner once through
+`notify` (the linked Bale chat, and an SMS that goes out through the next
+provider); when a send succeeds again it writes `sms_gateway.recovered` and
+tells the owner once more. `karb status` has an `sms` line listing the
+providers in failover order; it is `degraded` with `smsgate failing since
+<time>` while the last record says failing. After a restart the record stays
+until a send through the phone succeeds.
+
+Use it for alerts and sign-in codes at low volume, never for marketing: it is
+a personal SIM, and operators limit what it may send.
+
 ## Two targets
 
 | Target | Where | How it runs | Command |
@@ -196,7 +270,11 @@ owns the lifecycle of every site on an on-prem or VPS host. It reads:
   `[a-z0-9-]`; ports are unique.
 - `/etc/karb/ctl.env` (optional): `TRAEFIK_DYNAMIC=<dir>`, the directory
   Traefik's file provider watches, on hosts that already run Traefik (FD-5a).
-  Without it no route is written.
+  Without it no route is written. `PAUSED_URL=http://127.0.0.1:<port>`: a
+  static server on loopback holding `deploy/traefik/paused.html`, which a
+  suspended site's route serves (`suspend` refuses without it when
+  `TRAEFIK_DYNAMIC` is set). The job runner's keys live in the same file
+  (see "Job runner").
 
 Layout:
 
@@ -227,6 +305,9 @@ Layout:
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
+| `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
+| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
+| `pack-apply <site> <pack> [vars-file]` | `karb pack apply --pack <pack>` as the site's own user; the vars file (business name, city) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
@@ -261,7 +342,9 @@ that fail `karb-hub check` or crash-loop and roll back.
 is the only command an operator may run as root without a password. It
 offers a fixed list of operations and nothing else; everything that changes
 a version, a database or a unit (`karb-ctl upgrade`, `restore`, `exec`,
-`hub-upgrade`, `rollback`, ...) still needs `sudo` with the password. Why,
+`hub-upgrade`, `rollback`, ...) still needs `sudo` with the password, except
+`upgrade` (FD-50, below), which installs only the release staged by
+`ship-karb.sh`. Why,
 the exact sudoers change and how it was tested under sudo-rs:
 `deploy/SUDOERS-PROPOSAL.md`.
 
@@ -276,6 +359,7 @@ the exact sudoers change and how it was tested under sudo-rs:
 | `wallet-show` | `karb-ctl exec <site> -- wallet show --config ...` (read-only) |
 | `logs <karb\|hub\|backup> <minutes> [warning\|info]` | `journalctl` for `karb@<site>`, `karb-hub` or `karb-backup@<site>`, over the last 1..1440 minutes, priority `info` unless `warning` is given, masked (below) |
 | `metrics` | state, PID, RSS (kB), CPU seconds, seconds up and `NRestarts` of `karb@<site>.service`, `karb-hub.service`, `karb-backup@<site>.timer` and `.service` |
+| `upgrade <vX.Y.Z>` | karbaft only: the staged release, checked, then `karb-ctl upgrade`, `hub-upgrade`, `smoke` (below) |
 | `help` | the usage |
 
 ```sh
@@ -285,8 +369,9 @@ sudo -n /usr/local/sbin/karbaft-ops --site other status   # a site listed in /et
 ```
 
 Exit codes: 0 done, 2 a refused argument, 3 a refused environment or
-install, 4 a backup refused for now, otherwise the code of the command that
-failed (`site-status` exits 1 degraded, 2 critical).
+install, 4 a backup or upgrade refused for now, 5 a refused staged release,
+otherwise the code of the command that failed (`site-status` exits 1
+degraded, 2 critical).
 
 How it stays narrow:
 
@@ -373,11 +458,102 @@ constants.
 the proposed sudoers files under sudo-rs in an `ubuntu:26.04` container; its
 results are in `deploy/SUDOERS-PROPOSAL.md`.
 
-**Later, not here:** releases. A password-free `upgrade`/`hub-upgrade` would
-let whoever holds the operator's shell run any binary as the site, so it
-waits for a signed release manifest (the host verifies a signature over the
-binary's checksum before installing it). Until then releases use `sudo
-karb-ctl` with the password.
+### upgrade: the staged release, one command (FD-50)
+
+```sh
+# on the laptop: build, tag and stage (writes /tmp/karb-release/SHA256SUMS)
+~/.local/share/karbaft-ops/ship-karb.sh vX.Y.Z "note"
+# on the karbaft host, no password:
+sudo -n /usr/local/sbin/karbaft-ops upgrade vX.Y.Z
+```
+
+`ship-karb.sh` stages `karb-vX.Y.Z`, `karb-hub-vX.Y.Z`, `karb-agent-vX.Y.Z`
+and `SHA256SUMS` (their sha256 from the build output, bare names) in
+`/tmp/karb-release/` and checks them there with `sha256sum -c`. The wrapper,
+in this order:
+
+1. takes only a `vX.Y.Z` argument (no `--site`: karbaft only);
+2. reads the running label and keeps its feature suffix (`v0.18.4-f.leads`
+   → `vX.Y.Z-f.leads`); refuses a version lower than the running one and a
+   label that is not `vA.B.C[-f.<features>]`;
+3. takes the upgrade lock (`/run/karbaft-ops-upgrade.lock`; exit 4 if held);
+4. checks `/tmp` is root's and sticky, and that `/tmp/karb-release`,
+   `SHA256SUMS`, `karb-<v>` and `karb-hub-<v>` are the operator's (`bm`),
+   no symlinks, one hard link each, not group- or other-writable, under
+   256 MiB (exit 5 otherwise);
+5. copies them into `/var/lib/karbaft-ops-upgrade` (root, 0700), checks the
+   copies against `SHA256SUMS` (≤ 4 KiB, ≤ 32 lines, each `<sha256>  <name>`,
+   both names exactly once), then runs each copy with `--version` under a
+   throwaway sandboxed user (`systemd-run`, `DynamicUser`, `PrivateNetwork`):
+   it must print `karb X.Y.Z` / `karb-hub X.Y.Z`;
+6. checks room for the pre-upgrade backup (the `backup` rule; exit 4);
+7. runs `karb-ctl upgrade karbaft <copy> <label>` (backup first, rolls back by
+   itself when the new version is not ready), `karb-ctl hub-upgrade <copy>
+   <v>` (rolls back when the hub does not stay up), `karb-ctl smoke karbaft
+   <v>`; a failed smoke runs `karb-ctl rollback karbaft` if this run changed
+   the version. Any failure stops with the step and karb-ctl's exit code;
+8. deletes its copy; logs every step (`journalctl -t karbaft-ops`).
+
+Root never writes into `/tmp/karb-release`. The checksum proves the file
+installed is the one staged and checked, not who built it; a signed release
+manifest is still the later hardening (`deploy/SUDOERS-PROPOSAL.md`, FD-50).
+Going back to an older version, changing features and every other site stay
+`sudo karb-ctl` with the password. Tests: `deploy/test-ops.sh` (stage,
+manifest, version, guards and failure cases).
+
+## karb-host-ops: routine root steps on arvan-box (FD-50)
+
+`deploy/karb-host-ops` (installed root-owned as
+`/usr/local/sbin/karb-host-ops`, 0755) is the only command the `ubuntu`
+account is granted for root work on the site host, through one sudoers line
+(`/etc/sudoers.d/92-ubuntu-host-ops`, text in `deploy/SUDOERS-PROPOSAL.md`).
+It is built like karbaft-ops (`bash -p`, re-exec under `env -i`, every tool
+and path it relies on must be root's, one run at a time, every run logged
+with `logger -t karb-host-ops`) and has exactly three verbs:
+
+| Verb | What it does | Refuses |
+|---|---|---|
+| `install-new-sites <vX.Y.Z> <features>` | installs `/tmp/karb-agent-stage/karb-<v>-f.<features>` as the immutable `/usr/local/lib/karb/versions/karb-<v>-f.<features>` (root, 0755) and points `/usr/local/lib/karb/releases/new-sites` at it by `rename(2)`: the job runner's default release for new demo sites | a stage that is not `ubuntu`'s, a symlink, a second hard link, group- or other-writable, over 256 MiB; a name not in `/tmp/karb-agent-stage/SHA256SUMS` or not matching it; a binary whose sandboxed `--version` is not `karb X.Y.Z`; other bytes under an already installed name |
+| `install-packs <dir under /home/ubuntu>` | copies `<dir>/packs/<name>` (without following links) into root's copy, checks it, makes it root's with `go=rX`, moves it to `/usr/local/share/karb/packs/.versions/<name>.<stamp>` and swaps `packs/<name>` (a symlink) to it by `rename(2)`; keeps the previous version, removes older ones; a pack installed earlier as a plain directory is moved into the store once | a path outside `/home/ubuntu`, with `..` or a hidden component, deeper than 4 levels; any directory on the way not `ubuntu`'s or writable by others or a symlink; a symlink, fifo or device anywhere in the tree; an entry that is not a directory with a job-runner pack name (`[a-z][a-z0-9-]{1,30}`) and a `pack.json`; no pack, more than 64 packs, 4096 files or a file over 16 MiB. One bad entry refuses the whole run |
+| `upgrade-site <site> <vX.Y.Z> <features>` | `karb-ctl upgrade <site> /usr/local/lib/karb/versions/karb-<v>-f.<features> <v>-f.<features>`, then `karb-ctl smoke <site> <v>`; a failed smoke rolls back what this run changed | a site not listed once in `/etc/karb/instances` **and** once in `/var/lib/karb-agent/provisioned` (so every hand-made customer site); a version not installed yet; a feature change; a version lower than the running one; too little disk for the pre-upgrade backup |
+
+```sh
+# the agent, from the laptop: stage a demo binary and its checksum, then install it
+ssh arvan-box 'rm -rf /tmp/karb-agent-stage && mkdir -m 755 /tmp/karb-agent-stage'
+scp karb-v0.19.0-f.leads.appointments.shop SHA256SUMS arvan-box:/tmp/karb-agent-stage/
+ssh arvan-box 'sudo -n /usr/local/sbin/karb-host-ops install-new-sites v0.19.0 leads.appointments.shop'
+# packs: rsync the repo's packs/ into a directory of ubuntu's, then
+ssh arvan-box 'sudo -n /usr/local/sbin/karb-host-ops install-packs /home/ubuntu/packs-stage'
+# a demo site the runner made
+ssh arvan-box 'sudo -n /usr/local/sbin/karb-host-ops upgrade-site demo-1 v0.19.0 leads.appointments.shop'
+```
+
+`SHA256SUMS` in the stage is `sha256sum`'s format with bare names
+(`<sha256>  karb-v0.19.0-f.leads.appointments.shop`). Exit codes: 2 a
+refused argument, 3 a refused environment or install, 4 refused for now
+(lock, disk), 5 a refused stage, pack or site, otherwise karb-ctl's code.
+`/etc/karb/ctl.env` should name the same places: `RELEASES_DIR=/usr/local/lib/karb/releases`,
+`PACKS_DIR=/usr/local/share/karb/packs`. Tests: `deploy/test-host-ops.sh`
+(in CI).
+
+Install (the founder, once, on arvan-box; the repo checked out or the two
+files copied to `~`):
+
+```sh
+sudo install -o root -g root -m 0755 deploy/karb-host-ops /usr/local/sbin/karb-host-ops
+printf '%s\n' '# /etc/sudoers.d/92-ubuntu-host-ops: FD-50 (deploy/SUDOERS-PROPOSAL.md)' \
+  'Defaults!/usr/local/sbin/karb-host-ops env_reset' \
+  'ubuntu ALL=(root) NOPASSWD: /usr/local/sbin/karb-host-ops' >/tmp/92-ubuntu-host-ops
+sudo visudo -c -f /tmp/92-ubuntu-host-ops \
+  && sudo install -o root -g root -m 0440 /tmp/92-ubuntu-host-ops /etc/sudoers.d/92-ubuntu-host-ops \
+  && sudo visudo -c && rm /tmp/92-ubuntu-host-ops
+sudo -n /usr/local/sbin/karb-host-ops help     # the three verbs; any "refused: <path>" names what to fix
+# undo: sudo rm /etc/sudoers.d/92-ubuntu-host-ops /usr/local/sbin/karb-host-ops
+```
+
+While `ubuntu` keeps cloud-init's `NOPASSWD: ALL`, the line adds no power;
+the wrapper is the boundary the agent keeps to, and becomes the enforced one
+when that grant is removed (a separate decision).
 
 ## Moving a host from `ground` to `karb` (FD-33, #130)
 
@@ -690,6 +866,117 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 (`StateDirectoryMode=0755`); it holds only site names, backup file names and
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
+
+### Job runner: provision, suspend, resume (#191)
+
+The agent gains **no sudo right** for writes (`karb-agent.sudoers` is
+unchanged). It writes a job file `<id>.job` (and, for `provision`, a vars
+file `<id>.vars` with the business name and city) into
+`/var/lib/karb-agent/jobs`; `karb-job-runner.path` starts the root
+`karb-job-runner`, which treats every file there as hostile (RFC
+`2026-12-11-host-agent-wireguard-rfc.md` §10, FD-48):
+
+- a job is taken by a hard link into its root-only work directory
+  (`/var/lib/karb-agent/runner`), never by opening the spool name: a
+  symlink, fifo, directory, second hard link, other owner or file over
+  1024 bytes (vars: 2048) is refused unopened. Only a byte-capped copy is
+  parsed, lines in fixed order, one pattern per key; an unknown or
+  repeated key refuses the whole job;
+- the vars file is never parsed by root: its bytes are copied, the copy
+  (root, 0600) is handed to `karb-ctl pack-apply` and so to `karb pack
+  apply --vars` as a systemd credential of the site's own process, and is
+  deleted once the pack step ends, whatever the outcome;
+- preflight before any change: name free (inventory, `provisioned`, config,
+  data and route), not reserved (built-in list plus
+  `/etc/karb/reserved-sites`, one name per line), pack directory with a
+  `pack.json`, the release binary (root's, not writable by others), site
+  count, free disk, jobs per hour and per day, spool size;
+- then, one job at a time under `runner.lock`, oldest first, until the
+  spool holds no job: inventory line `site site.<zone> port` (lowest free
+  port) → `karb-ctl provision` → `karb-ctl pack-apply` → `karb user
+  create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
+  site's user (the token goes to `/var/lib/karb-agent/results/<id>.token`,
+  the agent's, 0600, by rename) → `karb-ctl smoke` → the site is added to
+  `/var/lib/karb-agent/provisioned`;
+- the state file `/var/lib/karb-agent/state/<id>` (root, 0644) says
+  `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
+  (`queued,suspended` / `queued,resumed` for the other verbs) and, on
+  failure, `failed=<step>`; a refusal before any change is
+  `steps=queued` and `failed=preflight` (the reason goes to the journal).
+  No token and no personal data are ever in it;
+- a failure after preflight stops: the site is put behind its paused page
+  (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
+  directory, nothing is retried. A person clears it, in this order:
+  `karb-ctl remove <site>` first (it looks the site up in the inventory and
+  refuses once the line is gone), then the site's line out of
+  `/etc/karb/instances`, then out of `/var/lib/karb-agent/provisioned`; a new
+  attempt is a new job id. A job id that already
+  has a state file is dropped (a retry after a timeout makes one site);
+- `suspend` and `resume` act only on sites listed in `provisioned`, never on
+  a site provisioned by hand.
+
+Keys in `/etc/karb/ctl.env` (root-owned, not writable by others; the runner
+parses only these, each against its own pattern, and never sources the
+file; `"..."` around a value is allowed, a repeated key is an error):
+
+| Key | Meaning |
+|---|---|
+| `PROVISION_ZONE` | new sites are `<site>.<zone>`, e.g. `karbaft.ir` |
+| `PROVISION_PORT_MIN`, `PROVISION_PORT_MAX` | the range the lowest free port is taken from |
+| `PROVISION_MAX_SITES` | inventory lines (hand-made sites included) above which a provision is refused |
+| `PROVISION_MIN_FREE_MB` | free MB on `/var/lib` needed before a provision starts |
+| `PROVISION_MAX_JOBS_PER_HOUR`, `PROVISION_MAX_JOBS_PER_DAY` | provisions that passed preflight in the last hour / day |
+| `SPOOL_MAX_FILES` | a job is refused while the spool holds more files than this |
+| `PACKS_DIR` | root-owned directory of packs; a job's `pack` is a directory name in it (`0755`, so the site's user can read it) |
+| `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |
+| `PAUSED_URL` | as for `karb-ctl suspend`; required here because a failed job is suspended |
+| `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision |
+
+A bad or missing key makes the runner exit 4 and leave every job queued; the
+path unit's trigger limit then stops it until the operator fixes `ctl.env`
+and runs `systemctl reset-failed karb-job-runner.path`.
+
+Install (as root; a production step, only with the founder's go):
+
+```sh
+install -m 0755 -o root -g root deploy/karb-job-runner /usr/local/sbin/karb-job-runner
+install -m 0755 -o root -g root deploy/karb-ctl /usr/local/sbin/karb-ctl
+install -d -m 0755 -o root -g root /var/lib/karb-agent
+install -d -m 0770 -o root -g karb-agent /var/lib/karb-agent/jobs /var/lib/karb-agent/results
+install -m 0644 deploy/karb-job-runner.path deploy/karb-job-runner.service /etc/systemd/system/
+install -d -m 0755 -o root -g root /usr/local/share/karb/paused
+install -m 0644 -o root -g root deploy/traefik/paused.html /usr/local/share/karb/paused/
+install -m 0644 deploy/karb-paused.service /etc/systemd/system/
+$EDITOR /etc/karb/ctl.env          # the keys above; PAUSED_URL=http://127.0.0.1:18999
+systemctl daemon-reload && systemctl enable --now karb-paused.service
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18999/paused.html   # 200
+systemctl restart karb-agent       # picks up the shipped unit's ReadWritePaths=
+systemctl enable --now karb-job-runner.path
+```
+
+The spool and results directories must be on the same filesystem as
+`/var/lib/karb-agent/runner` (all under `/var/lib/karb-agent`). The agent's
+unit (`deploy/karb-agent.service`) gives the agent write access to `jobs`
+and `results` only (`ReadWritePaths=`, each with a leading `-` so a
+status-only host without them still starts); `state` stays read-only to it.
+If `spool_dir` or `result_dir` in `agent.toml` are moved, change those lines
+with a drop-in to match.
+
+The paused page. `deploy/karb-paused.service` serves
+`/usr/local/share/karb/paused` with `python3 -I -m http.server` bound to
+`127.0.0.1:18999`, as a `DynamicUser` with `ProtectSystem=strict`, the
+directory read-only, no capabilities, and `IPAddressAllow=localhost` /
+`IPAddressDeny=any`. It uses python3 because `karb` cannot serve a plain
+directory and python3 is already on the host: nothing new is installed and
+nothing is fetched. Check `python3 --version` on the host first. To use
+another port, add a drop-in with `Environment=PAUSED_PORT=<port>` and set the
+same port in `PAUSED_URL`. Traefik reaches it on `127.0.0.1`, as it reaches
+the sites themselves.
+
+`deploy/test-job-runner.sh` (run in CI; the behaviour part needs Linux)
+builds a copy of the runner with only the root prefix and uid changed, and
+covers every refusal above, the vars hand-over, the token, the same id twice,
+two queued jobs, a runner waiting on the lock, and a failure at each step.
 
 ### Control room
 

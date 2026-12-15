@@ -115,6 +115,9 @@ pub enum AuthError {
     /// A new password that fails [`check_new_password`].
     #[error("{0}")]
     WeakPassword(String),
+    /// A one-time setup link past its expiry; it is removed.
+    #[error("the link has expired")]
+    Expired,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -251,19 +254,49 @@ impl PasswordGate {
         let Some((user_id, _)) = row.filter(|_| ok) else {
             return Err(AuthError::InvalidCredentials);
         };
-        let token = new_token();
-        let now = clock::now_utc();
-        sqlx::query(
-            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        )
-        .bind(token_hash(&token))
-        .bind(&user_id)
-        .bind(clock::to_db(now))
-        .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
-        .execute(pool)
-        .await?;
-        Ok(token)
+        let mut conn = pool.acquire().await?;
+        Ok(start_session(&mut conn, &user_id, clock::now_utc()).await?)
     }
+
+    /// Whether `password` is `user_id`'s (false for an unknown user, after
+    /// the same Argon2 work): the second factor of an operator's code
+    /// sign-in (#192).
+    pub async fn check_password(
+        &self,
+        pool: &SqlitePool,
+        user_id: &str,
+        password: &str,
+    ) -> Result<bool, AuthError> {
+        let phc: Option<String> =
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+                .bind(user_id)
+                .fetch_optional(pool)
+                .await?;
+        let known = phc.is_some();
+        let phc = phc.unwrap_or_else(|| dummy_hash().to_owned());
+        let password = password.to_owned();
+        Ok(self.run(move || verify_password(&password, &phc)).await? && known)
+    }
+}
+
+/// A new session for `user_id` from `now`; returns its token (only the
+/// hash is stored).
+pub(crate) async fn start_session(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<String> {
+    let token = new_token();
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(token_hash(&token))
+    .bind(user_id)
+    .bind(clock::to_db(now))
+    .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
+    .execute(conn)
+    .await?;
+    Ok(token)
 }
 
 impl PasswordGate {
@@ -463,6 +496,73 @@ pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<
     PasswordGate::new(1, Duration::from_secs(60))
         .login(pool, username, password)
         .await
+}
+
+/// A one-time setup link for `user_id` (#201): returns the token, stores only
+/// its hash. It sets the user's password once, before `ttl` runs out.
+pub async fn issue_setup_link(
+    pool: &SqlitePool,
+    user_id: &str,
+    ttl: Duration,
+) -> anyhow::Result<String> {
+    let token = new_token();
+    let expires = clock::now_utc() + chrono::Duration::from_std(ttl)?;
+    sqlx::query("INSERT INTO setup_link (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
+        .bind(token_hash(&token))
+        .bind(user_id)
+        .bind(clock::to_db(expires))
+        .execute(pool)
+        .await?;
+    Ok(token)
+}
+
+/// Sets the password of the link's user, then removes the link and ends the
+/// user's sessions and chat links, in one transaction; returns the username.
+/// Unknown or used: `InvalidCredentials`; expired: `Expired`; a weak password
+/// leaves the link usable.
+pub async fn redeem_setup_link(
+    pool: &SqlitePool,
+    token: &str,
+    new_password: &str,
+) -> Result<String, AuthError> {
+    check_new_password(new_password)?;
+    let hash = token_hash(token);
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT s.user_id, s.expires_at, u.username FROM setup_link s \
+         JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+    )
+    .bind(&hash)
+    .fetch_optional(pool)
+    .await?;
+    let (user_id, expires_at, username) = row.ok_or(AuthError::InvalidCredentials)?;
+    let delete = sqlx::query("DELETE FROM setup_link WHERE token_hash = ?").bind(&hash);
+    if expires_at <= clock::to_db(clock::now_utc()) {
+        delete.execute(pool).await?;
+        return Err(AuthError::Expired);
+    }
+    // Argon2 runs only for a live token, so a guess costs one hash lookup.
+    let n = new_password.to_owned();
+    let phc = PasswordGate::new(1, Duration::from_secs(60))
+        .run(move || hash_password(&n))
+        .await??;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    // One use: only the request that removes the row sets the password.
+    if delete.execute(&mut *tx).await?.rows_affected() == 0 {
+        return Err(AuthError::InvalidCredentials);
+    }
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+        .bind(&phc)
+        .bind(&user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(&user_id)
+        .execute(&mut *tx)
+        .await?;
+    crate::bot_link::revoke_all_in(&mut tx, &user_id).await?;
+    password_event(&mut tx, &Ctx::system(Actor::system()), &user_id).await?;
+    tx.commit().await?;
+    Ok(username)
 }
 
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {

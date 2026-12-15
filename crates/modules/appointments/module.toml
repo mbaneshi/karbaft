@@ -1,0 +1,6 @@
+id = "appointments"
+version = "0.1.0"
+label = "نوبت‌دهی"
+kernel = ">=0.0.1"
+requires = []
+provides = ["appointments"]

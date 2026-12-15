@@ -33,8 +33,26 @@ fn core_sources() -> Vec<PathBuf> {
 
 /// F20: the kernel's size budget, in lines of Rust under `crates/core/src`.
 /// It was 24,177 lines on 2026-12-11. New capability belongs in a module;
-/// raising this number is a decision, not a side effect.
-const CORE_LINE_BUDGET: usize = 24_500;
+/// raising this number is a decision, not a side effect. 24,550: atomic
+/// changeset approval (audit delta 2026-12-13, item 1). Raised to 24,800 by
+/// #211 (clinic booking, `core-change`): +256 lines for the Jalali calendar
+/// moved into core so modules share it (the server's copies were removed),
+/// `Command::VISITOR`, the `booking` page block, the `[appointments]` config,
+/// `notify::owner_via` and the SDK re-exports of the outbox and Jalali
+/// helpers; 24,786 with both.
+/// Raised to 24,900 by #276 (owner setup link, `core-change`): the one-time
+/// setup token in `core::auth` and migration 0023; 24,865 with #211 and #256.
+/// Raised to 25,000 by #318 (`core-change`): `[[sms]] provider = "smsgate"`
+/// (user, daily cap, cooldown) in `core::config`, where every provider's
+/// config is parsed, and its parse test; 24,969 with it.
+/// Raised to 25,650 by #192 (phone-code sign-in for dashboard users,
+/// `core-change`): sign-in is kernel auth. `core::phone_signin` (the verified
+/// `users.phone`, codes, the operator's password check, audit events) and
+/// `core::otp` (the code primitives end users already had, moved out of
+/// `end_user` so both share one tested implementation), `[auth]` in config
+/// and migration 0024, and the data browser hiding `user_code.code_hash`;
+/// 25,649 with them.
+const CORE_LINE_BUDGET: usize = 25_650;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

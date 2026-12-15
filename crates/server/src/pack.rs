@@ -15,6 +15,16 @@
 //! that uses it is added, and rewritten to `/media/<id>`. Each file uploads
 //! once per apply; items already on the site are kept as they are, so a
 //! second apply uploads nothing. Missing files fail before any write.
+//!
+//! **Vars.** `{{business_name}}` and `{{city}}` in any string of the pack are
+//! filled from [`PackVars`] before anything else, in one pass: a value is
+//! never expanded again, so a name holding `{{city}}`, quotes or `$(…)` lands
+//! verbatim. A missing value fills with nothing, so a pack must read well
+//! either way; `{{business_name|text}}` fills with `text` instead when the
+//! value is missing or blank (the fallback is the pack's own text, copied
+//! as it is). Any other `{{…}}` is left as it is. A pack without its own
+//! `site` settings is given the site name from a non-blank `business_name`
+//! (#336), so a demo's header carries the business's name.
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
@@ -41,6 +51,11 @@ pub struct Pack {
     pub theme: ThemeSettings,
     #[serde(default)]
     pub brain: Option<Brain>,
+    /// The modules the business uses (module ids, e.g. `appointments`,
+    /// `leads`): `apply` enables exactly these and disables the rest. `None`
+    /// leaves every module as it is (see the module notes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modules: Option<Vec<String>>,
     /// Site name and tagline; seeded only on a site that never set them.
     #[serde(default)]
     pub site: Option<SiteSettings>,
@@ -52,6 +67,10 @@ pub struct Pack {
     /// Plans for `/plans`, added by slug when missing, always archived.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plans: Vec<PackPlan>,
+    /// Rows of any entity type, added after posts and plans (see
+    /// [`SeedRow`]); this is how an industry pack ships its booking setup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seed: Vec<SeedRow>,
     /// The directory the pack was loaded from: `media/<file>` references
     /// resolve against it. `None` for built-in packs.
     #[serde(skip)]
@@ -73,6 +92,33 @@ pub struct PackPlan {
     pub quotas: std::collections::BTreeMap<String, i64>,
     #[serde(default)]
     pub position: i64,
+}
+
+/// One row of an entity type, seeded through `<type>.create`.
+///
+/// `key` names the row inside the pack. Any string in `data` that is exactly
+/// `"@<key>"` becomes the id of the row seeded (or found) under that key,
+/// which must come earlier in the list.
+///
+/// **Identity.** Each `(pack id, key)` is recorded in the `pack_seed` ledger
+/// with the row it made or found. A key in the ledger is "already there":
+/// its row is kept as the owner left it (edits included), and if the owner
+/// deleted it, it is not brought back (nor is a new row that refers to it).
+/// Only for a key the ledger does not know yet (a site seeded before the
+/// ledger existed) is a row "already there" when an existing row of the same
+/// type has an equal value for every key present in `data` (after `@key`
+/// resolution; a `null` equals a missing field); keep seed `data` to what
+/// identifies the row.
+///
+/// Types that hold personal data (a retention rule or intake fields, e.g.
+/// bookings and leads) cannot be seeded.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedRow {
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub key: String,
+    pub data: Value,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -116,11 +162,20 @@ pub fn by_name(name: &str) -> Option<Pack> {
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
-fn seeder(state: &AppState) -> Ctx {
+fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     let mut actor = Actor::system();
-    actor.perms = ["page:write", "post:write", "settings:write", "plans:write"]
-        .map(String::from)
-        .to_vec();
+    actor.perms = [
+        "page:write",
+        "post:write",
+        "settings:write",
+        "plans:write",
+        "modules:write",
+    ]
+    .map(String::from)
+    .to_vec();
+    actor
+        .perms
+        .extend(pack.seed.iter().map(|r| format!("{}:write", r.type_)));
     Ctx {
         actor,
         clock: state.clock.clone(),
@@ -153,24 +208,129 @@ async fn run(
     Ok(())
 }
 
+/// The kernel's own module: always on, never a pack's to switch.
+const KERNEL_MODULE: &str = "site";
+/// The control room's module: never a pack's to choose (see the module notes).
+pub const FLEET_MODULE: &str = "fleet";
+
+/// Every module id of this build, in registry order.
+fn module_ids(state: &AppState) -> Vec<String> {
+    state
+        .modules
+        .list()
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| m["id"].as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether `module` is on once the pack is applied: as the pack's list says
+/// when it has one, as the site has it otherwise. The kernel and the control
+/// room's module are never the pack's to switch.
+fn will_enable(state: &AppState, pack: &Pack, module: &str) -> bool {
+    match &pack.modules {
+        Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
+            list.iter().any(|m| m == module)
+        }
+        _ => state.modules.is_enabled(module),
+    }
+}
+
+/// The pack's module list names modules of this build, each once, and
+/// neither the kernel nor the control room. Checked before any write.
+fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let Some(list) = &pack.modules else {
+        return Ok(());
+    };
+    let known = module_ids(state);
+    let mut seen = BTreeSet::new();
+    for m in list {
+        anyhow::ensure!(
+            m != FLEET_MODULE && m != KERNEL_MODULE,
+            "pack may not list module `{m}`: it is not a business's to switch"
+        );
+        anyhow::ensure!(
+            known.contains(m),
+            "pack needs module {m}, which this build does not have"
+        );
+        anyhow::ensure!(seen.insert(m.as_str()), "module `{m}` is listed twice");
+    }
+    Ok(())
+}
+
+/// Switches the modules to the pack's list (see the module notes): one
+/// `module` change per module, `<id> on` or `<id> off`.
+async fn apply_modules(
+    state: &AppState,
+    ctx: &Ctx,
+    pack: &Pack,
+    dry_run: bool,
+    out: &mut Vec<PackChange>,
+) -> anyhow::Result<()> {
+    let Some(list) = &pack.modules else {
+        return Ok(());
+    };
+    let control_room = state.config.control_room.is_some();
+    for id in module_ids(state) {
+        if id == KERNEL_MODULE || (id == FLEET_MODULE && control_room) {
+            continue;
+        }
+        let want = id != FLEET_MODULE && list.contains(&id);
+        let slug = format!("{id} {}", if want { "on" } else { "off" });
+        if state.modules.is_enabled(&id) == want {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug,
+            });
+            continue;
+        }
+        if !dry_run {
+            let input = json!({"module": id, "enabled": want});
+            run(state, ctx, "modules.set_enabled", input).await?;
+        }
+        out.push(PackChange::Added {
+            kind: "module".into(),
+            slug,
+        });
+    }
+    Ok(())
+}
+
 /// Every form block must target an enabled intake entity in this build, or
 /// it would render and silently store nothing (for example the professional
-/// pack in a build without the leads module). Checked before any write.
+/// pack in a build without the leads module). Likewise a booking block needs
+/// the appointments module. Checked before any write.
 fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
-    let accepted = state.modules.intake_perms();
+    let accepts = |target: &str| {
+        state
+            .modules
+            .entity(target)
+            .is_some_and(|d| d.is_intake() && will_enable(state, pack, &d.module))
+    };
+    let bookings = will_enable(state, pack, crate::booking::MODULE);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
         while let Some(v) = stack.pop() {
             match v {
                 serde_json::Value::Object(o) => {
+                    if o.get("type").and_then(|t| t.as_str()) == Some("booking") && !bookings {
+                        return Err(anyhow!(
+                            "page `{}`: booking block needs the `appointments` module, which this build \
+                             does not have enabled; remove the block or build with that module",
+                            page.slug
+                        ));
+                    }
                     if o.get("type").and_then(|t| t.as_str()) == Some("form") {
                         let target = o
                             .get("props")
                             .and_then(|p| p.get("target"))
                             .and_then(|t| t.as_str())
                             .unwrap_or("");
-                        if !accepted.iter().any(|p| *p == format!("{target}:intake")) {
+                        if !accepts(target) {
                             return Err(anyhow!(
                                 "page `{}`: form block targets `{target}`, which this build cannot accept \
                                  (no enabled intake entity of that type); remove the form or build with that module",
@@ -373,21 +533,181 @@ impl Media<'_> {
     }
 }
 
+/// The longest value a var may hold, in characters.
+pub const MAX_VAR_CHARS: usize = 100;
+/// The largest vars file read, in bytes (the job runner's limit too).
+pub const MAX_VARS_FILE: u64 = 2048;
+
+/// What a site's pack is filled with (RFC §10): the business name and city a
+/// person typed, so they are data, never code. Each is at most
+/// [`MAX_VAR_CHARS`] characters, one line, with no control characters.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PackVars {
+    pub business_name: Option<String>,
+    pub city: Option<String>,
+}
+
+impl PackVars {
+    /// Reads `key=value` lines (`business_name`, `city`); anything else, a
+    /// repeated key, an over-long or control-character value, refuses the
+    /// whole file. The value is everything after the first `=`.
+    pub fn from_file(path: &Path) -> anyhow::Result<PackVars> {
+        let len = std::fs::metadata(path)
+            .with_context(|| format!("reading {}", path.display()))?
+            .len();
+        anyhow::ensure!(len <= MAX_VARS_FILE, "vars file over {MAX_VARS_FILE} bytes");
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let mut vars = PackVars::default();
+        for (n, line) in text.split_terminator('\n').enumerate() {
+            let n = n + 1;
+            let (key, value) = line
+                .split_once('=')
+                .ok_or_else(|| anyhow!("vars line {n}: not key=value"))?;
+            anyhow::ensure!(
+                value.chars().count() <= MAX_VAR_CHARS,
+                "vars line {n}: {key} is over {MAX_VAR_CHARS} characters"
+            );
+            anyhow::ensure!(
+                !value.chars().any(char::is_control),
+                "vars line {n}: {key} holds a control character"
+            );
+            let slot = match key {
+                "business_name" => &mut vars.business_name,
+                "city" => &mut vars.city,
+                _ => anyhow::bail!("vars line {n}: unknown key {key:?}"),
+            };
+            anyhow::ensure!(slot.is_none(), "vars line {n}: {key} given twice");
+            *slot = Some(value.to_owned());
+        }
+        Ok(vars)
+    }
+
+    /// `key` or `key|fallback`: the value, or the fallback (empty for a bare
+    /// key) when the value is missing or blank. `None` for an unknown key.
+    fn value<'a>(&'a self, inner: &'a str) -> Option<&'a str> {
+        let (key, fallback) = inner.split_once('|').unwrap_or((inner, ""));
+        let value = match key {
+            "business_name" => self.business_name.as_deref(),
+            "city" => self.city.as_deref(),
+            _ => return None,
+        };
+        Some(value.filter(|v| !v.trim().is_empty()).unwrap_or(fallback))
+    }
+
+    /// One pass over `s`: each known placeholder becomes its value, which is
+    /// copied out and never scanned again.
+    fn fill_str(&self, s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(i) = rest.find("{{") {
+            out.push_str(&rest[..i]);
+            let after = &rest[i + 2..];
+            match after
+                .find("}}")
+                .and_then(|j| Some((j, self.value(&after[..j])?)))
+            {
+                Some((j, value)) => {
+                    out.push_str(value);
+                    rest = &after[j + 2..];
+                }
+                None => {
+                    out.push_str("{{");
+                    rest = after;
+                }
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn fill_value(&self, v: &mut Value) {
+        match v {
+            Value::String(s) if s.contains("{{") => *s = self.fill_str(s),
+            Value::Array(a) => a.iter_mut().for_each(|x| self.fill_value(x)),
+            Value::Object(o) => o.values_mut().for_each(|x| self.fill_value(x)),
+            _ => {}
+        }
+    }
+}
+
+/// The pack with every string filled from `vars` (see the module notes).
+pub fn fill(pack: &Pack, vars: &PackVars) -> anyhow::Result<Pack> {
+    let mut v = serde_json::to_value(pack)?;
+    vars.fill_value(&mut v);
+    let mut filled: Pack = serde_json::from_value(v).context("filling pack vars")?;
+    filled.dir.clone_from(&pack.dir);
+    Ok(filled)
+}
+
+/// What a dry run shows of the filled text: `  <kind> <slug>: <text>` for
+/// each page or post string that held a placeholder, filled from `vars`.
+pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
+    fn walk(vars: &PackVars, v: &Value, head: &str, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) if s.contains("{{") => {
+                let filled = vars.fill_str(s);
+                if filled != *s {
+                    out.push(format!("  {head}: {filled}"));
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(vars, x, head, out)),
+            Value::Object(o) => o.values().for_each(|x| walk(vars, x, head, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for page in &pack.pages {
+        let head = format!("page {}", page.slug);
+        walk(vars, &serde_json::to_value(page)?, &head, &mut out);
+    }
+    for post in &pack.posts {
+        let head = format!("post {}", post.slug);
+        walk(vars, &serde_json::to_value(post)?, &head, &mut out);
+    }
+    Ok(out)
+}
+
+/// The site settings a pack seeds: its own `site`, or, for a pack without
+/// one (the professional pack), just the name from a non-blank
+/// `business_name` (#336). That is the demo path (`--vars` from the job
+/// runner), so a demo's header carries the business name; a plain apply
+/// without vars leaves the name for the owner's first-run checklist, where
+/// a pack's name counts as a sample to review either way (#365).
+fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
+    if let Some(site) = &pack.site {
+        return Some(site.clone());
+    }
+    let name = vars.business_name.as_deref().map(str::trim)?;
+    (!name.is_empty()).then(|| SiteSettings {
+        name: name.to_owned(),
+        ..SiteSettings::default()
+    })
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
+/// The pack is filled from `vars` first ([`fill`]).
 pub async fn apply(
     state: &AppState,
     pack: &Pack,
+    vars: &PackVars,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    let pack = &fill(pack, vars)?;
+    check_modules(state, pack)?;
     check_form_targets(state, pack)?;
     check_media(pack)?;
-    let ctx = seeder(state);
+    check_seed(state, pack)?;
+    let ctx = seeder(state, pack);
     let mut out = Vec::new();
     let mut media = Media {
         dir: pack.dir.as_deref(),
         urls: BTreeMap::new(),
     };
+
+    // First: the checks above and the seed below assume the pack's modules.
+    apply_modules(state, &ctx, pack, dry_run, &mut out).await?;
 
     let group = ThemeSettings::GROUP;
     let (_, version) = state
@@ -416,7 +736,7 @@ pub async fn apply(
         (
             "site",
             SiteSettings::GROUP,
-            pack.site.as_ref().map(serde_json::to_value),
+            site_settings(pack, vars).as_ref().map(serde_json::to_value),
         ),
         (
             "brain",
@@ -530,7 +850,208 @@ pub async fn apply(
         };
         out.push(change);
     }
+
+    let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    // Keys whose row the owner deleted: not re-made, nor what refers to them.
+    let mut gone: BTreeSet<String> = BTreeSet::new();
+    for row in &pack.seed {
+        let def = state
+            .modules
+            .entity(&row.type_)
+            .ok_or_else(|| anyhow!("seed `{}`: unknown entity type", row.key))?;
+        let slug = format!("{} {}", row.type_, row.key);
+        let kept = PackChange::Kept {
+            kind: "seed".into(),
+            slug: slug.clone(),
+        };
+        if seed_keys_in(&row.data).iter().any(|k| gone.contains(*k)) {
+            gone.insert(row.key.clone());
+            out.push(kept);
+            continue;
+        }
+        if let Some(id) = ledger_get(state, &pack.id, &row.key).await? {
+            if row_exists(state, &def.table, &id).await? {
+                ids.insert(row.key.clone(), id);
+            } else {
+                gone.insert(row.key.clone());
+            }
+            out.push(kept);
+            continue;
+        }
+        let mut data = row.data.clone();
+        resolve_keys(&mut data, &ids, &row.key)?;
+        let (id, change) = match find_seeded(state, &def.table, &data).await? {
+            Some(id) => {
+                if !dry_run {
+                    ledger_put(state, &pack.id, &row.key, &row.type_, &id).await?;
+                }
+                (id, "=")
+            }
+            None if dry_run => (format!("@new:{}", row.key), "+"),
+            None => {
+                let name = format!("{}.create", row.type_);
+                let made = state
+                    .commands
+                    .run(&ctx, &name, json!({ "data": data }))
+                    .await
+                    .map_err(|e| anyhow!("{name} (seed `{}`): {e}", row.key))?;
+                let id = made["id"]
+                    .as_str()
+                    .ok_or_else(|| anyhow!("{name} returned no id"))?
+                    .to_owned();
+                ledger_put(state, &pack.id, &row.key, &row.type_, &id).await?;
+                (id, "+")
+            }
+        };
+        ids.insert(row.key.clone(), id);
+        out.push(if change == "+" {
+            PackChange::Added {
+                kind: "seed".into(),
+                slug,
+            }
+        } else {
+            kept
+        });
+    }
     Ok(out)
+}
+
+/// The `@key` names a seed row's data refers to.
+fn seed_keys_in(v: &Value) -> Vec<&str> {
+    match v {
+        Value::String(s) => s.strip_prefix('@').into_iter().collect(),
+        Value::Array(a) => a.iter().flat_map(seed_keys_in).collect(),
+        Value::Object(o) => o.values().flat_map(seed_keys_in).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The row a pack's seed key made or found earlier (`pack_seed`).
+async fn ledger_get(state: &AppState, pack: &str, key: &str) -> anyhow::Result<Option<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT entity_id FROM pack_seed WHERE pack_id = ? AND key = ?")
+            .bind(pack)
+            .bind(key)
+            .fetch_optional(&state.pool)
+            .await?,
+    )
+}
+
+async fn ledger_put(
+    state: &AppState,
+    pack: &str,
+    key: &str,
+    type_: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT OR IGNORE INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES (?, ?, ?, ?)",
+    )
+    .bind(pack)
+    .bind(key)
+    .bind(type_)
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
+    Ok(())
+}
+
+async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<bool> {
+    // `table` comes from the module registry, never from the pack.
+    let sql = format!("SELECT COUNT(*) FROM {table} WHERE id = ?");
+    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(n > 0)
+}
+
+/// Every seed row names a known entity type of an enabled module, keys are
+/// unique, and each `@key` names an earlier row. Checked before any write.
+fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let mut seen = BTreeSet::new();
+    for row in &pack.seed {
+        let def = state.modules.entity(&row.type_).ok_or_else(|| {
+            anyhow!(
+                "pack needs module: no module of this build has entity type `{}` (seed `{}`)",
+                row.type_,
+                row.key
+            )
+        })?;
+        if !will_enable(state, pack, &def.module) {
+            return Err(anyhow!("pack needs module {}", def.module));
+        }
+        if def.retention_days.is_some() || !def.intake_fields.is_empty() {
+            return Err(anyhow!("pack may not seed personal data: {}", row.type_));
+        }
+        if !row.data.is_object() {
+            return Err(anyhow!("seed `{}`: data must be an object", row.key));
+        }
+        if !seen.insert(row.key.as_str()) {
+            return Err(anyhow!("seed key `{}` is used twice", row.key));
+        }
+        let known: BTreeMap<String, String> = pack
+            .seed
+            .iter()
+            .take_while(|r| r.key != row.key)
+            .map(|r| (r.key.clone(), String::new()))
+            .collect();
+        resolve_keys(&mut row.data.clone(), &known, &row.key)?;
+    }
+    Ok(())
+}
+
+/// Replaces each string that is exactly `@<key>` with that key's id.
+fn resolve_keys(v: &mut Value, ids: &BTreeMap<String, String>, row: &str) -> anyhow::Result<()> {
+    match v {
+        Value::String(s) => {
+            if let Some(key) = s.strip_prefix('@') {
+                let id = ids
+                    .get(key)
+                    .ok_or_else(|| anyhow!("seed `{row}`: `@{key}` names no earlier seed row"))?;
+                *s = id.clone();
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                resolve_keys(x, ids, row)?;
+            }
+        }
+        Value::Object(o) => {
+            for x in o.values_mut() {
+                resolve_keys(x, ids, row)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The id of a row of `table` whose data equals `want` on every key of
+/// `want` (a `null` equals a missing field).
+async fn find_seeded(
+    state: &AppState,
+    table: &str,
+    want: &Value,
+) -> anyhow::Result<Option<String>> {
+    let Some(want) = want.as_object() else {
+        return Ok(None);
+    };
+    // `table` comes from the module registry, never from the pack.
+    let sql = format!("SELECT id, data FROM {table} ORDER BY created_at, id");
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(&state.pool)
+        .await?;
+    for (id, data) in rows {
+        let have: Value = serde_json::from_str(&data)?;
+        let same = want
+            .iter()
+            .all(|(k, v)| have.get(k).unwrap_or(&Value::Null) == v);
+        if same {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// A pack from a directory holding `pack.json`, or from that file itself.
@@ -579,6 +1100,41 @@ mod tests {
         assert!(refs_in("media/../secret").is_empty(), "no path tricks");
         assert!(refs_in("media/.hidden").is_empty());
         assert!(refs_in("](media/../x)").is_empty());
+    }
+
+    #[test]
+    fn fill_is_one_pass() {
+        let vars = PackVars {
+            business_name: Some("{{city}} $(x)".into()),
+            city: Some("شیراز".into()),
+        };
+        assert_eq!(
+            vars.fill_str("{{business_name}}/{{city}}/{{other}}/{{"),
+            "{{city}} $(x)/شیراز/{{other}}/{{"
+        );
+        assert_eq!(PackVars::default().fill_str("a{{city}}b"), "ab");
+    }
+
+    #[test]
+    fn fill_falls_back_when_missing_or_blank() {
+        let none = PackVars::default();
+        assert_eq!(
+            none.fill_str("{{business_name|دفتر}} در {{city|شهر شما}}"),
+            "دفتر در شهر شما"
+        );
+        let blank = PackVars {
+            business_name: Some("  ".into()),
+            city: Some(String::new()),
+        };
+        assert_eq!(blank.fill_str("{{business_name|ما}}/{{city|x}}"), "ما/x");
+        let given = PackVars {
+            business_name: Some("تابان|{{city|y}}".into()),
+            city: Some("شیراز".into()),
+        };
+        assert_eq!(
+            given.fill_str("{{business_name|ما}}/{{city|x}}/{{other|z}}"),
+            "تابان|{{city|y}}/شیراز/{{other|z}}"
+        );
     }
 
     #[test]

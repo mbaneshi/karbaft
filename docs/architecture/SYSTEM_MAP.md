@@ -12,12 +12,36 @@
 | `crm` | مشتریان | 0.1.0 |  | crm |
 | `fleet` | ناوگان | 0.1.0 |  | fleet |
 | `knowledge` | دانش | 0.1.0 |  | knowledge |
+| `appointments` | نوبت‌دهی | 0.1.0 |  | appointments |
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 
-## Commands (44)
+## Commands (96)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
+| `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
+| `appointment.cancel_by_link` | `appointment:visit` | never | The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent. |
+| `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |
+| `appointment.day` | `booking:read` | auto | One day's schedule, grouped by provider, with each booking's status and the statuses it may move to. For an agent the patient's name and mobile are hidden. |
+| `appointment.find_slots` | `appointment:visit` | auto | List the bookable services, then the providers of a service, then free days, then free start times (service, provider or "any", day). Returns no personal data. |
+| `appointment.hold` | `appointment:visit` | never | Reserve a free slot (a find_slots token) for a patient's name and mobile: held for minutes pending an SMS code, or booked outright when the code is switched off. Visitors only. |
+| `appointment.release_hold` | `appointment:system` | never | Release a held booking whose code could not be sent: it becomes expired and its time is free again. Any other status is left as it is. System only. |
+| `appointment.reschedule` | `booking:write` | ask | Move a booking to a new free slot: the old booking is cancelled and a new one made in the same step, so no time is ever double-booked or lost. |
+| `appointment.run_due` | `appointment:system` | never | Expire lapsed holds and queue the day-before reminder SMS (once per booking, from the reminder hour in the location's timezone). System only. |
+| `appointment.set_status` | `booking:write` | ask | Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled. |
+| `availability_override.create` | `availability_override:write` | ask | Create a availability_override (استثنای تقویم); returns its id and version. |
+| `availability_override.delete` | `availability_override:write` | ask | Delete a availability_override (استثنای تقویم); optimistic lock by version, needs approval for agents. |
+| `availability_override.update` | `availability_override:write` | ask | Update a availability_override (استثنای تقویم); optimistic lock by version. |
+| `availability_rule.create` | `availability_rule:write` | ask | Create a availability_rule (ساعت کاری); returns its id and version. |
+| `availability_rule.delete` | `availability_rule:write` | ask | Delete a availability_rule (ساعت کاری); optimistic lock by version, needs approval for agents. |
+| `availability_rule.update` | `availability_rule:write` | ask | Update a availability_rule (ساعت کاری); optimistic lock by version. |
+| `booking.create` | `booking:write` | ask | Create a booking (نوبت); returns its id and version. |
+| `booking.delete` | `booking:write` | ask | Delete a booking (نوبت); optimistic lock by version, needs approval for agents. |
+| `booking.erase` | `booking:erase` | never | Erase a booking (نوبت); erases personal data on request; people only, never agents. |
+| `booking.update` | `booking:write` | ask | Update a booking (نوبت); optimistic lock by version. |
+| `booking_settings.create` | `booking_settings:write` | ask | Create a booking_settings (تنظیمات نوبت‌دهی); returns its id and version. |
+| `booking_settings.delete` | `booking_settings:write` | ask | Delete a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version, needs approval for agents. |
+| `booking_settings.update` | `booking_settings:write` | ask | Update a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
@@ -35,9 +59,17 @@
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
+| `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
+| `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent); nothing is built until the founder accepts it. |
+| `fleet.site.resume` | `fleet:lifecycle` | ask | Resume a suspended site built from a request. |
+| `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
 | `fleet_customer_site.delete` | `fleet_customer_site:write` | ask | Delete a fleet_customer_site (سایت مشتری); optimistic lock by version, needs approval for agents. |
 | `fleet_customer_site.update` | `fleet_customer_site:write` | ask | Update a fleet_customer_site (سایت مشتری); optimistic lock by version. |
+| `fleet_site_request.create` | `fleet_site_request:write` | ask | Create a fleet_site_request (درخواست سایت); returns its id and version. |
+| `fleet_site_request.delete` | `fleet_site_request:write` | ask | Delete a fleet_site_request (درخواست سایت); optimistic lock by version, needs approval for agents. |
+| `fleet_site_request.erase` | `fleet_site_request:erase` | never | Erase a fleet_site_request (درخواست سایت); erases personal data on request; people only, never agents. |
+| `fleet_site_request.update` | `fleet_site_request:write` | ask | Update a fleet_site_request (درخواست سایت); optimistic lock by version. |
 | `kb_source.create` | `kb_source:write` | ask | Create a kb_source (منبع دانش); returns its id and version. |
 | `kb_source.delete` | `kb_source:write` | ask | Delete a kb_source (منبع دانش); optimistic lock by version, needs approval for agents. |
 | `kb_source.update` | `kb_source:write` | ask | Update a kb_source (منبع دانش); optimistic lock by version. |
@@ -47,7 +79,28 @@
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
+| `location.create` | `location:write` | ask | Create a location (شعبه); returns its id and version. |
+| `location.delete` | `location:write` | ask | Delete a location (شعبه); optimistic lock by version, needs approval for agents. |
+| `location.update` | `location:write` | ask | Update a location (شعبه); optimistic lock by version. |
 | `modules.set_enabled` | `modules:write` | ask | Enable or disable a module for this site. |
+| `provider.create` | `provider:write` | ask | Create a provider (پزشک); returns its id and version. |
+| `provider.delete` | `provider:write` | ask | Delete a provider (پزشک); optimistic lock by version, needs approval for agents. |
+| `provider.update` | `provider:write` | ask | Update a provider (پزشک); optimistic lock by version. |
+| `provider_service.create` | `provider_service:write` | ask | Create a provider_service (خدمتِ پزشک); returns its id and version. |
+| `provider_service.delete` | `provider_service:write` | ask | Delete a provider_service (خدمتِ پزشک); optimistic lock by version, needs approval for agents. |
+| `provider_service.update` | `provider_service:write` | ask | Update a provider_service (خدمتِ پزشک); optimistic lock by version. |
+| `resource_pool.create` | `resource_pool:write` | ask | Create a resource_pool (گروه منابع); returns its id and version. |
+| `resource_pool.delete` | `resource_pool:write` | ask | Delete a resource_pool (گروه منابع); optimistic lock by version, needs approval for agents. |
+| `resource_pool.update` | `resource_pool:write` | ask | Update a resource_pool (گروه منابع); optimistic lock by version. |
+| `resource_unit.create` | `resource_unit:write` | ask | Create a resource_unit (منبع); returns its id and version. |
+| `resource_unit.delete` | `resource_unit:write` | ask | Delete a resource_unit (منبع); optimistic lock by version, needs approval for agents. |
+| `resource_unit.update` | `resource_unit:write` | ask | Update a resource_unit (منبع); optimistic lock by version. |
+| `service.create` | `service:write` | ask | Create a service (خدمت); returns its id and version. |
+| `service.delete` | `service:write` | ask | Delete a service (خدمت); optimistic lock by version, needs approval for agents. |
+| `service.update` | `service:write` | ask | Update a service (خدمت); optimistic lock by version. |
+| `service_requirement.create` | `service_requirement:write` | ask | Create a service_requirement (نیاز خدمت); returns its id and version. |
+| `service_requirement.delete` | `service_requirement:write` | ask | Delete a service_requirement (نیاز خدمت); optimistic lock by version, needs approval for agents. |
+| `service_requirement.update` | `service_requirement:write` | ask | Update a service_requirement (نیاز خدمت); optimistic lock by version. |
 | `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products (newest first), optionally of one category; `next` is the cursor for the following page. |
 | `shop.product` | `shop_product:read` | ask | Show one published product by slug: price, photos, description, its category and the attributes its category marks for the site, in the category's order. |
 | `shop.product.check` | `shop_product:read` | ask | Check a product's attribute values against its category's attribute set; returns `errors` as JSON pointers into the product (`/attributes/2/value`) with a code each. |

@@ -64,6 +64,12 @@ export interface ObjectSchema {
 	'x-icon'?: string;
 	/** On an entity: its menu section id, else «محتوا». */
 	'x-section'?: string;
+	/** On an entity: `false` keeps it out of the menu (another screen shows it). */
+	'x-menu'?: boolean;
+	/** On an entity: its menu order (`MenuEntry.order`), else 20. */
+	'x-menu-order'?: number;
+	/** On an entity: listed under its section's «تنظیمات پیشرفته» fold. */
+	'x-menu-advanced'?: boolean;
 	/** On an entity: one plain Persian line on what it holds (Daftar). */
 	'x-description'?: string;
 }

@@ -46,6 +46,11 @@ impl MessengerSender {
         MessengerSender { providers }
     }
 
+    /// Whether any provider is set up.
+    pub fn configured(&self) -> bool {
+        !self.providers.is_empty()
+    }
+
     /// `Unavailable`, `Quota` and `Auth` (provider-wide faults) fall through
     /// to the next provider; `InvalidRecipient` and `Other` stop; the first
     /// Ok id wins.

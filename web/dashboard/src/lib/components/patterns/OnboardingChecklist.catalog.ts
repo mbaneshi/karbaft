@@ -10,8 +10,8 @@ const ORDER: [StepKey, string][] = [
 	['bale', '/settings/notify'],
 	['first_post', '/e/post/new']
 ];
-const steps = (done: StepKey[]): OnboardingStep[] =>
-	ORDER.map(([key, href]) => ({ key, done: done.includes(key), href, skippable: key === 'first_post' }));
+const steps = (done: StepKey[], review: StepKey[] = []): OnboardingStep[] =>
+	ORDER.map(([key, href]) => ({ key, done: done.includes(key), review: review.includes(key), href, skippable: key === 'first_post' }));
 
 export const entry: CatalogEntry = {
 	id: 'onboarding-checklist',
@@ -24,7 +24,8 @@ export const entry: CatalogEntry = {
 	component: OnboardingChecklist,
 	props: [
 		{ name: 'remember', type: 'boolean', doc: 'Default true. False: read and write no browser storage (the gallery).' },
-		{ name: 'steps', type: 'OnboardingStep[]', required: true, doc: '{ key, done, href, skippable } in the server order (GET /v1/onboarding); href has no /admin base.' }
+		{ name: 'steps', type: 'OnboardingStep[]', required: true, doc: '{ key, done, review, href, skippable } in the server order (GET /v1/onboarding); href has no /admin base. review: a pack\'s sample (#365), shown with a «نمونه» badge and «همین بماند».' },
+		{ name: 'onconfirm', type: '(key) => Promise<void>', doc: 'Keeps a review step as it is (POST /v1/onboarding/confirm/{key}); without it only the edit link shows.' }
 	],
 	variants: ['open list', 'finished line'],
 	slots: [],
@@ -44,13 +45,14 @@ export const entry: CatalogEntry = {
 		'--font-size-lg',
 		'--font-size-sm',
 		'--color-state-success',
+		'--color-state-danger',
 		'--color-text-muted',
 		'--color-text-brand',
 		'--size-touch'
 	],
 	data: {
 		shape: 'records',
-		fields: 'steps: { key: name | contact | logo | privacy | bale | first_post, done, href, skippable }[]',
+		fields: 'steps: { key: name | contact | logo | privacy | bale | first_post, done, review, href, skippable }[]',
 		source: 'onboarding.Onboarding'
 	},
 	phone: 'One column: the step text takes the row and its buttons wrap under it; every control keeps the touch size.',

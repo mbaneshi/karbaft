@@ -1,0 +1,26 @@
+{
+  "any_provider": true,
+  "assignment": "earliest",
+  "buffer_after_min": 0,
+  "buffer_before_min": 0,
+  "cancel_window_hours": 24,
+  "closed_weekdays": [
+    "fri"
+  ],
+  "confirmation": "auto",
+  "hold_min": 10,
+  "horizon_days": 30,
+  "location_modes": [
+    "in_person"
+  ],
+  "max_future_with_code": 3,
+  "max_future_without_code": 1,
+  "min_notice_min": 120,
+  "online": true,
+  "owner_alert": "both",
+  "payment": "none",
+  "reminder": true,
+  "reminder_hour": 18,
+  "self_cancel": true,
+  "sms_code": true
+}

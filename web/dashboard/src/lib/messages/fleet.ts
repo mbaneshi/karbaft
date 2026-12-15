@@ -71,3 +71,87 @@ export function diskText(bytes: number | null): string {
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, 'گیگابایت'] : [bytes / MIB, 'مگابایت'];
 	return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
+
+/** Copy for «ساخت دمو» (#194, #201): site requests, the founder's accept, suspend and resume. */
+export const REQUESTS = {
+	nav: 'ساخت دمو',
+	title: 'ساخت دمو',
+	intro:
+		'برای یک کسب‌وکار سایت نمونه بسازید. هر درخواست تا وقتی شما «تأیید» نزنید ساخته نمی‌شود؛ بعد از ساخت، پیوند یک‌بارمصرف گذاشتن رمز ورود با پیامک برای صاحب کسب‌وکار می‌رود.',
+	formTitle: 'درخواست تازه',
+	site: 'نام سایت',
+	siteHint: 'حروف کوچک انگلیسی، رقم و خط تیره؛ ۳ تا ۳۱ نویسه. نشانی می‌شود <نام>.<دامنه>.',
+	pack: 'بسته',
+	packHint: 'نوع کسب‌وکار؛ متن و چیدمان نمونهٔ سایت از این بسته می‌آید.',
+	/** #363: the site name is suggested from the business name and checked as it is typed. */
+	siteFree: 'این نام آزاد است.',
+	siteChecks: {
+		empty: 'نام سایت را بنویسید.',
+		format: 'فقط حروف کوچک انگلیسی، رقم و خط تیره؛ با حرف شروع شود؛ ۳ تا ۳۱ نویسه.',
+		reserved: 'این نام برای کار خود سامانه کنار گذاشته شده است.',
+		taken: 'این نام پیش‌تر گرفته یا درخواست شده است.',
+		ok: ''
+	} as Record<string, string>,
+	latinName: 'نام کسب‌وکار به حروف لاتین است؛ معمولاً فارسی نوشته می‌شود.',
+	cityHint: 'بنویسید تا شهر پیدا شود؛ شهری که در فهرست نیست هم پذیرفته می‌شود.',
+	otherCity: (q: string) => `«${q}» (شهر دیگر)`,
+	cityRequired: 'شهر را انتخاب کنید.',
+	businessRequired: 'نام کسب‌وکار را بنویسید.',
+	businessName: 'نام کسب‌وکار',
+	city: 'شهر',
+	phone: 'موبایل صاحب کسب‌وکار',
+	phoneHint: 'پیوند ورود به این شماره پیامک می‌شود.',
+	host: 'سرور',
+	noHost: 'هنوز سروری تعریف نشده است.',
+	consent: 'صاحب کسب‌وکار با شرایط و تماس دربارهٔ سایتش موافقت کرده است.',
+	submit: 'ثبت درخواست',
+	created: 'درخواست ثبت شد. برای ساخت، «تأیید» را بزنید.',
+	listTitle: 'درخواست‌ها',
+	empty: 'هنوز درخواستی ثبت نشده است.',
+	emptyText: 'با فرم بالا نخستین دمو را بخواهید.',
+	cols: { site: 'سایت', business: 'کسب‌وکار', city: 'شهر', state: 'وضعیت', actions: 'کار' },
+	accept: 'تأیید',
+	suspend: 'توقف',
+	resume: 'ادامه',
+	accepted: 'تأیید شد؛ سرور ساخت را شروع می‌کند.',
+	suspended: 'درخواست توقف فرستاده شد.',
+	resumed: 'درخواست ادامه فرستاده شد.',
+	failedAt: 'مرحلهٔ ناموفق',
+	linkFailedHint: 'سایت ساخته شد ولی پیامک پیوند نرسید؛ پیوند تازه را دستی بفرستید.',
+	states: {
+		requested: 'در انتظار تأیید',
+		accepted: 'تأیید شد',
+		provisioning: 'در حال ساخت',
+		ready: 'آماده',
+		failed: 'ناموفق',
+		link_failed: 'پیوند نرسید',
+		suspending: 'در حال توقف',
+		suspended: 'متوقف',
+		resuming: 'در حال ادامه'
+	} as Record<string, string>,
+	/** Field codes the request command adds to the schema keywords. */
+	fieldCodes: {
+		throttle: 'این شماره در ۲۴ ساعت گذشته یک درخواست داده است.',
+		taken: 'این نام سایت پیش‌تر درخواست شده است.',
+		consent: 'بدون رضایت صاحب کسب‌وکار نمی‌شود درخواست داد.',
+		phone: 'شمارهٔ موبایل به شکل ۰۹xxxxxxxxx باشد.',
+		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.'
+	} as Record<string, string>
+};
+
+/** The badge tone of a request state. */
+export function stateTone(state: string): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {
+	switch (state) {
+		case 'ready':
+			return 'success';
+		case 'failed':
+		case 'link_failed':
+			return 'danger';
+		case 'suspended':
+			return 'warning';
+		case 'requested':
+			return 'neutral';
+		default:
+			return 'info';
+	}
+}

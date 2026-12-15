@@ -16,12 +16,22 @@ export function entitySection(e: EntityInfo): SectionId {
 	return (SECTION_IDS as readonly string[]).includes(s ?? '') ? (s as SectionId) : 'content';
 }
 
-/** One entry per enabled entity type, in module order. */
+/**
+ * One entry per enabled entity type, in module order. The schema may move it
+ * (`x-menu-order`), fold it under «تنظیمات پیشرفته» (`x-menu-advanced`) or
+ * keep it out of the menu when another screen shows it (`x-menu: false`).
+ */
 export const menu: MenuDecl = ({ entities }) =>
-	entities.map((e) => ({
-		label: e.label_plural,
-		href: `/e/${e.type}`,
-		icon: entityIcon(e),
-		order: 20,
-		section: entitySection(e)
-	}));
+	entities
+		.filter((e) => e.schema?.['x-menu'] !== false)
+		.map((e) => {
+			const order = e.schema?.['x-menu-order'];
+			return {
+				label: e.label_plural,
+				href: `/e/${e.type}`,
+				icon: entityIcon(e),
+				order: typeof order === 'number' ? order : 20,
+				section: entitySection(e),
+				...(e.schema?.['x-menu-advanced'] === true ? { advanced: true } : {})
+			};
+		});

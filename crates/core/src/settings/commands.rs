@@ -48,13 +48,18 @@ impl Command for UpdateSettings {
         let version = self
             .store
             .put(ctx, &input.group, input.value, input.version)
-            .await
-            .map_err(|e| match e {
-                SettingsError::UnknownGroup => CommandError::UnknownGroup,
-                SettingsError::Conflict { current } => CommandError::Conflict { current },
-                SettingsError::Invalid(errs) => CommandError::Invalid(errs),
-                SettingsError::Other(err) => CommandError::Other(err),
-            })?;
+            .await?;
         Ok(UpdateSettingsOutput { version })
+    }
+}
+
+impl From<SettingsError> for CommandError {
+    fn from(e: SettingsError) -> CommandError {
+        match e {
+            SettingsError::UnknownGroup => CommandError::UnknownGroup,
+            SettingsError::Conflict { current } => CommandError::Conflict { current },
+            SettingsError::Invalid(errs) => CommandError::Invalid(errs),
+            SettingsError::Other(err) => CommandError::Other(err),
+        }
     }
 }

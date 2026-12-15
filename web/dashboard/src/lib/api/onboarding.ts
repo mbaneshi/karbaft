@@ -5,11 +5,17 @@ import { request } from './core';
  * fixed order; `href` is a dashboard path without the `/admin` base. A skip is
  * the browser's own business, so the server only says which step may be skipped.
  */
-export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'first_post';
+export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'phone' | 'first_post';
 
 export interface OnboardingStep {
 	key: StepKey;
 	done: boolean;
+	/**
+	 * The content is there but not the owner's yet (#365): what a pack seeded,
+	 * or a privacy text not confirmed. The owner edits it (`href`) or keeps it
+	 * as it is (`confirmStep`).
+	 */
+	review?: boolean;
 	href: string;
 	skippable: boolean;
 }
@@ -21,3 +27,6 @@ export interface Onboarding {
 }
 
 export const onboarding = () => request<Onboarding>('GET', '/v1/onboarding');
+
+/** The owner keeps a step's content as it is («همین بماند»); answers the new checklist. */
+export const confirmStep = (key: StepKey) => request<Onboarding>('POST', `/v1/onboarding/confirm/${encodeURIComponent(key)}`);

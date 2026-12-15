@@ -1,0 +1,375 @@
+<script lang="ts">
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { fleetStatus, listSiteRequests, requestSite, siteAction, type SiteRequest } from '$lib/api/fleet';
+	import {
+		Badge,
+		Button,
+		Checkbox,
+		Combobox,
+		EmptyState,
+		ErrorPanel,
+		Ltr,
+		PageHeader,
+		Select,
+		Skeleton,
+		TextField,
+		toasts
+	} from '$lib/components';
+	import { fieldMessage, problemMessage } from '$lib/messages';
+	import { REQUESTS, stateTone } from '$lib/messages/fleet';
+	import { CITIES, PACKS, checkSite, latinOnly, normalMobile, suggestSite } from './form';
+
+	type Row = { id: string; version: number; data: SiteRequest };
+
+	let rows = $state<Row[] | null>(null);
+	let hosts = $state<string[]>([]);
+	/** Site names already in use: earlier requests (not failed) and every host's sites. */
+	let taken = $state<string[]>([]);
+	let loadError = $state('');
+	/** The operator typed a site name: stop suggesting one from the business name. */
+	let siteEdited = $state(false);
+	let cityQuery = $state('');
+
+	let site = $state('');
+	let pack = $state('professional');
+	let businessName = $state('');
+	let city = $state('');
+	let phone = $state('');
+	let hostId = $state('');
+	let consent = $state(false);
+	let errors = $state<Record<string, string>>({});
+	let formError = $state('');
+	let saving = $state(false);
+	let busy = $state('');
+
+	async function load() {
+		loadError = '';
+		try {
+			const [list, status] = await Promise.all([listSiteRequests(), fleetStatus()]);
+			rows = list.items;
+			hosts = status.hosts.map((h) => h.host_id);
+			taken = [
+				...list.items.filter((r) => r.data.state !== 'failed').map((r) => r.data.site),
+				...status.hosts.flatMap((h) => h.report?.sites.map((s) => s.site) ?? [])
+			];
+			if (!hostId && hosts.length > 0) hostId = hosts[0];
+		} catch (e) {
+			loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+		}
+	}
+
+	$effect(() => {
+		load();
+	});
+
+	// The site name follows the business name until the operator types one.
+	$effect(() => {
+		const suggested = suggestSite(businessName);
+		if (!siteEdited) site = suggested;
+	});
+	const siteState = $derived(checkSite(site, taken));
+	const siteError = $derived(
+		site.trim() === '' || siteState === 'ok' || siteState === 'empty' ? undefined : REQUESTS.siteChecks[siteState]
+	);
+	const mobileOk = $derived(phone.trim() === '' || normalMobile(phone) !== null);
+	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
+	const packOptions = PACKS.map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }));
+	const cityOptions = $derived.by(() => {
+		const q = cityQuery.trim();
+		const found = (q ? CITIES.filter((c) => c.includes(q)) : CITIES).slice(0, 50).map((c) => ({ value: c, label: c }));
+		return q && !CITIES.includes(q) ? [...found, { value: q, label: REQUESTS.otherCity(q) }] : found;
+	});
+
+	/** Field errors by field name, from the command's `error_codes` (pointers like `/phone`). */
+	function fieldErrors(p: Problem): Record<string, string> {
+		const out: Record<string, string> = {};
+		for (const [ptr, code] of Object.entries(p.error_codes ?? {})) {
+			const field = ptr.replace(/^\/(data\/)?/, '');
+			out[field || 'form'] = REQUESTS.fieldCodes[code as string] ?? fieldMessage(code as string);
+		}
+		return out;
+	}
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		errors = {};
+		formError = '';
+		const mobile = normalMobile(phone);
+		const local: Record<string, string> = {};
+		if (siteState !== 'ok') local.site = REQUESTS.siteChecks[siteState];
+		if (!mobile) local.phone = REQUESTS.fieldCodes.phone;
+		if (!city.trim()) local.city = REQUESTS.cityRequired;
+		if (!businessName.trim()) local.business_name = REQUESTS.businessRequired;
+		if (!consent) local.consent = REQUESTS.fieldCodes.consent;
+		if (Object.keys(local).length > 0) {
+			errors = local;
+			return;
+		}
+		saving = true;
+		try {
+			await requestSite({
+				site: site.trim(),
+				pack: pack.trim(),
+				business_name: businessName.trim(),
+				city: city.trim(),
+				phone: mobile ?? phone.trim(),
+				consent,
+				host_id: hostId
+			});
+			toasts.show(REQUESTS.created, 'success');
+			site = businessName = city = phone = cityQuery = '';
+			siteEdited = false;
+			consent = false;
+			await load();
+		} catch (err) {
+			if (err instanceof Problem) {
+				errors = fieldErrors(err);
+				if (Object.keys(errors).length === 0) formError = problemMessage(err);
+			} else formError = NETWORK_ERROR;
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function act(verb: 'accept' | 'suspend' | 'resume', id: string) {
+		busy = `${verb}:${id}`;
+		try {
+			await siteAction(verb, id);
+			toasts.show({ accept: REQUESTS.accepted, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
+			await load();
+		} catch (err) {
+			const codes = err instanceof Problem ? Object.values(err.error_codes ?? {}) : [];
+			const msg =
+				codes.length > 0
+					? (REQUESTS.fieldCodes[codes[0] as string] ?? problemMessage(err as Problem))
+					: err instanceof Problem
+						? problemMessage(err)
+						: NETWORK_ERROR;
+			toasts.show(msg, 'danger');
+		} finally {
+			busy = '';
+		}
+	}
+</script>
+
+<PageHeader title={REQUESTS.title} description={REQUESTS.intro} />
+
+<section class="card" aria-labelledby="new-request">
+	<h2 id="new-request">{REQUESTS.formTitle}</h2>
+	<form onsubmit={submit} novalidate data-testid="request-form">
+		<div class="grid">
+			<Select id="rq-pack" label={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required />
+			<TextField
+				id="rq-business"
+				label={REQUESTS.businessName}
+				hint={nameWarning}
+				bind:value={businessName}
+				error={errors.business_name}
+				required
+				maxlength={100}
+			/>
+			<TextField
+				id="rq-site"
+				label={REQUESTS.site}
+				hint={siteState === 'ok' ? REQUESTS.siteFree : REQUESTS.siteHint}
+				bind:value={site}
+				oninput={() => (siteEdited = true)}
+				error={errors.site ?? siteError}
+				required
+				dir="ltr"
+				autocomplete="off"
+			/>
+			<Combobox
+				id="rq-city"
+				label={REQUESTS.city}
+				hint={REQUESTS.cityHint}
+				options={cityOptions}
+				bind:value={city}
+				onsearch={(q) => {
+					// What is typed counts as the city (a city not in the list too); a pick replaces it.
+					cityQuery = q;
+					city = q.trim();
+				}}
+				error={errors.city}
+				required
+			/>
+			<TextField
+				id="rq-phone"
+				label={REQUESTS.phone}
+				hint={REQUESTS.phoneHint}
+				type="tel"
+				bind:value={phone}
+				error={errors.phone ?? (mobileOk ? undefined : REQUESTS.fieldCodes.phone)}
+				required
+				dir="ltr"
+				inputmode="tel"
+				placeholder="09xxxxxxxxx"
+			/>
+			<Select
+				id="rq-host"
+				label={REQUESTS.host}
+				options={hosts.map((h) => ({ value: h, label: h }))}
+				bind:value={hostId}
+				error={errors.host_id ?? (hosts.length === 0 && rows ? REQUESTS.noHost : undefined)}
+				required
+			/>
+		</div>
+		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
+		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
+		{#if formError || errors.form}<p class="error" role="alert">{formError || errors.form}</p>{/if}
+		<div>
+			<Button type="submit" variant="primary" loading={saving} disabled={hosts.length === 0}>{REQUESTS.submit}</Button>
+		</div>
+	</form>
+</section>
+
+<section aria-labelledby="request-list" class="list">
+	<h2 id="request-list">{REQUESTS.listTitle}</h2>
+	{#if loadError}
+		<ErrorPanel message={loadError} onretry={load} />
+	{:else if !rows}
+		<Skeleton lines={3} />
+	{:else if rows.length === 0}
+		<div data-testid="empty"><EmptyState title={REQUESTS.empty} text={REQUESTS.emptyText} icon="plus" /></div>
+	{:else}
+		<div class="scroll">
+			<table data-testid="requests">
+				<thead>
+					<tr>
+						<th>{REQUESTS.cols.site}</th>
+						<th>{REQUESTS.cols.business}</th>
+						<th>{REQUESTS.cols.city}</th>
+						<th>{REQUESTS.cols.state}</th>
+						<th>{REQUESTS.cols.actions}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each rows as r (r.id)}
+						{@const st = r.data.state}
+						<tr>
+							<td data-label={REQUESTS.cols.site}><Ltr text={r.data.site} /></td>
+							<td data-label={REQUESTS.cols.business}>{r.data.business_name}</td>
+							<td data-label={REQUESTS.cols.city}>{r.data.city}</td>
+							<td data-label={REQUESTS.cols.state}>
+								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
+								{#if st === 'failed' && r.data.failed_step}
+									<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
+								{/if}
+								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
+							</td>
+							<td class="actions" data-label={REQUESTS.cols.actions}>
+								{#if st === 'requested'}
+									<Button variant="primary" loading={busy === `accept:${r.id}`} onclick={() => act('accept', r.id)}>{REQUESTS.accept}</Button>
+								{:else if st === 'ready' || st === 'link_failed'}
+									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
+								{:else if st === 'suspended'}
+									<Button loading={busy === `resume:${r.id}`} onclick={() => act('resume', r.id)}>{REQUESTS.resume}</Button>
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</section>
+
+<style>
+	.card,
+	.list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-stack);
+		min-inline-size: 0;
+	}
+	.card {
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		margin-block-end: var(--space-gap-stack);
+	}
+	h2 {
+		margin: 0;
+		font-size: var(--font-size-lg);
+	}
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-stack);
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		gap: var(--space-gap-stack);
+	}
+	.error {
+		margin: 0;
+		color: var(--color-state-danger);
+		font-size: var(--font-size-sm);
+	}
+	.muted {
+		display: block;
+		margin-block-start: 0.25rem;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.scroll {
+		overflow-x: auto;
+	}
+	table {
+		inline-size: 100%;
+		border-collapse: collapse;
+		font-size: var(--font-size-sm);
+	}
+	th,
+	td {
+		text-align: start;
+		padding: 0.375rem var(--space-gap-inline);
+		border-block-end: 1px solid var(--color-border-default);
+		vertical-align: top;
+	}
+	th {
+		color: var(--color-text-muted);
+		font-weight: 600;
+	}
+	.actions {
+		white-space: nowrap;
+	}
+	/* A phone: one block per request, each cell under its column name. */
+	@media (max-width: 40rem) {
+		table,
+		tbody,
+		tr,
+		td {
+			display: block;
+		}
+		thead {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		tr {
+			padding-block: var(--space-gap-inline);
+			border-block-end: 1px solid var(--color-border-default);
+		}
+		td {
+			display: grid;
+			grid-template-columns: 6rem 1fr;
+			gap: var(--space-gap-inline);
+			border: 0;
+			padding-block: 0.25rem;
+		}
+		td::before {
+			content: attr(data-label);
+			color: var(--color-text-muted);
+			font-weight: 600;
+		}
+		td.actions:empty,
+		td.actions:not(:has(button)) {
+			display: none;
+		}
+	}
+</style>

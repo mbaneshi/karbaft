@@ -15,6 +15,7 @@ export const ONBOARDING = {
 		logo: 'نشان (لوگو) خودتان را بگذارید',
 		privacy: 'متن حریم خصوصی را بخوانید و منتشر کنید',
 		bale: 'گفتگوی بله را وصل کنید تا درخواست‌ها به شما برسد',
+		phone: 'شماره موبایلتان را ثبت کنید تا بدون رمز عبور، با کد پیامکی وارد شوید',
 		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
@@ -22,6 +23,13 @@ export const ONBOARDING = {
 	skip: 'لازم ندارم',
 	later: 'بعداً',
 	finished: 'همهٔ گام‌های شروع انجام شد. سایت شما آماده است.',
+	/** A step whose content a pack seeded, or a privacy text not confirmed yet (#365). */
+	sample: 'نمونه؛ بررسی کنید',
+	review: 'بررسی و ویرایش',
+	keep: 'همین بماند',
+	/** The privacy text is a promise in the owner's name: the word says they read it. */
+	keepPrivacy: 'خواندم؛ همین بماند',
+	keepFailed: 'ثبت نشد؛ دوباره امتحان کنید.',
 	/** Read out for a closed step; the tick alone would be colour and shape only. */
 	closed: 'انجام شده',
 	open: 'انجام نشده'

@@ -98,13 +98,27 @@ async function choose(page: Page, id: string, label: string) {
 /** The preview frame's page (theme and site screens). */
 const frame = (page: Page) => page.frameLocator('iframe[data-preview-mode]').locator('html');
 
+/** A read inside the preview frame that may land while the preview redraws the
+ * page (a new preset, the dark switch). Such a read gets `undefined`, so the
+ * `expect.poll` around it asks again instead of failing (#224); any other error
+ * still fails the test. */
+const REDRAW = /Execution context was destroyed|Frame was detached|navigation/i;
+async function whileRedrawing<T>(read: () => Promise<T>): Promise<T | undefined> {
+	try {
+		return await read();
+	} catch (e) {
+		if (REDRAW.test(String(e))) return undefined;
+		throw e;
+	}
+}
+
 /** Wait until the screen (and on the theme and site screens, the preview page with its font) has settled. */
 async function settle(page: Page, group: string) {
 	await page.waitForSelector('form.schema-form');
 	if (group === 'theme' || group === 'site') {
 		await page.waitForSelector('iframe[data-preview-mode]');
 		await frame(page).locator('nav').first().waitFor();
-		await frame(page).evaluate(() => document.fonts.ready);
+		await expect.poll(() => whileRedrawing(() => frame(page).evaluate(() => document.fonts.ready.then(() => true)))).toBe(true);
 	}
 	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
 }
@@ -235,7 +249,8 @@ test('theme form by keyboard: the preview follows each change; custom shows the 
 	await open(page, '/settings/theme', 'light');
 	await settle(page, 'theme');
 	// The brand colour the site's own page is drawn with, in the frame.
-	const brand = () => frame(page).evaluate((el) => getComputedStyle(el).getPropertyValue('--color-text-brand').trim().toLowerCase());
+	const brand = () =>
+		whileRedrawing(() => frame(page).evaluate((el) => getComputedStyle(el).getPropertyValue('--color-text-brand').trim().toLowerCase()));
 	await expect.poll(brand).toBe(FIXTURE.derive.orosi.modes.light['color.text.brand']);
 	await expect(page.getByLabel('رنگ اصلی', { exact: true })).toHaveCount(0);
 

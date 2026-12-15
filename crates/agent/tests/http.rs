@@ -414,7 +414,10 @@ fn self_test_refuses_wildcard_listen() {
     }
 }
 
-/// A fake ops wrapper: prints `body` and exits with `code`.
+/// A fake ops wrapper: prints `body` and exits with `code`. Run it through
+/// `/bin/sh` (see `self_test_with_ops`), not exec'd directly: another test
+/// thread forking while this file is open for writing makes exec fail with
+/// ETXTBSY ("text file busy"), a flake seen in CI.
 fn fake_ops(dir: &tempfile::TempDir, body: &str, code: i32) -> String {
     use std::os::unix::fs::PermissionsExt;
     let path = dir.path().join("ops.sh");
@@ -430,7 +433,7 @@ fn fake_ops(dir: &tempfile::TempDir, body: &str, code: i32) -> String {
 fn self_test_with_ops(ops: &str) -> (anyhow::Result<Config>, String) {
     let k = key();
     let f = write_config(&format!(
-        "host_id = \"host-1\"\nlisten = \"10.77.0.2:7700\"\ntrusted_keys = [\"{}\"]\nops_command = [\"{ops}\"]\n",
+        "host_id = \"host-1\"\nlisten = \"10.77.0.2:7700\"\ntrusted_keys = [\"{}\"]\nops_command = [\"/bin/sh\", \"{ops}\"]\n",
         k.public_key().to_base64()
     ));
     let mut out = Vec::new();
@@ -518,4 +521,16 @@ fn config_defaults() {
         ))
     );
     assert_eq!(c.disk_path, std::path::Path::new("/var/lib"));
+    assert_eq!(
+        c.spool_dir,
+        std::path::Path::new("/var/lib/karb-agent/jobs")
+    );
+    assert_eq!(
+        c.state_dir,
+        std::path::Path::new("/var/lib/karb-agent/state")
+    );
+    assert_eq!(
+        c.result_dir,
+        std::path::Path::new("/var/lib/karb-agent/results")
+    );
 }

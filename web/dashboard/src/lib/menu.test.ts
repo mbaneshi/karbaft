@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowed, buildMenu, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
+import { allowed, buildMenu, currentEntry, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
 import { entityIcon, entitySection } from '../routes/e/menu';
 
@@ -24,9 +24,11 @@ describe('menu registry', () => {
 			'/outbox',
 			'/files',
 			'/daftar',
+			'/modules',
 			'/end-users',
 			'/fleet',
 			'/usage',
+			'/fleet/requests',
 			'/wallet',
 			'/plans',
 			'/account'
@@ -37,6 +39,7 @@ describe('menu registry', () => {
 		const pages = Object.keys(import.meta.glob('../routes/*/**/+page.svelte'));
 		const folders = new Set(pages.map((p) => p.split('/')[2]));
 		folders.delete('login'); // the sign-in page is outside the shell
+		folders.delete('setup'); // so is the owner's first-password page
 		const declared = new Set(Object.keys(routeMenus).map((p) => p.split('/')[2]));
 		for (const f of folders) expect(declared, `routes/${f}/menu.ts`).toContain(f);
 	});
@@ -54,6 +57,9 @@ describe('menu registry', () => {
 		expect(hrefs({ ...ctx, controlRoom: undefined })).not.toContain('/fleet');
 		expect(hrefs({ ...ctx, perms: ['page:*'] })).not.toContain('/fleet');
 		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).toContain('/fleet');
+		// Making demos needs its own grant (owner only today).
+		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).not.toContain('/fleet/requests');
+		expect(hrefs({ ...ctx, controlRoom: false })).not.toContain('/fleet/requests');
 	});
 
 	it('no two static or control-room entries share an order', () => {
@@ -85,11 +91,49 @@ describe('menu registry', () => {
 			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
 			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
 			['assistant', ['/agent', '/settings/brain']],
-			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet']],
+			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet', '/fleet/requests']],
 			['money', ['/usage', '/wallet', '/plans']],
-			['system', ['/outbox', '/daftar', '/account']]
+			['system', ['/outbox', '/daftar', '/modules', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
+	});
+
+	it('gathers booking into one «نوبت‌دهی» section: the day view first, rare screens folded (#366)', () => {
+		const ent = (type: string, schema: object) => ({ type, label: type, label_plural: type, schema }) as EntityInfo;
+		const booking = { 'x-section': 'booking' };
+		const entities = [
+			ent('location', { ...booking, 'x-menu-order': 26, 'x-menu-advanced': true }),
+			ent('service', { ...booking, 'x-menu-order': 24 }),
+			ent('provider', { ...booking, 'x-menu-order': 23 }),
+			ent('availability_rule', { ...booking, 'x-menu-order': 25 }),
+			ent('booking', { ...booking, 'x-menu': false }),
+			ent('booking_settings', { ...booking, 'x-menu': false })
+		];
+		const sections = groupMenu(buildMenu(routeMenus, { ...ctx, entities }));
+		const s = sections.find((x) => x.id === 'booking');
+		expect(s?.items.map((e) => [e.href, e.advanced === true])).toEqual([
+			['/appointments', false],
+			['/e/provider', false],
+			['/e/service', false],
+			['/e/availability_rule', false],
+			['/e/location', true],
+			['/appointments/settings', true]
+		]);
+		// One list of bookings: the entity list is reached from the day view.
+		const all = sections.flatMap((x) => x.items.map((e) => e.href));
+		expect(all).not.toContain('/e/booking');
+		expect(all).not.toContain('/e/booking_settings');
+		expect(sections.map((x) => x.id).indexOf('booking')).toBe(1);
+	});
+
+	it('the current entry is the deepest one holding the page', () => {
+		const entries = [
+			{ label: 'a', href: '/appointments', order: 22 },
+			{ label: 'b', href: '/appointments/settings', order: 27 }
+		];
+		expect(currentEntry(entries, '/appointments/settings')?.href).toBe('/appointments/settings');
+		expect(currentEntry(entries, '/appointments')?.href).toBe('/appointments');
+		expect(currentEntry(entries, '/wallet')).toBeUndefined();
 	});
 
 	it("takes an entity's icon and section from its schema, else a folder under content", () => {

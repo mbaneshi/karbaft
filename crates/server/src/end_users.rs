@@ -289,46 +289,6 @@ fn fa_digits(s: &str) -> String {
         .collect()
 }
 
-/// Gregorian to Jalali (the arithmetic of the common `jdf` routine).
-pub fn to_jalali(gy: i32, gm: u32, gd: u32) -> (i32, u32, u32) {
-    const G_D_M: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-    let (gy, gm, gd) = (i64::from(gy), i64::from(gm), i64::from(gd));
-    let gy2 = if gm > 2 { gy + 1 } else { gy };
-    let mut days = 355_666 + 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100
-        + (gy2 + 399) / 400
-        + gd
-        + G_D_M[(gm - 1) as usize];
-    let mut jy = -1595 + 33 * (days / 12_053);
-    days %= 12_053;
-    jy += 4 * (days / 1461);
-    days %= 1461;
-    if days > 365 {
-        jy += (days - 1) / 365;
-        days = (days - 1) % 365;
-    }
-    let (jm, jd) = if days < 186 {
-        (1 + days / 31, 1 + days % 31)
-    } else {
-        (7 + (days - 186) / 30, 1 + (days - 186) % 30)
-    };
-    (jy as i32, jm as u32, jd as u32)
-}
-
-const JALALI_MONTHS: [&str; 12] = [
-    "فروردین",
-    "اردیبهشت",
-    "خرداد",
-    "تیر",
-    "مرداد",
-    "شهریور",
-    "مهر",
-    "آبان",
-    "آذر",
-    "دی",
-    "بهمن",
-    "اسفند",
-];
-
 /// A stored UTC timestamp as a Persian Jalali day in the site's zone,
 /// e.g. `۱۷ آذر ۱۴۰۵`.
 fn jalali_day(state: &AppState, stored: &str) -> String {
@@ -336,8 +296,11 @@ fn jalali_day(state: &AppState, stored: &str) -> String {
         return String::new();
     };
     let local = t.with_timezone(&state.config.tz());
-    let (y, m, d) = to_jalali(local.year(), local.month(), local.day());
-    fa_digits(&format!("{d} {} {y}", JALALI_MONTHS[(m - 1) as usize]))
+    let (y, m, d) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
+    fa_digits(&format!(
+        "{d} {} {y}",
+        karb_core::jalali::MONTHS[(m - 1) as usize]
+    ))
 }
 
 // ------------------------------------------------------------- handlers
@@ -751,11 +714,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn jalali_dates() {
-        assert_eq!(to_jalali(2026, 12, 8), (1405, 9, 17));
-        assert_eq!(to_jalali(2025, 3, 21), (1404, 1, 1));
-        assert_eq!(to_jalali(2024, 3, 19), (1402, 12, 29));
-        assert_eq!(to_jalali(2024, 3, 20), (1403, 1, 1));
+    fn fa_digits_map() {
         assert_eq!(fa_digits("12 x"), "۱۲ x");
     }
 

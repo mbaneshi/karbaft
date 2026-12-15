@@ -1,0 +1,753 @@
+{
+  "id": "salon",
+  "version": 1,
+  "modules": ["appointments", "leads"],
+  "theme": {
+    "preset": "custom",
+    "primary": "#7A2E58",
+    "accent": "#D9A441",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|سالن زیبایی}}",
+    "industry": "آرایش و زیبایی",
+    "services": [
+      {
+        "name": "کوتاهی مو",
+        "price": null,
+        "note": "کوتاهی و حالت‌دهی با مشاورهٔ مدل."
+      },
+      {
+        "name": "رنگ مو",
+        "price": null,
+        "note": "رنگ کامل یا ریشه با رنگ‌های استاندارد."
+      },
+      {
+        "name": "هایلایت و بالیاژ",
+        "price": null,
+        "note": "روشن کردن بخشی از مو با تکنیک دلخواه."
+      },
+      {
+        "name": "کاشت و ترمیم ناخن",
+        "price": null,
+        "note": "کاشت ژل یا پودر و ترمیم."
+      },
+      {
+        "name": "اصلاح و لیفت ابرو",
+        "price": null,
+        "note": "اصلاح، رنگ و لیفت ابرو."
+      },
+      {
+        "name": "پاکسازی پوست",
+        "price": null,
+        "note": "پاکسازی عمیق و ماسک متناسب با پوست."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "شنبه تا پنجشنبه ۱۰ تا ۲۰",
+    "tone": "گرم، صمیمی و حرفه‌ای",
+    "audience": "بانوان {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|سالن زیبایی}}",
+    "tagline": "نوبت آنلاین، همان ساعتی که می‌خواهید",
+    "primary_color": "#7A2E58",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "نوبت آنلاین",
+        "href": "/nobat"
+      },
+      {
+        "label": "خدمات",
+        "href": "/services"
+      },
+      {
+        "label": "نمونه‌کار",
+        "href": "/gallery"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "header_cta_label": "نوبت بگیرید",
+    "header_cta_href": "/nobat",
+    "footer_links": [
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** سالن، همکاران، قیمت‌ها و نوبت‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|سالن زیبایی}}",
+                  "subtitle": "مو، ناخن و پوست در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
+                  "cta_label": "نوبت آنلاین",
+                  "cta_href": "/nobat"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "why",
+                "type": "cards",
+                "props": {
+                  "title": "چرا ما",
+                  "items": [
+                    {
+                      "title": "بدون انتظار",
+                      "body": "ساعت خالی هر همکار را ببینید و رزرو کنید."
+                    },
+                    {
+                      "title": "مواد استاندارد",
+                      "body": "رنگ و مواد مجاز با تاریخ معتبر."
+                    },
+                    {
+                      "title": "بهداشت",
+                      "body": "ابزار استریل و یک‌بارمصرف برای هر مشتری."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "نوبت آنلاین چطور است؟",
+                      "answer": "خدمت و همکار و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود."
+                    },
+                    {
+                      "question": "برای رنگ مو باید تست بدهم؟",
+                      "answer": "برای مراجعهٔ اول، تست حساسیت را چند روز پیش از نوبت انجام می‌دهیم."
+                    },
+                    {
+                      "question": "قیمت‌ها قطعی است؟",
+                      "answer": "قیمت به طول و حجم مو بستگی دارد؛ پیش از شروع کار قیمت دقیق را می‌گوییم."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "سؤالی دارید؟",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "nobat",
+      "title": "نوبت آنلاین",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "nobat",
+                "type": "booking",
+                "props": {
+                  "title": "نوبت بگیرید"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "خدمات",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات و قیمت‌ها",
+                  "intro": "قیمت‌ها حدودی و به تومان است.",
+                  "items": [
+                    {
+                      "name": "کوتاهی مو",
+                      "description": "کوتاهی و حالت‌دهی با مشاورهٔ مدل.",
+                      "price": "از ۴۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "رنگ مو",
+                      "description": "رنگ کامل یا ریشه با رنگ‌های استاندارد.",
+                      "price": "از ۲ میلیون تومان"
+                    },
+                    {
+                      "name": "هایلایت و بالیاژ",
+                      "description": "روشن کردن بخشی از مو با تکنیک دلخواه.",
+                      "price": "از ۴ میلیون تومان"
+                    },
+                    {
+                      "name": "کاشت و ترمیم ناخن",
+                      "description": "کاشت ژل یا پودر و ترمیم.",
+                      "price": "از ۸۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "اصلاح و لیفت ابرو",
+                      "description": "اصلاح، رنگ و لیفت ابرو.",
+                      "price": "از ۳۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "پاکسازی پوست",
+                      "description": "پاکسازی عمیق و ماسک متناسب با پوست.",
+                      "price": "از ۹۰۰ هزار تومان"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "gallery",
+      "title": "نمونه‌کار",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "gallery",
+                "type": "text",
+                "props": {
+                  "markdown": "## نمونه‌کارها\n\nعکس کارهای خودتان را از پیشخوان این‌جا بگذارید. در این نمونه، جای عکس‌ها خالی است."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "**ساعت کار:** شنبه تا پنجشنبه ۱۰ تا ۲۰\n\nبرای نوبت از [نوبت آنلاین](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به سالن",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "hair-care-winter",
+      "title": "مراقبت از موی رنگ‌شده در زمستان",
+      "published": true,
+      "published_at": null,
+      "body": "هوای سرد و خشک رنگ مو را زودتر کدر می‌کند.\n\n1. **شامپوی بدون سولفات** استفاده کنید.\n2. **آب ولرم**، نه داغ.\n3. هفته‌ای یک بار **ماسک مو**.\n\nبرای ترمیم رنگ، [نوبت بگیرید](/nobat)."
+    }
+  ],
+  "seed": [
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|سالن زیبایی}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "s1",
+      "data": {
+        "name": "مریم نمونه",
+        "title": "متخصص رنگ و مو",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "s2",
+      "data": {
+        "name": "نگار نمونه",
+        "title": "متخصص ناخن",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "s3",
+      "data": {
+        "name": "الهام نمونه",
+        "title": "متخصص پوست و ابرو",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "cut",
+      "data": {
+        "name": "کوتاهی مو",
+        "description": "کوتاهی و حالت‌دهی با مشاورهٔ مدل.",
+        "duration_min": 45,
+        "price_text": "از ۴۰۰ هزار تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "color",
+      "data": {
+        "name": "رنگ مو",
+        "description": "رنگ کامل یا ریشه با رنگ‌های استاندارد.",
+        "duration_min": 120,
+        "price_text": "از ۲ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "highlight",
+      "data": {
+        "name": "هایلایت و بالیاژ",
+        "description": "روشن کردن بخشی از مو با تکنیک دلخواه.",
+        "duration_min": 180,
+        "price_text": "از ۴ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "nails",
+      "data": {
+        "name": "کاشت و ترمیم ناخن",
+        "description": "کاشت ژل یا پودر و ترمیم.",
+        "duration_min": 90,
+        "price_text": "از ۸۰۰ هزار تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "brows",
+      "data": {
+        "name": "اصلاح و لیفت ابرو",
+        "description": "اصلاح، رنگ و لیفت ابرو.",
+        "duration_min": 40,
+        "price_text": "از ۳۰۰ هزار تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "skin",
+      "data": {
+        "name": "پاکسازی پوست",
+        "description": "پاکسازی عمیق و ماسک متناسب با پوست.",
+        "duration_min": 60,
+        "price_text": "از ۹۰۰ هزار تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "s1-cut",
+      "data": {
+        "provider": "@s1",
+        "service": "@cut"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "s1-color",
+      "data": {
+        "provider": "@s1",
+        "service": "@color"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "s1-highlight",
+      "data": {
+        "provider": "@s1",
+        "service": "@highlight"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "s2-nails",
+      "data": {
+        "provider": "@s2",
+        "service": "@nails"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "s3-brows",
+      "data": {
+        "provider": "@s3",
+        "service": "@brows"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "s3-skin",
+      "data": {
+        "provider": "@s3",
+        "service": "@skin"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-sat-10",
+      "data": {
+        "provider": "@s1",
+        "weekday": "sat",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-sun-10",
+      "data": {
+        "provider": "@s1",
+        "weekday": "sun",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-mon-10",
+      "data": {
+        "provider": "@s1",
+        "weekday": "mon",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-tue-10",
+      "data": {
+        "provider": "@s1",
+        "weekday": "tue",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-wed-10",
+      "data": {
+        "provider": "@s1",
+        "weekday": "wed",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-thu-10",
+      "data": {
+        "provider": "@s1",
+        "weekday": "thu",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-sat-10",
+      "data": {
+        "provider": "@s2",
+        "weekday": "sat",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-sun-10",
+      "data": {
+        "provider": "@s2",
+        "weekday": "sun",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-mon-10",
+      "data": {
+        "provider": "@s2",
+        "weekday": "mon",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-tue-10",
+      "data": {
+        "provider": "@s2",
+        "weekday": "tue",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-wed-10",
+      "data": {
+        "provider": "@s2",
+        "weekday": "wed",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-thu-10",
+      "data": {
+        "provider": "@s2",
+        "weekday": "thu",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s3-sat-10",
+      "data": {
+        "provider": "@s3",
+        "weekday": "sat",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s3-sun-10",
+      "data": {
+        "provider": "@s3",
+        "weekday": "sun",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s3-mon-10",
+      "data": {
+        "provider": "@s3",
+        "weekday": "mon",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s3-tue-10",
+      "data": {
+        "provider": "@s3",
+        "weekday": "tue",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s3-wed-10",
+      "data": {
+        "provider": "@s3",
+        "weekday": "wed",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s3-thu-10",
+      "data": {
+        "provider": "@s3",
+        "weekday": "thu",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-sat-16",
+      "data": {
+        "provider": "@s1",
+        "weekday": "sat",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-mon-16",
+      "data": {
+        "provider": "@s1",
+        "weekday": "mon",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s1-wed-16",
+      "data": {
+        "provider": "@s1",
+        "weekday": "wed",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-sat-16",
+      "data": {
+        "provider": "@s2",
+        "weekday": "sat",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-mon-16",
+      "data": {
+        "provider": "@s2",
+        "weekday": "mon",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "s2-wed-16",
+      "data": {
+        "provider": "@s2",
+        "weekday": "wed",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false,
+        "provider_label": "آرایشگر",
+        "provider_question": "کدام آرایشگر؟"
+      }
+    }
+  ]
+}

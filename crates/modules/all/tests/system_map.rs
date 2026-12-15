@@ -7,7 +7,7 @@
 //!
 //! The map describes the default build, so it is compared (and written)
 //! only when every module behind a default feature is compiled in.
-#![cfg(all(feature = "leads", feature = "shop"))]
+#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use karb_core::testkit::TestSite;
 use serde_json::Value;
