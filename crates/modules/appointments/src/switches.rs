@@ -122,7 +122,8 @@ pub struct ProviderSwitches {
         "key", "online", "sms_code", "confirmation", "any_provider", "assignment",
         "min_notice_min", "horizon_days", "hold_min", "closed_weekdays", "self_cancel",
         "cancel_window_hours", "reminder", "reminder_hour", "owner_alert",
-        "max_future_with_code", "max_future_without_code"
+        "max_future_with_code", "max_future_without_code",
+        "provider_label", "provider_question"
     ],
     "x-icon" = "settings",
     "x-section" = "settings",
@@ -179,6 +180,39 @@ pub struct BookingSettings {
     #[serde(default)]
     #[schemars(range(max = 50), extend("x-label" = "سقف نوبت‌های آینده بدون کد", "x-hint" = "همان سقف، وقتی کد پیامکی خاموش است."))]
     pub max_future_without_code: Option<u32>,
+    /// What the business calls the one a booking is with: «پزشک» in a
+    /// clinic, «آرایشگر» in a salon, «سالن» in a restaurant. Empty: «پزشک».
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "نام ارائه‌دهنده", "x-widget" = "text", "x-hint" = "مثلاً پزشک، آرایشگر، وکیل یا سالن؛ در داشبورد و صفحهٔ نوبت."))]
+    pub provider_label: Option<String>,
+    /// The booking block's question when the visitor picks one, e.g.
+    /// «کدام آرایشگر؟». Empty: «نوبت با چه کسی باشد؟».
+    #[serde(default)]
+    #[schemars(length(max = 120), extend("x-label" = "پرسش انتخاب", "x-widget" = "text", "x-hint" = "پرسشی که بازدیدکننده پیش از انتخاب می‌بیند؛ مثلاً «کدام سالن؟»."))]
+    pub provider_question: Option<String>,
+}
+
+/// Default for [`BookingSettings::provider_label`].
+pub const PROVIDER_LABEL: &str = "پزشک";
+/// Default for [`BookingSettings::provider_question`].
+pub const PROVIDER_QUESTION: &str = "نوبت با چه کسی باشد؟";
+
+impl BookingSettings {
+    /// The site's word for the one a booking is with, or the default.
+    pub fn provider_label(&self) -> String {
+        text_or(self.provider_label.as_deref(), PROVIDER_LABEL)
+    }
+    /// The booking block's provider question, or the default.
+    pub fn provider_question(&self) -> String {
+        text_or(self.provider_question.as_deref(), PROVIDER_QUESTION)
+    }
+}
+
+fn text_or(v: Option<&str>, default: &str) -> String {
+    v.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default)
+        .to_owned()
 }
 
 /// The switches in force for one booking after inheritance.

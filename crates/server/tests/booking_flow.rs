@@ -949,3 +949,44 @@ mod cancel_link {
         assert_eq!(booking_rows(&t).await[0]["status"], "booked");
     }
 }
+
+/// The provider question and the staff word come from booking settings, so
+/// a restaurant asks «کدام سالن؟» (#364's wording gap); defaults otherwise.
+#[cfg(feature = "appointments")]
+mod wording {
+    use crate::booking_common::*;
+    use axum::http::StatusCode;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn the_provider_question_is_the_sites_own() {
+        let t = setup(Setup::default()).await;
+        let (s, _, html) = get(&t, &format!("/book?s={}", t.svc)).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(html.contains("<p>نوبت با چه کسی باشد؟</p>"), "{html}");
+
+        let t = setup(Setup {
+            settings: json!({"provider_label": "سالن", "provider_question": "کدام سالن؟"}),
+            ..Setup::default()
+        })
+        .await;
+        let (_, _, html) = get(&t, &format!("/book?s={}", t.svc)).await;
+        assert!(html.contains("<p>کدام سالن؟</p>"), "{html}");
+        assert!(!html.contains("نوبت با چه کسی باشد؟"), "{html}");
+        let out = t
+            .state
+            .commands
+            .run(&owner(), "appointment.day", json!({"date": "2026-12-16"}))
+            .await
+            .unwrap();
+        assert_eq!(out["provider_label"], "سالن");
+        let out = t
+            .state
+            .commands
+            .run(&owner(), "appointment.find_slots", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(out["provider_label"], "سالن");
+        assert_eq!(out["provider_question"], "کدام سالن؟");
+    }
+}

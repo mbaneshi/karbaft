@@ -24,6 +24,8 @@
 	let attempt = $state(0);
 	let busy = $state<string | null>(null);
 	let creating = $state(false);
+	/** The day view's words in the site's own term (`provider_label`). */
+	const words = $derived(APPT.words(day?.provider_label));
 	/** The booking being moved, with what the picker starts from. */
 	let moving = $state<{ id: string; service: string; provider: string } | null>(null);
 	let movingOpen = $state(false);
@@ -80,7 +82,7 @@
 	}
 </script>
 
-<PageHeader title={APPT.title} description={APPT.intro}>
+<PageHeader title={APPT.title} description={words.intro}>
 	{#snippet actions()}
 		<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>
 		<Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button>
@@ -105,7 +107,7 @@
 	{:else if !day}
 		<Skeleton lines={6} />
 	{:else if day.providers.length === 0}
-		<EmptyState title={APPT.noProviders} icon="calendar" />
+		<EmptyState title={words.none} icon="calendar" />
 	{:else}
 		<div class="columns">
 			{#each day.providers as p (p.id)}
