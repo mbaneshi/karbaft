@@ -13,10 +13,10 @@
   "number": 393,
   "title": "First outcome trial: fewer missed dental appointments, from suggestions to approved actions to ",
   "status": "Backlog",
-  "horizon": "Later",
+  "horizon": "Next",
   "lane": "Personal AI",
   "box": "Customer space",
-  "priority": "P3",
+  "priority": "P2",
   "gate": "none"
  },
  {
@@ -163,10 +163,10 @@
   "number": 377,
   "title": "Sales loop in karbaft.ir's own dashboard: clinic pipeline, KPI board, demo from a lead, assisti",
   "status": "Backlog",
-  "horizon": "Later",
+  "horizon": "Next",
   "lane": "Control room",
   "box": "Engine",
-  "priority": "P3",
+  "priority": "P1",
   "gate": "none"
  },
  {
@@ -456,7 +456,7 @@
   "horizon": "Now",
   "lane": "Payments and SMS",
   "box": "Engine",
-  "priority": "P2",
+  "priority": "P1",
   "gate": "Enamad-Zibal"
  },
  {
@@ -1036,7 +1036,7 @@
   "horizon": "Next",
   "lane": "Control room",
   "box": "Control room",
-  "priority": "P2",
+  "priority": "P1",
   "gate": "none"
  },
  {
