@@ -50,7 +50,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// `users.phone`, codes, the operator's password check, audit events) and
 /// `core::otp` (the code primitives end users already had, moved out of
 /// `end_user` so both share one tested implementation), `[auth]` in config
-/// and migration 0024; 25,642 with them.
+/// and migration 0024, and the data browser hiding `user_code.code_hash`;
+/// 25,649 with them.
 const CORE_LINE_BUDGET: usize = 25_650;
 
 #[test]
