@@ -246,3 +246,65 @@ fn professional_pack_names_the_business() {
     assert!(plain.contains("در شهر شما"), "about: {plain}");
     assert!(plain.contains("به وب‌سایت دفتر خوش آمدید"), "post: {plain}");
 }
+
+/// #336: a demo (vars from the job runner) shows the business name in the
+/// header from the start, even from a pack without its own `site`; a plain
+/// apply, or a blank name, leaves the site name for the owner.
+#[tokio::test]
+async fn a_demo_is_named_after_the_business() {
+    use karb_core::settings::site::SiteSettings;
+    let dir = vars_pack();
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    assert!(p.site.is_none(), "the test pack has no `site` of its own");
+
+    let (state, _d) = site().await;
+    let vars = PackVars {
+        business_name: Some("  کلینیک تابان ".into()),
+        city: Some("شیراز".into()),
+    };
+    let preview = pack::apply(&state, &p, &vars, true).await.unwrap();
+    assert!(
+        preview.iter().any(|c| c.to_string() == "+ site site"),
+        "{preview:?}"
+    );
+    pack::apply(&state, &p, &vars, false).await.unwrap();
+    let s: SiteSettings = state.settings.get_typed().await.unwrap();
+    assert_eq!(s.name, "کلینیک تابان");
+    assert_eq!(s.tagline, SiteSettings::default().tagline);
+    // Written by the pack, so the checklist shows it as a sample (#365).
+    let kind: String = sqlx::query_scalar(
+        "SELECT actor_kind FROM event_log WHERE entity_type = 'settings' AND entity_id = 'site'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(kind, "system");
+
+    for vars in [
+        PackVars::default(),
+        PackVars {
+            business_name: Some("   ".into()),
+            city: None,
+        },
+    ] {
+        // Without the pages, whose titles need the name.
+        let mut bare = p.clone();
+        bare.pages.clear();
+        bare.posts.clear();
+        let (state, _d) = site().await;
+        pack::apply(&state, &bare, &vars, false).await.unwrap();
+        let (_, version) = state.settings.get("site").await.unwrap();
+        assert_eq!(version, 0, "{vars:?}: the name stays the owner's to set");
+    }
+
+    // A pack with its own `site` keeps it (its name may use the var itself).
+    let (state, _d) = site().await;
+    let mut own = p.clone();
+    own.site = Some(SiteSettings {
+        name: "{{business_name|دفتر}} و همکاران".into(),
+        ..SiteSettings::default()
+    });
+    pack::apply(&state, &own, &vars, false).await.unwrap();
+    let s: SiteSettings = state.settings.get_typed().await.unwrap();
+    assert_eq!(s.name, "  کلینیک تابان  و همکاران");
+}

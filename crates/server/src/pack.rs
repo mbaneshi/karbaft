@@ -22,7 +22,9 @@
 //! verbatim. A missing value fills with nothing, so a pack must read well
 //! either way; `{{business_name|text}}` fills with `text` instead when the
 //! value is missing or blank (the fallback is the pack's own text, copied
-//! as it is). Any other `{{…}}` is left as it is.
+//! as it is). Any other `{{…}}` is left as it is. A pack without its own
+//! `site` settings is given the site name from a non-blank `business_name`
+//! (#336), so a demo's header carries the business's name.
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
@@ -559,6 +561,23 @@ pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
     Ok(out)
 }
 
+/// The site settings a pack seeds: its own `site`, or, for a pack without
+/// one (the professional pack), just the name from a non-blank
+/// `business_name` (#336). That is the demo path (`--vars` from the job
+/// runner), so a demo's header carries the business name; a plain apply
+/// without vars leaves the name for the owner's first-run checklist, where
+/// a pack's name counts as a sample to review either way (#365).
+fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
+    if let Some(site) = &pack.site {
+        return Some(site.clone());
+    }
+    let name = vars.business_name.as_deref().map(str::trim)?;
+    (!name.is_empty()).then(|| SiteSettings {
+        name: name.to_owned(),
+        ..SiteSettings::default()
+    })
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 /// The pack is filled from `vars` first ([`fill`]).
@@ -606,7 +625,7 @@ pub async fn apply(
         (
             "site",
             SiteSettings::GROUP,
-            pack.site.as_ref().map(serde_json::to_value),
+            site_settings(pack, vars).as_ref().map(serde_json::to_value),
         ),
         (
             "brain",
