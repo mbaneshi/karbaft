@@ -277,7 +277,7 @@ Layout:
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
 | `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
-| `pack-apply <site> <pack> [vars-file]` | `karb pack apply --pack <pack>` as the site's own user; the vars file (business name, city) is handed to the site's process as a systemd credential, never read by karb-ctl |
+| `pack-apply <site> <pack> [vars-file]` | `karb pack apply --pack <pack>` as the site's own user; the vars file (business name, city) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |

@@ -1,6 +1,7 @@
 {
   "id": "salon",
   "version": 1,
+  "modules": ["appointments", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#7A2E58",
@@ -743,7 +744,9 @@
         "online": true,
         "sms_code": false,
         "reminder": false,
-        "self_cancel": false
+        "self_cancel": false,
+        "provider_label": "آرایشگر",
+        "provider_question": "کدام آرایشگر؟"
       }
     }
   ]

@@ -1,6 +1,7 @@
 {
   "id": "dental",
   "version": 1,
+  "modules": ["appointments", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#0E6E6E",
@@ -635,7 +636,9 @@
         "online": true,
         "sms_code": false,
         "reminder": false,
-        "self_cancel": false
+        "self_cancel": false,
+        "provider_label": "پزشک",
+        "provider_question": "نوبت با کدام پزشک باشد؟"
       }
     }
   ]

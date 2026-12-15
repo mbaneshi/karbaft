@@ -1,6 +1,7 @@
 {
   "id": "restaurant",
   "version": 1,
+  "modules": ["appointments", "shop", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#7A2E1F",
@@ -1076,7 +1077,9 @@
         "online": true,
         "sms_code": false,
         "reminder": false,
-        "self_cancel": false
+        "self_cancel": false,
+        "provider_label": "سالن",
+        "provider_question": "کدام سالن؟"
       }
     }
   ]

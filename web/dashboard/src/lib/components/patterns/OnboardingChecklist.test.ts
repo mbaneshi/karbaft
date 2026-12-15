@@ -28,6 +28,29 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('onboarding checklist', () => {
+	it('marks a pack\'s sample as «نمونه», not done, and keeps it on the owner\'s word (#365)', async () => {
+		const list = steps().map((s) => (s.key === 'name' || s.key === 'privacy' ? { ...s, review: true } : s));
+		const onconfirm = vi.fn().mockResolvedValue(undefined);
+		render(OnboardingChecklist, { steps: list, onconfirm, remember: false });
+		expect(screen.getByText('۰ از ۶ انجام شد')).toBeInTheDocument();
+		expect(screen.getAllByText(T.sample)).toHaveLength(2);
+		expect(screen.getAllByRole('link', { name: new RegExp(`^${T.review}`) })).toHaveLength(2);
+		await fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${T.keep}\\s*${T.steps.name}`) }));
+		expect(onconfirm).toHaveBeenCalledWith('name');
+		// The privacy text asks for a stronger word.
+		expect(screen.getByRole('button', { name: new RegExp(`^${T.keepPrivacy}\\s*${T.steps.privacy}`) })).toBeInTheDocument();
+	});
+
+	it('says so when keeping a sample fails, and offers no keep without a handler', async () => {
+		const list = steps().map((s) => (s.key === 'name' ? { ...s, review: true } : s));
+		const { unmount } = render(OnboardingChecklist, { steps: list, onconfirm: vi.fn().mockRejectedValue(new Error('x')), remember: false });
+		await fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${T.keep}\\s*${T.steps.name}`) }));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(T.keepFailed));
+		unmount();
+		render(OnboardingChecklist, { steps: list, remember: false });
+		expect(screen.queryByRole('button', { name: new RegExp(`^${T.keep}`) })).toBeNull();
+	});
+
 	it('draws six steps and the progress in Persian digits', () => {
 		render(OnboardingChecklist, { steps: steps(['name', 'logo']) });
 		expect(screen.getAllByRole('listitem')).toHaveLength(6);

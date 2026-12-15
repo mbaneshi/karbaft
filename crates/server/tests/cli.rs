@@ -309,7 +309,8 @@ fn pack_with_lead_forms_is_refused_without_the_leads_module() {
         .get_output()
         .clone();
     let err = String::from_utf8(out.stderr).unwrap();
-    assert!(err.contains("targets `lead`"), "{err}");
+    // The pack lists the leads module (#366), which this build lacks.
+    assert!(err.contains("pack needs module leads"), "{err}");
 }
 
 /// H0-6 acceptance: data → `karb backup` → a fresh directory → the site

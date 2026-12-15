@@ -164,13 +164,24 @@ async fn pack_dry_run_writes_nothing() {
     let changes = pack::apply(&t.state, &professional(), &pack::PackVars::default(), true)
         .await
         .unwrap();
-    assert_eq!(changes.len(), 7, "{changes:?}");
+    // Module switches (#366) are reported but not counted here.
+    let content: Vec<_> = changes
+        .iter()
+        .filter(|c| !matches!(c, PackChange::Added { kind, .. } | PackChange::Kept { kind, .. } if kind == "module"))
+        .collect();
+    assert_eq!(content.len(), 7, "{changes:?}");
     assert!(
-        changes
+        content
             .iter()
             .all(|c| matches!(c, PackChange::Added { .. })),
         "{changes:?}"
     );
+    // Every module but leads (and the kernel) would go off; nothing did.
+    assert!(changes.contains(&PackChange::Added {
+        kind: "module".into(),
+        slug: "crm off".into()
+    }));
+    assert!(t.state.modules.is_enabled("crm"));
     assert_eq!(page_count(&t).await, 0);
     assert_eq!(events().await, before);
 }

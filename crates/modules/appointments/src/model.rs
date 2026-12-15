@@ -128,7 +128,9 @@ fn check_time_order(data: &Value, out: &mut Vec<(String, String)>) {
 #[schemars(extend(
     "x-order" = ["name", "address", "phone", "timezone"],
     "x-icon" = "map-pin",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 26,
+    "x-menu-advanced" = true,
     "x-description" = "مطب یا شعبه‌ای که نوبت‌ها در آن داده می‌شود."
 ))]
 pub struct Location {
@@ -187,7 +189,8 @@ pub struct Question {
         "online", "sms_code", "confirmation", "payment", "any_provider", "location_modes", "buffer_before_min", "buffer_after_min", "start_step_min", "min_notice_min", "horizon_days", "self_cancel", "cancel_window_hours"
     ],
     "x-icon" = "list-checks",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 24,
     "x-description" = "خدماتی که بیمار برای آن نوبت می‌گیرد، با مدت و تنظیمات خاص هر خدمت."
 ))]
 pub struct Service {
@@ -248,7 +251,8 @@ impl Entity for Service {
         "online", "buffer_before_min", "buffer_after_min", "closed_weekdays"
     ],
     "x-icon" = "user",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 23,
     "x-description" = "کسانی که نوبت می‌گیرند؛ هر کدام تقویم و تنظیمات خودشان را دارند."
 ))]
 pub struct Provider {
@@ -283,7 +287,9 @@ impl Entity for Provider {
 #[schemars(extend(
     "x-order" = ["provider", "service", "duration_override_min"],
     "x-icon" = "users",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 26,
+    "x-menu-advanced" = true,
     "x-description" = "کدام پزشک کدام خدمت را انجام می‌دهد، و اگر مدتش فرق دارد."
 ))]
 pub struct ProviderService {
@@ -318,7 +324,9 @@ impl Entity for ProviderService {
 #[schemars(extend(
     "x-order" = ["name", "location"],
     "x-icon" = "squares",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 26,
+    "x-menu-advanced" = true,
     "x-description" = "گروهی از منابع هم‌نوع، مثلاً صندلی دندان‌پزشکی یا دستگاه لیزر."
 ))]
 pub struct ResourcePool {
@@ -339,7 +347,9 @@ impl Entity for ResourcePool {
 #[schemars(extend(
     "x-order" = ["pool", "label", "active"],
     "x-icon" = "squares",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 26,
+    "x-menu-advanced" = true,
     "x-description" = "یک عضو مشخص از گروه منابع، مثلاً «صندلی ۲»."
 ))]
 pub struct ResourceUnit {
@@ -363,7 +373,9 @@ impl Entity for ResourceUnit {
 #[schemars(extend(
     "x-order" = ["service", "pool", "quantity"],
     "x-icon" = "check-circle",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 26,
+    "x-menu-advanced" = true,
     "x-description" = "هر خدمت چه منبعی را و چند تا از آن را اشغال می‌کند."
 ))]
 pub struct ServiceRequirement {
@@ -388,7 +400,8 @@ impl Entity for ServiceRequirement {
 #[schemars(extend(
     "x-order" = ["provider", "unit", "weekday", "start", "end", "valid_from", "valid_until"],
     "x-icon" = "clock",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 25,
     "x-description" = "ساعت کاری هفتگی یک پزشک یا یک منبع."
 ))]
 pub struct AvailabilityRule {
@@ -452,7 +465,9 @@ impl Entity for AvailabilityRule {
 #[schemars(extend(
     "x-order" = ["location", "provider", "unit", "from", "until", "kind", "start", "end", "note"],
     "x-icon" = "alert",
-    "x-section" = "content",
+    "x-section" = "booking",
+    "x-menu-order" = 26,
+    "x-menu-advanced" = true,
     "x-description" = "تعطیلی یا بازشدنِ استثنایی در بازهٔ تاریخ؛ خالی گذاشتن پزشک و منبع یعنی کل شعبه."
 ))]
 pub struct AvailabilityOverride {
@@ -537,7 +552,8 @@ impl Entity for AvailabilityOverride {
         "hold_expires_at", "rescheduled_from", "payment_ref", "unit_ids"
     ],
     "x-icon" = "table",
-    "x-section" = "audience",
+    "x-section" = "booking",
+    "x-menu" = false,
     "x-description" = "نوبت‌های گرفته‌شده؛ نام و موبایل بیمار دادهٔ شخصی‌اند."
 ))]
 pub struct Booking {

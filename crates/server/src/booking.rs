@@ -300,6 +300,7 @@ pub(crate) async fn block_view(
         services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
+        provider_question => out["provider_question"].as_str().unwrap_or("نوبت با چه کسی باشد؟"),
         days => Value::from(Serde(&out["days"])),
         slots => Value::from(Serde(&out["slots"])),
         empty_note => out["empty_note"].as_bool().unwrap_or(true),

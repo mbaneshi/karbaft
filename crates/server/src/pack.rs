@@ -22,7 +22,9 @@
 //! verbatim. A missing value fills with nothing, so a pack must read well
 //! either way; `{{business_name|text}}` fills with `text` instead when the
 //! value is missing or blank (the fallback is the pack's own text, copied
-//! as it is). Any other `{{…}}` is left as it is.
+//! as it is). Any other `{{…}}` is left as it is. A pack without its own
+//! `site` settings is given the site name from a non-blank `business_name`
+//! (#336), so a demo's header carries the business's name.
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow};
@@ -49,6 +51,11 @@ pub struct Pack {
     pub theme: ThemeSettings,
     #[serde(default)]
     pub brain: Option<Brain>,
+    /// The modules the business uses (module ids, e.g. `appointments`,
+    /// `leads`): `apply` enables exactly these and disables the rest. `None`
+    /// leaves every module as it is (see the module notes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modules: Option<Vec<String>>,
     /// Site name and tagline; seeded only on a site that never set them.
     #[serde(default)]
     pub site: Option<SiteSettings>,
@@ -157,9 +164,15 @@ pub fn by_name(name: &str) -> Option<Pack> {
 /// The system actor with a one-off grant of exactly what seeding needs.
 fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     let mut actor = Actor::system();
-    actor.perms = ["page:write", "post:write", "settings:write", "plans:write"]
-        .map(String::from)
-        .to_vec();
+    actor.perms = [
+        "page:write",
+        "post:write",
+        "settings:write",
+        "plans:write",
+        "modules:write",
+    ]
+    .map(String::from)
+    .to_vec();
     actor
         .perms
         .extend(pack.seed.iter().map(|r| format!("{}:write", r.type_)));
@@ -195,13 +208,109 @@ async fn run(
     Ok(())
 }
 
+/// The kernel's own module: always on, never a pack's to switch.
+const KERNEL_MODULE: &str = "site";
+/// The control room's module: never a pack's to choose (see the module notes).
+pub const FLEET_MODULE: &str = "fleet";
+
+/// Every module id of this build, in registry order.
+fn module_ids(state: &AppState) -> Vec<String> {
+    state
+        .modules
+        .list()
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| m["id"].as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether `module` is on once the pack is applied: as the pack's list says
+/// when it has one, as the site has it otherwise. The kernel and the control
+/// room's module are never the pack's to switch.
+fn will_enable(state: &AppState, pack: &Pack, module: &str) -> bool {
+    match &pack.modules {
+        Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
+            list.iter().any(|m| m == module)
+        }
+        _ => state.modules.is_enabled(module),
+    }
+}
+
+/// The pack's module list names modules of this build, each once, and
+/// neither the kernel nor the control room. Checked before any write.
+fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let Some(list) = &pack.modules else {
+        return Ok(());
+    };
+    let known = module_ids(state);
+    let mut seen = BTreeSet::new();
+    for m in list {
+        anyhow::ensure!(
+            m != FLEET_MODULE && m != KERNEL_MODULE,
+            "pack may not list module `{m}`: it is not a business's to switch"
+        );
+        anyhow::ensure!(
+            known.contains(m),
+            "pack needs module {m}, which this build does not have"
+        );
+        anyhow::ensure!(seen.insert(m.as_str()), "module `{m}` is listed twice");
+    }
+    Ok(())
+}
+
+/// Switches the modules to the pack's list (see the module notes): one
+/// `module` change per module, `<id> on` or `<id> off`.
+async fn apply_modules(
+    state: &AppState,
+    ctx: &Ctx,
+    pack: &Pack,
+    dry_run: bool,
+    out: &mut Vec<PackChange>,
+) -> anyhow::Result<()> {
+    let Some(list) = &pack.modules else {
+        return Ok(());
+    };
+    let control_room = state.config.control_room.is_some();
+    for id in module_ids(state) {
+        if id == KERNEL_MODULE || (id == FLEET_MODULE && control_room) {
+            continue;
+        }
+        let want = id != FLEET_MODULE && list.contains(&id);
+        let slug = format!("{id} {}", if want { "on" } else { "off" });
+        if state.modules.is_enabled(&id) == want {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug,
+            });
+            continue;
+        }
+        if !dry_run {
+            let input = json!({"module": id, "enabled": want});
+            run(state, ctx, "modules.set_enabled", input).await?;
+        }
+        out.push(PackChange::Added {
+            kind: "module".into(),
+            slug,
+        });
+    }
+    Ok(())
+}
+
 /// Every form block must target an enabled intake entity in this build, or
 /// it would render and silently store nothing (for example the professional
 /// pack in a build without the leads module). Likewise a booking block needs
 /// the appointments module. Checked before any write.
 fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
-    let accepted = state.modules.intake_perms();
-    let bookings = state.modules.is_enabled(crate::booking::MODULE);
+    let accepts = |target: &str| {
+        state
+            .modules
+            .entity(target)
+            .is_some_and(|d| d.is_intake() && will_enable(state, pack, &d.module))
+    };
+    let bookings = will_enable(state, pack, crate::booking::MODULE);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
@@ -221,7 +330,7 @@ fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
                             .and_then(|p| p.get("target"))
                             .and_then(|t| t.as_str())
                             .unwrap_or("");
-                        if !accepted.iter().any(|p| *p == format!("{target}:intake")) {
+                        if !accepts(target) {
                             return Err(anyhow!(
                                 "page `{}`: form block targets `{target}`, which this build cannot accept \
                                  (no enabled intake entity of that type); remove the form or build with that module",
@@ -559,6 +668,23 @@ pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
     Ok(out)
 }
 
+/// The site settings a pack seeds: its own `site`, or, for a pack without
+/// one (the professional pack), just the name from a non-blank
+/// `business_name` (#336). That is the demo path (`--vars` from the job
+/// runner), so a demo's header carries the business name; a plain apply
+/// without vars leaves the name for the owner's first-run checklist, where
+/// a pack's name counts as a sample to review either way (#365).
+fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
+    if let Some(site) = &pack.site {
+        return Some(site.clone());
+    }
+    let name = vars.business_name.as_deref().map(str::trim)?;
+    (!name.is_empty()).then(|| SiteSettings {
+        name: name.to_owned(),
+        ..SiteSettings::default()
+    })
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 /// The pack is filled from `vars` first ([`fill`]).
@@ -569,6 +695,7 @@ pub async fn apply(
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
     let pack = &fill(pack, vars)?;
+    check_modules(state, pack)?;
     check_form_targets(state, pack)?;
     check_media(pack)?;
     check_seed(state, pack)?;
@@ -578,6 +705,9 @@ pub async fn apply(
         dir: pack.dir.as_deref(),
         urls: BTreeMap::new(),
     };
+
+    // First: the checks above and the seed below assume the pack's modules.
+    apply_modules(state, &ctx, pack, dry_run, &mut out).await?;
 
     let group = ThemeSettings::GROUP;
     let (_, version) = state
@@ -606,7 +736,7 @@ pub async fn apply(
         (
             "site",
             SiteSettings::GROUP,
-            pack.site.as_ref().map(serde_json::to_value),
+            site_settings(pack, vars).as_ref().map(serde_json::to_value),
         ),
         (
             "brain",
@@ -848,7 +978,7 @@ fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
                 row.key
             )
         })?;
-        if !state.modules.is_enabled(&def.module) {
+        if !will_enable(state, pack, &def.module) {
             return Err(anyhow!("pack needs module {}", def.module));
         }
         if def.retention_days.is_some() || !def.intake_fields.is_empty() {
