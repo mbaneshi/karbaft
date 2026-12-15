@@ -22,6 +22,13 @@ export const ONBOARDING = {
 	skip: 'لازم ندارم',
 	later: 'بعداً',
 	finished: 'همهٔ گام‌های شروع انجام شد. سایت شما آماده است.',
+	/** A step whose content a pack seeded, or a privacy text not confirmed yet (#365). */
+	sample: 'نمونه؛ بررسی کنید',
+	review: 'بررسی و ویرایش',
+	keep: 'همین بماند',
+	/** The privacy text is a promise in the owner's name: the word says they read it. */
+	keepPrivacy: 'خواندم؛ همین بماند',
+	keepFailed: 'ثبت نشد؛ دوباره امتحان کنید.',
 	/** Read out for a closed step; the tick alone would be colour and shape only. */
 	closed: 'انجام شده',
 	open: 'انجام نشده'

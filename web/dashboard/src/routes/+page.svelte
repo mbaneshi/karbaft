@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { onboarding, type OnboardingStep } from '$lib/api/onboarding';
+	import { confirmStep, onboarding, type OnboardingStep } from '$lib/api/onboarding';
 	import { overview as bazdidOverview, type Overview as Visits } from '$lib/api/bazdid';
 	import { siteOverview, type SiteOverview } from '$lib/api/overview';
 	import { siteInfo } from '$lib/api/site';
@@ -65,6 +65,11 @@
 			(e) => (visitsError = message(e))
 		);
 	});
+
+	/** «همین بماند» on a sample step (#365): the server answers the new list. */
+	async function keepStep(key: OnboardingStep['key']) {
+		checklist = (await confirmStep(key)).steps;
+	}
 
 	const retry = () => {
 		attempt++;
@@ -134,7 +139,7 @@
 <PageHeader title={site || T.title} description={T.intro} />
 
 {#if checklist}
-	<OnboardingChecklist steps={checklist} />
+	<OnboardingChecklist steps={checklist} onconfirm={keepStep} />
 {/if}
 
 <section aria-labelledby="ov-status" class="block">

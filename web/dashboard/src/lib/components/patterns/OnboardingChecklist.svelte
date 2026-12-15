@@ -3,6 +3,7 @@
 	import { base } from '$app/paths';
 	import type { OnboardingStep } from '$lib/api/onboarding';
 	import { ONBOARDING as T } from '$lib/messages/onboarding';
+	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
 	import { faDigits } from '../digits';
 	import Icon from '../Icon.svelte';
@@ -15,8 +16,30 @@
 	 * It is help, never an alarm: it has no error state of its own.
 	 * `remember={false}` (the catalog gallery) neither reads nor writes the
 	 * browser, so a preview is side-effect-free.
+	 * A step in `review` (a pack's sample, #365) says so and offers, beside
+	 * editing it, to keep it as it is (`onconfirm`, which the page sends to
+	 * the server); without `onconfirm` only the edit link shows.
 	 */
-	let { steps, remember = true }: { steps: OnboardingStep[]; remember?: boolean } = $props();
+	let {
+		steps,
+		remember = true,
+		onconfirm
+	}: { steps: OnboardingStep[]; remember?: boolean; onconfirm?: (key: OnboardingStep['key']) => Promise<void> } = $props();
+
+	let confirming = $state<string | null>(null);
+	let confirmError = $state('');
+	async function keep(s: OnboardingStep) {
+		if (!onconfirm) return;
+		confirming = s.key;
+		confirmError = '';
+		try {
+			await onconfirm(s.key);
+		} catch {
+			confirmError = T.keepFailed;
+		} finally {
+			confirming = null;
+		}
+	}
 
 	const uid = $props.id();
 	/** Fixed at mount: a card either remembers or it does not. */
@@ -77,10 +100,16 @@
 						</span>
 						<span class="label">
 							<span class="kit-visually-hidden">{isClosed ? T.closed : T.open}: </span>{T.steps[s.key]}
+							{#if !isClosed && s.review}<Badge tone="info">{T.sample}</Badge>{/if}
 						</span>
 						{#if !isClosed}
 							<span class="actions">
-								<a class="do" href="{base}{s.href}">{T.doIt}<span class="kit-visually-hidden"> {T.steps[s.key]}</span></a>
+								<a class="do" href="{base}{s.href}">{s.review ? T.review : T.doIt}<span class="kit-visually-hidden"> {T.steps[s.key]}</span></a>
+								{#if s.review && onconfirm}
+									<Button loading={confirming === s.key} disabled={confirming !== null && confirming !== s.key} onclick={() => keep(s)}>
+										{s.key === 'privacy' ? T.keepPrivacy : T.keep}<span class="kit-visually-hidden"> {T.steps[s.key]}</span>
+									</Button>
+								{/if}
 								{#if s.skippable}
 									<Button variant="quiet" onclick={() => skipStep(s)}>
 										{T.skip}<span class="kit-visually-hidden"> {T.steps[s.key]}</span>
@@ -91,6 +120,7 @@
 					</li>
 				{/each}
 			</ul>
+			{#if confirmError}<p class="error" role="alert">{confirmError}</p>{/if}
 			<a class="guide" href="{base}/guide">{T.guide}</a>
 		{/if}
 	</div>
@@ -203,6 +233,11 @@
 	.do:focus-visible {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
+	}
+	.error {
+		margin: 0;
+		color: var(--color-state-danger);
+		font-size: var(--font-size-sm);
 	}
 	.guide {
 		display: inline-flex;
