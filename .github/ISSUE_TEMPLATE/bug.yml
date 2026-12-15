@@ -1,0 +1,30 @@
+name: Bug
+description: Something does not work as it should
+type: Bug
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. **Do not paste keys, passwords, IP addresses, phone numbers, merchant ids or customer names.** Describe them ("a customer site", "the SMS gateway") instead.
+  - type: dropdown
+    id: box
+    attributes:
+      label: Which box?
+      options: [Engine, Control room, Customer space]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce, or where you saw it
+  - type: input
+    id: version
+    attributes:
+      label: Version (for example v0.18.4)
