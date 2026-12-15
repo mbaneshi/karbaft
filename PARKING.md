@@ -23,6 +23,9 @@ A member who has proved their number by SMS presses Start on the bot and gets la
 ## Knowledge-site archetype, first consumer: engines (2026-12-14)
 A site whose product is structured, cited knowledge rather than pages and leads. The first case is [engines](https://github.com/mbaneshi/engines), an interactive knowledge base of machines (system → component → failure → symptom → test → repair). It needs five capabilities karb lacks, and each has a likely second consumer here: **typed relations** between entities (CRM contact ↔ company, shop product ↔ accessory), **citations on individual fields** (knowledge, agent answers), **Persian + English content**, **interactive island blocks** in server-rendered pages (calculators, maps, multi-step forms) and a **git content importer** (overlaps the MDX importer above). Parked: engines builds them in its own repo as a karb-shaped module (same manifest, entity and command contracts), with no dependency on karb crates while the SDK boundary still moves. **Returns when** a karb site needs one of the five; that consumer is the second one, and the capability is proposed for the kernel from the engines implementation.
 
+## UI system: the five-year feature list (2026-12-14)
+Foundation, modern UX, creativity, AI generation and ownership features for the UI system, each tagged exists / in a spec / new: [`docs/ui-five-year-features.md`](docs/ui-five-year-features.md). Parked: notes only, nothing approved. **Returns when** the founder picks 3–5 of them for a design spec.
+
 ## Left the parking lot (built; checked 2026-12-14)
 - Lead retention purge job (parked 2026-12-06): built as `retention::sweep`, daily (`crates/core/src/retention.rs`, H0-4).
 - Shared platform Bale bot across sites (parked 2026-12-06): built as the shared hub `karb-hub` (FD-30, #125).
