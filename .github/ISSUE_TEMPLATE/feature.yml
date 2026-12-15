@@ -1,0 +1,38 @@
+name: Feature or improvement
+description: Something we should build or change
+type: Feature
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public: no keys, IP addresses, phone numbers or customer names. Link specs instead of pasting them.
+  - type: dropdown
+    id: box
+    attributes:
+      label: Which box? (FD-24: every feature names its box)
+      options: [Engine, Control room, Customer space]
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does this matter, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How will we know it is done? (acceptance, one line each)
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Spec, ADR or FD link (if any)
+  - type: checkboxes
+    id: kernel
+    attributes:
+      label: Kernel
+      options:
+        - label: This changes `crates/core` (needs the founder's `core-change` label, ADR 0024)

@@ -1,0 +1,24 @@
+name: Decision needed
+description: A question only the founder can answer
+type: Task
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: Keep it short. No keys, IP addresses, phone numbers or customer names.
+  - type: textarea
+    id: question
+    attributes:
+      label: The decision, in one sentence
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options, what each costs, and the recommended one
+    validations:
+      required: true
+  - type: input
+    id: by
+    attributes:
+      label: What waits on it, and by when

@@ -1,0 +1,5 @@
+# ADR 0024 / FD-50: the founder owns the kernel, the deploy tooling and the CI.
+*                @mbaneshi
+/crates/core/    @mbaneshi
+/deploy/         @mbaneshi
+/.github/        @mbaneshi
