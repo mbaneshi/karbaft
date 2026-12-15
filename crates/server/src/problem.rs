@@ -17,10 +17,18 @@ pub struct Problem {
     status: StatusCode,
     code: &'static str,
     detail: String,
-    current_version: Option<i64>,
+    /// One number the client needs besides the code (kept to one field so
+    /// `Problem` stays small).
+    number: Option<Number>,
     errors: Option<FieldErrors>,
-    /// Tries left on a one-time code (#192).
-    left: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Number {
+    /// `current_version`: the version a conflicting write found.
+    CurrentVersion(i64),
+    /// `left`: tries a one-time code still allows (#192).
+    Left(i64),
 }
 
 impl Problem {
@@ -29,15 +37,14 @@ impl Problem {
             status,
             code,
             detail: detail.into(),
-            current_version: None,
+            number: None,
             errors: None,
-            left: None,
         }
     }
 
     /// Adds `left`: how many tries a one-time code still allows.
     pub fn with_left(mut self, left: i64) -> Problem {
-        self.left = Some(left);
+        self.number = Some(Number::Left(left));
         self
     }
 
@@ -99,7 +106,7 @@ impl Problem {
 
     fn conflict(current: i64) -> Problem {
         Problem {
-            current_version: Some(current),
+            number: Some(Number::CurrentVersion(current)),
             ..Problem::new(
                 StatusCode::CONFLICT,
                 "settings.conflict",
@@ -110,7 +117,7 @@ impl Problem {
 
     fn entity_conflict(current: i64) -> Problem {
         Problem {
-            current_version: Some(current),
+            number: Some(Number::CurrentVersion(current)),
             ..Problem::new(
                 StatusCode::CONFLICT,
                 "entity.conflict",
@@ -337,11 +344,14 @@ impl IntoResponse for Problem {
         );
         body.insert("status".into(), json!(self.status.as_u16()));
         body.insert("detail".into(), json!(self.detail));
-        if let Some(v) = self.current_version {
-            body.insert("current_version".into(), json!(v));
-        }
-        if let Some(left) = self.left {
-            body.insert("left".into(), json!(left));
+        match self.number {
+            Some(Number::CurrentVersion(v)) => {
+                body.insert("current_version".into(), json!(v));
+            }
+            Some(Number::Left(n)) => {
+                body.insert("left".into(), json!(n));
+            }
+            None => {}
         }
         if let Some(errors) = self.errors {
             body.insert("errors".into(), json!(errors.messages));

@@ -45,3 +45,8 @@ trust_proxy = true
 # require_wallet = true               # optional, default true: chat needs a wallet row (a spending cap)
 # site_prefix = "REPLACEME"           # optional, ASCII letters and digits; default: the first
 #                                     # label of base_url's host, lowercased, else "site"
+
+# Dashboard sign-in by phone code (#192): codes go out through [[sms]] (and
+# Bale for a user who linked it). An SMS costs money, so the site caps them.
+# [auth]
+# sign_in_codes_per_day = 100         # optional, default 100
