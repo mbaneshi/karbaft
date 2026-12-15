@@ -1,6 +1,6 @@
 # Working agreement: how the founder and the agents ship
 
-**Status:** proposal, 2026-12-14. Becomes a founder decision (FD row) when approved.
+**Status:** approved 2026-12-15 (FD-50). Proposed 2026-12-14 (PR #296).
 
 ## Why
 
@@ -32,13 +32,13 @@ On 2026-12-14 the work moved fast, but the way it moved cost too much:
 
 ## What stays as it is
 
-- Every production change still needs the founder's go (FD-34, ADR 0024): the agent prepares, the founder runs or approves.
+- Every production change still needs the founder's go (FD-34, ADR 0024): the agent prepares, the founder runs or approves. The exceptions are exactly the ones FD-50 delegates: merging a kernel PR the founder has labelled `core-change` once CI is green, `karbaft-ops upgrade` on karbaft.ir, and the three `karb-host-ops` verbs on arvan-box (`deploy/README.md`).
 - Public promises (legal text, prices) still get one founder read.
 - Strategic work still goes design → plan → build; tactical work goes issue → PR.
 
 ## To build, once approved
 
 - The *Now* issue and its upkeep (no code).
-- The smoke check and `karbaft-ops upgrade` (ops scripts; the wrapper change needs the founder's install, as today).
+- The smoke check and `karbaft-ops upgrade` (ops scripts; the wrapper change needs the founder's install, as today). `karbaft-ops upgrade` and `karb-host-ops` are built in the FD-50 PR; the end-to-end form check of point 3 is still to build.
 - The `karb status` alert-target warning (#6 on the task list).
 - Agent instructions updated (`.claude/CLAUDE.md`) with points 2, 5 and 6.
