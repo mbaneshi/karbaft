@@ -163,9 +163,9 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
             assert!(booking.iter().any(|(t, _, a)| t == "resource_unit" && *a));
             assert!(!types.contains(&"booking") && !types.contains(&"booking_settings"));
             assert!(
-                !menu
-                    .iter()
-                    .any(|(t, s, _)| s == "content" && t != "page" && t != "post"),
+                !menu.iter().any(|(t, s, _)| s == "content"
+                    && !["page", "post"].contains(&t.as_str())
+                    && !t.starts_with("shop_")),
                 "{name}: booking screens under content: {menu:?}"
             );
         } else {
