@@ -2,7 +2,7 @@
 
 Design: [`2026-12-15-project-management-design.md`](../superpowers/specs/2026-12-15-project-management-design.md). Project: <https://github.com/users/mbaneshi/projects/25>.
 
-Order: (1) run `scripts/gh-project-setup` (dry run first, then `--apply`); (2) do this page; (3) the agent triages the open issues into the board.
+Order: (1) run `scripts/gh-project-setup` (dry run first, then `--apply`); (2) do this page; (3) run `scripts/gh-project-triage` (dry run first, then `--apply`): it validates the whole mapping first and **keeps values you already set** (`--overwrite` replaces them). Re-running `gh-project-setup statuses` is safe: it does nothing when the options already match, and refuses once the project has items (use the UI, or `--force-statuses`).
 
 ## 1. In the project (Settings and views)
 
@@ -46,7 +46,7 @@ Turn on **Hierarchy** in the table views (View menu): epics → features → tas
 
 ## 3. In the repo (Settings)
 
-- **Code security:** turn on *CodeQL default setup* (Rust and JavaScript/TypeScript), and *Dependency graph*. (`scripts/gh-project-setup security` already sets secret scanning, push protection, Dependabot updates, private vulnerability reporting and delete-branch-on-merge. **Auto-merge** is a separate step, `scripts/gh-project-setup --apply automerge`, to run once CI has proved reliable.)
+- **Code security:** turn on *CodeQL default setup* (Rust and JavaScript/TypeScript), and *Dependency graph*. (`scripts/gh-project-setup security` already sets secret scanning, push protection, Dependabot updates, private vulnerability reporting and delete-branch-on-merge. **Auto-merge and delete-branch-on-merge** are a separate step, `scripts/gh-project-setup --apply merge`, to run once CI has proved reliable.)
 - **Discussions:** keep *Ideas* for the parking lot; pin one Discussion: "How we work" linking the project and this runbook.
 - Do **not** convert branch protection to a ruleset yet; do it as its own change, with the same four required checks (`check`, `dashboard-e2e`, `site-e2e`, `label`).
 

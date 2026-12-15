@@ -2,7 +2,8 @@
 # Sets up the GitHub side of project management (design: docs/superpowers/specs/2026-12-15-project-management-design.md).
 # Idempotent. Default is a DRY RUN: it only prints what it would do. Add --apply to change GitHub.
 #
-#   scripts/gh-project-setup [--apply] [labels|fields|statuses|milestone|security|automerge|all]
+#   scripts/gh-project-setup [--apply] [--force-statuses] [labels|fields|statuses|milestone|security|merge|all]
+#   `all` = labels, fields, statuses, milestone, security. `merge` (auto-merge, delete branch on merge) is separate and never part of `all`.
 #
 # Needs: gh logged in as the repo owner; the token needs the `project` scope for fields/statuses.
 # Not done here (the API cannot): views, built-in project workflows, the Iteration field.
@@ -13,12 +14,14 @@ OWNER=mbaneshi
 REPO=$OWNER/karbaft
 PROJECT=25
 APPLY=0
+FORCE_STATUSES=0
 SECTION=all
 for a in "$@"; do
 	case $a in
 	--apply) APPLY=1 ;;
-	labels | fields | statuses | milestone | security | automerge | all) SECTION=$a ;;
-	*) echo "usage: $0 [--apply] [labels|fields|statuses|milestone|security|automerge|all]" >&2; exit 2 ;;
+	--force-statuses) FORCE_STATUSES=1 ;;
+	labels | fields | statuses | milestone | security | merge | all) SECTION=$a ;;
+	*) echo "usage: $0 [--apply] [--force-statuses] [labels|fields|statuses|milestone|security|merge|all]" >&2; exit 2 ;;
 	esac
 done
 
@@ -26,7 +29,7 @@ say() { printf '== %s\n' "$*"; }
 run() {
 	if ((APPLY)); then "$@"; else printf '   [dry-run] %q' "$1"; shift; printf ' %q' "$@"; printf '\n'; fi
 }
-want() { [[ $SECTION == "$1" || ( $SECTION == all && $1 != automerge ) ]]; }
+want() { [[ $SECTION == "$1" || ( $SECTION == all && $1 != merge ) ]]; }
 if ((APPLY)); then say "APPLYING to $REPO and project $PROJECT"; else say "DRY RUN (nothing changes). Add --apply to do it."; fi
 
 # ---------------------------------------------------------------- labels
@@ -72,18 +75,31 @@ fi
 # ---------------------------------------------------------------- Status options
 if want statuses; then
 	say "Status options: Inbox, Backlog, Ready, In progress, In review, Merged, Released, Live, Done, Parked"
-	echo "   Replaces the default options. Safe only while no item has a status (the project is empty today)."
-	ID=$(gh project field-list "$PROJECT" --owner "$OWNER" --format json | python3 -c "import sys,json; print([f['id'] for f in json.load(sys.stdin)['fields'] if f['name']=='Status'][0])")
-	PAYLOAD=$(python3 - "$ID" <<'PY'
+	WANT='Inbox,Backlog,Ready,In progress,In review,Merged,Released,Live,Done,Parked'
+	INFO=$(gh project field-list "$PROJECT" --owner "$OWNER" --format json | python3 -c "import sys,json; f=[f for f in json.load(sys.stdin)['fields'] if f['name']=='Status'][0]; print(f['id']+'|'+','.join(o['name'] for o in f['options']))")
+	ID=${INFO%%|*}
+	HAVE=${INFO#*|}
+	ITEMS=$(gh project view "$PROJECT" --owner "$OWNER" --format json | python3 -c "import sys,json; print(json.load(sys.stdin)['items']['totalCount'])")
+	if [[ $HAVE == "$WANT" ]]; then
+		echo "   already set: nothing to do"
+	elif ((ITEMS > 0 && !FORCE_STATUSES)); then
+		echo "   REFUSED: the project has $ITEMS items and replacing the options would orphan their Status values." >&2
+		echo "   Current options: $HAVE" >&2
+		echo "   Edit the options in the project UI instead, or re-run with --force-statuses if you accept that." >&2
+		exit 3
+	else
+		PAYLOAD=$(python3 - "$ID" <<'PY'
 import json, sys
-opts = [("Inbox","GRAY","Not triaged"),("Backlog","GRAY","Triaged, not ready"),("Ready","BLUE","Has spec, Box and Lane"),
-        ("In progress","YELLOW","Being worked on"),("In review","ORANGE","PR open"),("Merged","PURPLE","PR is on dev"),("Released","PINK","Version cut, not yet verified live"),
-        ("Live","GREEN","Deployed and verified (smoke ok)"),("Done","GREEN","Finished without code"),("Parked","RED","Deliberately not now, see Gate")]
+opts = [("Inbox","GRAY","Not triaged"),("Backlog","GRAY","Triaged, not ready"),("Ready","BLUE","Meets the Definition of Ready; Gate = none"),
+        ("In progress","YELLOW","Being worked on"),("In review","ORANGE","PR open"),("Merged","PURPLE","PR is on dev"),
+        ("Released","PINK","Version cut, not yet verified live"),("Live","GREEN","Deployed and verified (smoke ok)"),
+        ("Done","GREEN","Finished without code"),("Parked","RED","Deliberately not now, see Gate")]
 q = "mutation($id:ID!,$o:[ProjectV2SingleSelectFieldOptionInput!]!){updateProjectV2Field(input:{fieldId:$id,singleSelectOptions:$o}){projectV2Field{... on ProjectV2SingleSelectField{name}}}}"
 print(json.dumps({"query": q, "variables": {"id": sys.argv[1], "o": [{"name": n, "color": c, "description": d} for n, c, d in opts]}}))
 PY
 )
-	if ((APPLY)); then printf '%s' "$PAYLOAD" | gh api graphql --input -; else echo "   [dry-run] gh api graphql --input - (updateProjectV2Field on $ID)"; fi
+		if ((APPLY)); then printf '%s' "$PAYLOAD" | gh api graphql --input -; else echo "   [dry-run] gh api graphql --input - (updateProjectV2Field on $ID; $ITEMS items now)"; fi
+	fi
 fi
 
 # ---------------------------------------------------------------- milestone
@@ -97,17 +113,16 @@ fi
 
 # ---------------------------------------------------------------- repo security settings
 if want security; then
-	say "repo settings: secret scanning + push protection, Dependabot, private vulnerability reporting, delete merged branches"
+	say "repo security: secret scanning + push protection, Dependabot updates and alerts, private vulnerability reporting"
 	run gh api -X PATCH "repos/$REPO" \
 		-f 'security_and_analysis[secret_scanning][status]=enabled' \
 		-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' \
-		-f 'security_and_analysis[dependabot_security_updates][status]=enabled' \
-		-F delete_branch_on_merge=true
+		-f 'security_and_analysis[dependabot_security_updates][status]=enabled'
 	run gh api -X PUT "repos/$REPO/vulnerability-alerts"
 	run gh api -X PUT "repos/$REPO/private-vulnerability-reporting"
 fi
-if want automerge; then
-	say "auto-merge (run on its own, once CI has proved reliable: it is NOT part of all)"
-	run gh api -X PATCH "repos/$REPO" -F allow_auto_merge=true
+if want merge; then
+	say "merge settings (run on their own; NOT part of all): auto-merge and delete-branch-on-merge"
+	run gh api -X PATCH "repos/$REPO" -F allow_auto_merge=true -F delete_branch_on_merge=true
 fi
 say "done"

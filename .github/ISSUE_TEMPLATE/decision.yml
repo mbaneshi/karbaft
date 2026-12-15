@@ -6,6 +6,11 @@ body:
   - type: markdown
     attributes:
       value: Keep it short. No keys, IP addresses, phone numbers or customer names.
+  - type: dropdown
+    id: box
+    attributes:
+      label: Which box does it touch?
+      options: [Engine, Control room, Customer space, Several, None]
   - type: textarea
     id: question
     attributes:

@@ -10,7 +10,7 @@ body:
   - type: dropdown
     id: box
     attributes:
-      label: Which box? (FD-24: every feature names its box)
+      label: "Which box? (FD-24, every feature names its box)"
       options: [Engine, Control room, Customer space]
     validations:
       required: true

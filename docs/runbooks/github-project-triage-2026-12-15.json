@@ -452,7 +452,7 @@
  {
   "number": 320,
   "title": "content(karbaft.ir): get the site ready for Zibal's gateway review",
-  "status": "Ready",
+  "status": "Backlog",
   "horizon": "Now",
   "lane": "Payments and SMS",
   "box": "Engine",
@@ -462,7 +462,7 @@
  {
   "number": 319,
   "title": "ops(karbaft.ir): activate the SMS sender line, visitor sign-in and the Zibal merchant",
-  "status": "Ready",
+  "status": "Backlog",
   "horizon": "Now",
   "lane": "Payments and SMS",
   "box": "Engine",
@@ -1172,7 +1172,7 @@
  {
   "number": 175,
   "title": "Founder checklist: commercial launch (prices, legal texts, Zibal documents, Kavenegar)",
-  "status": "Ready",
+  "status": "Backlog",
   "horizon": "Now",
   "lane": "Payments and SMS",
   "box": "Engine",
