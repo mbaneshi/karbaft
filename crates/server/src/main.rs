@@ -192,16 +192,29 @@ enum UserCommand {
         #[arg(long)]
         username: String,
     },
-    /// Add the site's owner (role `admin`) with no usable password and print
-    /// a one-time setup token on stdout, and nothing else: the owner sets
-    /// the first password with it within 72 hours (`/admin/setup`).
+    /// Add the site's owner (role `admin`) with no usable password. With
+    /// `--phone` the owner signs in by a code sent to that phone (#192);
+    /// with `--setup-link` a one-time setup token is printed on stdout, and
+    /// nothing else: the owner sets a first password with it within 72
+    /// hours (`/admin/setup`). At least one of the two is required.
     CreateOwner {
         username: String,
         #[arg(long)]
         config: PathBuf,
-        /// Required: the only way the owner gets a password (#201).
+        /// Print a one-time setup token (#201).
         #[arg(long)]
         setup_link: bool,
+        /// The owner's mobile, stored as verified: sign-in by code.
+        #[arg(long)]
+        phone: Option<String>,
+    },
+    /// Break-glass (#192): set a user's verified phone without a code, so
+    /// they can sign in by code. Refuses a number another user has.
+    SetPhone {
+        username: String,
+        phone: String,
+        #[arg(long)]
+        config: PathBuf,
     },
     /// Add a user. The password is read from stdin, never from arguments.
     Add {
@@ -317,9 +330,19 @@ async fn main() -> anyhow::Result<()> {
                     username,
                     config,
                     setup_link,
+                    phone,
                 },
         } => {
-            anyhow::ensure!(setup_link, "create-owner needs --setup-link");
+            anyhow::ensure!(
+                setup_link || phone.is_some(),
+                "create-owner needs --phone or --setup-link"
+            );
+            let phone = phone
+                .map(|p| {
+                    karb_core::types::phone::normalize_ir_mobile(&p)
+                        .ok_or_else(|| anyhow::anyhow!("--phone is not an Iranian mobile number"))
+                })
+                .transpose()?;
             let config = Config::load(&config)?;
             let pool = db::open(&config.data_dir).await?;
             // A random password nobody sees; the setup link replaces it.
@@ -328,12 +351,34 @@ async fn main() -> anyhow::Result<()> {
                 .map(|b| format!("{b:02x}"))
                 .collect();
             let user = auth::create_user(&pool, &username, &unusable, "admin").await?;
-            let token = auth::issue_setup_link(&pool, &user.sub, SETUP_LINK_TTL).await?;
-            eprintln!(
-                "created owner {} with a setup link (72 hours)",
-                user.username
-            );
-            println!("{token}");
+            if let Some(phone) = &phone {
+                karb_core::phone_signin::set_phone(&pool, &user.username, phone).await?;
+                eprintln!("created owner {}; signs in by phone code", user.username);
+            }
+            if setup_link {
+                let token = auth::issue_setup_link(&pool, &user.sub, SETUP_LINK_TTL).await?;
+                eprintln!(
+                    "created owner {} with a setup link (72 hours)",
+                    user.username
+                );
+                println!("{token}");
+            }
+            Ok(())
+        }
+        Command::User {
+            command:
+                UserCommand::SetPhone {
+                    username,
+                    phone,
+                    config,
+                },
+        } => {
+            let config = Config::load(&config)?;
+            let db_file = config.data_dir.join(db::DB_FILE);
+            anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+            let pool = db::open(&config.data_dir).await?;
+            karb_core::phone_signin::set_phone(&pool, &username, &phone).await?;
+            eprintln!("phone set for {username}; they can sign in by code");
             Ok(())
         }
         Command::User {
