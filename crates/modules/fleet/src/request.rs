@@ -67,7 +67,8 @@ pub struct RequestInput {
 }
 
 /// `fleet.site.request`: records a request in state `requested`. Refuses a
-/// second request from the same phone number within 24 hours, a site name
+/// second request from the same phone number within 24 hours (unless the
+/// caller may accept requests, i.e. the operator), a site name
 /// already asked for, and a request without consent.
 pub struct RequestSite {
     pub db: Db,
@@ -116,7 +117,10 @@ impl Command for RequestSite {
         .fetch_one(tx.conn())
         .await
         .map_err(anyhow::Error::from)?;
-        if same_phone > 0 {
+        // The throttle guards self-serve sign-up. Whoever may accept
+        // requests (the operator) could build the site anyway, and uses
+        // their own number for every demo (#373).
+        if same_phone > 0 && !ctx.actor.can("fleet:accept") {
             return Err(invalid(
                 "/phone",
                 "throttle",
