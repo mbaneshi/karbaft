@@ -37,6 +37,45 @@ fn pack_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// The ids of the enabled modules, sorted.
+fn enabled_modules(state: &AppState) -> Vec<String> {
+    let mut on: Vec<String> = state
+        .modules
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["enabled"] == true)
+        .map(|m| m["id"].as_str().unwrap().to_owned())
+        .collect();
+    on.sort();
+    on
+}
+
+/// The entity menu entries as `(type, section, advanced)`: what the dashboard
+/// builds from `GET /v1/modules` (`routes/e/menu.ts`): the entities of the
+/// enabled modules, less those whose schema says `x-menu: false`.
+fn menu_entities(state: &AppState) -> Vec<(String, String, bool)> {
+    state
+        .modules
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["enabled"] == true)
+        .flat_map(|m| m["entities"].as_array().unwrap().clone())
+        .filter(|e| e["schema"]["x-menu"] != false)
+        .map(|e| {
+            let s = &e["schema"];
+            (
+                e["type"].as_str().unwrap().to_owned(),
+                s["x-section"].as_str().unwrap_or("content").to_owned(),
+                s["x-menu-advanced"] == true,
+            )
+        })
+        .collect()
+}
+
 /// Seeded rows of an entity type for a pack, from the seed ledger.
 async fn seeded(state: &AppState, pack_id: &str, entity_type: &str) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM pack_seed WHERE pack_id = ? AND entity_type = ?")
@@ -77,6 +116,68 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
             .filter(|c| matches!(c, PackChange::Added { .. }))
             .collect();
         assert!(added.is_empty(), "{name}: a second apply added {added:?}");
+
+        // The pack decides the owner's menu (#366): exactly its modules are
+        // on (the kernel's always), the control room never, and every other
+        // module's screens are gone.
+        let wanted = p
+            .modules
+            .clone()
+            .unwrap_or_else(|| panic!("{name}: a pack in packs/ must list its modules"));
+        let on = enabled_modules(&state);
+        let mut want: Vec<String> = wanted.clone();
+        want.push("site".into());
+        want.sort();
+        assert_eq!(on, want, "{name}: enabled modules");
+        assert!(!state.modules.is_enabled("fleet"), "{name}: fleet is on");
+        let menu = menu_entities(&state);
+        let types: Vec<&str> = menu.iter().map(|(t, ..)| t.as_str()).collect();
+        for prefix in ["fleet_", "crm_", "kb_", "faq_"] {
+            assert!(
+                !types.iter().any(|t| t.starts_with(prefix)),
+                "{name}: {prefix}* in the menu: {types:?}"
+            );
+        }
+        let shop = wanted.iter().any(|m| m == "shop");
+        assert_eq!(
+            types.iter().any(|t| t.starts_with("shop_")),
+            shop,
+            "{name}: shop screens {types:?}"
+        );
+        assert!(types.contains(&"lead"), "{name}: no leads {types:?}");
+        // Booking: one «نوبت‌دهی» section; doctors, services and hours up
+        // front, the rest folded; the bookings and the switches are reached
+        // from the day view, not listed again.
+        let booking: Vec<_> = menu.iter().filter(|(_, s, _)| s == "booking").collect();
+        if wanted.iter().any(|m| m == "appointments") {
+            let up_front: Vec<&str> = booking
+                .iter()
+                .filter(|(.., a)| !a)
+                .map(|(t, ..)| t.as_str())
+                .collect();
+            assert_eq!(
+                up_front,
+                ["service", "provider", "availability_rule"],
+                "{name}: booking up front"
+            );
+            assert!(booking.iter().any(|(t, _, a)| t == "resource_unit" && *a));
+            assert!(!types.contains(&"booking") && !types.contains(&"booking_settings"));
+            assert!(
+                !menu
+                    .iter()
+                    .any(|(t, s, _)| s == "content" && t != "page" && t != "post"),
+                "{name}: booking screens under content: {menu:?}"
+            );
+        } else {
+            assert!(booking.is_empty(), "{name}: booking screens {booking:?}");
+        }
+        // A second apply switches nothing back.
+        assert!(
+            second
+                .iter()
+                .all(|c| !matches!(c, PackChange::Added { kind, .. } if kind == "module")),
+            "{name}: {second:?}"
+        );
 
         // Every seed row landed.
         let mut want: std::collections::BTreeMap<&str, i64> = Default::default();

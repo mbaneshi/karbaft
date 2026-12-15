@@ -2,8 +2,29 @@
 
 A pack seeds a site: `karb pack apply <name-or-dir> [--dry-run]`. It only
 adds what is missing; the owner's edits are kept. Top-level keys: `id`,
-`version`, `theme`, `brain`, `site`, `chrome`, `pages`, `posts`, `plans`,
-`seed`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+`version`, `modules`, `theme`, `brain`, `site`, `chrome`, `pages`, `posts`,
+`plans`, `seed`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+
+## Modules
+
+`modules` lists the modules the business uses, e.g. `["appointments", "leads"]`
+for a clinic or `["shop", "leads"]` for a store (#366). Apply turns exactly
+those on and every other module off, so the owner's menu shows only what the
+business uses; the owner can switch the rest on under «امکانات سایت» (the full
+CRM, say). Applying the pack again switches them back to the list. Every pack
+in `packs/` lists its modules (the every-pack test checks it and the resulting
+menu); a pack without the key (the operator's own `sites/karbaft.ir`) leaves
+every module as it is.
+
+- A name not in this build stops apply with `pack needs module <id>` before
+  any write. `site` (the kernel) and `fleet` (the control room) may not be
+  listed.
+- `fleet` is the operator's only: a site without `[control_room]` boots with it
+  off, a pack switches it off there, and on the control room a pack leaves it
+  alone.
+- Switches are read when the server boots: `karb-ctl pack-apply` restarts a
+  running site afterwards. A dry run prints `+ module <id> on|off` for a switch
+  it would make and `= module <id> on|off` for one already so.
 
 ## Seed rows
 

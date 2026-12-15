@@ -1,6 +1,7 @@
 {
   "id": "professional",
   "version": 1,
+  "modules": ["leads"],
   "theme": {
     "preset": "custom",
     "primary": "#1F3A5F",

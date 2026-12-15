@@ -125,7 +125,8 @@ pub struct ProviderSwitches {
         "max_future_with_code", "max_future_without_code"
     ],
     "x-icon" = "settings",
-    "x-section" = "settings",
+    "x-section" = "booking",
+    "x-menu" = false,
     "x-description" = "تنظیمات کلی نوبت‌دهی؛ هر خدمت و پزشک می‌تواند بعضی را برای خودش عوض کند."
 ))]
 pub struct BookingSettings {

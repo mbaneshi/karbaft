@@ -82,6 +82,7 @@
 
 <PageHeader title={APPT.title} description={APPT.intro}>
 	{#snippet actions()}
+		<Button icon="table" onclick={() => goto(`${base}/e/booking`)}>{APPT.allBookings}</Button>
 		<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>
 		<Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button>
 	{/snippet}

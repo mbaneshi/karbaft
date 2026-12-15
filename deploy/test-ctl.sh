@@ -337,6 +337,11 @@ check "pack-apply without vars" run pack-apply beta "$T/packs/pro"
 check "no vars flag without a vars file" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro$" "$T/out"
 check "pack-apply refuses a missing vars file" not run pack-apply beta "$T/packs/pro" "$T/none"
 check "pack-apply refuses an unprovisioned site" not run pack-apply gamma "$T/packs/pro"
+# The pack switches modules, read at boot (#366): a running site restarts.
+: >"$T/log"
+check "pack-apply on a running site" run pack-apply beta "$T/packs/pro"
+check "pack-apply restarts the running site" grep -q 'restart karb@beta.service' "$T/log"
+check "the restarted site is ready" [ -f "$T/ready/beta" ]
 
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha

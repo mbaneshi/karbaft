@@ -1,6 +1,7 @@
 {
   "id": "law-office",
   "version": 1,
+  "modules": ["appointments", "leads"],
   "theme": {
     "preset": "custom",
     "primary": "#1F3A5F",

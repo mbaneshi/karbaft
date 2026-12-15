@@ -1,0 +1,108 @@
+<script lang="ts">
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { runCommand } from '$lib/api/commands';
+	import { modules } from '$lib/api/modules';
+	import { ErrorPanel, PageHeader, Skeleton, Toggle } from '$lib/components';
+	import { problemMessage } from '$lib/messages';
+	import { MODULES } from '$lib/messages/modules';
+	import type { ModuleInfo } from '$lib/types';
+
+	/**
+	 * The site's modules as switches (#366). A pack switches on what the
+	 * business uses; the owner turns the rest on here (the full CRM, say).
+	 * The kernel is always on and not listed; the control room's module is
+	 * listed only where it is already on (the operator's own site). The menu
+	 * is built once per load, so a switch reloads the page.
+	 */
+	let { reload = () => window.location.reload() }: { reload?: () => void } = $props();
+
+	let items = $state<ModuleInfo[]>([]);
+	let loaded = $state(false);
+	let loadError = $state('');
+	let error = $state('');
+	let notice = $state('');
+	let busy = $state<string | null>(null);
+
+	const shown = (m: ModuleInfo) => m.id !== 'site' && (m.id !== 'fleet' || m.enabled);
+
+	async function load() {
+		loadError = '';
+		try {
+			items = (await modules()).filter(shown);
+			loaded = true;
+		} catch (e) {
+			loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+		}
+	}
+
+	$effect(() => {
+		load();
+	});
+
+	async function flip(m: ModuleInfo, on: boolean) {
+		busy = m.id;
+		error = '';
+		notice = '';
+		try {
+			await runCommand('modules.set_enabled', { module: m.id, enabled: on });
+			notice = MODULES.switched(m.label, on);
+			reload();
+		} catch (e) {
+			error = `${MODULES.failed} ${e instanceof Problem ? problemMessage(e) : NETWORK_ERROR}`;
+			await load();
+		} finally {
+			busy = null;
+		}
+	}
+</script>
+
+<PageHeader title={MODULES.title} description={MODULES.intro} />
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if notice}<p class="notice" role="status">{notice}</p>{/if}
+
+{#if loadError}
+	<ErrorPanel message={loadError} onretry={load} />
+{:else if !loaded}
+	<Skeleton lines={4} />
+{:else}
+	<ul class="modules">
+		{#each items as m (m.id)}
+			<li class="card">
+				<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
+				{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
+				{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+			</li>
+		{/each}
+	</ul>
+{/if}
+
+<style>
+	.modules {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+		gap: var(--space-gap-stack);
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		min-inline-size: 0;
+	}
+	.about,
+	.muted {
+		margin: 0;
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
+	}
+	.error {
+		color: var(--color-state-danger);
+	}
+</style>

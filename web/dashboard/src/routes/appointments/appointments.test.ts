@@ -77,7 +77,10 @@ afterEach(() => vi.useRealTimers());
 describe('appointments day view', () => {
 	it('is in the menu only with the booking entity', () => {
 		const ctx = (types: string[]) => ({ groups: [], perms: [], entities: types.map((type) => ({ type, label: '', label_plural: '', title_field: '', schema: {} })) });
-		expect(typeof menu === 'function' && menu(ctx(['booking']))).toMatchObject([{ href: '/appointments', icon: 'calendar', section: 'audience' }]);
+		expect(typeof menu === 'function' && menu(ctx(['booking']))).toMatchObject([
+			{ href: '/appointments', icon: 'calendar', section: 'booking' },
+			{ href: '/appointments/settings', section: 'booking', advanced: true }
+		]);
 		expect(typeof menu === 'function' && menu(ctx(['lead']))).toEqual([]);
 	});
 

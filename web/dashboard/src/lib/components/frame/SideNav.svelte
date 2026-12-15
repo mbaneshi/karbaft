@@ -3,7 +3,8 @@
 	import Icon from '../Icon.svelte';
 	import Tooltip from '../Tooltip.svelte';
 	import { navSections } from './navSections.svelte';
-	import { groupMenu, isCurrent, type MenuEntry } from '$lib/menu';
+	import { currentEntry, groupMenu, type MenuEntry } from '$lib/menu';
+	import { SHELL } from '$lib/messages/shell';
 
 	/**
 	 * The dashboard menu in collapsible sections (polish note 26): each
@@ -12,6 +13,9 @@
 	 * opens on navigation. Thin lines separate the sections (note 29).
 	 * As a `rail` (note 66) every entry shows as an icon, grouped by the same
 	 * dividers, with its name in a tooltip and as its accessible name.
+	 * Entries marked `advanced` sit last in their section under a nested
+	 * «تنظیمات پیشرفته» disclosure (#366), opened when it holds the current
+	 * page; the rail lists them with the rest.
 	 */
 	let {
 		items,
@@ -24,19 +28,22 @@
 
 	const uid = $props.id();
 	const sections = $derived(groupMenu(items));
-	const currentSection = $derived.by(() => {
-		const entry = items.find((e) => isCurrent(e, path));
-		return entry ? (entry.section ?? 'system') : undefined;
-	});
+	const current = $derived(currentEntry(items, path));
+	const currentSection = $derived(current ? (current.section ?? 'system') : undefined);
+	const foldId = (section: string) => `${section}:advanced`;
 
 	$effect(() => {
 		const id = currentSection;
-		untrack(() => navSections.reveal(id));
+		const fold = current?.advanced === true;
+		untrack(() => {
+			navSections.reveal(id);
+			if (fold && id) navSections.reveal(foldId(id));
+		});
 	});
 </script>
 
 {#snippet link(item: MenuEntry, props: Record<string, unknown> = {})}
-	<a {...props} href="{base}{item.href}" aria-current={isCurrent(item, path) ? 'page' : undefined} onclick={() => onnavigate?.()}>
+	<a {...props} href="{base}{item.href}" aria-current={item.href === current?.href ? 'page' : undefined} onclick={() => onnavigate?.()}>
 		{#if item.icon}<Icon name={item.icon} />{/if}
 		<span class:kit-visually-hidden={rail}>{item.label}</span>
 	</a>
@@ -46,6 +53,9 @@
 	{#each sections as s (s.id)}
 		{@const bare = s.id === 'home'}
 		{@const open = rail || bare || navSections.isOpen(s.id)}
+		{@const main = rail ? s.items : s.items.filter((e) => !e.advanced)}
+		{@const advanced = rail ? [] : s.items.filter((e) => e.advanced)}
+		{@const foldOpen = navSections.isOpen(foldId(s.id))}
 		<div class="section" class:current={s.id === currentSection}>
 			{#if !rail && !bare}<button
 				type="button"
@@ -58,7 +68,7 @@
 				<span class="chevron" class:open><Icon name="chevron-down" size={16} /></span>
 			</button>{/if}
 			<ul id="{uid}-{s.id}" aria-label={bare ? undefined : s.label} hidden={!open}>
-				{#each s.items as item (item.href)}
+				{#each main as item (item.href)}
 					<li>
 						{#if rail}
 							<!-- The rail sits at the inline start (right in RTL); the tip opens towards the page. -->
@@ -70,6 +80,25 @@
 						{/if}
 					</li>
 				{/each}
+				{#if advanced.length > 0}
+					<li>
+						<button
+							type="button"
+							class="head fold"
+							aria-expanded={foldOpen}
+							aria-controls="{uid}-{s.id}-advanced"
+							onclick={() => navSections.toggle(foldId(s.id))}
+						>
+							<span>{SHELL.advanced}</span>
+							<span class="chevron" class:open={foldOpen}><Icon name="chevron-down" size={16} /></span>
+						</button>
+						<ul id="{uid}-{s.id}-advanced" aria-label={SHELL.advanced} hidden={!foldOpen}>
+							{#each advanced as item (item.href)}
+								<li>{@render link(item)}</li>
+							{/each}
+						</ul>
+					</li>
+				{/if}
 			</ul>
 		</div>
 	{/each}
@@ -103,8 +132,11 @@
 		text-align: start;
 		cursor: pointer;
 	}
-	.current .head {
+	.current .head:not(.fold) {
 		color: var(--color-text-brand);
+	}
+	.fold {
+		font-weight: 400;
 	}
 	.head:hover {
 		background: var(--color-surface-hover);
