@@ -19,7 +19,7 @@ One place where the founder sees **what is live, what is next, what waits on the
 | Release (v0.18.4) | **Milestone** per release + generated release notes (`.github/release.yml`) | Milestone = what ships in the next tag |
 | Weekly rhythm | **Iteration** field (1 week) | Current iteration = "this week" |
 | "Names its box" (FD-24) | **Box** field: engine / control room / customer space | Required on every feature |
-| Work that waits on something | **Gate** field + `blocked by` issue dependency | founder go · UI/AI/rebrand · Enamad/Zibal · external |
+| Work that waits on something | **Gate** field + `blocked by` issue dependency | founder-go · founder-review · Enamad/Zibal · external |
 | Parking lot (`PARKING.md`) | Discussions category **Ideas**, promoted to an issue by "Create issue from discussion" | `PARKING.md` stays as the checked-in index |
 | Production steps needing the founder's go | `Gate = founder-go` + saved view | FD-50 lists what the agent may do alone |
 | `core-change` approval (ADR 0024) | Existing label + `core-change.yml` | Already enforced by the `label` check |
@@ -56,7 +56,7 @@ flowchart TD
 | Box | single select | Engine · Control room · Customer space |
 | Priority | single select | P0 (breaks money/security) · P1 · P2 · P3 |
 | Size | single select | XS · S · M · L · XL (agent estimates; XL must be split) |
-| Gate | single select | none · founder-go · founder-review · UI/AI/rebrand · Enamad/Zibal · external |
+| Gate | single select | none · founder-go · founder-review · Enamad/Zibal · external |
 | Iteration | iteration | weekly |
 | Target release | built-in Milestone | vX.Y.Z |
 | Spec | text | link to the spec or ADR |
@@ -101,7 +101,7 @@ Automating a personal project from Actions needs a token with project access (th
 ## 8. Rituals (light)
 
 - **Monday:** the agent posts a project **status update** (what went live, what merged, what waits on the founder, risks) and proposes the week's Iteration.
-- **On every release:** milestone closed, items → Live, release notes generated.
+- **On every release:** milestone closed, items → **Released**, release notes generated. Items move to **Live** only after the deployment is verified (smoke test passed).
 - **Friday housekeeping:** stale worktrees and branches, Parked review (has its Gate cleared?).
 
 ## 9. Rules that protect us (public repo)
@@ -124,17 +124,17 @@ Automating a personal project from Actions needs a token with project access (th
 3. **Day 2:** the agent triages the 141 open issues into the fields (Lane, Box, Horizon, Gate, Status), starting with everything marked on hold.
 4. **Week 2:** first status update; adjust fields that nobody uses.
 
-## 12. Decisions
+## 12. Decisions (founder, 2026-12-15)
 
-Recommended after two independent reviews (2026-12-15); **the founder confirms**:
-
-- **Project 25 ("KarBaft") is the operational project** (engineering, product, deployment, Karbaft research). Project #14 stays the cross-venture portfolio overview.
-- **Lanes:** keep Shop and Research (Research may later become a work type).
-- **Parked under the UI/AI/rebrand gate:** the 31 personal-AI, AI-OS and speculative UI issues. AI safety, privacy, reliability and cost-control work on the existing engine stays eligible.
-- **Ready means nothing blocks it** (Gate = none); issues waiting on Enamad/Zibal (#175, #319, #320) are Backlog until their gate clears. Eight Ready items remain.
+- **Project 25 ("KarBaft") is the only KarBaft project.** No other project is referenced or related to it.
+- **Lanes:** Shop and Research are kept (Research may later become a work type).
+- **No blanket UI/AI/rebrand gate.** The 31 personal-AI, AI-OS and UI-research items are in the **Backlog** alongside everything else (none are Parked), so they are visible and evaluated with all other work.
+- **Gate records only a real blocker or approval** (`founder-go`, `founder-review`, `Enamad-Zibal`, `external`). Genuine technical dependencies stay as *blocked by* links.
+- **Backlog inclusion does not authorize implementation.** An item is built only after it reaches **Ready**, which includes the explicit approvals it needs (kernel: `core-change` label; production: FD-50; AI, UI and brand direction: the founder).
+- **Ready means nothing blocks it** (Gate = none). Issues waiting on Enamad/Zibal (#175, #319, #320) are Backlog until their gate clears. Eight Ready items remain.
 - **Issue closures** (verified against the issues): close #22, #52, #192. Keep open: #268 (no record posted on #191), #269 (PR #205 still open), #332 (README note and preflight not in the repo), #363 (follow-up open). Review before closing: #191, #237, #270.
 - **Less automation first; auto-merge and delete-branch-on-merge only as a separate, later step.**
-- **Re-runnable scripts:** statuses are replaced only on an empty project; triage validates everything first and keeps manual edits.
+- **Re-runnable scripts:** statuses are replaced only on an empty project; triage validates everything first and keeps manual edits; both are covered by `scripts/test-gh-project`.
 
 ## 13. Verified feature availability (checked 2026-12-15)
 
@@ -156,17 +156,16 @@ Method: API probes on this repo (read-only) plus GitHub's own docs and changelog
 | Rulesets | **Yes, none today** | branch protection is used instead |
 | Secret scanning, push protection, Dependabot updates | **Available, all off today** | repo security settings read via API |
 | Discussions | **On** | categories: Announcements, General, Ideas, Polls, Q&A, Show and tell |
-| Existing projects | 26 on the account | includes "Master Roadmap — Foundation / Product / Ventures" (#14) |
 
 Sources: GitHub changelog (issue fields GA 2026-07-02; hierarchy view GA 2026-03-19; dependencies 2025-08-21; multi-select and "Relates to" 2026-08-06; statuses and repository boards 2026-11-23) and docs on projects, merge queue, auto-add limits and issue types.
 
 ## 14. Definitions, outcomes and agents
 
-**Definition of Ready** (an agent can pick the issue up without asking): the business problem; what is in and out; acceptance criteria; dependencies and approvals (Gate); how it will be tested; how it will be verified in production; Box and Lane set.
+**Definition of Ready** (an agent can pick the issue up without asking): the business problem; what is in and out; acceptance criteria; dependencies and approvals (Gate), including the explicit approval the item needs (kernel, production, or the founder's product, AI, UI or brand direction); how it will be tested; how it will be verified in production; Box and Lane set. **Being in the Backlog never authorizes implementation.**
 **Definition of Done:** merged with CI green; the acceptance criteria met; docs and the kernel ledger updated if touched; released; **verified Live** (or Done for non-code).
 
 **Business outcomes.** Merged PRs are not progress by themselves. Each deliverable may name one **Outcome** (cost per site, RAM per site, qualified leads, time to first site, reliability, AI cost per operation, paying customers); the 📈 view shows work tied to a measurable result. Principle to defend in review: build shared capability from real use, and do not widen the product faster than customers can validate it.
 
-**Agents.** One lane per worktree (FD-23). The `Who` field records who is on an item. An independent second reviewer (a different agent or model) on risky changes reduces self-confirmation, but all agents share the founder's GitHub account, so the `core-change` label and FD-50 stay the real control.
+**Agents.** One lane per worktree (FD-23). The `Who` field records who is on an item. An independent second reviewer (a different agent or model) on risky changes reduces self-confirmation, The coding agent that works in this repository uses the founder's GitHub account, so the `core-change` label and FD-50 stay the real control. A second agent reports that it works through its own GitHub identity and fork, which would make contributions distinguishable (reported by that agent; not verified by us).
 
 *Revision note:* §3, §4, §6, §7 and §14 were revised after an independent review of this proposal on 2026-12-15 (closed ≠ merged, released ≠ live, less automation first, definitions, outcomes, founder views).
