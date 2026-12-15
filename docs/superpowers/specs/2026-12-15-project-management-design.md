@@ -122,3 +122,27 @@ Priority, status, lane and gate live in **fields, not labels**, so views and cha
 - Is the lane list in §4 right?
 - Weekly iteration and the Monday status update: yes or lighter?
 - May the agent triage the 141 issues straight into the board once the fields exist?
+
+## 13. Verified feature availability (checked 2026-12-15)
+
+Method: API probes on this repo (read-only) plus GitHub's own docs and changelog. "Unverified" means only a third-party source said so.
+
+| Feature | Personal account `mbaneshi` | Evidence |
+|---|---|---|
+| Issue types (Task, Bug, Feature; customisable, up to 25) | **Yes** | API lists 3 types on this repo; docs: defaults exist for every user account |
+| Sub-issues, hierarchy view (8 levels), Parent and progress fields | **Yes** | Hierarchy view GA 2026-03-19 |
+| Issue dependencies (blocked by / blocking, ≤ 50 each) | **Yes** | GA 2025-08-21, Free plan; `gh issue create --blocked-by`, search `is:blocked` |
+| "Relates to" link | **Yes (preview)** | changelog 2026-08-06 |
+| Projects: table / board / roadmap, custom fields, multi-select (GA), iterations, status updates, templates, built-in workflows, import items by query | **Yes** | docs; project 25 exists with 13 default fields. Limits: 50 fields, 50,000 items |
+| Auto-add workflow | **Yes, capped by plan** | Free 1, Pro 5 per project; workaround: import by query + Actions |
+| Historical Insights charts | **Unverified** for personal accounts | docs say "Team and Enterprise Cloud for organizations" |
+| Issue statuses and repository boards | **Preview** (2026-11-23) | Backlog, Todo, In progress, In review, Done, Not planned, Duplicate; linking a draft PR moves an issue to In progress |
+| Issue fields (Priority, Effort, dates; max 25) | **Unverified** | GA for organisations 2026-07-02. Personal-account GA (2026-11-11) only in third-party posts; API returned 404 for this repo. Check Settings → Planning |
+| Merge queue | **No** | docs: not available for personal-account repos |
+| Auto-merge | **Yes, currently off** | repo setting `allow_auto_merge=false`. Behaviour with "up to date" required: unverified |
+| Rulesets | **Yes, none today** | branch protection is used instead |
+| Secret scanning, push protection, Dependabot updates | **Available, all off today** | repo security settings read via API |
+| Discussions | **On** | categories: Announcements, General, Ideas, Polls, Q&A, Show and tell |
+| Existing projects | 26 on the account | includes "Master Roadmap — Foundation / Product / Ventures" (#14) |
+
+Sources: GitHub changelog (issue fields GA 2026-07-02; hierarchy view GA 2026-03-19; dependencies 2025-08-21; multi-select and "Relates to" 2026-08-06; statuses and repository boards 2026-11-23) and docs on projects, merge queue, auto-add limits and issue types.
