@@ -157,6 +157,46 @@ async fn cross_origin_login_is_refused() {
     assert_eq!(code, json!("request.cross_origin"));
 }
 
+/// #192: the phone-code sign-in routes are as cross-origin-proof as the
+/// password sign-in.
+#[tokio::test]
+async fn cross_origin_code_sign_in_is_refused() {
+    let (app, _s, _d) = setup().await;
+    let cookie = login(&app).await;
+    for (uri, cookie, body) in [
+        ("/v1/auth/code", None, json!({"phone": "09121234567"})),
+        (
+            "/v1/auth/code/verify",
+            None,
+            json!({"phone": "09121234567", "code": "123456"}),
+        ),
+        (
+            "/v1/auth/phone",
+            Some(cookie.as_str()),
+            json!({"phone": "09121234567"}),
+        ),
+        (
+            "/v1/auth/phone/verify",
+            Some(cookie.as_str()),
+            json!({"phone": "09121234567", "code": "123456"}),
+        ),
+    ] {
+        let (s, code) = status_and_code(
+            &app,
+            req(
+                "POST",
+                uri,
+                cookie,
+                &[("sec-fetch-site", "cross-site")],
+                Some(body),
+            ),
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{uri}");
+        assert_eq!(code, json!("request.cross_origin"), "{uri}");
+    }
+}
+
 #[tokio::test]
 async fn same_origin_and_headerless_clients_still_work() {
     let (app, _s, _d) = setup().await;

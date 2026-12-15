@@ -19,6 +19,8 @@ pub struct Problem {
     detail: String,
     current_version: Option<i64>,
     errors: Option<FieldErrors>,
+    /// Tries left on a one-time code (#192).
+    left: Option<i64>,
 }
 
 impl Problem {
@@ -29,7 +31,14 @@ impl Problem {
             detail: detail.into(),
             current_version: None,
             errors: None,
+            left: None,
         }
+    }
+
+    /// Adds `left`: how many tries a one-time code still allows.
+    pub fn with_left(mut self, left: i64) -> Problem {
+        self.left = Some(left);
+        self
     }
 
     pub fn unauthorized() -> Problem {
@@ -330,6 +339,9 @@ impl IntoResponse for Problem {
         body.insert("detail".into(), json!(self.detail));
         if let Some(v) = self.current_version {
             body.insert("current_version".into(), json!(v));
+        }
+        if let Some(left) = self.left {
+            body.insert("left".into(), json!(left));
         }
         if let Some(errors) = self.errors {
             body.insert("errors".into(), json!(errors.messages));
