@@ -129,12 +129,12 @@ async fn requests_site() -> TestSite {
 }
 
 /// Someone who may ask for a site but not accept one (self-serve).
-fn requester() -> karb_core::auth::Actor {
-    karb_core::auth::Actor {
+fn requester() -> karb_core::sdk::Actor {
+    karb_core::sdk::Actor {
         sub: "asker".into(),
         username: "asker".into(),
         perms: vec!["fleet:request".into()],
-        kind: karb_core::auth::ActorKind::Human,
+        kind: karb_core::sdk::ActorKind::Human,
     }
 }
 
