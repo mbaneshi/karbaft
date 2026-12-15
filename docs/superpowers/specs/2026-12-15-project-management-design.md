@@ -124,13 +124,17 @@ Automating a personal project from Actions needs a token with project access (th
 3. **Day 2:** the agent triages the 141 open issues into the fields (Lane, Box, Horizon, Gate, Status), starting with everything marked on hold.
 4. **Week 2:** first status update; adjust fields that nobody uses.
 
-## 12. Open questions for the founder
+## 12. Decisions
 
-- Your own ideas for this (to merge into §2–§6).
-- Personal repo for now, or organisation at the rebrand (§10)?
-- Is the lane list in §4 right?
-- Weekly iteration and the Monday status update: yes or lighter?
-- May the agent triage the 141 issues straight into the board once the fields exist?
+Recommended after two independent reviews (2026-12-15); **the founder confirms**:
+
+- **Project 25 ("KarBaft") is the operational project** (engineering, product, deployment, Karbaft research). Project #14 stays the cross-venture portfolio overview.
+- **Lanes:** keep Shop and Research (Research may later become a work type).
+- **Parked under the UI/AI/rebrand gate:** the 31 personal-AI, AI-OS and speculative UI issues. AI safety, privacy, reliability and cost-control work on the existing engine stays eligible.
+- **Ready means nothing blocks it** (Gate = none); issues waiting on Enamad/Zibal (#175, #319, #320) are Backlog until their gate clears. Eight Ready items remain.
+- **Issue closures** (verified against the issues): close #22, #52, #192. Keep open: #268 (no record posted on #191), #269 (PR #205 still open), #332 (README note and preflight not in the repo), #363 (follow-up open). Review before closing: #191, #237, #270.
+- **Less automation first; auto-merge and delete-branch-on-merge only as a separate, later step.**
+- **Re-runnable scripts:** statuses are replaced only on an empty project; triage validates everything first and keeps manual edits.
 
 ## 13. Verified feature availability (checked 2026-12-15)
 
