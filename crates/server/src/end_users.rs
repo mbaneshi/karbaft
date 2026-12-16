@@ -269,7 +269,7 @@ fn cookie(state: &AppState, value: &str, clear: bool) -> HeaderValue {
 }
 
 /// Percent-encodes everything but unreserved characters (a query value).
-fn query_encode(s: &str) -> String {
+pub(crate) fn query_encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
