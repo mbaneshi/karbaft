@@ -1,4 +1,4 @@
-# karbaft
+# KarBaft
 
 **Websites and business tools for Iranian businesses, in one binary: Persian-first, cheap to run, and able to run on a small machine in your own office.**
 
@@ -78,4 +78,4 @@ It's early. The most useful thing right now is telling us, in [Discussions](http
 
 ## به فارسی
 
-کارباف برای کسب‌وکارهای ایرانی سایت و ابزار کار می‌سازد، در قالب یک فایل اجرایی: ارزان در اجرا و فارسی از پایه. امروز سایت و وبلاگ، فرم تماس و فهرست مشتری‌ها، نوبت‌دهی، فهرست محصولات و ویرایش با گفت‌وگو را دارد. پرداخت آنلاین، فروشگاه کامل و حسابداری بعداً اضافه می‌شوند. برای دیدن نمونهٔ رایگان به [karbaft.ir](https://karbaft.ir) بروید و نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/karbaft/discussions) بنویسید.
+کاربافت برای کسب‌وکارهای ایرانی سایت و ابزار کار می‌سازد، در قالب یک فایل اجرایی: ارزان در اجرا و فارسی از پایه. امروز سایت و وبلاگ، فرم تماس و فهرست مشتری‌ها، نوبت‌دهی، فهرست محصولات و ویرایش با گفت‌وگو را دارد. پرداخت آنلاین، فروشگاه کامل و حسابداری بعداً اضافه می‌شوند. برای دیدن نمونهٔ رایگان به [karbaft.ir](https://karbaft.ir) بروید و نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/karbaft/discussions) بنویسید.
