@@ -70,6 +70,11 @@
 //! reads through a read-only [`Read`]; `templates` ships its templates
 //! (`<module>/<name>.html`), `sitemap` lists its addresses. Checked at boot.
 //!
+//! # App mounts (ADR 0027)
+//! `ModuleBuilder::app_mount(AppMount { prefix })` reserves a first path
+//! segment for a built browser app. The site config names its directory in
+//! `[apps] <module id>`; without it nothing is served.
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -79,7 +84,7 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::Entity;
-pub use crate::module::{Module, ModuleBuilder};
+pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
