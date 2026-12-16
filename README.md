@@ -1,52 +1,58 @@
 # karbaft
 
-**An Iranian CMS in one binary: cheap to run, Persian-first, and able to run on a small machine in your own office.**
+**Websites and business tools for Iranian businesses, in one binary: Persian-first, cheap to run, and able to run on a small machine in your own office.**
 
-> Status: early, and live. [karbaft.ir](https://karbaft.ir) runs on the engine (`karb`), and the first customer sites are in private preview. Releases are tagged `vX.Y.Z`; `main` is always the latest release. Join the conversation in [Discussions](https://github.com/mbaneshi/karbaft/discussions).
+> Status: early, and live. [karbaft.ir](https://karbaft.ir) runs on the engine (`karb`), where you can request a free sample site. Customer sites are in private preview. Releases are tagged `vX.Y.Z`; `main` is always the latest release. Join the conversation in [Discussions](https://github.com/mbaneshi/karbaft/discussions).
 
 Website: https://mbaneshi.github.io/karbaft/
 
 ## What it is
 
-A content platform in the spirit of WordPress, written in Rust and Svelte:
-
-- pages and posts, with a rich-text editor that handles Persian, mixed English and the zero-width non-joiner (نیم‌فاصله) correctly
-- Persian SEO: Persian slugs, Jalali dates, sitemap, structured data, Open Graph
-- a dashboard where everything is configured, with changes applied live and no restart
-- media, users and roles, an audit log of who changed what, structured logs
-- self-hosted analytics, with no cookies and no foreign scripts
+A content and business platform written in Rust and Svelte. It starts where WordPress does and adds what a small business needs to get and keep customers.
 
 It ships as **one binary** with SQLite. There's no Node, no separate database server, and no foreign CDN at runtime.
 
+## What works today
+
+- **Website and blog:** pages and posts, a rich-text editor that handles Persian, mixed English and the zero-width non-joiner (نیم‌فاصله), Persian SEO and Jalali dates
+- **Customers:** contact forms, a lead inbox and a simple CRM, with alerts in Bale or by SMS
+- **Booking and catalogue:** online appointment requests for clinics, and a product catalogue with a request form (no online payment yet)
+- **Editing by conversation:** you describe the change, preview it, and approve it; nothing is published without approval
+- **Industry packs:** starting setups for dental clinics, salons, restaurants, law offices, engineering firms, mobile shops, handicrafts and professional services
+- **Operations:** users and roles, an audit log, self-hosted analytics without cookies, backups, and sign-in by SMS code
+
+Some of this is new. Treat it as early software.
+
 ## Why
 
-**Cost.** A typical small site today needs a stack of services: a hosted database, a headless CMS, a Node frontend and an analytics server. Each one costs money and RAM. Here, one small process does the job. We measure success in monthly infrastructure cost and RAM per site, before and after.
+**Cost.** A typical small site needs a stack of services: a hosted database, a headless CMS, a Node frontend and an analytics server. Each one costs money and RAM. Here, one small process does the job. We measure success in monthly infrastructure cost and RAM per site.
 
-**It runs where you are.** The same build runs on ArvanCloud or on a cheap mini PC inside a business, which keeps working through international internet cutoffs and keeps the data with its owner.
+**It runs where you are.** The same build is designed to run on ArvanCloud or on a mini PC inside a business, where the data stays with its owner and the site keeps working through international internet cutoffs.
 
-## What comes next
+## Roadmap
 
-We build in **waves**. Wave 0 is the core CMS, proved by a real small business: a real surveying office in Shiraz, whose site and leads run on it. After that, each wave completes one kind of business, and it counts as done only when a real business of that kind runs on it:
+One thing at a time, finished and verified before the next:
 
-| Wave | Adds | For |
-|---|---|---|
-| 0 | Core CMS: content, media, lead intake | A real surveying office in Shiraz: site live, leads arriving |
-| 1 | Lead inbox, auto-reply, content engine, follow-up, SMS, payment links | Professional services (A1), e.g. a surveying office |
-| 2+ | Booking, Moadian e-invoicing, shop, POS, inventory, accounting… | Clinics, shops, distributors, workshops |
+| Order | Focus |
+|---|---|
+| Now | Stabilise, and make the path from visitor to running site reliable |
+| Next | More industry packs, then automated site provisioning: our own demos first, self-serve sign-up later |
+| After that | Deeper AI help for the business owner, with approval before anything changes |
+| Later | Online payments, a full shop, Moadian e-invoicing, accounting and the rest of the back office |
 
-What goes into each wave is decided by a public need matrix, not by taste: see [`docs/roadmap/`](docs/roadmap/). Small businesses pay for more customers before they pay for bookkeeping, so growth tools come before the back office.
+The long-term direction is in [`VISION.md`](VISION.md). Ideas that are not being built are in [`PARKING.md`](PARKING.md).
 
 ## Built on Iranian infrastructure
 
 | Need | Provider |
 |---|---|
-| Hosting, CDN, object storage | [ArvanCloud](https://www.arvancloud.ir), or your own machine |
-| SMS | [Kavenegar](https://kavenegar.com), plus a second gateway for failover |
-| Online payments | [Zibal](https://zibal.ir) |
+| Hosting and object storage | [ArvanCloud](https://www.arvancloud.ir), or your own machine |
+| SMS | [Kavenegar](https://kavenegar.com), plus a second gateway |
+| Online payments | [Zibal](https://zibal.ir) (adapter written, not yet activated) |
 | AI, online | [AvalAI](https://avalai.ir) |
-| AI, offline | A local model (llama.cpp) |
+| AI, offline | A local model through the same interface (planned, not yet verified) |
 
-Each provider sits behind a small adapter, so it can be swapped or doubled up. AvalAI routes to models hosted abroad and stops working during an international cutoff, which is why the local model is a first-class driver.
+Each provider sits behind a small adapter, so it can be swapped or doubled up. AvalAI routes to models hosted abroad and stops working during an international cutoff, which is why a local model matters.
 
 ## Stack
 
@@ -58,7 +64,7 @@ Designs are in [`docs/superpowers/specs/`](docs/superpowers/specs/), and kernel 
 
 ## License
 
-The kernel and server are licensed under [AGPL-3.0](LICENSE): anyone who runs a modified version as a service must publish their changes. The plugin SDK, plugin API and themes will be licensed under Apache-2.0 when they exist, so anyone can build commercial plugins and themes.
+The kernel and server are licensed under [AGPL-3.0](LICENSE): anyone who runs a modified version as a service must publish their changes. The plugin SDK, plugin API and themes are intended to be Apache-2.0, so anyone can build commercial plugins and themes.
 
 ## Credit
 
@@ -72,4 +78,4 @@ It's early. The most useful thing right now is telling us, in [Discussions](http
 
 ## به فارسی
 
-یک سیستم مدیریت محتوای ایرانی، در قالب یک فایل اجرایی: ارزان در اجرا، فارسی از پایه، و قابل اجرا روی ابرآروان یا یک کامپیوتر کوچک در دفتر خودتان، که با قطعی اینترنت بین‌الملل هم کار می‌کند. صفحه و پست، سئوی فارسی، داشبوردی که همه‌چیز را بدون ری‌استارت اعمال می‌کند، و آمار بازدید بدون اسکریپت خارجی. بعد از آن، موج‌به‌موج ابزارهای جذب مشتری، پیامک، پرداخت، و در ادامه فروشگاه و حسابداری اضافه می‌شوند. نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/karbaft/discussions) بنویسید.
+کارباف برای کسب‌وکارهای ایرانی سایت و ابزار کار می‌سازد، در قالب یک فایل اجرایی: ارزان در اجرا و فارسی از پایه. امروز سایت و وبلاگ، فرم تماس و فهرست مشتری‌ها، نوبت‌دهی، فهرست محصولات و ویرایش با گفت‌وگو را دارد. پرداخت آنلاین، فروشگاه کامل و حسابداری بعداً اضافه می‌شوند. برای دیدن نمونهٔ رایگان به [karbaft.ir](https://karbaft.ir) بروید و نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/karbaft/discussions) بنویسید.
