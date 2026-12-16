@@ -109,7 +109,7 @@ A module or pack can add entries but cannot bypass the suite.
 ## Effects budget (founder rule 3)
 
 - Every public block is complete without JavaScript; text and actions are in the HTML.
-- All decorative JavaScript loaded automatically on a public page totals **at most 2 KiB gzipped**.
+- **Amended by FD-51 (2026-12-17):** all JavaScript loaded automatically on a public page is capped by tier, gzipped: 10, 35 (default) or 100 KB.
 - Specialised features, such as a 3D viewer or particles, load only on the visitor's request, with their own documented budget and a static fallback.
 - Reduced motion and touch get the static or subtle version.
 - Only permissively licensed code enters: MIT, Apache-2.0, BSD or ISC. Svelte Bits (MIT + Commons Clause) is a visual reference only.
