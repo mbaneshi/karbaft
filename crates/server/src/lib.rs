@@ -31,4 +31,5 @@ pub mod storage;
 pub mod supervise;
 pub mod tokens;
 pub mod translations_import;
+pub mod translations_view;
 pub mod wording;

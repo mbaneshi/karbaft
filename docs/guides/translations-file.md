@@ -40,10 +40,15 @@ A JSON array of rows:
 | Path | Text |
 |---|---|
 | `title` | the page's title |
-| `block:<id>/<prop>` | a block prop: `hero` has `title`, `subtitle`, `cta_label`, `image_alt`; `text` has `markdown` |
+| `block:<id>/<prop>` | a block prop (the visible text of every built-in block: `hero` has `title`, `subtitle`, `cta_label`, `image_alt`; `text` has `markdown`; and so on; never links, image sources or phone numbers) |
+| `block:<id>/<list>/<prop>#<hash>` | a prop of one item in a list (`items`, `rows`, `buttons`). `<hash>` identifies the item by its Persian text, so reordering the items keeps each translation with its text; if the Persian text is edited, the translation is dropped and the field is missing again. Get these paths from `karb translations missing` rather than writing them by hand |
 | `name`, `tagline` | the site (`settings:site`) |
 | `header_cta_label`, `footer_note` | the chrome (`settings:chrome`) |
 | `menu:<href>/label`, `footer_link:<href>/label` | a menu or footer link label, keyed by its link |
 
-Blocks with lists of items (`cards`, `services`, …) cannot be translated yet.
+Pages with blocks added by modules (the shop, for one) cannot be published in a second language yet.
+
+## Finding what is left
+
+`karb translations missing --config <config.toml> --lang en` prints a file in this shape with every field still to translate (or whose Persian text changed), each holding its Persian text. Replace the texts with translations and feed the file to `import`. The dashboard's «ترجمه‌ها» screen shows the same thing beside an editor.
 Internal Markdown links such as `[x](/about)` become `/en/about` on the English site.

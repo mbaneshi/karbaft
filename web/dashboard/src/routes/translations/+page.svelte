@@ -1,0 +1,266 @@
+<script lang="ts">
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { listEntities } from '$lib/api/entities';
+	import { getSettings } from '$lib/api/settings';
+	import { setTranslation, translationView, type TranslationView } from '$lib/api/translations';
+	import { Badge, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, Tabs, Toggle } from '$lib/components';
+	import { problemMessage } from '$lib/messages';
+	import { TRANSLATIONS as T } from '$lib/messages/translations';
+	import { changes, dirOf, editable, pathLabel, progress } from '$lib/translations';
+
+	type Target = { key: string; type: string; id: string; label: string };
+
+	let languages = $state<string[]>([]);
+	let lang = $state('');
+	let targets = $state<Target[]>([]);
+	let target = $state<Target | null>(null);
+	let view = $state<TranslationView | null>(null);
+	let drafts = $state<Record<string, string>>({});
+	let publishedDraft = $state(false);
+	let loaded = $state(false);
+	let loadError = $state('');
+	let error = $state('');
+	let notice = $state('');
+	let busy = $state(false);
+
+	function message(e: unknown): string {
+		if (!(e instanceof Problem)) return NETWORK_ERROR;
+		const code = Object.values(e.error_codes ?? {}).find((c) => c in T.errors);
+		return (code && T.errors[code]) || problemMessage(e);
+	}
+
+	async function init() {
+		loadError = '';
+		try {
+			const s = await getSettings('languages');
+			languages = ((s.value.enabled as string[] | undefined) ?? []).filter((l) => l === 'ar' || l === 'en');
+			lang = languages[0] ?? '';
+			const pages = await listEntities('page', { limit: 100 });
+			targets = [
+				{ key: 'site', type: 'settings', id: 'site', label: T.siteName },
+				{ key: 'chrome', type: 'settings', id: 'chrome', label: T.chrome },
+				...pages.items.map((p) => ({
+					key: `page:${p.id}`,
+					type: 'page',
+					id: p.id,
+					label: T.page(String(p.data.title ?? p.data.slug ?? ''))
+				}))
+			];
+			target = targets[0];
+			loaded = true;
+		} catch (e) {
+			loadError = message(e);
+		}
+	}
+
+	async function open() {
+		if (!target || !lang) return;
+		error = '';
+		notice = '';
+		view = null;
+		try {
+			const v = await translationView(lang, target.type, target.id);
+			view = v;
+			drafts = Object.fromEntries(editable(v.fields).map((r) => [r.path, r.text ?? '']));
+			publishedDraft = v.published;
+		} catch (e) {
+			error = message(e);
+		}
+	}
+
+	$effect(() => {
+		init();
+	});
+	$effect(() => {
+		void lang;
+		void target;
+		open();
+	});
+
+	async function save() {
+		if (!target || !view) return;
+		busy = true;
+		error = '';
+		notice = '';
+		try {
+			await setTranslation({
+				target_type: target.type,
+				target_id: target.id,
+				lang,
+				fields: changes(view.fields, drafts),
+				published: publishedDraft
+			});
+			notice = T.saved;
+			await open();
+		} catch (e) {
+			error = message(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	const langName: Record<string, string> = { ar: 'العربية', en: 'English' };
+	const pr = $derived(view ? progress(view.fields) : { done: 0, total: 0 });
+	const orphans = $derived(view ? view.fields.filter((r) => r.state === 'orphan').length : 0);
+</script>
+
+<PageHeader title={T.title} description={T.intro} />
+
+{#if loadError}
+	<ErrorPanel message={loadError} onretry={init} />
+{:else if !loaded}
+	<Skeleton lines={4} />
+{:else if languages.length === 0}
+	<div data-testid="no-language"><EmptyState title={T.noLanguage} text={T.noLanguageText} icon="globe" /></div>
+{:else}
+	<Tabs label={T.languages} items={languages.map((l) => ({ value: l, label: langName[l] ?? l }))} bind:value={lang}>
+		{#snippet panel()}
+			<div class="layout">
+				<nav class="targets" aria-label={T.targets}>
+					{#each targets as t (t.key)}
+						<button type="button" class="target" aria-current={target?.key === t.key} onclick={() => (target = t)}>{t.label}</button>
+					{/each}
+				</nav>
+				<section class="editor">
+					{#if error}<p class="error" role="alert">{error}</p>{/if}
+					{#if notice}<p class="notice" role="status">{notice}</p>{/if}
+					{#if !view}
+						<Skeleton lines={3} />
+					{:else if editable(view.fields).length === 0}
+						<EmptyState title={T.empty} icon="check-circle" />
+					{:else}
+						<p class="progress" data-testid="progress">{T.progress(pr.done, pr.total)}</p>
+						<ul class="rows">
+							{#each editable(view.fields) as r (r.path)}
+								<li class="row">
+									<div class="head">
+										<span class="name">{pathLabel(r.path, T.fields)}</span>
+										<Badge tone={r.state === 'done' ? 'success' : r.state === 'stale' ? 'warning' : 'neutral'}>{T.states[r.state]}</Badge>
+									</div>
+									<div class="pair">
+										<div class="base" dir="rtl" aria-label={T.base}>{r.base}</div>
+										<textarea
+											aria-label={`${T.translation}: ${pathLabel(r.path, T.fields)}`}
+											dir={dirOf(lang)}
+											rows={Math.min(8, Math.max(2, Math.ceil((r.base ?? '').length / 50)))}
+											bind:value={drafts[r.path]}
+										></textarea>
+									</div>
+								</li>
+							{/each}
+						</ul>
+						{#if orphans > 0}<p class="muted" data-testid="orphans">{T.orphans(orphans)}</p>{/if}
+						<div class="actions">
+							<Toggle id="tr-published" label={T.published} bind:checked={publishedDraft} />
+							<Button variant="primary" loading={busy} onclick={save}>{T.save}</Button>
+						</div>
+						<p class="muted">{T.publishHint}</p>
+					{/if}
+				</section>
+			</div>
+		{/snippet}
+	</Tabs>
+{/if}
+
+<style>
+	.layout {
+		display: grid;
+		grid-template-columns: minmax(10rem, 16rem) 1fr;
+		gap: var(--space-gap-stack);
+		align-items: start;
+	}
+	@media (max-width: 40rem) {
+		.layout {
+			grid-template-columns: 1fr;
+		}
+	}
+	.targets {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.target {
+		text-align: start;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid transparent;
+		border-radius: var(--radius-control);
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.target[aria-current='true'] {
+		background: var(--color-surface-raised);
+		border-color: var(--color-border-default);
+		font-weight: 600;
+	}
+	.rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--space-gap-stack);
+	}
+	.row {
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		align-items: center;
+		justify-content: space-between;
+		margin-block-end: 0.5rem;
+		font-size: var(--font-size-sm);
+	}
+	.name {
+		color: var(--color-text-muted);
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-gap-inline);
+	}
+	@media (max-width: 40rem) {
+		.pair {
+			grid-template-columns: 1fr;
+		}
+	}
+	.base {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		padding: 0.5rem;
+		background: var(--color-surface-sunken, transparent);
+		border-radius: var(--radius-control);
+	}
+	textarea {
+		font: inherit;
+		padding: 0.5rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		background: var(--color-surface-base, transparent);
+		color: inherit;
+		min-inline-size: 0;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-stack);
+		margin-block: var(--space-gap-stack) 0.5rem;
+	}
+	.progress,
+	.muted {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.error {
+		color: var(--color-state-danger);
+	}
+	.notice {
+		color: var(--color-state-success);
+	}
+</style>
