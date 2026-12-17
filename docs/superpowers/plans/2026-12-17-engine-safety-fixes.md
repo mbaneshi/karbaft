@@ -109,3 +109,15 @@ Rules (follow the shape of `crates/server/src/sms_alarm.rs::observe`):
 4. Engine calls still write no `ai_invocation` telemetry row; that is not part of gaps 1 and 2.
 5. Repeat alerts are limited to one per kind per 24 hours.
 6. No new issue is filed; #382 tracks this, with gap 3 left open.
+
+## As built (2026-12-17, branch `feat/382-engine-safety`)
+
+The code followed this plan, with three changes found by the whole-branch review:
+
+1. **Stale holds.** Before a model step takes a new hold, the step's own earlier *open* holds are released (a crash leaves one open for 15 minutes, and it could make the retry see too little money). Test: `a_crashed_steps_own_open_hold_does_not_block_its_retry`.
+2. **`AlertSink::send` returns `bool`**: whether anyone was told. The budget guard clears its once-only mark when nobody was, so a budget alert is tried again once the owner links a channel. Test: `an_undelivered_budget_alert_is_tried_again`.
+3. **`Budget` alerts are not limited by the sink's 24-hour check.** The budget guard already sends each threshold once per window and role; the coarser sink key dropped alerts of a second role or day. `WalletShort` and the provider alerts keep the 24-hour limit. Test: `budget_alerts_of_different_roles_are_both_sent`.
+
+`OwnerAlertSink::new` also takes the id generator (the event log needs it).
+
+Not done, on purpose: a chat-assistant call in flight holds 50,000 rial and can make an engine step end the run when the balance is under 100,000; owner text uses Latin digits; `hold_ref` scans `wallet_hold` by prefix.
