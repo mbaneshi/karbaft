@@ -1,12 +1,17 @@
 import type { Lesson, LessonId } from './types';
 import { ai } from './ai';
+import { bands } from './bands';
+import { blocks } from './blocks';
 import { domain } from './domain';
+import { history } from './history';
+import { ladder } from './ladder';
+import { moduleBlocks } from './moduleBlocks';
 import { payment } from './payment';
 import { sms } from './sms';
 import { website } from './website';
 
 /** Every lesson, in the order of the spec's table. */
-export const LESSONS: Lesson[] = [website, domain, payment, sms, ai];
+export const LESSONS: Lesson[] = [website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks];
 
 export function lessonById(id: string): Lesson | undefined {
 	return LESSONS.find((l) => l.id === id);

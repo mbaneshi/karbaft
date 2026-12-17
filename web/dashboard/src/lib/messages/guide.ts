@@ -12,5 +12,6 @@ export const GUIDE = {
 	back: 'بازگشت به راهنما',
 	whatIsThis: 'این چیست؟',
 	helpLabel: 'راهنما:',
+	hintLabel: (short: string) => `راهنما: ${short}`,
 	currentAddress: 'نشانی فعلی سایت شما:'
 };

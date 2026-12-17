@@ -8,6 +8,7 @@
 	import { under } from '$lib/pointers';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import BlockPicker from './BlockPicker.svelte';
+	import LessonHint from './LessonHint.svelte';
 	import type { BlockDef, Errors, FieldSchema } from '$lib/types';
 
 	interface Block {
@@ -122,7 +123,10 @@
 		{@const name = `${UI.section} ${faDigits(i + 1)}`}
 		<div class="section" role="group" aria-label={name}>
 			<div class="head">
-				<h2>{name}</h2>
+				<div class="heading">
+					<h2>{name}</h2>
+					<LessonHint id="ladder" />
+				</div>
 				<Button variant="quiet" icon="trash" onclick={() => removeSection(i)}>{UI.removeSection}</Button>
 			</div>
 			<fieldset class="choice">
@@ -142,6 +146,7 @@
 						</label>
 					{/each}
 				</div>
+				<LessonHint id="bands" />
 			</fieldset>
 			{#each section.blocks as block, j (block.id)}
 				{@const def = defs.find((d) => d.type === block.type)}
@@ -185,6 +190,7 @@
 									</label>
 								{/each}
 							</div>
+							<LessonHint id="ladder" />
 						</fieldset>
 					{/if}
 					{#if def}
@@ -199,6 +205,7 @@
 				</div>
 			{/each}
 			<BlockPicker groups={grouped} where={name} onpick={(t) => addBlock(i, t)} />
+			<p class="learn"><LessonHint id="blocks" /> {UI.aboutBlocks}</p>
 		</div>
 	{/each}
 	<div><Button icon="plus" onclick={addSection}>{UI.addSection}</Button></div>
@@ -250,6 +257,10 @@
 	}
 	h3 {
 		font-size: var(--font-size-md);
+	}
+	.heading {
+		display: flex;
+		align-items: center;
 	}
 	.tools {
 		display: flex;
@@ -361,6 +372,13 @@
 		font-weight: 600;
 	}
 	.layout-hint {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.learn {
+		display: flex;
+		align-items: center;
+		margin: 0;
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
 	}
