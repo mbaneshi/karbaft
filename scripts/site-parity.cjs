@@ -72,7 +72,10 @@ async function measure(page, url) {
         const have = new Set(b.lines);
         // A line counts as present when the candidate has it or contains it.
         const joined = b.lines.join('\n');
-        const missing = a.lines.filter((l) => !have.has(l) && !joined.includes(l));
+        // The same words can be one line in one page and two in another (a
+        // footer note and its credit): compare with all whitespace removed too.
+        const flat = joined.replace(/\s+/g, '');
+        const missing = a.lines.filter((l) => !have.has(l) && !joined.includes(l) && !flat.includes(l.replace(/\s+/g, '')));
         const coverage = a.lines.length ? 1 - missing.length / a.lines.length : 1;
         b.missing = missing;
         if (coverage < TOL.coverage) notes.push(`coverage ${(coverage * 100).toFixed(0)} % (${missing.length} of ${a.lines.length} lines missing)`);
