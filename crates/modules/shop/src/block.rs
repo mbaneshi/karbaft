@@ -2,7 +2,9 @@
 //! any page, from the shop's own catalogue read (module sections spec).
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
-use karb_core::sdk::{BlockDef, ModuleBlock, PageError, PageFuture, Read, Slot, Value, Variant, json};
+use karb_core::sdk::{
+    BlockDef, ModuleBlock, PageError, PageFuture, Read, Slot, Value, Variant, json,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 

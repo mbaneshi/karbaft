@@ -14,11 +14,11 @@ mod product;
 mod request;
 
 pub use attributes::{AttrValue, fold, validate_attributes};
+pub use block::{products_block, products_section};
 pub use catalogue::{
     Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
     load_catalogue, load_product,
 };
-pub use block::{products_block, products_section};
 pub use category::{AttrKind, AttributeDef, Category, Choice};
 pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};

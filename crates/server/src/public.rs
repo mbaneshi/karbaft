@@ -399,7 +399,12 @@ const MODULE_BLOCK_LOAD: std::time::Duration = std::time::Duration::from_secs(2)
 /// id; a block whose loader fails or is too slow is left out (and so skipped).
 async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, serde_json::Value> {
     let mut out = BTreeMap::new();
-    let mine = page.doc.sections.iter().flat_map(|s| &s.blocks).filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
+    let mine = page
+        .doc
+        .sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
     let mut read = None;
     for (block, (_, module, load)) in mine {
         if !state.modules.is_enabled(&module) {
@@ -417,8 +422,12 @@ async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, se
             Ok(Ok(v)) => {
                 out.insert(block.id.clone(), v);
             }
-            Ok(Err(e)) => tracing::warn!(page = %page.slug, block = %block.id, error = ?e, "module block data failed; skipped"),
-            Err(_) => tracing::warn!(page = %page.slug, block = %block.id, "module block data timed out; skipped"),
+            Ok(Err(e)) => {
+                tracing::warn!(page = %page.slug, block = %block.id, error = ?e, "module block data failed; skipped")
+            }
+            Err(_) => {
+                tracing::warn!(page = %page.slug, block = %block.id, "module block data timed out; skipped")
+            }
         }
     }
     out

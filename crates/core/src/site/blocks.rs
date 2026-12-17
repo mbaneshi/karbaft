@@ -11,11 +11,11 @@
 //! performance or security fixes. Variants are never removed while a page
 //! may use one; `deprecated` hides one from the catalogue instead.
 
+use crate::module_db::Read;
+use crate::public_page::PageFuture;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use crate::module_db::Read;
-use crate::public_page::PageFuture;
 use std::sync::{OnceLock, RwLock};
 
 /// One layout of a block type. The first variant of a type is its default
@@ -139,19 +139,47 @@ fn describe_entry(def: &BlockDef, fixture: &Value) -> Value {
 }
 
 /// The boot checks on one declared block; the error names module and block.
-pub(crate) fn check_module_block(module: &str, b: &ModuleBlock, templates: &[(&str, &str)]) -> anyhow::Result<()> {
+pub(crate) fn check_module_block(
+    module: &str,
+    b: &ModuleBlock,
+    templates: &[(&str, &str)],
+) -> anyhow::Result<()> {
     let t = b.def.type_;
-    let ident = t.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
-    anyhow::ensure!(ident && t.starts_with(&format!("{module}_")), "module {module}: block {t}: the type must start with {module}_ and use a-z, 0-9, _");
-    anyhow::ensure!(all_blocks().iter().all(|x| x.type_ != t), "module {module}: block {t} is a built-in type");
-    anyhow::ensure!(b.def.group == module, "module {module}: block {t}: group must be the module id {module}");
-    anyhow::ensure!(!b.def.variants.is_empty(), "module {module}: block {t} needs at least one variant");
+    let ident = t
+        .bytes()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
+    anyhow::ensure!(
+        ident && t.starts_with(&format!("{module}_")),
+        "module {module}: block {t}: the type must start with {module}_ and use a-z, 0-9, _"
+    );
+    anyhow::ensure!(
+        all_blocks().iter().all(|x| x.type_ != t),
+        "module {module}: block {t} is a built-in type"
+    );
+    anyhow::ensure!(
+        b.def.group == module,
+        "module {module}: block {t}: group must be the module id {module}"
+    );
+    anyhow::ensure!(
+        !b.def.variants.is_empty(),
+        "module {module}: block {t} needs at least one variant"
+    );
     for v in b.def.variants {
-        anyhow::ensure!(templates.iter().any(|(n, _)| *n == v.template), "module {module}: block {t}: variant {} has no template {} shipped by the module", v.id, v.template);
+        anyhow::ensure!(
+            templates.iter().any(|(n, _)| *n == v.template),
+            "module {module}: block {t}: variant {} has no template {} shipped by the module",
+            v.id,
+            v.template
+        );
     }
-    let v = jsonschema::validator_for(&b.def.schema).map_err(|e| anyhow::anyhow!("module {module}: block {t}: the schema does not compile: {e}"))?;
+    let v = jsonschema::validator_for(&b.def.schema).map_err(|e| {
+        anyhow::anyhow!("module {module}: block {t}: the schema does not compile: {e}")
+    })?;
     let errors = crate::validate::schema_errors(&v, &b.fixture);
-    anyhow::ensure!(errors.is_empty(), "module {module}: block {t}: the fixture is not valid against the schema: {errors:?}");
+    anyhow::ensure!(
+        errors.is_empty(),
+        "module {module}: block {t}: the fixture is not valid against the schema: {errors:?}"
+    );
     Ok(())
 }
 
@@ -161,7 +189,11 @@ pub(crate) fn register_module_block(module: &str, b: ModuleBlock) -> anyhow::Res
     let signature = describe_entry(&b.def, &b.fixture).to_string() + b.group_label;
     let mut table = MODULE_BLOCKS.write().expect("block lock");
     if let Some(old) = table.iter().find(|e| e.def.type_ == b.def.type_) {
-        anyhow::ensure!(old.signature == signature, "module {module}: block {} is declared differently from before", b.def.type_);
+        anyhow::ensure!(
+            old.signature == signature,
+            "module {module}: block {} is declared differently from before",
+            b.def.type_
+        );
         return Ok(());
     }
     let validator = jsonschema::validator_for(&b.def.schema).expect("checked");
@@ -180,7 +212,10 @@ pub(crate) fn register_module_block(module: &str, b: ModuleBlock) -> anyhow::Res
 /// Every module block, as the catalogue and the agent read it.
 pub fn module_block_catalogue() -> Vec<Value> {
     let table = MODULE_BLOCKS.read().expect("block lock");
-    table.iter().map(|e| describe_entry(e.def, &e.fixture)).collect()
+    table
+        .iter()
+        .map(|e| describe_entry(e.def, &e.fixture))
+        .collect()
 }
 
 /// The groups modules add to the picker: `{id, label}`.
@@ -200,7 +235,10 @@ pub fn module_block_groups() -> Vec<Value> {
 /// A module block by type: its definition, the module it belongs to and its loader.
 pub fn module_block(type_: &str) -> Option<(&'static BlockDef, String, Option<BlockLoader>)> {
     let table = MODULE_BLOCKS.read().expect("block lock");
-    table.iter().find(|e| e.def.type_ == type_).map(|e| (e.def, e.module.clone(), e.load))
+    table
+        .iter()
+        .find(|e| e.def.type_ == type_)
+        .map(|e| (e.def, e.module.clone(), e.load))
 }
 
 /// Purpose groups of the catalogue, in catalogue order: `(id, label)`.
