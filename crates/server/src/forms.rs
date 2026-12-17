@@ -33,8 +33,6 @@ pub const BODY_LIMIT: usize = 16 * 1024;
 
 #[cfg(test)]
 const PHONE_ERROR: &str = "شمارهٔ موبایل درست نیست.";
-#[cfg(test)]
-const CONSENT_ERROR: &str = "برای ثبت درخواست، این گزینه را تیک بزنید.";
 
 /// Per-key sliding-window limit, kept in memory. Memory is bounded: expired
 /// keys are pruned periodically and whenever the map is full; when it is

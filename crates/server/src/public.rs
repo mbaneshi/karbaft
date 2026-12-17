@@ -495,6 +495,7 @@ async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, se
 }
 
 /// Renders one block; any problem skips the block (never a 500).
+#[allow(clippy::too_many_arguments)]
 fn render_block(
     state: &AppState,
     page: &Page,

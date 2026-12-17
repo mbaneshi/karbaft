@@ -76,7 +76,11 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 26,750 by slice 2b (`core-change`): the table of translatable
 /// block text and list items in `site::translatable`, so that a page with any
 /// built-in block can be published in a second language. Core is 26,7xx with it.
-const CORE_LINE_BUDGET: usize = 26_750;
+/// Raised to 26,850 by slice 2c (`core-change`): international numbers on phone
+/// fields when a second language is on (`types::phone`, one flag read in the
+/// entity save, `settings::foreign_phones_in`) and in the redactor, which must
+/// mask them before any AI call. Core is 26,8xx lines with it.
+const CORE_LINE_BUDGET: usize = 26_850;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
