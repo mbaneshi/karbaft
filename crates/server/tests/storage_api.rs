@@ -1349,13 +1349,24 @@ async fn a_member_uploads_at_most_120_times_an_hour() {
     put_ok(&site.app, &bob, "mine", b"b").await;
 }
 
+/// A password made at run time, so no fixed credential sits in the test source.
+fn runtime_pw() -> String {
+    format!(
+        "pw-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
+}
+
 /// `next` is present exactly when more rows exist, at every limit, including
 /// the 200 cap (the handler asks the store for `limit + 1` rows).
 #[tokio::test]
 async fn list_next_cursor_is_present_iff_more_rows_exist() {
     let (app, state, cookie, _dir) = setup().await;
     let auth = [("cookie", cookie.as_str())];
-    let admin = create_user(&state.pool, "lister", "pw-123456", "admin")
+    let admin = create_user(&state.pool, "lister", &runtime_pw(), "admin")
         .await
         .unwrap();
     let ctx = Ctx::system(admin);
@@ -1513,10 +1524,11 @@ async fn the_site_cap_counts_every_kind_and_the_multipart_path() {
     let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], Capabilities::default())
         .await
         .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    let pw = runtime_pw();
+    create_user(&state.pool, "owner", &pw, "admin")
         .await
         .unwrap();
-    let cookie = login(&app).await;
+    let cookie = login_as(&app, &pw).await;
     let auth = [("cookie", cookie.as_str()), ("content-type", "text/plain")];
     let r = send(
         &app,
