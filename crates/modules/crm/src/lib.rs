@@ -600,7 +600,7 @@ impl Entity for OutreachDraft {
 }
 
 /// The single value of `OutreachSettings::key`: the settings are one row
-/// (the unique index `crm_crm_outreach_settings_one`, as `booking_settings`).
+/// (the unique index `crm_crm_outreach_settings_key_uq`, as `booking_settings`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(inline, extend("x-labels" = ["سایت"]))]
@@ -701,13 +701,27 @@ impl Entity for OutreachSettings {
         "link_base",
     ];
 
-    /// A real time zone name, and a base address that is an `https://` origin.
+    /// A real time zone name, distinct quiet-hour ends (equal would mean
+    /// never or always quiet), an opt-out line whenever cold SMS is on, and a
+    /// base address that is an `https://` origin.
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         if let Some(tz) = data["timezone"].as_str()
             && tz.parse::<chrono_tz::Tz>().is_err()
         {
             out.push(("/timezone".to_owned(), "timezone".to_owned()));
+        }
+        if let (Some(from), Some(to)) = (
+            data["quiet_from_hour"].as_u64(),
+            data["quiet_to_hour"].as_u64(),
+        ) && from == to
+        {
+            out.push(("/quiet_to_hour".to_owned(), "quiet_hours".to_owned()));
+        }
+        if data["cold_sms_enabled"] == true
+            && data["optout_line"].as_str().unwrap_or("").trim().is_empty()
+        {
+            out.push(("/optout_line".to_owned(), "optout_required".to_owned()));
         }
         if let Some(base) = data["link_base"].as_str()
             && !base.is_empty()
@@ -948,7 +962,7 @@ const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_opportunity_demo_tag_uq
         ON crm_crm_opportunity (json_extract(data, '$.demo_tag'))
         WHERE json_extract(data, '$.demo_tag') != '';
-    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_outreach_settings_one
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_outreach_settings_key_uq
         ON crm_crm_outreach_settings (json_extract(data, '$.key'));";
 
 pub struct Crm;

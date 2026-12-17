@@ -280,3 +280,23 @@ fn settings_check_timezone_and_link_base() {
         );
     }
 }
+
+#[test]
+fn settings_check_quiet_hours_and_cold_sms_rules() {
+    assert_eq!(
+        OutreachSettings::check(&json!({"quiet_from_hour": 9, "quiet_to_hour": 9})),
+        vec![("/quiet_to_hour".to_owned(), "quiet_hours".to_owned())]
+    );
+    assert!(
+        OutreachSettings::check(&json!({"quiet_from_hour": 21, "quiet_to_hour": 9})).is_empty()
+    );
+    assert_eq!(
+        OutreachSettings::check(&json!({"cold_sms_enabled": true, "optout_line": " "})),
+        vec![("/optout_line".to_owned(), "optout_required".to_owned())]
+    );
+    assert!(
+        OutreachSettings::check(&json!({"cold_sms_enabled": true, "optout_line": "لغو ۱"}))
+            .is_empty()
+    );
+    assert!(OutreachSettings::check(&json!({"cold_sms_enabled": false})).is_empty());
+}

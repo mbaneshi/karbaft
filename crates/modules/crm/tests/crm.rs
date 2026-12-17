@@ -708,12 +708,68 @@ async fn settings_are_one_row_and_read_back() {
     let got = load(&s).await;
     assert_eq!((got.daily_cap, got.quiet_from_hour), (5, 21));
     assert_eq!(got.link_base, "https://karbaft.ir");
-    assert!(
-        s.create("crm_outreach_settings", json!({"daily_cap": 6}))
-            .await
-            .is_err(),
-        "a second settings row is refused"
+    let err = s
+        .create("crm_outreach_settings", json!({"daily_cap": 6}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        codes(err),
+        [("/data/key".to_owned(), "key.taken".to_owned())]
     );
+}
+
+#[tokio::test]
+async fn equal_quiet_hours_and_cold_sms_without_optout_are_refused() {
+    let s = site().await;
+    let err = s
+        .create(
+            "crm_outreach_settings",
+            json!({"quiet_from_hour": 9, "quiet_to_hour": 9}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        codes(err),
+        [("/data/quiet_to_hour".to_owned(), "quiet_hours".to_owned())]
+    );
+    for optout in [json!(""), json!("   ")] {
+        let err = s
+            .create(
+                "crm_outreach_settings",
+                json!({"cold_sms_enabled": true, "optout_line": optout}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            codes(err),
+            [("/data/optout_line".to_owned(), "optout_required".to_owned())]
+        );
+    }
+    s.create(
+        "crm_outreach_settings",
+        json!({"cold_sms_enabled": true, "optout_line": "لغو: ۱"}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn bale_id_never_reaches_the_audit_log() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let c = s
+        .create(
+            "crm_contact",
+            json!({"business": biz, "name": "الف", "bale_id": "bale-secret-77"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        s.get("crm_contact", &c).await.unwrap()["data"]["bale_id"],
+        "bale-secret-77"
+    );
+    let logged = format!("{:?}", s.events(&c).await);
+    assert!(!logged.contains("bale-secret-77"), "{logged}");
 }
 
 #[tokio::test]

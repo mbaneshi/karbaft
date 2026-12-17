@@ -16,7 +16,7 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 
-## Commands (102)
+## Commands (108)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -62,6 +62,12 @@
 | `crm_opportunity.create` | `crm_opportunity:write` | ask | Create a crm_opportunity (فرصت فروش); returns its id and version. |
 | `crm_opportunity.delete` | `crm_opportunity:write` | ask | Delete a crm_opportunity (فرصت فروش); optimistic lock by version, needs approval for agents. |
 | `crm_opportunity.update` | `crm_opportunity:write` | ask | Update a crm_opportunity (فرصت فروش); optimistic lock by version. |
+| `crm_outreach_draft.create` | `crm_outreach_draft:write` | ask | Create a crm_outreach_draft (پیش‌نویس پیام); returns its id and version. |
+| `crm_outreach_draft.delete` | `crm_outreach_draft:write` | ask | Delete a crm_outreach_draft (پیش‌نویس پیام); optimistic lock by version, needs approval for agents. |
+| `crm_outreach_draft.update` | `crm_outreach_draft:write` | ask | Update a crm_outreach_draft (پیش‌نویس پیام); optimistic lock by version. |
+| `crm_outreach_settings.create` | `crm_outreach_settings:write` | ask | Create a crm_outreach_settings (تنظیمات ارسال پیام); returns its id and version. |
+| `crm_outreach_settings.delete` | `crm_outreach_settings:write` | ask | Delete a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version, needs approval for agents. |
+| `crm_outreach_settings.update` | `crm_outreach_settings:write` | ask | Update a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version. |
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
