@@ -17,8 +17,9 @@ use crate::public::{not_found, server_error};
 use crate::storage::local_dir;
 use axum::{
     Router,
+    body::Body,
     extract::{Path, State, rejection::PathRejection},
-    http::{HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -27,6 +28,7 @@ use karb_core::storage::Backend;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path as FsPath, PathBuf};
+use tokio::io::AsyncReadExt;
 
 const INDEX: &str = "index.html";
 
@@ -61,17 +63,23 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         });
         let m = module.clone();
         let index = get(
-            move |State(state): State<AppState>, who: MaybeSubject, uri: Uri| async move {
-                serve(&state, &m, who, &uri, "").await
+            move |State(state): State<AppState>,
+                  who: MaybeSubject,
+                  headers: HeaderMap,
+                  uri: Uri| async move {
+                let inm = headers.get(header::IF_NONE_MATCH);
+                serve(&state, &m, who, &uri, "", inm).await
             },
         );
         let file = get(
             move |State(state): State<AppState>,
                   who: MaybeSubject,
+                  headers: HeaderMap,
                   uri: Uri,
                   path: Result<Path<String>, PathRejection>| async move {
+                let inm = headers.get(header::IF_NONE_MATCH);
                 match path {
-                    Ok(Path(path)) => serve(&state, &module, who, &uri, &path).await,
+                    Ok(Path(path)) => serve(&state, &module, who, &uri, &path, inm).await,
                     // Not UTF-8 once decoded: no such file.
                     Err(_) => not_found(&state).await,
                 }
@@ -188,15 +196,21 @@ pub fn member_storage_open(state: &AppState) -> bool {
     })
 }
 
+struct Validators {
+    len: u64,
+    tag: String,
+}
+
 enum Found {
-    File(Vec<u8>),
+    /// Opened, with the length and tag of that same open file.
+    File(tokio::fs::File, Validators),
     /// Nothing by that name (or a directory).
     Missing,
     /// Outside the directory, or unreadable.
     Refused,
 }
 
-/// Reads `root/name`. `root` is canonical; `name` has passed [`plain`].
+/// Opens `root/name`. `root` is canonical; `name` has passed [`plain`].
 async fn read_inside(root: &FsPath, name: &str) -> Found {
     let real = match tokio::fs::canonicalize(root.join(name)).await {
         Ok(real) => real,
@@ -212,11 +226,48 @@ async fn read_inside(root: &FsPath, name: &str) -> Found {
     match tokio::fs::metadata(&real).await {
         Ok(m) if m.is_dir() => Found::Missing,
         // Only regular files: opening a FIFO would hang the request.
-        Ok(m) if m.is_file() => tokio::fs::read(&real)
-            .await
-            .map_or(Found::Refused, Found::File),
+        Ok(m) if m.is_file() => {
+            let Ok(file) = tokio::fs::File::open(&real).await else {
+                return Found::Refused;
+            };
+            // Length and tag come from the file we hold, so they match the
+            // bytes streamed even if a deploy replaces the path meanwhile.
+            match file.metadata().await {
+                Ok(m) if m.is_file() => Found::File(
+                    file,
+                    Validators {
+                        len: m.len(),
+                        tag: etag(&m),
+                    },
+                ),
+                _ => Found::Refused,
+            }
+        }
         _ => Found::Refused,
     }
+}
+
+/// A strong validator from size and modification time (nanoseconds): cheap,
+/// and it needs no read of the file, which a content hash would. A rewrite
+/// that keeps both size and mtime to the clock's tick is not seen; build
+/// tools that copy with `cp -p` keep mtimes, so a changed file differs in
+/// one of the two in practice.
+fn etag(m: &std::fs::Metadata) -> String {
+    let nanos = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("\"{:x}-{:x}\"", m.len(), nanos)
+}
+
+/// Whether an `If-None-Match` value covers `tag` (weak comparison, as RFC
+/// 9110 requires for this header).
+fn none_match(value: &str, tag: &str) -> bool {
+    value
+        .split(',')
+        .map(str::trim)
+        .any(|t| t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag)
 }
 
 /// Whether a decoded path is only plain file names. This refuses `..`, `.`,
@@ -232,6 +283,7 @@ async fn serve(
     MaybeSubject(who): MaybeSubject,
     uri: &Uri,
     path: &str,
+    if_none_match: Option<&HeaderValue>,
 ) -> Response {
     let Some(root) = root_of(state, module) else {
         return not_found(state).await;
@@ -254,7 +306,7 @@ async fn serve(
         name = INDEX;
         found = read_inside(&root, name).await;
     }
-    let Found::File(body) = found else {
+    let Found::File(file, Validators { len, tag }) = found else {
         return not_found(state).await;
     };
     let mime = mime_guess::from_path(name).first_or_octet_stream();
@@ -262,17 +314,48 @@ async fn serve(
     if kind.starts_with("text/") || kind.ends_with("javascript") {
         kind.push_str("; charset=utf-8");
     }
-    let headers = [
-        (header::CONTENT_TYPE, kind),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
-        (
-            header::CONTENT_SECURITY_POLICY,
-            "frame-ancestors 'none'".to_owned(),
-        ),
-        // For members only: no shared cache may keep it.
-        (header::CACHE_CONTROL, "private, no-cache".to_owned()),
-    ];
-    (headers, body).into_response()
+    // Hashed build output never changes under its name. `private`: it is for
+    // signed-in members, so no shared cache may keep it. Everything else
+    // (index.html, version.json, the fallback) is revalidated, so a deploy
+    // shows at the next load.
+    let cache = if name.starts_with("_app/immutable/") {
+        "private, max-age=31536000, immutable"
+    } else {
+        "private, no-cache"
+    };
+    let mut headers = HeaderMap::new();
+    let mut put = |name: header::HeaderName, value: &str| {
+        if let Ok(v) = HeaderValue::from_str(value) {
+            headers.insert(name, v);
+        }
+    };
+    put(header::CONTENT_TYPE, &kind);
+    put(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    put(header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'");
+    put(header::CACHE_CONTROL, cache);
+    put(header::ETAG, &tag);
+    let fresh = if_none_match
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| none_match(v, &tag));
+    if fresh {
+        return (StatusCode::NOT_MODIFIED, headers).into_response();
+    }
+    let stream = futures_util::stream::unfold(file, |mut f| async move {
+        let mut buf = vec![0u8; 64 * 1024];
+        match f.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok::<_, std::io::Error>(buf), f))
+            }
+            Err(e) => Some((Err(e), f)),
+        }
+    });
+    let mut res = Body::from_stream(stream).into_response();
+    res.headers_mut().extend(headers);
+    res.headers_mut()
+        .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
+    res
 }
 
 fn redirect(state: &AppState, status: StatusCode, to: &str) -> Response {
