@@ -2,12 +2,14 @@
 //! UI metadata) drives the dashboard form, validation and storage.
 
 pub mod commands;
+pub mod languages;
 pub mod site;
 
 use crate::command::FieldErrors;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
+use crate::text::Lang;
 use crate::validate::{keyword_code, normalize_strings};
 use anyhow::anyhow;
 use schemars::JsonSchema;
@@ -24,6 +26,9 @@ pub trait SettingsGroup:
     /// Fields whose values may enter the event log; safe by default (see
     /// [`crate::entity::Entity::AUDIT_VALUES`]).
     const AUDIT_VALUES: &'static [&'static str] = &[];
+    /// Whether `/v1/schema` offers the group to the dashboard; a group with
+    /// no editable field says `false` and is still saved through the API.
+    const LISTED: bool = true;
 
     /// Brings a value stored or sent in an older shape of this group to the
     /// current one (identity by default). Applied on read and before
@@ -64,6 +69,7 @@ struct Entry {
     validator: jsonschema::Validator,
     default: Value,
     audit_values: &'static [&'static str],
+    listed: bool,
     typed_check: fn(&Value) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
 }
@@ -89,6 +95,7 @@ impl Registry {
             validator,
             default,
             audit_values: G::AUDIT_VALUES,
+            listed: G::LISTED,
             typed_check: |v| match serde_json::from_value::<G>(v.clone()) {
                 Ok(g) => g.check(),
                 Err(e) => Err(FieldErrors::root("invalid", e.to_string())),
@@ -102,6 +109,7 @@ impl Registry {
         let groups: Vec<Value> = self
             .entries
             .iter()
+            .filter(|e| e.listed)
             .map(|e| json!({ "group": e.group, "label": e.label, "schema": e.schema }))
             .collect();
         json!({ "groups": groups })
@@ -110,6 +118,19 @@ impl Registry {
     fn entry(&self, group: &str) -> Option<&Entry> {
         self.entries.iter().find(|e| e.group == group)
     }
+}
+
+/// The site's base language on the caller's connection: the `languages`
+/// group's `base`, or Persian when there is no row or it cannot be read.
+pub async fn base_lang_in(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        .and_then(|v| serde_json::from_value(v.get("base")?.clone()).ok())
+        .unwrap_or_default())
 }
 
 #[derive(Clone)]
@@ -126,6 +147,11 @@ impl SettingsStore {
             registry,
             bus,
         }
+    }
+
+    /// [`base_lang_in`] on a pooled connection.
+    pub async fn base_lang(&self) -> anyhow::Result<Lang> {
+        base_lang_in(&mut *self.pool.acquire().await?).await
     }
 
     pub(crate) fn pool(&self) -> &SqlitePool {
@@ -179,7 +205,8 @@ impl SettingsStore {
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
         // Validate before taking the write lock.
-        self.validated(group, value.clone())?;
+        let lang = self.base_lang().await?;
+        self.validated(group, value.clone(), lang)?;
         // IMMEDIATE takes the write lock up front: reading `before` first in a
         // deferred transaction could fail with SQLITE_BUSY_SNAPSHOT, which
         // busy_timeout does not retry.
@@ -215,7 +242,8 @@ impl SettingsStore {
         value: Value,
         expected_version: i64,
     ) -> Result<i64, SettingsError> {
-        let (value, audit_values) = self.validated(group, value)?;
+        let lang = base_lang_in(&mut *tx).await?;
+        let (value, audit_values) = self.validated(group, value, lang)?;
         let text = serde_json::to_string(&value).map_err(|e| anyhow!(e))?;
         let now = crate::clock::to_db(ctx.clock.now());
         let new_version = expected_version + 1;
@@ -320,8 +348,8 @@ impl SettingsStore {
 
     /// Validates `value` for `group` exactly as a save would and returns the
     /// value a save would store. Writes nothing (changeset simulation).
-    pub fn check(&self, group: &str, value: Value) -> Result<Value, SettingsError> {
-        self.validated(group, value).map(|(v, _)| v)
+    pub fn check(&self, group: &str, value: Value, lang: Lang) -> Result<Value, SettingsError> {
+        self.validated(group, value, lang).map(|(v, _)| v)
     }
 
     /// Normalises and validates `value` for `group`: the JSON Schema, then
@@ -331,12 +359,13 @@ impl SettingsStore {
         &self,
         group: &str,
         value: Value,
+        lang: Lang,
     ) -> Result<(Value, &'static [&'static str]), SettingsError> {
         let entry = self
             .registry
             .entry(group)
             .ok_or(SettingsError::UnknownGroup)?;
-        let value = normalize_strings((entry.upgrade)(value));
+        let value = normalize_strings((entry.upgrade)(value), lang);
         let mut errors = FieldErrors::default();
         for err in entry.validator.iter_errors(&value) {
             errors.insert(

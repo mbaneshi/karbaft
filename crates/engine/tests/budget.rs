@@ -65,6 +65,7 @@ async fn setup(start: DateTime<Utc>, budgets: Budgets) -> T {
 
 fn ctx(t: &T, actor: Actor) -> Ctx {
     Ctx {
+        lang: None,
         actor,
         clock: t.clock.clone(),
         ids: Arc::new(UuidV7),

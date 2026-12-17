@@ -23,6 +23,7 @@ fn actor(sub: &str, kind: ActorKind, perms: &[&str]) -> Actor {
 
 fn ctx(state: &AppState, actor: Actor) -> Ctx {
     Ctx {
+        lang: None,
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),

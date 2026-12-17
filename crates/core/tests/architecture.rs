@@ -60,7 +60,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
 /// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
 /// `[apps]` in config; 25,861 with them.
-const CORE_LINE_BUDGET: usize = 25_870;
+/// Raised again by the language layer (ADR 0028, `core-change`): the save rule
+/// must know the language, so `Lang`, the `languages` settings group and the
+/// record's language live where saving happens. Core is 26,050 lines with this and the app-mounts change.
+const CORE_LINE_BUDGET: usize = 26_060;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
