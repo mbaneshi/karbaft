@@ -414,6 +414,76 @@ impl Command for LogActivity {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پیام", "پست", "ویدیو", "صفحهٔ فرود"]))]
+pub enum AssetKind {
+    #[default]
+    Message,
+    Post,
+    Video,
+    Landing,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پیش‌نویس", "تأییدشده", "منتشرشده", "بازنشسته"]))]
+pub enum AssetStatus {
+    #[default]
+    Draft,
+    Approved,
+    Published,
+    Retired,
+}
+
+/// The attribution key: every outgoing message, post and video references
+/// one `tag`, and activities and opportunities carry it back so a won deal
+/// can be traced to what brought it. The tag is unique (see `SETUP`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["kind", "title", "tag", "channel", "status", "body"],
+    "x-icon" = "list-checks",
+    "x-section" = "audience",
+    "x-description" = "هر پیام، پست یا ویدیویی که می‌فرستیم، با برچسب یکتایی که فروش را به آن برمی‌گرداند."
+))]
+pub struct GrowthAsset {
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نوع"))]
+    pub kind: AssetKind,
+    #[schemars(length(min = 1, max = 200), extend("x-label" = "عنوان", "x-widget" = "text"))]
+    pub title: String,
+    #[schemars(
+        length(min = 3, max = 40),
+        regex(pattern = "^[a-z0-9][a-z0-9-]{2,39}$"),
+        extend("x-label" = "برچسب", "x-widget" = "text", "x-hint" = "حروف کوچک انگلیسی، عدد و خط تیره؛ مثلاً dental-sms-1")
+    )]
+    pub tag: String,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "کانال", "x-widget" = "text"))]
+    pub channel: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "وضعیت"))]
+    pub status: AssetStatus,
+    #[serde(default)]
+    #[schemars(length(max = 8000), extend("x-label" = "متن", "x-widget" = "textarea"))]
+    pub body: String,
+}
+
+impl Entity for GrowthAsset {
+    const TYPE: &'static str = "crm_growth_asset";
+    const LABEL: &'static str = "ابزار رشد";
+    const LABEL_PLURAL: &'static str = "ابزارهای رشد";
+    const TITLE_FIELD: &'static str = "title";
+    /// The body is free text: masked.
+    const AUDIT_VALUES: &'static [&'static str] = &["kind", "title", "tag", "channel", "status"];
+}
+
+/// Unique fields. The store reports a violation of an index named
+/// `<table>_<field>_uq` as `<field>.taken` on that field.
+const SETUP: &str = "
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_growth_asset_tag_uq
+        ON crm_crm_growth_asset (json_extract(data, '$.tag'));";
+
 pub struct Crm;
 
 impl Module for Crm {
@@ -425,6 +495,8 @@ impl Module for Crm {
         m.entity::<Contact>();
         m.entity::<Opportunity>();
         m.entity::<Activity>();
+        m.entity::<GrowthAsset>();
+        m.setup(SETUP);
         m.command_with(|db| LogActivity { db });
     }
 }

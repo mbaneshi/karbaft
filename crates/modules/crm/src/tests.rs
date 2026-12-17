@@ -33,6 +33,7 @@ fn every_field_is_labelled_and_ordered() {
         schema_of::<Contact>(),
         schema_of::<Opportunity>(),
         schema_of::<Activity>(),
+        schema_of::<GrowthAsset>(),
     ] {
         let props = s["properties"].as_object().unwrap();
         let order: Vec<&str> = s["x-order"]
@@ -144,4 +145,17 @@ fn new_fields_are_audited_without_personal_text() {
     }
     assert!(Activity::AUDIT_VALUES.contains(&"asset_tag"));
     assert!(!Activity::AUDIT_VALUES.contains(&"summary"));
+}
+
+#[test]
+fn growth_asset_is_labelled_and_ordered() {
+    let s = schema_of::<GrowthAsset>();
+    assert_eq!(s["properties"].as_object().unwrap().len(), 6);
+    assert_eq!(GrowthAsset::TYPE, "crm_growth_asset");
+}
+
+#[test]
+fn growth_asset_body_is_masked() {
+    assert!(!GrowthAsset::AUDIT_VALUES.contains(&"body"));
+    assert!(GrowthAsset::AUDIT_VALUES.contains(&"tag"));
 }
