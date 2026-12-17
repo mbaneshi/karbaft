@@ -26,6 +26,8 @@ Never point it at a backup directory.
 ## What visitors get
 - Signed out: a redirect to `/u/sign-in?next=...`. No file content is sent before sign-in.
 - Signed in: the files under the directory; an address without a dot that matches no file gets `index.html`.
+- Every file has a strong `ETag` (size and modification time) and `Content-Length`, and is streamed from disk, not read into memory. `If-None-Match` gets `304` (only after the sign-in check).
+- `Cache-Control` is always `private`. Files under `_app/immutable/` are `max-age=31536000, immutable`; `index.html`, `version.json` and everything else are `no-cache` (revalidated by ETag), so a deploy shows at the next load. Range requests are not supported.
 - The app talks to the normal `/v1` API. For file storage it sends `X-Karb-As: member`, so a browser that is also signed in to the dashboard is still treated as the member.
 
 ## Member storage limits
@@ -34,4 +36,4 @@ Erasing an account deletes its files. Accounts that still hold files are not rem
 Uploads are charged to the site's wallet like any storage; there is no site-wide total yet.
 
 ## Before a public deployment
-Serve files in streams with ETags, put a timeout on upload bodies, cap total site storage, and add CI with `--features cad`.
+Put a timeout on upload bodies, cap total site storage, and add CI with `--features cad`.
