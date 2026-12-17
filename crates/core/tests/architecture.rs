@@ -52,18 +52,21 @@ fn core_sources() -> Vec<PathBuf> {
 /// `end_user` so both share one tested implementation), `[auth]` in config
 /// and migration 0024, and the data browser hiding `user_code.code_hash`;
 /// 25,649 with them.
-/// Raised to 25,850 by the module-sections change (`core-change`): a module
+/// Raised to 25,800 by the module-sections change (`core-change`): a module
 /// declares a page section (`ModuleBuilder::block`, `ModuleBlock`), its boot
 /// checks and the process-wide block table that page validation and the
 /// catalogue read. It is kernel because `Page::check` and the block catalogue
 /// live here and are static; 25,820 with it and the engine wallet change (#408).
-/// Raised to 25,900 by the theme looks (`core-change`): `ThemeSettings.look`,
-/// the one new owner choice (eleven ids, Persian names). It is kernel because
-/// theme settings and their schema live here.
-/// Raised to 25,920 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
+/// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
 /// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
-/// `[apps]` in config; the looks and the mounts together need 25,920.
-const CORE_LINE_BUDGET: usize = 25_920;
+/// `[apps]` in config; 25,861 with them.
+/// Raised again by the language layer (ADR 0028, `core-change`): the save rule
+/// must know the language, so `Lang`, the `languages` settings group and the
+/// record's language live where saving happens. Core is 26,050 lines with this and the app-mounts change.
+/// Raised to 26,100 by the theme looks (`core-change`): `ThemeSettings.look`,
+/// the one new owner choice (eleven ids, Persian names). It is kernel because
+/// theme settings and their schema live here. Core is 26,092 lines with all three.
+const CORE_LINE_BUDGET: usize = 26_100;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

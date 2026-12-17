@@ -257,6 +257,7 @@ async fn chat(
         ));
     }
     let ctx = Ctx {
+        lang: None,
         actor: Actor::agent_for(&user),
         clock: state.clock.clone(),
         ids: state.ids.clone(),

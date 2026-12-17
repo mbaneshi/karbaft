@@ -796,6 +796,7 @@ async fn erasing_a_subject_with_no_account_touches_no_files() {
         clock: t.state.clock.clone(),
         ids: t.state.ids.clone(),
         cause: None,
+        lang: None,
     };
     t.state
         .files

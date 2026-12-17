@@ -112,6 +112,7 @@ async fn audit_verify_prints_the_head_hash() {
     let config = Config::load(&cfg).unwrap();
     let pool = db::open(&config.data_dir).await.unwrap();
     let ctx = Ctx {
+        lang: None,
         actor: Actor {
             sub: "u1".into(),
             username: "admin".into(),

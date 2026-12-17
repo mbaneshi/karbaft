@@ -39,6 +39,7 @@ fn require_read(state: &AppState, user: &Actor) -> Result<(), Problem> {
 
 fn ctx(state: &AppState, user: Actor) -> Ctx {
     Ctx {
+        lang: None,
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),

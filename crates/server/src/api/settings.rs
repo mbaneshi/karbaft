@@ -48,6 +48,7 @@ async fn put_group(
 ) -> Result<Json<Value>, Problem> {
     let Json(body) = body?;
     let ctx = Ctx {
+        lang: None,
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
