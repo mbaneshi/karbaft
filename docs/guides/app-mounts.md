@@ -33,5 +33,12 @@ Private files only. Up to 10 MiB each, 100 MiB in total, 1000 files, 120 uploads
 Erasing an account deletes its files. Accounts that still hold files are not removed for inactivity.
 Uploads are charged to the site's wallet like any storage; there is no site-wide total yet.
 
+## Private data under a mount
+Every signed-in member can download everything under the mounted directory, so it must hold only the built app. At boot Karbaft logs a loud warning (never refusing to start, never changing what is served) naming the mount, its path and the reason when:
+- the directory is, holds, or sits inside `/etc/karb` or `/var/lib/private/karb-backups` (the standard config and backup locations; the server never sees the backup directory you pass to `karb backup`, so a backup directory elsewhere is only caught by the next rule);
+- the top level of the directory (the first 2000 entries; subdirectories are not scanned) has names like `*.toml`, `*.key`, `*.sql`, `*.dump`, `*.sqlite`, `*.db`, `*.age`, `*.tar*` or `.env*`.
+
+A directory that is or holds `data_dir`, or overlaps the local storage directory, is refused outright, not just warned about (see above). A refused mount is logged once at boot, not once per request.
+
 ## Before a public deployment
 Serve files in streams with ETags, put a timeout on upload bodies, cap total site storage, and add CI with `--features cad`.
