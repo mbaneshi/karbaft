@@ -13,6 +13,7 @@ use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
+use karb_core::wallet::{self, AiModelPrice, PriceList, WalletCtx};
 use karb_engine::credit::{Credit, CreditSource, CreditWatch, ExchangeRate};
 use karb_engine::gateway::Jitter;
 use karb_engine::{
@@ -348,6 +349,7 @@ async fn setup(cost: FlatCost) -> T {
         sink: sink.clone(),
         pool: pool.clone(),
         cost: Arc::new(cost),
+        prices: None,
     };
     let sched = Scheduler::new(runs.clone(), Arc::new(approvals.clone()), clock.clone());
     T {
@@ -1126,4 +1128,163 @@ async fn a_rejected_step_whose_tool_is_no_longer_offered_stays_denied() {
     assert_eq!(tool.status, StepStatus::Failed);
     assert_eq!(tool.attrs["error.type"], "policy.denied");
     assert_eq!(sent_events(&t).await, 0);
+}
+
+// ---- the wallet pays for every model call (#382 gap 1) ----
+
+/// Credits the wallet, which also leaves free mode.
+async fn fund(t: &T, rial: i64) {
+    wallet::topup(&WalletCtx::new(&t.pool, &t.human), rial, "test-topup")
+        .await
+        .unwrap();
+}
+
+/// 1 rial per 1k prompt tokens x 1000 and 2000 per 1k completion tokens:
+/// `answer()` (12 + 3 tokens) costs (12 * 1000 + 3 * 2000) / 1000 = 18 rial.
+fn priced() -> PriceList {
+    PriceList {
+        ai_models: vec![AiModelPrice {
+            model: "*".into(),
+            prompt_per_1k_rial: 1000,
+            completion_per_1k_rial: 2000,
+        }],
+        ..PriceList::default()
+    }
+}
+
+async fn wallet_now(t: &T) -> wallet::WalletStatus {
+    wallet::status(&t.pool).await.unwrap()
+}
+
+async fn holds(t: &T) -> Vec<(String, String, i64)> {
+    sqlx::query_as("SELECT ref, state, free FROM wallet_hold ORDER BY id")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_model_call_is_captured_from_the_wallet() {
+    let mut t = setup(cheap()).await;
+    t.deps.prices = Some(priced());
+    fund(&t, 1_000_000).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    let w = wallet_now(&t).await;
+    assert_eq!(w.balance_rial, 1_000_000 - 18);
+    assert_eq!(w.held_rial, 0);
+}
+
+#[tokio::test]
+async fn a_run_stops_when_the_wallet_cannot_cover_the_call() {
+    let t = setup(cheap()).await;
+    fund(&t, 49_999).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::OverBudget);
+    assert!(t.p1.seen.lock().unwrap().is_empty(), "no provider was paid");
+    assert_eq!(wallet_now(&t).await.balance_rial, 49_999);
+    assert!(t.sink.sent().contains(&Alert::WalletShort {
+        needed_rial: 50_000,
+        available_rial: 49_999
+    }));
+}
+
+#[tokio::test]
+async fn a_failed_provider_call_releases_the_hold() {
+    let t = setup(cheap()).await;
+    fund(&t, 1_000_000).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    total_outage(&t);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Waiting);
+    let w = wallet_now(&t).await;
+    assert_eq!(w.balance_rial, 1_000_000);
+    assert_eq!(w.held_rial, 0);
+    assert!(holds(&t).await.iter().all(|h| h.1 == "released"));
+}
+
+#[tokio::test]
+async fn a_retried_step_takes_a_new_hold() {
+    let t = setup(cheap()).await;
+    fund(&t, 1_000_000).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    // What a crash leaves behind: the step's first hold, already settled.
+    let agent = t.human.clone();
+    let old = wallet::hold(
+        &WalletCtx::new(&t.pool, &agent),
+        wallet::AI_CAPABILITY,
+        &format!("engine:{}:1:0", id.0),
+        50_000,
+    )
+    .await
+    .unwrap();
+    wallet::release(&WalletCtx::new(&t.pool, &agent), old)
+        .await
+        .unwrap();
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    let new = format!("engine:{}:1:1", id.0);
+    assert!(
+        holds(&t)
+            .await
+            .iter()
+            .any(|h| h.0 == new && h.1 == "captured"),
+        "the retry must not reuse the settled hold: {:?}",
+        holds(&t).await
+    );
+}
+
+#[tokio::test]
+async fn free_mode_runs_and_charges_nothing() {
+    let t = setup(cheap()).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    let hs = holds(&t).await;
+    assert!(!hs.is_empty() && hs.iter().all(|h| h.2 == 1), "{hs:?}");
+    let wallet_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM wallet")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(wallet_rows, 0);
+}
+
+#[tokio::test]
+async fn a_crashed_steps_own_open_hold_does_not_block_its_retry() {
+    let t = setup(cheap()).await;
+    // Room for one hold of 50,000, not two.
+    fund(&t, 80_000).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    // What a crash leaves behind: the step's first hold, still open (it
+    // expires after 15 minutes, but the run is retried after the lease).
+    wallet::hold(
+        &WalletCtx::new(&t.pool, &t.human),
+        wallet::AI_CAPABILITY,
+        &format!("engine:{}:1:0", id.0),
+        50_000,
+    )
+    .await
+    .unwrap();
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(wallet_now(&t).await.held_rial, 0);
 }

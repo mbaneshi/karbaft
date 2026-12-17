@@ -7,6 +7,7 @@ pub mod bazdid;
 pub mod booking;
 pub mod end_users;
 mod engine;
+mod engine_alerts;
 pub mod fleet;
 pub mod forms;
 pub mod health;
