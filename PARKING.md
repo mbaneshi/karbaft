@@ -14,6 +14,9 @@ New ideas land here the moment they appear: recorded, not built. Something moves
 | 2026-12-07 | Transaction-threaded changeset apply | Approval runs commands one by one (S2-R3), so a write landing mid-apply can leave status `partial`. Thread one transaction through `Commands::run` later. |
 | 2026-12-14 | In-app feedback, feature requests and bug reports, ending up as GitHub issues | Owners (and maybe visitors) reach us from inside the product, and their requests join the same list as the rest of the work. Not designed yet. Two constraints already known: the repo is public, so reports carry personal data and need a human or redaction step before they become issues; GitHub is a foreign service, so a report is first stored in karb (the control room on karbaft.ir) and copied to GitHub as an optional, server-side extra. |
 
+## Karbaft on Android: a separate phone app (2026-12-17)
+Already tracked as #337 (companion app: SMS gateway, notification capture), #342 (owner app, Cafe Bazaar and Myket) and the phone side of #344/#380. One design that joins them: `docs/superpowers/specs/2026-12-17-android-owner-app-design.md`. Parked: "Later" in #345 and not urgent (the founder's words). First slice if picked up: replace the third-party SMS gateway app with our own, dialling out to the site with a heartbeat, which fixes the single-VPN and silent-phone failures of #356. **Returns when** #345's P1 and P2 are done and the founder has settled the brand question (#380).
+
 ## Pluggable database for customer data (2026-12-08, FD-24)
 A config-selected second engine (e.g. Postgres) for a customer site. Parked: each customer keeps its own SQLite; the control room (box 2) may use Postgres on its own without the engine supporting it. **Returns when** one real customer outgrows a single SQLite file (the ERP stage). Until then all SQL stays behind the stores.
 
@@ -22,6 +25,9 @@ A member who has proved their number by SMS presses Start on the bot and gets la
 
 ## Knowledge-site archetype, first consumer: engines (2026-12-14)
 A site whose product is structured, cited knowledge rather than pages and leads. The first case is [engines](https://github.com/mbaneshi/engines), an interactive knowledge base of machines (system → component → failure → symptom → test → repair). It needs five capabilities karb lacks, and each has a likely second consumer here: **typed relations** between entities (CRM contact ↔ company, shop product ↔ accessory), **citations on individual fields** (knowledge, agent answers), **Persian + English content**, **interactive island blocks** in server-rendered pages (calculators, maps, multi-step forms) and a **git content importer** (overlaps the MDX importer above). Parked: engines builds them in its own repo as a karb-shaped module (same manifest, entity and command contracts), with no dependency on karb crates while the SDK boundary still moves. **Returns when** a karb site needs one of the five; that consumer is the second one, and the capability is proposed for the kernel from the engines implementation.
+
+## UI system: the five-year feature list (2026-12-14)
+Foundation, modern UX, creativity, AI generation and ownership features for the UI system, each tagged exists / in a spec / new: [`docs/ui-five-year-features.md`](docs/ui-five-year-features.md). Parked: notes only, nothing approved. **Returns when** the founder picks 3–5 of them for a design spec.
 
 ## Left the parking lot (built; checked 2026-12-14)
 - Lead retention purge job (parked 2026-12-06): built as `retention::sweep`, daily (`crates/core/src/retention.rs`, H0-4).

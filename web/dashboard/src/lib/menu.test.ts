@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowed, buildMenu, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
+import { allowed, buildMenu, currentEntry, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
 import { entityIcon, entitySection } from '../routes/e/menu';
 
@@ -24,6 +24,7 @@ describe('menu registry', () => {
 			'/outbox',
 			'/files',
 			'/daftar',
+			'/modules',
 			'/end-users',
 			'/fleet',
 			'/usage',
@@ -90,11 +91,54 @@ describe('menu registry', () => {
 			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
 			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
 			['assistant', ['/agent', '/settings/brain']],
-			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet', '/fleet/requests']],
+			['audience', ['/e/lead', '/bazdid', '/end-users']],
 			['money', ['/usage', '/wallet', '/plans']],
-			['system', ['/outbox', '/daftar', '/account']]
+			['control', ['/fleet', '/fleet/requests']],
+			['system', ['/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
+		// Sections are named for what the owner is doing (founder, 2026-12-17).
+		expect(groupMenu(buildMenu(routeMenus, full)).map((s) => s.label)).toEqual([
+			'خانه', 'ظاهر سایت', 'نوشته‌ها و صفحه‌ها', 'دستیار', 'مشتری‌ها', 'درآمد و هزینه', 'کارگاه کاربافت', 'تنظیمات و ابزار'
+		]);
+	});
+
+	it('gathers booking into one «نوبت‌دهی» section: the day view first, rare screens folded (#366)', () => {
+		const ent = (type: string, schema: object) => ({ type, label: type, label_plural: type, schema }) as EntityInfo;
+		const booking = { 'x-section': 'booking' };
+		const entities = [
+			ent('location', { ...booking, 'x-menu-order': 26, 'x-menu-advanced': true }),
+			ent('service', { ...booking, 'x-menu-order': 24 }),
+			ent('provider', { ...booking, 'x-menu-order': 23 }),
+			ent('availability_rule', { ...booking, 'x-menu-order': 25 }),
+			ent('booking', { ...booking, 'x-menu': false }),
+			ent('booking_settings', { ...booking, 'x-menu': false })
+		];
+		const sections = groupMenu(buildMenu(routeMenus, { ...ctx, entities }));
+		const s = sections.find((x) => x.id === 'booking');
+		expect(s?.items.map((e) => [e.href, e.advanced === true])).toEqual([
+			['/appointments', false],
+			['/e/provider', false],
+			['/e/service', false],
+			['/e/availability_rule', false],
+			['/e/location', true],
+			['/appointments/settings', true]
+		]);
+		// One list of bookings: the entity list is reached from the day view.
+		const all = sections.flatMap((x) => x.items.map((e) => e.href));
+		expect(all).not.toContain('/e/booking');
+		expect(all).not.toContain('/e/booking_settings');
+		expect(sections.map((x) => x.id).indexOf('booking')).toBe(1);
+	});
+
+	it('the current entry is the deepest one holding the page', () => {
+		const entries = [
+			{ label: 'a', href: '/appointments', order: 22 },
+			{ label: 'b', href: '/appointments/settings', order: 27 }
+		];
+		expect(currentEntry(entries, '/appointments/settings')?.href).toBe('/appointments/settings');
+		expect(currentEntry(entries, '/appointments')?.href).toBe('/appointments');
+		expect(currentEntry(entries, '/wallet')).toBeUndefined();
 	});
 
 	it("takes an entity's icon and section from its schema, else a folder under content", () => {

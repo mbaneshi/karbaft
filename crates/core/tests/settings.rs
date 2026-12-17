@@ -5,6 +5,7 @@ use karb_core::db;
 use karb_core::events::{Bus, Event};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
+use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
 use karb_core::settings::{Registry, SettingsError, SettingsStore};
 use serde_json::{Value, json};
@@ -34,6 +35,7 @@ async fn ctx() -> Ctx {
     };
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
+    registry.register::<Languages>();
     let bus = Bus::new();
     let rx = bus.subscribe();
     let store = SettingsStore::new(pool.clone(), Arc::new(registry), bus);
@@ -223,4 +225,80 @@ async fn arabic_letters_are_normalized_before_storing() {
         .await
         .unwrap();
     assert!(after.contains("علی و کتاب"));
+}
+
+#[tokio::test]
+async fn arabic_base_stores_settings_as_typed() {
+    let c = ctx().await;
+    c.put("languages", json!({"base": "ar", "enabled": []}), 0)
+        .await
+        .unwrap();
+    c.put("site", site("علي"), 0).await.unwrap();
+    let (got, _) = c.store.get("site").await.unwrap();
+    assert_eq!(got["name"], "علي");
+}
+
+#[tokio::test]
+async fn default_base_normalises_as_before() {
+    let c = ctx().await;
+    c.put("site", site("علي"), 0).await.unwrap();
+    let (got, _) = c.store.get("site").await.unwrap();
+    assert_eq!(got["name"], "علی");
+}
+
+#[tokio::test]
+async fn unreadable_languages_row_means_persian() {
+    let c = ctx().await;
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('languages', 'not json', 1, 'x', '2026-01-01T00:00:00.000Z')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    c.put("site", site("علي"), 0).await.unwrap();
+    let (got, _) = c.store.get("site").await.unwrap();
+    assert_eq!(got["name"], "علی");
+}
+
+#[tokio::test]
+async fn enabled_refuses_base_and_duplicates() {
+    let c = ctx().await;
+    for bad in [
+        json!({"base": "fa", "enabled": ["fa"]}),
+        json!({"base": "fa", "enabled": ["ar", "ar"]}),
+    ] {
+        match c.put("languages", bad, 0).await {
+            Err(CommandError::Invalid(e)) => assert!(e.codes.contains_key("/enabled"), "{e:?}"),
+            other => panic!("expected Invalid at /enabled, got {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn persian_cannot_be_a_second_language_yet() {
+    // Only `ar` and `en` have public addresses; `fa` as an extra language
+    // would give a switcher link to a 404.
+    let c = ctx().await;
+    match c
+        .put("languages", json!({"base": "ar", "enabled": ["fa"]}), 0)
+        .await
+    {
+        Err(CommandError::Invalid(e)) => assert!(e.codes.contains_key("/enabled"), "{e:?}"),
+        other => panic!("expected Invalid at /enabled, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_group_with_nothing_to_edit_is_not_listed() {
+    let mut registry = Registry::new();
+    registry.register::<SiteSettings>();
+    registry.register::<Languages>();
+    let listed: Vec<String> = registry.schemas()["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["group"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(listed, ["site"]);
 }

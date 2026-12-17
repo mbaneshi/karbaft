@@ -12,13 +12,14 @@
  * ```
  *
  * The menu is shown in a few collapsible sections (`SECTIONS`); an entry
- * names its section, and one that names none goes under «مدیریت».
+ * names its section, and one that names none goes under «مدیریت». An entry
+ * marked `advanced` sits in its section's «تنظیمات پیشرفته» fold.
  */
 import { SHELL } from '$lib/messages/shell';
 import type { EntityInfo, Group } from '$lib/types';
 
 /** The menu's sections, in display order (polish note 26). */
-export const SECTION_IDS = ['home', 'site', 'content', 'assistant', 'audience', 'money', 'system'] as const;
+export const SECTION_IDS = ['home', 'booking', 'site', 'content', 'assistant', 'audience', 'money', 'control', 'system'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export interface MenuSection {
@@ -44,6 +45,8 @@ export interface MenuEntry {
 	permission?: string;
 	/** The menu section it sits in; `system` when left out. */
 	section?: SectionId;
+	/** Listed under the section's «تنظیمات پیشرفته» fold, after the rest (#366). */
+	advanced?: boolean;
 }
 
 /** What a dynamic entry may depend on. */
@@ -95,4 +98,14 @@ export function groupMenu(entries: MenuEntry[]): MenuSection[] {
 export function isCurrent(entry: MenuEntry, pathname: string): boolean {
 	if (entry.href === '/') return pathname === '/' || pathname === '';
 	return pathname === entry.href || pathname.startsWith(`${entry.href}/`);
+}
+
+/**
+ * The entry of the page at `pathname`: the deepest one that is current, so
+ * `/appointments/settings` is its own entry, not «نوبت‌ها» above it.
+ */
+export function currentEntry(entries: MenuEntry[], pathname: string): MenuEntry | undefined {
+	return entries
+		.filter((e) => isCurrent(e, pathname))
+		.reduce<MenuEntry | undefined>((best, e) => (best && best.href.length >= e.href.length ? best : e), undefined);
 }

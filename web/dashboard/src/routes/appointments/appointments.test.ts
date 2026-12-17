@@ -8,6 +8,7 @@ import * as commands from '$lib/api/commands';
 import * as mods from '$lib/api/modules';
 import type { ModuleInfo } from '$lib/types';
 import { menu } from './menu';
+import { APPT } from './messages';
 import Page from './+page.svelte';
 
 const STATUSES = ['held', 'booked', 'confirmed', 'attended', 'no_show', 'pending_approval', 'pending_payment', 'cancelled', 'expired'];
@@ -77,7 +78,10 @@ afterEach(() => vi.useRealTimers());
 describe('appointments day view', () => {
 	it('is in the menu only with the booking entity', () => {
 		const ctx = (types: string[]) => ({ groups: [], perms: [], entities: types.map((type) => ({ type, label: '', label_plural: '', title_field: '', schema: {} })) });
-		expect(typeof menu === 'function' && menu(ctx(['booking']))).toMatchObject([{ href: '/appointments', icon: 'calendar', section: 'audience' }]);
+		expect(typeof menu === 'function' && menu(ctx(['booking']))).toMatchObject([
+			{ href: '/appointments', icon: 'calendar', section: 'booking' },
+			{ href: '/appointments/settings', section: 'booking', advanced: true }
+		]);
 		expect(typeof menu === 'function' && menu(ctx(['lead']))).toEqual([]);
 	});
 
@@ -157,5 +161,19 @@ describe('appointments day view', () => {
 		render(Page);
 		expect(await screen.findByText(/روشن نیست/)).toBeInTheDocument();
 		expect(calls('appointment.day')).toHaveLength(0);
+	});
+});
+
+describe('provider words', () => {
+	it("speak the site's own term, and the clinic wording by default", () => {
+		expect(APPT.words().provider).toBe(APPT.provider);
+		expect(APPT.words('  ').any).toBe(APPT.anyProvider);
+		expect(APPT.words(undefined).intro).toBe(APPT.intro);
+		expect(APPT.words().none).toBe(APPT.noProviders);
+		const salon = APPT.words('آرایشگر');
+		expect(salon.provider).toBe('آرایشگر');
+		expect(salon.pick).toBe('سپس آرایشگر را انتخاب کنید.');
+		expect(salon.intro).toContain('به تفکیک آرایشگر');
+		expect(salon.any).toBe('هر کدام');
 	});
 });

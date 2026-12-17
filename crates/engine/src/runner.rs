@@ -9,7 +9,7 @@
 //! A crash between a model call's `record` and its `finish` makes the resumed
 //! run call (and pay for) that model step again: both calls really happened.
 
-use crate::alert::AlertSink;
+use crate::alert::{Alert, AlertSink};
 use crate::approval::{ApprovalError, ApprovalStore};
 use crate::budget::{BudgetDecision, BudgetGuard};
 use crate::config::{ConfigHash, ConfigStore, EngineConfig, RiskTier};
@@ -32,6 +32,7 @@ use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
+use karb_core::wallet::{self, AI_CAPABILITY, PriceList, WalletCtx, WalletError};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -40,8 +41,8 @@ use std::sync::Arc;
 mod replay;
 
 use replay::{
-    BAD_ARGUMENTS, CHANGED, DENIED, EXPIRED, OVER_BUDGET, PROVIDER_FAILED, PROVIDER_UNAVAILABLE,
-    REJECTED, gen_ai_attrs, replay, tool_input,
+    BAD_ARGUMENTS, CHANGED, DENIED, EXPIRED, INSUFFICIENT_FUNDS, OVER_BUDGET, PROVIDER_FAILED,
+    PROVIDER_UNAVAILABLE, REJECTED, gen_ai_attrs, replay, tool_input,
 };
 
 /// A step held by a control switch is re-checked after this long.
@@ -76,6 +77,9 @@ pub struct EngineDeps {
     /// For `run_tool`'s applied and fence checks.
     pub pool: SqlitePool,
     pub cost: Arc<dyn CostModel>,
+    /// The price list from the config file; `None` reads the operator's
+    /// stored list, else the defaults (as the site assistant does).
+    pub prices: Option<PriceList>,
 }
 
 pub struct Runner {
@@ -242,6 +246,7 @@ impl Runner {
             return Ok(None);
         };
         let ctx = Ctx {
+            lang: None,
             actor: role_actor(&self.deps.owner, &cfg, &run.role, &self.tool_perms),
             clock: self.deps.clock.clone(),
             ids: self.deps.ids.clone(),
@@ -325,13 +330,68 @@ impl Runner {
                 .fail_then_end(c, step_no, OVER_BUDGET, RunStatus::OverBudget)
                 .await;
         }
+        // The wallet pays for the call: hold before it, capture after (FD-20).
+        let (prices, _) = wallet::prices(&self.deps.pool, self.deps.prices.as_ref()).await?;
+        let purse = WalletCtx::new(&self.deps.pool, &c.ctx);
+        let held = match wallet::hold(
+            &purse,
+            AI_CAPABILITY,
+            &self.next_hold_ref(&purse, &run.id.0, step_no).await?,
+            prices.ai_hold_rial,
+        )
+        .await
+        {
+            Ok(held) => held,
+            Err(WalletError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            }) => {
+                drop(spend);
+                tracing::info!(
+                    run_id = run.id.0,
+                    "model step: wallet cannot cover the call"
+                );
+                self.deps
+                    .sink
+                    .send(Alert::WalletShort {
+                        needed_rial,
+                        available_rial,
+                    })
+                    .await;
+                return self
+                    .fail_then_end(c, step_no, INSUFFICIENT_FUNDS, RunStatus::OverBudget)
+                    .await;
+            }
+            Err(e) => {
+                return Err(anyhow::Error::new(e).context("holding the wallet for a model call"));
+            }
+        };
         let resp = match c.sender.complete(req, redactor).await {
             Ok(resp) => resp,
             Err(e) => {
+                // A failed release is not fatal: the expiry task frees it.
+                if let Err(re) = wallet::release(&purse, held).await {
+                    tracing::warn!(run_id = run.id.0, error = %re, "wallet hold not released");
+                }
                 drop(spend);
                 return self.provider_failed(c, step_no, e).await;
             }
         };
+        // The call happened and was paid for: a failed capture must not fail
+        // the step, or the step would be redone and the provider paid twice.
+        let usage = resp.usage.as_ref();
+        if let Err(ce) = wallet::capture(
+            &purse,
+            held,
+            prices.ai_charge(usage),
+            "token",
+            usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
+            usage.map_or("", |u| u.provider.as_str()),
+        )
+        .await
+        {
+            tracing::warn!(run_id = run.id.0, error = %ce, "wallet capture failed after a model call");
+        }
         let (usd_micros, rial) = self.deps.cost.charge(resp.usage.as_ref());
         // Never retried: it can fail after the spend is stored.
         let recorded = self
@@ -347,6 +407,37 @@ impl Runner {
         said.tool_calls = resp.tool_calls;
         let output = serde_json::to_value(&said)?;
         self.finish(c, step_no, output, usd_micros, attrs).await
+    }
+
+    /// The wallet reference for the next hold of this model step:
+    /// `engine:{run}:{step}:{n}`, `n` counting the step's earlier holds. A
+    /// crashed step resumes with the same step number, and `wallet::hold`
+    /// hands back an old hold for a repeated reference, so a retry must use
+    /// a new one. The crash may have left an earlier hold open (it expires
+    /// after 15 minutes, the retry comes after the lease), and that money
+    /// must not block the retry: this step's open holds are released first.
+    /// Called under the spend lock, so no call of this step is in flight.
+    async fn next_hold_ref(
+        &self,
+        purse: &WalletCtx<'_>,
+        run_id: &str,
+        step_no: i64,
+    ) -> anyhow::Result<String> {
+        let prefix = format!("engine:{run_id}:{step_no}:");
+        let earlier: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, state FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
+        )
+        .bind(&prefix)
+        .fetch_all(&self.deps.pool)
+        .await?;
+        for (id, state) in &earlier {
+            if state == "open"
+                && let Err(e) = wallet::release(purse, wallet::HoldId(*id)).await
+            {
+                tracing::warn!(run_id, step_no, error = %e, "stale wallet hold not released");
+            }
+        }
+        Ok(format!("{prefix}{}", earlier.len()))
     }
 
     /// One tool call: a step resuming on an approved approval finishes from

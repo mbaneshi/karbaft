@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Regression tests for scripts/gh-project-setup and scripts/gh-project-triage.
+
+Runs both scripts against a fake `gh` that serves canned JSON and logs every call, so
+no real GitHub state is read or changed. Run: scripts/test-gh-project
+"""
+import json, os, stat, subprocess, sys, tempfile, textwrap, pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OPTS = {
+    "Status": ["Inbox", "Backlog", "Ready", "In progress", "In review", "Merged", "Released", "Live", "Done", "Parked"],
+    "Horizon": ["Now", "Next", "Later"], "Lane": ["Engine", "Control room"], "Box": ["Engine", "Control room", "Customer space"],
+    "Priority": ["P0", "P1", "P2", "P3"], "Gate": ["none", "founder-go", "founder-review", "Enamad-Zibal", "external"],
+}
+FAKE = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, sys
+    a = sys.argv[1:]
+    open(os.environ["FAKE_LOG"], "a").write(" ".join(a) + "\\n")
+    st = json.load(open(os.environ["FAKE_STATE"]))
+    def out(o): print(json.dumps(o))
+    if a[:2] == ["project", "field-list"]:
+        fields = [{"id": "F_" + n, "name": n, "options": [{"id": "O_" + n + "_" + o, "name": o} for o in opts]} for n, opts in st["opts"].items()]
+        out({"fields": fields})
+    elif a[:2] == ["project", "view"]: out({"id": "PVT_x", "items": {"totalCount": st["items_total"]}})
+    elif a[:2] == ["project", "item-list"]: out({"items": st["items"]})
+    elif a[:2] == ["project", "item-add"]: out({"id": "ITEM_new"})
+    elif a[:2] == ["api", "repos/mbaneshi/karbaft/milestones?state=all"]: print("v0.19.0")
+    else: pass
+''')
+MUTATING = ("project item-add", "project item-edit", "project field-create", "api graphql", "api -X", "label create")
+
+
+def run(script, args, state, tmp):
+    gh = tmp / "gh"
+    gh.write_text(FAKE); gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    (tmp / "state.json").write_text(json.dumps(state)); log = tmp / "log"; log.write_text("")
+    env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", FAKE_LOG=str(log), FAKE_STATE=str(tmp / "state.json"))
+    p = subprocess.run([str(ROOT / "scripts" / script), *args], capture_output=True, text=True, env=env, cwd=tmp)
+    calls = [l for l in log.read_text().splitlines() if l]
+    return p.returncode, p.stdout + p.stderr, calls, [c for c in calls if c.startswith(MUTATING)]
+
+
+def mapping(tmp, rows):
+    p = tmp / "map.json"; p.write_text(json.dumps(rows)); return str(p)
+
+
+def row(n, **kw):
+    r = dict(number=n, status="Backlog", horizon="Next", lane="Engine", box="Engine", priority="P2", gate="none"); r.update(kw); return r
+
+
+failures = []
+def check(name, cond, detail=""):
+    print(("ok   " if cond else "FAIL ") + name + ("" if cond else f"  [{detail}]"))
+    if not cond: failures.append(name)
+
+
+def fresh(**kw):
+    s = {"opts": json.loads(json.dumps(OPTS)), "items_total": 0, "items": []}; s.update(kw); return s
+
+
+with tempfile.TemporaryDirectory() as d:
+    tmp = pathlib.Path(d)
+    # ---- triage
+    bad = mapping(tmp, [row(1), row(1), row(2, lane="Nope"), row(3, status="Ready", gate="Enamad-Zibal")])
+    rc, o, calls, mut = run("gh-project-triage", ["--apply", bad], fresh(), tmp)
+    check("triage: invalid mapping stops with exit 3", rc == 3, o)
+    check("triage: invalid mapping changes nothing (even with --apply)", mut == [], mut)
+    check("triage: reports duplicate, unknown option and Ready-with-gate", all(w in o for w in ("listed twice", "Nope", "Ready")), o)
+
+    good = mapping(tmp, [row(10), row(11, status="Ready", priority="P1")])
+    rc, o, calls, mut = run("gh-project-triage", [good], fresh(), tmp)
+    check("triage: dry run changes nothing", rc == 0 and mut == [], (rc, mut))
+
+    rc, o, calls, mut = run("gh-project-triage", ["--apply", good], fresh(), tmp)
+    check("triage: apply on an empty board adds 2 items and sets 12 values",
+          rc == 0 and sum("item-add" in c for c in mut) == 2 and sum("item-edit" in c for c in mut) == 12, mut)
+
+    same = fresh(items=[{"id": "I10", "content": {"number": 10}, **{k: v for k, v in good_row.items() if k != "number"}} for good_row in [row(10)]])
+    rc, o, calls, mut = run("gh-project-triage", ["--apply", mapping(tmp, [row(10)])], same, tmp)
+    check("triage: rerun with identical values changes nothing", rc == 0 and mut == [], mut)
+
+    edited = fresh(items=[{"id": "I10", "content": {"number": 10}, "status": "Ready", "horizon": "Now", "lane": "Engine", "box": "Engine", "priority": "P0", "gate": "none"}])
+    rc, o, calls, mut = run("gh-project-triage", ["--apply", mapping(tmp, [row(10)])], edited, tmp)
+    check("triage: keeps values you already edited by hand", rc == 0 and mut == [], mut)
+    rc, o, calls, mut = run("gh-project-triage", ["--apply", "--overwrite", mapping(tmp, [row(10)])], edited, tmp)
+    check("triage: --overwrite replaces them (status, horizon, priority)", sum("item-edit" in c for c in mut) == 3, mut)
+
+    # ---- setup: statuses
+    same_opts = fresh(); rc, o, calls, mut = run("gh-project-setup", ["--apply", "statuses"], same_opts, tmp)
+    check("setup: statuses already right -> no change", rc == 0 and mut == [] and "already set" in o, (rc, mut, o))
+    diff = fresh(); diff["opts"]["Status"] = ["Todo", "In Progress", "Done"]
+    populated = json.loads(json.dumps(diff)); populated["items_total"] = 5
+    rc, o, calls, mut = run("gh-project-setup", ["--apply", "statuses"], populated, tmp)
+    check("setup: statuses differ and project has items -> refused, nothing changes", rc == 3 and mut == [], (rc, mut))
+    rc, o, calls, mut = run("gh-project-setup", ["--apply", "--force-statuses", "statuses"], populated, tmp)
+    check("setup: --force-statuses allows it (one mutation)", rc == 0 and len(mut) == 1, (rc, mut))
+    rc, o, calls, mut = run("gh-project-setup", ["--apply", "statuses"], diff, tmp)
+    check("setup: statuses differ on an empty project -> exactly one mutation", rc == 0 and len(mut) == 1, (rc, mut))
+    rc, o, calls, mut = run("gh-project-setup", ["statuses"], diff, tmp)
+    check("setup: dry run changes nothing", rc == 0 and mut == [], mut)
+
+    # ---- setup: fields, sections
+    st = fresh(); st["opts"].update({"Size": ["XS"], "Who": ["Founder"], "Outcome": ["Reliability"], "Spec": []})
+    rc, o, calls, mut = run("gh-project-setup", ["--apply", "fields"], st, tmp)
+    check("setup: existing fields are not created again", rc == 0 and not any("--name Gate" in c or "--name Box" in c for c in mut), mut)
+    rc, o, calls, mut = run("gh-project-setup", ["--apply", "all"], fresh(), tmp)
+    check("setup: 'all' never touches merge settings", not any("allow_auto_merge" in c for c in calls), calls)
+    check("setup: 'security' sets no merge settings", not any("delete_branch_on_merge" in c for c in run("gh-project-setup", ["--apply", "security"], fresh(), tmp)[2]))
+    rc, o, calls, mut = run("gh-project-setup", ["--apply", "merge"], fresh(), tmp)
+    check("setup: 'merge' sets auto-merge and branch deletion", any("allow_auto_merge=true" in c and "delete_branch_on_merge=true" in c for c in calls), calls)
+
+# ---- every YAML file parses
+try:
+    import yaml
+    files = sorted((ROOT / ".github" / "ISSUE_TEMPLATE").glob("*.yml")) + [ROOT / ".github" / "dependabot.yml", ROOT / ".github" / "release.yml"]
+    for f in files:
+        try: yaml.safe_load(f.read_text()); check(f"yaml: {f.relative_to(ROOT)} parses", True)
+        except Exception as e: check(f"yaml: {f.relative_to(ROOT)} parses", False, str(e).splitlines()[0])
+except ImportError:
+    print("skip yaml checks (PyYAML not installed)")
+
+# ---- the checked-in mapping obeys the rules
+rows = json.load(open(ROOT / "docs/runbooks/github-project-triage-2026-12-15.json"))
+check("mapping: no duplicate issue numbers", len({r["number"] for r in rows}) == len(rows))
+check("mapping: Ready only with Gate none", all(r["gate"] == "none" for r in rows if r["status"] == "Ready"))
+check("mapping: every value is a known option", all(r[k.lower()] in OPTS[k] or k in ("Lane",) for r in rows for k in ("Status", "Horizon", "Box", "Priority", "Gate")))
+
+print(f"\n{'FAILED: ' + ', '.join(failures) if failures else 'ALL PASSED'}")
+sys.exit(1 if failures else 0)

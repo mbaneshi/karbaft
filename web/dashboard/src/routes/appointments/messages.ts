@@ -4,6 +4,8 @@ export const APPT = {
 	intro: 'نوبت‌های یک روز، به تفکیک پزشک. وضعیت هر نوبت را با دکمه‌های زیرش عوض کنید.',
 	off: 'بخش نوبت‌دهی برای این سایت روشن نیست.',
 	settings: 'تنظیمات نوبت‌دهی',
+	/** The full list of bookings (the `booking` entity), one click from the day view. */
+	allBookings: 'همهٔ نوبت‌ها',
 	newBooking: 'نوبت جدید',
 	today: 'امروز',
 	previousDay: 'روز قبل',
@@ -26,6 +28,22 @@ export const APPT = {
 	noSlots: 'در این روز وقت خالی نیست.',
 	pickService: 'اول خدمت را انتخاب کنید.',
 	pickProvider: 'سپس پزشک را انتخاب کنید.',
+	/**
+	 * The provider words in the site's own term (booking settings
+	 * `provider_label`: «آرایشگر», «سالن»…). The default term keeps the
+	 * clinic wording above.
+	 */
+	words: (label?: string) => {
+		const l = label?.trim() || 'پزشک';
+		const clinic = l === 'پزشک';
+		return {
+			provider: l,
+			any: clinic ? 'هر پزشکی' : 'هر کدام',
+			pick: `سپس ${l} را انتخاب کنید.`,
+			none: clinic ? 'هنوز پزشکی تعریف نشده است.' : `هنوز «${l}» تعریف نشده است.`,
+			intro: `نوبت‌های یک روز، به تفکیک ${l}. وضعیت هر نوبت را با دکمه‌های زیرش عوض کنید.`
+		};
+	},
 	patientName: 'نام بیمار',
 	mobile: 'موبایل',
 	notify: 'پیامک نوبت به بیمار برود',

@@ -197,6 +197,7 @@ fn page_path(slug: &str) -> String {
 
 fn visitor(state: &AppState) -> Ctx {
     Ctx {
+        lang: None,
         actor: Actor::visitor(vec![VISIT.to_owned()]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -300,6 +301,7 @@ pub(crate) async fn block_view(
         services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
+        provider_question => out["provider_question"].as_str().unwrap_or("نوبت با چه کسی باشد؟"),
         days => Value::from(Serde(&out["days"])),
         slots => Value::from(Serde(&out["slots"])),
         empty_note => out["empty_note"].as_bool().unwrap_or(true),
@@ -419,6 +421,7 @@ async fn limited(
 /// Runs `appointment.release_hold` as the system: the code never went out.
 async fn release_hold(state: &AppState, booking: &str) {
     let ctx = Ctx {
+        lang: None,
         actor: Actor {
             kind: ActorKind::System,
             perms: vec!["appointment:system".into()],

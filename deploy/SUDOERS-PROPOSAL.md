@@ -197,9 +197,9 @@ check, which happen before the logger itself is trusted, go to stderr only).
   and `sudo karb-ctl ...` keep working with bm's password (`(ALL:ALL) ALL`).
   Nothing is lost; it is one password prompt.
 - **Releases** (`karb-ctl upgrade` / `hub-upgrade` from a release script
-  using `sudo -n`) need the password too. That is deliberate: a password-free
-  release path is the planned signed-manifest mechanism, not a sudo grant
-  (see deploy/README.md, "karbaft-ops").
+  using `sudo -n`) need the password too. Since FD-50 (2026-12-15) the
+  one exception is `karbaft-ops upgrade vX.Y.Z`, through the same grant:
+  see "FD-50" at the end of this file.
 - Scripts that read logs with `sudo -n journalctl ...` switch to
   `sudo -n /usr/local/sbin/karbaft-ops logs <karb|hub|backup> <minutes> warning`.
 
@@ -286,3 +286,115 @@ works for bm again. If sudo itself refuses to start (a broken file got in
 despite `visudo -c`), use the open root shell or the provider's console to
 put the saved files back; in rescue mode the files are under
 `<mounted root>/root/`.
+
+## FD-50 (2026-12-15): agent upgrades and arvan-box routine steps
+
+The founder approved ("approve 1, 2, 3") that the agent upgrades karbaft.ir
+and runs three routine steps on arvan-box without asking each time, through
+narrow wrappers only. Nothing below is applied by this document: the founder
+installs it once per host (the PR body has the exact commands).
+
+### karbaft: no sudoers change
+
+`karbaft-ops upgrade <vX.Y.Z>` is a new verb of the same wrapper, so the grant
+stays exactly the line OPS-1 installed:
+
+```sudoers
+Defaults!/usr/local/sbin/karbaft-ops env_reset
+bm ALL=(root) NOPASSWD: /usr/local/sbin/karbaft-ops
+```
+
+Only the wrapper file is replaced. Why the verb is narrow enough to be
+password-free:
+
+- **One version argument, nothing else.** `^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$`;
+  no path, no label, no option, no `--site` (karbaft only). The label is
+  derived: the version plus the feature suffix the site runs now
+  (`-f.leads`), so an upgrade cannot change the modules; a lower version is
+  refused (going back stays `karb-ctl rollback` with the password).
+- **Only staged, checksummed files.** The binaries come from the fixed names
+  `/tmp/karb-release/karb-<v>` and `karb-hub-<v>`, which must be the
+  operator's regular files (no symlink, one hard link, not group- or
+  other-writable, under 256 MiB) in the operator's directory under a
+  root-owned sticky `/tmp`, and must match `/tmp/karb-release/SHA256SUMS`
+  (same ownership rules, sha256sum format with bare names, each name once).
+  Root never writes into `/tmp/karb-release`.
+- **Root works on its own copy.** The files are copied into
+  `/var/lib/karbaft-ops-upgrade` (root, 0700) first; the checksums are
+  checked on the copies and only the copies are run and installed, so a
+  file swapped after the checks never reaches karb-ctl. The copy is
+  readable to others only after its checksum matched, and is deleted at
+  the end.
+- **The binary is run only sandboxed** before the switch: `systemd-run` with
+  `DynamicUser`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`
+  and `PrivateNetwork`, for `--version`, which must print exactly
+  `karb X.Y.Z` / `karb-hub X.Y.Z`. As before, the site and hub run under
+  their own sandboxed units, never as root.
+- **The existing safe path.** `karb-ctl upgrade` (backup first, rolls back on
+  its own when the new version is not ready), `hub-upgrade` (rolls back when
+  the hub does not stay up), `smoke`; a failed smoke runs `karb-ctl rollback`
+  for the version this run replaced, and only that. One upgrade at a time
+  (`flock`), and the free-space rule of `backup` applies to the pre-upgrade
+  backup. Every step is logged with `logger -t karbaft-ops`.
+
+What it does not protect against, said plainly: `SHA256SUMS` is written by
+the same account that stages the binaries. It proves the copy installed is
+the copy that was staged and checked (no mix-up, no partial upload, no file
+swapped later), not who built it. Someone holding `bm`'s shell could stage
+a binary of their own that prints the right version and have it run as the
+site; that is the risk the founder accepted with FD-50, bounded by the
+version rule, the feature rule, the rollback and the log. The hardening
+that removes it is still the signed release manifest (the host verifies a
+signature made off-host before installing).
+
+### arvan-box: one new sudoers file
+
+`deploy/karb-host-ops` is installed root-owned as
+`/usr/local/sbin/karb-host-ops` (0755) and granted alone:
+
+```sudoers
+# /etc/sudoers.d/92-ubuntu-host-ops: the routine steps the agent may run as
+# root on arvan-box (FD-50; deploy/karb-host-ops, deploy/SUDOERS-PROPOSAL.md).
+Defaults!/usr/local/sbin/karb-host-ops env_reset
+ubuntu ALL=(root) NOPASSWD: /usr/local/sbin/karb-host-ops
+```
+
+No argument list on purpose, as for karbaft-ops: the wrapper validates its
+own arguments, and a sudoers pattern could only be looser. Why it is safe:
+
+- **Three verbs, strict arguments.** Versions as above; features
+  `^[a-z][a-z0-9]{1,15}(\.[a-z][a-z0-9]{1,15}){0,7}$` (`leads`,
+  `leads.shop`); sites `^[a-z0-9][a-z0-9-]{0,31}$`; the packs directory
+  `^/home/ubuntu(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}){1,4}$` (no `..`, no
+  hidden component, nothing outside `/home/ubuntu`). Every argument is
+  first checked against `[A-Za-z0-9._/-]{1,200}`.
+- **`install-new-sites`** installs only `/tmp/karb-agent-stage/karb-<v>-f.<features>`
+  under the same staging, checksum, copy and sandboxed `--version` rules
+  as `karbaft-ops upgrade`, into `/usr/local/lib/karb/versions/` (immutable:
+  the same name with other bytes is refused), and points
+  `/usr/local/lib/karb/releases/new-sites` at it by `rename(2)`.
+- **`install-packs`** copies `<dir>/packs/<name>` without following links,
+  then decides on root's copy: only directories and regular files, names
+  `^[a-z][a-z0-9-]{1,30}$` (the job runner's), each with `pack.json`, at most
+  64 packs, 4096 files, 16 MiB a file; anything else refuses the whole run.
+  The copy becomes root's with `go=rX` and replaces `packs/<name>` by an
+  atomic symlink swap into `packs/.versions/`, keeping one previous version.
+- **`upgrade-site`** acts only on a site listed once in `/etc/karb/instances`
+  **and** once in `/var/lib/karb-agent/provisioned` (the demo sites the job
+  runner made); hand-made customer sites are refused. It uses only an
+  already installed version, keeps the site's features, refuses going back,
+  and runs `karb-ctl upgrade` then `smoke` (rollback on a failed smoke).
+- Same hardening as karbaft-ops: `bash -p`, re-exec under `env -i`, every
+  tool and path root's (refused otherwise, exit 3), one run at a time,
+  every run logged with `logger -t karb-host-ops`.
+
+**Today this line adds no new power on arvan-box**: the `ubuntu` account
+already has `NOPASSWD: ALL` there (host facts of 2026-12-11, cloud-init's
+default). The wrapper is the boundary the agent keeps to (FD-50); it becomes
+the enforced boundary only once the founder removes `NOPASSWD: ALL` for
+`ubuntu`, a separate decision (it changes how every other root step on that
+host is done).
+
+Validated with `deploy/test-host-ops.sh` (stubs, unprivileged, in CI). Not
+yet run under the host's real sudo; the founder's install (`deploy/README.md`,
+"karb-host-ops") ends with `visudo -c` and a `help` run through sudo.

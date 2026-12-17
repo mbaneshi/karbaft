@@ -1,0 +1,97 @@
+/**
+ * The «ساخت دمو» form's choices and checks (#363): a pack from a list with
+ * Persian names, a city from a bundled Persian list (any other city may be
+ * typed), a site name suggested from the business name and checked as it is
+ * typed, a mobile in the 09xxxxxxxxx form. The server checks everything
+ * again; these only save the operator a round trip.
+ */
+
+/** The packs `packs/` ships, with their Persian names (the dropdown). */
+export const PACKS: { id: string; label: string; about: string }[] = [
+	{ id: 'dental', label: 'دندان‌پزشکی', about: 'مطب و کلینیک، با نوبت‌دهی آنلاین' },
+	{ id: 'salon', label: 'سالن زیبایی', about: 'آرایشگاه و سالن، با نوبت آرایشگر' },
+	{ id: 'restaurant', label: 'رستوران و کافه', about: 'منوی غذا و رزرو میز' },
+	{ id: 'mobile-shop', label: 'فروشگاه موبایل', about: 'کالاها، لوازم جانبی و تعمیرات' },
+	{ id: 'handicrafts', label: 'صنایع دستی', about: 'کارگاه و فروشگاه دست‌ساخته‌ها' },
+	{ id: 'law-office', label: 'دفتر وکالت', about: 'مشاورهٔ حقوقی با نوبت آنلاین' },
+	{ id: 'engineering', label: 'دفتر مهندسی و نقشه‌برداری', about: 'نقشه، طراحی و نظارت' },
+	{ id: 'professional', label: 'خدمات حرفه‌ای', about: 'دفتر خدماتی عمومی، فرم تماس' }
+];
+
+/** Never a customer site name (the job runner's `BUILTIN_RESERVED`). */
+export const RESERVED = ['www', 'api', 'admin', 'mail', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2', 'root', 'karb', 'karbaft', 'agent', 'hub', 'control', 'status', 'traefik'];
+
+/** The server's rule (`fleet.site.request`): `^[a-z][a-z0-9-]{2,30}$`. */
+export const SITE_RE = /^[a-z][a-z0-9-]{2,30}$/;
+
+const LETTERS: Record<string, string> = {
+	ا: 'a', آ: 'a', أ: 'a', إ: 'e', ب: 'b', پ: 'p', ت: 't', ث: 's', ج: 'j', چ: 'ch', ح: 'h', خ: 'kh', د: 'd', ذ: 'z', ر: 'r', ز: 'z', ژ: 'zh',
+	س: 's', ش: 'sh', ص: 's', ض: 'z', ط: 't', ظ: 'z', ع: 'a', غ: 'gh', ف: 'f', ق: 'gh', ک: 'k', ك: 'k', گ: 'g', ل: 'l', م: 'm', ن: 'n',
+	و: 'v', ه: 'h', ة: 'h', ی: 'i', ي: 'i', ئ: 'i', ء: '', '‌': '-'
+};
+
+/** Persian and Arabic-Indic digits to ASCII. */
+export function asciiDigits(s: string): string {
+	return s.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+/**
+ * A site name from a business name: transliterated, lowercase, `a-z0-9-`,
+ * words joined by `-`, starting with a letter, at most 31 characters.
+ * Empty when nothing usable is left (the operator types one).
+ */
+export function suggestSite(business: string): string {
+	const latin = [...asciiDigits(business.toLowerCase())].map((c) => LETTERS[c] ?? c).join('');
+	let s = latin
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^[^a-z]+/, '')
+		.replace(/-+/g, '-');
+	s = s.slice(0, 31).replace(/-+$/, '');
+	return s.length >= 3 ? s : '';
+}
+
+export type SiteCheck = 'ok' | 'empty' | 'format' | 'reserved' | 'taken';
+
+/** Whether a site name may be asked for: the server's rule, not reserved, not in use. */
+export function checkSite(site: string, taken: Iterable<string>): SiteCheck {
+	const s = site.trim();
+	if (!s) return 'empty';
+	if (!SITE_RE.test(s)) return 'format';
+	if (RESERVED.includes(s)) return 'reserved';
+	for (const t of taken) if (t === s) return 'taken';
+	return 'ok';
+}
+
+/** An Iranian mobile in the `09xxxxxxxxx` form (Persian digits, `+98`, spaces and dashes accepted). */
+export function normalMobile(input: string): string | null {
+	let m = asciiDigits(input).replace(/[\s-]/g, '');
+	if (m.startsWith('+98')) m = `0${m.slice(3)}`;
+	else if (m.startsWith('0098')) m = `0${m.slice(4)}`;
+	else if (/^9\d{9}$/.test(m)) m = `0${m}`;
+	return /^09\d{9}$/.test(m) ? m : null;
+}
+
+/** A business name with Latin letters and no Persian ones: likely typed in the wrong keyboard layout. */
+export function latinOnly(name: string): boolean {
+	return /[a-z]/i.test(name) && !/[؀-ۿ]/.test(name);
+}
+
+/** Iranian cities in Persian, for the city search (any other may be typed). */
+export const CITIES: string[] = [
+	'تهران', 'مشهد', 'اصفهان', 'کرج', 'شیراز', 'تبریز', 'قم', 'اهواز', 'کرمانشاه', 'ارومیه', 'رشت', 'زاهدان', 'همدان', 'کرمان', 'یزد',
+	'اردبیل', 'بندرعباس', 'اراک', 'اسلام‌شهر', 'زنجان', 'سنندج', 'قزوین', 'خرم‌آباد', 'گرگان', 'ساری', 'شهریار', 'قدس', 'کاشان', 'ملارد',
+	'دزفول', 'نیشابور', 'بابل', 'خمینی‌شهر', 'سبزوار', 'گلستان', 'آمل', 'پاکدشت', 'نجف‌آباد', 'بروجرد', 'آبادان', 'قرچک', 'بجنورد',
+	'ورامین', 'بوشهر', 'ساوه', 'قائم‌شهر', 'سیرجان', 'خوی', 'بیرجند', 'ایلام', 'شهرکرد', 'یاسوج', 'سمنان', 'بوکان', 'مراغه', 'مهاباد',
+	'میاندوآب', 'شاهرود', 'زابل', 'رفسنجان', 'مرودشت', 'شاهین‌شهر', 'ماهشهر', 'کازرون', 'جهرم', 'فسا', 'لار', 'داراب', 'آباده',
+	'اقلید', 'نی‌ریز', 'فیروزآباد', 'لامرد', 'گراش', 'استهبان', 'سپیدان', 'صدرا', 'معالی‌آباد', 'بم', 'جیرفت', 'زرند', 'انزلی',
+	'لاهیجان', 'لنگرود', 'تنکابن', 'چالوس', 'نوشهر', 'بهشهر', 'گنبد کاووس', 'علی‌آباد کتول', 'بندر ترکمن', 'تربت حیدریه',
+	'تربت جام', 'قوچان', 'کاشمر', 'گناباد', 'شیروان', 'اسفراین', 'طبس', 'میبد', 'اردکان', 'ابرکوه', 'مهریز', 'اندیمشک', 'شوشتر',
+	'بهبهان', 'ایذه', 'مسجدسلیمان', 'خرمشهر', 'رامهرمز', 'شوش', 'الیگودرز', 'دورود', 'کوهدشت', 'نهاوند', 'ملایر', 'تویسرکان',
+	'اسدآباد', 'سقز', 'بانه', 'مریوان', 'قروه', 'پیرانشهر', 'سلماس', 'نقده', 'اهر', 'مرند', 'میانه', 'بناب', 'سراب', 'مشگین‌شهر',
+	'پارس‌آباد', 'خلخال', 'ابهر', 'خرمدره', 'تاکستان', 'الوند', 'محلات', 'خمین', 'دلیجان', 'تفرش', 'آشتیان', 'گلپایگان', 'خوانسار',
+	'نطنز', 'نائین', 'اردستان', 'شهرضا', 'مبارکه', 'فولادشهر', 'زرین‌شهر', 'فلاورجین', 'دهاقان', 'سمیرم', 'بروجن', 'فارسان', 'لردگان',
+	'دهدشت', 'گچساران', 'دوگنبدان', 'دهلران', 'مهران', 'ایوان', 'اسلام‌آباد غرب', 'کنگاور', 'سنقر', 'هرسین', 'پاوه', 'جوانرود',
+	'قصر شیرین', 'سرپل ذهاب', 'چابهار', 'ایرانشهر', 'سراوان', 'خاش', 'کنارک', 'قشم', 'کیش', 'میناب', 'بندر لنگه', 'حاجی‌آباد',
+	'برازجان', 'گناوه', 'کنگان', 'دیلم', 'دامغان', 'گرمسار', 'مهدی‌شهر', 'فیروزکوه', 'دماوند', 'رباط‌کریم', 'شهر ری', 'لواسان', 'هشتگرد',
+	'نظرآباد', 'اشتهارد', 'فردیس', 'طالقان'
+];

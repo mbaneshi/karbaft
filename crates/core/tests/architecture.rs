@@ -45,7 +45,32 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 25,000 by #318 (`core-change`): `[[sms]] provider = "smsgate"`
 /// (user, daily cap, cooldown) in `core::config`, where every provider's
 /// config is parsed, and its parse test; 24,969 with it.
-const CORE_LINE_BUDGET: usize = 25_000;
+/// Raised to 25,650 by #192 (phone-code sign-in for dashboard users,
+/// `core-change`): sign-in is kernel auth. `core::phone_signin` (the verified
+/// `users.phone`, codes, the operator's password check, audit events) and
+/// `core::otp` (the code primitives end users already had, moved out of
+/// `end_user` so both share one tested implementation), `[auth]` in config
+/// and migration 0024, and the data browser hiding `user_code.code_hash`;
+/// 25,649 with them.
+/// Raised to 25,800 by the module-sections change (`core-change`): a module
+/// declares a page section (`ModuleBuilder::block`, `ModuleBlock`), its boot
+/// checks and the process-wide block table that page validation and the
+/// catalogue read. It is kernel because `Page::check` and the block catalogue
+/// live here and are static; 25,820 with it and the engine wallet change (#408).
+/// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
+/// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
+/// `[apps]` in config; 25,861 with them.
+/// Raised again by the language layer (ADR 0028, `core-change`): the save rule
+/// must know the language, so `Lang`, the `languages` settings group and the
+/// record's language live where saving happens. Core was 26,050 lines with this
+/// and the app-mounts change.
+/// Raised to 26,650 by the translation store (slice 2a, `core-change`): the
+/// `translation` table and commands, `Translation`, and the translatable
+/// fields and merge in `site::translatable`, and the checks that a translation
+/// fits the block it goes into; 26,618 with them. Translations are
+/// kernel because pages and settings are, and deleting a record must delete
+/// its translations in the same transaction.
+const CORE_LINE_BUDGET: usize = 26_650;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

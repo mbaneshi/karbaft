@@ -628,10 +628,11 @@ cmd_resume() {
 
 # `karb pack apply` as the site's user. The vars file (free text: business
 # name, city) is never read here: systemd hands it to the site's process as
-# a credential, and karb parses it as data.
+# a credential, and karb parses it as data. A pack switches the site's
+# modules (#366), which a running site reads at boot: it is restarted.
 cmd_pack_apply() {
-	local site=$1 pack=$2 vars=${3:-} args
-	lookup "$site" >/dev/null
+	local site=$1 pack=$2 vars=${3:-} args hp
+	hp=$(lookup "$site")
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	args=(pack apply --config "$KARB_ETC/$site.toml" --pack "$pack")
 	if [[ -n $vars ]]; then
@@ -640,6 +641,10 @@ cmd_pack_apply() {
 		args+=(--vars "$vars")
 	fi
 	run_as_site "$site" "${args[@]}"
+	if [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
+		"$SYSTEMCTL" restart "karb@$site.service" || true
+		wait_ready "${hp#* }" || die "$site did not come back after pack-apply (journalctl -u karb@$site)"
+	fi
 }
 
 # --- the Bale hub ----------------------------------------------------------

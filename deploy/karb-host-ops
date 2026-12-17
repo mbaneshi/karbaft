@@ -1,0 +1,566 @@
+#!/usr/bin/bash -p
+# karb-host-ops: the routine steps the operator may run as root without a
+# password on the site host arvan-box (FD-50). Installed root-owned as
+# /usr/local/sbin/karb-host-ops and granted alone in
+# /etc/sudoers.d/92-ubuntu-host-ops (deploy/SUDOERS-PROPOSAL.md).
+#
+#   karb-host-ops install-new-sites <vX.Y.Z> <features>
+#   karb-host-ops install-packs <directory under /home/ubuntu>
+#   karb-host-ops upgrade-site <site> <vX.Y.Z> <features>
+#
+# install-new-sites installs /tmp/karb-agent-stage/karb-<v>-f.<features>,
+# listed in /tmp/karb-agent-stage/SHA256SUMS, as an immutable version and
+# points releases/new-sites (what the job runner provisions from) at it.
+# install-packs copies <dir>/packs/<name> into /usr/local/share/karb/packs.
+# upgrade-site upgrades a demo site the job runner made (listed in
+# /var/lib/karb-agent/provisioned) to an installed version; a hand-made site
+# is refused. Nothing else: no path, option or argument reaches karb-ctl
+# unvalidated. Exit codes: 2 a refused argument, 3 a refused environment or
+# install, 4 refused for now (another run, too little disk), 5 a refused
+# stage, pack or site, otherwise the code of the command that failed.
+set -euo pipefail
+IFS=$' \t\n'
+
+# --- install constants -------------------------------------------------------
+# deploy/test-host-ops.sh builds a copy with exactly these lines (and the
+# first) changed, so the tests run unprivileged in a temporary root; it also
+# checks that the shipped file carries these production values.
+readonly R=''
+readonly OPS_UID=0
+readonly OPS_GID=0
+readonly BASH_BIN=/usr/bin/bash
+readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/find /usr/bin/readlink /usr/bin/sed /usr/bin/sort /usr/bin/wc'
+# The account that stages binaries and packs (the SSH user).
+readonly OPERATOR=ubuntu
+
+readonly SELF=$R/usr/local/sbin/karb-host-ops
+readonly KARB_CTL=$R/usr/local/sbin/karb-ctl
+readonly SYSTEMD_RUN=$R/usr/bin/systemd-run
+readonly LOGGER=$R/usr/bin/logger
+readonly FLOCK=$R/usr/bin/flock
+readonly DF=$R/usr/bin/df
+readonly CP=$R/usr/bin/cp
+readonly MV=$R/usr/bin/mv
+readonly LN=$R/usr/bin/ln
+readonly RM=$R/usr/bin/rm
+readonly MKDIR=$R/usr/bin/mkdir
+readonly CHMOD=$R/usr/bin/chmod
+readonly CHOWN=$R/usr/bin/chown
+readonly SHA256SUM=$R/usr/bin/sha256sum
+readonly KARB_ETC_DIR=$R/etc/karb
+readonly INSTANCES=$KARB_ETC_DIR/instances
+readonly CTL_ENV=$KARB_ETC_DIR/ctl.env
+readonly UNIT_DIR=$R/etc/systemd/system
+readonly KARB_LIB=$R/usr/local/lib/karb
+readonly VERSIONS=$KARB_LIB/versions
+readonly RELEASES=$KARB_LIB/releases
+readonly PACKS=$R/usr/local/share/karb/packs
+readonly PROVISIONED=$R/var/lib/karb-agent/provisioned
+readonly KARB_STATE=$R/var/lib/private
+readonly STAGE=$R/tmp/karb-agent-stage
+readonly OPERATOR_HOME=$R/home/ubuntu
+readonly WORK=$R/var/lib/karb-host-ops
+readonly LOCK_FILE=$R/run/karb-host-ops.lock
+readonly CLEAN_PATH=/usr/sbin:/usr/bin
+readonly CLEAN_LANG=C.UTF-8
+readonly STAGE_MAX_KB=262144
+readonly SUMS_MAX_BYTES=4096
+readonly PACK_MAX_FILES=4096
+readonly PACK_FILE_MAX_KB=16384
+readonly PACK_MAX_PACKS=64
+readonly BACKUP_MIN_FREE_KB=2097152
+readonly BACKUP_FACTOR=3
+readonly VERSION_RE='^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$'
+readonly FEATURES_RE='^[a-z][a-z0-9]{1,15}(\.[a-z][a-z0-9]{1,15}){0,7}$'
+readonly SITE_RE='^[a-z0-9][a-z0-9-]{0,31}$'
+# As the job runner's pack line (deploy/karb-job-runner).
+readonly PACK_RE='^[a-z][a-z0-9-]{1,30}$'
+readonly PACKS_ARG_RE='^/home/ubuntu(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}){1,4}$'
+
+# --- a clean environment -----------------------------------------------------
+# As karbaft-ops: whatever the caller exported is dropped by re-executing
+# under `env -i`; `bash -p` ignores BASH_ENV, ENV, SHELLOPTS and exported
+# functions for this first pass.
+env_is_clean() {
+	local n
+	[[ ${PATH-} == "$CLEAN_PATH" && ${LANG-} == "$CLEAN_LANG" && ${KARB_HOST_OPS_REEXEC-} == 1 ]] || return 1
+	for n in $(compgen -e); do
+		case $n in
+		PATH | LANG | KARB_HOST_OPS_REEXEC | KARB_HOST_OPS_CALLER | PWD | OLDPWD | SHLVL | _) ;;
+		*) return 1 ;;
+		esac
+	done
+}
+
+if ! env_is_clean; then
+	if [[ ${KARB_HOST_OPS_REEXEC-} == 1 ]]; then
+		echo "karb-host-ops: refused: the environment is not clean after the re-exec" >&2
+		exit 3
+	fi
+	caller=${SUDO_USER-}
+	[[ -n $caller ]] || caller=uid$UID
+	[[ $caller =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || caller=unknown
+	exec /usr/bin/env -i PATH="$CLEAN_PATH" LANG="$CLEAN_LANG" KARB_HOST_OPS_REEXEC=1 \
+		KARB_HOST_OPS_CALLER="$caller" "$BASH_BIN" -p -- "$SELF" "$@"
+fi
+
+umask 077
+cd /
+exec </dev/null
+readonly CALLER=${KARB_HOST_OPS_CALLER:-unknown}
+LOGGING=''
+op=-
+
+clean_for_log() {
+	local s=$*
+	s=${s//[^A-Za-z0-9 ._@:=\/-]/_}
+	printf '%s' "${s:0:200}"
+}
+
+log() {
+	[[ -n $LOGGING ]] || return 0
+	"$LOGGER" -t karb-host-ops -- "caller=$CALLER $*" </dev/null
+}
+
+die() {
+	local code=$1
+	shift
+	echo "karb-host-ops: $*" >&2
+	log "op=$op result=refused code=$code reason=$(clean_for_log "$*")" || true
+	exit "$code"
+}
+reject() { die 2 "refused: $*"; }
+
+finish() {
+	local rc=$1
+	log "op=$op result=$([[ $rc == 0 ]] && echo ok || echo failed) code=$rc" || true
+	if ((rc != 0)); then echo "karb-host-ops: $op failed (exit $rc)" >&2; fi
+	exit "$rc"
+}
+
+usage() { /usr/bin/sed -n '7,9p' "$SELF" | /usr/bin/sed 's/^# \{0,1\}//' >&2; }
+
+# --- the install must be root's alone ----------------------------------------
+# Each path and every directory above it: present, not a symlink, owned by
+# root, not group- or other-writable (as karbaft-ops).
+owned() { # owned <path> <uid>
+	[[ -n $(/usr/bin/find "$1" -maxdepth 0 -user "$2" -print) ]] || die 3 "refused: $1 is not owned by root"
+	[[ -z $(/usr/bin/find "$1" -maxdepth 0 \( -perm -020 -o -perm -002 \) -print) ]] ||
+		die 3 "refused: $1 is group- or other-writable"
+}
+
+trusted() { # trusted <path> [top] [uid]
+	local p=$1 top=${2:-${R:-/}} uid=${3:-$OPS_UID}
+	[[ $top == / || $p == "$top" || $p == "$top"/* ]] || die 3 "refused: $p is outside $top"
+	while :; do
+		[[ ! -L $p ]] || die 3 "refused: $p is a symlink"
+		[[ -e $p ]] || die 3 "refused: $p is missing"
+		owned "$p" "$uid"
+		[[ $p != "$top" ]] || return 0
+		p=${p%/*}
+		[[ -n $p ]] || p=/
+	done
+}
+
+trusted_bin() { # trusted_bin <path> [top] [uid]: a chain of root's symlinks to a trusted file
+	local p=$1 top=${2:-${R:-/}} uid=${3:-$OPS_UID} hops=0 dir target
+	while [[ -L $p ]]; do
+		((hops++ < 8)) || die 3 "refused: $1 is a chain of too many symlinks"
+		dir=$(/usr/bin/readlink -f -- "${p%/*}") || die 3 "refused: ${p%/*} cannot be resolved"
+		trusted "$dir" "$top" "$uid"
+		[[ -n $(/usr/bin/find "$p" -maxdepth 0 -type l -user "$uid" -print) ]] || die 3 "refused: the symlink $p is not root's"
+		target=$(/usr/bin/readlink -- "$p") || die 3 "refused: $p cannot be read"
+		[[ $target == /* ]] || target=$dir/$target
+		dir=$(/usr/bin/readlink -f -- "${target%/*}") || die 3 "refused: ${target%/*} cannot be resolved"
+		p=$dir/${target##*/}
+	done
+	[[ -f $p ]] || die 3 "refused: $1 leads to no file"
+	trusted "$p" "$top" "$uid"
+}
+
+trusted_dir_if_present() {
+	local d=$1 f
+	[[ -e $d || -L $d ]] || return 0
+	trusted "$d"
+	for f in "$d"/* "$d"/.[!.]*; do
+		if [[ -e $f || -L $f ]]; then trusted "$f"; fi
+	done
+}
+
+trusted_link() { # trusted_link <link> <target dir> <name pattern>
+	local link=$1 dir=$2 pat=$3 target
+	[[ -L $link ]] || die 3 "refused: $link is not a symlink"
+	trusted "${link%/*}"
+	[[ -n $(/usr/bin/find "$link" -maxdepth 0 -type l -user "$OPS_UID" -print) ]] || die 3 "refused: $link is not root's"
+	target=$(/usr/bin/readlink -- "$link") || die 3 "refused: $link cannot be read"
+	[[ $target == "$dir"/* && ${target#"$dir"/} =~ $pat ]] || die 3 "refused: $link points outside $dir"
+	[[ -f $target ]] || die 3 "refused: $link points at no file"
+	trusted "$target"
+}
+
+((EUID == OPS_UID)) || die 3 "refused: run it as root (sudo /usr/local/sbin/karb-host-ops ...)"
+[[ $0 == "$SELF" ]] || die 3 "refused: run it as $SELF"
+trusted /usr/sbin / 0
+trusted /usr/bin / 0
+for f in $SYS_BINS; do trusted_bin "$f" / 0; done
+for f in "$SYSTEMD_RUN" "$LOGGER" "$FLOCK" "$DF" "$CP" "$MV" "$LN" "$RM" "$MKDIR" "$CHMOD" "$CHOWN" "$SHA256SUM"; do
+	trusted_bin "$f"
+done
+for f in "$SELF" "$KARB_CTL" "$INSTANCES" "$VERSIONS" \
+	"$UNIT_DIR/karb@.service" "$UNIT_DIR/karb-backup@.service" "$UNIT_DIR/karb-backup@.timer"; do
+	trusted "$f"
+done
+if [[ -e $CTL_ENV || -L $CTL_ENV ]]; then trusted "$CTL_ENV"; fi
+for f in karb@.service karb-backup@.service karb-backup@.timer; do
+	trusted_dir_if_present "$UNIT_DIR/$f.d"
+done
+
+LOGGING=1
+log "op=start args=$(clean_for_log "$@") argc=$#" || {
+	echo "karb-host-ops: refused: cannot log to the journal ($LOGGER)" >&2
+	exit 3
+}
+
+# --- arguments ---------------------------------------------------------------
+(($# >= 1 && $# <= 4)) || {
+	usage
+	reject "no operation, or too many arguments"
+}
+for a in "$@"; do
+	[[ $a =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || reject "an argument holds a character or a length that is not allowed"
+done
+op=$1
+shift
+
+# One run at a time; /run is root's, so the lock file cannot be planted.
+lock() {
+	trusted "${LOCK_FILE%/*}"
+	if [[ -e $LOCK_FILE || -L $LOCK_FILE ]]; then trusted "$LOCK_FILE"; fi
+	exec 8>>"$LOCK_FILE"
+	"$FLOCK" -n 8 || die 4 "refused: another karb-host-ops is running"
+}
+
+# --- pieces ------------------------------------------------------------------
+# The operator's own file (f) or directory (d): not a symlink, not group- or
+# other-writable; a file with one name and under the size cap.
+operators() {
+	local p=$1 type=$2 what=file
+	[[ $type == d ]] && what=directory
+	[[ ! -L $p ]] || die 5 "refused: $p is a symlink"
+	[[ -e $p ]] || die 5 "refused: $p is missing"
+	[[ -n $(/usr/bin/find "$p" -maxdepth 0 -type "$type" -user "$OPERATOR" -print) ]] ||
+		die 5 "refused: $p is not a $what owned by $OPERATOR"
+	[[ -z $(/usr/bin/find "$p" -maxdepth 0 \( -perm -020 -o -perm -002 \) -print) ]] ||
+		die 5 "refused: $p is group- or other-writable"
+	if [[ $type == f ]]; then
+		[[ -n $(/usr/bin/find "$p" -maxdepth 0 -links 1 -print) ]] || die 5 "refused: $p has more than one name"
+		[[ -n $(/usr/bin/find "$p" -maxdepth 0 -size "-$((STAGE_MAX_KB + 1))k" -print) ]] ||
+			die 5 "refused: $p is larger than $((STAGE_MAX_KB / 1024)) MiB"
+	fi
+}
+
+# /tmp: root's and sticky, in a trusted root.
+sticky_tmp() {
+	local tmp=${STAGE%/*} top
+	[[ ! -L $tmp && -d $tmp ]] || die 3 "refused: $tmp is not a directory"
+	[[ -n $(/usr/bin/find "$tmp" -maxdepth 0 -user "$OPS_UID" -perm -1000 -print) ]] || die 3 "refused: $tmp is not root's and sticky"
+	top=${tmp%/*}
+	trusted "${top:-/}"
+}
+
+work_cleanup() {
+	if [[ -e $WORK || -L $WORK ]]; then "$RM" -rf -- "$WORK" || true; fi
+}
+
+# A fresh root-only work directory, removed on exit.
+work_dir() {
+	trusted "${WORK%/*}"
+	work_cleanup
+	trap work_cleanup EXIT
+	"$MKDIR" -m 0700 -- "$WORK" || die 3 "refused: cannot make $WORK"
+}
+
+sha_of() { # sha_of <file>: its sha256
+	local got
+	got=$("$SHA256SUM" -- "$1" </dev/null) || die 5 "refused: cannot checksum $1"
+	printf '%s' "${got:0:64}"
+}
+
+# The version a binary reports, run once as a throwaway unprivileged user.
+reports() {
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		-p PrivateNetwork=yes "$1" --version </dev/null
+}
+
+# rename(2) of a new symlink over an old one: atomic, never follows the old.
+swap_link() { # swap_link <target> <link>
+	local target=$1 link=$2
+	if [[ -e $link || -L $link ]]; then
+		[[ -L $link ]] || die 3 "refused: $link exists and is not a symlink"
+	fi
+	"$LN" -sfn -- "$target" "$link.tmp" || die 3 "refused: cannot make $link.tmp"
+	"$MV" -f -T -- "$link.tmp" "$link" || die 3 "refused: cannot rename $link.tmp to $link"
+}
+
+vnum() {
+	[[ $1 =~ ^v([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})$ ]] || return 1
+	echo $((10#${BASH_REMATCH[1]} * 100000000 + 10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]}))
+}
+
+# --- install-new-sites ---------------------------------------------------------
+op_install_new_sites() {
+	local v=$1 features=$2 name sums line n=0 h entry sum='' dest prev got
+	[[ $v =~ $VERSION_RE ]] || reject "install-new-sites: the version is vX.Y.Z"
+	[[ $features =~ $FEATURES_RE ]] || reject "install-new-sites: features are like leads or leads.shop"
+	name=karb-$v-f.$features
+	lock
+	sticky_tmp
+	operators "$STAGE" d
+	operators "$STAGE/SHA256SUMS" f
+	operators "$STAGE/$name" f
+	work_dir
+	"$CP" -- "$STAGE/SHA256SUMS" "$WORK/SHA256SUMS" || die 5 "refused: cannot copy SHA256SUMS"
+	"$CP" -- "$STAGE/$name" "$WORK/$name" || die 5 "refused: cannot copy $name"
+	sums=$WORK/SHA256SUMS
+	[[ $(/usr/bin/wc -c <"$sums") -le $SUMS_MAX_BYTES ]] || die 5 "refused: SHA256SUMS is larger than $SUMS_MAX_BYTES bytes"
+	while IFS= read -r line || [[ -n $line ]]; do
+		((++n <= 32)) || die 5 "refused: SHA256SUMS has more than 32 lines"
+		[[ -n $line ]] || continue
+		[[ $line =~ ^([0-9a-f]{64})\ [\ *]([A-Za-z0-9._-]{1,80})$ ]] || die 5 "refused: a line of SHA256SUMS is not '<sha256>  <name>'"
+		h=${BASH_REMATCH[1]} entry=${BASH_REMATCH[2]}
+		if [[ $entry == "$name" ]]; then
+			[[ -z $sum ]] || die 5 "refused: SHA256SUMS lists $name twice"
+			sum=$h
+		fi
+	done <"$sums"
+	[[ -n $sum ]] || die 5 "refused: SHA256SUMS does not list $name"
+	[[ $(sha_of "$WORK/$name") == "$sum" ]] || die 5 "refused: $name does not match its SHA256SUMS entry"
+	"$CHMOD" 0755 "$WORK" "$WORK/$name" || die 3 "refused: cannot chmod $WORK"
+	got=$(reports "$WORK/$name") || die 5 "refused: $name --version failed"
+	[[ $got == "karb ${v#v}" ]] || die 5 "refused: $name reports '$(clean_for_log "$got")', expected 'karb ${v#v}'"
+
+	# Versions are immutable: the same bytes may be installed again, never others.
+	dest=$VERSIONS/$name
+	if [[ -e $dest || -L $dest ]]; then
+		trusted "$dest"
+		[[ $(sha_of "$dest") == "$sum" ]] || die 5 "refused: $dest exists with different content; versions are immutable"
+	else
+		"$CP" -- "$WORK/$name" "$VERSIONS/.$name.tmp" || die 3 "refused: cannot copy into $VERSIONS"
+		"$CHOWN" "$OPS_UID:$OPS_GID" "$VERSIONS/.$name.tmp" || die 3 "refused: cannot chown the new version"
+		"$CHMOD" 0755 "$VERSIONS/.$name.tmp" || die 3 "refused: cannot chmod the new version"
+		"$MV" -f -T -- "$VERSIONS/.$name.tmp" "$dest" || die 3 "refused: cannot install $dest"
+		log "op=$op installed=$name" || true
+	fi
+	trusted "$dest"
+
+	if [[ ! -e $RELEASES && ! -L $RELEASES ]]; then
+		"$MKDIR" -m 0755 -- "$RELEASES" || die 3 "refused: cannot make $RELEASES"
+	fi
+	trusted "$RELEASES"
+	prev=$(/usr/bin/readlink -- "$RELEASES/new-sites" 2>/dev/null) || prev=-
+	swap_link "$dest" "$RELEASES/new-sites"
+	trusted_link "$RELEASES/new-sites" "$VERSIONS" '^karb-[a-z0-9][a-z0-9._-]*$'
+	log "op=$op new-sites=$name previous=$(clean_for_log "${prev##*/}")" || true
+	echo "karb-host-ops: new sites now get $name (was ${prev##*/})"
+	finish 0
+}
+
+# pack_link_ok <link> <target>: root's symlink to exactly that store
+# directory, which is root's and holds a pack.json.
+pack_link_ok() {
+	[[ -L $1 ]] || die 3 "refused: $1 is not a symlink"
+	[[ -n $(/usr/bin/find "$1" -maxdepth 0 -type l -user "$OPS_UID" -print) ]] || die 3 "refused: $1 is not root's"
+	[[ $(/usr/bin/readlink -- "$1") == "$2" ]] || die 3 "refused: $1 does not point at $2"
+	[[ -d $2 ]] || die 3 "refused: $2 is not a directory"
+	trusted "$2/pack.json"
+}
+
+# --- install-packs --------------------------------------------------------------
+# Every pack is checked on root's own copy (the operator's tree may change
+# under us), then each is moved, root-owned and go=rX, into
+# packs/.versions/<name>.<stamp>, and packs/<name> becomes a symlink to it
+# by rename(2): a reader sees the old pack or the new one, never half of
+# one. The previous version of each pack is kept; older ones are removed.
+op_install_packs() {
+	local arg=$1 src p rest part copy n=0 name entry bad stamp store target old keep v names=()
+	[[ $arg =~ $PACKS_ARG_RE ]] || reject "install-packs: the directory is /home/ubuntu/<dir>[/<dir>...] (up to 4 levels)"
+	lock
+	# The operator's home and every directory down to <dir>/packs.
+	operators "$OPERATOR_HOME" d
+	p=$OPERATOR_HOME rest=${arg#/home/ubuntu/}
+	while [[ -n $rest ]]; do
+		part=${rest%%/*}
+		if [[ $rest == */* ]]; then rest=${rest#*/}; else rest=''; fi
+		p=$p/$part
+		operators "$p" d
+	done
+	src=$p/packs
+	operators "$src" d
+	# Bounded before copying: count and size.
+	n=$(/usr/bin/find "$src" | /usr/bin/wc -l)
+	((n <= PACK_MAX_FILES + PACK_MAX_PACKS + 1)) || die 5 "refused: more than $PACK_MAX_FILES files under $src"
+	[[ -z $(/usr/bin/find "$src" -type f -size "+${PACK_FILE_MAX_KB}k" -print) ]] || die 5 "refused: a file under $src is larger than $((PACK_FILE_MAX_KB / 1024)) MiB"
+
+	work_dir
+	copy=$WORK/packs
+	"$CP" -R -P -- "$src" "$copy" || die 5 "refused: cannot copy $src"
+	# The copy decides: only directories and regular files, valid pack names,
+	# each with a pack.json.
+	bad=$(/usr/bin/find "$copy" ! -type d ! -type f -print)
+	[[ -z $bad ]] || die 5 "refused: $src holds a symlink or a special file"
+	n=$(/usr/bin/find "$copy" -type f | /usr/bin/wc -l)
+	((n <= PACK_MAX_FILES)) || die 5 "refused: more than $PACK_MAX_FILES files under $src"
+	[[ -z $(/usr/bin/find "$copy" -type f -size "+${PACK_FILE_MAX_KB}k" -print) ]] || die 5 "refused: a file under $src is larger than $((PACK_FILE_MAX_KB / 1024)) MiB"
+	while IFS= read -r entry; do
+		name=${entry##*/}
+		[[ $name =~ $PACK_RE ]] || die 5 "refused: '$(clean_for_log "$name")' in $src is not a pack name ([a-z][a-z0-9-]{1,30})"
+		[[ -d $entry && ! -L $entry ]] || die 5 "refused: $src/$name is not a directory"
+		[[ -f $entry/pack.json && ! -L $entry/pack.json ]] || die 5 "refused: $src/$name has no pack.json"
+		names+=("$name")
+	done < <(/usr/bin/find "$copy" -mindepth 1 -maxdepth 1 -print)
+	((${#names[@]} >= 1)) || die 5 "refused: $src holds no pack"
+	((${#names[@]} <= PACK_MAX_PACKS)) || die 5 "refused: more than $PACK_MAX_PACKS packs in $src"
+	"$CHOWN" -R "$OPS_UID:$OPS_GID" "$copy" || die 3 "refused: cannot chown the packs"
+	"$CHMOD" -R u=rwX,go=rX "$copy" || die 3 "refused: cannot chmod the packs"
+
+	local share=${PACKS%/*}
+	if [[ ! -e $share && ! -L $share ]]; then
+		trusted "${share%/*}"
+		"$MKDIR" -m 0755 -- "$share" || die 3 "refused: cannot make $share"
+	fi
+	trusted "$share"
+	if [[ ! -e $PACKS && ! -L $PACKS ]]; then "$MKDIR" -m 0755 -- "$PACKS" || die 3 "refused: cannot make $PACKS"; fi
+	trusted "$PACKS"
+	store=$PACKS/.versions
+	if [[ ! -e $store && ! -L $store ]]; then "$MKDIR" -m 0755 -- "$store" || die 3 "refused: cannot make $store"; fi
+	trusted "$store"
+	printf -v stamp '%(%Y%m%dT%H%M%S)T-%s' -1 "$$"
+
+	for name in "${names[@]}"; do
+		target=$store/$name.$stamp
+		"$MV" -T -- "$copy/$name" "$target" || die 3 "refused: cannot move $name into $store"
+		# A pack installed before this wrapper is a plain directory: moved into
+		# the store once, so the symlink can take its place.
+		old=$PACKS/$name
+		if [[ -d $old && ! -L $old ]]; then
+			trusted "$old"
+			"$MV" -T -- "$old" "$store/$name.$stamp-before" || die 3 "refused: cannot move the old $name aside"
+		fi
+		swap_link "$target" "$old"
+		pack_link_ok "$old" "$target"
+		# Keep this version and the one before it.
+		keep=0
+		while IFS= read -r v; do
+			[[ $v == "$store/$name".* ]] || continue
+			keep=$((keep + 1))
+			((keep > 2)) || continue
+			[[ $v != "$target" ]] || continue
+			"$RM" -rf -- "$v" || true
+		done < <(/usr/bin/find "$store" -mindepth 1 -maxdepth 1 -name "$name.*" -print | LC_ALL=C /usr/bin/sort -r)
+		log "op=$op pack=$name version=${target##*/}" || true
+		echo "karb-host-ops: pack $name installed (${target##*/})"
+	done
+	finish 0
+}
+
+# --- upgrade-site ----------------------------------------------------------------
+op_upgrade_site() {
+	local site=$1 v=$2 features=$3 listed=0 name _ f label bin cur cur_v suffix before after rc=0 dir where
+	[[ $site =~ $SITE_RE ]] || reject "upgrade-site: bad site name"
+	[[ $v =~ $VERSION_RE ]] || reject "upgrade-site: the version is vX.Y.Z"
+	[[ $features =~ $FEATURES_RE ]] || reject "upgrade-site: features are like leads or leads.shop"
+	lock
+
+	# A demo site the job runner made: listed once in the inventory and in
+	# provisioned. Every other site (the hand-made customer sites) is refused.
+	while read -r name _ || [[ -n ${name-} ]]; do
+		[[ -z $name || $name == \#* ]] && continue
+		if [[ $name == "$site" ]]; then listed=$((listed + 1)); fi
+	done <"$INSTANCES"
+	((listed == 1)) || die 5 "refused: $site is not listed once in /etc/karb/instances"
+	[[ -e $PROVISIONED || -L $PROVISIONED ]] || die 5 "refused: no site was provisioned by the job runner here"
+	trusted "$PROVISIONED"
+	listed=0
+	while IFS= read -r name || [[ -n ${name-} ]]; do
+		if [[ $name == "$site" ]]; then listed=$((listed + 1)); fi
+	done <"$PROVISIONED"
+	((listed == 1)) || die 5 "refused: $site was not made by the job runner (not in /var/lib/karb-agent/provisioned): a hand-made site is upgraded by the founder"
+
+	trusted "$KARB_ETC_DIR/$site.toml"
+	trusted_dir_if_present "$KARB_ETC_DIR/$site.d"
+	for f in "karb@$site.service" "karb-backup@$site.service" "karb-backup@$site.timer"; do
+		trusted_dir_if_present "$UNIT_DIR/$f.d"
+	done
+	trusted_link "$KARB_LIB/sites/$site" "$VERSIONS" '^karb-[a-z0-9][a-z0-9._-]*$'
+
+	label=$v-f.$features
+	bin=$VERSIONS/karb-$label
+	[[ -e $bin || -L $bin ]] || die 5 "refused: $bin is not installed (install-new-sites $v $features first)"
+	trusted "$bin"
+
+	before=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site")
+	cur=${before##*/}
+	cur=${cur#karb-}
+	[[ $cur =~ ^(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,63})?$ ]] ||
+		die 5 "refused: $site runs '$cur', not a vX.Y.Z-f.<features> release"
+	cur_v=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
+	[[ $suffix == "-f.$features" ]] || die 5 "refused: $site runs ${suffix#-} features, not f.$features: a feature change needs the founder"
+	(($(vnum "$v") >= $(vnum "$cur_v"))) || die 5 "refused: $v is older than the running $cur_v (going back is karb-ctl rollback, by the founder)"
+
+	# Room for the pre-upgrade backup, as karbaft-ops asks of a backup.
+	dir=$KARB_STATE/karb-backups/$site
+	if [[ -d $dir ]]; then where=$dir; else where=$KARB_STATE; fi
+	room_for_backup "$site" "$where"
+
+	log "op=$op site=$site from=$cur to=$label" || true
+	"$KARB_CTL" upgrade "$site" "$bin" "$label" </dev/null || rc=$?
+	if ((rc != 0)); then
+		echo "karb-host-ops: upgrade-site: karb-ctl upgrade failed (exit $rc)" >&2
+		finish "$rc"
+	fi
+	after=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site") || after=''
+	"$KARB_CTL" smoke "$site" "$v" </dev/null || rc=$?
+	if ((rc != 0)); then
+		if [[ -n $after && $after != "$before" ]]; then
+			echo "karb-host-ops: upgrade-site: smoke failed: rolling $site back to ${before##*/}" >&2
+			"$KARB_CTL" rollback "$site" </dev/null ||
+				echo "karb-host-ops: upgrade-site: the rollback failed too: look at journalctl -u karb@$site now" >&2
+		fi
+		finish "$rc"
+	fi
+	echo "karb-host-ops: $site runs $label, smoke ok"
+	finish 0
+}
+
+room_for_backup() { # room_for_backup <site> <dir>
+	local db=$KARB_STATE/karb/$1/karb.db size=0 avail need f
+	for f in "$db" "$db-wal"; do
+		if [[ -f $f ]]; then size=$((size + $(/usr/bin/wc -c <"$f"))); fi
+	done
+	avail=$("$DF" -Pk -- "$2" </dev/null | { read -r _ && read -r _ _ _ a _ && echo "$a"; }) || true
+	[[ $avail =~ ^[0-9]{1,15}$ ]] || die 4 "refused: cannot read the free space under $2"
+	need=$((size * BACKUP_FACTOR / 1024))
+	if ((need < BACKUP_MIN_FREE_KB)); then need=$BACKUP_MIN_FREE_KB; fi
+	((avail >= need)) || die 4 "refused: $((avail / 1024)) MiB free under $2, need $((need / 1024)) MiB"
+}
+
+case $op in
+install-new-sites)
+	(($# == 2)) || reject "install-new-sites <vX.Y.Z> <features>"
+	op_install_new_sites "$@"
+	;;
+install-packs)
+	(($# == 1)) || reject "install-packs <directory under /home/ubuntu>"
+	op_install_packs "$1"
+	;;
+upgrade-site)
+	(($# == 3)) || reject "upgrade-site <site> <vX.Y.Z> <features>"
+	op_upgrade_site "$@"
+	;;
+help)
+	usage
+	finish 0
+	;;
+*) reject "unknown operation" ;;
+esac

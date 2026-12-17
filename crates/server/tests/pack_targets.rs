@@ -36,8 +36,17 @@ async fn pack_with_a_form_for_a_missing_entity_is_refused_before_writing() {
     // No leads module: nothing can accept the professional pack's forms.
     let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
     let pro = pack::by_name("professional").unwrap();
+    // The pack names the leads module, which this build lacks (#366); a
+    // pack without a module list still meets its form's missing target.
+    let mut unlisted = pro.clone();
+    unlisted.modules = None;
     for dry_run in [true, false] {
         let err = pack::apply(&state, &pro, &pack::PackVars::default(), dry_run)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("module leads"), "{err}");
+        let err = pack::apply(&state, &unlisted, &pack::PackVars::default(), dry_run)
             .await
             .unwrap_err()
             .to_string();
@@ -766,4 +775,145 @@ mod seed {
         let fri = run(json!({"service": svc, "provider": dr, "day": "2026-12-18"})).await;
         assert!(fri["slots"].as_array().unwrap().is_empty());
     }
+}
+
+/// The control room's module is the operator's only (#366): a site without
+/// `[control_room]` boots with it off, and a pack never switches it; on the
+/// control room a pack leaves it as its owner set it.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn fleet_is_on_only_on_the_control_room() {
+    use karb_core::config::{ControlRoomConfig, FleetHost};
+
+    // A customer site: off at boot, though nothing ever switched it.
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = karb_server::app::build_app(Config::minimal(dir.path()))
+        .await
+        .unwrap();
+    assert!(!state.modules.is_enabled(pack::FLEET_MODULE));
+
+    // A pack may not name it.
+    let mut p = pack::by_name("professional").unwrap();
+    p.modules = Some(vec!["leads".into(), "fleet".into()]);
+    let err = pack::apply(&state, &p, &pack::PackVars::default(), true)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("fleet"), "{err}");
+
+    // The control room: the professional pack switches CRM off, not fleet.
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        control_room: Some(ControlRoomConfig {
+            signing_key_file: dir.path().join("unused.key"),
+            poll_secs: 300,
+            stale_after_secs: 900,
+            hosts: vec![FleetHost {
+                id: "h1".into(),
+                base_url: "http://10.0.0.2:7700/".parse().unwrap(),
+                transport: "http".into(),
+            }],
+        }),
+        ..Config::minimal(dir.path())
+    };
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, Capabilities::default())
+        .await
+        .unwrap();
+    assert!(state.modules.is_enabled(pack::FLEET_MODULE));
+    let changes = pack::apply(
+        &state,
+        &pack::by_name("professional").unwrap(),
+        &pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(state.modules.is_enabled(pack::FLEET_MODULE));
+    assert!(!state.modules.is_enabled("crm"));
+    assert!(
+        !changes.iter().any(|c| c.to_string().contains("fleet")),
+        "{changes:?}"
+    );
+}
+
+#[tokio::test]
+async fn pack_applies_languages_before_other_text() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let pack = serde_json::json!({
+        "id": "ar", "version": 1,
+        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+        "languages": {"base": "ar", "enabled": ["en"]},
+        "site": {"name": "علي", "tagline": "", "primary_color": "#16235A", "show_tagline": true},
+        "pages": [], "posts": []
+    });
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    pack::apply(&state, &p, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    let (site, _) = state.settings.get("site").await.unwrap();
+    assert_eq!(site["name"], "علي");
+    let (langs, _) = state.settings.get("languages").await.unwrap();
+    assert_eq!(langs["base"], "ar");
+}
+
+fn language_pack(base: &str, slug: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = serde_json::json!({
+        "id": slug, "version": 1,
+        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+        "languages": {"base": base, "enabled": []},
+        "pages": [{"slug": slug, "title": "t", "published": true, "doc": {"sections": [
+            {"blocks": [{"id": "b", "type": "text", "props": {"markdown": "x"}}]}]}}],
+        "posts": []
+    });
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    dir
+}
+
+async fn page_count(state: &karb_server::app::AppState) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn pack_with_another_base_language_is_refused_once_the_site_has_content() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let fa = language_pack("fa", "one");
+    let p = pack::load(fa.path().to_str().unwrap()).unwrap();
+    pack::apply(&state, &p, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(page_count(&state).await, 1);
+
+    let ar = language_pack("ar", "two");
+    let p = pack::load(ar.path().to_str().unwrap()).unwrap();
+    for dry_run in [true, false] {
+        let err = pack::apply(&state, &p, &pack::PackVars::default(), dry_run)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("base language"), "{err}");
+    }
+    // Nothing was written: no page, and the base is still Persian.
+    assert_eq!(page_count(&state).await, 1);
+    let (langs, _) = state.settings.get("languages").await.unwrap();
+    assert_eq!(langs["base"], "fa");
+}
+
+#[tokio::test]
+async fn pack_with_the_same_base_language_applies_again() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    for slug in ["one", "two"] {
+        let d = language_pack("fa", slug);
+        let p = pack::load(d.path().to_str().unwrap()).unwrap();
+        pack::apply(&state, &p, &pack::PackVars::default(), false)
+            .await
+            .unwrap();
+    }
+    assert_eq!(page_count(&state).await, 2);
 }

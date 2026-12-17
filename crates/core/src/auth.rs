@@ -254,19 +254,49 @@ impl PasswordGate {
         let Some((user_id, _)) = row.filter(|_| ok) else {
             return Err(AuthError::InvalidCredentials);
         };
-        let token = new_token();
-        let now = clock::now_utc();
-        sqlx::query(
-            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        )
-        .bind(token_hash(&token))
-        .bind(&user_id)
-        .bind(clock::to_db(now))
-        .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
-        .execute(pool)
-        .await?;
-        Ok(token)
+        let mut conn = pool.acquire().await?;
+        Ok(start_session(&mut conn, &user_id, clock::now_utc()).await?)
     }
+
+    /// Whether `password` is `user_id`'s (false for an unknown user, after
+    /// the same Argon2 work): the second factor of an operator's code
+    /// sign-in (#192).
+    pub async fn check_password(
+        &self,
+        pool: &SqlitePool,
+        user_id: &str,
+        password: &str,
+    ) -> Result<bool, AuthError> {
+        let phc: Option<String> =
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+                .bind(user_id)
+                .fetch_optional(pool)
+                .await?;
+        let known = phc.is_some();
+        let phc = phc.unwrap_or_else(|| dummy_hash().to_owned());
+        let password = password.to_owned();
+        Ok(self.run(move || verify_password(&password, &phc)).await? && known)
+    }
+}
+
+/// A new session for `user_id` from `now`; returns its token (only the
+/// hash is stored).
+pub(crate) async fn start_session(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<String> {
+    let token = new_token();
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(token_hash(&token))
+    .bind(user_id)
+    .bind(clock::to_db(now))
+    .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
+    .execute(conn)
+    .await?;
+    Ok(token)
 }
 
 impl PasswordGate {

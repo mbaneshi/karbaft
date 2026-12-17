@@ -60,6 +60,26 @@ async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
         let path = if slug == "home" { String::new() } else { slug };
         out.push((url(state, &path), day(&updated)));
     }
+    let (_, ready) = crate::language::available(state).await;
+    let translated: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT t.lang, json_extract(p.data, '$.slug'), p.updated_at
+         FROM translation t JOIN site_page p ON p.id = t.target_id
+         WHERE t.target_type = 'page' AND t.published = 1
+           AND json_extract(p.data, '$.published') = 1
+         ORDER BY t.lang, json_extract(p.data, '$.slug') != 'home', json_extract(p.data, '$.slug')",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    for (lang, slug, updated) in translated {
+        if ready.iter().any(|l| l.as_str() == lang) {
+            let path = if slug == "home" {
+                lang
+            } else {
+                format!("{lang}/{slug}")
+            };
+            out.push((url(state, &path), day(&updated)));
+        }
+    }
     let posts: Vec<(String, String)> = sqlx::query_as(
         "SELECT json_extract(data, '$.slug'), updated_at FROM site_post
          WHERE json_extract(data, '$.published') = 1
@@ -80,7 +100,7 @@ async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
     Ok(out)
 }
 
-fn url(state: &AppState, path: &str) -> String {
+pub(crate) fn url(state: &AppState, path: &str) -> String {
     state
         .config
         .base_url

@@ -1,0 +1,25 @@
+{#- One licence (module licenses, ADR 0026). `data`: the licence and `groups` of items by kind. A site overrides it with theme/licenses/detail.html. -#}
+{% extends "base.html" %}
+{% block title %}{{ data.title }} · {{ site.name }}{% endblock %}
+{% block content %}
+<nav aria-label="مسیر"><a href="/licenses">مجوزها</a></nav>
+<article class="block">
+<h1>{{ data.title }}</h1>
+{% if data.official_title %}<p class="muted">{{ data.official_title }}</p>{% endif %}
+<dl class="specs">
+{% if data.issuer %}<div><dt>صادرکننده</dt><dd>{{ data.issuer }}</dd></div>{% endif %}
+<div><dt>حوزه</dt><dd>{{ data.sector }}</dd></div>
+{% if data.code %}<div><dt>کد</dt><dd>{{ data.code|fa_digits }}</dd></div>{% endif %}
+{% if data.receive_method %}<div><dt>روش دریافت</dt><dd>{{ data.receive_method }}</dd></div>{% endif %}
+{% if data.issue_duration %}<div><dt>مدت صدور</dt><dd>{{ data.issue_duration|fa_digits }}</dd></div>{% endif %}
+{% if data.validity %}<div><dt>اعتبار</dt><dd>{{ data.validity|fa_digits }}</dd></div>{% endif %}
+</dl>
+{% if data.introduction %}<div class="prose" style="white-space:pre-line"><p>{{ data.introduction }}</p></div>{% endif %}
+{% if data.guide %}<section><h2>راهنما</h2><div class="prose" style="white-space:pre-line"><p>{{ data.guide }}</p></div></section>{% endif %}
+{% for g in data.groups %}<section><h2>{{ g.heading }}</h2>
+<ol>{% for i in g.items %}<li>{{ i.label }}{% if i.amount %} <span class="muted">({{ i.amount|fa_digits }})</span>{% endif %}{% if i.description %}<p class="muted">{{ i.description }}</p>{% endif %}</li>
+{% endfor %}</ol></section>
+{% endfor %}
+<p class="muted note">منبع: <a href="{{ data.source_url|safe_url }}" rel="noopener nofollow">{{ data.source_url }}</a> · دریافت‌شده در {{ data.retrieved_at|jalali }}</p>
+</article>
+{% endblock %}

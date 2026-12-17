@@ -358,6 +358,8 @@ async function mock(page: Page, over: Record<string, unknown> = {}) {
 		const req = route.request();
 		const key = `${req.method()} ${new URL(req.url()).pathname}`;
 		if (/^GET \/v1\/storage\/files\/[^/]+\/preview$/.test(key)) return route.fulfill({ body: PREVIEW_PNG, contentType: 'image/png' });
+		// The page editor's live preview: a fixed, simple page, so the baseline shows the column.
+		if (key === 'POST /v1/theme/preview') return route.fulfill({ json: { html: '<!doctype html><html lang="fa" dir="rtl"><body style="font-family:sans-serif;margin:1.5rem"><h1>درباره ما</h1><p>این صفحه همان‌طور که دیده می‌شود.</p></body></html>', pages: [], colors: null } });
 		if (key in api) return route.fulfill({ json: api[key] });
 		return route.fallback();
 	});
@@ -368,6 +370,12 @@ async function settle(page: Page) {
 	await page.waitForLoadState('networkidle');
 	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
 	await page.evaluate(() => document.fonts.ready);
+	// A live page preview draws in a frame a moment after the page: wait for its content.
+	// The editor of a page, wide enough for the preview column, always has one.
+	if (page.url().includes('/e/page/') && (page.viewportSize()?.width ?? 0) >= 1024) {
+		await page.locator('iframe[data-preview-mode]').waitFor();
+		await page.frameLocator('iframe[data-preview-mode]').getByRole('heading', { name: 'درباره ما' }).waitFor();
+	}
 }
 
 const SCREENS: { name: string; path: string; setup?: (page: Page) => Promise<void> }[] = [
@@ -423,7 +431,7 @@ for (const s of SCREENS) {
 async function openLogin(page: Page, mode: 'light' | 'dark') {
 	await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
 	await page.goto('/admin/login');
-	await page.waitForSelector('#username');
+	await page.waitForSelector('#phone');
 	await page.evaluate(() => document.fonts.ready);
 }
 
@@ -468,6 +476,8 @@ test('keyboard: entity list → editor → save', async ({ page, external }) => 
 	await expect(page.getByRole('gridcell').first()).toBeFocused();
 	await expect(page.getByRole('gridcell').first()).toHaveText('راهنمای مالیات ۱۴۰۵');
 	await page.keyboard.press('Enter');
+	// On a wide screen the row opens in a side panel; its link goes to the full editor.
+	await page.getByRole('dialog').getByRole('link', { name: 'باز کردن کامل' }).click();
 	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
 	const title = page.getByLabel('عنوان', { exact: false }).first();
 	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵');

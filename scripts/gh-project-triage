@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Adds issues to the project and sets their fields from a mapping file.
+
+  scripts/gh-project-triage [--apply] [--overwrite] [mapping.json]
+
+Default is a DRY RUN. Needs `scripts/gh-project-setup --apply` to have created the
+fields first, and a gh token with the `project` scope.
+
+Safe to re-run:
+  - the WHOLE mapping is validated before anything changes (unknown option, duplicate
+    issue, or Status=Ready with a Gate other than "none" stops the run);
+  - a field that already has a value on the board is KEPT (your manual edits win);
+    pass --overwrite to replace it;
+  - adding an issue that is already on the board returns the existing item.
+Mapping: docs/runbooks/github-project-triage-2026-12-15.json (a proposal: edit it first).
+"""
+import json, subprocess, sys
+
+OWNER, REPO, PROJECT = "mbaneshi", "mbaneshi/karbaft", "25"
+FIELDS = {"status": "Status", "horizon": "Horizon", "lane": "Lane", "box": "Box", "priority": "Priority", "gate": "Gate"}
+
+
+def gh(*args):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"gh {' '.join(args[:3])} failed: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def validate(rows, fields):
+    errors, seen = [], set()
+    for row in rows:
+        n = row.get("number")
+        if n in seen:
+            errors.append(f"#{n}: listed twice")
+        seen.add(n)
+        for key, name in FIELDS.items():
+            opts = {o["name"] for o in fields[name].get("options", [])}
+            if row.get(key) not in opts:
+                errors.append(f"#{n}: {name}='{row.get(key)}' is not one of {sorted(opts)}")
+        if row.get("status") == "Ready" and row.get("gate") != "none":
+            errors.append(f"#{n}: Status=Ready but Gate={row.get('gate')} (Ready means nothing blocks it)")
+    return errors
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    apply, overwrite = "--apply" in sys.argv, "--overwrite" in sys.argv
+    path = args[0] if args else "docs/runbooks/github-project-triage-2026-12-15.json"
+    rows = json.load(open(path))
+    meta = json.loads(gh("project", "view", PROJECT, "--owner", OWNER, "--format", "json"))
+    fields = {f["name"]: f for f in json.loads(gh("project", "field-list", PROJECT, "--owner", OWNER, "--format", "json"))["fields"]}
+    missing = [n for n in FIELDS.values() if n not in fields]
+    if missing:
+        raise SystemExit(f"missing project fields {missing}: run scripts/gh-project-setup --apply first")
+    errors = validate(rows, fields)
+    if errors:
+        print("The mapping is not valid; nothing was changed:", file=sys.stderr)
+        for e in errors:
+            print("  " + e, file=sys.stderr)
+        raise SystemExit(3)
+    # current values, keyed by issue number: item-list returns lower-case field names
+    current = {}
+    for it in json.loads(gh("project", "item-list", PROJECT, "--owner", OWNER, "--limit", "1000", "--format", "json")).get("items", []):
+        num = (it.get("content") or {}).get("number")
+        if num is not None:
+            current[num] = it
+    print(("APPLYING" if apply else "DRY RUN (add --apply)"), f"- {len(rows)} issues from {path};",
+          "overwriting existing values" if overwrite else "keeping existing values")
+    changed = kept = 0
+    for i, row in enumerate(rows, 1):
+        url = f"https://github.com/{REPO}/issues/{row['number']}"
+        item = current.get(row["number"])
+        todo = {}
+        for key, name in FIELDS.items():
+            have = (item or {}).get(key)
+            if have and not overwrite and have != row[key]:
+                kept += 1
+                continue
+            if have != row[key]:
+                todo[name] = row[key]
+        if not apply:
+            print(f"  #{row['number']:<4} {'new' if item is None else 'on board'}  set {todo or 'nothing'}")
+            changed += len(todo)
+            continue
+        item_id = item["id"] if item else json.loads(gh("project", "item-add", PROJECT, "--owner", OWNER, "--url", url, "--format", "json"))["id"]
+        for name, val in todo.items():
+            opt = {o["name"]: o["id"] for o in fields[name]["options"]}[val]
+            gh("project", "item-edit", "--id", item_id, "--project-id", meta["id"], "--field-id", fields[name]["id"], "--single-select-option-id", opt)
+            changed += 1
+        print(f"  [{i}/{len(rows)}] #{row['number']} ok")
+    print(f"done: {changed} values {'set' if apply else 'would be set'}, {kept} existing values kept")
+
+
+main()

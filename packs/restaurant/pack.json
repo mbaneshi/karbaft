@@ -1,0 +1,1086 @@
+{
+  "id": "restaurant",
+  "version": 1,
+  "modules": ["appointments", "shop", "leads"],
+  "theme": {
+    "preset": "custom",
+    "primary": "#7A2E1F",
+    "accent": "#D9A441",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|رستوران}}",
+    "industry": "رستوران و کافه",
+    "services": [
+      {
+        "name": "منوی غذای ایرانی",
+        "price": null,
+        "note": "کباب، خورش و پیش‌غذاهای خانگی."
+      },
+      {
+        "name": "رزرو میز",
+        "price": null,
+        "note": "رزرو آنلاین ناهار و شام."
+      },
+      {
+        "name": "جشن و دورهمی",
+        "price": null,
+        "note": "رزرو بخشی از سالن برای مهمانی."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳",
+    "tone": "گرم، مهمان‌نواز و خودمانی",
+    "audience": "خانواده‌ها و دوستان در {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|رستوران}}",
+    "tagline": "غذای خانگی ایرانی؛ میز را آنلاین رزرو کنید",
+    "primary_color": "#7A2E1F",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "منو",
+        "href": "/products"
+      },
+      {
+        "label": "رزرو میز",
+        "href": "/rezerv"
+      },
+      {
+        "label": "دربارهٔ ما",
+        "href": "/about"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "header_cta_label": "رزرو میز",
+    "header_cta_href": "/rezerv",
+    "footer_links": [
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** رستوران، منو، قیمت‌ها و رزروها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و رزرو یا سفارشی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|رستوران}}",
+                  "subtitle": "غذای خانگی ایرانی در {{city|شهر شما}}؛ منو را ببینید و میز را آنلاین رزرو کنید",
+                  "cta_label": "رزرو میز",
+                  "cta_href": "/rezerv"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "why",
+                "type": "cards",
+                "props": {
+                  "title": "چرا ما",
+                  "items": [
+                    {
+                      "title": "منوی روشن",
+                      "body": "همهٔ غذاها با قیمت و توضیح، پیش از آمدن."
+                    },
+                    {
+                      "title": "رزرو بی‌تماس",
+                      "body": "ساعت خالی را ببینید و میز را همان لحظه بگیرید."
+                    },
+                    {
+                      "title": "فضای خانوادگی",
+                      "body": "سالن گرم و تراس رو به باغ."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hours",
+                "type": "text",
+                "props": {
+                  "markdown": "## ساعت کار\n\n- **ناهار:** هر روز ۱۲ تا ۱۶\n- **شام:** هر روز ۱۹ تا ۲۳"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "رزرو هزینه دارد؟",
+                      "answer": "نه؛ رزرو میز رایگان است. اگر نمی‌آیید لطفاً تماس بگیرید."
+                    },
+                    {
+                      "question": "بیرون‌بر دارید؟",
+                      "answer": "بله؛ از صفحهٔ «منو» غذا را انتخاب کنید و درخواست سفارش بفرستید تا با شما تماس بگیریم."
+                    },
+                    {
+                      "question": "برای جشن تولد چه کنم؟",
+                      "answer": "در «رزرو میز» خدمت «جشن تولد و دورهمی» را انتخاب کنید؛ جزئیات را تلفنی هماهنگ می‌کنیم."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "پیام یا سفارش ویژه",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "rezerv",
+      "title": "رزرو میز",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "rezerv",
+                "type": "booking",
+                "props": {
+                  "title": "میز رزرو کنید",
+                  "submit_label": "رزرو"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این رستوران}} در {{city|شهر شما}} غذای خانگی ایرانی با مواد تازهٔ روز سرو می‌کند. این متن را از پیشخوان به معرفی رستوران خودتان تغییر دهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "**ساعت کار:** هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳\n\nبرای میز از [رزرو میز](/rezerv) استفاده کنید؛ برای سفارش ویژه یا پرسش، فرم زیر را پر کنید."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به رستوران",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "koobideh-secret",
+      "title": "راز کباب کوبیدهٔ آبدار",
+      "published": true,
+      "published_at": null,
+      "body": "کوبیدهٔ خوب سه راز ساده دارد:\n\n1. **گوشت سردست با چربی کافی**، دو بار چرخ‌شده.\n2. **پیاز رنده‌شده و آب‌گرفته**، تا گوشت از سیخ نیفتد.\n3. **ورز دادن طولانی** و استراحت یک‌ساعته در یخچال.\n\nاگر حوصلهٔ آشپزی ندارید، [میز رزرو کنید](/rezerv).\n\n_این نوشته نمونه است._"
+    }
+  ],
+  "seed": [
+    {
+      "type": "shop_category",
+      "key": "starter",
+      "data": {
+        "name": "پیش‌غذا",
+        "slug": "starter",
+        "position": 1,
+        "published": true,
+        "attributes": [
+          {
+            "key": "serving",
+            "label": "برای",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "mains",
+      "data": {
+        "name": "غذای اصلی",
+        "slug": "mains",
+        "position": 2,
+        "published": true,
+        "attributes": [
+          {
+            "key": "weight",
+            "label": "وزن گوشت",
+            "kind": "number",
+            "unit": "گرم",
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "side",
+            "label": "همراه",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "drink",
+      "data": {
+        "name": "نوشیدنی",
+        "slug": "drink",
+        "position": 3,
+        "published": true,
+        "attributes": [
+          {
+            "key": "size",
+            "label": "اندازه",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "کوچک"
+              },
+              {
+                "value": "بزرگ"
+              },
+              {
+                "value": "پارچ"
+              }
+            ],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "dessert",
+      "data": {
+        "name": "دسر",
+        "slug": "dessert",
+        "position": 4,
+        "published": true,
+        "attributes": [
+          {
+            "key": "serving",
+            "label": "برای",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "kashk-bademjan",
+      "data": {
+        "name": "کشک بادمجان",
+        "slug": "kashk-bademjan",
+        "code": "RS-01",
+        "category": "@starter",
+        "price_rial": 3200000,
+        "in_stock": true,
+        "photos": [],
+        "description": "بادمجان کبابی، کشک محلی، نعناداغ و گردو.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۲ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "mirza-ghasemi",
+      "data": {
+        "name": "میرزاقاسمی",
+        "slug": "mirza-ghasemi",
+        "code": "RS-02",
+        "category": "@starter",
+        "price_rial": 2900000,
+        "in_stock": true,
+        "photos": [],
+        "description": "بادمجان دودی، گوجه، سیر و تخم‌مرغ به سبک گیلانی.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۲ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "salad-shirazi",
+      "data": {
+        "name": "سالاد شیرازی",
+        "slug": "salad-shirazi",
+        "code": "RS-03",
+        "category": "@starter",
+        "price_rial": 1500000,
+        "in_stock": true,
+        "photos": [],
+        "description": "خیار، گوجه، پیاز، آبغوره و نعنای خشک.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۱ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "koobideh",
+      "data": {
+        "name": "چلوکباب کوبیده",
+        "slug": "koobideh",
+        "code": "RS-04",
+        "category": "@mains",
+        "price_rial": 6800000,
+        "in_stock": true,
+        "photos": [],
+        "description": "دو سیخ کوبیدهٔ گوسفندی با برنج ایرانی و گوجهٔ کبابی.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۲۸۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج، گوجه، کره"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "joojeh",
+      "data": {
+        "name": "چلوجوجه‌کباب",
+        "slug": "joojeh",
+        "code": "RS-05",
+        "category": "@mains",
+        "price_rial": 5900000,
+        "in_stock": true,
+        "photos": [],
+        "description": "سینهٔ مرغ زعفرانی با برنج و گوجهٔ کبابی.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۳۵۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج، گوجه"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "barg",
+      "data": {
+        "name": "چلوکباب برگ",
+        "slug": "barg",
+        "code": "RS-06",
+        "category": "@mains",
+        "price_rial": 9800000,
+        "in_stock": true,
+        "photos": [],
+        "description": "فیلهٔ گوسفندی با برنج ایرانی.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۲۵۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج، گوجه، کره"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "ghormeh",
+      "data": {
+        "name": "خورش قورمه‌سبزی",
+        "slug": "ghormeh",
+        "code": "RS-07",
+        "category": "@mains",
+        "price_rial": 5200000,
+        "in_stock": true,
+        "photos": [],
+        "description": "سبزی تازه، لوبیا قرمز و گوشت گوسفندی، با برنج.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۱۵۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "fesenjan",
+      "data": {
+        "name": "خورش فسنجان",
+        "slug": "fesenjan",
+        "code": "RS-08",
+        "category": "@mains",
+        "price_rial": 5600000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گردو و رب انار با مرغ، با برنج.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۲۰۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "doogh",
+      "data": {
+        "name": "دوغ محلی",
+        "slug": "doogh",
+        "code": "RS-09",
+        "category": "@drink",
+        "price_rial": 600000,
+        "in_stock": true,
+        "photos": [],
+        "description": "دوغ گازدار با پونهٔ کوهی.",
+        "attributes": [
+          {
+            "key": "size",
+            "value": "بزرگ"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "sharbat",
+      "data": {
+        "name": "شربت بیدمشک",
+        "slug": "sharbat",
+        "code": "RS-10",
+        "category": "@drink",
+        "price_rial": 900000,
+        "in_stock": true,
+        "photos": [],
+        "description": "شربت خنک بیدمشک با تخم‌شربتی.",
+        "attributes": [
+          {
+            "key": "size",
+            "value": "کوچک"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "faloodeh",
+      "data": {
+        "name": "فالوده شیرازی",
+        "slug": "faloodeh",
+        "code": "RS-11",
+        "category": "@dessert",
+        "price_rial": 1400000,
+        "in_stock": true,
+        "photos": [],
+        "description": "فالودهٔ یخی با آب‌لیمو و شربت آلبالو.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۱ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "sholeh-zard",
+      "data": {
+        "name": "شله‌زرد",
+        "slug": "sholeh-zard",
+        "code": "RS-12",
+        "category": "@dessert",
+        "price_rial": 1200000,
+        "in_stock": true,
+        "photos": [],
+        "description": "شله‌زرد زعفرانی با دارچین و پستهٔ خلال.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۱ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|رستوران}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "hall",
+      "data": {
+        "name": "سالن اصلی",
+        "title": "۱۲ میز، مناسب خانواده",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "terrace",
+      "data": {
+        "name": "تراس رو به باغ",
+        "title": "۶ میز، فضای باز",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "t2",
+      "data": {
+        "name": "میز دونفره",
+        "description": "رزرو میز برای ۲ نفر.",
+        "duration_min": 90,
+        "price_text": "بدون هزینهٔ رزرو",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "t4",
+      "data": {
+        "name": "میز چهارنفره",
+        "description": "رزرو میز برای ۳ تا ۴ نفر.",
+        "duration_min": 90,
+        "price_text": "بدون هزینهٔ رزرو",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "t8",
+      "data": {
+        "name": "میز گروهی",
+        "description": "رزرو میز برای ۶ تا ۸ نفر.",
+        "duration_min": 120,
+        "price_text": "بدون هزینهٔ رزرو",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "party",
+      "data": {
+        "name": "جشن تولد و دورهمی",
+        "description": "رزرو بخشی از سالن با تزئین ساده.",
+        "duration_min": 180,
+        "price_text": "هماهنگی تلفنی",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "hall-t2",
+      "data": {
+        "provider": "@hall",
+        "service": "@t2"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "hall-t4",
+      "data": {
+        "provider": "@hall",
+        "service": "@t4"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "hall-t8",
+      "data": {
+        "provider": "@hall",
+        "service": "@t8"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "hall-party",
+      "data": {
+        "provider": "@hall",
+        "service": "@party"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "terrace-t2",
+      "data": {
+        "provider": "@terrace",
+        "service": "@t2"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "terrace-t4",
+      "data": {
+        "provider": "@terrace",
+        "service": "@t4"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-sat-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "sat",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-sat-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "sat",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-sun-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "sun",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-sun-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "sun",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-mon-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "mon",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-mon-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "mon",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-tue-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "tue",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-tue-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "tue",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-wed-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "wed",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-wed-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "wed",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-thu-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "thu",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-thu-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "thu",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-fri-12",
+      "data": {
+        "provider": "@hall",
+        "weekday": "fri",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "hall-fri-19",
+      "data": {
+        "provider": "@hall",
+        "weekday": "fri",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-sat-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "sat",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-sat-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "sat",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-sun-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "sun",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-sun-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "sun",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-mon-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "mon",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-mon-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "mon",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-tue-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "tue",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-tue-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "tue",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-wed-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "wed",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-wed-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "wed",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-thu-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "thu",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-thu-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "thu",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-fri-12",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "fri",
+        "start": "12:00",
+        "end": "16:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "terrace-fri-19",
+      "data": {
+        "provider": "@terrace",
+        "weekday": "fri",
+        "start": "19:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false,
+        "provider_label": "سالن",
+        "provider_question": "کدام سالن؟"
+      }
+    }
+  ]
+}

@@ -500,6 +500,8 @@ pub struct DayProvider {
 pub struct DayOut {
     pub date_label: String,
     pub providers: Vec<DayProvider>,
+    /// The site's word for the one a booking is with (booking settings).
+    pub provider_label: String,
 }
 
 pub struct Day {
@@ -547,6 +549,7 @@ impl Command for Day {
         let redact = ctx.actor.kind == ActorKind::Agent;
         let mut read = self.db.read().await?;
         let conn = read.conn();
+        let provider_label = crate::browse::settings(conn).await?.provider_label();
         let location = input.location.as_deref().map(str::trim);
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT id, data FROM appointments_booking
@@ -634,6 +637,7 @@ impl Command for Day {
         Ok(DayOut {
             date_label: day_label(date),
             providers,
+            provider_label,
         })
     }
 }

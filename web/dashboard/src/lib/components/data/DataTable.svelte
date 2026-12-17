@@ -51,6 +51,7 @@
 		reveal,
 		empty,
 		tools = true,
+		reload = 0,
 		rowAction,
 		rowActionLabel = '',
 		onrowopen
@@ -74,6 +75,8 @@
 		empty?: Snippet;
 		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
 		tools?: boolean;
+		/** Raise it to fetch the current page again, keeping page and sort. */
+		reload?: number;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
@@ -103,6 +106,7 @@
 	const page = $derived(current.page);
 
 	$effect(() => {
+		void reload;
 		const q: TableQuery = {
 			after: current.afters[current.page],
 			limit: pageSize,

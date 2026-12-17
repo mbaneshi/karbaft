@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { onboarding, type OnboardingStep } from '$lib/api/onboarding';
+	import { confirmStep, onboarding, type OnboardingStep } from '$lib/api/onboarding';
 	import { overview as bazdidOverview, type Overview as Visits } from '$lib/api/bazdid';
 	import { siteOverview, type SiteOverview } from '$lib/api/overview';
 	import { siteInfo } from '$lib/api/site';
@@ -12,6 +12,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
+	import Funnel from './crm/Funnel.svelte';
 	import { today } from '$lib/components/jalaliCalendar';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -65,6 +66,11 @@
 			(e) => (visitsError = message(e))
 		);
 	});
+
+	/** «همین بماند» on a sample step (#365): the server answers the new list. */
+	async function keepStep(key: OnboardingStep['key']) {
+		checklist = (await confirmStep(key)).steps;
+	}
 
 	const retry = () => {
 		attempt++;
@@ -134,7 +140,7 @@
 <PageHeader title={site || T.title} description={T.intro} />
 
 {#if checklist}
-	<OnboardingChecklist steps={checklist} />
+	<OnboardingChecklist steps={checklist} onconfirm={keepStep} />
 {/if}
 
 <section aria-labelledby="ov-status" class="block">
@@ -210,6 +216,8 @@
 </section>
 
 <FollowUps />
+
+<Funnel />
 
 {#if ov}
 	<section aria-labelledby="ov-services" class="block">

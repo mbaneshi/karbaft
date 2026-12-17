@@ -1,0 +1,635 @@
+{
+  "id": "law-office",
+  "version": 1,
+  "modules": ["appointments", "leads"],
+  "theme": {
+    "preset": "custom",
+    "primary": "#1F3A5F",
+    "accent": "#B8893A",
+    "type_pair": "vazirmatn",
+    "roundness": "sharp",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|دفتر وکالت}}",
+    "industry": "وکالت و مشاورهٔ حقوقی",
+    "services": [
+      {
+        "name": "مشاورهٔ حضوری",
+        "price": null,
+        "note": "بررسی پرونده یا مسئلهٔ حقوقی شما و راه‌های پیش رو."
+      },
+      {
+        "name": "مشاورهٔ تلفنی",
+        "price": null,
+        "note": "پاسخ کوتاه به پرسش حقوقی، بدون نیاز به مراجعه."
+      },
+      {
+        "name": "بررسی و تنظیم قرارداد",
+        "price": null,
+        "note": "خواندن قرارداد پیش از امضا یا نوشتن قرارداد تازه."
+      },
+      {
+        "name": "دعاوی ملکی",
+        "price": null,
+        "note": "اجاره، خرید و فروش، الزام به تنظیم سند."
+      },
+      {
+        "name": "امور خانواده",
+        "price": null,
+        "note": "مهریه، نفقه، حضانت و طلاق توافقی."
+      },
+      {
+        "name": "چک و مطالبات",
+        "price": null,
+        "note": "وصول چک برگشتی و مطالبهٔ وجه."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "شنبه تا چهارشنبه ۱۰ تا ۱۸",
+    "tone": "رسمی، روشن و قابل اعتماد",
+    "audience": "خانواده‌ها و کسب‌وکارهای کوچک {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|دفتر وکالت}}",
+    "tagline": "مشاورهٔ حقوقی روشن، با نوبت آنلاین",
+    "primary_color": "#1F3A5F",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "نوبت مشاوره",
+        "href": "/nobat"
+      },
+      {
+        "label": "خدمات",
+        "href": "/services"
+      },
+      {
+        "label": "دربارهٔ ما",
+        "href": "/about"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "header_cta_label": "نوبت مشاوره",
+    "header_cta_href": "/nobat",
+    "footer_links": [
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** دفتر، وکلا، تعرفه‌ها و نوبت‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و درخواست یا نوبتی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|دفتر وکالت}}",
+                  "subtitle": "وکالت و مشاورهٔ حقوقی در {{city|شهر شما}}؛ نوبت مشاوره را آنلاین بگیرید",
+                  "cta_label": "نوبت مشاوره",
+                  "cta_href": "/nobat"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "why",
+                "type": "cards",
+                "props": {
+                  "title": "چرا ما",
+                  "items": [
+                    {
+                      "title": "پاسخ روشن",
+                      "body": "وضعیت پرونده و راه‌های پیش رو را به زبان ساده می‌گوییم."
+                    },
+                    {
+                      "title": "هزینهٔ شفاف",
+                      "body": "تعرفهٔ مشاوره را پیش از جلسه می‌دانید."
+                    },
+                    {
+                      "title": "نوبت آنلاین",
+                      "body": "زمان خالی را ببینید و بدون تماس نوبت بگیرید."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "team",
+                "type": "text",
+                "props": {
+                  "markdown": "## وکلای ما\n\n- **مریم نمونه**، وکیل پایه‌یک دادگستری، دعاوی ملکی و قراردادها\n- **رضا نمونه**، وکیل پایه‌یک دادگستری، امور خانواده و مطالبات"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "برای جلسهٔ مشاوره چه بیاورم؟",
+                      "answer": "مدارک مرتبط مثل قرارداد، سند، چک یا ابلاغیه را همراه داشته باشید."
+                    },
+                    {
+                      "question": "مشاورهٔ تلفنی هم دارید؟",
+                      "answer": "بله؛ در صفحهٔ «نوبت مشاوره» خدمت «مشاورهٔ تلفنی» را انتخاب کنید."
+                    },
+                    {
+                      "question": "حق‌الوکاله چطور تعیین می‌شود؟",
+                      "answer": "پس از جلسهٔ مشاوره و بر پایهٔ تعرفهٔ قانونی و پیچیدگی پرونده، قرارداد وکالت بسته می‌شود."
+                    },
+                    {
+                      "question": "اطلاعات من محرمانه می‌ماند؟",
+                      "answer": "بله؛ رازداری بخشی از تعهد حرفه‌ای وکیل است."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "پرسش حقوقی دارید؟",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "nobat",
+      "title": "نوبت مشاوره",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "nobat",
+                "type": "booking",
+                "props": {
+                  "title": "نوبت مشاوره بگیرید"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "خدمات",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات و تعرفه‌ها",
+                  "intro": "تعرفه‌ها حدودی و به تومان است؛ هزینهٔ پرونده پس از مشاوره گفته می‌شود.",
+                  "items": [
+                    {
+                      "name": "مشاورهٔ حضوری",
+                      "description": "بررسی پرونده یا مسئلهٔ حقوقی شما و راه‌های پیش رو.",
+                      "price": "از ۱٫۵ میلیون تومان"
+                    },
+                    {
+                      "name": "مشاورهٔ تلفنی",
+                      "description": "پاسخ کوتاه به پرسش حقوقی، بدون نیاز به مراجعه.",
+                      "price": "از ۷۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "بررسی و تنظیم قرارداد",
+                      "description": "خواندن قرارداد پیش از امضا یا نوشتن قرارداد تازه.",
+                      "price": "از ۳ میلیون تومان"
+                    },
+                    {
+                      "name": "دعاوی ملکی",
+                      "description": "اجاره، خرید و فروش، الزام به تنظیم سند.",
+                      "price": "پس از مشاوره"
+                    },
+                    {
+                      "name": "امور خانواده",
+                      "description": "مهریه، نفقه، حضانت و طلاق توافقی.",
+                      "price": "پس از مشاوره"
+                    },
+                    {
+                      "name": "چک و مطالبات",
+                      "description": "وصول چک برگشتی و مطالبهٔ وجه.",
+                      "price": "پس از مشاوره"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "text",
+                "props": {
+                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این دفتر}} در {{city|شهر شما}} به خانواده‌ها و کسب‌وکارهای کوچک مشاورهٔ حقوقی و وکالت می‌دهد. این متن را از پیشخوان به معرفی دفتر خودتان تغییر دهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "**ساعت کار:** شنبه تا چهارشنبه ۱۰ تا ۱۸\n\nبرای جلسه از [نوبت مشاوره](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به دفتر",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "before-you-sign",
+      "title": "پیش از امضای قرارداد، این پنج چیز را ببینید",
+      "published": true,
+      "published_at": null,
+      "body": "بیشتر دعواها از قراردادی شروع می‌شود که با عجله امضا شده است.\n\n1. **مشخصات طرفین** کامل و درست باشد.\n2. **مبلغ و زمان پرداخت** روشن نوشته شود.\n3. **ضمانت اجرا** (وجه التزام) تعیین شود.\n4. **راه فسخ** و شرایط آن معلوم باشد.\n5. **هیچ جای خالی** در متن نماند.\n\nاگر قراردادی پیش رو دارید، یک [نوبت مشاوره](/nobat) بگیرید.\n\n_این نوشته نمونه است و جای مشاورهٔ حقوقی را نمی‌گیرد._"
+    }
+  ],
+  "seed": [
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|دفتر وکالت}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "l1",
+      "data": {
+        "name": "مریم نمونه",
+        "title": "وکیل پایه‌یک دادگستری",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "l2",
+      "data": {
+        "name": "رضا نمونه",
+        "title": "وکیل پایه‌یک دادگستری",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "visit",
+      "data": {
+        "name": "مشاورهٔ حضوری",
+        "description": "بررسی پرونده یا مسئلهٔ حقوقی شما و راه‌های پیش رو.",
+        "duration_min": 45,
+        "price_text": "از ۱٫۵ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "phone",
+      "data": {
+        "name": "مشاورهٔ تلفنی",
+        "description": "پاسخ کوتاه به پرسش حقوقی، بدون نیاز به مراجعه.",
+        "duration_min": 20,
+        "price_text": "از ۷۰۰ هزار تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "contract",
+      "data": {
+        "name": "بررسی و تنظیم قرارداد",
+        "description": "خواندن قرارداد پیش از امضا یا نوشتن قرارداد تازه.",
+        "duration_min": 60,
+        "price_text": "از ۳ میلیون تومان",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "property",
+      "data": {
+        "name": "دعاوی ملکی",
+        "description": "اجاره، خرید و فروش، الزام به تنظیم سند.",
+        "duration_min": 45,
+        "price_text": "پس از مشاوره",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "family",
+      "data": {
+        "name": "امور خانواده",
+        "description": "مهریه، نفقه، حضانت و طلاق توافقی.",
+        "duration_min": 45,
+        "price_text": "پس از مشاوره",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "cheque",
+      "data": {
+        "name": "چک و مطالبات",
+        "description": "وصول چک برگشتی و مطالبهٔ وجه.",
+        "duration_min": 30,
+        "price_text": "پس از مشاوره",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l1-visit",
+      "data": {
+        "provider": "@l1",
+        "service": "@visit"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l1-phone",
+      "data": {
+        "provider": "@l1",
+        "service": "@phone"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l1-contract",
+      "data": {
+        "provider": "@l1",
+        "service": "@contract"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l1-property",
+      "data": {
+        "provider": "@l1",
+        "service": "@property"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l2-visit",
+      "data": {
+        "provider": "@l2",
+        "service": "@visit"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l2-phone",
+      "data": {
+        "provider": "@l2",
+        "service": "@phone"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l2-family",
+      "data": {
+        "provider": "@l2",
+        "service": "@family"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "l2-cheque",
+      "data": {
+        "provider": "@l2",
+        "service": "@cheque"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l1-sat-10",
+      "data": {
+        "provider": "@l1",
+        "weekday": "sat",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l1-mon-10",
+      "data": {
+        "provider": "@l1",
+        "weekday": "mon",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l1-wed-10",
+      "data": {
+        "provider": "@l1",
+        "weekday": "wed",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l1-sun-14",
+      "data": {
+        "provider": "@l1",
+        "weekday": "sun",
+        "start": "14:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l1-tue-14",
+      "data": {
+        "provider": "@l1",
+        "weekday": "tue",
+        "start": "14:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l2-sun-10",
+      "data": {
+        "provider": "@l2",
+        "weekday": "sun",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l2-tue-10",
+      "data": {
+        "provider": "@l2",
+        "weekday": "tue",
+        "start": "10:00",
+        "end": "14:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l2-sat-14",
+      "data": {
+        "provider": "@l2",
+        "weekday": "sat",
+        "start": "14:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l2-mon-14",
+      "data": {
+        "provider": "@l2",
+        "weekday": "mon",
+        "start": "14:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "l2-wed-14",
+      "data": {
+        "provider": "@l2",
+        "weekday": "wed",
+        "start": "14:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false,
+        "provider_label": "وکیل",
+        "provider_question": "مشاوره با کدام وکیل؟"
+      }
+    }
+  ]
+}

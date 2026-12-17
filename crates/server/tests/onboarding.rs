@@ -202,6 +202,18 @@ async fn a_blank_site_shows_six_open_steps() {
     }
 }
 
+/// `POST /v1/onboarding/confirm/{step}` ("keep as is").
+async fn confirm(app: &Router, cookie: &str, key: &str) -> (StatusCode, Value, String) {
+    call(
+        app,
+        "POST",
+        &format!("/v1/onboarding/confirm/{key}"),
+        Some(cookie),
+        None,
+    )
+    .await
+}
+
 /// Sets every step's state as the owner; returns the contact page's id.
 async fn finish_everything(app: &Router, owner: &str) -> String {
     set(
@@ -224,6 +236,9 @@ async fn finish_everything(app: &Router, owner: &str) -> String {
     )
     .await;
     create(app, owner, "page", page("privacy", true, vec![])).await;
+    // The privacy text ticks only on the owner's explicit word (#365).
+    let (status, _, text) = confirm(app, owner, "privacy").await;
+    assert_eq!(status, StatusCode::OK, "{text}");
     create(app, owner, "post", post("first", true)).await;
     contact_page
 }
@@ -298,6 +313,11 @@ async fn unpublishing_the_privacy_page_reopens_the_step() {
     let owner = login(&app, "owner").await;
     let id = create(&app, &owner, "page", page("privacy", true, vec![])).await;
     let (_, body, _) = get(&app, Some(&owner)).await;
+    // Published, even by the owner, it still waits for the explicit word.
+    assert_eq!(step(&body, "privacy")["done"], false);
+    assert_eq!(step(&body, "privacy")["review"], true);
+    let (status, body, _) = confirm(&app, &owner, "privacy").await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(step(&body, "privacy")["done"], true);
 
     let (status, _, text) = call(
@@ -489,6 +509,9 @@ async fn the_privacy_draft_is_not_public_until_the_owner_publishes_it() {
     assert!(html.contains("پس از ۳۰ روز پاک می‌شوند"), "{html}");
     assert!(html.contains("<h2"), "{html}");
     let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "privacy")["review"], true, "{body}");
+    let (status, body, _) = confirm(&app, &owner, "privacy").await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(step(&body, "privacy")["done"], true, "{body}");
 }
 
@@ -526,6 +549,7 @@ async fn a_site_without_its_own_bot_has_no_bale_step() {
     )
     .await;
     create(&app, &owner, "page", page("privacy", true, vec![])).await;
+    confirm(&app, &owner, "privacy").await;
     create(&app, &owner, "post", post("first", true)).await;
     let (_, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(body["done"], 5, "{body}");
@@ -550,4 +574,142 @@ async fn deleting_the_only_post_reopens_the_first_post_step() {
     assert!(status.is_success(), "{status}: {text}");
     let (_, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "first_post")["done"], false, "{body}");
+}
+
+#[tokio::test]
+async fn confirming_needs_something_to_confirm_and_a_write_grant() {
+    let (app, _state, _dir) = setup().await;
+    let owner = login(&app, "owner").await;
+    // Nothing there yet: nothing to keep.
+    let (status, _, _) = confirm(&app, &owner, "privacy").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _, _) = confirm(&app, &owner, "no-such-step").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    create(&app, &owner, "page", page("privacy", true, vec![])).await;
+    let editor = login(&app, "editor").await;
+    let (status, _, _) = confirm(&app, &editor, "privacy").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = call(&app, "POST", "/v1/onboarding/confirm/privacy", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// #365: a site freshly built from any pack in `packs/` (the demo build, the
+/// job runner's vars) shows nothing ticked: what the pack seeded is "review"
+/// and ticks on the owner's "keep as is", or on the owner's own save.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[tokio::test]
+async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("pack.json").is_file())
+        .collect();
+    dirs.sort();
+    assert!(!dirs.is_empty());
+    let vars = karb_server::pack::PackVars {
+        business_name: Some("کلینیک تابان".into()),
+        city: Some("شیراز".into()),
+    };
+    for dir in dirs {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        // The demo build's modules, as `karb serve` has them.
+        let tmp = tempfile::tempdir().unwrap();
+        let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        modules.extend(karb_modules::all());
+        let (app2, state2) = build_app_with(
+            Config::minimal(tmp.path()),
+            modules,
+            Capabilities::default(),
+        )
+        .await
+        .unwrap();
+        create_user(&state2.pool, "owner", "pw-123456", "admin")
+            .await
+            .unwrap();
+        let p = karb_server::pack::from_path(&dir).unwrap();
+        karb_server::pack::apply(&state2, &p, &vars, false)
+            .await
+            .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let owner = login(&app2, "owner").await;
+        let (_, body, _) = get(&app2, Some(&owner)).await;
+        assert_eq!(body["done"], 0, "{name}: {body}");
+        let review: Vec<String> = body["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["review"] == true)
+            .map(|s| s["key"].as_str().unwrap().to_owned())
+            .collect();
+        for key in &review {
+            let (status, after, text) = confirm(&app2, &owner, key).await;
+            assert_eq!(status, StatusCode::OK, "{name} {key}: {text}");
+            assert_eq!(step(&after, key)["done"], true, "{name} {key}: {after}");
+            assert_eq!(step(&after, key)["review"], false, "{name} {key}");
+        }
+        let (_, body, _) = get(&app2, Some(&owner)).await;
+        assert_eq!(body["done"], review.len(), "{name}: {body}");
+
+        // An owner's own save ticks too: a fresh name on a second site.
+        let tmp = tempfile::tempdir().unwrap();
+        let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        modules.extend(karb_modules::all());
+        let (app3, state3) = build_app_with(
+            Config::minimal(tmp.path()),
+            modules,
+            Capabilities::default(),
+        )
+        .await
+        .unwrap();
+        create_user(&state3.pool, "owner", "pw-123456", "admin")
+            .await
+            .unwrap();
+        karb_server::pack::apply(&state3, &p, &vars, false)
+            .await
+            .unwrap();
+        let owner = login(&app3, "owner").await;
+        let (_, body, _) = get(&app3, Some(&owner)).await;
+        if step(&body, "name")["review"] == true {
+            set(&app3, &owner, "site", json!({"name": "کلینیک دکتر تابان"})).await;
+            let (_, body, _) = get(&app3, Some(&owner)).await;
+            assert_eq!(step(&body, "name")["done"], true, "{name}: {body}");
+        }
+    }
+}
+
+/// #192: where the site can send SMS, the owner is asked to add a phone
+/// for code sign-in; the step is done once the viewer's phone is verified.
+#[tokio::test]
+async fn the_phone_step_asks_for_a_sign_in_phone_where_sms_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let caps = Capabilities::default().with_sms(std::sync::Arc::new(
+        karb_core::capability::FakeSms::default(),
+    ));
+    let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
+        .await
+        .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let keys: Vec<&str> = body["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        ["name", "contact", "logo", "privacy", "phone", "first_post"]
+    );
+    assert_eq!(step(&body, "phone")["done"], false);
+    assert_eq!(step(&body, "phone")["href"], "/account");
+    karb_core::phone_signin::set_phone(&state.pool, "owner", "09121234567")
+        .await
+        .unwrap();
+    let (_, body, raw) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "phone")["done"], true);
+    assert!(!raw.contains("4567"), "no number in the checklist: {raw}");
 }

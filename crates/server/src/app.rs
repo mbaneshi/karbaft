@@ -94,6 +94,8 @@ pub struct AppState {
     pub files: Arc<crate::storage::Files>,
     /// End-user SMS sign-in: config, sender and throttles (#91).
     pub end_users: Arc<crate::end_users::EndUsers>,
+    /// Dashboard sign-in by phone code: senders and throttles (#192).
+    pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
@@ -101,8 +103,38 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     modules.extend(karb_modules::all());
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, modules, caps).await?;
+    fleet_only_on_control_room(&state).await?;
     crate::sms_alarm::spawn(&state, gates);
     Ok((app, state))
+}
+
+/// The control room's `fleet` module is on only where `[control_room]` is
+/// configured (#366): on any other site it is switched off at boot, as the
+/// system actor (so the event log shows it). A business's owner never needs
+/// it, and its screens would only show internals. The control room keeps
+/// whatever its owner set.
+async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
+    let fleet = crate::pack::FLEET_MODULE;
+    if state.config.control_room.is_some() || !state.modules.is_enabled(fleet) {
+        return Ok(());
+    }
+    let mut actor = Actor::system();
+    actor.perms = vec!["modules:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let input = serde_json::json!({"module": fleet, "enabled": false});
+    state
+        .commands
+        .run(&ctx, "modules.set_enabled", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("switching the {fleet} module off: {e}"))?;
+    tracing::info!("{fleet} module switched off: this site has no [control_room]");
+    Ok(())
 }
 
 /// Providers from the site config: Bale when `[bale]` is present, each
@@ -299,6 +331,7 @@ fn spawn_retention_sweep(
                         end_user_codes = r.end_users.codes,
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
+                        user_codes = r.user_codes,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -371,6 +404,7 @@ fn spawn_appointments_due(state: &AppState) {
             loop {
                 tick.tick().await;
                 let ctx = Ctx {
+                    lang: None,
                     actor: Actor {
                         perms: vec!["appointment:system".into()],
                         ..Actor::system()
@@ -475,6 +509,7 @@ pub async fn build_app_with(
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
         .merge(crate::module_pages::routes(&state))
+        .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router())
         .fallback(public::fallback)
         .with_state(state.clone());
@@ -501,6 +536,7 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeSettings>();
+    registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
@@ -540,13 +576,15 @@ async fn build_parts(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
+    commands.register(karb_core::translation::SetTranslation::new(pool.clone()));
+    commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
-    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock).await?;
+    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids).await?;
     register_engine_commands(
         &mut commands,
         engine.approvals.clone(),
@@ -575,6 +613,12 @@ async fn build_parts(
     )
     .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
+    let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
+        caps.sms(),
+        caps.messenger(),
+        config.auth.sign_in_codes_per_day,
+        config.control_room.is_some(),
+    ));
     let end_users = Arc::new(crate::end_users::EndUsers::new(
         config.end_users.clone(),
         caps.sms(),
@@ -583,6 +627,15 @@ async fn build_parts(
     let plans = Arc::new(crate::plans::PlansState::default());
     if end_users.enabled() {
         plans.set_subjects(Arc::new(crate::end_users::MemberSubjects {
+            pool: pool.clone(),
+            clock: clock.clone(),
+        }));
+    }
+    // Members keep files only where there is an app for them to do it from
+    // (and, per request, while it may be served: `member_storage_open`).
+    let mounts = modules.app_mounts();
+    if end_users.enabled() && mounts.iter().any(|(id, _)| config.apps.contains_key(id)) {
+        files.set_subjects(Arc::new(crate::end_users::MemberSubjects {
             pool: pool.clone(),
             clock: clock.clone(),
         }));
@@ -626,6 +679,7 @@ async fn build_parts(
         readiness: Arc::default(),
         tasks: Arc::default(),
         end_users,
+        phone_codes,
     };
     Ok((state, engine))
 }

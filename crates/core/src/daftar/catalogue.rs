@@ -12,7 +12,7 @@
 //!
 //! Hidden columns (`users.password_hash`, `sessions.token_hash`, `setup_link.token_hash`,
 //! `notify_link_codes.code`, `chat_link.token_hash`,
-//! `chat_link.external_ref`, `chat_link_code.code_hash`) are never read by
+//! `chat_link.external_ref`, `chat_link_code.code_hash`, `user_code.code_hash`) are never read by
 //! browse, reveal or export, and the query box reads them as NULL.
 
 use super::types::{Column, ColumnKind, ForeignKey, Mask, Table, TableClass};
@@ -165,6 +165,13 @@ const RULES: &[Rule] = &[
         &["token_hash", "external_ref"],
     ),
     rule(
+        "user_code",
+        Infra,
+        None,
+        &["purpose", "user_id", "sent_at", "expires_at", "attempts"],
+        &["code_hash"],
+    ),
+    rule(
         "chat_link_code",
         Infra,
         None,
@@ -239,6 +246,20 @@ const RULES: &[Rule] = &[
         &[],
     ),
     rule("heartbeat", Infra, None, &["id", "at"], &[]),
+    rule("record_language", Infra, None, &["target_id", "lang"], &[]),
+    rule(
+        "translation",
+        Infra,
+        None,
+        &[
+            "target_type",
+            "target_id",
+            "lang",
+            "published",
+            "updated_at",
+        ],
+        &[],
+    ),
     rule(
         "wallet",
         Infra,
@@ -812,5 +833,17 @@ mod tests {
         assert!(!log.visible.contains(&"before") && !log.visible.contains(&"after"));
         let outbox = RULES.iter().find(|r| r.table == "outbox").unwrap();
         assert!(!outbox.visible.contains(&"body"));
+    }
+
+    #[test]
+    fn record_language_is_plain_infrastructure() {
+        // Ids and language codes only (ADR 0028): nothing personal to mask.
+        let r = RULES
+            .iter()
+            .find(|r| r.table == "record_language")
+            .expect("record_language has a rule");
+        assert!(matches!(r.class, TableClass::Infrastructure));
+        assert_eq!(r.visible, ["target_id", "lang"]);
+        assert!(r.hidden.is_empty());
     }
 }

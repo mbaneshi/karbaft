@@ -9,7 +9,8 @@
 //!   `[end_users]` section is present, so `/u/sign-in` exists) and `sms` (an
 //!   SMS provider is configured, so codes can go out). Read-only, no values.
 //! - `POST /v1/end-users/{id}/erase` → `{erased}` — `end_user:erase`;
-//!   records `end_user.erased` with the operator as actor.
+//!   deletes their files, then the account, and records `end_user.erased`
+//!   with the operator as actor.
 //!
 //! Both are for people only: an agent is refused whatever its permissions,
 //! as Daftar does for personal data.
@@ -108,16 +109,9 @@ async fn erase(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     require(&state, &user, "end_user:erase")?;
-    let erased = end_user::erase(
-        &state.pool,
-        &id,
-        &user,
-        state.clock.now(),
-        Some("operator"),
-        "end_user.erased",
-    )
-    .await
-    .map_err(|e| Problem::internal(&e))?;
+    let erased = crate::end_users::erase_account(&state, &id, &user, Some("operator"))
+        .await
+        .map_err(|e| Problem::internal(&e))?;
     if !erased {
         return Err(Problem::entity_not_found());
     }

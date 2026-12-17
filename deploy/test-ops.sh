@@ -14,6 +14,7 @@ trap '[ -n "${KEEP:-}" ] || { chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"; }' EXI
 R=$T/root
 ops=$R/usr/local/sbin/karbaft-ops
 me=$(id -u)
+me_name=$(id -un)
 
 fails=0 passes=0
 ok() { echo "ok   $*"; passes=$((passes + 1)); }
@@ -27,6 +28,7 @@ check "shipped: no root prefix" grep -qx "readonly R=''" "$src"
 check "shipped: runs as uid 0" grep -qx 'readonly OPS_UID=0' "$src"
 check "shipped: re-execs /usr/bin/bash" grep -qx 'readonly BASH_BIN=/usr/bin/bash' "$src"
 check "shipped: checks the system tools, bash included" grep -qx "readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'" "$src"
+check "shipped: stages are bm's" grep -qx 'readonly OPERATOR=bm' "$src"
 check "shipped: no eval" not grep -Eq '(^|[^a-z_])eval([^a-z_]|$)' "$src"
 check "shipped: no sh -c / bash -c" not grep -Eq '(sh|bash) -c' "$src"
 # shellcheck disable=SC2016 # literal text in the script
@@ -36,21 +38,22 @@ check "shipped: journalctl only with --no-pager" grep -q '"$JOURNALCTL" --no-pag
 mkdir -p "$R/usr/local/sbin" "$R/usr/bin" "$R/etc/karb/karbaft.d" "$R/proc/4242" "$T/evil" "$R/run" \
 	"$R/etc/systemd/system" "$R/usr/local/lib/karb/versions" "$R/usr/local/lib/karb/sites" "$R/usr/local/lib/karb/hub/versions" \
 	"$R/var/lib/private/karb/karbaft" "$R/var/lib/private/karb-backups/karbaft"
-build() { # build [uid]: the test copy of the wrapper
+build() { # build [uid] [operator]: the test copy of the wrapper
 	sed -e "1s|.*|#!$BASH -p|" \
 		-e "s|^readonly R=''\$|readonly R='$R'|" \
 		-e "s|^readonly OPS_UID=0\$|readonly OPS_UID=${1:-$me}|" \
+		-e "s|^readonly OPERATOR=bm\$|readonly OPERATOR=${2:-$me_name}|" \
 		-e "s|^readonly BASH_BIN=/usr/bin/bash\$|readonly BASH_BIN=$BASH|" \
 		-e "s|^readonly SYS_BINS='/usr/bin/bash |readonly SYS_BINS='|" "$src" >"$ops"
 	chmod 0755 "$ops"
 }
 build
-# Only the shebang, R, OPS_UID, BASH_BIN and SYS_BINS may differ (the
-# test's bash need not be root's, so only the shipped file checks
+# Only the shebang, R, OPS_UID, BASH_BIN, SYS_BINS and OPERATOR may differ
+# (the test's bash need not be root's, so only the shipped file checks
 # /usr/bin/bash).
-strip() { sed -E -e 1d -e '/^readonly (R|OPS_UID|BASH_BIN|SYS_BINS)=/d' "$1"; }
-check "test copy differs only in the five install lines" diff <(strip "$src") <(strip "$ops")
-check "test copy: the four install constants are there" [ "$(grep -Ec '^readonly (R|OPS_UID|BASH_BIN|SYS_BINS)=' "$ops")" = 4 ]
+strip() { sed -E -e 1d -e '/^readonly (R|OPS_UID|BASH_BIN|SYS_BINS|OPERATOR)=/d' "$1"; }
+check "test copy differs only in the six install lines" diff <(strip "$src") <(strip "$ops")
+check "test copy: the five install constants are there" [ "$(grep -Ec '^readonly (R|OPS_UID|BASH_BIN|SYS_BINS|OPERATOR)=' "$ops")" = 5 ]
 
 # Stubs. The wrapper clears the environment, so their paths are baked in.
 cat >"$R/usr/local/sbin/karb-ctl" <<EOF
@@ -61,9 +64,17 @@ case \$1 in
 status) echo "SITE karbaft ok" ;;
 hub-status) echo "hub active" ;;
 exec) echo "karb \${*:4}" ;;
+upgrade)
+	# What the wrapper hands over must be a root-made copy, not the stage.
+	/bin/cp "\$3" "$T/handed-over"
+	if [ ! -f "$T/rc.upgrade" ] && [ ! -f "$T/upgrade-noop" ]; then
+		/bin/cp "\$3" "$R/usr/local/lib/karb/versions/karb-\$4"
+		/bin/ln -sfn "$R/usr/local/lib/karb/versions/karb-\$4" "$R/usr/local/lib/karb/sites/\$2"
+	fi ;;
 esac
 rc=0
 [ -f "$T/rc.karb-ctl" ] && rc=\$(<"$T/rc.karb-ctl")
+[ -f "$T/rc.\$1" ] && rc=\$(<"$T/rc.\$1")
 exit "\$rc"
 EOF
 cat >"$R/usr/bin/journalctl" <<EOF
@@ -97,7 +108,20 @@ cat >"$R/usr/bin/df" <<EOF
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 99999999 1 %s 1%% /\n' "\$(<"$T/df-avail")"
 EOF
 echo 20000000 >"$T/df-avail"
-printf '#!%s\necho "systemd-run $*" >>%s/log\n' "$BASH" "$T" >"$R/usr/bin/systemd-run"
+# systemd-run: logged; a --version run runs the binary (as the test user).
+cat >"$R/usr/bin/systemd-run" <<EOF
+#!$BASH
+echo "systemd-run \$*" >>"$T/log"
+if [ "\${*: -1}" = --version ]; then exec "\${@: -2:1}" --version; fi
+EOF
+# The file tools upgrade uses: the real ones.
+for t in cp chmod mkdir rm; do printf '#!%s\nexec /bin/%s "$@"\n' "$BASH" "$t" >"$R/usr/bin/$t"; done
+cat >"$R/usr/bin/sha256sum" <<EOF
+#!$BASH
+[ "\$1" = -- ] && shift
+if command -v sha256sum >/dev/null; then exec sha256sum -- "\$@"; fi
+exec shasum -a 256 "\$@"
+EOF
 cat >"$R/usr/bin/logger" <<EOF
 #!$BASH
 [ -f "$T/logger-broken" ] && exit 1
@@ -238,7 +262,7 @@ check "failure: one clear message" grep -q 'karbaft-ops: site-status failed (exi
 
 # --- refused: operations and arguments -------------------------------------------------
 check "refused: no operation" refused 2
-for o in exec upgrade provision deploy restore remove rollback hub-upgrade sh bash journalctl STATUS; do
+for o in exec provision deploy restore remove rollback hub-upgrade sh bash journalctl STATUS; do
 	check "refused: unknown op $o" refused 2 "$o"
 done
 check "refused: status with a site argument" refused 2 status karbaft
@@ -542,6 +566,215 @@ for leak in 09121234567 989351112233 hunter2 'abc def' 192.168.1.20 ali.r@exampl
 	check "logs: '$leak' is masked" not grep -qF -- "$leak" "$T/out"
 done
 check "logs: timestamps and unit names stay" grep -q '^2026-12-10T10:00:04+0330 systemd\[1\]: karb@karbaft.service: Main process exited, code=exited, status=1/FAILURE$' "$T/out"
+
+# --- upgrade (FD-50): only the staged, checksummed release ----------------------------
+S=$R/tmp/karb-release
+W=$R/var/lib/karbaft-ops-upgrade
+mkdir -p "$R/tmp" "$R/var/lib"
+chmod 1777 "$R/tmp"
+chmod 0755 "$R/var/lib"
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64; }
+# run_on <label>: the site runs karb-<label> (a fresh, root's version file).
+run_on() {
+	printf '#!/bin/sh\necho "karb x"\n' >"$L/versions/karb-$1"
+	chmod 0755 "$L/versions/karb-$1"
+	ln -sfn "$L/versions/karb-$1" "$L/sites/karbaft"
+}
+# stage <v> [karb's --version] [hub's --version]: what ship-karb.sh leaves.
+stage() {
+	local v=$1
+	if [ -L "$S" ]; then rm -f "$S"; fi
+	rm -rf "$S"
+	mkdir -m 0755 "$S"
+	printf '#!/bin/sh\necho "%s"\n' "${2:-karb ${v#v}}" >"$S/karb-$v"
+	printf '#!/bin/sh\necho "%s"\n' "${3:-karb-hub ${v#v}}" >"$S/karb-hub-$v"
+	printf '#!/bin/sh\necho "karb-agent %s"\n' "${v#v}" >"$S/karb-agent-$v"
+	chmod 0755 "$S/karb-$v" "$S/karb-hub-$v" "$S/karb-agent-$v"
+	(cd "$S" && for f in "karb-$v" "karb-hub-$v" "karb-agent-$v"; do printf '%s  %s\n' "$(sha "$f")" "$f"; done) >"$T/sums.new"
+	cp "$T/sums.new" "$S/SHA256SUMS"
+	chmod 0644 "$S/SHA256SUMS"
+}
+up() { # up <want rc> <args...>: run upgrade, expect the exit code
+	local want=$1 rc=0
+	shift
+	reset
+	: >"$T/syslog"
+	"$ops" upgrade "$@" >"$T/out" 2>&1 || rc=$?
+	[ "$rc" = "$want" ]
+}
+up_refused() { # up_refused <rc> <reason grep> <args...>: refused, nothing changed
+	local want=$1 why=$2
+	shift 2
+	up "$want" "$@" && grep -q -- "$why" "$T/out" && not called '^karb-ctl' && [ ! -e "$W" ]
+}
+upf() { rm -f "$T/rc.upgrade" "$T/rc.hub-upgrade" "$T/rc.smoke" "$T/rc.rollback" "$T/upgrade-noop" "$T/handed-over"; }
+
+run_on v0.18.4-f.leads
+stage v0.19.0
+upf
+before_sums=$(sha "$S/SHA256SUMS")
+check "upgrade v0.19.0" up 0 v0.19.0
+check "upgrade: karb-ctl upgrade with root's copy and the kept suffix" called "^karb-ctl upgrade karbaft $W/karb-v0.19.0 v0.19.0-f.leads\$"
+check "upgrade: then hub-upgrade with root's copy" called "^karb-ctl hub-upgrade $W/karb-hub-v0.19.0 v0.19.0\$"
+check "upgrade: then smoke with the version" called '^karb-ctl smoke karbaft v0.19.0$'
+check "upgrade: in that order" [ "$(grep '^karb-ctl' "$T/log" | cut -d' ' -f2 | tr '\n' ' ')" = 'upgrade hub-upgrade smoke ' ]
+check "upgrade: no rollback after a good smoke" not called '^karb-ctl rollback'
+check "upgrade: both binaries were run for --version, sandboxed" [ "$(grep -c 'systemd-run .*DynamicUser=yes.*PrivateNetwork=yes.*--version$' "$T/log")" = 2 ]
+check "upgrade: the handed-over binary is the staged bytes" cmp -s "$T/handed-over" "$S/karb-v0.19.0"
+check "upgrade: the work directory is gone afterwards" [ ! -e "$W" ]
+check "upgrade: the stage is untouched (SHA256SUMS)" [ "$(sha "$S/SHA256SUMS")" = "$before_sums" ]
+check "upgrade: nothing new in the stage" [ "$(cd "$S" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')" = './SHA256SUMS ./karb-agent-v0.19.0 ./karb-hub-v0.19.0 ./karb-v0.19.0 ' ]
+check "upgrade: one verdict" grep -q 'karbaft runs v0.19.0-f.leads, hub v0.19.0, smoke ok' "$T/out"
+check "upgrade: logged from, to" grep -q 'op=upgrade site=karbaft from=v0.18.4-f.leads to=v0.19.0-f.leads' "$T/syslog"
+check "upgrade: logged ok" grep -q 'op=upgrade site=karbaft result=ok code=0' "$T/syslog"
+
+run_on v0.18.4
+stage v0.19.0
+upf
+check "upgrade: a site without a suffix" up 0 v0.19.0
+check "upgrade: ... gets the bare version as label" called "^karb-ctl upgrade karbaft $W/karb-v0.19.0 v0.19.0\$"
+run_on v0.18.4-f.leads.shop
+upf
+check "upgrade: two features" up 0 v0.19.0
+check "upgrade: ... are kept" called " v0.19.0-f.leads.shop\$"
+run_on v0.19.0-f.leads
+upf
+check "upgrade: the same version again is allowed (karb-ctl says it already runs)" up 0 v0.19.0
+
+# Arguments.
+run_on v0.18.4-f.leads
+upf
+check "refused: upgrade with no version" up_refused 2 'exactly a version'
+check "refused: upgrade with two versions" up_refused 2 'exactly a version' v0.19.0 v0.19.0
+other_upgrade() {
+	local rc=0
+	reset
+	"$ops" --site other upgrade v0.19.0 >"$T/out" 2>&1 || rc=$?
+	[ "$rc" = 2 ] && grep -q 'karbaft only' "$T/out" && quiet
+}
+check "refused: --site other upgrade" other_upgrade
+# shellcheck disable=SC2016 # literal metacharacters are the point
+for v in 0.19.0 v0.19 v01.0.0 v0.19.0-rc1 V0.19.0 v12345.0.0 '../karb' '/tmp/karb' 'v0.19.0;id' '$(id)' --version; do
+	check "refused: upgrade version '$v'" up_refused 2 'refused' "$v"
+done
+check "refused: an older version than the running one" up_refused 5 'older than the running' v0.18.3
+run_on v1
+check "refused: a site on a label that is no release" up_refused 5 'not a vX.Y.Z' v0.19.0
+run_on v0.18.4-f.leads
+
+# The stage.
+stage v0.19.0
+rm -r "$S"
+check "refused: nothing staged" up_refused 5 'is missing' v0.19.0
+stage v0.19.0
+rm "$S/SHA256SUMS"
+check "refused: no SHA256SUMS" up_refused 5 'SHA256SUMS is missing' v0.19.0
+stage v0.19.0
+rm "$S/karb-hub-v0.19.0"
+check "refused: no hub binary" up_refused 5 'karb-hub-v0.19.0 is missing' v0.19.0
+stage v0.19.0
+mv "$S/karb-v0.19.0" "$T/real-karb"
+ln -s "$T/real-karb" "$S/karb-v0.19.0"
+check "refused: a symlinked binary" up_refused 5 'is a symlink' v0.19.0
+stage v0.19.0
+mv "$S/SHA256SUMS" "$T/sums"
+ln -s "$T/sums" "$S/SHA256SUMS"
+check "refused: a symlinked SHA256SUMS" up_refused 5 'is a symlink' v0.19.0
+stage v0.19.0
+mv "$S" "$T/stage-real"
+ln -s "$T/stage-real" "$S"
+check "refused: a symlinked stage directory" up_refused 5 'is a symlink' v0.19.0
+rm "$S"
+stage v0.19.0
+chmod g+w "$S/karb-v0.19.0"
+check "refused: a group-writable binary" up_refused 5 'group- or other-writable' v0.19.0
+stage v0.19.0
+chmod o+w "$S/SHA256SUMS"
+check "refused: an other-writable SHA256SUMS" up_refused 5 'group- or other-writable' v0.19.0
+stage v0.19.0
+chmod g+w "$S"
+check "refused: a group-writable stage directory" up_refused 5 'group- or other-writable' v0.19.0
+stage v0.19.0
+ln "$S/karb-v0.19.0" "$T/second-name"
+check "refused: a binary with a second hard link" up_refused 5 'more than one name' v0.19.0
+rm -f "$T/second-name"
+stage v0.19.0
+build "$me" nobody
+check "refused: files not owned by the operator" up_refused 5 'not a directory owned by nobody' v0.19.0
+build
+stage v0.19.0
+chmod 0755 "$R/tmp"
+check "refused: a /tmp that is not sticky" up_refused 3 'is not root.s and sticky' v0.19.0
+chmod 1777 "$R/tmp"
+
+# The manifest.
+stage v0.19.0
+printf 'x' >>"$S/karb-v0.19.0"
+check "refused: a binary that does not match SHA256SUMS" up_refused 5 'karb-v0.19.0 does not match' v0.19.0
+stage v0.19.0
+printf 'x' >>"$S/karb-hub-v0.19.0"
+check "refused: a hub that does not match SHA256SUMS" up_refused 5 'karb-hub-v0.19.0 does not match' v0.19.0
+stage v0.19.0
+grep -v ' karb-hub-' "$T/sums.new" >"$S/SHA256SUMS"
+check "refused: SHA256SUMS without the hub" up_refused 5 'does not list karb-hub-v0.19.0' v0.19.0
+stage v0.19.0
+grep ' karb-v' "$T/sums.new" >>"$S/SHA256SUMS"
+check "refused: SHA256SUMS listing karb twice" up_refused 5 'lists karb-v0.19.0 twice' v0.19.0
+stage v0.19.0
+echo 'this is not a checksum line' >>"$S/SHA256SUMS"
+check "refused: a line that is not a sum" up_refused 5 'is not' v0.19.0
+stage v0.19.0
+sed 's#  karb-v0.19.0#  /tmp/karb-release/karb-v0.19.0#' "$T/sums.new" >"$S/SHA256SUMS"
+check "refused: a path in SHA256SUMS" up_refused 5 'is not' v0.19.0
+stage v0.19.0
+head -c 5000 /dev/zero | tr '\0' 'a' >>"$S/SHA256SUMS"
+check "refused: an oversized SHA256SUMS" up_refused 5 'larger than' v0.19.0
+
+# The version the binaries report.
+stage v0.19.0 'karb 0.18.9'
+check "refused: karb reports another version" up_refused 5 "karb-v0.19.0 reports 'karb 0.18.9'" v0.19.0
+stage v0.19.0 '' 'karb-hub 0.19.1'
+check "refused: the hub reports another version" up_refused 5 'karb-hub-v0.19.0 reports' v0.19.0
+
+# Guards.
+stage v0.19.0
+touch "$T/lock-held"
+check "refused: another upgrade is running" up_refused 4 'another upgrade is running' v0.19.0
+rm -f "$T/lock-held"
+echo 1000000 >"$T/df-avail"
+check "refused: too little disk for the pre-upgrade backup" up 4 v0.19.0
+check "refused: ... before karb-ctl" not called '^karb-ctl'
+echo 20000000 >"$T/df-avail"
+
+# Failures keep their code, stop, and say why.
+stage v0.19.0
+upf
+echo 1 >"$T/rc.upgrade"
+check "failure: karb-ctl upgrade fails" up 1 v0.19.0
+check "failure: ... no hub-upgrade, no smoke" not called '^karb-ctl (hub-upgrade|smoke)'
+check "failure: ... says which step" grep -q 'upgrade: upgrade failed (exit 1)' "$T/out"
+check "failure: ... is logged" grep -q 'step=upgrade result=failed code=1' "$T/syslog"
+check "failure: ... work directory gone" [ ! -e "$W" ]
+run_on v0.18.4-f.leads
+upf
+echo 1 >"$T/rc.hub-upgrade"
+check "failure: hub-upgrade fails" up 1 v0.19.0
+check "failure: ... no smoke" not called '^karb-ctl smoke'
+check "failure: ... says the hub stayed" grep -q 'the hub stayed on its previous version' "$T/out"
+run_on v0.18.4-f.leads
+upf
+echo 1 >"$T/rc.smoke"
+check "failure: smoke fails" up 1 v0.19.0
+check "failure: ... the site is rolled back" called '^karb-ctl rollback karbaft$'
+check "failure: ... says so" grep -q 'rolling karbaft back to karb-v0.18.4-f.leads' "$T/out"
+run_on v0.19.0-f.leads
+upf
+touch "$T/upgrade-noop"
+echo 1 >"$T/rc.smoke"
+check "failure: smoke fails with no version change" up 1 v0.19.0
+check "failure: ... no rollback of an older upgrade" not called '^karb-ctl rollback'
+upf
+link_back
 
 if ((fails)); then
 	echo "$fails karbaft-ops test(s) failed" >&2

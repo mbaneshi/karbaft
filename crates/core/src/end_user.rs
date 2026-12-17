@@ -20,13 +20,13 @@ use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
+use crate::otp::{Judged, new_code, sha_hex};
 use crate::types::phone::normalize_ir_mobile;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
-use rand::{Rng, RngExt};
+use rand::Rng;
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// A sign-in code is valid this long after it is sent.
@@ -36,7 +36,7 @@ pub const RESEND_SECS: i64 = 60;
 /// Wrong tries per code; the next wrong try burns the code.
 pub const MAX_ATTEMPTS: i64 = 5;
 /// Digits in a sign-in code.
-pub const CODE_DIGITS: u32 = 6;
+pub const CODE_DIGITS: u32 = crate::otp::CODE_DIGITS;
 /// An end-user session lasts this long.
 pub const SESSION_DAYS: i64 = 30;
 /// An account with no sign-in for this long is erased by the retention sweep.
@@ -45,32 +45,7 @@ pub const INACTIVE_DAYS: i64 = 365;
 /// The event-log entity type of an end user.
 pub const ENTITY_TYPE: &str = "end_user";
 
-#[derive(Debug, thiserror::Error)]
-pub enum CodeError {
-    /// Not an Iranian mobile number.
-    #[error("invalid phone number")]
-    InvalidPhone,
-    /// A code was sent to this phone less than [`RESEND_SECS`] ago.
-    #[error("a code was sent recently")]
-    TooSoon { wait_secs: i64 },
-    /// No live code for this phone (never sent, expired, used or burnt).
-    #[error("no live code")]
-    NoCode,
-    /// The code is wrong; `left` tries remain.
-    #[error("wrong code")]
-    WrongCode { left: i64 },
-    /// The code was wrong too often and is gone; ask for a new one.
-    #[error("too many wrong codes")]
-    Burnt,
-    #[error(transparent)]
-    Other(#[from] anyhow::Error),
-}
-
-impl From<sqlx::Error> for CodeError {
-    fn from(e: sqlx::Error) -> Self {
-        CodeError::Other(e.into())
-    }
-}
+pub use crate::otp::CodeError;
 
 /// A code issued for `phone` (normalized), to be sent by SMS by the caller.
 pub struct Issued {
@@ -100,33 +75,12 @@ pub struct EndUser {
     pub sessions: i64,
 }
 
-fn sha_hex(s: &str) -> String {
-    Sha256::digest(s.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 fn code_hash(phone: &str, code: &str) -> String {
-    sha_hex(&format!("end-user-code\n{phone}\n{code}"))
+    crate::otp::code_hash("end-user-code", phone, code)
 }
 
 fn token_hash(token: &str) -> String {
     sha_hex(token)
-}
-
-/// Equal-length comparison without an early exit.
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
-}
-
-fn new_code() -> String {
-    let n = rand::rng().random_range(0..10u32.pow(CODE_DIGITS));
-    format!("{n:0width$}", width = CODE_DIGITS as usize)
 }
 
 fn new_token() -> String {
@@ -214,15 +168,7 @@ pub async fn verify_code(
     ids: &dyn IdGen,
 ) -> Result<SignedIn, CodeError> {
     let phone = normalize(raw_phone)?;
-    let code: String = code
-        .trim()
-        .chars()
-        .filter_map(|c| match c {
-            '۰'..='۹' => char::from_digit(c as u32 - '۰' as u32, 10),
-            '٠'..='٩' => char::from_digit(c as u32 - '٠' as u32, 10),
-            c => Some(c),
-        })
-        .collect();
+    let code = crate::otp::ascii_code(code);
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let row: Option<(String, String, i64)> =
         sqlx::query_as("SELECT code_hash, expires_at, attempts FROM end_user_code WHERE phone = ?")
@@ -232,32 +178,37 @@ pub async fn verify_code(
     let Some((hash, expires_at, attempts)) = row else {
         return Err(CodeError::NoCode);
     };
-    if expires_at <= to_db(now) {
-        sqlx::query("DELETE FROM end_user_code WHERE phone = ?")
-            .bind(&phone)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        return Err(CodeError::NoCode);
-    }
-    if !same(&hash, &code_hash(&phone, &code)) {
-        let attempts = attempts + 1;
-        let left = MAX_ATTEMPTS - attempts;
-        if left <= 0 {
+    let judged = crate::otp::judge(
+        &hash,
+        &expires_at,
+        attempts,
+        &code_hash(&phone, &code),
+        MAX_ATTEMPTS,
+        now,
+    );
+    match judged {
+        Judged::Right => {}
+        Judged::Wrong { attempts, left } => {
+            sqlx::query("UPDATE end_user_code SET attempts = ? WHERE phone = ?")
+                .bind(attempts)
+                .bind(&phone)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            return Err(CodeError::WrongCode { left });
+        }
+        Judged::Expired | Judged::Burnt => {
             sqlx::query("DELETE FROM end_user_code WHERE phone = ?")
                 .bind(&phone)
                 .execute(&mut *tx)
                 .await?;
             tx.commit().await?;
-            return Err(CodeError::Burnt);
+            return Err(if judged == Judged::Burnt {
+                CodeError::Burnt
+            } else {
+                CodeError::NoCode
+            });
         }
-        sqlx::query("UPDATE end_user_code SET attempts = ? WHERE phone = ?")
-            .bind(attempts)
-            .bind(&phone)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        return Err(CodeError::WrongCode { left });
     }
     sqlx::query("DELETE FROM end_user_code WHERE phone = ?")
         .bind(&phone)
@@ -539,7 +490,7 @@ pub struct Swept {
 }
 
 /// Retention (H0-4): expired codes and sessions go, and accounts with no
-/// sign-in for [`INACTIVE_DAYS`] are erased (`end_user.purged`).
+/// sign-in for [`INACTIVE_DAYS`] and no stored file are erased (`end_user.purged`).
 pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swept> {
     let mut out = Swept {
         codes: sqlx::query("DELETE FROM end_user_code WHERE expires_at <= ?")
@@ -555,7 +506,7 @@ pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swep
         accounts: 0,
     };
     let stale: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM end_user WHERE last_seen_at < ? ORDER BY id")
+        sqlx::query_scalar("SELECT id FROM end_user WHERE last_seen_at < ? AND id NOT IN (SELECT subject_id FROM storage_object WHERE state = 'ready') ORDER BY id")
             .bind(to_db(now - Duration::days(INACTIVE_DAYS)))
             .fetch_all(pool)
             .await?;
@@ -585,6 +536,7 @@ async fn event(
     name: &str,
 ) -> anyhow::Result<()> {
     let ctx = Ctx {
+        lang: None,
         actor: by.clone(),
         clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
         ids: std::sync::Arc::new(crate::ids::UuidV7),
@@ -625,16 +577,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn codes_are_six_digits_and_hashes_compare() {
-        for _ in 0..50 {
-            let c = new_code();
-            assert_eq!(c.len(), 6);
-            assert!(c.bytes().all(|b| b.is_ascii_digit()));
-        }
-        let h = code_hash("09121234567", "123456");
-        assert!(same(&h, &code_hash("09121234567", "123456")));
-        assert!(!same(&h, &code_hash("09121234568", "123456")));
-        assert!(!same("ab", "abc"));
+    fn hints_show_four_digits() {
         assert_eq!(phone_hint("09121234567"), "•••4567");
     }
 }

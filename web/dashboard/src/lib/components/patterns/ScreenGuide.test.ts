@@ -1,0 +1,54 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildMenu, routeMenus } from '$lib/menu';
+import type { EntityInfo, Group } from '$lib/types';
+import { GUIDES, guideFor } from '$lib/messages/guides';
+import ScreenGuide from './ScreenGuide.svelte';
+
+const text = { why: 'چرا این صفحه', example: 'یک نمونه', steps: ['گام یک', 'گام دو', 'گام سه'] as [string, string, string] };
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	localStorage.clear();
+});
+
+describe('screen guides', () => {
+	it('finds a guide by address, and none for an unknown screen', () => {
+		expect(guideFor('/e/lead')).toBe(GUIDES['/e/lead']);
+		expect(guideFor('/')).toBeTruthy();
+		expect(guideFor('/nope')).toBeNull();
+		expect(guideFor('/e/page/p1')).toBeNull();
+	});
+
+	it('has a guide for every menu screen', () => {
+		const entities = 'page post faq_item lead kb_source crm_business crm_contact crm_opportunity crm_activity shop_category shop_product shop_request location service provider provider_service resource_pool resource_unit service_requirement availability_rule availability_override booking booking_settings fleet_customer_site fleet_site_request'
+			.split(' ')
+			.map((type) => ({ type, label: type, label_plural: type, schema: {} }) as unknown as EntityInfo);
+		const groups = ['site', 'theme', 'chrome', 'brain', 'notify'].map((group) => ({ group, label: group }) as Group);
+		const entries = buildMenu(routeMenus, { entities, groups, perms: ['*:*'], controlRoom: true });
+		expect(entries.filter((e) => !e.href.startsWith('/dev-kit') && !guideFor(e.href)).map((e) => e.href)).toEqual([]);
+	});
+
+	it('explains why, an example and three steps, and stays closed once closed', async () => {
+		const first = render(ScreenGuide, { path: '/x', text });
+		expect(screen.getByText(text.why)).toBeTruthy();
+		expect(screen.getByText(text.example)).toBeTruthy();
+		expect(screen.getAllByRole('listitem')).toHaveLength(3);
+		await fireEvent.click(screen.getByRole('button', { name: 'فهمیدم' }));
+		expect(screen.queryByText(text.why)).toBeNull();
+		first.unmount();
+		render(ScreenGuide, { path: '/x', text });
+		expect(screen.queryByText(text.why)).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'این صفحه چیست؟' }));
+		expect(screen.getByText(text.why)).toBeTruthy();
+	});
+
+	it('still closes when the browser refuses storage', async () => {
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('blocked');
+		});
+		render(ScreenGuide, { path: '/y', text });
+		await fireEvent.click(screen.getByRole('button', { name: 'فهمیدم' }));
+		expect(screen.queryByText(text.why)).toBeNull();
+	});
+});

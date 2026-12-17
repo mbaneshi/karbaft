@@ -92,6 +92,10 @@ pub struct FindSlotsOutput {
     pub services: Vec<ServiceCard>,
     pub providers: Vec<ProviderCard>,
     pub any_provider: bool,
+    /// The site's word for the one a booking is with (booking settings).
+    pub provider_label: String,
+    /// The question asked before the visitor picks one (booking settings).
+    pub provider_question: String,
     pub days: Vec<DayCard>,
     pub slots: Vec<SlotCard>,
     /// Nothing can be booked with what was asked for, anywhere within the
@@ -178,7 +182,7 @@ async fn load_all<T: DeserializeOwned>(
         .collect()
 }
 
-async fn settings(conn: &mut SqliteConnection) -> Result<BookingSettings, CommandError> {
+pub(crate) async fn settings(conn: &mut SqliteConnection) -> Result<BookingSettings, CommandError> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM appointments_booking_settings LIMIT 1")
             .fetch_optional(&mut *conn)
@@ -690,6 +694,8 @@ impl Command for FindSlots {
             services,
             providers: vec![],
             any_provider: false,
+            provider_label: site.provider_label(),
+            provider_question: site.provider_question(),
             days: vec![],
             slots: vec![],
             page: 0,

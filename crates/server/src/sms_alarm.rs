@@ -77,6 +77,7 @@ pub async fn observe(state: &AppState, provider: &str, o: Observation) -> anyhow
         _ => return Ok(()),
     };
     let ctx = Ctx {
+        lang: None,
         actor: Actor::system(),
         clock: state.clock.clone(),
         ids: state.ids.clone(),

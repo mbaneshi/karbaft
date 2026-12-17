@@ -5,7 +5,7 @@ import { FLEET, REQUESTS } from '$lib/messages/fleet';
 export const menu: MenuDecl = (ctx) =>
 	ctx.controlRoom
 		? [
-				{ label: FLEET.nav, href: '/fleet', icon: 'map-pin', order: 59, permission: 'fleet:read', section: 'audience' },
-				{ label: REQUESTS.nav, href: '/fleet/requests', icon: 'plus', order: 61, permission: 'fleet:request', section: 'audience' }
+				{ label: FLEET.nav, href: '/fleet', icon: 'map-pin', order: 59, permission: 'fleet:read', section: 'control' },
+				{ label: REQUESTS.nav, href: '/fleet/requests', icon: 'plus', order: 61, permission: 'fleet:request', section: 'control' }
 			]
 		: [];

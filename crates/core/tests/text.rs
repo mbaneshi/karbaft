@@ -1,4 +1,4 @@
-use karb_core::text::{normalize_on_save, search_key};
+use karb_core::text::{Lang, normalize_on_save, normalize_on_save_in, search_key};
 
 #[test]
 fn save_fixes_only_yeh_kaf() {
@@ -23,4 +23,12 @@ fn search_key_unifies() {
 fn ascii_untouched() {
     let s = "Hello, World 123 -_.";
     assert_eq!(normalize_on_save(s), s);
+}
+
+#[test]
+fn arabic_and_english_are_stored_as_typed() {
+    let s = "علي و كتاب على";
+    assert_eq!(normalize_on_save_in(Lang::Ar, s), s);
+    assert_eq!(normalize_on_save_in(Lang::En, s), s);
+    assert_eq!(normalize_on_save_in(Lang::Fa, s), "علی و کتاب علی");
 }

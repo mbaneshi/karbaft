@@ -13,14 +13,17 @@
 #   karbaft-ops [--site <site>] wallet-show
 #   karbaft-ops [--site <site>] logs <karb|hub|backup> <minutes 1..1440> [warning|info]
 #   karbaft-ops [--site <site>] metrics
+#   karbaft-ops upgrade <vX.Y.Z>
 #
 # The site is karbaft unless --site names another one listed in
 # /etc/karb/instances. Every operation is fixed: no argument is ever passed
-# on to karb-ctl or journalctl except the validated ones above. Exit codes:
-# 2 a refused argument, 3 a refused environment or install, 4 a backup
-# refused for now (another one running, the last one too recent, too little
-# disk), otherwise the code of the command that failed (karb-ctl,
-# journalctl, systemctl).
+# on to karb-ctl or journalctl except the validated ones above. `upgrade`
+# (FD-50) is karbaft's only, and installs nothing but the release the
+# operator staged in /tmp/karb-release with a matching SHA256SUMS. Exit
+# codes: 2 a refused argument, 3 a refused environment or install, 4 a
+# backup or upgrade refused for now (another one running, the last backup
+# too recent, too little disk), 5 a refused staged release, otherwise the
+# code of the command that failed (karb-ctl, journalctl, systemctl).
 set -euo pipefail
 IFS=$' \t\n'
 
@@ -32,6 +35,8 @@ readonly R=''
 readonly OPS_UID=0
 readonly BASH_BIN=/usr/bin/bash
 readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'
+# The account that stages releases in /tmp/karb-release (ship-karb.sh).
+readonly OPERATOR=bm
 
 readonly SELF=$R/usr/local/sbin/karbaft-ops
 readonly KARB_CTL=$R/usr/local/sbin/karb-ctl
@@ -41,6 +46,11 @@ readonly JOURNALCTL=$R/usr/bin/journalctl
 readonly LOGGER=$R/usr/bin/logger
 readonly FLOCK=$R/usr/bin/flock
 readonly DF=$R/usr/bin/df
+readonly CP=$R/usr/bin/cp
+readonly CHMOD=$R/usr/bin/chmod
+readonly MKDIR=$R/usr/bin/mkdir
+readonly RM=$R/usr/bin/rm
+readonly SHA256SUM=$R/usr/bin/sha256sum
 readonly KARB_ETC_DIR=$R/etc/karb
 readonly INSTANCES=$KARB_ETC_DIR/instances
 readonly CTL_ENV=$KARB_ETC_DIR/ctl.env
@@ -48,6 +58,12 @@ readonly UNIT_DIR=$R/etc/systemd/system
 readonly KARB_LIB=$R/usr/local/lib/karb
 readonly KARB_STATE=$R/var/lib/private
 readonly LOCK_FILE=$R/run/karbaft-ops-backup.lock
+# upgrade: what the operator staged, and root's private copy of it.
+readonly STAGE=$R/tmp/karb-release
+readonly UPGRADE_LOCK=$R/run/karbaft-ops-upgrade.lock
+readonly UPGRADE_WORK=$R/var/lib/karbaft-ops-upgrade
+readonly STAGE_MAX_KB=262144
+readonly SUMS_MAX_BYTES=4096
 readonly PROC=$R/proc
 # karb-ctl finds systemctl, systemd-run, curl, flock, ... here. /bin and
 # /sbin are symlinks into /usr on the target (Ubuntu, merged /usr).
@@ -122,7 +138,7 @@ die() {
 	exit "$code"
 }
 
-usage() { /usr/bin/sed -n '7,15p' "$SELF" | /usr/bin/sed 's/^# \{0,1\}//' >&2; }
+usage() { /usr/bin/sed -n '7,16p' "$SELF" | /usr/bin/sed 's/^# \{0,1\}//' >&2; }
 
 # --- the install must be root's alone ----------------------------------------
 # Everything this script, karb-ctl and the units it starts rely on (the full
@@ -204,7 +220,9 @@ trusted_link() { # trusted_link <link> <target dir> <name pattern>
 trusted /usr/sbin / 0
 trusted /usr/bin / 0
 for f in $SYS_BINS; do trusted_bin "$f" / 0; done
-for f in "$SYSTEMCTL" "$SYSTEMD_RUN" "$JOURNALCTL" "$LOGGER" "$FLOCK" "$DF"; do trusted_bin "$f"; done
+for f in "$SYSTEMCTL" "$SYSTEMD_RUN" "$JOURNALCTL" "$LOGGER" "$FLOCK" "$DF" "$CP" "$CHMOD" "$MKDIR" "$RM" "$SHA256SUM"; do
+	trusted_bin "$f"
+done
 # Ours: never symlinks.
 for f in "$SELF" "$KARB_CTL" "$INSTANCES" \
 	"$UNIT_DIR/karb@.service" "$UNIT_DIR/karb-backup@.service" "$UNIT_DIR/karb-backup@.timer"; do
@@ -343,7 +361,7 @@ op_logs() {
 # the newest, and only with room to spare. Retention is the backup unit's own
 # (`karb backup --keep-days 30`), which every run applies.
 op_backup() {
-	local dir=$KARB_STATE/karb-backups/$site db=$KARB_STATE/karb/$site/karb.db where recent size=0 avail need f
+	local dir=$KARB_STATE/karb-backups/$site where recent
 	# /run is root's (unlike /run/lock), so nobody else can plant the file.
 	trusted "${LOCK_FILE%/*}"
 	if [[ -e $LOCK_FILE || -L $LOCK_FILE ]]; then trusted "$LOCK_FILE"; fi
@@ -356,6 +374,14 @@ op_backup() {
 	else
 		where=$KARB_STATE
 	fi
+	room_for_backup "$where"
+	karb_ctl backup "$site"
+}
+
+# room_for_backup <dir>: refuses (exit 4) with less free space under dir than
+# the larger of BACKUP_MIN_FREE_KB and BACKUP_FACTOR times the database.
+room_for_backup() {
+	local where=$1 db=$KARB_STATE/karb/$site/karb.db size=0 avail need f
 	for f in "$db" "$db-wal"; do
 		if [[ -f $f ]]; then size=$((size + $(/usr/bin/wc -c <"$f"))); fi
 	done
@@ -364,7 +390,6 @@ op_backup() {
 	need=$((size * BACKUP_FACTOR / 1024))
 	if ((need < BACKUP_MIN_FREE_KB)); then need=$BACKUP_MIN_FREE_KB; fi
 	((avail >= need)) || die 4 "refused: $((avail / 1024)) MiB free under $where, need $((need / 1024)) MiB"
-	karb_ctl backup "$site"
 }
 
 # PID, RSS (kB), CPU seconds, seconds up and restarts of the fixed units.
@@ -401,6 +426,165 @@ op_metrics() {
 	finish 0
 }
 
+# --- upgrade (FD-50) ------------------------------------------------------------
+# Installs the release the operator staged with ship-karb.sh and nothing
+# else: /tmp/karb-release/karb-<v> and karb-hub-<v>, each listed in
+# /tmp/karb-release/SHA256SUMS. Root never runs or reads the staged files in
+# place: they are copied into a root-only directory, the copies are checked
+# against the manifest, and only the copies are run (sandboxed, for
+# --version) and handed to karb-ctl. The site keeps its feature suffix
+# (f.leads, ...); a lower version than the one running is refused (going back
+# is `karb-ctl rollback`, with the password). Then: karb-ctl upgrade (backup
+# first, rolls itself back when the new version is not ready), hub-upgrade
+# (rolls itself back when the hub does not stay up), smoke; a failed smoke
+# rolls the site back to the version this run replaced.
+
+# staged <path> <f|d>: the operator's own file or directory, under /tmp,
+# not a symlink, not group- or other-writable, a file with one name only.
+staged() {
+	local p=$1 type=$2 what=file
+	[[ $type == d ]] && what=directory
+	[[ ! -L $p ]] || die 5 "refused: $p is a symlink"
+	[[ -e $p ]] || die 5 "refused: $p is missing (stage the release with ship-karb.sh)"
+	[[ -n $(/usr/bin/find "$p" -maxdepth 0 -type "$type" -user "$OPERATOR" -print) ]] ||
+		die 5 "refused: $p is not a $what owned by $OPERATOR"
+	[[ -z $(/usr/bin/find "$p" -maxdepth 0 \( -perm -020 -o -perm -002 \) -print) ]] ||
+		die 5 "refused: $p is group- or other-writable"
+	if [[ $type == f ]]; then
+		[[ -n $(/usr/bin/find "$p" -maxdepth 0 -links 1 -print) ]] || die 5 "refused: $p has more than one name"
+		[[ -n $(/usr/bin/find "$p" -maxdepth 0 -size "-$((STAGE_MAX_KB + 1))k" -print) ]] ||
+			die 5 "refused: $p is larger than $((STAGE_MAX_KB / 1024)) MiB"
+	fi
+}
+
+# vnum vX.Y.Z: one comparable number.
+vnum() {
+	[[ $1 =~ ^v([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})$ ]] || return 1
+	echo $((10#${BASH_REMATCH[1]} * 100000000 + 10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]}))
+}
+
+# The version a binary reports, run once as a throwaway unprivileged user.
+reports() {
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		-p PrivateNetwork=yes "$1" --version </dev/null
+}
+
+upgrade_cleanup() {
+	if [[ -e $UPGRADE_WORK || -L $UPGRADE_WORK ]]; then "$RM" -rf -- "$UPGRADE_WORK" || true; fi
+}
+
+# upgrade_step <step> <karb-ctl arguments>: karb-ctl, logged; returns its code.
+upgrade_step() {
+	local step=$1 rc=0
+	shift
+	log "op=upgrade site=$site step=$step" || true
+	"$KARB_CTL" "$@" </dev/null || rc=$?
+	if ((rc != 0)); then
+		log "op=upgrade site=$site step=$step result=failed code=$rc" || true
+		echo "karbaft-ops: upgrade: $step failed (exit $rc)" >&2
+	fi
+	return "$rc"
+}
+
+op_upgrade() {
+	local v=$1 tmp top sums line n=0 h name sum_karb='' sum_hub='' cur cur_v suffix label f got want before after rc
+	[[ $site == "$DEFAULT_SITE" ]] || reject "upgrade is for $DEFAULT_SITE only (no --site)"
+	[[ $v =~ ^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$ ]] || reject "upgrade: the version is vX.Y.Z"
+
+	# What runs now: the version and the feature suffix to keep.
+	cur=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site") || die 3 "refused: cannot read the site link"
+	cur=${cur##*/}
+	cur=${cur#karb-}
+	[[ $cur =~ ^(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,63})?$ ]] ||
+		die 5 "refused: $site runs '$cur', not a vX.Y.Z[-f.<features>] release; upgrade it with the password"
+	cur_v=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
+	(($(vnum "$v") >= $(vnum "$cur_v"))) || die 5 "refused: $v is older than the running $cur_v (going back is karb-ctl rollback, with the password)"
+	label=$v$suffix
+
+	# One upgrade at a time, and never next to a karbaft-ops backup.
+	trusted "${UPGRADE_LOCK%/*}"
+	if [[ -e $UPGRADE_LOCK || -L $UPGRADE_LOCK ]]; then trusted "$UPGRADE_LOCK"; fi
+	exec 7>>"$UPGRADE_LOCK"
+	"$FLOCK" -n 7 || die 4 "refused: another upgrade is running"
+
+	# The staging area: /tmp is root's and sticky; the rest is the operator's.
+	tmp=${STAGE%/*}
+	[[ ! -L $tmp && -d $tmp ]] || die 3 "refused: $tmp is not a directory"
+	[[ -n $(/usr/bin/find "$tmp" -maxdepth 0 -user "$OPS_UID" -perm -1000 -print) ]] || die 3 "refused: $tmp is not root's and sticky"
+	top=${tmp%/*}
+	trusted "${top:-/}"
+	staged "$STAGE" d
+	staged "$STAGE/SHA256SUMS" f
+	staged "$STAGE/karb-$v" f
+	staged "$STAGE/karb-hub-$v" f
+
+	# Root's private copies; the work directory's parent is root's.
+	trusted "${UPGRADE_WORK%/*}"
+	upgrade_cleanup
+	trap upgrade_cleanup EXIT
+	"$MKDIR" -m 0700 -- "$UPGRADE_WORK" || die 3 "refused: cannot make $UPGRADE_WORK"
+	for f in SHA256SUMS "karb-$v" "karb-hub-$v"; do
+		"$CP" -- "$STAGE/$f" "$UPGRADE_WORK/$f" || die 5 "refused: cannot copy $STAGE/$f"
+	done
+
+	# The manifest: sha256sum's format, our two names exactly once each.
+	sums=$UPGRADE_WORK/SHA256SUMS
+	[[ $(/usr/bin/wc -c <"$sums") -le $SUMS_MAX_BYTES ]] || die 5 "refused: SHA256SUMS is larger than $SUMS_MAX_BYTES bytes"
+	while IFS= read -r line || [[ -n $line ]]; do
+		((++n <= 32)) || die 5 "refused: SHA256SUMS has more than 32 lines"
+		[[ -n $line ]] || continue
+		[[ $line =~ ^([0-9a-f]{64})\ [\ *]([A-Za-z0-9._-]{1,64})$ ]] || die 5 "refused: a line of SHA256SUMS is not '<sha256>  <name>'"
+		h=${BASH_REMATCH[1]} name=${BASH_REMATCH[2]}
+		if [[ $name == "karb-$v" ]]; then
+			[[ -z $sum_karb ]] || die 5 "refused: SHA256SUMS lists karb-$v twice"
+			sum_karb=$h
+		elif [[ $name == "karb-hub-$v" ]]; then
+			[[ -z $sum_hub ]] || die 5 "refused: SHA256SUMS lists karb-hub-$v twice"
+			sum_hub=$h
+		fi
+	done <"$sums"
+	[[ -n $sum_karb ]] || die 5 "refused: SHA256SUMS does not list karb-$v"
+	[[ -n $sum_hub ]] || die 5 "refused: SHA256SUMS does not list karb-hub-$v"
+	for f in "karb-$v:$sum_karb" "karb-hub-$v:$sum_hub"; do
+		got=$("$SHA256SUM" -- "$UPGRADE_WORK/${f%%:*}" </dev/null) || die 5 "refused: cannot checksum ${f%%:*}"
+		[[ ${got:0:64} == "${f#*:}" ]] || die 5 "refused: ${f%%:*} does not match its SHA256SUMS entry"
+	done
+
+	# Readable by the sandboxed --version run only now that the bytes are known.
+	"$CHMOD" 0755 "$UPGRADE_WORK" "$UPGRADE_WORK/karb-$v" "$UPGRADE_WORK/karb-hub-$v" || die 3 "refused: cannot chmod $UPGRADE_WORK"
+	for f in "karb-$v:karb" "karb-hub-$v:karb-hub"; do
+		want="${f#*:} ${v#v}"
+		got=$(reports "$UPGRADE_WORK/${f%%:*}") || die 5 "refused: ${f%%:*} --version failed"
+		[[ $got == "$want" ]] || die 5 "refused: ${f%%:*} reports '$(clean_for_log "$got")', expected '$want'"
+	done
+
+	# The pre-upgrade backup needs room, as a manual one does.
+	if [[ -d $KARB_STATE/karb-backups/$site ]]; then room_for_backup "$KARB_STATE/karb-backups/$site"; else room_for_backup "$KARB_STATE"; fi
+
+	log "op=upgrade site=$site from=$cur to=$label" || true
+	before=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site")
+	rc=0
+	upgrade_step upgrade upgrade "$site" "$UPGRADE_WORK/karb-$v" "$label" || rc=$?
+	((rc == 0)) || finish "$rc"
+	after=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site") || after=''
+	upgrade_step hub-upgrade hub-upgrade "$UPGRADE_WORK/karb-hub-$v" "$v" || rc=$?
+	if ((rc != 0)); then
+		echo "karbaft-ops: upgrade: $site runs $label; the hub stayed on its previous version" >&2
+		finish "$rc"
+	fi
+	upgrade_step smoke smoke "$site" "$v" || rc=$?
+	if ((rc != 0)); then
+		if [[ -n $after && $after != "$before" ]]; then
+			echo "karbaft-ops: upgrade: smoke failed: rolling $site back to ${before##*/}" >&2
+			upgrade_step rollback rollback "$site" || echo "karbaft-ops: upgrade: the rollback failed too: look at journalctl -u karb@$site now" >&2
+		fi
+		finish "$rc"
+	fi
+	echo "karbaft-ops: upgrade: $site runs $label, hub $v, smoke ok"
+	finish 0
+}
+
 case $op in
 status) nargs "$@" && karb_ctl status "$site" ;;
 hub-status) nargs "$@" && karb_ctl hub-status ;;
@@ -420,6 +604,10 @@ logs)
 	op_logs "$@"
 	;;
 metrics) nargs "$@" && op_metrics ;;
+upgrade)
+	(($# == 1)) || reject "upgrade takes exactly a version"
+	op_upgrade "$1"
+	;;
 help)
 	usage
 	finish 0

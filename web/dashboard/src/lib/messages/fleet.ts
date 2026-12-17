@@ -18,12 +18,23 @@ export const FLEET = {
 	noSites: 'این سرور سایتی گزارش نکرده است.',
 	cols: {
 		site: 'سایت',
-		domain: 'دامنه',
-		version: 'نسخه',
-		ready: 'آماده',
+		status: 'وضعیت',
+		customer: 'مشتری',
 		backup: 'آخرین پشتیبان',
-		offsite: 'آخرین نسخهٔ بیرون از سرور'
+		offsite: 'نسخهٔ بیرون از سرور'
 	},
+	openAdmin: 'ورود به مدیریت',
+	version: 'نسخه',
+	statusUp: 'آماده',
+	statusDown: 'آماده نیست',
+	statusUnknown: 'آخرین وضعیت شناخته‌شده؛ سرور بی‌خبر است.',
+	unregistered: 'ثبت‌نشده',
+	unregisteredHint: 'این سایت را سرور گزارش کرده ولی برایش پروندهٔ مشتری ثبت نشده است.',
+	register: 'ثبت مشتری',
+	registerFailed: 'ثبت انجام نشد. دوباره تلاش کنید.',
+	editRecord: 'ویرایش پرونده',
+	registryError: 'فهرست مشتری‌ها خوانده نشد؛ نمی‌شود گفت کدام سایت ثبت‌نشده است.',
+	brands: { karbaft: 'کاربافت', houshkar: 'هوشکار', aiautobiz: 'ای‌آی‌اتوبیز' } as Record<string, string>,
 	ready: 'آماده',
 	notReady: 'آماده نیست',
 	has: 'دارد',
@@ -82,7 +93,21 @@ export const REQUESTS = {
 	site: 'نام سایت',
 	siteHint: 'حروف کوچک انگلیسی، رقم و خط تیره؛ ۳ تا ۳۱ نویسه. نشانی می‌شود <نام>.<دامنه>.',
 	pack: 'بسته',
-	packHint: 'نام بسته‌ای که روی سرور نصب است، مثلاً professional.',
+	packHint: 'نوع کسب‌وکار؛ متن و چیدمان نمونهٔ سایت از این بسته می‌آید.',
+	/** #363: the site name is suggested from the business name and checked as it is typed. */
+	siteFree: 'این نام آزاد است.',
+	siteChecks: {
+		empty: 'نام سایت را بنویسید.',
+		format: 'فقط حروف کوچک انگلیسی، رقم و خط تیره؛ با حرف شروع شود؛ ۳ تا ۳۱ نویسه.',
+		reserved: 'این نام برای کار خود سامانه کنار گذاشته شده است.',
+		taken: 'این نام پیش‌تر گرفته یا درخواست شده است.',
+		ok: ''
+	} as Record<string, string>,
+	latinName: 'نام کسب‌وکار به حروف لاتین است؛ معمولاً فارسی نوشته می‌شود.',
+	cityHint: 'بنویسید تا شهر پیدا شود؛ شهری که در فهرست نیست هم پذیرفته می‌شود.',
+	otherCity: (q: string) => `«${q}» (شهر دیگر)`,
+	cityRequired: 'شهر را انتخاب کنید.',
+	businessRequired: 'نام کسب‌وکار را بنویسید.',
 	businessName: 'نام کسب‌وکار',
 	city: 'شهر',
 	phone: 'موبایل صاحب کسب‌وکار',
@@ -120,6 +145,7 @@ export const REQUESTS = {
 		throttle: 'این شماره در ۲۴ ساعت گذشته یک درخواست داده است.',
 		taken: 'این نام سایت پیش‌تر درخواست شده است.',
 		consent: 'بدون رضایت صاحب کسب‌وکار نمی‌شود درخواست داد.',
+		phone: 'شمارهٔ موبایل به شکل ۰۹xxxxxxxxx باشد.',
 		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.'
 	} as Record<string, string>
 };

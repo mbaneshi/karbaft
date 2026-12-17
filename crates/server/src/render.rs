@@ -51,6 +51,7 @@ impl Renderer {
         env.add_filter("markdown", markdown_filter);
         env.add_filter("safe_url", safe_url_filter);
         env.add_function("icon", icon_function);
+        env.add_function("t", wording_function);
         env.add_filter("jalali", jalali_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
@@ -268,6 +269,17 @@ mod jalali_tests {
         assert_eq!(jalali_filter("2026-12-08T10:00:00Z"), "۱۷ آذر ۱۴۰۵");
         assert_eq!(jalali_filter("نامعلوم"), "نامعلوم");
     }
+}
+
+/// `t("key")`: the theme's fixed wording in the page's language (`site.lang`;
+/// Persian when a template has none).
+fn wording_function(state: &minijinja::State, key: &str) -> String {
+    let code = state
+        .lookup("site")
+        .and_then(|s| s.get_attr("lang").ok())
+        .map(|v| v.to_string())
+        .unwrap_or_default();
+    crate::wording::t(crate::wording::lang_of(&code), key).to_owned()
 }
 
 #[cfg(test)]

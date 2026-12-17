@@ -63,6 +63,35 @@ pub struct Config {
     /// agents listed here (#190). Absent on every other site: no poller.
     #[serde(default)]
     pub control_room: Option<ControlRoomConfig>,
+    /// `[auth]`: dashboard sign-in limits (#192). Absent: the defaults.
+    #[serde(default)]
+    pub auth: AuthConfig,
+    /// `[apps]`: module id to the directory of its built browser app (ADR
+    /// 0027). Absent: nothing is served and nothing new is allowed.
+    #[serde(default)]
+    pub apps: std::collections::BTreeMap<String, PathBuf>,
+}
+
+/// `[auth]`. Sign-in codes go out through the `[[sms]]` providers.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthConfig {
+    /// Site-wide cap on dashboard sign-in codes sent per day (an SMS costs
+    /// money).
+    #[serde(default = "default_sign_in_codes_per_day")]
+    pub sign_in_codes_per_day: u32,
+}
+
+fn default_sign_in_codes_per_day() -> u32 {
+    100
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        AuthConfig {
+            sign_in_codes_per_day: default_sign_in_codes_per_day(),
+        }
+    }
 }
 
 /// `[control_room]`: the host agents this site polls over a private tunnel
@@ -1037,6 +1066,14 @@ mod operator_tests {
         assert!(m.zibal.is_none() && m.wallet.is_none());
         assert_eq!(m.bind.port(), 0);
         assert_eq!(m.appointments, f.appointments);
+    }
+
+    #[test]
+    fn auth_sign_in_codes_per_day_defaults_to_100() {
+        assert_eq!(Config::minimal("/d").auth.sign_in_codes_per_day, 100);
+        let c = load("[auth]\nsign_in_codes_per_day = 7\n").unwrap();
+        assert_eq!(c.auth.sign_in_codes_per_day, 7);
+        assert!(load("[auth]\nnope = 1\n").is_err());
     }
 
     #[test]

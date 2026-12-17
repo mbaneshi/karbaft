@@ -2,17 +2,28 @@
 //! downloads with safe headers, share links, media variants, end-user
 //! scoping through the subject seam, and the server-side small-file path.
 
+use async_trait::async_trait;
 use axum::{
     Router,
     body::Body,
+    extract::ConnectInfo,
     http::{Request, StatusCode, header, request::Parts},
 };
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, config::Config, module::Capabilities, site::SiteModule};
+use karb_core::{
+    auth::create_user,
+    capability::{CapabilityError, SmsProvider},
+    config::{Config, EndUsersConfig},
+    ctx::Ctx,
+    module::{Capabilities, Module},
+    sdk::{AppMount, ModuleBuilder},
+    site::SiteModule,
+};
 use karb_server::app::{AppState, build_app_with};
-use karb_server::storage::SubjectResolver;
+use karb_server::storage::{MemberLimits, SubjectResolver};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 const MIB: usize = 1024 * 1024;
@@ -25,6 +36,35 @@ async fn login(app: &Router) -> String {
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({"username": "owner", "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// A password made at run time: no secret is written into a test.
+fn fresh_password() -> String {
+    format!("pw-{:016x}", rand::random::<u64>())
+}
+
+/// [`login`] as `owner`, with the password it was created with.
+async fn login_as(app: &Router, password: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": "owner", "password": password}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -341,8 +381,9 @@ async fn quota_and_signin_are_enforced() {
 /// The test stand-in for the end-user sign-in capability.
 struct HeaderSubject;
 
+#[async_trait]
 impl SubjectResolver for HeaderSubject {
-    fn subject(&self, parts: &Parts) -> Option<String> {
+    async fn subject(&self, parts: &Parts) -> Option<String> {
         parts
             .headers
             .get("x-test-subject")
@@ -591,4 +632,708 @@ async fn photos_as_site_media_are_served_as_jpeg() {
     .await;
     assert_eq!(v.status, StatusCode::OK);
     assert_eq!(v.headers["content-type"], "image/jpeg");
+}
+
+// ---- signed-in members (`[end_users]` and a configured app mount) ---------
+
+/// A module with an app mount; the server knows it by no name of its own.
+struct Tool;
+
+impl Module for Tool {
+    fn manifest(&self) -> &'static str {
+        "id = \"tool\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.app_mount(AppMount { prefix: "tool" });
+    }
+}
+
+#[derive(Default)]
+struct Sms(Mutex<Vec<String>>);
+
+#[async_trait]
+impl SmsProvider for Sms {
+    fn id(&self) -> &'static str {
+        "test"
+    }
+    async fn send(&self, _to: &str, text: &str) -> Result<String, CapabilityError> {
+        self.0.lock().unwrap().push(text.to_owned());
+        Ok("m".to_owned())
+    }
+}
+
+struct Site {
+    app: Router,
+    state: AppState,
+    sms: Arc<Sms>,
+    dir: tempfile::TempDir,
+}
+
+/// A site with [`Tool`] compiled in, its app directory inside the data one.
+async fn member_site(apps: &[&str]) -> Site {
+    site_with(vec![Box::new(SiteModule), Box::new(Tool)], apps, |d| {
+        d.join("app")
+    })
+    .await
+}
+
+async fn site_with(
+    modules: Vec<Box<dyn Module>>,
+    apps: &[&str],
+    app_dir: fn(&std::path::Path) -> std::path::PathBuf,
+) -> Site {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        end_users: Some(EndUsersConfig::default()),
+        apps: apps
+            .iter()
+            .map(|a| ((*a).to_owned(), app_dir(dir.path())))
+            .collect(),
+        ..Config::minimal(dir.path())
+    };
+    let sms = Arc::new(Sms::default());
+    let (app, state) = build_app_with(
+        config,
+        modules,
+        Capabilities::default().with_sms(sms.clone()),
+    )
+    .await
+    .unwrap();
+    Site {
+        app,
+        state,
+        sms,
+        dir,
+    }
+}
+
+async fn post_form(app: &Router, uri: &str, form: String) -> axum::response::Response {
+    let peer: SocketAddr = "10.0.0.1:40000".parse().unwrap();
+    app.clone()
+        .oneshot(
+            Request::post(uri)
+                .extension(ConnectInfo(peer))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(form))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+/// A real sign-in by SMS code; returns the `karb_member=...` cookie pair.
+async fn sign_in(site: &Site, phone: &str) -> String {
+    let r = post_form(&site.app, "/u/sign-in", format!("phone={phone}")).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let code: String = site
+        .sms
+        .0
+        .lock()
+        .unwrap()
+        .last()
+        .expect("an sms")
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    let r = post_form(&site.app, "/u/verify", format!("phone={phone}&code={code}")).await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    r.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+const ALICE: &str = "09121234567";
+const BOB: &str = "09351112233";
+
+async fn put(app: &Router, cookie: &str, query: &str, body: &[u8]) -> Resp {
+    send(
+        app,
+        "POST",
+        &format!("/v1/storage/small?{query}"),
+        &[("cookie", cookie), ("content-type", "text/plain")],
+        body.to_vec(),
+    )
+    .await
+}
+
+async fn put_ok(app: &Router, cookie: &str, name: &str, body: &[u8]) -> String {
+    let r = put(app, cookie, &format!("filename={name}"), body).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    r.json()["id"].as_str().unwrap().to_owned()
+}
+
+async fn get(app: &Router, cookie: &str, uri: &str) -> Resp {
+    api(app, "GET", uri, &[("cookie", cookie)], None).await
+}
+
+async fn ids(app: &Router, auth: &[(&str, &str)]) -> Vec<String> {
+    let r = api(app, "GET", "/v1/storage/files", auth, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    r.json()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn png() -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(64, 32, image::Rgb([1, 2, 3]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    png
+}
+
+#[tokio::test]
+async fn member_uploads_lists_downloads_deletes_own_file() {
+    let site = member_site(&["tool"]).await;
+    let app = &site.app;
+    let alice = sign_in(&site, ALICE).await;
+    let auth = [("cookie", alice.as_str())];
+    // A subject in the query is ignored.
+    let r = put(app, &alice, "filename=part.step&subject=site", b"abc").await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let subject = get(app, &alice, "/u/me").await.json()["subject_id"].clone();
+    assert_eq!(r.json()["subject_id"], subject);
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    assert_eq!(ids(app, &auth).await, std::slice::from_ref(&id));
+    let d = get(app, &alice, &format!("/v1/storage/files/{id}/download")).await;
+    let f = send(
+        app,
+        "GET",
+        &local(d.json()["url"].as_str().unwrap()),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(f.body, b"abc");
+    let r = api(
+        app,
+        "DELETE",
+        &format!("/v1/storage/files/{id}"),
+        &auth,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(ids(app, &auth).await.is_empty());
+}
+
+#[tokio::test]
+async fn members_cannot_see_each_others_files() {
+    let site = member_site(&["tool"]).await;
+    let app = &site.app;
+    let alice = sign_in(&site, ALICE).await;
+    let bob = sign_in(&site, BOB).await;
+    let r = send(
+        app,
+        "POST",
+        "/v1/storage/small?filename=a.png",
+        &[("cookie", alice.as_str()), ("content-type", "image/png")],
+        png().await,
+    )
+    .await;
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let auth = [("cookie", bob.as_str())];
+    assert!(ids(app, &auth).await.is_empty());
+    let subject = r.json()["subject_id"].as_str().unwrap().to_owned();
+    let q = get(app, &bob, &format!("/v1/storage/quota?subject={subject}")).await;
+    assert_ne!(q.json()["subject_id"], json!(subject));
+    assert_eq!(q.json()["used_bytes"], 0);
+    let listed = get(app, &bob, &format!("/v1/storage/files?subject={subject}")).await;
+    assert_eq!(listed.json()["items"], json!([]));
+    for (m, u) in [
+        ("GET", format!("/v1/storage/files/{id}/download")),
+        ("GET", format!("/v1/storage/files/{id}/preview")),
+        ("DELETE", format!("/v1/storage/files/{id}")),
+    ] {
+        let r = api(app, m, &u, &auth, None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{m} {u}");
+    }
+    // Alice still has it, and sees its preview.
+    let r = get(app, &alice, &format!("/v1/storage/files/{id}/preview")).await;
+    assert_eq!(r.status, StatusCode::FOUND);
+    // A cross-site write with her cookie is refused.
+    let r = api(
+        app,
+        "DELETE",
+        &format!("/v1/storage/files/{id}"),
+        &[("cookie", alice.as_str()), ("sec-fetch-site", "cross-site")],
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn member_is_limited() {
+    let site = member_site(&["tool"]).await;
+    let app = &site.app;
+    let alice = sign_in(&site, ALICE).await;
+    let auth = [("cookie", alice.as_str())];
+    let id = put_ok(app, &alice, "a.txt", b"abc").await;
+    let r = put(app, &alice, "filename=a.png&kind=media", &png().await).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let start = json!({"filename": "x", "content_type": "x/y", "size_bytes": 3});
+    let files = format!("/v1/storage/files/{id}/shares");
+    for (m, u, body) in [
+        ("GET", "/v1/storage/files?kind=media".to_owned(), None),
+        ("POST", "/v1/storage/uploads".to_owned(), Some(start)),
+        (
+            "POST",
+            format!("/v1/storage/uploads/{id}/complete"),
+            Some(json!({"parts": []})),
+        ),
+        ("DELETE", format!("/v1/storage/uploads/{id}"), None),
+        ("GET", files.clone(), None),
+        ("POST", files, Some(json!({"expires_in_hours": 1}))),
+        ("DELETE", "/v1/storage/shares/any".to_owned(), None),
+        (
+            "PUT",
+            "/v1/storage/quota".to_owned(),
+            Some(json!({"subject_id": "x", "max_bytes": 1})),
+        ),
+    ] {
+        let r = api(app, m, &u, &auth, body).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{m} {u}: {}", r.json());
+    }
+    // The single-file cap of the server-side path still holds.
+    let r = put(app, &alice, "filename=big", &vec![0; 10 * MIB + 1]).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(r.json()["code"], "storage.too_large");
+}
+
+#[tokio::test]
+async fn member_quota_is_100_mib() {
+    let site = member_site(&["tool"]).await;
+    let app = &site.app;
+    let alice = sign_in(&site, ALICE).await;
+    let q = get(app, &alice, "/v1/storage/quota").await.json();
+    assert_eq!(q["max_bytes"], 104_857_600);
+    // Exactly the quota fits; one byte more does not.
+    let chunk = vec![0; 10 * MIB];
+    for i in 0..10 {
+        put_ok(app, &alice, &format!("f{i}"), &chunk).await;
+    }
+    let r = put(app, &alice, "filename=more", b"x").await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.json()["code"], "storage.quota_exceeded");
+    let q = get(app, &alice, "/v1/storage/quota").await.json();
+    assert_eq!(q["used_bytes"], 104_857_600);
+    assert_eq!(q["available_bytes"], 0);
+}
+
+#[tokio::test]
+async fn member_is_shut_out_of_the_rest_of_v1() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    for u in ["/v1/commands", "/v1/end-users", "/v1/auth/me"] {
+        for headers in [
+            vec![("cookie", alice.as_str())],
+            vec![("cookie", alice.as_str()), ("x-karb-as", "member")],
+        ] {
+            let r = api(&site.app, "GET", u, &headers, None).await;
+            assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{u}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn as_member_header_beats_dashboard_session() {
+    let site = member_site(&["tool"]).await;
+    let app = &site.app;
+    let password = fresh_password();
+    create_user(&site.state.pool, "owner", &password, "admin")
+        .await
+        .unwrap();
+    let admin = login_as(app, &password).await;
+    let alice = sign_in(&site, ALICE).await;
+    let theirs = put_ok(app, &admin, "site.txt", b"site").await;
+    let both = format!("{admin}; {alice}");
+    let as_member = [("cookie", both.as_str()), ("x-karb-as", "member")];
+    let r = send(
+        app,
+        "POST",
+        "/v1/storage/small?filename=mine.txt&subject=site",
+        &[as_member[0], as_member[1], ("content-type", "text/plain")],
+        b"mine".to_vec(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    assert_ne!(r.json()["subject_id"], "site");
+    let mine = r.json()["id"].as_str().unwrap().to_owned();
+    assert_eq!(ids(app, &as_member).await, [mine]);
+    let r = api(
+        app,
+        "GET",
+        &format!("/v1/storage/files/{theirs}/download"),
+        &as_member,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // Without the header the dashboard session wins.
+    assert_eq!(ids(app, &[("cookie", both.as_str())]).await.len(), 2);
+    // With it and no member session: nobody.
+    let r = api(
+        app,
+        "GET",
+        "/v1/storage/files",
+        &[("cookie", admin.as_str()), ("x-karb-as", "member")],
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+async fn assert_no_member_storage(site: &Site, cookie: &str, case: &str) {
+    let r = get(&site.app, cookie, "/v1/storage/files").await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{case}");
+    let r = put(&site.app, cookie, "filename=a", b"a").await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{case}");
+}
+
+#[tokio::test]
+async fn no_apps_no_member_storage() {
+    for apps in [&[][..], &["other"][..]] {
+        let site = member_site(apps).await;
+        let alice = sign_in(&site, ALICE).await;
+        assert_no_member_storage(&site, &alice, &format!("{apps:?}")).await;
+    }
+}
+
+/// A build without the module's feature: `[apps]` alone opens nothing.
+#[tokio::test]
+async fn an_apps_key_without_a_compiled_mount_opens_nothing() {
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let site = site_with(modules, &["tool", "cad"], |d| d.join("app")).await;
+    let alice = sign_in(&site, ALICE).await;
+    assert_no_member_storage(&site, &alice, "no mount").await;
+}
+
+#[tokio::test]
+async fn member_storage_follows_the_module_switch() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let admin = create_user(&site.state.pool, "owner", &fresh_password(), "admin")
+        .await
+        .unwrap();
+    let ctx = Ctx::system(admin);
+    for enabled in [false, true] {
+        site.state
+            .commands
+            .run(
+                &ctx,
+                "modules.set_enabled",
+                json!({"module": "tool", "enabled": enabled}),
+            )
+            .await
+            .unwrap();
+        if enabled {
+            put_ok(&site.app, &alice, "a", b"a").await;
+        } else {
+            assert_no_member_storage(&site, &alice, "disabled").await;
+        }
+    }
+}
+
+/// A mount that would serve the database or the stored files opens nothing.
+#[tokio::test]
+async fn a_refused_mount_opens_no_member_storage() {
+    for app_dir in [
+        (|d| d.to_path_buf()) as fn(&std::path::Path) -> std::path::PathBuf,
+        |d| d.parent().unwrap().to_path_buf(),
+        |d| d.join("storage"),
+    ] {
+        let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(Tool)];
+        let site = site_with(modules, &["tool"], app_dir).await;
+        let alice = sign_in(&site, ALICE).await;
+        assert_no_member_storage(&site, &alice, "refused mount").await;
+    }
+}
+
+// ---- one upload body per member --------------------------------------------
+
+/// A request body that sends nothing until the returned sender does, and
+/// says whether the server ever asked for it.
+fn held_body() -> (
+    Body,
+    tokio::sync::oneshot::Sender<&'static str>,
+    Arc<std::sync::atomic::AtomicBool>,
+) {
+    let (tx, rx) = tokio::sync::oneshot::channel::<&'static str>();
+    let read = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = read.clone();
+    let stream = futures_util::stream::once(async move {
+        seen.store(true, std::sync::atomic::Ordering::SeqCst);
+        rx.await.map_err(std::io::Error::other)
+    });
+    (Body::from_stream(stream), tx, read)
+}
+
+fn slow_upload(cookie: &str, body: Body) -> Request<Body> {
+    Request::post("/v1/storage/small?filename=slow")
+        .header(header::COOKIE, cookie)
+        .body(body)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_member_holds_one_upload_body_at_a_time() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let bob = sign_in(&site, BOB).await;
+    let (body, finish, reading) = held_body();
+    let first = tokio::spawn(site.app.clone().oneshot(slow_upload(&alice, body)));
+    for _ in 0..5_000 {
+        if reading.load(SeqCst) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
+    assert!(reading.load(SeqCst));
+    let (body, _never, read) = held_body();
+    let second = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        site.app.clone().oneshot(slow_upload(&alice, body)),
+    )
+    .await
+    .expect("refused without waiting")
+    .unwrap();
+    assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(!read.load(SeqCst), "the second body was read");
+    // Nobody else waits for a slow client.
+    for i in 0..20 {
+        put_ok(&site.app, &bob, &format!("b{i}"), b"b").await;
+    }
+    finish.send("abc").unwrap();
+    let first = first.await.unwrap().unwrap();
+    assert_eq!(first.status(), StatusCode::CREATED);
+    put_ok(&site.app, &alice, "after", b"a").await;
+}
+
+/// A client that hangs up mid-body must not keep the member's turn.
+#[tokio::test]
+async fn an_abandoned_body_frees_the_members_turn() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let (body, finish, _) = held_body();
+    drop(finish);
+    let r = site
+        .app
+        .clone()
+        .oneshot(slow_upload(&alice, body))
+        .await
+        .unwrap();
+    assert!(r.status().is_client_error(), "{}", r.status());
+    put_ok(&site.app, &alice, "after", b"a").await;
+}
+
+/// A member whose account is gone by the time the bytes are stored.
+struct Ghost;
+
+#[async_trait]
+impl SubjectResolver for Ghost {
+    async fn subject(&self, _parts: &Parts) -> Option<String> {
+        Some("gone".to_owned())
+    }
+    fn limits(&self) -> Option<MemberLimits> {
+        Some(MemberLimits {
+            quota_bytes: 10,
+            max_files: 10,
+            uploads_per_hour: 10,
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_upload_that_outlives_its_account_is_removed() {
+    let site = member_site(&["tool"]).await;
+    site.state.files.set_subjects(Arc::new(Ghost));
+    let r = put(&site.app, "x=y", "filename=a", b"abc").await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let left: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM storage_object WHERE state != 'deleted'")
+            .fetch_one(&site.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+}
+
+// ---- hung-up uploads and the bounds on churn ------------------------------
+
+/// The stored objects of the local adapter, part-written ones aside.
+fn blobs(dir: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| {
+            let p = e.path();
+            if p.is_dir() {
+                blobs(&p)
+            } else {
+                let skip = p.extension().is_some_and(|x| x == "tmp" || x == "key");
+                usize::from(!skip)
+            }
+        })
+        .sum()
+}
+
+async fn count(site: &Site, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap()
+}
+
+const LIVE: &str = "SELECT COUNT(*) FROM storage_object WHERE state != 'deleted'";
+const READY: &str = "SELECT COUNT(*) FROM storage_object WHERE state = 'ready'";
+
+/// Sends an upload and hangs up as soon as `reached` holds: the request's
+/// future is polled by hand and then dropped, as on a client disconnect.
+async fn hang_up_when(site: &Site, cookie: &str, reached: impl AsyncFn() -> bool) {
+    let req = Request::post("/v1/storage/small?filename=a")
+        .header(header::COOKIE, cookie)
+        .body(Body::from("abc"))
+        .unwrap();
+    let mut res = Box::pin(site.app.clone().oneshot(req));
+    for _ in 0..5_000 {
+        let done =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(res.as_mut().poll(cx).is_ready()))
+                .await;
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        if reached().await || done {
+            return;
+        }
+    }
+    panic!("the upload never got there");
+}
+
+/// Waits for background work to leave neither a live row nor a byte.
+async fn assert_nothing_kept(site: &Site) {
+    let store = site.dir.path().join("storage");
+    for _ in 0..500 {
+        if count(site, LIVE).await == 0 && blobs(&store) == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!(
+        "kept: {} rows, {} blobs",
+        count(site, LIVE).await,
+        blobs(&store)
+    );
+}
+
+#[tokio::test]
+async fn erasing_after_a_hung_up_upload_leaves_no_bytes() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let store = site.dir.path().join("storage");
+    hang_up_when(&site, &alice, async || blobs(&store) > 0).await;
+    let r = send(
+        &site.app,
+        "POST",
+        "/u/account/erase",
+        &[
+            ("cookie", alice.as_str()),
+            ("content-type", "application/x-www-form-urlencoded"),
+        ],
+        b"confirm=yes".to_vec(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_nothing_kept(&site).await;
+}
+
+#[tokio::test]
+async fn a_hung_up_upload_for_an_erased_account_is_removed() {
+    let site = member_site(&["tool"]).await;
+    site.state.files.set_subjects(Arc::new(Ghost));
+    hang_up_when(&site, "x=y", async || count(&site, READY).await > 0).await;
+    assert_nothing_kept(&site).await;
+}
+
+#[tokio::test]
+async fn a_member_may_not_store_nothing() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let r = put(&site.app, &alice, "filename=a", b"").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.json()["code"], "storage.invalid");
+    assert_eq!(count(&site, "SELECT COUNT(*) FROM storage_object").await, 0);
+    let q = get(&site.app, &alice, "/v1/storage/quota").await.json();
+    assert_eq!(q["max_file_bytes"], 10 * MIB);
+    // Staff are as before.
+    let password = fresh_password();
+    create_user(&site.state.pool, "owner", &password, "admin")
+        .await
+        .unwrap();
+    let admin = login_as(&site.app, &password).await;
+    let r = put(&site.app, &admin, "filename=a", b"").await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let q = get(&site.app, &admin, "/v1/storage/quota").await.json();
+    assert_eq!(q["max_file_bytes"], 5 * 1024 * MIB);
+}
+
+#[tokio::test]
+async fn a_member_keeps_at_most_1000_files_however_they_arrive() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let id = put_ok(&site.app, &alice, "a", b"a").await;
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 998)
+         INSERT INTO storage_object (id, subject_id, kind, blob_key, filename, content_type,
+                                     declared_bytes, size_bytes, state, created_at)
+         SELECT 'f' || i, subject_id, 'file', 'o/f' || i, 'a', 'text/plain', 1, 1, 'ready',
+                created_at
+         FROM n, storage_object WHERE storage_object.id = ?",
+    )
+    .bind(&id)
+    .execute(&site.state.pool)
+    .await
+    .unwrap();
+    // 999 kept; six at once for the last place.
+    let mut tasks = tokio::task::JoinSet::new();
+    for i in 0..6 {
+        let (app, cookie) = (site.app.clone(), alice.clone());
+        tasks.spawn(async move {
+            let r = put(&app, &cookie, &format!("filename=b{i}"), b"b").await;
+            (r.status, r.json()["code"].clone())
+        });
+    }
+    let results = tasks.join_all().await;
+    let created = results.iter().filter(|r| r.0 == StatusCode::CREATED);
+    assert_eq!(created.count(), 1, "{results:?}");
+    for r in results.iter().filter(|r| r.0 != StatusCode::CREATED) {
+        assert!(
+            *r == (StatusCode::CONFLICT, json!("storage.quota_exceeded"))
+                || *r == (StatusCode::TOO_MANY_REQUESTS, json!("rate_limited")),
+            "{results:?}"
+        );
+    }
+    assert_eq!(count(&site, LIVE).await, 1000);
+}
+
+#[tokio::test]
+async fn a_member_uploads_at_most_120_times_an_hour() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let bob = sign_in(&site, BOB).await;
+    for i in 0..120 {
+        put_ok(&site.app, &alice, &format!("f{i}"), b"a").await;
+    }
+    let r = put(&site.app, &alice, "filename=more", b"a").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r.json()["code"], "rate_limited");
+    put_ok(&site.app, &bob, "mine", b"b").await;
 }

@@ -46,8 +46,8 @@ describe('SideNav sections', () => {
 
 	it('opens the current section, keeps others closed, and remembers a toggle', async () => {
 		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو' });
-		const money = screen.getByRole('button', { name: 'پول و پرداخت' });
-		const content = screen.getByRole('button', { name: 'محتوا' });
+		const money = screen.getByRole('button', { name: 'درآمد و هزینه' });
+		const content = screen.getByRole('button', { name: 'نوشته‌ها و صفحه‌ها' });
 		expect(money).toHaveAttribute('aria-expanded', 'true');
 		expect(content).toHaveAttribute('aria-expanded', 'false');
 		expect(content).toHaveAttribute('aria-controls', expect.stringContaining('content'));
@@ -60,10 +60,33 @@ describe('SideNav sections', () => {
 
 	it('as a rail, shows every entry by its icon and keeps the name accessible (note 66)', () => {
 		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو', rail: true });
-		expect(screen.queryByRole('button', { name: 'محتوا' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'نوشته‌ها و صفحه‌ها' })).toBeNull();
 		expect(screen.getByRole('link', { name: 'وبلاگ' })).toHaveAttribute('href', '/admin/e/post');
 		expect(screen.getByRole('link', { name: 'کیف پول' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByText('وبلاگ')).toHaveClass('kit-visually-hidden');
+	});
+
+	it('folds advanced entries under «تنظیمات پیشرفته», opened when it holds the page (#366)', async () => {
+		const booking = [
+			{ label: 'نوبت‌ها', href: '/appointments', order: 22, section: 'booking' as const },
+			{ label: 'منابع', href: '/e/resource_unit', order: 26, section: 'booking' as const, advanced: true },
+			{ label: 'تنظیمات نوبت‌دهی', href: '/appointments/settings', order: 27, section: 'booking' as const, advanced: true }
+		];
+		const { unmount } = render(SideNav, { items: booking, path: '/appointments', base: '/admin', label: 'منو' });
+		const fold = screen.getByRole('button', { name: 'تنظیمات پیشرفته' });
+		expect(fold).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('link', { name: 'منابع' })).toBeNull();
+		await fireEvent.click(fold);
+		expect(screen.getByRole('link', { name: 'منابع' })).toBeVisible();
+		unmount();
+
+		localStorage.clear();
+		navSections.reload();
+		render(SideNav, { items: booking, path: '/appointments/settings', base: '/admin', label: 'منو' });
+		expect(screen.getByRole('button', { name: 'تنظیمات پیشرفته' })).toHaveAttribute('aria-expanded', 'true');
+		// Only the deepest entry is the current page.
+		expect(screen.getByRole('link', { name: 'تنظیمات نوبت‌دهی' })).toHaveAttribute('aria-current', 'page');
+		expect(screen.getByRole('link', { name: 'نوبت‌ها' })).not.toHaveAttribute('aria-current');
 	});
 
 	it('remembers the rail choice', () => {

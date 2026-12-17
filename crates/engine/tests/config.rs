@@ -158,6 +158,7 @@ async fn running_run_keeps_its_pinned_config() {
     let configs = ConfigStore::new(pool.clone(), clock.clone());
     let runs = RunStore::new(pool.clone(), clock.clone());
     let ctx = Ctx {
+        lang: None,
         actor: Actor::system(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),

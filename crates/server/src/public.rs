@@ -5,6 +5,7 @@ use crate::{
     app::AppState,
     booking::{self, BookingQuery},
     forms,
+    language::{self, PageLang},
 };
 use axum::{
     Router,
@@ -36,6 +37,7 @@ pub fn public_router() -> Router<AppState> {
         )
         .merge(booking::routes())
         .route("/{slug}", get(page_by_slug))
+        .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
 }
 
 /// Every request no route matched (#214). Without it such a request got the
@@ -175,14 +177,58 @@ pub(crate) async fn base_ctx_drafts(
     draft: Option<&ThemeSettings>,
     site_draft: Option<&SiteSettings>,
 ) -> (Value, Value) {
+    let pl = language::for_base(state, None).await;
+    base_ctx_in(state, draft, site_draft, &pl).await
+}
+
+/// [`base_ctx_drafts`] for a page in a given language: the language's site
+/// name and chrome, `site.lang`, `site.dir` and the switcher's links.
+pub(crate) async fn base_ctx_in(
+    state: &AppState,
+    draft: Option<&ThemeSettings>,
+    site_draft: Option<&SiteSettings>,
+    pl: &PageLang,
+) -> (Value, Value) {
     let nav_pages = nav_pages(state).await;
-    let has_posts = has_published_post(state).await;
-    let chrome = chrome(state).await;
-    let site_info = match site_draft {
-        Some(s) => Value::from(Serde(s)),
-        None => Value::from(Serde(&*state.live.site())),
+    // A second language lists only the pages it has, under its own address.
+    let nav_pages: Vec<Value> = if pl.prefix.is_empty() {
+        nav_pages
+    } else {
+        language::nav_pages(state, pl.lang, &nav_pages)
+            .await
+            .into_iter()
+            .map(|(slug, title)| {
+                context! { slug => format!("{}/{slug}", pl.prefix.trim_start_matches('/')), title => title }
+            })
+            .collect()
     };
-    let (header, footer) = render_chrome(state, &chrome, &site_info, &nav_pages, has_posts);
+    let has_posts = has_published_post(state).await;
+    let chrome = match &pl.chrome {
+        Some(c) => c.clone(),
+        None => chrome(state).await,
+    };
+    let site_info = match (site_draft, &pl.site) {
+        (Some(s), _) | (None, Some(s)) => Value::from(Serde(s)),
+        (None, None) => Value::from(Serde(&*state.live.site())),
+    };
+    let alternates: Vec<Value> = pl
+        .alternates
+        .iter()
+        .map(|a| context! { lang => a.lang, label => a.label, href => &a.href })
+        .collect();
+    let hreflangs: Vec<Value> = pl
+        .hreflangs
+        .iter()
+        .map(|(l, u)| context! { lang => *l, url => u })
+        .collect();
+    let site_info = context! {
+        lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
+        home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
+        hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
+        ..site_info
+    };
+    let (header, footer) =
+        render_chrome(state, &chrome, &site_info, &nav_pages, has_posts, pl.lang);
     let site = context! {
         nav_pages => nav_pages,
         has_posts => has_posts,
@@ -221,7 +267,12 @@ async fn chrome(state: &AppState) -> ChromeSettings {
 /// The menu the header shows: the owner's items, or the automatic one
 /// (published pages, then the blog once it has a published post: a link to
 /// an empty blog only makes a new site look unfinished).
-fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value], has_posts: bool) -> Vec<Value> {
+fn menu_items(
+    chrome: &ChromeSettings,
+    nav_pages: &[Value],
+    has_posts: bool,
+    lang: karb_core::text::Lang,
+) -> Vec<Value> {
     if !chrome.menu.is_empty() {
         return chrome
             .menu
@@ -239,7 +290,10 @@ fn menu_items(chrome: &ChromeSettings, nav_pages: &[Value], has_posts: bool) -> 
                 .unwrap_or_default();
             context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
         })
-        .chain(has_posts.then(|| context! { label => "وبلاگ", href => "/blog" }))
+        .chain(
+            has_posts
+                .then(|| context! { label => crate::wording::t(lang, "blog"), href => "/blog" }),
+        )
         .collect()
 }
 
@@ -274,8 +328,9 @@ fn render_chrome(
     site: &Value,
     nav_pages: &[Value],
     has_posts: bool,
+    lang: karb_core::text::Lang,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages, has_posts);
+    let menu = menu_items(chrome, nav_pages, has_posts, lang);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu
@@ -302,7 +357,11 @@ fn render_chrome(
 }
 
 pub(crate) async fn not_found(state: &AppState) -> Response {
-    let (site, theme) = base_ctx(state).await;
+    not_found_in(state, &language::for_base(state, None).await).await
+}
+
+async fn not_found_in(state: &AppState, pl: &PageLang) -> Response {
+    let (site, theme) = base_ctx_in(state, None, None, pl).await;
     match state
         .renderer
         .render("not_found.html", context! { site, theme })
@@ -392,6 +451,47 @@ pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
     })
 }
 
+/// How long a module's block loader may take before the block is skipped.
+const MODULE_BLOCK_LOAD: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The data of every module block on the page whose module is on, by block
+/// id; a block whose loader fails or is too slow is left out (and so skipped).
+async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    let mine = page
+        .doc
+        .sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
+    let mut read = None;
+    for (block, (_, module, load)) in mine {
+        if !state.modules.is_enabled(&module) {
+            continue;
+        }
+        let Some(load) = load else {
+            out.insert(block.id.clone(), serde_json::Value::Null);
+            continue;
+        };
+        if read.is_none() {
+            read = karb_core::sdk::Read::begin(&state.read_pool).await.ok();
+        }
+        let Some(read) = read.as_mut() else { continue };
+        match tokio::time::timeout(MODULE_BLOCK_LOAD, load(read, &block.props)).await {
+            Ok(Ok(v)) => {
+                out.insert(block.id.clone(), v);
+            }
+            Ok(Err(e)) => {
+                tracing::warn!(page = %page.slug, block = %block.id, error = ?e, "module block data failed; skipped")
+            }
+            Err(_) => {
+                tracing::warn!(page = %page.slug, block = %block.id, "module block data timed out; skipped")
+            }
+        }
+    }
+    out
+}
+
 /// Renders one block; any problem skips the block (never a 500).
 fn render_block(
     state: &AppState,
@@ -400,10 +500,18 @@ fn render_block(
     form: &FormState,
     posts: &Value,
     bookings: &BTreeMap<String, Value>,
+    module_data: &BTreeMap<String, serde_json::Value>,
 ) -> Option<String> {
     let def = karb_core::site::builtin_blocks()
         .iter()
-        .find(|b| b.type_ == block.type_);
+        .find(|b| b.type_ == block.type_)
+        // A module's block renders only when its data loaded (see `module_block_data`).
+        .or_else(|| {
+            module_data
+                .contains_key(&block.id)
+                .then(|| karb_core::site::module_block(&block.type_).map(|m| m.0))
+                .flatten()
+        });
     let Some(def) = def else {
         tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
         return None;
@@ -424,7 +532,7 @@ fn render_block(
     let mine = form.block_id.as_deref() == Some(block.id.as_str());
     let empty = BTreeMap::new();
     let ctx = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)) },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => module_data.get(&block.id).map(|v| Value::from(Serde(v))).unwrap_or(Value::UNDEFINED) },
         page => context! { slug => &page.slug, title => &page.title },
         posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
@@ -487,6 +595,20 @@ pub(crate) async fn render_page_drafts(
     theme: Option<&ThemeSettings>,
     site_draft: Option<&SiteSettings>,
 ) -> Response {
+    let pl = language::for_base(state, Some(&page.slug)).await;
+    render_page_in(state, page, form, preview, theme, site_draft, &pl).await
+}
+
+/// [`render_page_drafts`] in a given language.
+async fn render_page_in(
+    state: &AppState,
+    page: &Page,
+    form: &FormState,
+    preview: bool,
+    theme: Option<&ThemeSettings>,
+    site_draft: Option<&SiteSettings>,
+    pl: &PageLang,
+) -> Response {
     let wants_posts = page
         .doc
         .sections
@@ -512,6 +634,7 @@ pub(crate) async fn render_page_drafts(
             bookings.insert(b.id.clone(), view);
         }
     }
+    let module_data = module_block_data(state, page).await;
     let sections: Vec<Value> = page
         .doc
         .sections
@@ -520,7 +643,7 @@ pub(crate) async fn render_page_drafts(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings))
+                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings, &module_data))
                 .map(Value::from_safe_string)
                 .collect();
             context! {
@@ -530,7 +653,7 @@ pub(crate) async fn render_page_drafts(
             }
         })
         .collect();
-    let (site, theme) = base_ctx_drafts(state, theme, site_draft).await;
+    let (site, theme) = base_ctx_in(state, theme, site_draft, pl).await;
     match state.renderer.render(
         "page.html",
         context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },
@@ -581,6 +704,12 @@ async fn page_by_slug(
     Query(q): Query<PageQuery>,
     visit: Visit,
 ) -> Response {
+    if let Some(lang) = language::parse(&slug)
+        && language::claims(&state, lang).await
+    {
+        let res = lang_inner(&state, lang, "home", q).await;
+        return counted(&state, &visit, res);
+    }
     let res = match load_page(&state, &slug).await {
         Ok(Some(page)) => {
             let form = q.form_state();
@@ -590,6 +719,54 @@ async fn page_by_slug(
         Err(e) => server_error(&state, "page lookup", &e),
     };
     counted(&state, &visit, res)
+}
+
+/// `/{lang}/{slug}`: a page in a second language. Any other two-segment
+/// address is what the router's fallback has always made of it.
+async fn lang_page(
+    State(state): State<AppState>,
+    Path((code, slug)): Path<(String, String)>,
+    Query(q): Query<PageQuery>,
+    visit: Visit,
+    method: Method,
+    uri: Uri,
+) -> Response {
+    let Some(lang) = language::parse(&code) else {
+        return fallback(State(state), method, uri).await;
+    };
+    let res = lang_inner(&state, lang, &slug, q).await;
+    counted(&state, &visit, res)
+}
+
+async fn lang_inner(
+    state: &AppState,
+    lang: karb_core::text::Lang,
+    slug: &str,
+    q: PageQuery,
+) -> Response {
+    let to_base = |code: StatusCode| {
+        let to = if slug == "home" {
+            "/".to_owned()
+        } else {
+            format!("/{slug}")
+        };
+        (code, [(header::LOCATION, to)]).into_response()
+    };
+    let Some(pl) = language::for_lang(state, lang, Some(slug)).await else {
+        if language::plain_slug(slug) && language::retired(state, lang).await {
+            return to_base(StatusCode::MOVED_PERMANENTLY);
+        }
+        return not_found(state).await;
+    };
+    if !language::plain_slug(slug) {
+        return not_found_in(state, &pl.without_head()).await;
+    }
+    match language::translated_page(state, lang, slug).await {
+        Some(page) => render_page_in(state, &page, &q.form_state(), false, None, None, &pl).await,
+        // A page with no translation yet: the base page, not a dead link.
+        None if matches!(load_page(state, slug).await, Ok(Some(_))) => to_base(StatusCode::FOUND),
+        None => not_found_in(state, &pl.without_head()).await,
+    }
 }
 
 /// Valid when it starts `YYYY-MM-DD`; ISO-8601 strings then sort chronologically.

@@ -9,6 +9,8 @@ export class Problem extends Error {
 	errors?: Errors;
 	error_codes?: Errors;
 	current_version?: number;
+	/** One-time codes (#192): tries left. */
+	left?: number;
 
 	constructor(init: {
 		status: number;
@@ -18,6 +20,7 @@ export class Problem extends Error {
 		errors?: Errors;
 		error_codes?: Errors;
 		current_version?: number;
+		left?: number;
 	}) {
 		super(init.detail || init.title);
 		this.name = 'Problem';
@@ -28,6 +31,7 @@ export class Problem extends Error {
 		this.errors = init.errors;
 		this.error_codes = init.error_codes;
 		this.current_version = init.current_version;
+		this.left = init.left;
 	}
 }
 
@@ -61,7 +65,8 @@ export async function request<T>(method: string, path: string, body?: unknown, s
 				p.error_codes !== null && typeof p.error_codes === 'object'
 					? (p.error_codes as Errors)
 					: undefined,
-			current_version: typeof p.current_version === 'number' ? p.current_version : undefined
+			current_version: typeof p.current_version === 'number' ? p.current_version : undefined,
+			left: typeof p.left === 'number' ? p.left : undefined
 		});
 	}
 	if (res.status === 204) return undefined as T;
