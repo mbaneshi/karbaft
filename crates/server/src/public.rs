@@ -503,6 +503,7 @@ fn render_block(
     posts: &Value,
     bookings: &BTreeMap<String, Value>,
     module_data: &BTreeMap<String, serde_json::Value>,
+    lang: &str,
 ) -> Option<String> {
     let def = karb_core::site::builtin_blocks()
         .iter()
@@ -536,6 +537,8 @@ fn render_block(
     let ctx = context! {
         block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => module_data.get(&block.id).map(|v| Value::from(Serde(v))).unwrap_or(Value::UNDEFINED) },
         page => context! { slug => &page.slug, title => &page.title },
+        // The wording function `t()` reads the language from `site`.
+        site => context! { lang => lang },
         posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
@@ -602,7 +605,7 @@ pub(crate) async fn render_page_drafts(
 }
 
 /// [`render_page_drafts`] in a given language.
-async fn render_page_in(
+pub(crate) async fn render_page_in(
     state: &AppState,
     page: &Page,
     form: &FormState,
@@ -645,7 +648,10 @@ async fn render_page_in(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings, &module_data))
+                .filter_map(|b| {
+                    let lang = pl.lang.as_str();
+                    render_block(state, page, b, form, &posts, &bookings, &module_data, lang)
+                })
                 .map(Value::from_safe_string)
                 .collect();
             context! {
