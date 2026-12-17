@@ -26,7 +26,10 @@ pub enum Alert {
 
 #[async_trait]
 pub trait AlertSink: Send + Sync {
-    async fn send(&self, a: Alert);
+    /// Whether the alert reached its audience (or was already recorded as
+    /// sent). `false` means nobody was told, so a sender that keeps its own
+    /// "already sent" mark must clear it and try again later.
+    async fn send(&self, a: Alert) -> bool;
 }
 
 /// Records every alert so a test can read them back.
@@ -44,8 +47,9 @@ impl FakeAlertSink {
 
 #[async_trait]
 impl AlertSink for FakeAlertSink {
-    async fn send(&self, a: Alert) {
+    async fn send(&self, a: Alert) -> bool {
         self.sent.lock().expect("alert log lock").push(a);
+        true
     }
 }
 
@@ -55,7 +59,8 @@ pub struct LogAlertSink;
 
 #[async_trait]
 impl AlertSink for LogAlertSink {
-    async fn send(&self, a: Alert) {
+    async fn send(&self, a: Alert) -> bool {
         tracing::warn!(alert = ?a, "owner alert");
+        true
     }
 }

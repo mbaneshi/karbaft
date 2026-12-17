@@ -268,13 +268,25 @@ impl BudgetGuard {
                 .await?
                 .rows_affected()
                     == 1;
-                if fresh {
-                    self.sink
+                if fresh
+                    && !self
+                        .sink
                         .send(Alert::Budget {
                             scope,
                             percent: pct,
                         })
-                        .await;
+                        .await
+                {
+                    // Nobody was told: clear the mark so the next check tries
+                    // again (say, once the owner has linked a channel).
+                    sqlx::query(
+                        "DELETE FROM engine_alert_sent WHERE \"window\" = ? AND kind = ? AND threshold = ?",
+                    )
+                    .bind(window)
+                    .bind(kind)
+                    .bind(i64::from(pct))
+                    .execute(&self.pool)
+                    .await?;
                 }
             }
         }

@@ -335,7 +335,7 @@ impl Runner {
         let held = match wallet::hold(
             &purse,
             AI_CAPABILITY,
-            &self.hold_ref(&run.id.0, step_no).await?,
+            &self.next_hold_ref(&purse, &run.id.0, step_no).await?,
             prices.ai_hold_rial,
         )
         .await
@@ -412,16 +412,31 @@ impl Runner {
     /// `engine:{run}:{step}:{n}`, `n` counting the step's earlier holds. A
     /// crashed step resumes with the same step number, and `wallet::hold`
     /// hands back an old hold for a repeated reference, so a retry must use
-    /// a new one.
-    async fn hold_ref(&self, run_id: &str, step_no: i64) -> anyhow::Result<String> {
+    /// a new one. The crash may have left an earlier hold open (it expires
+    /// after 15 minutes, the retry comes after the lease), and that money
+    /// must not block the retry: this step's open holds are released first.
+    /// Called under the spend lock, so no call of this step is in flight.
+    async fn next_hold_ref(
+        &self,
+        purse: &WalletCtx<'_>,
+        run_id: &str,
+        step_no: i64,
+    ) -> anyhow::Result<String> {
         let prefix = format!("engine:{run_id}:{step_no}:");
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
+        let earlier: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, state FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
         )
         .bind(&prefix)
-        .fetch_one(&self.deps.pool)
+        .fetch_all(&self.deps.pool)
         .await?;
-        Ok(format!("{prefix}{n}"))
+        for (id, state) in &earlier {
+            if state == "open"
+                && let Err(e) = wallet::release(purse, wallet::HoldId(*id)).await
+            {
+                tracing::warn!(run_id, step_no, error = %e, "stale wallet hold not released");
+            }
+        }
+        Ok(format!("{prefix}{}", earlier.len()))
     }
 
     /// One tool call: a step resuming on an approved approval finishes from

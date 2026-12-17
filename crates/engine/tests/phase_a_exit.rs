@@ -1264,3 +1264,27 @@ async fn free_mode_runs_and_charges_nothing() {
         .unwrap();
     assert_eq!(wallet_rows, 0);
 }
+
+#[tokio::test]
+async fn a_crashed_steps_own_open_hold_does_not_block_its_retry() {
+    let t = setup(cheap()).await;
+    // Room for one hold of 50,000, not two.
+    fund(&t, 80_000).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    // What a crash leaves behind: the step's first hold, still open (it
+    // expires after 15 minutes, but the run is retried after the lease).
+    wallet::hold(
+        &WalletCtx::new(&t.pool, &t.human),
+        wallet::AI_CAPABILITY,
+        &format!("engine:{}:1:0", id.0),
+        50_000,
+    )
+    .await
+    .unwrap();
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(wallet_now(&t).await.held_rial, 0);
+}

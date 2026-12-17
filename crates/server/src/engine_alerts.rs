@@ -10,10 +10,12 @@
 //!   They are logged and recorded as an audited `engine_alert.provider`
 //!   event; no operator push channel exists yet.
 //!
-//! The same alert is recorded at most once in 24 hours, so a hundred runs
-//! hitting an empty wallet make one message. An owner alert is recorded only
-//! when a channel took it: with no Bale or SMS set up, nothing is marked as
-//! sent and the next alert tries again. No prompt, reply, phone number or
+//! `WalletShort` and the provider alerts are recorded at most once in 24
+//! hours, so a hundred runs hitting an empty wallet make one message. `Budget`
+//! is not limited here: the budget guard already sends each threshold once per
+//! window and role, and clears its mark when `send` says nobody was told. An
+//! owner alert is recorded only when a channel took it: with no Bale or SMS
+//! set up, nothing is marked as sent and the next alert tries again. No prompt, reply, phone number or
 //! key is ever written here.
 
 use chrono::Duration;
@@ -45,7 +47,15 @@ impl OwnerAlertSink {
         OwnerAlertSink { pool, clock, ids }
     }
 
-    async fn record(&self, key: &str, event: &str, owner_text: Option<&str>) -> anyhow::Result<()> {
+    /// `Ok(true)`: recorded now, or already recorded in the last day.
+    /// `Ok(false)`: the owner has no channel, so nothing was recorded.
+    async fn record(
+        &self,
+        key: &str,
+        event: &str,
+        owner_text: Option<&str>,
+        dedupe: bool,
+    ) -> anyhow::Result<bool> {
         let ctx = Ctx {
             actor: Actor::system(),
             clock: self.clock.clone(),
@@ -62,14 +72,14 @@ impl OwnerAlertSink {
         .bind(&since)
         .fetch_optional(&mut *tx)
         .await?;
-        if recent.is_some() {
-            return Ok(());
+        if dedupe && recent.is_some() {
+            return Ok(true);
         }
         if let Some(text) = owner_text
             && !notify::owner(&mut tx, &ctx, text).await?
         {
             tracing::warn!(key, "engine alert: the owner has no channel set up");
-            return Ok(());
+            return Ok(false);
         }
         eventlog::append(
             &mut tx,
@@ -86,7 +96,7 @@ impl OwnerAlertSink {
         )
         .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -134,11 +144,16 @@ fn route(a: &Alert) -> (String, &'static str, Option<String>) {
 
 #[async_trait::async_trait]
 impl AlertSink for OwnerAlertSink {
-    async fn send(&self, a: Alert) {
+    async fn send(&self, a: Alert) -> bool {
         tracing::warn!(alert = ?a, "engine alert");
         let (key, event, text) = route(&a);
-        if let Err(e) = self.record(&key, event, text.as_deref()).await {
-            tracing::warn!(error = %e, key, "engine alert not recorded");
+        let dedupe = !matches!(a, Alert::Budget { .. });
+        match self.record(&key, event, text.as_deref(), dedupe).await {
+            Ok(told) => told,
+            Err(e) => {
+                tracing::warn!(error = %e, key, "engine alert not recorded");
+                false
+            }
         }
     }
 }
@@ -244,6 +259,31 @@ mod tests {
         assert!(owner_messages(&state).await.is_empty());
         assert_eq!(events(&state, PROVIDER_EVENT).await, 2);
         assert_eq!(events(&state, OWNER_EVENT).await, 0);
+    }
+
+    #[tokio::test]
+    async fn budget_alerts_of_different_roles_are_both_sent() {
+        // The budget guard already dedupes by window, role and threshold;
+        // the sink must not collapse two roles (or two days) into one.
+        let dir = tempfile::tempdir().unwrap();
+        let (state, sink) = site(dir.path(), true).await;
+        let a = Alert::Budget {
+            scope: BudgetScope::RoleDay,
+            percent: 80,
+        };
+        sink.send(a.clone()).await;
+        sink.send(a).await;
+        assert_eq!(owner_messages(&state).await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn send_says_whether_anyone_was_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, sink) = site(dir.path(), false).await;
+        assert!(!sink.send(short()).await, "no channel: nobody was told");
+        set_channel(&state).await;
+        assert!(sink.send(short()).await);
+        assert!(sink.send(short()).await, "already recorded counts as done");
     }
 
     #[tokio::test]
