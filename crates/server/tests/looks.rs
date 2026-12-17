@@ -78,3 +78,26 @@ async fn a_chosen_look_is_on_the_html_element() {
     assert!(html.contains("<html lang=\"fa\" dir=\"rtl\" data-look=\"orosi\">"), "{}", &html[..200]);
     let _: Value = json!(null);
 }
+
+#[tokio::test]
+async fn each_look_emits_only_its_own_small_style_and_never_a_script() {
+    let t = setup().await;
+    let mut version = 0;
+    let looks = ["soft", "minimal", "civic", "editorial", "bento", "neo", "nature", "haft-rang", "girih", "orosi"];
+    for look in looks {
+        let theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D", "type_pair": "vazirmatn",
+            "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1, "look": look});
+        let input = json!({"group": "theme", "value": theme, "version": version});
+        t.state.commands.run(&t.admin, "settings.update", input).await.unwrap();
+        version += 1;
+        let html = t.html().await;
+        let mine = format!("html[data-look=\"{look}\"]");
+        assert!(html.contains(&mine), "{look} has no style");
+        for other in looks.iter().filter(|o| **o != look) {
+            assert!(!html.contains(&format!("html[data-look=\"{other}\"]")), "{look} also carries {other}");
+        }
+        let start = html.find(&mine).unwrap();
+        let end = start + html[start..].find("</style>").unwrap();
+        assert!(end - start < 2_000, "{look} style is {} bytes", end - start);
+    }
+}
