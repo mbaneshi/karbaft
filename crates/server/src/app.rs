@@ -626,8 +626,10 @@ async fn build_parts(
             clock: clock.clone(),
         }));
     }
-    // Members keep files only where there is an app for them to do it from.
-    if end_users.enabled() && config.apps.contains_key("cad") {
+    // Members keep files only where there is an app for them to do it from
+    // (and, per request, while it may be served: `member_storage_open`).
+    let mounts = modules.app_mounts();
+    if end_users.enabled() && mounts.iter().any(|(id, _)| config.apps.contains_key(id)) {
         files.set_subjects(Arc::new(crate::end_users::MemberSubjects {
             pool: pool.clone(),
             clock: clock.clone(),

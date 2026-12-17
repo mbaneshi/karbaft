@@ -24,7 +24,9 @@
 //! An end user under [`MemberLimits`] has private small files only: list,
 //! `small`, download, preview, delete and their own quota. `kind=media`,
 //! multipart uploads, shares and setting quotas are refused; an empty file,
-//! a file over their count and an upload over their hourly cap too. A new route
+//! a file over their count and an upload over their hourly cap too. They
+//! upload one file at a time (a second gets 429), and their storage is shut
+//! while no configured app may be served. A new route
 //! here must say which side it is on ([`Caller::unrestricted`]).
 
 use crate::{
@@ -32,7 +34,7 @@ use crate::{
     app::AppState,
     end_users::delete_if_there,
     problem::Problem,
-    storage::{MemberLimits, problem},
+    storage::{MemberLimits, MemberTurn, problem},
 };
 use axum::{
     Json, Router,
@@ -162,16 +164,23 @@ impl FromRequestParts<AppState> for Caller {
         };
         let resolver = state.files.subjects();
         match resolver.subject(parts).await {
-            Some(subject) if valid_subject(&subject) => Ok(Caller {
-                ctx: ctx(Actor {
-                    sub: format!("subject:{subject}"),
-                    username: "end-user".into(),
-                    perms: Vec::new(),
-                    kind: ActorKind::Visitor,
-                }),
-                own: Some(subject),
-                limits: resolver.limits(),
-            }),
+            // A member also needs an app that may be served right now.
+            Some(subject)
+                if valid_subject(&subject)
+                    && (resolver.limits().is_none()
+                        || crate::app_mounts::member_storage_open(state)) =>
+            {
+                Ok(Caller {
+                    ctx: ctx(Actor {
+                        sub: format!("subject:{subject}"),
+                        username: "end-user".into(),
+                        perms: Vec::new(),
+                        kind: ActorKind::Visitor,
+                    }),
+                    own: Some(subject),
+                    limits: resolver.limits(),
+                })
+            }
             _ => Err(refused),
         }
     }
@@ -322,6 +331,15 @@ async fn small(
     }
     let subject = caller.subject_for(q.subject.as_deref())?;
     // Before the body is read: a refused attempt costs nothing.
+    let turn = match caller.limits {
+        Some(_) => Some(
+            state
+                .files
+                .try_member_turn(&subject)
+                .ok_or_else(Problem::rate_limited)?,
+        ),
+        None => None,
+    };
     let now = karb_core::clock::Clock::now(state.clock.as_ref());
     if caller.limits.is_some() && !state.files.member_may_upload(&subject, now) {
         return Err(Problem::rate_limited());
@@ -340,7 +358,8 @@ async fn small(
         .to_owned();
     // On its own task: a client that hangs up drops this future, and the
     // store must still finish, or clean up after itself.
-    let f = tokio::spawn(store(state, caller, subject, q, ct, bytes.to_vec()))
+    let bytes = Vec::from(bytes);
+    let f = tokio::spawn(store(state, caller, turn, subject, q, ct, bytes))
         .await
         .map_err(|e| Problem::internal(&e.into()))??;
     Ok((StatusCode::CREATED, Json(json!(f))))
@@ -350,34 +369,30 @@ async fn small(
 async fn store(
     state: AppState,
     caller: Caller,
+    // Kept to the end, so the count stays true while this file is added.
+    _turn: Option<MemberTurn>,
     subject: String,
     q: SmallQuery,
     content_type: String,
     bytes: Vec<u8>,
 ) -> Result<FileView, Problem> {
     let storage = caller.storage(&state);
-    // Kept to the end, so the count stays true while this file is added.
-    let _turn = match caller.limits {
-        Some(l) => {
-            let turn = state.files.member_turn(&subject).await;
-            let kept: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
-            )
-            .bind(&subject)
-            .fetch_one(&state.pool)
-            .await
-            .map_err(|e| Problem::internal(&e.into()))?;
-            if kept as u64 >= l.max_files {
-                return Err(Problem::new(
-                    StatusCode::CONFLICT,
-                    "storage.quota_exceeded",
-                    format!("at most {} files can be kept", l.max_files),
-                ));
-            }
-            Some(turn)
+    if let Some(l) = caller.limits {
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
+        )
+        .bind(&subject)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(|e| Problem::internal(&e.into()))?;
+        if kept as u64 >= l.max_files {
+            return Err(Problem::new(
+                StatusCode::CONFLICT,
+                "storage.quota_exceeded",
+                format!("at most {} files can be kept", l.max_files),
+            ));
         }
-        None => None,
-    };
+    }
     let f = storage
         .put_small(
             &caller.ctx,

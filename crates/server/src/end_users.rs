@@ -131,7 +131,7 @@ async fn subject_of(parts: &Parts, state: &AppState) -> Result<Option<String>, P
 /// End-user sign-in as the plans' [`SubjectSource`](crate::plans::SubjectSource)
 /// and file storage's [`SubjectResolver`]: whoever holds a live `karb_member`
 /// session. `build_app_with` attaches it to plans when `[end_users]` is
-/// configured, and to storage when `[apps] cad` is too.
+/// configured, and to storage when `[apps]` names a mounted module too.
 pub struct MemberSubjects {
     pub pool: sqlx::SqlitePool,
     pub clock: std::sync::Arc<dyn karb_core::clock::Clock>,

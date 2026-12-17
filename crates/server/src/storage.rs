@@ -11,8 +11,8 @@
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
 //! [`SubjectResolver`] is the seam it plugs into. The app attaches
-//! [`crate::end_users::MemberSubjects`] when `[end_users]` and `[apps] cad`
-//! are both set; otherwise the [`NoEndUsers`] stub resolves nobody, so only
+//! [`crate::end_users::MemberSubjects`] when `[end_users]` is set and
+//! `[apps]` names a module with an app mount; otherwise the [`NoEndUsers`] stub resolves nobody, so only
 //! signed-in site users (with `storage:*`) reach the API.
 
 use crate::app::AppState;
@@ -36,12 +36,11 @@ use karb_core::wallet::PriceList;
 use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::{Arc, RwLock};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
-use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::MissedTickBehavior;
 
 /// Who an end-user request acts for: an opaque subject id, or `None`.
@@ -84,8 +83,8 @@ pub struct Files {
     subjects: RwLock<Arc<dyn SubjectResolver>>,
     /// Sized by the attached resolver's [`MemberLimits`].
     member_uploads: RwLock<Arc<RateLimiter>>,
-    /// Striped by subject: one upload of a member at a time.
-    member_turns: [Mutex<()>; 16],
+    /// Members with an upload under way.
+    member_busy: Arc<Mutex<HashSet<String>>>,
     pool: SqlitePool,
     prices: Option<PriceList>,
 }
@@ -119,13 +118,29 @@ impl Files {
         limiter.allow(subject, now)
     }
 
-    /// Held while a member's files are counted and one more is stored, so
-    /// that uploads arriving together cannot all pass the count.
-    pub async fn member_turn(&self, subject: &str) -> MutexGuard<'_, ()> {
-        let mut h = DefaultHasher::new();
-        subject.hash(&mut h);
-        let stripe = h.finish() as usize % self.member_turns.len();
-        self.member_turns[stripe].lock().await
+    /// The member's one upload, or `None` while another is under way. Taken
+    /// before the body is read and held until the file is stored: one body
+    /// per member in memory, and uploads arriving together cannot all pass
+    /// the file count. A slow client holds up nobody but itself.
+    pub fn try_member_turn(&self, subject: &str) -> Option<MemberTurn> {
+        let mut busy = self.member_busy.lock().expect("not poisoned");
+        busy.insert(subject.to_owned()).then(|| MemberTurn {
+            busy: self.member_busy.clone(),
+            subject: subject.to_owned(),
+        })
+    }
+}
+
+/// Frees the member's turn when dropped.
+pub struct MemberTurn {
+    busy: Arc<Mutex<HashSet<String>>>,
+    subject: String,
+}
+
+impl Drop for MemberTurn {
+    fn drop(&mut self) {
+        let mut busy = self.busy.lock().expect("not poisoned");
+        busy.remove(&self.subject);
     }
 }
 
@@ -162,6 +177,12 @@ fn signing_secret(dir: &std::path::Path) -> anyhow::Result<Vec<u8>> {
     Ok(raw.to_vec())
 }
 
+/// Where the local adapter keeps its files.
+pub fn local_dir(config: &Config) -> PathBuf {
+    let dir = config.storage.local_dir.clone();
+    dir.unwrap_or_else(|| config.data_dir.join("storage"))
+}
+
 /// The storage capability from `[storage]`.
 pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
     let c = &config.storage;
@@ -169,10 +190,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
     let (blob, local): (Arc<dyn karb_core::storage::BlobStore>, _) = match c.backend {
         Backend::Local => {
-            let dir = c
-                .local_dir
-                .clone()
-                .unwrap_or_else(|| config.data_dir.join("storage"));
+            let dir = local_dir(config);
             let disk = Arc::new(LocalDisk::new(
                 &dir,
                 config.base_url.clone(),
@@ -207,7 +225,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         local,
         subjects: RwLock::new(Arc::new(NoEndUsers)),
         member_uploads: RwLock::new(member_uploads(0)),
-        member_turns: Default::default(),
+        member_busy: Default::default(),
         pool,
         prices,
     })

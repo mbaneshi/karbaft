@@ -3,7 +3,8 @@
 //! users only. Generic: this file names no module.
 //!
 //! An address is the site's not-found page unless the module is on,
-//! `[end_users]` is set and the directory exists. Then `GET /<prefix>` goes
+//! `[end_users]` is set, and the directory exists and is not refused (it may
+//! neither hold `data_dir` nor overlap the local storage directory). Then `GET /<prefix>` goes
 //! to `/<prefix>/`, and a visitor who is not signed in goes to `/u/sign-in`.
 //!
 //! These files come from disk on the public internet. A requested path is
@@ -13,6 +14,7 @@
 use crate::app::AppState;
 use crate::end_users::{MaybeSubject, query_encode};
 use crate::public::{not_found, server_error};
+use crate::storage::local_dir;
 use axum::{
     Router,
     extract::{Path, State, rejection::PathRejection},
@@ -20,9 +22,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use karb_core::config::Config;
+use karb_core::storage::Backend;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path as FsPath, PathBuf};
 
 const INDEX: &str = "index.html";
 
@@ -31,15 +35,21 @@ const INDEX: &str = "index.html";
 pub fn routes(state: &AppState) -> Router<AppState> {
     let mounts = state.modules.app_mounts();
     let ids: Vec<&str> = mounts.iter().map(|(id, _)| id.as_str()).collect();
-    for warning in config_warnings(&state.config.apps, &ids) {
+    let signs_in = state.end_users.enabled();
+    for warning in config_warnings(&state.config.apps, &ids, signs_in) {
         tracing::warn!("{warning}");
+    }
+    for id in &ids {
+        if let Err(why) = app_dir(&state.config, id) {
+            log_refused(id, why);
+        }
     }
     let mut router = Router::new();
     for (module, mount) in mounts {
         let prefix = mount.prefix;
         let m = module.clone();
         let bare = get(move |State(state): State<AppState>, uri: Uri| async move {
-            if root_of(&state, &m).await.is_none() {
+            if root_of(&state, &m).is_none() {
                 return not_found(&state).await;
             }
             let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
@@ -76,39 +86,106 @@ pub fn routes(state: &AppState) -> Router<AppState> {
 }
 
 /// What the boot log says about `[apps]`, given the compiled mounts' modules.
-fn config_warnings(apps: &BTreeMap<String, PathBuf>, mounted: &[&str]) -> Vec<String> {
-    apps.iter()
-        .filter_map(|(key, dir)| {
-            if !mounted.contains(&key.as_str()) {
-                Some(format!(
-                    "[apps] {key}: no module in this build has an app by that name; ignored"
-                ))
-            } else if !dir.is_dir() {
-                Some(format!(
-                    "[apps] {key}: {} is not a directory; the app is not served",
-                    dir.display()
-                ))
-            } else {
-                None
-            }
-        })
-        .collect()
+fn config_warnings(
+    apps: &BTreeMap<String, PathBuf>,
+    mounted: &[&str],
+    signs_in: bool,
+) -> Vec<String> {
+    let nobody = (!signs_in && !apps.is_empty()).then(|| {
+        "[apps] is set without [end_users]: no app is served and members keep no files".to_owned()
+    });
+    let each = apps.iter().filter_map(|(key, dir)| {
+        if !mounted.contains(&key.as_str()) {
+            Some(format!(
+                "[apps] {key}: no module in this build has an app by that name; ignored"
+            ))
+        } else if !dir.is_dir() {
+            Some(format!(
+                "[apps] {key}: {} is not a directory; the app is not served",
+                dir.display()
+            ))
+        } else {
+            None
+        }
+    });
+    nobody.into_iter().chain(each).collect()
 }
 
 /// The canonical directory to serve from, or `None` when the app is absent.
 /// Resolved per request, so a deploy may swap a symlink under a running site.
-async fn root_of(state: &AppState, module: &str) -> Option<PathBuf> {
+fn root_of(state: &AppState, module: &str) -> Option<PathBuf> {
     if !state.modules.is_enabled(module) || !state.end_users.enabled() {
         return None;
     }
-    let root = tokio::fs::canonicalize(state.config.apps.get(module)?)
-        .await
-        .ok()?;
-    tokio::fs::metadata(&root)
-        .await
-        .ok()?
-        .is_dir()
-        .then_some(root)
+    app_dir(&state.config, module).unwrap_or_else(|why| {
+        log_refused(module, why);
+        None
+    })
+}
+
+fn log_refused(module: &str, why: &str) {
+    tracing::error!("[apps] {module}: the directory {why}; the app is not served");
+}
+
+/// The configured directory, canonical. `Ok(None)` when there is none;
+/// `Err` says why the one there is may not be served.
+fn app_dir(config: &Config, module: &str) -> Result<Option<PathBuf>, &'static str> {
+    let dir = config.apps.get(module);
+    let Some(root) = dir.and_then(|d| std::fs::canonicalize(d).ok()) else {
+        return Ok(None);
+    };
+    if !root.is_dir() {
+        return Ok(None);
+    }
+    // The database and, by default, the stored files live there. A directory
+    // nested inside it is fine. What cannot be checked is refused.
+    let data = std::fs::canonicalize(&config.data_dir);
+    if data.and_then(|data| within(&data, &root)).unwrap_or(true) {
+        return Err("is or holds data_dir");
+    }
+    if config.storage.backend == Backend::Local {
+        let overlaps = match std::fs::canonicalize(local_dir(config)) {
+            Ok(blobs) => {
+                within(&blobs, &root).unwrap_or(true) || within(&root, &blobs).unwrap_or(true)
+            }
+            // Nothing is stored yet.
+            Err(e) => e.kind() != ErrorKind::NotFound,
+        };
+        if overlaps {
+            return Err("overlaps the local storage directory");
+        }
+    }
+    Ok(Some(root))
+}
+
+/// Whether canonical `inner` is `outer` or below it. By file identity, so
+/// that another spelling on a disk that ignores case still counts.
+#[cfg(unix)]
+fn within(inner: &FsPath, outer: &FsPath) -> std::io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let id = |p: &FsPath| std::fs::metadata(p).map(|m| (m.dev(), m.ino()));
+    let outer = id(outer)?;
+    for dir in inner.ancestors() {
+        if id(dir)? == outer {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(not(unix))]
+fn within(inner: &FsPath, outer: &FsPath) -> std::io::Result<bool> {
+    Ok(inner.starts_with(outer))
+}
+
+/// Whether members may keep files: some app is configured for a module that
+/// is on, and its mount is not refused.
+pub fn member_storage_open(state: &AppState) -> bool {
+    state.modules.app_mounts().iter().any(|(id, _)| {
+        state.modules.is_enabled(id)
+            && state.config.apps.contains_key(id)
+            && app_dir(&state.config, id).is_ok()
+    })
 }
 
 enum Found {
@@ -120,7 +197,7 @@ enum Found {
 }
 
 /// Reads `root/name`. `root` is canonical; `name` has passed [`plain`].
-async fn read_inside(root: &std::path::Path, name: &str) -> Found {
+async fn read_inside(root: &FsPath, name: &str) -> Found {
     let real = match tokio::fs::canonicalize(root.join(name)).await {
         Ok(real) => real,
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
@@ -156,7 +233,7 @@ async fn serve(
     uri: &Uri,
     path: &str,
 ) -> Response {
-    let Some(root) = root_of(state, module).await else {
+    let Some(root) = root_of(state, module) else {
         return not_found(state).await;
     };
     if who.is_none() {
@@ -213,11 +290,20 @@ mod tests {
     fn warns_about_unknown_keys_and_missing_directories() {
         let dir = tempfile::tempdir().unwrap();
         let apps = |key: &str, path: PathBuf| BTreeMap::from([(key.to_owned(), path)]);
-        assert!(config_warnings(&apps("cad", dir.path().into()), &["cad"]).is_empty());
-        let w = config_warnings(&apps("cda", dir.path().into()), &["cad"]);
+        assert!(config_warnings(&apps("cad", dir.path().into()), &["cad"], true).is_empty());
+        let w = config_warnings(&apps("cda", dir.path().into()), &["cad"], true);
         assert!(w.len() == 1 && w[0].contains("[apps] cda"), "{w:?}");
-        let w = config_warnings(&apps("cad", dir.path().join("nope")), &["cad"]);
+        let w = config_warnings(&apps("cad", dir.path().join("nope")), &["cad"], true);
         assert!(w.len() == 1 && w[0].contains("nope"), "{w:?}");
+    }
+
+    #[test]
+    fn warns_about_apps_without_sign_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let apps = BTreeMap::from([("cad".to_owned(), dir.path().to_path_buf())]);
+        let w = config_warnings(&apps, &["cad"], false);
+        assert!(w.len() == 1 && w[0].contains("[end_users]"), "{w:?}");
+        assert!(config_warnings(&BTreeMap::new(), &["cad"], false).is_empty());
     }
 
     #[test]

@@ -17,6 +17,7 @@ use karb_core::{
     config::{Config, EndUsersConfig},
     end_user,
     module::Module,
+    sdk::{AppMount, ModuleBuilder},
     site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
@@ -57,14 +58,26 @@ struct T {
     _dir: tempfile::TempDir,
 }
 
+/// A module with an app mount: with its `[apps]` key, members keep files.
+struct Tool;
+
+impl Module for Tool {
+    fn manifest(&self) -> &'static str {
+        "id = \"tool\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.app_mount(AppMount { prefix: "tool" });
+    }
+}
+
 async fn setup_with(end_users: Option<EndUsersConfig>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let config = Config {
         end_users,
-        apps: [("cad".to_owned(), dir.path().join("app"))].into(),
+        apps: [("tool".to_owned(), dir.path().join("app"))].into(),
         ..Config::minimal(dir.path())
     };
-    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(Tool)];
     let sms = Arc::new(Sms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();

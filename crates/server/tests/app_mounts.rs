@@ -15,6 +15,7 @@ use karb_core::{
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     ctx::Ctx,
+    db::DB_FILE,
     module::Module,
     sdk::{AppMount, ModuleBuilder},
     site::SiteModule,
@@ -80,11 +81,21 @@ async fn setup_with(
     apps: Option<PathBuf>,
     end_users: Option<EndUsersConfig>,
 ) -> T {
-    let config = Config {
+    setup_config(dir, apps, end_users, |_, _| {}).await
+}
+
+async fn setup_config(
+    dir: tempfile::TempDir,
+    apps: Option<PathBuf>,
+    end_users: Option<EndUsersConfig>,
+    edit: fn(&mut Config, &Path),
+) -> T {
+    let mut config = Config {
         end_users,
         apps: apps.map(|p| ("cad".to_owned(), p)).into_iter().collect(),
         ..Config::minimal(dir.path().join("data"))
     };
+    edit(&mut config, dir.path());
     let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(Tool)];
     let sms = Arc::new(Sms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
@@ -333,6 +344,95 @@ async fn disabled_module_is_not_found() {
         .await
         .unwrap();
     for uri in ["/cad", "/cad/", "/cad/a.js"] {
+        assert_site_not_found(&get(&t, uri, Some(&c)).await, uri);
+    }
+}
+
+/// The database and blobs live in the data directory: a mount that would
+/// reach them serves nothing.
+#[tokio::test]
+async fn a_directory_that_holds_the_data_is_refused() {
+    type Apps = fn(&Path) -> PathBuf;
+    let cases: [(&str, Apps); 6] = [
+        ("the data dir", |d| d.join("data")),
+        ("its parent", |d| d.to_path_buf()),
+        ("the root", |_| PathBuf::from("/")),
+        ("a symlink to it", |d| {
+            symlink(d.join("data"), d.join("link")).unwrap();
+            d.join("link")
+        }),
+        ("the storage dir", |d| d.join("data/storage")),
+        ("inside the storage dir", |d| {
+            let dir = d.join("data/storage/objects");
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        }),
+    ];
+    for (case, apps) in cases {
+        let dir = files();
+        std::fs::create_dir_all(dir.path().join("data")).unwrap();
+        let apps = apps(dir.path());
+        let t = setup_with(dir, Some(apps), Some(EndUsersConfig::default())).await;
+        let c = sign_in(&t).await;
+        assert!(t.dir.path().join("data").join(DB_FILE).is_file());
+        let db = format!("/cad/{DB_FILE}");
+        for uri in ["/cad", "/cad/", db.as_str(), "/cad/storage/signing.key"] {
+            assert_site_not_found(&get(&t, uri, Some(&c)).await, &format!("{case} {uri}"));
+        }
+    }
+}
+
+/// On a filesystem that ignores case, another spelling is the same directory.
+#[tokio::test]
+async fn another_spelling_of_the_data_dir_is_refused() {
+    let dir = files();
+    std::fs::create_dir_all(dir.path().join("data")).unwrap();
+    let other = dir.path().join("DATA");
+    if !other.is_dir() {
+        return;
+    }
+    let t = setup_with(dir, Some(other), Some(EndUsersConfig::default())).await;
+    let c = sign_in(&t).await;
+    assert_site_not_found(&get(&t, &format!("/cad/{DB_FILE}"), Some(&c)).await, "DATA");
+}
+
+#[tokio::test]
+async fn a_directory_inside_the_data_dir_is_served() {
+    let dir = files();
+    let app = dir.path().join("data/apps/cad");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(app.join("a.js"), "JS").unwrap();
+    let t = setup_with(dir, Some(app), Some(EndUsersConfig::default())).await;
+    let c = sign_in(&t).await;
+    assert_eq!(get(&t, "/cad/a.js", Some(&c)).await.body, "JS");
+}
+
+#[tokio::test]
+async fn a_symlink_swapped_to_the_data_dir_is_refused() {
+    let dir = files();
+    let link = dir.path().join("current");
+    symlink(dir.path().join("app"), &link).unwrap();
+    let t = setup_with(dir, Some(link.clone()), Some(EndUsersConfig::default())).await;
+    let c = sign_in(&t).await;
+    assert_eq!(get(&t, "/cad/a.js", Some(&c)).await.body, "JS");
+    std::fs::remove_file(&link).unwrap();
+    symlink(t.dir.path().join("data"), &link).unwrap();
+    for uri in ["/cad/", &format!("/cad/{DB_FILE}")] {
+        assert_site_not_found(&get(&t, uri, Some(&c)).await, uri);
+    }
+}
+
+/// `[storage] local_dir` may be anywhere; the mount may not overlap it.
+#[tokio::test]
+async fn a_directory_that_holds_the_local_storage_is_refused() {
+    let dir = files();
+    let app = dir.path().join("app");
+    let t = setup_config(dir, Some(app), Some(EndUsersConfig::default()), |c, d| {
+        c.storage.local_dir = Some(d.join("app/blobs"));
+    })
+    .await;
+    let c = sign_in(&t).await;
+    for uri in ["/cad/", "/cad/a.js", "/cad/blobs/signing.key"] {
         assert_site_not_found(&get(&t, uri, Some(&c)).await, uri);
     }
 }
