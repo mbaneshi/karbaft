@@ -88,3 +88,14 @@ async fn the_compare_address_is_not_a_licence_id() {
     let batch = json!({"licenses": [license("compare", "الف", json!([]))]});
     assert!(s.run("licenses.import", batch).await.is_err());
 }
+
+#[tokio::test]
+async fn ids_that_break_links_are_rejected() {
+    let s = site().await;
+    for bad in ["a b", "a?b", "a#b", "..", "a%2Fb", "ب"] {
+        let batch = json!({"licenses": [license(bad, "الف", json!([]))]});
+        let err = s.run("licenses.import", batch).await.unwrap_err();
+        assert!(matches!(err, CommandError::Invalid(_)), "{bad}: {err:?}");
+    }
+    assert_eq!(count(&s, "licenses_license").await, 0);
+}

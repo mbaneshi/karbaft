@@ -71,10 +71,13 @@ fn invalid(pointer: String, message: &str) -> CommandError {
 fn check(input: &ImportInput) -> Result<(), CommandError> {
     for (i, l) in input.licenses.iter().enumerate() {
         // `compare` is the address of the stage-2 comparison page.
-        if l.id.trim().is_empty() || l.id.contains('/') || l.id == "compare" {
+        let plain =
+            l.id.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if l.id.is_empty() || !plain || l.id == "compare" {
             return Err(invalid(
                 format!("/licenses/{i}/id"),
-                "id is empty, has a slash or is reserved",
+                "id must be letters, digits, _ or - and not reserved",
             ));
         }
         for (j, it) in l.items.iter().enumerate() {
