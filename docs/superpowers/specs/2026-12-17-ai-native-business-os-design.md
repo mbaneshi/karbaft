@@ -105,9 +105,16 @@ As #359: add `transcribe`, `vision`, `ocr`, `extract` and `embed` to the AI cont
 As #326: goals with a measure, target and period; a workflow that runs each morning, reads the measures, and writes one short brief: what it noticed, what that is based on, one question, up to three proposals. A quiet day costs nothing and sends nothing. Research on the outside world (market, competitors, season) is read-only, cites its sources, and cannot call tools that change anything.
 *Done when:* the founder gets the brief on karbaft.ir for seven days running and marks whether each one was worth reading.
 
+### Builder's calls (check these)
+- **Drafts are not sent.** Approving a lead reply or follow-up saves it; the owner sends it by hand. Sending needs an outbound command, consent and metering, and is later work.
+- **Senses fill records that already exist.** A voice note becomes a lead draft; a photo or document becomes a knowledge source with the fields read from it. No accounting or invoice records in this spec.
+- **Live tests do not block the next part.** A part may start once its automated tests pass; its karbaft.ir test stays open until the founder deploys, with AI configured and a funded wallet. karbaft.ir ships `leads` only, so booking and shop read tools are proved by automated tests.
+- **Outside research starts from sources the owner supplies** (addresses, documents). Web search is a later, optional extra (FD-21).
+
 ## 7. Open, for the founder
 
-1. **When does building start?** Today's order puts AI after site provisioning, and porting own sites is top priority. This spec changes neither until the founder says so.
+1. **When does building start?** Today's order puts AI after site provisioning, and porting own sites is top priority. This spec changes neither until the founder says so. That includes whether the C0 safety fixes (R4) may go ahead on their own.
+2. **May a sense be online-only?** Every feature is meant to work `onprem`, but whether a local model can handle Persian voice, document reading and images well enough is not known. Proposal: a sense works where the configured provider offers it and is visibly off elsewhere; no local speech or OCR engine in the first version.
 
 ## 8. Left to the builder
 
