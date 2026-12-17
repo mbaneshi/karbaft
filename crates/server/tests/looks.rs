@@ -34,11 +34,26 @@ async fn setup() -> T {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
-    let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps).await.unwrap();
-    let admin = Ctx::system(create_user(&state.pool, "admin", "pw-123456", "admin").await.unwrap());
+    let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
+        .await
+        .unwrap();
+    let admin = Ctx::system(
+        create_user(&state.pool, "admin", "pw-123456", "admin")
+            .await
+            .unwrap(),
+    );
     let page = json!({"slug": "a", "title": "t", "published": true, "doc": {"sections": []}});
-    state.commands.run(&admin, "page.create", json!({"data": page})).await.unwrap();
-    T { app, state, admin, _dir: dir }
+    state
+        .commands
+        .run(&admin, "page.create", json!({"data": page}))
+        .await
+        .unwrap();
+    T {
+        app,
+        state,
+        admin,
+        _dir: dir,
+    }
 }
 
 impl T {
@@ -49,12 +64,17 @@ impl T {
             theme["look"] = json!(l);
         }
         let input = json!({"group": "theme", "value": theme, "version": 0});
-        self.state.commands.run(&self.admin, "settings.update", input).await.unwrap();
+        self.state
+            .commands
+            .run(&self.admin, "settings.update", input)
+            .await
+            .unwrap();
     }
 
     async fn html(&self) -> String {
         let mut req = Request::builder().uri("/a").body(Body::empty()).unwrap();
-        req.extensions_mut().insert(ConnectInfo("127.0.0.1:1".parse::<SocketAddr>().unwrap()));
+        req.extensions_mut()
+            .insert(ConnectInfo("127.0.0.1:1".parse::<SocketAddr>().unwrap()));
         let res = self.app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
@@ -65,7 +85,11 @@ impl T {
 async fn classic_and_a_site_that_never_chose_render_without_a_look() {
     let t = setup().await;
     let never = t.html().await;
-    assert!(never.contains("<html lang=\"fa\" dir=\"rtl\">") && !never.contains("data-look"), "{}", &never[..200]);
+    assert!(
+        never.contains("<html lang=\"fa\" dir=\"rtl\">") && !never.contains("data-look"),
+        "{}",
+        &never[..200]
+    );
     t.set_look(Some("classic")).await;
     assert_eq!(t.html().await, never);
 }
@@ -75,24 +99,46 @@ async fn a_chosen_look_is_on_the_html_element() {
     let t = setup().await;
     t.set_look(Some("orosi")).await;
     let html = t.html().await;
-    assert!(html.contains("<html lang=\"fa\" dir=\"rtl\" data-look=\"orosi\">"), "{}", &html[..200]);
+    assert!(
+        html.contains("<html lang=\"fa\" dir=\"rtl\" data-look=\"orosi\">"),
+        "{}",
+        &html[..200]
+    );
     let _: Value = json!(null);
 }
 
 #[tokio::test]
 async fn each_look_emits_only_its_own_small_style_and_never_a_script() {
     let t = setup().await;
-    let looks = ["soft", "minimal", "civic", "editorial", "bento", "neo", "nature", "haft-rang", "girih", "orosi"];
+    let looks = [
+        "soft",
+        "minimal",
+        "civic",
+        "editorial",
+        "bento",
+        "neo",
+        "nature",
+        "haft-rang",
+        "girih",
+        "orosi",
+    ];
     for (version, look) in looks.into_iter().enumerate() {
         let theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D", "type_pair": "vazirmatn",
             "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1, "look": look});
         let input = json!({"group": "theme", "value": theme, "version": version});
-        t.state.commands.run(&t.admin, "settings.update", input).await.unwrap();
+        t.state
+            .commands
+            .run(&t.admin, "settings.update", input)
+            .await
+            .unwrap();
         let html = t.html().await;
         let mine = format!("html[data-look=\"{look}\"]");
         assert!(html.contains(&mine), "{look} has no style");
         for other in looks.iter().filter(|o| **o != look) {
-            assert!(!html.contains(&format!("html[data-look=\"{other}\"]")), "{look} also carries {other}");
+            assert!(
+                !html.contains(&format!("html[data-look=\"{other}\"]")),
+                "{look} also carries {other}"
+            );
         }
         let start = html.find(&mine).unwrap();
         let end = start + html[start..].find("</style>").unwrap();

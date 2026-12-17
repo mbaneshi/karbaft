@@ -23,7 +23,19 @@ fn a_theme_stored_before_looks_loads_as_classic() {
 
 #[test]
 fn every_look_round_trips_and_an_unknown_one_is_refused() {
-    for id in ["classic", "soft", "minimal", "civic", "editorial", "bento", "neo", "nature", "haft-rang", "girih", "orosi"] {
+    for id in [
+        "classic",
+        "soft",
+        "minimal",
+        "civic",
+        "editorial",
+        "bento",
+        "neo",
+        "nature",
+        "haft-rang",
+        "girih",
+        "orosi",
+    ] {
         let mut v = stored();
         v["look"] = json!(id);
         let t: ThemeSettings = serde_json::from_value(v).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -42,7 +54,10 @@ fn the_schema_offers_each_look_with_a_persian_name() {
     let labels = look["x-labels"].as_array().expect("one label per id");
     assert_eq!(ids.len(), 11);
     assert_eq!(ids.len(), labels.len());
-    assert!(labels.iter().all(|l| l.as_str().is_some_and(|s| s.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)))));
+    assert!(labels.iter().all(|l| {
+        l.as_str()
+            .is_some_and(|s| s.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)))
+    }));
 }
 
 #[test]
