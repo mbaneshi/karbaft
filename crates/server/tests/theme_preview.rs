@@ -394,3 +394,91 @@ async fn dashboard_preview_fixture_is_current() {
         path.display()
     );
 }
+
+/// Composer: the editor sends the page as it is typed; the renderer draws
+/// it, and nothing is stored.
+#[tokio::test]
+async fn a_draft_page_is_drawn_unsaved_and_a_bad_one_is_refused_with_field_codes() {
+    let t = setup().await;
+    let draft = |blocks: Value| json!({"draft_page": {"slug": "home", "title": "خانه", "doc": {"sections": [{"blocks": blocks}]}}});
+    let hero = |title: &str| json!([{"id": "hero", "type": "hero", "props": {"title": title}}]);
+    let (status, _, body) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(draft(hero("تیتر تازه"))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let html = serde_json::from_str::<Value>(&body).unwrap()["html"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(html.contains("تیتر تازه"), "the draft is drawn");
+    assert!(!html.contains(BANNER), "no changeset banner");
+    let (_, _, live) = call(&t.app, "GET", "/", None, None).await;
+    assert!(
+        live.contains("تیتر") && !live.contains("تیتر تازه"),
+        "the stored page is unchanged"
+    );
+
+    let bad = json!([{"id": "x", "type": "nope", "props": {}}]);
+    let (status, _, body) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(draft(bad)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(
+        body.contains("/doc/sections/0/blocks/0/type") && body.contains("block.unknown"),
+        "{body}"
+    );
+
+    let bad_props = json!([{"id": "h", "type": "hero", "props": {"title": 5}}]);
+    let (status, _, body) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(draft(bad_props)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+
+    let (status, _, _) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(json!({"draft_page": {"slug": "x"}})),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a draft without a title or doc is refused"
+    );
+}
+
+#[tokio::test]
+async fn a_draft_for_a_slug_with_no_stored_page_still_draws() {
+    let t = setup().await;
+    let body = json!({"draft_page": {"slug": "new-one", "title": "تازه", "doc": {"sections": [{"blocks": [
+        {"id": "h", "type": "hero", "props": {"title": "هنوز ذخیره نشده"}}]}]}}});
+    let (status, _, text) = call(
+        &t.app,
+        "POST",
+        "/v1/theme/preview",
+        Some(&t.admin),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(text.contains("هنوز ذخیره نشده"));
+    let (status, _, _) = call(&t.app, "GET", "/new-one", None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "nothing was stored");
+}
