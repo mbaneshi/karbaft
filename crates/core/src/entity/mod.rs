@@ -776,10 +776,14 @@ async fn record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Result<Opti
 }
 
 async fn forget_record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM record_language WHERE target_id = ?")
+    for table in ["record_language", "translation"] {
+        sqlx::query(AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE target_id = ?"
+        )))
         .bind(id)
         .execute(&mut *tx)
         .await?;
+    }
     Ok(())
 }
 

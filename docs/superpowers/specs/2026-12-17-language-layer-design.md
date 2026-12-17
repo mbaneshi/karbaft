@@ -87,7 +87,7 @@ On a site with a second language enabled, the lead form also accepts an internat
 Each is its own PR and leaves `dev` releasable.
 
 1. **Save rule:** `languages` settings and language-aware normalisation. No visible change.
-2. **Pages:** translation store, translation view, pages and site chrome, URLs, direction, wording.
+2. **Pages:** translation store, translation view, pages and site chrome, URLs, direction, wording. Built in two parts: 2a (store, commands, `/en` and `/ar` pages, chrome, SEO, bulk import; first consumer farzanica), then 2b (list items with ids, the dashboard translation view) and 2c (foreign numbers on the contact form).
 3. **Posts.** (The `faq` module's records have no public page; the FAQ visitors see is a page block, covered by slice 2.)
 4. **Shop, booking and visitor SMS.**
 

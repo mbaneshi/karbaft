@@ -84,6 +84,26 @@ enum Command {
         #[command(subcommand)]
         command: DataCommand,
     },
+    /// Translations of the site's pages and chrome.
+    Translations {
+        #[command(subcommand)]
+        command: TranslationsCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum TranslationsCommand {
+    /// Load translations from a JSON file (see docs/guides/translations-file.md).
+    /// Checks the whole file first; running it again changes nothing.
+    Import {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        file: PathBuf,
+        /// Say what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -416,7 +436,45 @@ async fn main() -> anyhow::Result<()> {
         } => pack_apply(Config::load(&config)?, &pack, vars.as_deref(), dry_run).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
+        Command::Translations {
+            command:
+                TranslationsCommand::Import {
+                    config,
+                    file,
+                    dry_run,
+                },
+        } => translations_import(config, &file, dry_run).await,
     }
+}
+
+/// `karb translations import`: as the operator, holding only
+/// `translation:write`, through the command registry.
+async fn translations_import(
+    config: PathBuf,
+    file: &std::path::Path,
+    dry_run: bool,
+) -> anyhow::Result<()> {
+    let text =
+        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+    let config = Config::load(&config)?;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let operator = auth::Actor {
+        sub: "operator:cli".to_owned(),
+        username: "operator".to_owned(),
+        perms: vec!["translation:write".to_owned()],
+        kind: auth::ActorKind::Human,
+    };
+    let ctx = karb_core::ctx::Ctx::system(operator);
+    let r = karb_server::translations_import::run(&state, &ctx, &text, dry_run).await?;
+    let verb = if dry_run { "would change" } else { "changed" };
+    println!("{} {verb}, {} unchanged", r.changed, r.unchanged);
+    Ok(())
 }
 
 async fn data_command(command: DataCommand) -> anyhow::Result<()> {

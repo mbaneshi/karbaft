@@ -248,6 +248,19 @@ const RULES: &[Rule] = &[
     rule("heartbeat", Infra, None, &["id", "at"], &[]),
     rule("record_language", Infra, None, &["target_id", "lang"], &[]),
     rule(
+        "translation",
+        Infra,
+        None,
+        &[
+            "target_type",
+            "target_id",
+            "lang",
+            "published",
+            "updated_at",
+        ],
+        &[],
+    ),
+    rule(
         "wallet",
         Infra,
         Some("/wallet"),
