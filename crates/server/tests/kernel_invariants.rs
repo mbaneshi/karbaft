@@ -701,10 +701,24 @@ async fn outreach_draft(w: &World, channel: &str) -> String {
         .to_owned()
 }
 
+/// The outreach settings row is written only by `crm.outreach.settings_set`,
+/// which seals its write (crm `guard.rs`). The generic settings commands
+/// are still registered, so their K1 fixtures stand in for that command: a
+/// seal written here (setup only) lets exactly one generic write through.
+async fn outreach_seal(w: &World) {
+    sqlx::query("INSERT INTO crm_outreach_seal (kind) VALUES ('settings')")
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+}
+
 /// Creates a `type_` row as the owner (setup, before the snapshot).
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
     shop_parents(w).await;
+    if type_ == "crm_outreach_settings" {
+        outreach_seal(w).await;
+    }
     let out = w
         .state
         .commands
@@ -1086,20 +1100,29 @@ async fn prepare(w: &World, name: &str) -> Value {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             crm_parents(w).await;
             shop_parents(w).await;
-            match verb {
-                "create" | "intake" => json!({"data": sample(type_, 2)}),
-                "update" => {
-                    let id = create(w, type_).await;
-                    json!({"id": id, "data": sample(type_, 2), "version": 1})
-                }
-                "delete" => json!({"id": create(w, type_).await, "version": 1}),
-                "erase" => json!({"id": create(w, type_).await}),
-                _ => panic!(
-                    "no K1/F4 fixture for command {name:?}: add one to prepare() in \
-                     crates/server/tests/kernel_invariants.rs"
-                ),
+            let input = generic_input(w, type_, verb).await;
+            if type_ == "crm_outreach_settings" {
+                outreach_seal(w).await;
             }
+            input
         }
+    }
+}
+
+/// The input of a generic entity command (`<type>.<verb>`), after its setup.
+async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
+    match verb {
+        "create" | "intake" => json!({"data": sample(type_, 2)}),
+        "update" => {
+            let id = create(w, type_).await;
+            json!({"id": id, "data": sample(type_, 2), "version": 1})
+        }
+        "delete" => json!({"id": create(w, type_).await, "version": 1}),
+        "erase" => json!({"id": create(w, type_).await}),
+        _ => panic!(
+            "no K1/F4 fixture for command {type_}.{verb}: add one to prepare() in \
+             crates/server/tests/kernel_invariants.rs"
+        ),
     }
 }
 

@@ -699,8 +699,9 @@ async fn settings_default_when_no_row() {
 #[tokio::test]
 async fn settings_are_one_row_and_read_back() {
     let s = site().await;
-    s.create(
-        "crm_outreach_settings",
+    // Only `crm.outreach.settings_set` writes the row (the guard).
+    s.run(
+        "crm.outreach.settings_set",
         json!({"daily_cap": 5, "link_base": "https://karbaft.ir"}),
     )
     .await
@@ -745,8 +746,8 @@ async fn equal_quiet_hours_and_cold_sms_without_optout_are_refused() {
             [("/data/optout_line".to_owned(), "optout_required".to_owned())]
         );
     }
-    s.create(
-        "crm_outreach_settings",
+    s.run(
+        "crm.outreach.settings_set",
         json!({"cold_sms_enabled": true, "optout_line": "لغو: ۱"}),
     )
     .await
@@ -791,8 +792,8 @@ async fn settings_reject_bad_hours_and_unknown_timezone() {
             "{bad}"
         );
     }
-    s.create(
-        "crm_outreach_settings",
+    s.run(
+        "crm.outreach.settings_set",
         json!({"quiet_from_hour": 23, "quiet_to_hour": 0, "daily_cap": 1000,
                "recontact_days": 0, "timezone": "Europe/Berlin"}),
     )
@@ -813,7 +814,7 @@ async fn link_base_must_be_https() {
             "{bad}"
         );
     }
-    s.create("crm_outreach_settings", json!({"link_base": ""}))
+    s.run("crm.outreach.settings_set", json!({"link_base": ""}))
         .await
         .unwrap();
 }

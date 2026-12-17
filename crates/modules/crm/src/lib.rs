@@ -589,17 +589,46 @@ impl Entity for OutreachDraft {
     const LABEL: &'static str = "پیش‌نویس پیام";
     const LABEL_PLURAL: &'static str = "پیش‌نویس‌های پیام";
     const TITLE_FIELD: &'static str = "asset_tag";
-    /// The body may name people: masked.
+    /// The body may name people and the reason is free text: masked.
     const AUDIT_VALUES: &'static [&'static str] = &[
         "opportunity",
         "contact",
         "asset_tag",
         "channel",
         "state",
-        "reason",
         "outbox_id",
         "decided_at",
     ];
+
+    /// The outreach guard (`guard.rs`): created only undecided unless an
+    /// outreach command sealed the write.
+    async fn on_created(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::draft_created(tx, id, data).await
+    }
+
+    /// Edited through the form only while it stays undecided.
+    async fn on_updated(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::draft_updated(tx, id, data).await
+    }
+
+    /// A decided draft is kept.
+    async fn on_deleted(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+    ) -> anyhow::Result<()> {
+        guard::draft_deleted(tx, id).await
+    }
 }
 
 /// The single value of `OutreachSettings::key`: the settings are one row
@@ -733,6 +762,33 @@ impl Entity for OutreachSettings {
             out.push(("/link_base".to_owned(), "format".to_owned()));
         }
         out
+    }
+
+    /// Written only by `crm.outreach.settings_set` (the outreach guard).
+    async fn on_created(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::settings_written(tx).await
+    }
+
+    async fn on_updated(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::settings_written(tx).await
+    }
+
+    async fn on_deleted(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        _id: &str,
+    ) -> anyhow::Result<()> {
+        guard::settings_written(tx).await
     }
 }
 
@@ -983,6 +1039,7 @@ impl Module for Crm {
         m.entity::<OutreachDraft>();
         m.entity::<OutreachSettings>();
         m.setup(SETUP);
+        m.setup(guard::SETUP);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| OpenDemoLink { db });
@@ -998,6 +1055,7 @@ impl Module for Crm {
 }
 
 mod channel;
+mod guard;
 pub use channel::Channel;
 pub mod outreach;
 pub use outreach::check_limits;

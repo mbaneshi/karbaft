@@ -224,6 +224,8 @@ fn do_not_contact_defaults_false_on_old_rows() {
 #[test]
 fn outreach_draft_body_is_masked_in_audit() {
     assert!(!OutreachDraft::AUDIT_VALUES.contains(&"body"));
+    // The reason is free text the founder types: masked too.
+    assert!(!OutreachDraft::AUDIT_VALUES.contains(&"reason"));
     assert!(OutreachDraft::AUDIT_VALUES.contains(&"asset_tag"));
     assert!(OutreachDraft::AUDIT_VALUES.contains(&"state"));
     let s = schema_of::<OutreachDraft>();

@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Actor, CommandError, Value, json, sqlx};
+use karb_core::sdk::{Actor, ActorKind, CommandError, Value, json, sqlx};
 use karb_module_crm::Crm;
 
 const TAG: &str = "dental-msg-1";
@@ -77,8 +77,8 @@ async fn fx(s: &Site) -> Fx {
     )
     .await
     .unwrap();
-    s.create(
-        "crm_outreach_settings",
+    s.run(
+        "crm.outreach.settings_set",
         json!({"link_base": "https://karbaft.ir", "recontact_days": 0}),
     )
     .await
@@ -209,7 +209,7 @@ async fn approve_refuses_do_not_contact_and_commits_the_note() {
     let notes = activities(&s, "note").await;
     assert_eq!(notes.len(), 3, "{notes:?}");
     for n in &notes {
-        assert_eq!(n["summary"], "ارسال رد شد: do_not_contact");
+        assert_eq!(n["summary"], "ارسال رد شد: درخواست عدم تماس");
         assert_eq!(n["asset_tag"], TAG);
         assert_eq!(n["opportunity"], f.opp);
     }
@@ -316,8 +316,15 @@ async fn a_reset_draft_is_not_sent_again() {
     let f = fx(&s).await;
     let id = draft(&s, &f, "bale", Some(&f.contact)).await;
     assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
-    // The generic update can still write `state` (hidden in the form only).
-    patch(&s, "crm_outreach_draft", &id, json!({"state": "draft"})).await;
+    // The generic update cannot write `state` (outreach_guard.rs); a row
+    // rewritten behind the kernel's back still keeps its outbox_id.
+    sqlx::query(
+        "UPDATE crm_crm_outreach_draft SET data = json_set(data, '$.state', 'draft') WHERE id = ?",
+    )
+    .bind(&id)
+    .execute(s.pool())
+    .await
+    .unwrap();
     let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
@@ -437,9 +444,11 @@ async fn manual_is_never_gated() {
     let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
+    let body = s.get("crm_outreach_draft", &id).await.unwrap()["data"]["body"].clone();
     assert_eq!(
         check,
-        json!({"ok": true, "recipient_masked": null, "channel": "manual", "version": 1})
+        json!({"ok": true, "recipient_masked": null, "channel": "manual", "version": 1,
+               "body": body})
     );
     assert_eq!(approve(&s, &id).await, json!({"state": "approved"}));
     assert!(s.outbox().await.is_empty());
@@ -459,15 +468,16 @@ async fn sms_body_carries_the_optout_line() {
     let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
-    assert_eq!(
-        check,
-        json!({"ok": true, "recipient_masked": "0912***4567", "channel": "sms", "version": 1})
-    );
-    assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
     let text = format!(
         "سلام کلینیک آفتاب، نمونهٔ سایت شما: https://karbaft.ir/d/{}",
         f.demo_tag
     );
+    assert_eq!(
+        check,
+        json!({"ok": true, "recipient_masked": "***4567", "channel": "sms", "version": 1,
+               "body": format!("{text}\nلغو ۱۱")})
+    );
+    assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
     assert_eq!(
         s.outbox().await,
         [(
@@ -661,7 +671,7 @@ async fn mark_sent_rechecks_do_not_contact() {
     assert!(
         notes
             .iter()
-            .all(|n| n["summary"] == "ارسال رد شد: do_not_contact" && n["asset_tag"] == TAG)
+            .all(|n| n["summary"] == "ارسال رد شد: درخواست عدم تماس" && n["asset_tag"] == TAG)
     );
 }
 
@@ -830,11 +840,11 @@ async fn agent_cannot_change_settings() {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "auth.forbidden");
-    // What this proves: `crm.outreach.settings_set` is `Never`, so the
-    // kernel refuses it to any agent. Known limit: the generic entity
-    // commands (`crm_outreach_settings.create` / `.update`) are `Ask`, so an
-    // agent is only held for approval there, not forbidden; closing that
-    // path needs a core change (recorded in the S4 review).
+    // `crm.outreach.settings_set` is `Never`: the kernel refuses it to any
+    // agent. The generic entity commands are `Ask`, so an agent is held for
+    // approval there, and even an approved proposal (run as a person) is
+    // refused by the settings guard: only `settings_set` writes the row
+    // (outreach_guard.rs `generic_settings_writes_are_refused`).
     let err = s
         .run_as(
             &agent,
@@ -844,6 +854,14 @@ async fn agent_cannot_change_settings() {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "command.needs_approval", "{err:?}");
+    let err = s
+        .create(
+            "crm_outreach_settings",
+            json!({"cold_sms_enabled": true, "optout_line": "لغو ۱۱"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "internal", "{err:?}");
     let mut conn = s.pool().acquire().await.unwrap();
     let got = karb_module_crm::load_settings(&mut conn).await.unwrap();
     assert!(!got.cold_sms_enabled);
@@ -1031,15 +1049,19 @@ async fn check_matches_approve() {
 
 // ------------------------------------------------------------- limits (S4 task 4)
 
-/// Moves a draft to a decided state at `decided_at`, as an earlier send would have.
+/// Moves a draft to a decided state at `decided_at`, as an earlier send
+/// would have. Written directly: the generic update refuses it (the guard).
 async fn decided(s: &Site, id: &str, state: &str, decided_at: &str) {
-    patch(
-        s,
-        "crm_outreach_draft",
-        id,
-        json!({"state": state, "decided_at": decided_at}),
+    sqlx::query(
+        "UPDATE crm_crm_outreach_draft
+         SET data = json_set(data, '$.state', ?, '$.decided_at', ?) WHERE id = ?",
     )
-    .await;
+    .bind(state)
+    .bind(decided_at)
+    .bind(id)
+    .execute(s.pool())
+    .await
+    .unwrap();
 }
 
 async fn check_on(s: &Site, id: &str, now: &str) -> Value {
@@ -1165,9 +1187,14 @@ async fn recontact_refuses_within_14_days_per_contact_and_per_business_without_c
     // 15 days after the send: free again.
     decided(&s, &prior, "sent", "2026-12-02T09:00:00.000Z").await;
     assert_eq!(check_on(&s, &next, now).await["ok"], true);
-    // Rejected, approved-and-waiting and plain drafts never count.
+    // Rejected and plain drafts never count.
     decided(&s, &prior, "rejected", "2026-12-16T09:00:00.000Z").await;
     assert_eq!(check_on(&s, &next, now).await["ok"], true);
+    // An approved manual draft not yet marked sent counts (conservative):
+    // the founder may be about to send it by hand.
+    decided(&s, &prior, "approved", "2026-12-16T09:00:00.000Z").await;
+    assert_eq!(check_on(&s, &next, now).await["code"], "recontact");
+    decided(&s, &prior, "rejected", "2026-12-16T09:00:00.000Z").await;
 
     // Per business when the draft has no contact: any state that was sent.
     for state in ["queued", "sent", "failed", "sent_manual"] {
@@ -1247,7 +1274,7 @@ async fn refused_draft_stays_in_draft_and_logs_a_note() {
     assert!(s.outbox().await.is_empty());
     let notes = activities(&s, "note").await;
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert_eq!(notes[0]["summary"], "ارسال رد شد: quiet_hours");
+    assert_eq!(notes[0]["summary"], "ارسال رد شد: ساعت سکوت");
     assert_eq!(notes[0]["asset_tag"], TAG);
     assert_eq!(notes[0]["opportunity"], f.opp);
     // Re-contact is logged the same way.
@@ -1262,7 +1289,7 @@ async fn refused_draft_stays_in_draft_and_logs_a_note() {
     assert!(
         notes
             .iter()
-            .any(|n| n["summary"] == "ارسال رد شد: recontact"),
+            .any(|n| n["summary"] == "ارسال رد شد: فاصلهٔ تماس مجدد"),
         "{notes:?}"
     );
     assert_eq!(state(&s, &id).await, "draft");
@@ -1346,4 +1373,84 @@ async fn optout_line_is_added_when_the_body_only_ends_like_it() {
     .await;
     assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
     assert_eq!(s.outbox().await[0].2, "سلام، برای لغو ۱۱\nلغو ۱۱");
+}
+
+#[tokio::test]
+async fn check_returns_the_body_approve_queues() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(
+        &s,
+        json!({"cold_sms_enabled": true, "optout_line": "لغو ۱۱"}),
+    )
+    .await;
+    let id = draft(&s, &f, "sms", Some(&f.contact)).await;
+    let first = check_on(&s, &id, DAYTIME).await;
+    // An edit changes both the version and the body `check` shows.
+    patch(
+        &s,
+        "crm_outreach_draft",
+        &id,
+        json!({"body": "متن ویرایش‌شده"}),
+    )
+    .await;
+    let second = check_on(&s, &id, DAYTIME).await;
+    assert_ne!(first["body"], second["body"]);
+    assert_eq!(second["body"], "متن ویرایش‌شده\nلغو ۱۱");
+    assert_eq!(second["version"], 2);
+    assert_eq!(
+        run_day(
+            &s,
+            "crm.outreach.approve",
+            json!({"id": id, "version": second["version"]})
+        )
+        .await
+        .unwrap(),
+        json!({"state": "queued"})
+    );
+    assert_eq!(s.outbox().await[0].2, second["body"].as_str().unwrap());
+}
+
+#[tokio::test]
+async fn approve_and_mark_sent_need_their_own_permission() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f, "manual", None).await;
+    let staff = Actor {
+        sub: "staff".into(),
+        username: "staff".into(),
+        perms: vec!["crm_outreach_draft:write".into()],
+        kind: ActorKind::Human,
+    };
+    let now = utc(DAYTIME);
+    // Drafting staff may check and reject, not approve or record a send.
+    s.run_at(&staff, "crm.outreach.check", json!({"id": id}), now)
+        .await
+        .unwrap();
+    for cmd in ["crm.outreach.approve", "crm.outreach.mark_sent"] {
+        let err = s
+            .run_at(&staff, cmd, json!({"id": id, "version": 1}), now)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "auth.forbidden", "{cmd}");
+    }
+    assert_eq!(state(&s, &id).await, "draft");
+    let approver = Actor {
+        perms: vec!["crm_outreach:approve".into()],
+        ..staff
+    };
+    assert_eq!(
+        s.run_at(
+            &approver,
+            "crm.outreach.approve",
+            json!({"id": id, "version": 1}),
+            now
+        )
+        .await
+        .unwrap(),
+        json!({"state": "approved"})
+    );
+    s.run_at(&approver, "crm.outreach.mark_sent", json!({"id": id}), now)
+        .await
+        .unwrap();
 }

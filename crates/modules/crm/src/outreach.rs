@@ -9,6 +9,7 @@
 //! `note` activity for it. No recipient, number or body ever goes into an
 //! activity summary, an error or a log line.
 
+use crate::guard::{Seal, sealed};
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
     OutreachSettings, load_settings,
@@ -27,6 +28,9 @@ const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 const MAX_BODY_CHARS: usize = 1000;
 
 const DRAFT_PERMISSION: &str = "crm_outreach_draft:write";
+/// Approving a send and recording a manual one: a separate grant, so staff
+/// who write and reject drafts cannot send.
+const APPROVE_PERMISSION: &str = "crm_outreach:approve";
 
 const SQL_OPPORTUNITY: &str = "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";
 const SQL_BUSINESS: &str = "SELECT data, version FROM crm_crm_business WHERE id = ?";
@@ -216,7 +220,9 @@ pub async fn check_limits(
         };
         let recent = count_decided(
             conn,
-            &["queued", "sent", "failed", "sent_manual"],
+            // An approved manual draft counts too: the founder may be
+            // about to send it by hand (conservative).
+            &["queued", "sent", "failed", "approved", "sent_manual"],
             &since,
             None,
             Some(key),
@@ -288,18 +294,15 @@ async fn count_decided(
     Ok(q.fetch_one(conn).await?.0)
 }
 
-/// A recipient as the queue may show it: an SMS number as `0912***4567`, a
-/// Bale id as its last three characters.
+/// A recipient as the queue may show it: an SMS number as its last four
+/// digits (`***4567`, what appointments shows an agent), a Bale id as its
+/// last three characters.
 fn mask(channel: Channel, recipient: &str) -> Option<String> {
     let chars: Vec<char> = recipient.chars().collect();
     let tail = |n: usize| -> String { chars[chars.len().saturating_sub(n)..].iter().collect() };
     match channel {
         Channel::Manual => None,
-        Channel::Sms if chars.len() > 8 => Some(format!(
-            "{}***{}",
-            chars[..4].iter().collect::<String>(),
-            tail(4)
-        )),
+        Channel::Sms if chars.len() > 4 => Some(format!("***{}", tail(4))),
         Channel::Bale if chars.len() > 3 => Some(format!("***{}", tail(3))),
         Channel::Sms | Channel::Bale => Some("***".to_owned()),
     }
@@ -419,6 +422,30 @@ fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> Str
     }
 }
 
+/// The refusal as the activity timeline shows it (Persian); an unknown code
+/// is shown as itself.
+fn refusal_label(code: &str) -> &str {
+    match code {
+        "do_not_contact" => "درخواست عدم تماس",
+        "cold_sms_disabled" => "پیامک سرد خاموش است",
+        "needs_mobile" => "موبایل معتبر ندارد",
+        "needs_bale_id" => "شناسهٔ بله ندارد",
+        "demo_missing" => "دمو وصل نشده",
+        "link_base_missing" => "نشانی پایهٔ سایت خالی است",
+        "wrong_state" => "منتظر تأیید نیست",
+        "stale_draft" => "پیش‌نویس عوض شده",
+        "cap_daily" => "سقف روزانه پر شده",
+        "quiet_hours" => "ساعت سکوت",
+        "recontact" => "فاصلهٔ تماس مجدد",
+        "contact_mismatch" => "مخاطب از این کسب‌وکار نیست",
+        "asset_missing" => "پیام تأییدشده پیدا نشد",
+        "body_too_long" => "متن بلند است",
+        "placeholder_unfilled" => "جای خالی پر نشده",
+        "limits_unavailable" => "سقف‌ها سنجیده نشد",
+        other => other,
+    }
+}
+
 fn channel_label(c: Channel) -> &'static str {
     match c {
         Channel::Manual => "دستی",
@@ -481,9 +508,10 @@ async fn set_draft(
     for (k, v) in fields.as_object().into_iter().flatten() {
         data[k] = v.clone();
     }
+    let seal = sealed(tx.conn(), Seal::Draft).await?;
     tx.update(ctx, OutreachDraft::TYPE, id, data, version)
         .await?;
-    Ok(())
+    seal.done(tx.conn()).await
 }
 
 // ------------------------------------------------------------------ draft
@@ -541,7 +569,9 @@ impl Command for DraftOutreach {
         if let Some(c) = input.contact {
             data["contact"] = json!(c);
         }
+        let seal = sealed(tx.conn(), Seal::Draft).await?;
         let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
+        seal.done(tx.conn()).await?;
         tx.commit().await?;
         Ok(json!({ "id": id }))
     }
@@ -561,7 +591,7 @@ pub struct CheckOutreach {
 #[async_trait]
 impl Command for CheckOutreach {
     const NAME: &'static str = "crm.outreach.check";
-    const DESCRIPTION: &'static str = "Read only: whether a drafted message would be approved now, the refusal code if not, and the masked recipient.";
+    const DESCRIPTION: &'static str = "Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version.";
     const PERMISSION: &'static str = DRAFT_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Auto;
     type Input = DraftIdInput;
@@ -576,9 +606,13 @@ impl Command for CheckOutreach {
         let draft: OutreachDraft = parse(&data)?;
         let settings = load_settings(read.conn()).await?;
         let v = evaluate(read.conn(), &settings, &draft, ctx.clock.now()).await?;
-        // `version` goes back to `approve`, so the text approved is the text checked.
+        // `version` goes back to `approve`, and `body` is exactly what
+        // `approve` would queue at that version (sms: with the opt-out
+        // line), both from this one snapshot: the text approved is the text
+        // shown.
+        let body = queued_body(Channel::from(draft.channel), &draft.body, &settings);
         let mut out = json!({"ok": v.outcome.is_ok(), "recipient_masked": v.masked,
-                             "channel": draft.channel, "version": version});
+                             "channel": draft.channel, "version": version, "body": body});
         if let Err(code) = v.outcome {
             out["code"] = json!(code);
         }
@@ -604,7 +638,7 @@ pub struct ApproveOutreach {
 impl Command for ApproveOutreach {
     const NAME: &'static str = "crm.outreach.approve";
     const DESCRIPTION: &'static str = "The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note.";
-    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const PERMISSION: &'static str = APPROVE_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = ApproveInput;
     type Output = Value;
@@ -632,7 +666,7 @@ impl Command for ApproveOutreach {
                     ctx,
                     &draft.opportunity,
                     "note",
-                    &format!("ارسال رد شد: {code}"),
+                    &format!("ارسال رد شد: {}", refusal_label(code)),
                     &draft.asset_tag,
                     None,
                 )
@@ -741,7 +775,7 @@ impl Command for MarkSentOutreach {
     const NAME: &'static str = "crm.outreach.mark_sent";
     const DESCRIPTION: &'static str =
         "The founder records that he sent an approved manual message by hand; logs outreach_sent.";
-    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const PERMISSION: &'static str = APPROVE_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = DraftIdInput;
     type Output = Value;
@@ -768,7 +802,7 @@ impl Command for MarkSentOutreach {
                 ctx,
                 &draft.opportunity,
                 "note",
-                "ارسال رد شد: do_not_contact",
+                &format!("ارسال رد شد: {}", refusal_label("do_not_contact")),
                 &draft.asset_tag,
                 None,
             )
@@ -996,6 +1030,7 @@ impl Command for SetOutreachSettings {
                 data[k] = v;
             }
         }
+        let seal = sealed(tx.conn(), Seal::Settings).await?;
         match existing {
             Some((id, version)) => {
                 tx.update(ctx, OutreachSettings::TYPE, &id, data, version)
@@ -1005,6 +1040,7 @@ impl Command for SetOutreachSettings {
                 tx.create(ctx, OutreachSettings::TYPE, data).await?;
             }
         }
+        seal.done(tx.conn()).await?;
         let stored = load_settings(tx.conn()).await?;
         tx.commit().await?;
         Ok(serde_json::to_value(stored).map_err(other)?)
@@ -1014,6 +1050,32 @@ impl Command for SetOutreachSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_refusal_code_has_a_persian_label() {
+        for code in [
+            "do_not_contact",
+            "cold_sms_disabled",
+            "needs_mobile",
+            "needs_bale_id",
+            "demo_missing",
+            "link_base_missing",
+            "wrong_state",
+            "stale_draft",
+            "cap_daily",
+            "quiet_hours",
+            "recontact",
+            "contact_mismatch",
+            "asset_missing",
+            "body_too_long",
+            "placeholder_unfilled",
+            "limits_unavailable",
+        ] {
+            let label = refusal_label(code);
+            assert!(!label.is_ascii(), "{code}: {label}");
+        }
+        assert_eq!(refusal_label("new_code"), "new_code");
+    }
 
     #[test]
     fn placeholders_are_found() {
@@ -1027,7 +1089,7 @@ mod tests {
     fn masks_show_only_the_tail() {
         assert_eq!(
             mask(Channel::Sms, "09121234567").as_deref(),
-            Some("0912***4567")
+            Some("***4567")
         );
         assert_eq!(mask(Channel::Bale, "551234777").as_deref(), Some("***777"));
         assert_eq!(mask(Channel::Bale, "77").as_deref(), Some("***"));
