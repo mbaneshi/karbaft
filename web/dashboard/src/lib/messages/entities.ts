@@ -13,9 +13,10 @@ export function linked(label: string): string {
 }
 
 export const ENTITIES = {
+	openFull: 'باز کردن کامل',
 	search: 'جست‌وجو',
 	searchIn: (plural: string) => `جست‌وجو در ${plural}`,
-	searchHint: 'در همهٔ متن‌ها؛ با اینتر یا پس از مکثی کوتاه.',
+	searchHint: 'در همهٔ متن‌ها. «/» برای جست‌وجو، «N» برای مورد تازه.',
 	create: (label: string) => `${linked(label)} تازه`,
 	newTitle: (label: string) => `${linked(label)} تازه`,
 	intro: (plural: string) => `همهٔ ${plural} این سایت.`,

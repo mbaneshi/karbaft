@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const params = vi.hoisted(() => ({ type: 'note', id: 'new' }));
@@ -147,6 +147,8 @@ describe('entity list', () => {
 	});
 
 	it('shows a draft or published status when the schema has «published»', async () => {
+		// The status column and the full editor, as on a phone (a wide screen opens a side panel).
+		vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 		mods[0].entities[0].schema = {
 			properties: { title: { type: 'string', 'x-label': 'عنوان' }, published: { type: 'boolean' } }
 		} as never;
@@ -251,5 +253,54 @@ describe('entity edit', () => {
 		vi.mocked(api.revisions).mockRejectedValue(new Error('x'));
 		render(EditPage);
 		expect(await screen.findByLabelText('عنوان')).toHaveValue('الان');
+	});
+});
+
+describe('list side panel and shortcuts', () => {
+	const row = { id: '1', version: 3, data: { title: 'کتاب اول' }, updated_at: '2026-12-06T10:00:00Z' };
+	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+
+	beforeEach(() => {
+		vi.mocked(api.listEntities).mockResolvedValue({ items: [row], next: null });
+		vi.mocked(api.getEntity).mockResolvedValue(row as never);
+	});
+
+	const openRow = async () => fireEvent.click(await screen.findByRole('gridcell', { name: 'کتاب اول' }));
+
+	it('on a wide screen opens a row beside the list, and saving reloads the list', async () => {
+		wide(true);
+		vi.mocked(api.updateEntity).mockResolvedValue({ ...row, version: 4 } as never);
+		render(ListPage);
+		await openRow();
+		const panel = await screen.findByRole('dialog');
+		await waitFor(() => expect(within(panel).getByDisplayValue('کتاب اول')).toBeTruthy());
+		expect(goto).not.toHaveBeenCalled();
+		expect(within(panel).getByRole('link', { name: 'باز کردن کامل' })).toHaveAttribute('href', '/e/note/1');
+		const reads = vi.mocked(api.listEntities).mock.calls.length;
+		await fireEvent.submit(panel.querySelector('form')!);
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('note', '1', { title: 'کتاب اول' }, 3));
+		await waitFor(() => expect(vi.mocked(api.listEntities).mock.calls.length).toBeGreaterThan(reads));
+	});
+
+	it('on a phone opens the full editor', async () => {
+		wide(false);
+		render(ListPage);
+		await openRow();
+		expect(goto).toHaveBeenCalledWith('/e/note/1');
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('focuses search with «/» and starts a new one with «n», on any layout, never while typing', async () => {
+		wide(true);
+		render(ListPage);
+		const search = await screen.findByRole('searchbox');
+		await fireEvent.keyDown(window, { code: 'Slash', key: 'ظ' });
+		expect(document.activeElement).toBe(search);
+		await fireEvent.keyDown(search, { code: 'KeyN', key: 'د' });
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.keyDown(document.body, { code: 'KeyN', key: 'د', ctrlKey: true });
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.keyDown(document.body, { code: 'KeyN', key: 'د' });
+		expect(goto).toHaveBeenCalledWith('/e/note/new');
 	});
 });
