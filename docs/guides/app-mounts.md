@@ -29,7 +29,7 @@ Never point it at a backup directory.
 - The app talks to the normal `/v1` API. For file storage it sends `X-Karb-As: member`, so a browser that is also signed in to the dashboard is still treated as the member.
 
 ## Member storage limits
-Private files only. Up to 10 MiB each, 100 MiB in total, 1000 files, 120 uploads an hour, no empty files, no share links, no images served publicly. One upload at a time per member.
+Private files only. Up to 10 MiB each, 100 MiB in total, 1000 files, 120 uploads an hour, no empty files, no share links, no images served publicly. One upload at a time per member; a body that stalls for 20 seconds or takes over 2 minutes is cut off with 408.
 Erasing an account deletes its files. Accounts that still hold files are not removed for inactivity.
 Uploads are charged to the site's wallet like any storage; there is no site-wide total yet.
 
