@@ -837,3 +837,25 @@ async fn fleet_is_on_only_on_the_control_room() {
         "{changes:?}"
     );
 }
+
+#[tokio::test]
+async fn pack_applies_languages_before_other_text() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let pack = serde_json::json!({
+        "id": "ar", "version": 1,
+        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+        "languages": {"base": "ar", "enabled": ["en"]},
+        "site": {"name": "علي", "tagline": "", "primary_color": "#16235A", "show_tagline": true},
+        "pages": [], "posts": []
+    });
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    pack::apply(&state, &p, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    let (site, _) = state.settings.get("site").await.unwrap();
+    assert_eq!(site["name"], "علي");
+    let (langs, _) = state.settings.get("languages").await.unwrap();
+    assert_eq!(langs["base"], "ar");
+}

@@ -533,6 +533,7 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeSettings>();
+    registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();

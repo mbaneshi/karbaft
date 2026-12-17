@@ -33,7 +33,7 @@ use karb_core::{
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
-    settings::{SettingsGroup, site::SiteSettings},
+    settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
 use serde::{Deserialize, Serialize};
@@ -56,6 +56,10 @@ pub struct Pack {
     /// leaves every module as it is (see the module notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
+    /// The site's base language and extra languages (ADR 0027); seeded first,
+    /// because the language decides how every later text is saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub languages: Option<Languages>,
     /// Site name and tagline; seeded only on a site that never set them.
     #[serde(default)]
     pub site: Option<SiteSettings>,
@@ -708,6 +712,30 @@ pub async fn apply(
 
     // First: the checks above and the seed below assume the pack's modules.
     apply_modules(state, &ctx, pack, dry_run, &mut out).await?;
+
+    if let Some(languages) = &pack.languages {
+        let group = Languages::GROUP;
+        let (_, version) = state
+            .settings
+            .get(group)
+            .await
+            .map_err(|e| anyhow!("reading languages settings: {e}"))?;
+        if version == 0 {
+            if !dry_run {
+                let input = json!({"group": group, "value": languages, "version": 0});
+                run(state, &ctx, "settings.update", input).await?;
+            }
+            out.push(PackChange::Added {
+                kind: "languages".into(),
+                slug: group.into(),
+            });
+        } else {
+            out.push(PackChange::Kept {
+                kind: "languages".into(),
+                slug: group.into(),
+            });
+        }
+    }
 
     let group = ThemeSettings::GROUP;
     let (_, version) = state

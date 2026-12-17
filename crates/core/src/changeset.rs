@@ -687,7 +687,10 @@ impl Changesets {
                 ),
             ));
         }
-        let after = store.check(&i.group, i.value).map_err(|e| match e {
+        let lang = crate::settings::base_lang_in(conn)
+            .await
+            .map_err(Fail::Other)?;
+        let after = store.check(&i.group, i.value, lang).map_err(|e| match e {
             SettingsError::Invalid(errors) => at(n, prefix(errors, "/value")),
             other => Fail::Other(anyhow!(other)),
         })?;

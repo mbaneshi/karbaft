@@ -243,7 +243,7 @@ impl EntityDef {
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
     pub(crate) fn validate(&self, data: Value) -> Result<Value, CommandError> {
-        let mut data = normalize_strings(data);
+        let mut data = normalize_strings(data, crate::text::Lang::Fa);
         let mut errors = FieldErrors::default();
         self.normalize_phones(&mut data, &mut errors);
         // `insert` keeps the first error per pointer, so a phone error wins.
