@@ -14,6 +14,10 @@ pub struct Ctx {
     /// `changeset:<id>` for an op applied by approving an agent's changeset.
     /// Recorded in `event_log.cause` (H0-3).
     pub cause: Option<String>,
+    /// The language of the text this command saves, when it is not the
+    /// site's base language: a visitor's submission from a page in another
+    /// language. `None` means the base language.
+    pub lang: Option<crate::text::Lang>,
 }
 
 impl Ctx {
@@ -24,6 +28,7 @@ impl Ctx {
             clock: Arc::new(SystemClock),
             ids: Arc::new(UuidV7),
             cause: None,
+            lang: None,
         }
     }
 }

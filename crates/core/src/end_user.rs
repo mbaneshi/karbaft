@@ -536,6 +536,7 @@ async fn event(
     name: &str,
 ) -> anyhow::Result<()> {
     let ctx = Ctx {
+        lang: None,
         actor: by.clone(),
         clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
         ids: std::sync::Arc::new(crate::ids::UuidV7),
