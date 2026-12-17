@@ -859,3 +859,61 @@ async fn pack_applies_languages_before_other_text() {
     let (langs, _) = state.settings.get("languages").await.unwrap();
     assert_eq!(langs["base"], "ar");
 }
+
+fn language_pack(base: &str, slug: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = serde_json::json!({
+        "id": slug, "version": 1,
+        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+        "languages": {"base": base, "enabled": []},
+        "pages": [{"slug": slug, "title": "t", "published": true, "doc": {"sections": [
+            {"blocks": [{"id": "b", "type": "text", "props": {"markdown": "x"}}]}]}}],
+        "posts": []
+    });
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    dir
+}
+
+async fn page_count(state: &karb_server::app::AppState) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn pack_with_another_base_language_is_refused_once_the_site_has_content() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let fa = language_pack("fa", "one");
+    let p = pack::load(fa.path().to_str().unwrap()).unwrap();
+    pack::apply(&state, &p, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(page_count(&state).await, 1);
+
+    let ar = language_pack("ar", "two");
+    let p = pack::load(ar.path().to_str().unwrap()).unwrap();
+    for dry_run in [true, false] {
+        let err = pack::apply(&state, &p, &pack::PackVars::default(), dry_run)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("base language"), "{err}");
+    }
+    // Nothing was written: no page, and the base is still Persian.
+    assert_eq!(page_count(&state).await, 1);
+    let (langs, _) = state.settings.get("languages").await.unwrap();
+    assert_eq!(langs["base"], "fa");
+}
+
+#[tokio::test]
+async fn pack_with_the_same_base_language_applies_again() {
+    let (state, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    for slug in ["one", "two"] {
+        let d = language_pack("fa", slug);
+        let p = pack::load(d.path().to_str().unwrap()).unwrap();
+        pack::apply(&state, &p, &pack::PackVars::default(), false)
+            .await
+            .unwrap();
+    }
+    assert_eq!(page_count(&state).await, 2);
+}

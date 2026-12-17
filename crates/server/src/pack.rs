@@ -27,7 +27,7 @@
 //! (#336), so a demo's header carries the business's name.
 
 use crate::app::AppState;
-use anyhow::{Context, anyhow};
+use anyhow::{Context, anyhow, bail};
 use karb_core::{
     agent::Brain,
     auth::Actor,
@@ -690,6 +690,34 @@ fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
     })
 }
 
+/// A pack that names a base language other than the site's is refused once
+/// the site has pages or posts (ADR 0027): text saved earlier keeps the rule
+/// of the old base, and seeding the pack's text under the old one would alter
+/// it for good. A site with no content yet takes any base.
+async fn check_base_language(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let Some(want) = pack.languages.as_ref().map(|l| l.base) else {
+        return Ok(());
+    };
+    let have = state.settings.base_lang().await?;
+    if want == have {
+        return Ok(());
+    }
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM site_page) + (SELECT COUNT(*) FROM site_post)",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if rows > 0 {
+        bail!(
+            "the pack's base language is {} but this site's is {} and it already has content; \
+             changing a site's base language is not supported",
+            want.as_str(),
+            have.as_str()
+        );
+    }
+    Ok(())
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 /// The pack is filled from `vars` first ([`fill`]).
@@ -704,6 +732,7 @@ pub async fn apply(
     check_form_targets(state, pack)?;
     check_media(pack)?;
     check_seed(state, pack)?;
+    check_base_language(state, pack).await?;
     let ctx = seeder(state, pack);
     let mut out = Vec::new();
     let mut media = Media {
