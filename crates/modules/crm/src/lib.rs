@@ -529,11 +529,13 @@ pub enum OutreachChannel {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(inline, extend("x-labels" = [
-    "پیش‌نویس", "در صف ارسال", "ارسال شد", "ارسال نشد", "دستی ارسال شد", "ردشده"
+    "پیش‌نویس", "تأییدشده", "در صف ارسال", "ارسال شد", "ارسال نشد", "دستی ارسال شد", "ردشده"
 ]))]
 pub enum DraftState {
     #[default]
     Draft,
+    // A `manual` draft the founder approved, waiting for `mark_sent`.
+    Approved,
     Queued,
     Sent,
     Failed,
@@ -983,11 +985,21 @@ impl Module for Crm {
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| OpenDemoLink { db });
+        m.command_with(|db| outreach::DraftOutreach { db });
+        m.command_with(|db| outreach::CheckOutreach { db });
+        m.command_with(|db| outreach::ApproveOutreach { db });
+        m.command_with(|db| outreach::RejectOutreach { db });
+        m.command_with(|db| outreach::MarkSentOutreach { db });
+        m.command_with(|db| outreach::LogReply { db });
+        m.command_with(|db| outreach::ReconcileOutreach { db });
+        m.command_with(|db| outreach::SetOutreachSettings { db });
     }
 }
 
 mod channel;
 pub use channel::Channel;
+pub mod outreach;
+pub use outreach::check_limits;
 
 #[cfg(test)]
 mod tests;

@@ -67,7 +67,12 @@ const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
-const READS: &[&str] = &["appointment.find_slots", "appointment.day"];
+/// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+const READS: &[&str] = &[
+    "appointment.find_slots",
+    "appointment.day",
+    "crm.outreach.check",
+];
 
 /// Commands allowed to call a provider, and the one call each may make.
 /// `wallet.topup_request`: the gateway handshake is interactive (the payer
@@ -622,6 +627,59 @@ async fn shop_parents(w: &World) {
     }
 }
 
+/// The outreach rows the S4 samples point at, on top of `crm_parents`: a
+/// contact with a Bale id and an approved message asset (setup only).
+async fn outreach_parents(w: &World) {
+    crm_parents(w).await;
+    for (table, id, data) in [
+        (
+            "crm_crm_contact",
+            "k1-contact",
+            r#"{"business":"k1-biz","name":"k1","bale_id":"777"}"#,
+        ),
+        (
+            "crm_crm_growth_asset",
+            "k1-msg",
+            r#"{"kind":"message","title":"k1","tag":"k1-msg","status":"approved","body":"سلام {business}"}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// Runs `cmd` as the owner (setup); panics on failure.
+async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
+    w.state
+        .commands
+        .run(&w.owner, cmd, input)
+        .await
+        .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
+}
+
+/// A fresh outreach draft on `k1-opp` (setup); returns its id.
+async fn outreach_draft(w: &World, channel: &str) -> String {
+    outreach_parents(w).await;
+    let out = run_owner(
+        w,
+        "crm.outreach.draft",
+        json!({"opportunity": "k1-opp", "asset_tag": "k1-msg", "channel": channel,
+               "contact": "k1-contact"}),
+    )
+    .await;
+    out["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("crm.outreach.draft refused: {out}"))
+        .to_owned()
+}
+
 /// Creates a `type_` row as the owner (setup, before the snapshot).
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
@@ -823,6 +881,41 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("crm.opportunity.attach_demo: {e:?}"));
             json!({"tag": out["tag"], "record": true})
         }
+        // S4 outreach: a draft from an approved message asset (no demo link).
+        "crm.outreach.draft" => {
+            outreach_parents(w).await;
+            json!({"opportunity": "k1-opp", "asset_tag": "k1-msg", "channel": "bale",
+                   "contact": "k1-contact"})
+        }
+        // Read only (listed in READS).
+        "crm.outreach.check" => json!({"id": outreach_draft(w, "bale").await}),
+        // A bale draft: approving it enqueues one message and logs outreach_sent.
+        "crm.outreach.approve" => json!({"id": outreach_draft(w, "bale").await}),
+        "crm.outreach.reject" => {
+            json!({"id": outreach_draft(w, "bale").await, "reason": "نه"})
+        }
+        // An approved manual draft, marked as sent by hand.
+        "crm.outreach.mark_sent" => {
+            let id = outreach_draft(w, "manual").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id})).await;
+            json!({"id": id})
+        }
+        // A reply asking to stop: activity, follow-up and do-not-contact.
+        "crm.outreach.log_reply" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "stop": true})
+        }
+        // A queued bale draft whose outbox row was sent.
+        "crm.outreach.reconcile" => {
+            let id = outreach_draft(w, "bale").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id})).await;
+            sqlx::query("UPDATE outbox SET status = 'sent'")
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            json!({})
+        }
+        "crm.outreach.settings_set" => json!({"daily_cap": 5}),
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
@@ -1270,6 +1363,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.day",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    "crm.outreach.check",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",

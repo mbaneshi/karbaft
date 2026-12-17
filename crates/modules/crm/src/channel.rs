@@ -2,7 +2,7 @@
 //! reach a person. `bale` and `sms` deliver through the kernel outbox;
 //! `manual` is the founder writing by hand, so nothing is enqueued.
 
-use crate::Contact;
+use crate::{Contact, OutreachChannel};
 use karb_core::sdk::normalize_ir_mobile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +10,16 @@ pub enum Channel {
     Manual,
     Bale,
     Sms,
+}
+
+impl From<OutreachChannel> for Channel {
+    fn from(c: OutreachChannel) -> Channel {
+        match c {
+            OutreachChannel::Manual => Channel::Manual,
+            OutreachChannel::Bale => Channel::Bale,
+            OutreachChannel::Sms => Channel::Sms,
+        }
+    }
 }
 
 impl Channel {
@@ -66,6 +76,19 @@ mod tests {
             "phone": phone, "bale_id": bale,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn from_outreach_channel_round_trips() {
+        for (oc, ch) in [
+            (OutreachChannel::Manual, Channel::Manual),
+            (OutreachChannel::Bale, Channel::Bale),
+            (OutreachChannel::Sms, Channel::Sms),
+        ] {
+            let s = serde_json::to_value(oc).unwrap();
+            assert_eq!(Channel::parse(s.as_str().unwrap()), Some(ch), "{s}");
+            assert_eq!(Channel::from(oc), ch);
+        }
     }
 
     #[test]

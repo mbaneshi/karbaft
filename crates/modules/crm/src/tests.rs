@@ -237,6 +237,7 @@ fn outreach_draft_body_is_masked_in_audit() {
         s["properties"]["state"]["enum"],
         json!([
             "draft",
+            "approved",
             "queued",
             "sent",
             "failed",
