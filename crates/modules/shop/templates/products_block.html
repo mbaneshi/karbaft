@@ -1,0 +1,14 @@
+{#- The shop's product section (module shop). `block.props.title`, `block.data.products`, `block.variant`: grid or strip. A site overrides it with theme/shop/products_block.html. -#}
+<section class="shop-block shop-block-{{ block.variant }}"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>
+{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if not block.data.products %}<p class="notice" role="note">{{ icon("info") }}<span>هنوز کالایی اینجا نیست.</span></p>
+{% else %}<ul class="cards plain-list">{% for p in block.data.products %}
+<li class="card product-card"><a href="/products/{{ p.slug }}">{% if p.photo %}<img class="media" src="/media/{{ p.photo }}?w=640" alt="" loading="lazy">{% endif %}<h3>{{ p.name }}</h3></a>
+<p class="price">{% if p.price_rial > 0 %}{{ p.price_rial|toman }}{% else %}تماس بگیرید{% endif %}</p>
+{% if not p.in_stock %}<p class="muted">ناموجود</p>{% endif %}</li>
+{% endfor %}</ul>{% endif %}
+<style>
+.shop-block-strip .cards { display: flex; gap: var(--space-gap-stack); overflow-x: auto; scroll-snap-type: x mandatory; padding-block-end: var(--space-gap-inline); }
+.shop-block-strip .card { flex: 0 0 min(70%, 16rem); scroll-snap-align: start; }
+</style>
+</section>
