@@ -1,0 +1,175 @@
+//! `licenses.import`: one batch of licences with their items, in one
+//! transaction. A licence already stored is replaced, items included, so a
+//! second run of the same file changes nothing.
+
+use karb_core::sdk::{
+    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, async_trait, sqlx,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+const KINDS: [&str; 4] = ["condition", "document", "inquiry", "cost"];
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ItemIn {
+    /// `condition`, `document`, `inquiry` or `cost`.
+    pub kind: String,
+    pub seq: i64,
+    pub label: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub amount: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LicenseIn {
+    /// The source's licence type id; it is the address `/licenses/{id}`.
+    pub id: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    pub title: String,
+    #[serde(default)]
+    pub official_title: Option<String>,
+    #[serde(default)]
+    pub issuer: Option<String>,
+    pub sector: String,
+    #[serde(default)]
+    pub introduction: Option<String>,
+    #[serde(default)]
+    pub guide: Option<String>,
+    #[serde(default)]
+    pub receive_method: Option<String>,
+    #[serde(default)]
+    pub issue_duration: Option<String>,
+    #[serde(default)]
+    pub validity: Option<String>,
+    pub source_url: String,
+    pub retrieved_at: String,
+    #[serde(default)]
+    pub items: Vec<ItemIn>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImportInput {
+    pub licenses: Vec<LicenseIn>,
+}
+
+pub struct Import {
+    pub(crate) db: Db,
+}
+
+fn invalid(pointer: String, message: &str) -> CommandError {
+    let mut e = FieldErrors::default();
+    e.insert(pointer, "invalid".to_owned(), message.to_owned());
+    CommandError::Invalid(e)
+}
+
+fn check(input: &ImportInput) -> Result<(), CommandError> {
+    for (i, l) in input.licenses.iter().enumerate() {
+        // `compare` is the address of the stage-2 comparison page.
+        let plain =
+            l.id.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if l.id.is_empty() || !plain || l.id == "compare" {
+            return Err(invalid(
+                format!("/licenses/{i}/id"),
+                "id must be letters, digits, _ or - and not reserved",
+            ));
+        }
+        for (j, it) in l.items.iter().enumerate() {
+            if !KINDS.contains(&it.kind.as_str()) {
+                return Err(invalid(
+                    format!("/licenses/{i}/items/{j}/kind"),
+                    "kind must be condition, document, inquiry or cost",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn failed(e: sqlx::Error) -> CommandError {
+    CommandError::Other(e.into())
+}
+
+#[async_trait]
+impl Command for Import {
+    const NAME: &'static str = "licenses.import";
+    const DESCRIPTION: &'static str = "Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id.";
+    const PERMISSION: &'static str = "licenses:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ImportInput;
+    type Output = serde_json::Value;
+
+    async fn execute(&self, ctx: &Ctx, input: ImportInput) -> Result<Self::Output, CommandError> {
+        check(&input)?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        for l in &input.licenses {
+            let conn = tx.conn();
+            sqlx::query("DELETE FROM licenses_item WHERE license_id = ?")
+                .bind(&l.id)
+                .execute(&mut *conn)
+                .await
+                .map_err(failed)?;
+            sqlx::query(
+                "INSERT INTO licenses_license (id, code, title, official_title, issuer, sector,
+                    introduction, guide, receive_method, issue_duration, validity, source_url,
+                    retrieved_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 ON CONFLICT(id) DO UPDATE SET code = ?2, title = ?3, official_title = ?4,
+                    issuer = ?5, sector = ?6, introduction = ?7, guide = ?8, receive_method = ?9,
+                    issue_duration = ?10, validity = ?11, source_url = ?12, retrieved_at = ?13",
+            )
+            .bind(&l.id)
+            .bind(&l.code)
+            .bind(&l.title)
+            .bind(&l.official_title)
+            .bind(&l.issuer)
+            .bind(&l.sector)
+            .bind(&l.introduction)
+            .bind(&l.guide)
+            .bind(&l.receive_method)
+            .bind(&l.issue_duration)
+            .bind(&l.validity)
+            .bind(&l.source_url)
+            .bind(&l.retrieved_at)
+            .execute(&mut *conn)
+            .await
+            .map_err(failed)?;
+            for it in &l.items {
+                sqlx::query(
+                    "INSERT INTO licenses_item (license_id, kind, seq, label, description, amount)
+                     VALUES (?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(license_id, kind, seq) DO UPDATE SET
+                        label = excluded.label, description = excluded.description,
+                        amount = excluded.amount",
+                )
+                .bind(&l.id)
+                .bind(&it.kind)
+                .bind(it.seq)
+                .bind(&it.label)
+                .bind(&it.description)
+                .bind(&it.amount)
+                .execute(&mut *conn)
+                .await
+                .map_err(failed)?;
+            }
+        }
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "licenses_license",
+                entity_id: "batch",
+                event: "licenses_license.imported",
+                changed: &["licenses"],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(serde_json::json!({"imported": input.licenses.len()}))
+    }
+}
