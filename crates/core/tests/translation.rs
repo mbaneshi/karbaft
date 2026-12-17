@@ -22,9 +22,20 @@ struct T {
 async fn setup(enabled: &str) -> T {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let admin = create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
+    let admin = create_user(
+        &pool,
+        "admin",
+        &format!(
+            "pw-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ),
+        "admin",
+    )
+    .await
+    .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     ModuleRegistry::build(
         vec![Box::new(SiteModule)],

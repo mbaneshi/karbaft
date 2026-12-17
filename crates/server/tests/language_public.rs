@@ -21,7 +21,14 @@ async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::minimal(dir.path());
     let (app, state) = build_app(config).await.unwrap();
-    create_user(&state.pool, "admin", "pw-123456", "admin")
+    let pw = format!(
+        "pw-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    create_user(&state.pool, "admin", &pw, "admin")
         .await
         .unwrap();
     let res = app
@@ -32,7 +39,7 @@ async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
                 .uri("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": "admin", "password": "pw-123456"}).to_string(),
+                    json!({"username": "admin", "password": pw}).to_string(),
                 ))
                 .unwrap(),
         )
