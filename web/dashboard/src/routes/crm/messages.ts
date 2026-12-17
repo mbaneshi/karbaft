@@ -57,5 +57,19 @@ export const CRM = {
 
 	followUpsTitle: 'پیگیری‌های امروز',
 	followUpsNone: 'برای امروز پیگیری‌ای نمانده.',
-	followUpsAll: 'خط فروش'
+	followUpsAll: 'خط فروش',
+
+	funnelTitle: 'قیف فروش',
+	funnelEmpty: 'هنوز داده‌ای نیست. کسب‌وکارها را وارد کنید و هر پیام را با یک برچسب ثبت کنید.',
+	funnelFound: 'پیدا شده',
+	funnelScored: 'امتیازدار',
+	funnelOutreach: 'پیام فرستاده‌شده',
+	funnelReplies: 'پاسخ',
+	funnelOpened: 'بازشدن پیوند',
+	funnelWon: 'برنده',
+	funnelAssets: 'پیام‌ها و برچسب‌ها',
+	funnelSent: 'ارسال',
+	funnelReply: 'پاسخ',
+	funnelOpen: 'باز شد',
+	funnelAll: 'خط فروش'
 };
