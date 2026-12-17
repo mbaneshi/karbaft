@@ -59,7 +59,10 @@ data, replacing the webcad.ir deployment, DWG write.
    file, then delete the previous one. If the previous one is already gone, tell the
    engineer another copy was saved elsewhere and keep both. Saving under a name that
    another drawing has asks before replacing it. No cloud autosave in this slice.
-   Local recovery copies are keyed by member and cleared on sign-out.
+   Local recovery copies are keyed by member and kept on sign-out; unsaved
+   work is written to its recovery copy before signing out. Drawings saved only on this
+   computer are keyed by member, hidden from other members and never deleted (founder,
+   2026-12-17). They stay on the disk; hiding is not encryption.
 6. **Erasure.** When a member erases their account, their drawings are deleted too.
    Members who have drawings are not erased automatically for inactivity (my calls).
    Drawings over the small-upload limit (10 MiB by default) fail with a clear message.
