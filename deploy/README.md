@@ -686,6 +686,8 @@ backend = "local"                  # on-prem default: <data_dir>/storage
 # default_quota_bytes = 1073741824 # per owner (subject), unless set for it
 # max_file_bytes = 5368709120
 # max_small_bytes = 10485760       # the server-side path (photos to clean)
+# site_cap_bytes = 21474836480    # all files of the site together (here 20 GiB); default 0 = no cap.
+#                                  # Uploads past it get 507 storage.site_full; reads and deletes still work.
 
 # cloud: an S3-compatible bucket
 # backend = "s3"

@@ -18,6 +18,7 @@ use karb_core::{
     module::{Capabilities, Module},
     sdk::{AppMount, ModuleBuilder},
     site::SiteModule,
+    storage::StorageConfig,
 };
 use karb_server::app::{AppState, build_app_with};
 use karb_server::storage::{MemberLimits, SubjectResolver};
@@ -682,8 +683,18 @@ async fn site_with(
     apps: &[&str],
     app_dir: fn(&std::path::Path) -> std::path::PathBuf,
 ) -> Site {
+    site_with_storage(modules, apps, app_dir, StorageConfig::default()).await
+}
+
+async fn site_with_storage(
+    modules: Vec<Box<dyn Module>>,
+    apps: &[&str],
+    app_dir: fn(&std::path::Path) -> std::path::PathBuf,
+    storage: StorageConfig,
+) -> Site {
     let dir = tempfile::tempdir().unwrap();
     let config = Config {
+        storage,
         end_users: Some(EndUsersConfig::default()),
         apps: apps
             .iter()
@@ -1425,4 +1436,124 @@ async fn list_next_cursor_is_present_iff_more_rows_exist() {
     let j = r.json();
     assert_eq!(j["items"].as_array().unwrap().len(), 200);
     assert!(j["next"].is_null());
+}
+||||||| 20b6703
+
+
+// ---- the site-wide storage cap ---------------------------------------------
+
+async fn capped_site(cap: u64) -> Site {
+    site_with_storage(
+        vec![Box::new(SiteModule), Box::new(Tool)],
+        &["tool"],
+        |d| d.join("app"),
+        StorageConfig {
+            site_cap_bytes: cap,
+            ..StorageConfig::default()
+        },
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_site_cap_refuses_uploads_over_it_and_accepts_just_under() {
+    let site = capped_site(100).await;
+    let alice = sign_in(&site, ALICE).await;
+    let bob = sign_in(&site, BOB).await;
+    put_ok(&site.app, &alice, "a", &[b'a'; 60]).await;
+    // 60 + 41 > 100, and it is the site's cap, not Bob's quota.
+    let r = put(&site.app, &bob, "filename=b", &[b'b'; 41]).await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE, "{}", r.json());
+    assert_eq!(r.json()["code"], "storage.site_full");
+    assert_eq!(count(&site, LIVE).await, 1);
+    // Exactly to the cap is fine.
+    put_ok(&site.app, &bob, "b", &[b'b'; 40]).await;
+    let r = put(&site.app, &alice, "filename=c", b"c").await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE);
+}
+
+#[tokio::test]
+async fn deleting_frees_room_under_the_site_cap() {
+    let site = capped_site(100).await;
+    let alice = sign_in(&site, ALICE).await;
+    let id = put_ok(&site.app, &alice, "a", &[b'a'; 100]).await;
+    let r = put(&site.app, &alice, "filename=b", b"b").await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE);
+    // The cap does not stop reads or deletes.
+    let r = get(
+        &site.app,
+        &alice,
+        &format!("/v1/storage/files/{id}/download"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = get(&site.app, &alice, "/v1/storage/files").await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = api(
+        &site.app,
+        "DELETE",
+        &format!("/v1/storage/files/{id}"),
+        &[("cookie", alice.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    put_ok(&site.app, &alice, "b", &[b'b'; 100]).await;
+}
+
+#[tokio::test]
+async fn the_site_cap_counts_every_kind_and_the_multipart_path() {
+    let png = png().await;
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        storage: StorageConfig {
+            site_cap_bytes: png.len() as u64 + 400,
+            ..StorageConfig::default()
+        },
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], Capabilities::default())
+        .await
+        .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let cookie = login(&app).await;
+    let auth = [("cookie", cookie.as_str()), ("content-type", "text/plain")];
+    let r = send(
+        &app,
+        "POST",
+        "/v1/storage/small?filename=a.png&kind=media",
+        &[("cookie", cookie.as_str()), ("content-type", "image/png")],
+        png.clone(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let r = send(
+        &app,
+        "POST",
+        "/v1/storage/small?filename=b",
+        &auth,
+        vec![b'b'; 401],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE, "{}", r.json());
+    let r = api(
+        &app,
+        "POST",
+        "/v1/storage/uploads",
+        &[("cookie", cookie.as_str())],
+        Some(json!({"filename": "big", "content_type": "text/plain", "size_bytes": 401})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE, "{}", r.json());
+    let r = api(
+        &app,
+        "POST",
+        "/v1/storage/uploads",
+        &[("cookie", cookie.as_str())],
+        Some(json!({"filename": "ok", "content_type": "text/plain", "size_bytes": 400})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
 }
