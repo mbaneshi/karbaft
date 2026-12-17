@@ -10,7 +10,7 @@ export const entry: CatalogEntry = {
 	summary:
 		'Links from a screen to the plain-language lessons that explain it. One lesson draws «این چیست؟»; several draw a muted «راهنما:» and one link per lesson labelled with its short name. An empty list draws nothing.',
 	component: LessonLinks,
-	props: [{ name: 'ids', type: 'LessonId[]', required: true, doc: 'Lesson ids from $lib/lessons (website, domain, payment, sms, ai); unknown ids are skipped.' }],
+	props: [{ name: 'ids', type: 'LessonId[]', required: true, doc: 'Lesson ids from $lib/lessons (website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks); unknown ids are skipped.' }],
 	variants: ['one lesson', 'several lessons'],
 	slots: [],
 	reads: ['--space-gap-inline', '--color-text-brand', '--color-text-muted', '--color-focus-ring', '--size-focus-ring', '--size-touch'],

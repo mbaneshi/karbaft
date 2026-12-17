@@ -1,5 +1,5 @@
 /** A plain-language lesson for the site's owner (#202). The shape is fixed by the owner-lessons spec. */
-export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai';
+export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai' | 'ladder' | 'bands' | 'blocks' | 'history' | 'moduleBlocks';
 
 export interface LessonMedia {
 	/** A bare file name (e.g. `domain.webp`) of a file under `src/lib/lessons/media/`. */
