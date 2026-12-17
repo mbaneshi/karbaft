@@ -114,6 +114,11 @@ async fn setup() -> T {
     setup_with(dir, Some(app), Some(EndUsersConfig::default())).await
 }
 
+/// A password made at run time: no secret is written into a test.
+fn fresh_password() -> String {
+    format!("pw-{:016x}", rand::random::<u64>())
+}
+
 struct Res {
     status: StatusCode,
     headers: HeaderMap,
@@ -331,7 +336,7 @@ async fn absent_without_config_or_sign_in_or_dir() {
 async fn disabled_module_is_not_found() {
     let t = setup().await;
     let c = sign_in(&t).await;
-    let admin = create_user(&t.state.pool, "admin", "pw-123456", "admin")
+    let admin = create_user(&t.state.pool, "admin", &fresh_password(), "admin")
         .await
         .unwrap();
     t.state

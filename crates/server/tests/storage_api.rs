@@ -51,6 +51,35 @@ async fn login(app: &Router) -> String {
         .to_owned()
 }
 
+/// A password made at run time: no secret is written into a test.
+fn fresh_password() -> String {
+    format!("pw-{:016x}", rand::random::<u64>())
+}
+
+/// [`login`] as `owner`, with the password it was created with.
+async fn login_as(app: &Router, password: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": "owner", "password": password}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
 struct Resp {
     status: StatusCode,
     headers: axum::http::HeaderMap,
@@ -919,10 +948,11 @@ async fn member_is_shut_out_of_the_rest_of_v1() {
 async fn as_member_header_beats_dashboard_session() {
     let site = member_site(&["tool"]).await;
     let app = &site.app;
-    create_user(&site.state.pool, "owner", "pw-123456", "admin")
+    let password = fresh_password();
+    create_user(&site.state.pool, "owner", &password, "admin")
         .await
         .unwrap();
-    let admin = login(app).await;
+    let admin = login_as(app, &password).await;
     let alice = sign_in(&site, ALICE).await;
     let theirs = put_ok(app, &admin, "site.txt", b"site").await;
     let both = format!("{admin}; {alice}");
@@ -991,7 +1021,7 @@ async fn an_apps_key_without_a_compiled_mount_opens_nothing() {
 async fn member_storage_follows_the_module_switch() {
     let site = member_site(&["tool"]).await;
     let alice = sign_in(&site, ALICE).await;
-    let admin = create_user(&site.state.pool, "owner", "pw-123456", "admin")
+    let admin = create_user(&site.state.pool, "owner", &fresh_password(), "admin")
         .await
         .unwrap();
     let ctx = Ctx::system(admin);
@@ -1244,10 +1274,11 @@ async fn a_member_may_not_store_nothing() {
     let q = get(&site.app, &alice, "/v1/storage/quota").await.json();
     assert_eq!(q["max_file_bytes"], 10 * MIB);
     // Staff are as before.
-    create_user(&site.state.pool, "owner", "pw-123456", "admin")
+    let password = fresh_password();
+    create_user(&site.state.pool, "owner", &password, "admin")
         .await
         .unwrap();
-    let admin = login(&site.app).await;
+    let admin = login_as(&site.app, &password).await;
     let r = put(&site.app, &admin, "filename=a", b"").await;
     assert_eq!(r.status, StatusCode::CREATED);
     let q = get(&site.app, &admin, "/v1/storage/quota").await.json();
