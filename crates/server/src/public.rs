@@ -658,7 +658,9 @@ pub(crate) async fn render_page_in(
     let mut bookings = BTreeMap::new();
     for b in page.doc.sections.iter().flat_map(|s| &s.blocks) {
         if b.type_ == "booking" {
-            let view = booking::block_view(state, page, b, &form.booking).await;
+            let view =
+                booking::with_lang(pl.lang, booking::block_view(state, page, b, &form.booking))
+                    .await;
             bookings.insert(b.id.clone(), view);
         }
     }
