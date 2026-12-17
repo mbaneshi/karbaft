@@ -89,6 +89,7 @@ pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::site::{BlockDef, BlockLoader, ModuleBlock, Slot, Variant};
 pub use crate::types::PHONE;
 /// The canonical Iranian mobile (`0912…`) of any accepted spelling; the
 /// normalizer behind `x-type phone`.

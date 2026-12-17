@@ -52,10 +52,15 @@ fn core_sources() -> Vec<PathBuf> {
 /// `end_user` so both share one tested implementation), `[auth]` in config
 /// and migration 0024, and the data browser hiding `user_code.code_hash`;
 /// 25,649 with them.
-/// Raised to 25,690 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
+/// Raised to 25,800 by the module-sections change (`core-change`): a module
+/// declares a page section (`ModuleBuilder::block`, `ModuleBlock`), its boot
+/// checks and the process-wide block table that page validation and the
+/// catalogue read. It is kernel because `Page::check` and the block catalogue
+/// live here and are static; 25,820 with it and the engine wallet change (#408).
+/// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
 /// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
-/// `[apps]` in config; 25,690 with them.
-const CORE_LINE_BUDGET: usize = 25_690;
+/// `[apps]` in config; 25,861 with them.
+const CORE_LINE_BUDGET: usize = 25_870;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
