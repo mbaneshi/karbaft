@@ -8,8 +8,14 @@
 //
 // For each path (default `/`) and each of two widths (1000 and 390 px) it
 // reports scroll height, visible text length, broken images and console
-// errors, and saves a screenshot of both sides. A difference beyond the
-// tolerances (height 3 %, text 5 %) makes the exit code 1.
+// errors, and saves a screenshot of both sides.
+//
+// What "native parity" means here (#422): the same content, structure and
+// brand colours in KarBaft's own look, not identical pixels. So the pass
+// rule is CONTENT COVERAGE: at least 95 % of the reference's text lines must
+// appear in the candidate (missing lines are listed), no new broken images,
+// status 200. Height and text length are reported but only fail the run with
+// STRICT=1 (3 % and 5 %), for comparing a build with its own frozen copy.
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('@playwright/test')); }
 const fs = require('fs');
@@ -21,7 +27,8 @@ if (!ref || !cand || !out) {
   process.exit(2);
 }
 const WIDTHS = [1000, 390];
-const TOL = { height: 0.03, text: 0.05 };
+const TOL = { height: 0.03, text: 0.05, coverage: 0.95 };
+const STRICT = process.env.STRICT === '1';
 
 async function measure(page, url) {
   const errors = [];
@@ -31,6 +38,7 @@ async function measure(page, url) {
   if (res && res.failed) return { failed: res.failed };
   await page.waitForTimeout(1500);
   const m = await page.evaluate(() => ({
+    lines: [...new Set((document.body.innerText || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length >= 8))],
     height: document.documentElement.scrollHeight,
     text: (document.body.innerText || '').replace(/\s+/g, ' ').trim().length,
     broken: [...document.images].filter((i) => i.complete && i.naturalWidth === 0).length,
@@ -61,8 +69,15 @@ async function measure(page, url) {
         const dh = Math.abs(b.height - a.height) / Math.max(a.height, 1);
         const dt = Math.abs(b.text - a.text) / Math.max(a.text, 1);
         const notes = [];
-        if (dh > TOL.height) notes.push(`height ${a.height}->${b.height}`);
-        if (dt > TOL.text) notes.push(`text ${a.text}->${b.text}`);
+        const have = new Set(b.lines);
+        // A line counts as present when the candidate has it or contains it.
+        const joined = b.lines.join('\n');
+        const missing = a.lines.filter((l) => !have.has(l) && !joined.includes(l));
+        const coverage = a.lines.length ? 1 - missing.length / a.lines.length : 1;
+        b.missing = missing;
+        if (coverage < TOL.coverage) notes.push(`coverage ${(coverage * 100).toFixed(0)} % (${missing.length} of ${a.lines.length} lines missing)`);
+        if (STRICT && dh > TOL.height) notes.push(`height ${a.height}->${b.height}`);
+        if (STRICT && dt > TOL.text) notes.push(`text ${a.text}->${b.text}`);
         if (b.broken > a.broken) notes.push(`broken images ${a.broken}->${b.broken}`);
         if (b.status !== 200) notes.push(`status ${b.status}`);
         if (notes.length) verdict = 'DIFF ' + notes.join(', ');
@@ -70,6 +85,7 @@ async function measure(page, url) {
       if (verdict !== 'ok') bad++;
       rows.push({ path: p, width: w, ref: a, cand: b, verdict });
       console.log(`${verdict === 'ok' ? 'ok  ' : 'FAIL'} ${p} @${w}: ${verdict}`);
+      if (b.missing && b.missing.length && w === WIDTHS[0]) b.missing.slice(0, 8).forEach((l) => console.log(`       missing: ${l.slice(0, 90)}`));
     }
   }
   fs.writeFileSync(path.join(out, 'parity.json'), JSON.stringify(rows, null, 2));
