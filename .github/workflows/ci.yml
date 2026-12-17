@@ -72,7 +72,7 @@ jobs:
       - name: dashboard test
         run: pnpm -C web/dashboard test
 
-  # The three feature sets, side by side, each with its own cache.
+  # The four feature sets, side by side, each with its own cache.
   rust:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [default, without-leads, release]
+        set: [default, without-leads, release, cad]
     steps:
       - uses: actions/checkout@v4
 
@@ -142,6 +142,17 @@ jobs:
       - name: test (module list without default features)
         if: matrix.set == 'release'
         run: cargo test -p karb-modules --locked --no-default-features
+
+      # The optional `cad` feature (ADR 0027) is off by default, so no leg above
+      # compiles it. Default features plus cad: lint, then the mount and storage tests.
+      - name: clippy (cad feature)
+        if: matrix.set == 'cad'
+        run: cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
+      - name: test (cad feature)
+        if: matrix.set == 'cad'
+        run: |
+          cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
+          cargo test -p karb-module-cad --locked
 
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
