@@ -1464,6 +1464,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-cad"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+]
+
+[[package]]
 name = "karb-module-crm"
 version = "0.1.0"
 dependencies = [
@@ -1546,6 +1553,7 @@ version = "0.1.0"
 dependencies = [
  "karb-core",
  "karb-module-appointments",
+ "karb-module-cad",
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",

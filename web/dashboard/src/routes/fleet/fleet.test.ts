@@ -1,12 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
 	return { ...real, fleetStatus: vi.fn() };
 });
+vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn(), createEntity: vi.fn() }));
 
 import * as api from '$lib/api/fleet';
+import * as ents from '$lib/api/entities';
 import { FLEET } from '$lib/messages/fleet';
 import Page from './+page.svelte';
 
@@ -36,10 +38,16 @@ function host(over: Partial<api.HostRow> = {}, diskFree: number | null = 50 * 10
 	};
 }
 
+type Reg = { id: string; data: Record<string, unknown> };
+const reg = (items: Reg[]) =>
+	vi.mocked(ents.listEntities).mockResolvedValue({ items: items.map((i) => ({ ...i, version: 1 })), next: null } as never);
+const CLINIC: Reg = { id: 'r1', data: { site_id: 'clinic', host_id: 'arvan-1', brand: 'houshkar', domain: 'clinic.example.ir' } };
+
 const set = (hosts: api.HostRow[]) => vi.mocked(api.fleetStatus).mockResolvedValue({ stale_after_secs: 900, hosts });
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	reg([]);
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(NOW);
 });
@@ -51,8 +59,7 @@ describe('customer sites page', () => {
 		render(Page);
 		await screen.findByText('clinic.example.ir');
 		expect(screen.getByText('shop.example.ir')).toBeInTheDocument();
-		// «آماده» is also the column header.
-		expect(screen.getAllByText(FLEET.ready)).toHaveLength(2);
+		expect(screen.getAllByText(FLEET.ready)).toHaveLength(1);
 		expect(screen.getByText(FLEET.notReady)).toBeInTheDocument();
 		expect(screen.getByText(FLEET.has)).toBeInTheDocument();
 		expect(screen.getByText(FLEET.hasNot)).toBeInTheDocument();
@@ -212,8 +219,92 @@ describe('badge tones and edge cases', () => {
 		set([host()]);
 		render(Page);
 		await screen.findByText('clinic.example.ir');
-		const cell = screen.getByText('clinic.example.ir').closest('tr')!.children[4];
+		const cell = screen.getByText('clinic.example.ir').closest('tr')!.children[3];
 		expect(cell.textContent).toContain('۱۴۰۵');
 		expect(cell.textContent).toContain('۱ ساعت پیش');
+	});
+});
+
+describe('site list: links, registry, status', () => {
+	it('links the address to the site and to its /admin', async () => {
+		set([host()]);
+		render(Page);
+		const link = await screen.findByRole('link', { name: 'clinic.example.ir' });
+		expect(link).toHaveAttribute('href', 'https://clinic.example.ir');
+		const row = link.closest('tr')!;
+		const admin = row.querySelector('a[href="https://clinic.example.ir/admin"]');
+		expect(admin).not.toBeNull();
+		expect(admin).toHaveTextContent(FLEET.openAdmin);
+	});
+
+	it('does not build a link from an unsafe domain', async () => {
+		const h = host();
+		h.report!.sites[0].domain = 'javascript:alert(1)';
+		set([h]);
+		render(Page);
+		await screen.findByText('javascript:alert(1)');
+		expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+	});
+
+	it('shows the brand of the registered customer record, matched by site id', async () => {
+		reg([CLINIC]);
+		set([host()]);
+		render(Page);
+		await screen.findByText('هوشکار');
+		const row = screen.getByText('هوشکار').closest('tr')!;
+		expect(row).toHaveTextContent('clinic');
+		expect(row.querySelector('a[href="/e/fleet_customer_site/r1"]')).not.toBeNull();
+		expect(row).not.toHaveTextContent(FLEET.unregistered);
+	});
+
+	it('marks a site with no record as unregistered and creates it prefilled in one click', async () => {
+		reg([CLINIC]);
+		set([host()]);
+		vi.mocked(ents.createEntity).mockResolvedValue({ id: 'r2', version: 1 });
+		render(Page);
+		const mark = await screen.findByText(FLEET.unregistered);
+		const row = mark.closest('tr')!;
+		expect(row).toHaveTextContent('shop');
+		reg([CLINIC, { id: 'r2', data: { site_id: 'shop', host_id: 'arvan-1', brand: 'karbaft', domain: 'shop.example.ir' } }]);
+		await fireEvent.click(row.querySelector('button')!);
+		expect(ents.createEntity).toHaveBeenCalledWith('fleet_customer_site', {
+			site_id: 'shop',
+			host_id: 'arvan-1',
+			brand: 'karbaft',
+			domain: 'shop.example.ir'
+		});
+		await waitFor(() => expect(screen.queryByText(FLEET.unregistered)).not.toBeInTheDocument());
+		expect(await screen.findByText('کاربافت')).toBeInTheDocument();
+	});
+
+	it('shows a create error and keeps the mark', async () => {
+		set([host()]);
+		vi.mocked(ents.createEntity).mockRejectedValue(new TypeError('x'));
+		render(Page);
+		const mark = (await screen.findAllByText(FLEET.unregistered))[0];
+		await fireEvent.click(mark.closest('tr')!.querySelector('button')!);
+		await screen.findByRole('alert');
+		expect(screen.getAllByText(FLEET.unregistered).length).toBe(2);
+	});
+
+	it('when the registry cannot be read, says so and does not call every site unregistered', async () => {
+		vi.mocked(ents.listEntities).mockRejectedValue(new TypeError('offline'));
+		set([host()]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		await screen.findByTestId('registry-error');
+		expect(screen.queryByText(FLEET.unregistered)).not.toBeInTheDocument();
+	});
+
+	it('says the status in words: ready, not ready, unknown when the host is silent', async () => {
+		set([host()]);
+		const { unmount } = render(Page);
+		await screen.findByText(FLEET.statusUp);
+		expect(screen.getByText(FLEET.statusDown)).toBeInTheDocument();
+		unmount();
+		set([host({ last_ok_at: ago(20) })]);
+		render(Page);
+		await screen.findAllByText(FLEET.statusUnknown);
+		expect(screen.getAllByText(FLEET.statusUp)[0].classList.contains('success')).toBe(false);
 	});
 });

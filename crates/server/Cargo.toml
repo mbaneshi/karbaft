@@ -22,6 +22,8 @@ appointments = ["karb-modules/appointments"]
 shop = ["karb-modules/shop"]
 # The licences module: a public reference catalogue of licence types, no visitor input.
 licenses = ["karb-modules/licenses"]
+# A browser drawing editor mounted at `/cad/` (ADR 0027). Off unless a build asks for it.
+cad = ["karb-modules/cad"]
 
 [dependencies]
 anyhow = "1.0.105"

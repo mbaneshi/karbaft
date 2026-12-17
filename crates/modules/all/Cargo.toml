@@ -17,6 +17,7 @@ karb-module-knowledge = { path = "../knowledge" }
 karb-module-appointments = { path = "../appointments", optional = true }
 karb-module-shop = { path = "../shop", optional = true }
 karb-module-licenses = { path = "../licenses", optional = true }
+karb-module-cad = { path = "../cad", optional = true }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
@@ -29,6 +30,8 @@ appointments = ["dep:karb-module-appointments"]
 shop = ["dep:karb-module-shop"]
 # `licenses` is a read-only reference catalogue of licence types (public pages).
 licenses = ["dep:karb-module-licenses"]
+# `cad` mounts a browser app for signed-in end users (ADR 0027). Not default.
+cad = ["dep:karb-module-cad"]
 
 [dev-dependencies]
 karb-core = { path = "../../core", features = ["testkit"] }
