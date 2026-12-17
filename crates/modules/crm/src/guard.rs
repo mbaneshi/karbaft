@@ -18,23 +18,26 @@
 //! What a draft was before an update is kept in a module-owned side table
 //! (`crm_outreach_draft_guard`), because an update hook sees only the new
 //! data. A draft with no guard row counts as decided (fail closed); boot
-//! backfills the row for drafts written before the guard existed.
+//! backfills the row for drafts written before the guard existed. The
+//! backfill is monotone: it adds rows and moves rows toward decided when the
+//! data says decided, and never turns a decided draft back into an open one.
 
 use karb_core::sdk::{CommandError, SqliteConnection, Value, anyhow, sqlx};
 
-pub(crate) const SETUP: &str = "
+pub const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS crm_outreach_seal (kind TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS crm_outreach_draft_guard (
         id TEXT PRIMARY KEY,
         undecided INTEGER NOT NULL
     );
     DELETE FROM crm_outreach_seal;
-    INSERT OR IGNORE INTO crm_outreach_draft_guard (id, undecided)
+    INSERT INTO crm_outreach_draft_guard (id, undecided)
         SELECT id,
                COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'
                AND json_extract(data, '$.outbox_id') IS NULL
                AND json_extract(data, '$.decided_at') IS NULL
-        FROM crm_crm_outreach_draft;";
+        FROM crm_crm_outreach_draft WHERE true
+        ON CONFLICT(id) DO UPDATE SET undecided = undecided AND excluded.undecided;";
 
 /// What a seal lets through.
 #[derive(Clone, Copy)]

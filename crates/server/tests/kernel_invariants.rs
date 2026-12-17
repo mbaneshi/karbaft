@@ -952,6 +952,8 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap();
             json!({})
         }
+        // Erases a draft (sealed delete) and notes the erase on `k1-opp`.
+        "crm.outreach.erase" => json!({"id": outreach_draft(w, "bale").await}),
         "crm.outreach.settings_set" => json!({"daily_cap": 5}),
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),

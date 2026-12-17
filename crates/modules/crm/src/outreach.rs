@@ -909,6 +909,46 @@ impl Command for LogReply {
     }
 }
 
+// ------------------------------------------------------------------ erase
+
+pub struct EraseOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for EraseOutreach {
+    const NAME: &'static str = "crm.outreach.erase";
+    const DESCRIPTION: &'static str = "Erase one outreach draft, decided or not (its text is personal data); a note on the opportunity records that a draft was erased, without its text.";
+    const PERMISSION: &'static str = APPROVE_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = DraftIdInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DraftIdInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = fetch(tx.conn(), SQL_DRAFT, &input.id).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let draft: OutreachDraft = parse(&data)?;
+        activity(
+            &mut tx,
+            ctx,
+            &draft.opportunity,
+            "note",
+            "پیش‌نویس پیام پاک شد",
+            &draft.asset_tag,
+            None,
+        )
+        .await?;
+        let seal = sealed(tx.conn(), Seal::Draft).await?;
+        tx.delete(ctx, OutreachDraft::TYPE, &input.id, version)
+            .await?;
+        seal.done(tx.conn()).await?;
+        tx.commit().await?;
+        Ok(json!({ "erased": input.id }))
+    }
+}
+
 // -------------------------------------------------------------- reconcile
 
 #[derive(Debug, Deserialize, JsonSchema)]

@@ -16,7 +16,7 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 
-## Commands (116)
+## Commands (117)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -49,6 +49,7 @@
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
 | `crm.outreach.check` | `crm_outreach_draft:write` | auto | Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version. |
 | `crm.outreach.draft` | `crm_outreach_draft:write` | auto | Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}. |
+| `crm.outreach.erase` | `crm_outreach:approve` | never | Erase one outreach draft, decided or not (its text is personal data); a note on the opportunity records that a draft was erased, without its text. |
 | `crm.outreach.log_reply` | `crm_outreach_draft:write` | ask | Log a reply to outreach on a sales opportunity: a follow-up for the next day; with stop, the business is marked do-not-contact. |
 | `crm.outreach.mark_sent` | `crm_outreach:approve` | never | The founder records that he sent an approved manual message by hand; logs outreach_sent. |
 | `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |

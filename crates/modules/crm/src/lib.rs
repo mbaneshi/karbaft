@@ -1050,6 +1050,7 @@ impl Module for Crm {
         m.command_with(|db| outreach::MarkSentOutreach { db });
         m.command_with(|db| outreach::LogReply { db });
         m.command_with(|db| outreach::ReconcileOutreach { db });
+        m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
     }
 }
@@ -1057,6 +1058,10 @@ impl Module for Crm {
 mod channel;
 mod guard;
 pub use channel::Channel;
+/// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
+/// public so a test can run it again as a reboot would.
+#[doc(hidden)]
+pub use guard::SETUP as GUARD_SETUP;
 pub mod outreach;
 pub use outreach::check_limits;
 

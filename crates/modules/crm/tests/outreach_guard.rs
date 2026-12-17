@@ -5,7 +5,7 @@
 //! a seal that lives and dies inside their own transaction.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{CommandError, Value, json, sqlx};
+use karb_core::sdk::{Actor, ActorKind, CommandError, Value, json, sqlx};
 use karb_module_crm::Crm;
 
 const TAG: &str = "guard-msg-1";
@@ -338,4 +338,181 @@ async fn no_seal_outlives_its_transaction() {
         )
         .await,
     );
+}
+
+/// A manual draft taken all the way to `sent_manual`.
+async fn sent_manual(s: &Site, f: &Fx) -> String {
+    let id = run(
+        s,
+        "crm.outreach.draft",
+        json!({"opportunity": f.opp, "asset_tag": TAG, "channel": "manual"}),
+    )
+    .await
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    approve(s, &id).await;
+    run(s, "crm.outreach.mark_sent", json!({"id": id}))
+        .await
+        .unwrap();
+    id
+}
+
+/// Deletes every activity of the opportunity through the generic command.
+async fn clear_activities(s: &Site) {
+    for a in s.list("crm_activity").await {
+        s.run(
+            "crm_activity.delete",
+            json!({"id": a["id"], "version": a["version"]}),
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn erase_removes_a_decided_draft_and_frees_its_opportunity() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = sent_manual(&s, &f).await;
+    // The draft alone keeps the opportunity, and the generic delete stays shut.
+    clear_activities(&s).await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    let err = s
+        .run(
+            "crm_opportunity.delete",
+            json!({"id": f.opp, "version": opp["version"]}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.referenced");
+    let v = s.get("crm_outreach_draft", &id).await.unwrap()["version"].clone();
+    refused_by_the_guard(
+        s.run("crm_outreach_draft.delete", json!({"id": id, "version": v}))
+            .await,
+    );
+    // The erase command removes it and notes that it did, without the text.
+    let body = s.get("crm_outreach_draft", &id).await.unwrap()["data"]["body"].clone();
+    assert_eq!(
+        run(&s, "crm.outreach.erase", json!({"id": id}))
+            .await
+            .unwrap(),
+        json!({"erased": id})
+    );
+    assert!(s.get("crm_outreach_draft", &id).await.is_none());
+    assert_eq!(seals(&s).await, 0);
+    let notes = s.list("crm_activity").await;
+    assert_eq!(notes.len(), 1);
+    let note = &notes[0]["data"];
+    assert_eq!(note["kind"], "note");
+    assert_eq!(note["summary"], "پیش‌نویس پیام پاک شد");
+    assert_eq!(note["asset_tag"], TAG);
+    let logged = format!("{notes:?}");
+    assert!(!logged.contains(body.as_str().unwrap()), "{logged}");
+    // Now only the note refers to the opportunity.
+    clear_activities(&s).await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    s.run(
+        "crm_opportunity.delete",
+        json!({"id": f.opp, "version": opp["version"]}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn erase_needs_the_approve_permission_and_no_agent_runs_it() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f).await;
+    let now = NOON.parse().unwrap();
+    let err = s
+        .run_at(&s.agent(), "crm.outreach.erase", json!({"id": id}), now)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "auth.forbidden");
+    let staff = Actor {
+        sub: "staff".into(),
+        username: "staff".into(),
+        perms: vec!["crm_outreach_draft:write".into()],
+        kind: ActorKind::Human,
+    };
+    let err = s
+        .run_at(&staff, "crm.outreach.erase", json!({"id": id}), now)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "auth.forbidden");
+    assert!(s.get("crm_outreach_draft", &id).await.is_some());
+    // An undecided draft is erased the same way.
+    run(&s, "crm.outreach.erase", json!({"id": id}))
+        .await
+        .unwrap();
+    assert!(s.get("crm_outreach_draft", &id).await.is_none());
+}
+
+async fn guard_row(s: &Site, id: &str) -> Option<bool> {
+    sqlx::query_scalar("SELECT undecided FROM crm_outreach_draft_guard WHERE id = ?")
+        .bind(id)
+        .fetch_optional(s.pool())
+        .await
+        .unwrap()
+}
+
+/// What boot runs: the guard backfill, run again on the live database.
+async fn reboot_backfill(s: &Site) {
+    sqlx::raw_sql(karb_module_crm::GUARD_SETUP)
+        .execute(s.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_guard_backfill_is_fail_closed_and_monotone() {
+    let s = site().await;
+    let f = fx(&s).await;
+    // An older open draft with no guard row counts as decided until boot.
+    let old = draft(&s, &f).await;
+    sqlx::query("DELETE FROM crm_outreach_draft_guard WHERE id = ?")
+        .bind(&old)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    refused_by_the_guard(
+        generic_update(&s, "crm_outreach_draft", &old, json!({"body": "x"})).await,
+    );
+    reboot_backfill(&s).await;
+    assert_eq!(guard_row(&s, &old).await, Some(true));
+    generic_update(&s, "crm_outreach_draft", &old, json!({"body": "x"}))
+        .await
+        .unwrap();
+    // A draft decided by a command stays decided across a reboot, even if
+    // its data was rewritten to look open behind the kernel's back.
+    let sent = draft(&s, &f).await;
+    approve(&s, &sent).await;
+    sqlx::query(
+        "UPDATE crm_crm_outreach_draft
+         SET data = json_remove(json_set(data, '$.state', 'draft'), '$.outbox_id', '$.decided_at')
+         WHERE id = ?",
+    )
+    .bind(&sent)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    reboot_backfill(&s).await;
+    assert_eq!(guard_row(&s, &sent).await, Some(false));
+    refused_by_the_guard(
+        generic_update(&s, "crm_outreach_draft", &sent, json!({"body": "y"})).await,
+    );
+    // And an open draft whose data turned decided is corrected toward decided.
+    let open = draft(&s, &f).await;
+    sqlx::query(
+        "UPDATE crm_crm_outreach_draft SET data = json_set(data, '$.state', 'sent') WHERE id = ?",
+    )
+    .bind(&open)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    reboot_backfill(&s).await;
+    assert_eq!(guard_row(&s, &open).await, Some(false));
 }
