@@ -21,10 +21,11 @@ fn embedded_folders() -> Vec<String> {
         }
         for line in std::fs::read_to_string(&path).unwrap().lines() {
             let line = line.trim();
-            if let Some(rest) = line.strip_prefix("#[folder = \"../../") {
-                if let Some(dir) = rest.split('"').next() {
-                    found.push(dir.trim_end_matches('/').to_string());
-                }
+            if let Some(dir) = line
+                .strip_prefix("#[folder = \"../../")
+                .and_then(|rest| rest.split('"').next())
+            {
+                found.push(dir.trim_end_matches('/').to_string());
             }
         }
     }
@@ -49,10 +50,15 @@ fn copied_destinations() -> Vec<String> {
 fn every_embedded_folder_reaches_the_docker_build() {
     let dests = copied_destinations();
     let folders = embedded_folders();
-    assert!(!folders.is_empty(), "found no #[folder = \"../../...\"] embeds: did the pattern change?");
+    assert!(
+        !folders.is_empty(),
+        "found no #[folder = \"../../...\"] embeds: did the pattern change?"
+    );
     for dir in folders {
         assert!(
-            dests.iter().any(|d| dir == *d || dir.starts_with(&format!("{d}/"))),
+            dests
+                .iter()
+                .any(|d| dir == *d || dir.starts_with(&format!("{d}/"))),
             "crates/server embeds `{dir}` but deploy/Dockerfile never copies it, so the release build fails. \
              Add `COPY {dir} ./{dir}` before the cargo build (copied: {dests:?})."
         );
