@@ -213,6 +213,11 @@ describe('funnel', () => {
 		expect(f.won).toBe(1);
 	});
 
+	it('distinct_opportunities_ignore_empty_ids', () => {
+		const f = funnel([], [], [act('a1', 'outreach_sent', ''), act('a2', 'outreach_sent', ''), act('a3', 'outreach_sent', 'o1')]);
+		expect(f.outreach).toBe(1);
+	});
+
 	it('asset_stats_group_by_tag_and_sort', () => {
 		const stats = assetStats(
 			[

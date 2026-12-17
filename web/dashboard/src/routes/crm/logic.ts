@@ -302,7 +302,11 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 /** Distinct opportunity ids having at least one activity of `kind`. */
 function distinctOpps(activities: Row[], kind: string): number {
 	const ids = new Set<string>();
-	for (const a of activities) if (a.data.kind === kind) ids.add(str(a.data.opportunity));
+	for (const a of activities) {
+		if (a.data.kind !== kind) continue;
+		const id = str(a.data.opportunity);
+		if (id) ids.add(id);
+	}
 	return ids.size;
 }
 
