@@ -576,6 +576,8 @@ async fn build_parts(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
+    commands.register(karb_core::translation::SetTranslation::new(pool.clone()));
+    commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
     let entities = EntityStore::new(pool.clone(), bus.clone());
