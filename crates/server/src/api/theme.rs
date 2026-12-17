@@ -16,7 +16,10 @@ use axum::{
     response::{Html, IntoResponse},
     routing::post,
 };
+use karb_core::command::{CommandError, FieldErrors};
+use karb_core::entity::Entity;
 use karb_core::settings::site::SiteSettings;
+use karb_core::site::Page;
 use karb_core::{
     policy::Decision,
     settings::SettingsError,
@@ -99,6 +102,43 @@ struct PreviewBody {
     site: Option<Value>,
     /// The page to draw, by slug; the home page when absent.
     page: Option<String>,
+    /// A page as it is being edited (`{slug, title, doc}`), drawn instead of
+    /// the stored one; checked like a save, stored nowhere.
+    draft_page: Option<Value>,
+}
+
+/// The draft page as a published `Page`, or the field codes a save would give.
+fn draft_page(mut v: Value) -> Result<Page, Problem> {
+    let Some(o) = v.as_object_mut() else {
+        return Err(Problem::invalid_field(
+            "/draft_page",
+            "invalid",
+            "a page is an object",
+        ));
+    };
+    o.insert("published".into(), Value::Bool(true));
+    let mut errors = FieldErrors::default();
+    for (ptr, code) in Page::check(&v) {
+        errors.insert(ptr, code.clone(), code);
+    }
+    if !errors.is_empty() {
+        return Err(Problem::from(CommandError::Invalid(errors)));
+    }
+    // The same lenient reader the public site uses for stored pages, after the checks above.
+    let complete = v["slug"].is_string()
+        && v["title"].as_str().is_some_and(|t| !t.is_empty())
+        && v["doc"].is_object();
+    let needs = || {
+        Problem::invalid_field(
+            "/draft_page",
+            "required",
+            "a page needs a slug, a title and a doc",
+        )
+    };
+    if !complete {
+        return Err(needs());
+    }
+    public::lenient_page(&v).ok_or_else(needs)
 }
 
 /// `POST /v1/theme/preview` (FD-27 faithful preview): one of the site's own
@@ -142,10 +182,17 @@ async fn preview(
                 .and_then(|v| serde_json::from_value(v).map_err(|e| Problem::internal(&e.into())))
         })
         .transpose()?;
-    let slug = b.page.as_deref().unwrap_or("home");
-    let page = public::load_page(&state, slug)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
+    let drafted = b.draft_page.map(draft_page).transpose()?;
+    let slug = match &drafted {
+        Some(p) => p.slug.as_str(),
+        None => b.page.as_deref().unwrap_or("home"),
+    };
+    let page = match drafted.clone() {
+        Some(p) => Some(p),
+        None => public::load_page(&state, slug)
+            .await
+            .map_err(|e| Problem::internal(&e))?,
+    };
     let res = match page {
         Some(page) => {
             public::render_page_drafts(

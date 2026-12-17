@@ -37,7 +37,8 @@
 		onsaved,
 		ondeleted,
 		oncancel,
-		onreload
+		onreload,
+		onchange
 	}: {
 		entity: EntityDescription;
 		/** Absent: create. */
@@ -56,6 +57,8 @@
 		oncancel?: () => void;
 		/** Offered after a version conflict. */
 		onreload?: () => void;
+		/** Called with a copy of the draft on mount and after every edit (a live preview reads it). */
+		onchange?: (draft: Record<string, unknown>) => void;
 	} = $props();
 
 	const isNew = $derived(id === undefined);
@@ -92,6 +95,10 @@
 	let failure = $state('');
 	let conflict = $state(false);
 	let busy = $state(false);
+
+	$effect(() => {
+		onchange?.($state.snapshot(draft) as Record<string, unknown>);
+	});
 	let confirming = $state(false);
 
 	/** The command's `data`: the full original, with the form's fields on top; empty fields are left out. */

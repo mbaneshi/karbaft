@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { dropIndex, reorder } from './reorder';
+	import { movedTo } from '$lib/messages/pagePreview';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { fieldMessage } from '$lib/messages';
@@ -71,11 +73,41 @@
 	function removeBlock(i: number, j: number) {
 		value.sections[i].blocks.splice(j, 1);
 	}
-	function move(i: number, j: number, by: -1 | 1) {
+	/** Said to screen readers after a block moves. */
+	let announce = $state('');
+	function put(i: number, from: number, to: number) {
 		const blocks = value.sections[i].blocks;
-		const k = j + by;
-		if (k < 0 || k >= blocks.length) return;
-		[blocks[j], blocks[k]] = [blocks[k], blocks[j]];
+		if (to < 0 || to >= blocks.length || from === to) return;
+		const name = defs.find((d) => d.type === blocks[from].type)?.label ?? blocks[from].type;
+		value.sections[i].blocks = reorder(blocks, from, to);
+		announce = movedTo(name, faDigits(to + 1));
+	}
+	function move(i: number, j: number, by: -1 | 1) {
+		put(i, j, j + by);
+	}
+
+	/** Dragging by the handle: the pointer's height over the section's blocks decides the place. */
+	let root: HTMLElement | undefined = $state();
+	function drag(e: PointerEvent, i: number, j: number) {
+		if (e.button > 0) return;
+		const handle = e.currentTarget as HTMLElement;
+		const section = handle.closest('.section');
+		const els = () => [...(section?.querySelectorAll<HTMLElement>('.block') ?? [])];
+		let target = j;
+		const over = (ev: PointerEvent) => {
+			target = Math.min(dropIndex(els().map((b) => b.getBoundingClientRect()), ev.clientY), els().length - 1);
+			els().forEach((b, n) => b.toggleAttribute('data-drop', n === target && target !== j));
+		};
+		const end = (ev: PointerEvent) => {
+			window.removeEventListener('pointermove', over);
+			window.removeEventListener('pointerup', end);
+			window.removeEventListener('pointercancel', end);
+			els().forEach((b) => b.removeAttribute('data-drop'));
+			if (ev.type === 'pointerup') put(i, j, target);
+		};
+		window.addEventListener('pointermove', over);
+		window.addEventListener('pointerup', end);
+		window.addEventListener('pointercancel', end);
 	}
 	const blockError = (i: number, j: number, key: 'type' | 'id' | 'variant') => {
 		const c = errorCodes[`/sections/${i}/blocks/${j}/${key}`];
@@ -83,8 +115,9 @@
 	};
 </script>
 
-<div class="blocks" role="group" aria-labelledby="{id}-l">
+<div class="blocks" role="group" aria-labelledby="{id}-l" bind:this={root}>
 	<span id="{id}-l" class="title">{label}</span>
+	<p class="kit-visually-hidden" role="status" aria-live="polite">{announce}</p>
 	{#each value.sections as section, i (i)}
 		{@const name = `${UI.section} ${faDigits(i + 1)}`}
 		<div class="section" role="group" aria-label={name}>
@@ -116,6 +149,7 @@
 					<div class="head">
 						<h3>{def?.label ?? block.type}</h3>
 						<div class="tools">
+							<button type="button" class="grip" aria-label={UI.drag} title={UI.drag} onpointerdown={(e) => drag(e, i, j)}>⠿</button>
 							<Button variant="quiet" icon="arrow-up" aria-label={UI.moveUp} title={UI.moveUp} onclick={() => move(i, j, -1)} disabled={j === 0} />
 							<Button
 								variant="quiet"
@@ -221,6 +255,26 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.25rem;
+	}
+	.grip {
+		min-block-size: var(--size-touch);
+		min-inline-size: var(--size-touch);
+		font: inherit;
+		font-size: var(--font-size-lg);
+		color: var(--color-text-muted);
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: grab;
+		touch-action: none;
+	}
+	.grip:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+	}
+	/* The block the dragged one will land on. */
+	.block:global([data-drop]) {
+		outline: 2px dashed var(--color-text-brand);
+		outline-offset: 2px;
 	}
 	.choice {
 		margin: 0 0 var(--space-gap-inline);
