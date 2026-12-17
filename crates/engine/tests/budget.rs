@@ -336,3 +336,46 @@ async fn agent_cannot_raise_cap() {
         .unwrap();
     assert_eq!(n, 0);
 }
+
+/// A sink that can refuse: `send` says whether anyone was told.
+struct Refusing {
+    deliver: std::sync::atomic::AtomicBool,
+    seen: Mutex<Vec<Alert>>,
+}
+
+#[async_trait::async_trait]
+impl karb_engine::alert::AlertSink for Refusing {
+    async fn send(&self, a: Alert) -> bool {
+        self.seen.lock().unwrap().push(a);
+        self.deliver.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[tokio::test]
+async fn an_undelivered_budget_alert_is_tried_again() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let t = setup(tehran(2026, 12, 13, 10, 0), Budgets::default()).await;
+    let sink = Arc::new(Refusing {
+        deliver: std::sync::atomic::AtomicBool::new(false),
+        seen: Mutex::new(Vec::new()),
+    });
+    let guard = BudgetGuard::new(
+        t.pool.clone(),
+        t.clock.clone(),
+        big_role_cap(),
+        sink.clone(),
+    );
+    let id = new_run(&t, 50_000_000).await;
+    // 3.0 of the $6 global day cap (the role cap is out of the way): crosses
+    // 50 %. Nobody is told.
+    guard.record(&id, "a", 3_000_000, None).await.unwrap();
+    let n = |s: &Refusing| s.seen.lock().unwrap().len();
+    assert_eq!(n(&sink), 1);
+    // The next check tries again, and this time it is delivered.
+    sink.deliver.store(true, SeqCst);
+    guard.record(&id, "a", 1_000, None).await.unwrap();
+    assert_eq!(n(&sink), 2);
+    // Delivered once: never repeated.
+    guard.record(&id, "a", 1_000, None).await.unwrap();
+    assert_eq!(n(&sink), 2);
+}

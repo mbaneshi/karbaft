@@ -25,7 +25,7 @@ test('the side menu becomes a drawer under 768 px, and closes with Escape', asyn
 	// The section holding the current page is open; the others start closed.
 	await expect(drawer.getByRole('link', { name: 'کیف پول' })).toBeVisible();
 	await expect(drawer.getByRole('link', { name: 'وبلاگ' })).toBeHidden();
-	await drawer.getByRole('button', { name: 'محتوا' }).click();
+	await drawer.getByRole('button', { name: 'نوشته‌ها و صفحه‌ها' }).click();
 	await expect(drawer.getByRole('link', { name: 'وبلاگ' })).toBeVisible();
 	await expect(page).toHaveScreenshot('drawer-360-light.png');
 	await page.keyboard.press('Escape');
@@ -55,8 +55,8 @@ test('menu sections open and close by keyboard, remember their state, and the cu
 	await page.reload();
 	await page.waitForSelector('#main');
 	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
-	const money = nav.getByRole('button', { name: 'پول و پرداخت' });
-	const content = nav.getByRole('button', { name: 'محتوا' });
+	const money = nav.getByRole('button', { name: 'درآمد و هزینه' });
+	const content = nav.getByRole('button', { name: 'نوشته‌ها و صفحه‌ها' });
 	await expect(money).toHaveAttribute('aria-expanded', 'true');
 	await expect(content).toHaveAttribute('aria-expanded', 'false');
 	await expect(nav.getByRole('link', { name: 'وبلاگ' })).toBeHidden();
@@ -101,7 +101,7 @@ test('the desktop menu folds into an icon rail by keyboard, with tooltips, and s
 	// The phone drawer is unchanged: sections with names.
 	await page.setViewportSize({ width: 360, height: 780 });
 	await page.getByRole('button', { name: 'باز کردن منو' }).click();
-	await expect(page.getByRole('dialog').getByRole('button', { name: 'پول و پرداخت' })).toBeVisible();
+	await expect(page.getByRole('dialog').getByRole('button', { name: 'درآمد و هزینه' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await unfold.click();

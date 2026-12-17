@@ -13,11 +13,12 @@ export const SHELL = {
 	sections: {
 		home: 'خانه',
 		booking: 'نوبت‌دهی',
-		site: 'سایت',
-		content: 'محتوا',
+		site: 'ظاهر سایت',
+		content: 'نوشته‌ها و صفحه‌ها',
 		assistant: 'دستیار',
-		audience: 'مشتریان و بازدید',
-		money: 'پول و پرداخت',
-		system: 'مدیریت'
+		audience: 'مشتری‌ها',
+		money: 'درآمد و هزینه',
+		control: 'کارگاه کاربافت',
+		system: 'تنظیمات و ابزار'
 	}
 } as const;

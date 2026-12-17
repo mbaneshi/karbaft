@@ -91,11 +91,16 @@ describe('menu registry', () => {
 			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
 			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
 			['assistant', ['/agent', '/settings/brain']],
-			['audience', ['/e/lead', '/bazdid', '/end-users', '/settings/notify', '/fleet', '/fleet/requests']],
+			['audience', ['/e/lead', '/bazdid', '/end-users']],
 			['money', ['/usage', '/wallet', '/plans']],
-			['system', ['/outbox', '/daftar', '/modules', '/account']]
+			['control', ['/fleet', '/fleet/requests']],
+			['system', ['/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
+		// Sections are named for what the owner is doing (founder, 2026-12-17).
+		expect(groupMenu(buildMenu(routeMenus, full)).map((s) => s.label)).toEqual([
+			'خانه', 'ظاهر سایت', 'نوشته‌ها و صفحه‌ها', 'دستیار', 'مشتری‌ها', 'درآمد و هزینه', 'کارگاه کاربافت', 'تنظیمات و ابزار'
+		]);
 	});
 
 	it('gathers booking into one «نوبت‌دهی» section: the day view first, rare screens folded (#366)', () => {
