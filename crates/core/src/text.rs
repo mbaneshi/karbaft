@@ -2,8 +2,42 @@
 //! fixed; everything else is stored as typed. Search and uniqueness use
 //! `search_key`, which normalizes aggressively.
 
-/// ي (U+064A) and ى (U+0649) become ی (U+06CC); ك (U+0643) becomes ک (U+06A9).
+/// A language a site can publish in (ADR 0027). A closed list: each carries
+/// its own save rule, and adding one is a code change.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Lang {
+    #[default]
+    Fa,
+    Ar,
+    En,
+}
+
+impl Lang {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Lang::Fa => "fa",
+            Lang::Ar => "ar",
+            Lang::En => "en",
+        }
+    }
+}
+
+/// The Persian save rule: ي (U+064A) and ى (U+0649) become ی (U+06CC); ك
+/// (U+0643) becomes ک (U+06A9).
 pub fn normalize_on_save(s: &str) -> String {
+    normalize_on_save_in(Lang::Fa, s)
+}
+
+/// The save rule of `lang`. Only Persian rewrites letters; Arabic and English
+/// are stored exactly as typed.
+pub fn normalize_on_save_in(lang: Lang, s: &str) -> String {
+    if lang != Lang::Fa {
+        return s.to_owned();
+    }
     s.chars()
         .map(|c| match c {
             '\u{064A}' | '\u{0649}' => '\u{06CC}',
