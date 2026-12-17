@@ -27,7 +27,7 @@ use std::sync::{Arc, RwLock};
 /// owner's page may take one (ADR 0026, 0027).
 static PUBLIC_PREFIXES: RwLock<BTreeSet<String>> = RwLock::new(BTreeSet::new());
 
-pub(crate) fn is_public_prefix(slug: &str) -> bool {
+pub fn is_public_prefix(slug: &str) -> bool {
     PUBLIC_PREFIXES.read().expect("prefix lock").contains(slug)
 }
 

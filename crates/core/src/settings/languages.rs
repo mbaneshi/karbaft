@@ -29,6 +29,16 @@ impl SettingsGroup for Languages {
     const LISTED: bool = false;
 
     fn check(&self) -> Result<(), FieldErrors> {
+        // Only `ar` and `en` have public addresses so far.
+        if self.enabled.contains(&Lang::Fa) {
+            let mut e = FieldErrors::default();
+            e.insert(
+                "/enabled".to_owned(),
+                "languages.enabled".to_owned(),
+                "Persian cannot be a second language yet".to_owned(),
+            );
+            return Err(e);
+        }
         let mut seen = vec![self.base];
         for lang in &self.enabled {
             if seen.contains(lang) {
