@@ -100,6 +100,18 @@ impl Module for Mod {
     }
 }
 
+/// A throwaway password made at run time: nothing secret is written in the source.
+fn test_password() -> String {
+    format!(
+        "p{}-{:x}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
+}
+
 struct T {
     app: Router,
     state: AppState,
@@ -122,7 +134,7 @@ async fn setup() -> T {
     let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
     let admin = Ctx::system(
-        create_user(&state.pool, "admin", "pw-123456", "admin")
+        create_user(&state.pool, "admin", &test_password(), "admin")
             .await
             .unwrap(),
     );
