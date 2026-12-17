@@ -54,7 +54,7 @@ fn core_sources() -> Vec<PathBuf> {
 /// 25,649 with them.
 /// Raised to 25,850 by the language layer (ADR 0027, `core-change`): the
 /// save rule must know the language, so `Lang`, the `languages` settings group
-/// and the record's language live where saving happens; 25,825 with them.
+/// and the record's language live where saving happens; 25,838 with them.
 const CORE_LINE_BUDGET: usize = 25_850;
 
 #[test]
