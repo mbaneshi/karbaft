@@ -73,7 +73,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 26,700 by the theme looks (`core-change`): `ThemeSettings.look`,
 /// the one new owner choice (eleven ids, Persian names). It is kernel because
 /// theme settings and their schema live here. Core is 26,660 lines with both.
-const CORE_LINE_BUDGET: usize = 26_700;
+/// Raised to 26,750 by slice 2b (`core-change`): the table of translatable
+/// block text and list items in `site::translatable`, so that a page with any
+/// built-in block can be published in a second language. Core is 26,7xx with it.
+const CORE_LINE_BUDGET: usize = 26_750;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
