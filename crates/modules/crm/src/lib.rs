@@ -553,9 +553,15 @@ impl Command for AttachDemo {
         let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
         let mut tag = data["demo_tag"].as_str().unwrap_or("").to_owned();
         if tag.is_empty() {
-            // The random tail of a UUIDv7 (its head is the timestamp).
-            let id = ctx.ids.new_id().replace('-', "");
-            tag = id[id.len().saturating_sub(12)..].to_ascii_lowercase();
+            // The tag is the only secret behind the public `/d/<tag>` link.
+            // The head of a UUIDv7 is a timestamp and a counter, so only the
+            // last 6 hex chars (24 bits of rand_b) of each of two independent
+            // ids are used: 2 x 24 = 48 random bits in 12 hex characters.
+            let tail = |id: String| {
+                let id = id.replace('-', "");
+                id[id.len().saturating_sub(6)..].to_ascii_lowercase()
+            };
+            tag = format!("{}{}", tail(ctx.ids.new_id()), tail(ctx.ids.new_id()));
         }
         data["demo_url"] = json!(input.demo_url);
         data["demo_tag"] = json!(tag);

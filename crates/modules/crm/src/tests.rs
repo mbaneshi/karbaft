@@ -166,6 +166,10 @@ fn growth_asset_body_is_masked() {
 #[test]
 fn demo_url_rules() {
     let long = format!("https://example.ir/{}", "a".repeat(290));
+    let exact = format!("https://example.ir/{}", "a".repeat(300 - 19));
+    let over = format!("https://example.ir/{}", "a".repeat(301 - 19));
+    assert_eq!(exact.len(), 300);
+    assert_eq!(over.len(), 301);
     for (url, ok) in [
         ("https://amir.karbaft.ir", true),
         ("https://amir.karbaft.ir/path?x=1", true),
@@ -178,6 +182,8 @@ fn demo_url_rules() {
         ("https://", false),
         ("", false),
         (long.as_str(), false),
+        (exact.as_str(), true),
+        (over.as_str(), false),
     ] {
         assert_eq!(valid_demo_url(url), ok, "{url}");
     }
