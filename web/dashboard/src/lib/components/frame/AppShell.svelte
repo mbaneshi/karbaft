@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import AccountMenu from './AccountMenu.svelte';
 	import Breadcrumbs from './Breadcrumbs.svelte';
+	import CommandBar from './CommandBar.svelte';
 	import ModeToggle from './ModeToggle.svelte';
 	import SideNav from './SideNav.svelte';
 	import { navSections } from './navSections.svelte';
@@ -10,7 +11,7 @@
 	import Sheet from '../Sheet.svelte';
 	import Toaster from '../Toaster.svelte';
 	import type { Crumb } from '../types';
-	import type { MenuEntry } from '$lib/menu';
+	import { groupMenu, type MenuEntry } from '$lib/menu';
 	import { KIT } from '$lib/messages/kit';
 	import { SHELL } from '$lib/messages/shell';
 
@@ -50,6 +51,7 @@
 		</button>
 		<a class="brand" href="{base}/">{siteName}</a>
 		<span class="spacer"></span>
+		<CommandBar sections={groupMenu(menu)} {base} />
 		<ModeToggle />
 		<AccountMenu {username} accountHref="{base}/account" {onsignout} />
 	</header>
