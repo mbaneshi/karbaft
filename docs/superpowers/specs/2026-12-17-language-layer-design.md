@@ -103,7 +103,7 @@ First consumer: `farzanica.ir`, then `mbaneshi.ir` (both need several languages:
 ## 10. Risks and reversal
 
 - **Backing out:** clear `enabled`; public output returns to the base language and the table is ignored.
-- **Binary downgrade:** an automatic upgrade rollback restores the previous database too, so it is safe. A manual downgrade on a migrated database is expected to fail to start (the migrator does not ignore unknown migrations), and an old binary reading item ids would drop the block. The spike confirms both; the runbook then says to restore the backup, never to downgrade the binary alone.
+- **Binary downgrade:** an automatic upgrade rollback restores the previous database too, so it is safe. A manual downgrade on a migrated database is expected to fail to start (the migrator does not ignore unknown migrations), and an old binary reading item ids would drop the block. **Checked 2026-12-17 on a scratch database (slice 1, migration 0025):** the old binary refuses to start on a migrated database (`migration 25 was previously applied but is missing in the resolved migrations`); the new binary starts again without harm. The list-item ids are not in slice 1, so that half is checked in the slice that adds them. The runbook says: restore the backup, never downgrade the binary alone.
 - **Theme overrides** with hardcoded Persian or `rtl` stay Persian until updated.
 - **Kernel budget:** this cannot fit in one spare line. It needs a raised F20 budget, argued in the PR.
 
