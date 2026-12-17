@@ -1337,3 +1337,92 @@ async fn a_member_uploads_at_most_120_times_an_hour() {
     assert_eq!(r.json()["code"], "rate_limited");
     put_ok(&site.app, &bob, "mine", b"b").await;
 }
+
+/// `next` is present exactly when more rows exist, at every limit, including
+/// the 200 cap (the handler asks the store for `limit + 1` rows).
+#[tokio::test]
+async fn list_next_cursor_is_present_iff_more_rows_exist() {
+    let (app, state, cookie, _dir) = setup().await;
+    let auth = [("cookie", cookie.as_str())];
+    let admin = create_user(&state.pool, "lister", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let ctx = Ctx::system(admin);
+    for i in 0..201 {
+        state
+            .files
+            .storage
+            .put_small(
+                &ctx,
+                "site",
+                karb_core::storage::Kind::File,
+                &format!("f{i}.txt"),
+                "text/plain",
+                b"x".to_vec(),
+            )
+            .await
+            .unwrap();
+    }
+    // (limit, items returned, next expected)
+    for (limit, items, has_next) in [
+        (1, 1, true),
+        (199, 199, true),
+        (200, 200, true),
+        (201, 200, true),
+        (5000, 200, true),
+    ] {
+        let r = api(
+            &app,
+            "GET",
+            &format!("/v1/storage/files?limit={limit}"),
+            &auth,
+            None,
+        )
+        .await;
+        let j = r.json();
+        assert_eq!(j["items"].as_array().unwrap().len(), items, "limit={limit}");
+        assert_eq!(!j["next"].is_null(), has_next, "limit={limit}");
+        if has_next {
+            assert_eq!(j["next"], j["items"][items - 1]["id"], "limit={limit}");
+        }
+    }
+    // Walking the pages by cursor reaches every row exactly once.
+    let mut seen = 0;
+    let mut before = None::<String>;
+    loop {
+        let r = api(
+            &app,
+            "GET",
+            &match &before {
+                Some(b) => format!("/v1/storage/files?limit=200&before={b}"),
+                None => "/v1/storage/files?limit=200".to_owned(),
+            },
+            &auth,
+            None,
+        )
+        .await;
+        let j = r.json();
+        seen += j["items"].as_array().unwrap().len();
+        match j["next"].as_str() {
+            Some(n) => before = Some(n.to_owned()),
+            None => break,
+        }
+    }
+    assert_eq!(seen, 201);
+    // Exactly 200 rows left: no cursor at limit 200.
+    let r = api(&app, "GET", "/v1/storage/files?limit=200", &auth, None).await;
+    let r = api(
+        &app,
+        "GET",
+        &format!(
+            "/v1/storage/files?limit=200&before={}",
+            r.json()["items"][0]["id"].as_str().unwrap()
+        ),
+        &auth,
+        None,
+    )
+    .await;
+    let j = r.json();
+    assert_eq!(j["items"].as_array().unwrap().len(), 200);
+    assert!(j["next"].is_null());
+}
