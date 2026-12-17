@@ -12,7 +12,7 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments", "shop"]
+default = ["leads", "appointments", "shop", "licenses"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships `leads` without `shop`.
 leads = ["karb-modules/leads"]
@@ -20,6 +20,8 @@ leads = ["karb-modules/leads"]
 appointments = ["karb-modules/appointments"]
 # The shop module (catalogue, purchase requests from visitors). Off unless a store's build asks for it.
 shop = ["karb-modules/shop"]
+# The licences module: a public reference catalogue of licence types, no visitor input.
+licenses = ["karb-modules/licenses"]
 
 [dependencies]
 anyhow = "1.0.105"

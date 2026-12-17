@@ -1,0 +1,15 @@
+{#- The licence list (module licenses, ADR 0026). `data`: licenses, page, pages, total, prev, next. A site overrides it with theme/licenses/list.html. -#}
+{% extends "base.html" %}
+{% block title %}مجوزها{% if data.page > 1 %} · صفحهٔ {{ data.page|fa_digits }}{% endif %} · {{ site.name }}{% endblock %}
+{% block content %}
+<h1>مجوزها</h1>
+<p class="muted">{{ data.total|fa_digits }} مجوز</p>
+<ul class="plain-list">{% for l in data.licenses %}
+<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}</li>
+{% endfor %}</ul>
+<nav aria-label="صفحه‌ها">
+{% if data.prev %}<a class="btn btn-quiet" rel="prev" href="/licenses?page={{ data.prev }}">قبلی</a>{% endif %}
+<span>صفحهٔ {{ data.page|fa_digits }} از {{ data.pages|fa_digits }}</span>
+{% if data.next %}<a class="btn btn-quiet" rel="next" href="/licenses?page={{ data.next }}">بعدی</a>{% endif %}
+</nav>
+{% endblock %}
