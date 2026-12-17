@@ -12,4 +12,14 @@
 	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
 </script>
 
-<TextField {id} {label} bind:value {error} maxlength={field.maxLength} />
+<!-- Trailing spaces never mean anything in a one-line field (alt="Tasvir Banesh "): drop them on leaving it. -->
+<TextField
+	{id}
+	{label}
+	bind:value
+	{error}
+	maxlength={field.maxLength}
+	onblur={() => {
+		if (typeof value === 'string' && value !== value.trimEnd()) value = value.trimEnd();
+	}}
+/>
