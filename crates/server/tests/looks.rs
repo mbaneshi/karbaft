@@ -22,6 +22,18 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tower::ServiceExt;
 
+/// A throwaway password made at run time: nothing secret is written in the source.
+fn test_password() -> String {
+    format!(
+        "p{}-{:x}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
+}
+
 struct T {
     app: Router,
     state: AppState,
@@ -38,7 +50,7 @@ async fn setup() -> T {
         .await
         .unwrap();
     let admin = Ctx::system(
-        create_user(&state.pool, "admin", "pw-123456", "admin")
+        create_user(&state.pool, "admin", &test_password(), "admin")
             .await
             .unwrap(),
     );
