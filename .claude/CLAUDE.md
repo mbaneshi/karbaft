@@ -26,3 +26,4 @@ Crates: `core` (the kernel, with `core::sdk` as the only surface modules may use
 ## Repo layout
 - `dev` = default branch; `main` moves only via `scripts/promote vX.Y.Z`.
 - `gh-pages` = the public website (plain static HTML, deployed by GitHub Pages).
+- **One merger (2026-12-17):** only the session named `release-agent` merges PRs, updates PR branches (`gh pr update-branch`, merge-from-dev pushes onto someone else's PR) or runs a merge loop. Every other session opens its PR, reports the number, and stops: no `gh pr merge`, no polling-and-merging, no catching a PR up with `dev`. Reason: parallel mergers kept moving `dev` under each other's PRs, so each PR went BEHIND again and CI re-ran for nothing. The release-agent merges only a PR that is CLEAN (CI green, `core-change` label where the kernel changed, not a draft), one at a time, the release PR first; kernel PRs follow FD-50. The founder's own merges are unaffected.
