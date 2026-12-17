@@ -80,7 +80,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// fields when a second language is on (`types::phone`, one flag read in the
 /// entity save, `settings::foreign_phones_in`) and in the redactor, which must
 /// mask them before any AI call. Core is 26,8xx lines with it.
-const CORE_LINE_BUDGET: usize = 26_850;
+/// Raised to 26,900 by slice 3 (`core-change`): a post as a translation
+/// target (`translation` load, fields and checks; `site::translatable`).
+const CORE_LINE_BUDGET: usize = 26_900;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

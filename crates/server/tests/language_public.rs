@@ -1201,3 +1201,56 @@ async fn a_posts_block_on_an_english_page_lists_translated_posts() {
         "plain date, not Jalali"
     );
 }
+
+#[tokio::test]
+async fn the_sitemap_lists_translated_posts_and_the_english_blog() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (status, xml) = get(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/en/blog/first"), 1, "{xml}");
+    assert_eq!(count("/en/blog"), 1, "{xml}");
+    assert_eq!(
+        count("/en/blog/second"),
+        0,
+        "an untranslated post is not listed"
+    );
+    assert_eq!(count("/blog/second"), 1, "the Persian post still is");
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn missing_and_import_cover_posts() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let rows = karb_server::translations_view::missing(&state, karb_core::text::Lang::En)
+        .await
+        .unwrap();
+    assert!(
+        rows.iter().all(|r| r["target"] != "post:first"),
+        "translated: not listed"
+    );
+    let second = rows
+        .iter()
+        .find(|r| r["target"] == "post:second")
+        .expect("an untranslated post is listed");
+    assert_eq!(second["fields"]["title"], "نوشتهٔ دوم");
+    // Fill it in and import it, published.
+    let file = json!([{"target": "post:second", "lang": "en", "published": true,
+        "fields": {"title": "The second post", "body": "Second text"}}]);
+    let r = karb_server::translations_import::run(&state, &owner_ctx(), &file.to_string(), false)
+        .await
+        .unwrap();
+    assert_eq!(r.changed, 1);
+    assert_eq!(get(&app, "/en/blog/second").await.0, StatusCode::OK);
+    let bad = json!([{"target": "post:nope", "lang": "en", "fields": {"title": "x"}}]);
+    assert!(
+        karb_server::translations_import::run(&state, &owner_ctx(), &bad.to_string(), false)
+            .await
+            .is_err()
+    );
+}
