@@ -65,7 +65,7 @@ export function clinicToRow(c: ClinicRecord, phones: string[], sources: string[]
     .filter(Boolean)
     .join("; ");
   const upstream = [...new Set(sources)].sort();
-  const restrictions = [`find-clinic export; upstream: ${upstream.join(", ")}`, upstream.includes("osm") ? OSM_USAGE : ""]
+  const restrictions = [upstream.length ? `find-clinic export; upstream: ${upstream.join(", ")}` : "find-clinic export", upstream.includes("osm") ? OSM_USAGE : ""]
     .filter(Boolean)
     .join("; ");
   return BusinessRow.parse({

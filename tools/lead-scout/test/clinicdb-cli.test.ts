@@ -14,6 +14,23 @@ async function run(args: string[]) {
   return { code, stdout, stderr, out };
 }
 
+describe("argument validation", () => {
+  for (const args of [
+    ["--from-clinic-db", "x.db", "--city", ""],
+    ["--from-clinic-db", "x.db", "--kinds", ""],
+    ["--city", "شیراز"],
+    ["--province", "فارس"],
+    ["--kinds", "clinic"],
+  ]) {
+    test(`exit2_${args.slice(-2).join("_")}`, async () => {
+      const r = await run(args);
+      expect(r.code).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr.trim().split("\n")).toHaveLength(1);
+    });
+  }
+});
+
 describe("--from-clinic-db", () => {
   test("writes_csv_and_report", async () => {
     const db = build([
