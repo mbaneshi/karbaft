@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Every engine model call is paid from the prepaid wallet, and every engine alert reaches the site owner.
+**Goal:** Every engine model call is paid from the prepaid wallet, and every engine alert reaches the right person: wallet and spend alerts the site owner, AI-provider alerts the operator's record.
 
-**Architecture:** The runner holds the price-list estimate before each model call and captures the real price after, as `crates/core/src/agent/turn.rs` does. The server replaces `LogAlertSink` with a sink that queues the alert through `karb_core::notify::owner` (Bale and SMS via the outbox).
+**Architecture:** The runner holds the price-list estimate before each model call and captures the real price after, as `crates/core/src/agent/turn.rs` does. The server replaces `LogAlertSink` with a sink that splits by audience. `Budget` and `WalletShort` are queued to the owner through `karb_core::notify::owner` (Bale and SMS via the outbox). `BalanceRunway` and `BreakerOpen` concern the provider account, which is ours (ADR 0019): they are logged and recorded as an audited `engine_alert.provider` event, never sent to the owner. No operator push channel exists yet.
 
 **Tech Stack:** Rust, sqlx/SQLite, `karb-engine`, `karb-server`.
 
@@ -75,7 +75,8 @@ Rules:
 - Produces: `pub(crate) struct OwnerAlertSink { pool: SqlitePool, clock: Arc<dyn Clock> }` with `new(pool, clock)`, implementing `AlertSink`.
 
 Rules (follow the shape of `crates/server/src/sms_alarm.rs::observe`):
-- One `BEGIN IMMEDIATE` transaction: check for a recent record, call `notify::owner`, and only when it returns `true` append the event and commit.
+- Owner alerts (`Budget`, `WalletShort`): one `BEGIN IMMEDIATE` transaction: check for a recent record, call `notify::owner`, and only when it returns `true` append the event and commit.
+- Provider alerts (`BalanceRunway`, `BreakerOpen`): same dedupe check, no `notify::owner`; append `engine_alert.provider` and commit. They never reach the owner.
 - Record: `entity_type = "engine_alert"`, `event = "engine_alert.sent"`, `entity_id` = `budget:{scope}:{percent}`, `runway`, `breaker:{provider}` or `wallet`. Skip when the same `entity_id` was recorded in the last 24 hours.
 - Actor `Actor::system()`, cause `engine:alert`.
 - Every alert is also logged with `tracing::warn!`. A database error is logged, never panics.
@@ -92,6 +93,7 @@ Rules (follow the shape of `crates/server/src/sms_alarm.rs::observe`):
 | `an_alert_is_queued_to_the_owner` | one row for `WalletShort`; `body` contains `کیف پول` |
 | `the_same_alert_is_sent_once_a_day` | `WalletShort` twice → one row |
 | `different_thresholds_are_different_alerts` | `Budget` 80 then 100 → two rows |
+| `provider_alerts_never_reach_the_owner` | `BreakerOpen` and `BalanceRunway` with the channel set: no outbox row; one `engine_alert.provider` event each; the same alert again within a day adds no event |
 | `no_channel_means_nothing_is_recorded` | without the setting: no outbox row and no `engine_alert.sent` event; after setting it, the same alert queues one row |
 
 - [ ] **Step 2: Run** `cargo test -p karb-server --locked --no-default-features --features leads engine_alerts` — expected: does not compile (`OwnerAlertSink` missing).
@@ -101,7 +103,7 @@ Rules (follow the shape of `crates/server/src/sms_alarm.rs::observe`):
 
 ## Judgement calls
 
-1. **All alerts go to the site owner**, as #382 says. On a customer site the AI provider account is ours (ADR 0019), so balance and breaker alerts are really operator matters. Routing those to the operator is a later change.
+1. **Alerts are split by audience** (founder, 2026-12-17). Owner: `Budget`, `WalletShort`. Provider account (ours, ADR 0019): `BalanceRunway`, `BreakerOpen` go to the log and the audited event record only, because no operator push channel exists. Sending them to the operator is a later change.
 2. An empty wallet ends the run as `OverBudget` (no new run status); the run is not resumed after a top-up.
 3. The hold is the price list's `ai_hold_rial` (50,000 rial by default), the same as the site assistant.
 4. Engine calls still write no `ai_invocation` telemetry row; that is not part of gaps 1 and 2.
