@@ -778,3 +778,104 @@ async fn list_items_are_translated_and_reorder_safe() {
     let (how, why) = (body.find("How?").unwrap(), body.find("Why?").unwrap());
     assert!(how < why, "order follows the base page: {body}");
 }
+
+async fn call(app: &Router, cookie: &str, uri: &str) -> (StatusCode, Value) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn the_dashboard_view_lists_missing_done_and_orphan_fields() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    let blocks = json!([{"id": "f1", "type": "faq", "props": {"title": "پرسش‌ها",
+        "items": [{"question": "چرا؟", "answer": "چون"}]}}]);
+    create_page(&app, &cookie, "faq", "پرسش‌ها", blocks).await;
+    let id = page_id(&state, "faq").await;
+    let h = karb_core::translation::source_hash;
+    let old = format!("block:f1/items/question#{}", h("قدیم"));
+    translate(
+        &state,
+        ("page", &id),
+        json!({"title": "FAQ", format!("block:f1/items/question#{}", h("چرا؟")): "Why?"}),
+        false,
+    )
+    .await;
+    // an orphan: a translation whose base text has since changed
+    sqlx::query("UPDATE translation SET data = json_set(data, ?, json_object('text','Old','source_hash',?)) WHERE target_id = ?")
+        .bind(format!("$.\"{old}\""))
+        .bind(h("قدیم"))
+        .bind(&id)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (status, v) = call(&app, &cookie, &format!("/v1/translations/en/page/{id}")).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["published"], json!(false));
+    let rows = v["fields"].as_array().unwrap();
+    let state_of = |p: &str| {
+        rows.iter()
+            .find(|r| r["path"] == p)
+            .map(|r| r["state"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(state_of("title").as_deref(), Some("done"));
+    assert_eq!(state_of("block:f1/title").as_deref(), Some("missing"));
+    assert_eq!(state_of(&old).as_deref(), Some("orphan"));
+    let why = rows
+        .iter()
+        .find(|r| r["base"] == "چرا؟")
+        .expect("the base text is shown");
+    assert_eq!(why["text"], "Why?");
+    assert_eq!(why["state"], "done");
+    // no session, no view
+    let (status, _) = call(&app, "", &format!("/v1/translations/en/page/{id}")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // a language that is not enabled has no view
+    let (status, _) = call(&app, &cookie, &format!("/v1/translations/ar/page/{id}")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn the_missing_template_is_a_valid_import_file() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    let blocks = json!([{"id": "f1", "type": "faq", "props": {"title": "پرسش‌ها",
+        "items": [{"question": "چرا؟", "answer": "چون"}]}}]);
+    create_page(&app, &cookie, "faq", "پرسش‌ها", blocks).await;
+    let rows = karb_server::translations_view::missing(&state, karb_core::text::Lang::En)
+        .await
+        .unwrap();
+    let faq = rows
+        .iter()
+        .find(|r| r["target"] == "page:faq")
+        .expect("the untranslated page is listed");
+    assert_eq!(faq["lang"], "en");
+    assert_eq!(faq["fields"]["title"], "پرسش‌ها", "base text to translate");
+    assert!(
+        rows.iter().all(|r| r["target"] != "page:home"),
+        "a fully translated page is not listed"
+    );
+    // Filled in (here: left as is) the file imports cleanly.
+    let ctx = owner_ctx();
+    let r = karb_server::translations_import::run(
+        &state,
+        &ctx,
+        &serde_json::to_string(&rows).unwrap(),
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(r.changed >= 1);
+}
