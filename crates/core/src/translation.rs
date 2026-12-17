@@ -41,6 +41,8 @@ use schemars::JsonSchema;
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
 
+type Extract = fn(&Value) -> Vec<(String, String)>;
+
 fn bad(pointer: &str, code: &str, message: String) -> CommandError {
     let mut e = FieldErrors::default();
     e.insert(pointer.to_owned(), code.to_owned(), message);
@@ -81,8 +83,7 @@ pub async fn base_fields(
     target_type: &str,
     target_id: &str,
 ) -> Result<Vec<(String, String)>, CommandError> {
-    let (sql, fields): (&str, fn(&Value) -> Vec<(String, String)>) = match (target_type, target_id)
-    {
+    let (sql, fields): (&str, Extract) = match (target_type, target_id) {
         ("page", _) => (
             "SELECT data FROM site_page WHERE id = ?",
             translatable::page_fields,

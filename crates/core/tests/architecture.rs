@@ -62,8 +62,14 @@ fn core_sources() -> Vec<PathBuf> {
 /// `[apps]` in config; 25,861 with them.
 /// Raised again by the language layer (ADR 0028, `core-change`): the save rule
 /// must know the language, so `Lang`, the `languages` settings group and the
-/// record's language live where saving happens. Core is 26,050 lines with this and the app-mounts change.
-const CORE_LINE_BUDGET: usize = 26_700;
+/// record's language live where saving happens. Core was 26,050 lines with this
+/// and the app-mounts change.
+/// Raised to 26,550 by the translation store (slice 2a, `core-change`): the
+/// `translation` table and commands, `Translation`, and the translatable
+/// fields and merge in `site::translatable`; 26,506 with them. Translations are
+/// kernel because pages and settings are, and deleting a record must delete
+/// its translations in the same transaction.
+const CORE_LINE_BUDGET: usize = 26_550;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
