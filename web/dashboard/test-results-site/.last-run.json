@@ -1,31 +1,4 @@
 {
-  "status": "failed",
-  "failedTests": [
-    "a568b3b0af7d65bf4d07-5aaf0a268ca50a03778d",
-    "a568b3b0af7d65bf4d07-7fc42ab8ceb08579b4d8",
-    "a568b3b0af7d65bf4d07-1f53bd9209a9ea950e3e",
-    "a568b3b0af7d65bf4d07-28c356c2fb1b044adabc",
-    "a568b3b0af7d65bf4d07-97225156ea094a640686",
-    "a568b3b0af7d65bf4d07-47fd8e601f2cac9bae91",
-    "a568b3b0af7d65bf4d07-feaf9fa9c53c1367654f",
-    "a568b3b0af7d65bf4d07-7240a44e906444e1e9ac",
-    "a568b3b0af7d65bf4d07-c221e42fc921d77a2e5a",
-    "a568b3b0af7d65bf4d07-445fd5ffe4b6e49680b6",
-    "a568b3b0af7d65bf4d07-b49d9274f8c99debc6d9",
-    "a568b3b0af7d65bf4d07-7288d0abbef7ed319b39",
-    "a568b3b0af7d65bf4d07-5375d82391715b6aa296",
-    "a568b3b0af7d65bf4d07-2163ae4fdca4dece87d8",
-    "a568b3b0af7d65bf4d07-f6daf66314e9aa6023cc",
-    "a568b3b0af7d65bf4d07-5a685092b4b1aff63421",
-    "a568b3b0af7d65bf4d07-d495348940c9169cca42",
-    "a568b3b0af7d65bf4d07-93fd6fdd49231dbf17c7",
-    "a568b3b0af7d65bf4d07-1203f919e82877b8bb66",
-    "a568b3b0af7d65bf4d07-1ace212a85577994257f",
-    "a568b3b0af7d65bf4d07-c108285252bb8c677871",
-    "a568b3b0af7d65bf4d07-a4e15dc541b5786e827b",
-    "a568b3b0af7d65bf4d07-0182bea2bd8f2cefe9c3",
-    "a568b3b0af7d65bf4d07-645e472b58e8a6447083",
-    "a568b3b0af7d65bf4d07-087719fe21281e8ef62b",
-    "a568b3b0af7d65bf4d07-ecbfc131d360f8051d88"
-  ]
+  "status": "passed",
+  "failedTests": []
 }
