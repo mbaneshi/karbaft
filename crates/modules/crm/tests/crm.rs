@@ -422,6 +422,7 @@ async fn attach_demo_refuses_bad_urls_and_writes_nothing() {
         "javascript:alert(1)",
         "//a.karbaft.ir",
         "https://u:pw@a.karbaft.ir",
+        "https://a.karbaft.ir/فارسی",
         long.as_str(),
     ] {
         let err = s

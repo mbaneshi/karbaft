@@ -42,9 +42,15 @@ fn every_field_is_labelled_and_ordered() {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert_eq!(order.len(), props.len(), "x-order lists every field");
+        let hidden = |p: &Value| p["x-hidden"] == true;
+        let visible = props.values().filter(|p| !hidden(p)).count();
+        assert_eq!(order.len(), visible, "x-order lists every visible field");
         for (name, p) in props {
-            assert!(order.contains(&name.as_str()), "{name} in x-order");
+            assert_eq!(
+                order.contains(&name.as_str()),
+                !hidden(p),
+                "{name} in x-order"
+            );
             assert!(p["x-label"].is_string(), "{name} has a Persian label");
         }
     }

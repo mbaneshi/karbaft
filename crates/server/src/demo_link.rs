@@ -27,7 +27,7 @@ const PREVIEW_AGENTS: &[&str] = &[
     "bot",
     "whatsapp",
     "facebookexternalhit",
-    "telegram",
+    "telegrambot",
     "bale",
     "preview",
     "crawler",
@@ -103,9 +103,13 @@ async fn open(
             }
             None => server_error(&state, "demo link", &"no demo_url"),
         },
-        Err(CommandError::EntityNotFound) | Err(CommandError::NotFound(_)) => {
-            not_found(&state).await
-        }
+        Err(
+            CommandError::EntityNotFound
+            | CommandError::NotFound(_)
+            | CommandError::Forbidden { .. }
+            | CommandError::ModuleDisabled
+            | CommandError::ModuleUnknown,
+        ) => not_found(&state).await,
         Err(e) => server_error(&state, "demo link", &format!("{e:?}")),
     };
     with_headers(res)

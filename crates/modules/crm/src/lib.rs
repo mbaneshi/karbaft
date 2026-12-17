@@ -232,7 +232,7 @@ pub enum Stage {
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "demo_url", "demo_tag", "source_campaign", "notes"
+    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -270,7 +270,7 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(
         regex(pattern = "^([a-f0-9]{12})?$"),
-        extend("x-label" = "برچسب پیوند نمایش", "x-widget" = "text")
+        extend("x-label" = "برچسب پیوند نمایش", "x-widget" = "text", "x-hidden" = true)
     )]
     pub demo_tag: String,
     #[serde(default)]
@@ -497,7 +497,10 @@ pub fn valid_demo_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
-    if url.len() > 300 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if url.len() > 300
+        || !url.is_ascii()
+        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
         return false;
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -595,6 +598,26 @@ pub struct OpenDemoLinkInput {
 /// A repeat open of the same link inside this window adds no activity.
 const OPEN_DEBOUNCE_MINUTES: i64 = 10;
 
+/// `link_opened` rows of one opportunity newer than `cutoff`.
+async fn recent_opens(
+    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+    opportunity: &str,
+    cutoff: &str,
+) -> Result<i64, CommandError> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_activity
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND json_extract(data, '$.kind') = 'link_opened'
+           AND json_extract(data, '$.occurred_at') > ?",
+    )
+    .bind(opportunity)
+    .bind(cutoff)
+    .fetch_one(conn)
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(n)
+}
+
 /// The public `/d/<tag>` link: returns the stored demo address and, with
 /// `record`, notes one `link_opened` activity (none if the opportunity has
 /// one newer than ten minutes). The row holds no IP, agent or referrer.
@@ -625,42 +648,39 @@ impl Command for OpenDemoLink {
         if !valid_demo_tag(&input.tag) {
             return Err(CommandError::EntityNotFound);
         }
-        let mut tx = self.db.write(Self::NAME).await?;
-        let found: Option<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM crm_crm_opportunity WHERE json_extract(data, '$.demo_tag') = ?
-               AND json_extract(data, '$.demo_tag') != ''",
-        )
-        .bind(&input.tag)
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(anyhow::Error::from)?;
-        let Some((id, data)) = found else {
-            return Err(CommandError::EntityNotFound);
-        };
-        let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
-        let url = data["demo_url"].as_str().unwrap_or("");
-        if !valid_demo_url(url) {
-            return Err(CommandError::EntityNotFound);
-        }
-        let url = url.to_owned();
-        if input.record {
-            let now = ctx.clock.now();
-            let fmt = "%Y-%m-%dT%H:%M:%S%.3fZ";
-            let cutoff = (now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES))
-                .format(fmt)
-                .to_string();
-            let (recent,): (i64,) = sqlx::query_as(
-                "SELECT COUNT(*) FROM crm_crm_activity
-                 WHERE json_extract(data, '$.opportunity') = ?
-                   AND json_extract(data, '$.kind') = 'link_opened'
-                   AND json_extract(data, '$.occurred_at') > ?",
+        // Resolve and debounce on a read snapshot: an unknown tag, a
+        // preview and a repeat open never take the site-wide write lock.
+        let now = ctx.clock.now();
+        let fmt = "%Y-%m-%dT%H:%M:%S%.3fZ";
+        let cutoff = (now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES))
+            .format(fmt)
+            .to_string();
+        let (id, url, recent) = {
+            let mut read = self.db.read().await?;
+            let found: Option<(String, String)> = sqlx::query_as(
+                "SELECT id, data FROM crm_crm_opportunity
+                 WHERE json_extract(data, '$.demo_tag') = ?
+                   AND json_extract(data, '$.demo_tag') != ''",
             )
-            .bind(&id)
-            .bind(&cutoff)
-            .fetch_one(tx.conn())
+            .bind(&input.tag)
+            .fetch_optional(read.conn())
             .await
             .map_err(anyhow::Error::from)?;
-            if recent == 0 {
+            let Some((id, data)) = found else {
+                return Err(CommandError::EntityNotFound);
+            };
+            let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+            let url = data["demo_url"].as_str().unwrap_or("");
+            if !valid_demo_url(url) {
+                return Err(CommandError::EntityNotFound);
+            }
+            let recent = recent_opens(read.conn(), &id, &cutoff).await?;
+            (id, url.to_owned(), recent)
+        };
+        if input.record && recent == 0 {
+            let mut tx = self.db.write(Self::NAME).await?;
+            // Re-check under the write lock: two opens may race.
+            if recent_opens(tx.conn(), &id, &cutoff).await? == 0 {
                 tx.create(
                     ctx,
                     Activity::TYPE,
@@ -669,9 +689,9 @@ impl Command for OpenDemoLink {
                            "summary": "پیوند دمو باز شد"}),
                 )
                 .await?;
+                tx.commit().await?;
             }
         }
-        tx.commit().await?;
         Ok(json!({"demo_url": url}))
     }
 }

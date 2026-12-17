@@ -258,3 +258,71 @@ async fn d_route_does_not_swallow_language_pages() {
     assert_eq!(res.status(), StatusCode::FOUND);
     assert_eq!(location(&res), DEMO);
 }
+
+/// Sets `demo_url` through the generic entity update (no URL rules run).
+async fn force_url(state: &AppState, url: &str) {
+    let (id, data, version): (String, String, i64) =
+        sqlx::query_as("SELECT id, data, version FROM crm_crm_opportunity LIMIT 1")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    let mut data: Value = serde_json::from_str(&data).unwrap();
+    data["demo_url"] = json!(url);
+    run(
+        state,
+        "crm_opportunity.update",
+        json!({"id": id, "data": data, "version": version}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_stored_bad_url_is_not_found_and_writes_nothing() {
+    for url in ["https://amir.karbaft.ir/فارسی", "", "http://evil.example"] {
+        let (app, state, tag, _d) = site().await;
+        force_url(&state, url).await;
+        let res = send(&app, "GET", &format!("/d/{tag}"), Some("Mozilla/5.0"), None).await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "{url:?}");
+        assert!(res.headers().get(header::LOCATION).is_none(), "{url:?}");
+        assert_eq!(opens(&state).await, 0, "{url:?}");
+    }
+}
+
+#[tokio::test]
+async fn telegram_android_is_an_open_but_telegrambot_is_not() {
+    let (app, state, tag, _d) = site().await;
+    let uri = format!("/d/{tag}");
+    send(
+        &app,
+        "GET",
+        &uri,
+        Some("TelegramBot (like TwitterBot)"),
+        None,
+    )
+    .await;
+    assert_eq!(opens(&state).await, 0);
+    let res = send(
+        &app,
+        "GET",
+        &uri,
+        Some("Telegram-Android/10.0 (Android 14)"),
+        None,
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::FOUND);
+    assert_eq!(opens(&state).await, 1);
+}
+
+#[tokio::test]
+async fn a_disabled_crm_module_answers_not_found() {
+    let (app, state, tag, _d) = site().await;
+    run(
+        &state,
+        "modules.set_enabled",
+        json!({"module": "crm", "enabled": false}),
+    )
+    .await;
+    let res = send(&app, "GET", &format!("/d/{tag}"), Some("Mozilla/5.0"), None).await;
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    assert!(res.headers().get(header::LOCATION).is_none());
+}
