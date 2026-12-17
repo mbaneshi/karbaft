@@ -14,6 +14,13 @@
 {#- The visitor's light/dark choice, if they made one, before first paint; without it (or without JS) the OS decides. -#}
 <script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
+{%- if site.hreflangs %}
+<link rel="canonical" href="{{ site.canonical|safe_url }}">
+{%- for h in site.hreflangs %}
+<link rel="alternate" hreflang="{{ h.lang }}" href="{{ h.url|safe_url }}">
+{%- endfor %}
+<link rel="alternate" hreflang="x-default" href="{{ site.x_default|safe_url }}">
+{%- endif %}
 {#- Every colour, radius, space, type and motion value is a semantic token derived from the site's theme (Rangnameh, FD-27); nothing below names a raw colour. -#}
 <link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <style>{{ theme.css }}</style>

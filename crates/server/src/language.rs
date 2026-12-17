@@ -31,6 +31,12 @@ pub struct PageLang {
     pub prefix: String,
     pub site: Option<SiteSettings>,
     pub chrome: Option<ChromeSettings>,
+    /// `(language, absolute URL)` of this page in every ready language, the
+    /// page's own canonical URL and the base language's (`x-default`). All
+    /// empty on a site with one language.
+    pub hreflangs: Vec<(&'static str, String)>,
+    pub canonical: String,
+    pub x_default: String,
 }
 
 fn label(lang: Lang) -> &'static str {
@@ -208,22 +214,57 @@ async fn alt(state: &AppState, base: Lang, lang: Lang, slug: Option<&str>) -> Al
     }
 }
 
+/// The switcher's links and the head's `hreflang` set for `slug` in every
+/// ready language, seen from `current`.
+async fn links(
+    state: &AppState,
+    base: Lang,
+    current: Lang,
+    ready: &[Lang],
+    slug: Option<&str>,
+) -> PageLang {
+    let mut pl = PageLang {
+        lang: current,
+        dir: dir(current),
+        alternates: vec![],
+        prefix: if current == base {
+            String::new()
+        } else {
+            format!("/{}", current.as_str())
+        },
+        site: None,
+        chrome: None,
+        hreflangs: vec![],
+        canonical: String::new(),
+        x_default: String::new(),
+    };
+    if ready.is_empty() {
+        return pl;
+    }
+    let mut all = vec![alt(state, base, base, slug).await];
+    for l in ready {
+        all.push(alt(state, base, *l, slug).await);
+    }
+    let abs = |a: &Alt| crate::seo::url(state, a.href.trim_start_matches('/'));
+    pl.hreflangs = all.iter().map(|a| (a.lang, abs(a))).collect();
+    pl.canonical = all
+        .iter()
+        .find(|a| a.lang == current.as_str())
+        .map(abs)
+        .unwrap_or_default();
+    pl.x_default = abs(&all[0]);
+    pl.alternates = all
+        .into_iter()
+        .filter(|a| a.lang != current.as_str())
+        .collect();
+    pl
+}
+
 /// The page language of a base-language page (a Persian page on a Persian
 /// site): the switcher lists the ready languages.
 pub async fn for_base(state: &AppState, slug: Option<&str>) -> PageLang {
     let (base, ready) = available(state).await;
-    let mut alternates = vec![];
-    for lang in ready {
-        alternates.push(alt(state, base, lang, slug).await);
-    }
-    PageLang {
-        lang: base,
-        dir: dir(base),
-        alternates,
-        prefix: String::new(),
-        site: None,
-        chrome: None,
-    }
+    links(state, base, base, &ready, slug).await
 }
 
 /// The page language of `/lang/...`; `None` when that language is not ready
@@ -233,11 +274,7 @@ pub async fn for_lang(state: &AppState, lang: Lang, slug: Option<&str>) -> Optio
     if !ready.contains(&lang) {
         return None;
     }
-    let mut alternates = vec![alt(state, base, base, slug).await];
-    for other in ready.into_iter().filter(|l| *l != lang) {
-        alternates.push(alt(state, base, other, slug).await);
-    }
-    let prefix = format!("/{}", lang.as_str());
+    let mut pl = links(state, base, lang, &ready, slug).await;
     let mut conn = state.pool.acquire().await.ok()?;
     let site_tr = published(&mut conn, "settings", "site", lang).await?;
     let mut site = serde_json::to_value(&*state.live.site()).ok()?;
@@ -252,18 +289,29 @@ pub async fn for_lang(state: &AppState, lang: Lang, slug: Option<&str>) -> Optio
     for list in ["menu", "footer_links"] {
         for item in chrome[list].as_array_mut().into_iter().flatten() {
             if let Some(h) = item["href"].as_str() {
-                item["href"] = localize(&prefix, h).into();
+                item["href"] = localize(&pl.prefix, h).into();
             }
         }
     }
-    Some(PageLang {
-        lang,
-        dir: dir(lang),
-        alternates,
-        prefix,
-        site: serde_json::from_value(site).ok(),
-        chrome: serde_json::from_value(chrome).ok(),
-    })
+    pl.site = serde_json::from_value(site).ok();
+    pl.chrome = serde_json::from_value(chrome).ok();
+    Some(pl)
+}
+
+/// A language that was switched off after it had translations: its old
+/// addresses move for good to the base language's page (`None` for a
+/// language this site never used).
+pub async fn retired(state: &AppState, lang: Lang) -> bool {
+    if languages(state).await.enabled.contains(&lang) {
+        return false;
+    }
+    sqlx::query_scalar::<_, i64>("SELECT 1 FROM translation WHERE lang = ? LIMIT 1")
+        .bind(lang.as_str())
+        .fetch_optional(&state.pool)
+        .await
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 /// The page `slug` in `lang`: its published translation laid over the page.

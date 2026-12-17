@@ -204,8 +204,16 @@ pub(crate) async fn base_ctx_in(
         .iter()
         .map(|a| context! { lang => a.lang, label => a.label, href => &a.href })
         .collect();
-    let site_info =
-        context! { lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates, ..site_info };
+    let hreflangs: Vec<Value> = pl
+        .hreflangs
+        .iter()
+        .map(|(l, u)| context! { lang => *l, url => u })
+        .collect();
+    let site_info = context! {
+        lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
+        hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
+        ..site_info
+    };
     let (header, footer) =
         render_chrome(state, &chrome, &site_info, &nav_pages, has_posts, pl.lang);
     let site = context! {
@@ -722,6 +730,14 @@ async fn lang_inner(
     q: PageQuery,
 ) -> Response {
     let Some(pl) = language::for_lang(state, lang, Some(slug)).await else {
+        if language::retired(state, lang).await {
+            let to = if slug == "home" {
+                "/".to_owned()
+            } else {
+                format!("/{slug}")
+            };
+            return (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, to)]).into_response();
+        }
         return not_found(state).await;
     };
     match language::translated_page(state, lang, slug).await {

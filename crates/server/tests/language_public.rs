@@ -320,3 +320,71 @@ async fn a_slug_named_like_a_language_is_refused() {
         assert!(res.status().is_client_error(), "{slug}: {}", res.status());
     }
 }
+
+fn abs(state: &AppState, path: &str) -> String {
+    state.config.base_url.join(path).unwrap().to_string()
+}
+
+#[tokio::test]
+async fn head_has_hreflang_for_available_languages() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let (_, fa) = get(&app, "/about").await;
+    let fa_url = abs(&state, "about");
+    let en_url = abs(&state, "en/about");
+    assert!(
+        fa.contains(&format!(r#"<link rel="canonical" href="{fa_url}">"#)),
+        "{fa}"
+    );
+    assert!(fa.contains(&format!(r#"hreflang="fa" href="{fa_url}""#)));
+    assert!(fa.contains(&format!(r#"hreflang="en" href="{en_url}""#)));
+    assert!(fa.contains(&format!(r#"hreflang="x-default" href="{fa_url}""#)));
+    let (_, en) = get(&app, "/en/about").await;
+    assert!(en.contains(&format!(r#"<link rel="canonical" href="{en_url}">"#)));
+    assert!(en.contains(&format!(r#"hreflang="x-default" href="{fa_url}""#)));
+}
+
+#[tokio::test]
+async fn persian_only_site_has_no_hreflang() {
+    let (app, _state, _c, _d) = persian_site().await;
+    let (_, body) = get(&app, "/about").await;
+    assert!(!body.contains("hreflang"));
+    assert!(!body.contains("canonical"));
+}
+
+#[tokio::test]
+async fn sitemap_lists_each_available_language_once() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let (_, xml) = get(&app, "/sitemap.xml").await;
+    for path in ["", "about", "en", "en/about"] {
+        let loc = format!("<loc>{}</loc>", abs(&state, path));
+        assert_eq!(xml.matches(&loc).count(), 1, "{path}: {xml}");
+    }
+}
+
+#[tokio::test]
+async fn a_language_switched_off_redirects_to_the_base_page() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 1, "value": {"base": "fa", "enabled": []}}),
+    )
+    .await;
+    let res = app
+        .clone()
+        .oneshot(Request::get("/en/about").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(res.headers()[header::LOCATION], "/about");
+    let (_, fa) = get(&app, "/about").await;
+    assert!(!fa.contains(r#"hreflang="en""#));
+    let res = app
+        .oneshot(Request::get("/en").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers()[header::LOCATION], "/");
+}
