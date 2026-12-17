@@ -162,3 +162,30 @@ fn growth_asset_body_is_masked() {
     assert!(!GrowthAsset::AUDIT_VALUES.contains(&"body"));
     assert!(GrowthAsset::AUDIT_VALUES.contains(&"tag"));
 }
+
+#[test]
+fn demo_url_rules() {
+    let long = format!("https://example.ir/{}", "a".repeat(290));
+    for (url, ok) in [
+        ("https://amir.karbaft.ir", true),
+        ("https://amir.karbaft.ir/path?x=1", true),
+        ("http://amir.karbaft.ir", false),
+        ("javascript:alert(1)", false),
+        ("//amir.karbaft.ir", false),
+        ("https://user:pw@amir.karbaft.ir", false),
+        ("https://localhost", false),
+        ("https://amir karbaft.ir", false),
+        ("https://", false),
+        ("", false),
+        (long.as_str(), false),
+    ] {
+        assert_eq!(valid_demo_url(url), ok, "{url}");
+    }
+}
+
+#[test]
+fn demo_tag_is_audited_and_patterned() {
+    assert!(Opportunity::AUDIT_VALUES.contains(&"demo_tag"));
+    let s = schema_of::<Opportunity>();
+    assert_eq!(s["properties"]["demo_tag"]["pattern"], "^([a-f0-9]{12})?$");
+}

@@ -324,3 +324,116 @@ async fn business_score_is_bounded() {
         assert!(r.is_err(), "score {score} must be rejected");
     }
 }
+
+fn is_tag(t: &str) -> bool {
+    t.len() == 12 && t.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+}
+
+#[tokio::test]
+async fn attach_demo_sets_url_and_tag() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let out = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": "https://amir.karbaft.ir"}),
+        )
+        .await
+        .unwrap();
+    let tag = out["tag"].as_str().unwrap();
+    assert!(is_tag(tag), "{tag}");
+    assert_eq!(out["link_path"], format!("/d/{tag}"));
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["demo_url"], "https://amir.karbaft.ir");
+    assert_eq!(row["data"]["demo_tag"], tag);
+    let acts = s.list("crm_activity").await;
+    assert_eq!(acts.len(), 1);
+    assert_eq!(acts[0]["data"]["kind"], "demo");
+    assert_eq!(acts[0]["data"]["opportunity"], opp);
+}
+
+#[tokio::test]
+async fn attach_demo_twice_keeps_tag() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let a = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": "https://a.karbaft.ir"}),
+        )
+        .await
+        .unwrap();
+    let b = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": "https://b.karbaft.ir"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(a["tag"], b["tag"]);
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["demo_url"], "https://b.karbaft.ir");
+    assert_eq!(row["data"]["demo_tag"], a["tag"]);
+}
+
+#[tokio::test]
+async fn attach_demo_tags_are_unique_per_opportunity() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let o1 = opportunity(&s, &biz).await;
+    let o2 = opportunity(&s, &biz).await;
+    let mut tags = vec![];
+    for o in [&o1, &o2] {
+        let out = s
+            .run(
+                "crm.opportunity.attach_demo",
+                json!({"opportunity": o, "demo_url": "https://x.karbaft.ir"}),
+            )
+            .await
+            .unwrap();
+        tags.push(out["tag"].as_str().unwrap().to_owned());
+    }
+    assert_ne!(tags[0], tags[1]);
+}
+
+#[tokio::test]
+async fn attach_demo_unknown_opportunity_is_not_found() {
+    let s = site().await;
+    let err = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": "nope", "demo_url": "https://x.karbaft.ir"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.not_found");
+}
+
+#[tokio::test]
+async fn attach_demo_refuses_bad_urls_and_writes_nothing() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let long = format!("https://example.ir/{}", "a".repeat(290));
+    for url in [
+        "http://a.karbaft.ir",
+        "javascript:alert(1)",
+        "//a.karbaft.ir",
+        "https://u:pw@a.karbaft.ir",
+        long.as_str(),
+    ] {
+        let err = s
+            .run(
+                "crm.opportunity.attach_demo",
+                json!({"opportunity": opp, "demo_url": url}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.failed", "{url}");
+    }
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["demo_url"], "");
+    assert!(s.list("crm_activity").await.is_empty());
+}

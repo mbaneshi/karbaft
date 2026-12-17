@@ -800,6 +800,11 @@ async fn prepare(w: &World, name: &str) -> Value {
                             "occurred_at": "2026-12-10T08:00:00Z",
                             "next_follow_up": "2026-12-12T05:30:00Z"}})
         }
+        // Sets a tag and a URL on `k1-opp` and notes a demo activity.
+        "crm.opportunity.attach_demo" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "demo_url": "https://amir.karbaft.ir"})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,

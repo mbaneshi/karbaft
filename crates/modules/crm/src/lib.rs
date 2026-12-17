@@ -9,8 +9,8 @@
 //! export shows them. No automatic outreach of any kind lives here.
 
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, Value, anyhow,
-    async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -232,7 +232,7 @@ pub enum Stage {
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
+    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "demo_url", "demo_tag", "source_campaign", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -266,6 +266,13 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "پیوند نمایش", "x-widget" = "text"))]
     pub demo_url: String,
+    /// The short tracking key of `/d/<tag>`; set by `crm.opportunity.attach_demo`.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = "^([a-f0-9]{12})?$"),
+        extend("x-label" = "برچسب پیوند نمایش", "x-widget" = "text")
+    )]
+    pub demo_tag: String,
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
     pub source_campaign: String,
@@ -291,6 +298,7 @@ impl Entity for Opportunity {
         "next_follow_up",
         "lost_reason",
         "demo_url",
+        "demo_tag",
         "source_campaign",
         "notes",
     ];
@@ -483,11 +491,97 @@ impl Entity for GrowthAsset {
     const AUDIT_VALUES: &'static [&'static str] = &["kind", "title", "tag", "channel", "status"];
 }
 
+/// A demo address a visitor may be sent to: `https://`, a host with at least
+/// two labels, no userinfo, no whitespace, at most 300 characters.
+pub fn valid_demo_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if url.len() > 300 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') || authority.contains('\\') {
+        return false;
+    }
+    let host = authority.split(':').next().unwrap_or("");
+    let labels: Vec<&str> = host.split('.').collect();
+    labels.len() >= 2
+        && labels
+            .iter()
+            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AttachDemoInput {
+    pub opportunity: String,
+    pub demo_url: String,
+}
+
+/// Stores the demo address on an opportunity with a short tracking tag
+/// (kept when the address changes) and notes it as a `demo` activity.
+pub struct AttachDemo {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for AttachDemo {
+    const NAME: &'static str = "crm.opportunity.attach_demo";
+    const DESCRIPTION: &'static str = "Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = AttachDemoInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: AttachDemoInput) -> Result<Value, CommandError> {
+        if !valid_demo_url(&input.demo_url) {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "format",
+                "demo_url must be an https:// address".to_owned(),
+            )));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let found: Option<(String, i64)> =
+            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                .bind(&input.opportunity)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?;
+        let Some((data, version)) = found else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let mut tag = data["demo_tag"].as_str().unwrap_or("").to_owned();
+        if tag.is_empty() {
+            // The random tail of a UUIDv7 (its head is the timestamp).
+            let id = ctx.ids.new_id().replace('-', "");
+            tag = id[id.len().saturating_sub(12)..].to_ascii_lowercase();
+        }
+        data["demo_url"] = json!(input.demo_url);
+        data["demo_tag"] = json!(tag);
+        tx.update(ctx, Opportunity::TYPE, &input.opportunity, data, version)
+            .await?;
+        tx.create(
+            ctx,
+            Activity::TYPE,
+            json!({"opportunity": input.opportunity, "kind": "demo",
+                   "occurred_at": ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+                   "summary": "پیوند دمو ثبت شد"}),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"tag": tag, "link_path": format!("/d/{tag}")}))
+    }
+}
+
 /// Unique fields. The store reports a violation of an index named
 /// `<table>_<field>_uq` as `<field>.taken` on that field.
 const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_growth_asset_tag_uq
-        ON crm_crm_growth_asset (json_extract(data, '$.tag'));";
+        ON crm_crm_growth_asset (json_extract(data, '$.tag'));
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_opportunity_demo_tag_uq
+        ON crm_crm_opportunity (json_extract(data, '$.demo_tag'))
+        WHERE json_extract(data, '$.demo_tag') != '';";
 
 pub struct Crm;
 
@@ -503,6 +597,7 @@ impl Module for Crm {
         m.entity::<GrowthAsset>();
         m.setup(SETUP);
         m.command_with(|db| LogActivity { db });
+        m.command_with(|db| AttachDemo { db });
     }
 }
 
