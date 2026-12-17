@@ -2,6 +2,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import LessonHint from './LessonHint.svelte';
 	import { UI } from '$lib/messages/ui';
 	import type { BlockDef } from '$lib/types';
 
@@ -50,9 +51,17 @@
 			</ul>
 		</section>
 	{/each}
+	<p class="missing"><LessonHint id="moduleBlocks" /> {UI.missingBlock}</p>
 </Dialog>
 
 <style>
+	.missing {
+		display: flex;
+		align-items: center;
+		margin: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
 	.add {
 		display: flex;
 		justify-content: center;
