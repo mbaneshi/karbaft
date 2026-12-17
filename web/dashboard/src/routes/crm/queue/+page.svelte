@@ -1,0 +1,373 @@
+<script lang="ts">
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import {
+		approveOutreach,
+		checkOutreach,
+		markSentOutreach,
+		reconcileOutreach,
+		rejectOutreach,
+		setOutreachSettings,
+		type OutreachCheck,
+		type OutreachSettings
+	} from '$lib/api/crm';
+	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
+	import { jalali } from '$lib/jalali';
+	import { problemMessage } from '$lib/messages';
+	import { crmInfo, listAll } from '../data';
+	import { CRM } from '../messages';
+	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
+
+	/**
+	 * The outreach approval queue. Nothing here sends by itself: a draft is
+	 * approved by the founder at the version `check` returned, and a row shows
+	 * «تأیید» only while `check` says it can be approved. The recipient is
+	 * only ever the masked form `check` returns.
+	 */
+	interface QueueRow {
+		id: string;
+		version: number;
+		updated_at?: string;
+		data: Record<string, unknown>;
+		check: OutreachCheck | null;
+		checking: boolean;
+		notice: string;
+		busy: boolean;
+	}
+
+	let off = $state(false);
+	let failure = $state('');
+	let rows = $state<QueueRow[] | null>(null);
+	let titles = $state<Record<string, string>>({});
+	let attempt = $state(0);
+	let reconciled = false;
+
+	let rejectFor = $state<QueueRow | null>(null);
+	let rejectOpen = $state(false);
+	let rejectReason = $state('');
+
+	let saved = $state<OutreachSettings>({ ...DEFAULT_SETTINGS });
+	let form = $state<OutreachSettings>({ ...DEFAULT_SETTINGS });
+	let settingsError = $state('');
+	let settingsBusy = $state(false);
+
+	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+
+	async function load() {
+		failure = '';
+		try {
+			const i = await crmInfo();
+			if (!i?.crm_outreach_draft) {
+				off = true;
+				return;
+			}
+			// Once per opening: turns queued drafts into sent or failed.
+			if (!reconciled) {
+				reconciled = true;
+				await reconcileOutreach().catch(() => undefined);
+			}
+			const res = await listAll('crm_outreach_draft');
+			titles = res.refTitles;
+			rows = newestFirst(res.items)
+				.filter((r) => visibleInQueue(String(r.data.state)))
+				.map((r) => ({ ...r, check: null, checking: r.data.state === 'draft', notice: '', busy: false }));
+			void Promise.all(rows.filter((r) => r.data.state === 'draft').map(recheck));
+			void loadSettings();
+		} catch (e) {
+			failure = message(e);
+		}
+	}
+
+	async function loadSettings() {
+		try {
+			const res = await listAll('crm_outreach_settings');
+			const d = res.items[0]?.data;
+			if (d) {
+				saved = { ...DEFAULT_SETTINGS, ...(d as Partial<OutreachSettings>) };
+				form = { ...saved };
+			}
+		} catch {
+			// The defaults stay; the form still works.
+		}
+	}
+
+	async function recheck(r: QueueRow) {
+		r.checking = true;
+		try {
+			r.check = await checkOutreach(r.id);
+			r.version = r.check.version;
+		} catch {
+			r.check = null;
+		} finally {
+			r.checking = false;
+		}
+	}
+
+	$effect(() => {
+		void attempt;
+		void load();
+	});
+
+	const waiting = $derived((rows ?? []).filter((r) => waitsForFounder(String(r.data.state))));
+	const inFlight = $derived((rows ?? []).filter((r) => !waitsForFounder(String(r.data.state))));
+
+	const leave = (r: QueueRow, state: string) => {
+		r.data = { ...r.data, state };
+	};
+
+	async function approve(r: QueueRow) {
+		if (!r.check?.ok) return;
+		r.busy = true;
+		r.notice = '';
+		try {
+			const res = await approveOutreach(r.id, r.check.version);
+			if ('refused' in res) {
+				r.notice = refusalMessage(res.refused);
+				if (res.refused === 'wrong_state') {
+					attempt++;
+				} else {
+					await recheck(r);
+				}
+				return;
+			}
+			leave(r, res.state);
+			r.check = null;
+			toasts.show(res.state === 'approved' ? CRM.approvedManual : CRM.approvedSent, 'success');
+		} catch (e) {
+			r.notice = message(e);
+		} finally {
+			r.busy = false;
+		}
+	}
+
+	async function markSent(r: QueueRow) {
+		r.busy = true;
+		r.notice = '';
+		try {
+			const res = await markSentOutreach(r.id);
+			if ('refused' in res) {
+				r.notice = refusalMessage(res.refused);
+				return;
+			}
+			leave(r, res.state);
+			toasts.show(CRM.markedSent, 'success');
+		} catch (e) {
+			r.notice = message(e);
+		} finally {
+			r.busy = false;
+		}
+	}
+
+	function askReject(r: QueueRow) {
+		rejectFor = r;
+		rejectReason = '';
+		rejectOpen = true;
+	}
+
+	async function confirmReject(e: SubmitEvent) {
+		e.preventDefault();
+		const r = rejectFor;
+		if (!r || !rejectReason.trim()) return;
+		rejectOpen = false;
+		r.busy = true;
+		try {
+			const res = await rejectOutreach(r.id, rejectReason.trim());
+			if ('refused' in res) {
+				r.notice = refusalMessage(res.refused);
+				return;
+			}
+			leave(r, res.state);
+			toasts.show(CRM.rejected, 'success');
+		} catch (err) {
+			r.notice = message(err);
+		} finally {
+			r.busy = false;
+			rejectFor = null;
+		}
+	}
+
+	async function saveSettings(e: SubmitEvent) {
+		e.preventDefault();
+		settingsError = '';
+		const patch = settingsPatch(saved, form);
+		if (Object.keys(patch).length === 0) {
+			toasts.show(CRM.settingsNothing, 'info');
+			return;
+		}
+		if (form.cold_sms_enabled && !form.optout_line.trim()) {
+			settingsError = CRM.coldSmsNeedsLine;
+			return;
+		}
+		settingsBusy = true;
+		try {
+			await setOutreachSettings(patch);
+			saved = { ...form };
+			toasts.show(CRM.settingsSaved, 'success');
+		} catch (err) {
+			settingsError = message(err);
+		} finally {
+			settingsBusy = false;
+		}
+	}
+</script>
+
+<PageHeader title={CRM.queueTitle} description={CRM.queueIntro} />
+
+{#if off}
+	<p class="note">{CRM.off}</p>
+{:else if failure}
+	<ErrorPanel message={failure} onretry={() => void attempt++} />
+{:else if !rows}
+	<Skeleton lines={6} />
+{:else}
+	{#if rows.length === 0}
+		<EmptyState title={CRM.queueEmpty} text={CRM.queueEmptyText} icon="list-checks" />
+	{/if}
+
+	{#snippet card(r: QueueRow)}
+		{@const state = String(r.data.state)}
+		{@const opp = titles[String(r.data.opportunity)] ?? ''}
+		<li class="card" data-testid={waitsForFounder(state) ? 'draft' : 'in-flight'}>
+			<div class="head">
+				<Badge tone={state === 'failed' ? 'danger' : 'neutral'}>{stateLabel(state)}</Badge>
+				<span class="sub">{channelLabel(String(r.data.channel))}</span>
+				<code dir="ltr" class="tag">{String(r.data.asset_tag ?? '')}</code>
+				{#if r.updated_at}<span class="sub">{jalali(r.updated_at)}</span>{/if}
+			</div>
+			<p class="body">{String(r.data.body ?? '')}</p>
+			<p class="sub">{CRM.whyText(opp)}</p>
+			{#if r.check?.recipient_masked}
+				<p class="sub">{CRM.recipient}: <bdi dir="ltr" class="masked">{r.check.recipient_masked}</bdi></p>
+			{:else if r.data.channel === 'manual'}
+				<p class="sub">{CRM.recipient}: {CRM.recipientManual}</p>
+			{/if}
+			{#if r.checking}
+				<p class="sub">{CRM.rowChecking}</p>
+			{:else if state === 'draft' && r.check && !r.check.ok}
+				<p class="reason" role="status">{CRM.notOk} {refusalMessage(r.check.code ?? '')}</p>
+			{/if}
+			{#if r.notice}<p class="reason" role="alert">{r.notice}</p>{/if}
+			{#if waitsForFounder(state)}
+				<div class="actions">
+					{#if state === 'draft' && r.check?.ok}
+						<Button variant="primary" loading={r.busy} onclick={() => void approve(r)}>
+							{r.data.channel === 'manual' ? CRM.approve : CRM.approveSend}
+						</Button>
+					{/if}
+					{#if state === 'approved'}
+						<Button variant="primary" loading={r.busy} onclick={() => void markSent(r)}>{CRM.markSent}</Button>
+					{/if}
+					{#if state === 'draft'}
+						<Button disabled={r.busy} onclick={() => askReject(r)}>{CRM.reject}</Button>
+					{/if}
+				</div>
+			{/if}
+		</li>
+	{/snippet}
+
+	{#if waiting.length}
+		<h2>{CRM.queueWaiting}</h2>
+		<ul class="list">
+			{#each waiting as r (r.id)}{@render card(r)}{/each}
+		</ul>
+	{/if}
+	{#if inFlight.length}
+		<h2>{CRM.queueSending}</h2>
+		<ul class="list">
+			{#each inFlight as r (r.id)}{@render card(r)}{/each}
+		</ul>
+	{/if}
+
+	<details class="settings">
+		<summary>{CRM.settingsTitle}</summary>
+		<form class="form" onsubmit={saveSettings}>
+			<TextField id="out-link-base" label={CRM.linkBase} bind:value={form.link_base} dir="ltr" />
+			<NumberField id="out-cap" label={CRM.dailyCap} min={1} max={1000} bind:value={form.daily_cap as number | null} />
+			<NumberField id="out-qf" label={CRM.quietFrom} min={0} max={23} bind:value={form.quiet_from_hour as number | null} />
+			<NumberField id="out-qt" label={CRM.quietTo} min={0} max={23} bind:value={form.quiet_to_hour as number | null} />
+			<TextField id="out-tz" label={CRM.timezone} bind:value={form.timezone} dir="ltr" />
+			<NumberField id="out-recontact" label={CRM.recontactDays} min={0} max={365} bind:value={form.recontact_days as number | null} />
+			<TextField id="out-optout" label={CRM.optoutLine} bind:value={form.optout_line} />
+			<Checkbox id="out-cold" label={CRM.coldSms} bind:checked={form.cold_sms_enabled} />
+			<p class="warning">{CRM.coldSmsWarning}</p>
+			{#if settingsError}<p class="reason" role="alert" data-testid="settings-error">{settingsError}</p>{/if}
+			<div class="actions"><Button type="submit" variant="primary" loading={settingsBusy}>{CRM.settingsSave}</Button></div>
+		</form>
+	</details>
+{/if}
+
+<Dialog bind:open={rejectOpen} title={CRM.rejectTitle}>
+	<form id="crm-reject" onsubmit={confirmReject}>
+		<TextField id="crm-reject-reason" label={CRM.rejectReason} bind:value={rejectReason} required />
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (rejectOpen = false)}>{CRM.cancel}</Button>
+		<Button type="submit" form="crm-reject" variant="primary" disabled={!rejectReason.trim()}>{CRM.reject}</Button>
+	{/snippet}
+</Dialog>
+
+<style>
+	.note {
+		color: var(--color-text-muted);
+	}
+	h2 {
+		font-size: var(--font-size-md);
+		margin-block: var(--space-gap-stack) 0.5rem;
+	}
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.75rem;
+	}
+	.card {
+		display: grid;
+		gap: 0.5rem;
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.head,
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.body {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.sub {
+		margin: 0;
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
+	}
+	.tag {
+		font-size: var(--font-size-sm);
+	}
+	.reason {
+		margin: 0;
+		color: var(--color-state-danger);
+	}
+	.settings {
+		margin-block-start: var(--space-gap-stack);
+	}
+	.settings summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+	.form {
+		display: grid;
+		gap: var(--space-gap-stack);
+		max-inline-size: 32rem;
+		margin-block-start: 0.75rem;
+	}
+	.warning {
+		margin: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+</style>
