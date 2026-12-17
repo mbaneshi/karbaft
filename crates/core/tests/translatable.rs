@@ -41,14 +41,17 @@ fn tr(pairs: &[(&str, &str, &str)]) -> Translation {
 #[test]
 fn page_fields_lists_only_marked_props() {
     let fields = page_fields(&page());
-    let paths: Vec<&str> = fields.iter().map(|(p, _)| p.as_str()).collect();
+    let paths: Vec<String> = fields.iter().map(|(p, _)| p.clone()).collect();
     assert_eq!(
         paths,
         [
-            "title",
-            "block:h1/title",
-            "block:h1/subtitle",
-            "block:t1/markdown"
+            "title".to_owned(),
+            "block:h1/title".to_owned(),
+            "block:h1/subtitle".to_owned(),
+            "block:c1/title".to_owned(),
+            format!("block:c1/items/title#{}", source_hash("الف")),
+            format!("block:c1/items/body#{}", source_hash("ب")),
+            "block:t1/markdown".to_owned(),
         ]
     );
     assert_eq!(fields[1].1, "عنوان");
@@ -108,7 +111,7 @@ fn menu_labels_are_keyed_by_href() {
                         "footer_links": [{"label": "حریم", "href": "/privacy"}],
                         "header_cta_label": "تماس", "footer_note": "یادداشت"});
     let fields = chrome_fields(&chrome);
-    let paths: Vec<&str> = fields.iter().map(|(p, _)| p.as_str()).collect();
+    let paths: Vec<String> = fields.iter().map(|(p, _)| p.clone()).collect();
     assert_eq!(
         paths,
         [
@@ -138,4 +141,120 @@ fn site_fields_are_the_name_and_tagline() {
     let fields =
         site_fields(&json!({"name": "فرزانیکا", "tagline": "", "primary_color": "#000000"}));
     assert_eq!(fields, [("name".to_owned(), "فرزانیکا".to_owned())]);
+}
+
+fn cards_page(items: serde_json::Value) -> serde_json::Value {
+    json!({"slug": "x", "title": "", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "c1", "type": "cards", "props": {"items": items}}]}
+    ]}})
+}
+
+fn item_path(prop: &str, base: &str) -> String {
+    format!("block:c1/items/{prop}#{}", source_hash(base))
+}
+
+fn first_titles(p: &serde_json::Value) -> Vec<String> {
+    p["doc"]["sections"][0]["blocks"][0]["props"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn reordering_list_items_keeps_each_translation_with_its_text() {
+    let before = cards_page(json!([{"title": "یک"}, {"title": "دو"}]));
+    let t = tr(&[
+        (&item_path("title", "یک"), "One", "یک"),
+        (&item_path("title", "دو"), "Two", "دو"),
+    ]);
+    let mut after = cards_page(json!([{"title": "دو"}, {"title": "یک"}, {"title": "سه"}]));
+    let m = merge(&page_fields(&after), &t);
+    apply_page(&mut after, &m);
+    assert_eq!(first_titles(&after), ["Two", "One", "سه"]);
+    assert_eq!(m.missing, [item_path("title", "سه")]);
+    // the page before the reorder reads the same two translations
+    let mut b = before;
+    let mb = merge(&page_fields(&b), &t);
+    apply_page(&mut b, &mb);
+    assert_eq!(first_titles(&b), ["One", "Two"]);
+}
+
+#[test]
+fn deleting_a_list_item_drops_only_its_path() {
+    let p = cards_page(json!([{"title": "یک"}]));
+    let paths: Vec<String> = page_fields(&p).into_iter().map(|(p, _)| p).collect();
+    assert_eq!(paths, [item_path("title", "یک")]);
+}
+
+#[test]
+fn identical_item_texts_share_one_path() {
+    let p = cards_page(json!([{"title": "همان"}, {"title": "همان"}]));
+    let t = tr(&[(&item_path("title", "همان"), "Same", "همان")]);
+    assert_eq!(page_fields(&p).len(), 1);
+    let mut q = p.clone();
+    apply_page(&mut q, &merge(&page_fields(&p), &t));
+    assert_eq!(first_titles(&q), ["Same", "Same"]);
+}
+
+#[test]
+fn an_edited_base_text_shows_as_missing_not_as_the_old_translation() {
+    let t = tr(&[(&item_path("title", "قدیم"), "Old", "قدیم")]);
+    let mut p = cards_page(json!([{"title": "جدید"}]));
+    let m = merge(&page_fields(&p), &t);
+    apply_page(&mut p, &m);
+    assert_eq!(first_titles(&p), ["جدید"]);
+    assert_eq!(m.missing, [item_path("title", "جدید")]);
+}
+
+#[test]
+fn blank_item_text_is_not_a_field() {
+    let p = cards_page(json!([{"title": ""}, {"title": "  "}, {}]));
+    assert!(
+        page_fields(&p)
+            .iter()
+            .all(|(path, _)| !path.contains("items"))
+    );
+}
+
+#[test]
+fn links_sources_and_ids_are_never_translatable() {
+    let p = json!({"slug": "x", "title": "ت", "published": true, "doc": {"sections": [{"blocks": [
+        {"id": "a1", "type": "actions", "props": {"buttons": [{"label": "تماس", "kind": "call", "href": "tel:0912"}]}},
+        {"id": "g1", "type": "gallery", "props": {"items": [{"image_src": "/media/a", "image_alt": "عکس"}]}},
+        {"id": "k1", "type": "contact", "props": {"phone": "021", "email": "a@b.c", "map_href": "https://m", "address": "تهران"}}
+    ]}]}});
+    let all: String = page_fields(&p)
+        .iter()
+        .map(|(a, b)| format!("{a}={b}\n"))
+        .collect();
+    for banned in ["tel:0912", "/media/a", "021", "a@b.c", "https://m"] {
+        assert!(
+            !all.contains(banned),
+            "{banned} must not be translatable: {all}"
+        );
+    }
+    for wanted in ["تماس", "عکس", "تهران"] {
+        assert!(
+            all.contains(wanted),
+            "{wanted} should be translatable: {all}"
+        );
+    }
+}
+
+#[test]
+fn every_built_in_page_block_is_translatable() {
+    use karb_core::site::blocks::{Slot, all_blocks};
+    use karb_core::site::translatable::untranslatable_blocks;
+    for def in all_blocks().iter().filter(|b| b.slot == Slot::Page) {
+        let p = json!({"doc": {"sections": [{"blocks": [{"id": "b1", "type": def.type_, "props": {}}]}]}});
+        assert!(
+            untranslatable_blocks(&p).is_empty(),
+            "built-in block {} has no translatable spec",
+            def.type_
+        );
+    }
+    let p = json!({"doc": {"sections": [{"blocks": [{"id": "m1", "type": "shop_grid", "props": {}}]}]}});
+    assert_eq!(untranslatable_blocks(&p), ["m1"]);
 }
