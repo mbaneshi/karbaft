@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% block title %}{{ data.name }} · {{ site.name }}{% endblock %}
 {% block content %}
+{%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 <script type="application/ld+json">{{ data.ld|tojson }}</script>
 <style>
 .shop-crumbs { margin: 0 0 var(--space-gap-inline); font-size: var(--font-size-sm); color: var(--color-text-muted); }
@@ -13,32 +14,32 @@
 .specs dd { margin: 0; }
 .product-buy .price { font-size: var(--font-size-xl); }
 </style>
-<nav class="shop-crumbs" aria-label="مسیر"><a href="/products">محصولات</a> / <a href="/products?category={{ data.category.slug }}">{{ data.category.name }}</a></nav>
+<nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a> / <a href="{{ (bp ~ "/products?category=" ~ data.category.slug)|safe_url }}">{{ data.category.name }}</a></nav>
 <article class="block">
 <h1>{{ data.name }}</h1>
 <div class="split">
 {% if data.photos %}<div class="product-photos">{% for ph in data.photos %}<img class="media" src="/media/{{ ph.image }}?w=640" alt="{{ ph.alt }}"{% if not loop.first %} loading="lazy"{% endif %}>{% endfor %}</div>{% endif %}
 <div class="product-buy">
-<p class="price">{% if data.price_rial > 0 %}{{ data.price_rial|toman }}{% else %}تماس بگیرید{% endif %}</p>
-{% if not data.in_stock %}<p class="muted">ناموجود</p>{% endif %}
-<p class="muted note">کد کالا: {{ data.code }}</p>
-{% if data.attributes %}<dl class="specs">{% for a in data.attributes %}<div><dt>{{ a.label }}</dt><dd>{% if a.value in ["true", "بله"] %}دارد{% elif a.value in ["false", "خیر"] %}ندارد{% else %}{{ a.value|fa_digits }}{% endif %}{% if a.unit %} {{ a.unit }}{% endif %}</dd></div>{% endfor %}</dl>{% endif %}
-<p><a class="btn" href="#request">درخواست خرید</a></p>
+<p class="price">{% if data.price_rial > 0 %}{{ data.price_rial|toman }}{% else %}{{ t("shop.call") }}{% endif %}</p>
+{% if not data.in_stock %}<p class="muted">{{ t("shop.out") }}</p>{% endif %}
+<p class="muted note">{{ t("shop.code") }}: {{ data.code }}</p>
+{% if data.attributes %}<dl class="specs">{% for a in data.attributes %}<div><dt>{{ a.label }}</dt><dd>{% if a.value in ["true", "بله"] %}{{ t("shop.has") }}{% elif a.value in ["false", "خیر"] %}{{ t("shop.hasnt") }}{% else %}{{ a.value|fa_digits }}{% endif %}{% if a.unit %} {{ a.unit }}{% endif %}</dd></div>{% endfor %}</dl>{% endif %}
+<p><a class="btn" href="#request">{{ t("shop.request") }}</a></p>
 </div>
 </div>
 {% if data.description %}<div class="prose">{% for line in data.description|split("\n") %}{% if line|trim %}<p>{{ line|trim }}</p>{% endif %}{% endfor %}</div>{% endif %}
 </article>
 {%- set first = "name" if errors.name else ("phone" if errors.phone else ("message" if errors.message else "")) %}
 <section id="request" class="block" aria-labelledby="request-title">
-<h2 id="request-title">درخواست خرید</h2>
-{% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}درخواست شما رسید؛ به‌زودی تماس می‌گیریم.</p>
-{% else %}<form class="lead" method="post" action="/products/{{ data.slug }}">
+<h2 id="request-title">{{ t("shop.request") }}</h2>
+{% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.thanks") }}</p>
+{% else %}<form class="lead" method="post" action="{{ (bp ~ "/products/" ~ data.slug)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="product" value="{{ data.id }}">
-<label>نام<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="request-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="request-name-error">{{ errors.name }}</span>{% endif %}</label>
-<label>تلفن<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required autocomplete="tel"{% if errors.phone %} aria-invalid="true" aria-describedby="request-phone-error"{% endif %}{% if first == "phone" %} autofocus{% endif %}>{% if errors.phone %}<span class="field-error" id="request-phone-error">{{ errors.phone }}</span>{% endif %}</label>
-<label>پیام<textarea name="message" rows="3" maxlength="2000"{% if errors.message %} aria-invalid="true" aria-describedby="request-message-error"{% endif %}{% if first == "message" %} autofocus{% endif %}>{{ values.message|default("") }}</textarea>{% if errors.message %}<span class="field-error" id="request-message-error">{{ errors.message }}</span>{% endif %}</label>
-<button type="submit">فرستادن درخواست</button>
+<label>{{ t("shop.name") }}<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="request-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="request-name-error">{{ errors.name }}</span>{% endif %}</label>
+<label>{{ t("shop.phone") }}<input type="tel" name="phone" value="{{ values.phone|default("") }}" maxlength="20" required autocomplete="tel"{% if errors.phone %} aria-invalid="true" aria-describedby="request-phone-error"{% endif %}{% if first == "phone" %} autofocus{% endif %}>{% if errors.phone %}<span class="field-error" id="request-phone-error">{{ errors.phone }}</span>{% endif %}</label>
+<label>{{ t("shop.message") }}<textarea name="message" rows="3" maxlength="2000"{% if errors.message %} aria-invalid="true" aria-describedby="request-message-error"{% endif %}{% if first == "message" %} autofocus{% endif %}>{{ values.message|default("") }}</textarea>{% if errors.message %}<span class="field-error" id="request-message-error">{{ errors.message }}</span>{% endif %}</label>
+<button type="submit">{{ t("shop.send") }}</button>
 </form>{% endif %}
 </section>
 {% endblock %}

@@ -80,7 +80,17 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "ضع علامة في هذا المربع لإرسال طلبك.",
             "Please tick this box to send your request.",
         ),
-        _ => return "??",
+        _ => {
+            return karb_core::wording::text(
+                key,
+                match lang {
+                    Lang::Fa => 0,
+                    Lang::Ar => 1,
+                    Lang::En => 2,
+                },
+            )
+            .unwrap_or("??");
+        }
     };
     match lang {
         Lang::Fa => fa,
