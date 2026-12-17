@@ -882,7 +882,7 @@ async fn the_missing_template_is_a_valid_import_file() {
 
 // --- slice 2c: the lead form in the visitor's language, foreign numbers ---
 
-#[cfg(feature = "leads")]
+#[cfg(any(feature = "leads", feature = "shop"))]
 fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -898,6 +898,7 @@ async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option
     post_to(app, "/f/contact/c1", fields).await
 }
 
+#[cfg(any(feature = "leads", feature = "shop"))]
 async fn post_to(
     app: &Router,
     uri: &str,
