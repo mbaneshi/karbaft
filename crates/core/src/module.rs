@@ -119,6 +119,7 @@ pub struct ModuleBuilder {
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
+    blocks: Vec<crate::site::ModuleBlock>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -183,6 +184,12 @@ impl ModuleBuilder {
     /// Addresses for the sitemap while the module is enabled.
     pub fn sitemap(&mut self, f: Sitemap) {
         self.sitemaps.push(f);
+    }
+
+    /// A page section the owner can place on any page; checked at boot. The
+    /// type starts with `<module id>_` and its templates come from `templates`.
+    pub fn block(&mut self, b: crate::site::ModuleBlock) {
+        self.blocks.push(b);
     }
 }
 
@@ -411,9 +418,13 @@ impl ModuleRegistry {
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
+                blocks: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
+            for b in &builder.blocks {
+                crate::site::blocks::check_module_block(&manifest.id, b, &builder.templates)?;
+            }
             for sql in &builder.setup {
                 crate::reserved::check_module_ddl(&manifest.id, sql)
                     .map_err(|e| anyhow::anyhow!(e))?;
@@ -424,6 +435,9 @@ impl ModuleRegistry {
                      until the settings API enforces module enablement",
                     manifest.id
                 );
+            }
+            for b in std::mem::take(&mut builder.blocks) {
+                crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
             collected.push(Collected { manifest, builder });
         }
