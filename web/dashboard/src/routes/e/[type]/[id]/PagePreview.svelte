@@ -50,7 +50,7 @@
 	{#if failed}<p class="note" role="status">{PAGE_PREVIEW.failed}</p>{/if}
 	<div class="stage" data-width={width}>
 		{#if shown}
-			<PreviewFrame idPrefix="page-preview" html={shown.html} height="calc(100dvh - 12rem)" />
+			<PreviewFrame idPrefix="page-preview" html={shown.html} height="40rem" />
 		{:else if busy}
 			<p class="note" role="status">{PAGE_PREVIEW.loading}</p>
 		{/if}
