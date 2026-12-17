@@ -19,7 +19,7 @@ import { SHELL } from '$lib/messages/shell';
 import type { EntityInfo, Group } from '$lib/types';
 
 /** The menu's sections, in display order (polish note 26). */
-export const SECTION_IDS = ['home', 'booking', 'site', 'content', 'assistant', 'audience', 'money', 'system'] as const;
+export const SECTION_IDS = ['home', 'booking', 'site', 'content', 'assistant', 'audience', 'money', 'control', 'system'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export interface MenuSection {
