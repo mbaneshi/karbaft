@@ -14,6 +14,10 @@
 {#- The visitor's light/dark choice, if they made one, before first paint; without it (or without JS) the OS decides. -#}
 <script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
+{#- Search engines show this under the title. It comes from the site tagline; a page template can override the block, and a site without a tagline gets no tag rather than an empty one. -#}
+{%- block description %}{% if site.tagline %}
+<meta name="description" content="{{ site.tagline }}">
+{%- endif %}{% endblock %}
 {#- Every colour, radius, space, type and motion value is a semantic token derived from the site's theme (Rangnameh, FD-27); nothing below names a raw colour. -#}
 <link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <style>{{ theme.css }}</style>
