@@ -7,9 +7,21 @@ use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Alert {
-    Budget { scope: BudgetScope, percent: u8 },
-    BalanceRunway { days: f64 },
-    BreakerOpen { provider: String },
+    Budget {
+        scope: BudgetScope,
+        percent: u8,
+    },
+    BalanceRunway {
+        days: f64,
+    },
+    BreakerOpen {
+        provider: String,
+    },
+    /// The wallet cannot cover the next model call: the run was stopped.
+    WalletShort {
+        needed_rial: i64,
+        available_rial: i64,
+    },
 }
 
 #[async_trait]

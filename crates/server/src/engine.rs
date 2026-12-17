@@ -207,6 +207,7 @@ async fn engine_tick(
         sink: engine.sink.clone(),
         pool: pool.clone(),
         cost: Arc::new(cost),
+        prices: state.config.wallet.as_ref().and_then(|w| w.prices.clone()),
     });
     let scheduler = Scheduler::new(runs, Arc::new(engine.approvals.clone()), clock.clone());
     Ok(EngineTick { runner, scheduler })
