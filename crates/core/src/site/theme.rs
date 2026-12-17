@@ -73,7 +73,7 @@ fn preset_labels(schema: &mut schemars::Schema) {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
-    "preset", "primary", "accent", "type_pair", "roundness", "density", "motion"
+    "preset", "primary", "accent", "look", "type_pair", "roundness", "density", "motion"
 ]))]
 pub struct ThemeSettings {
     #[schemars(extend(
@@ -101,6 +101,14 @@ pub struct ThemeSettings {
         )
     )]
     pub accent: String,
+    /// Shape, depth, border and pattern: never a colour (the derivation owns
+    /// those), so contrast holds for every look.
+    #[serde(default)]
+    #[schemars(extend(
+        "x-label" = "سبک",
+        "x-hint" = "حال‌وهوای سایت: گوشه‌ها، سایه‌ها، کادرها و نقش. رنگ‌ها همان رنگ‌های برند شما می‌مانند."
+    ))]
+    pub look: LookChoice,
     #[schemars(extend(
         "x-label" = "فونت",
         "x-hint" = "فونت عنوان‌ها و متن سایت."
@@ -148,6 +156,39 @@ macro_rules! choice {
             }
         }
     };
+}
+
+/// The look of the site (spec 2026-12-17-theme-engine-design.md). `classic`
+/// is how every site looked before looks existed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline, extend("x-labels" = [
+    "کلاسیک", "نرم و مدرن", "مینیمال", "رسمی و ساده", "مجله‌ای", "بنتو",
+    "نئوبروتالیسم", "طبیعی و خاکی", "کاشی هفت‌رنگ", "گره‌چینی", "ارسی"
+]))]
+pub enum LookChoice {
+    #[default]
+    #[serde(rename = "classic")]
+    Classic,
+    #[serde(rename = "soft")]
+    Soft,
+    #[serde(rename = "minimal")]
+    Minimal,
+    #[serde(rename = "civic")]
+    Civic,
+    #[serde(rename = "editorial")]
+    Editorial,
+    #[serde(rename = "bento")]
+    Bento,
+    #[serde(rename = "neo")]
+    Neo,
+    #[serde(rename = "nature")]
+    Nature,
+    #[serde(rename = "haft-rang")]
+    HaftRang,
+    #[serde(rename = "girih")]
+    Girih,
+    #[serde(rename = "orosi")]
+    Orosi,
 }
 
 choice!(
@@ -206,6 +247,7 @@ impl Default for ThemeSettings {
             preset: BrandPreset::Orosi,
             primary: "#16235A".into(),
             accent: "#C8553D".into(),
+            look: LookChoice::default(),
             type_pair: TypePairChoice::default(),
             roundness: RoundnessChoice::default(),
             density: DensityChoice::default(),

@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// Slugs the public router owns.
-pub(crate) const RESERVED: [&str; 7] = ["admin", "v1", "static", "blog", "f", "healthz", "plans"];
+pub(crate) const RESERVED: [&str; 9] = [
+    "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Block {

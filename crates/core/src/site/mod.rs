@@ -7,6 +7,7 @@ pub mod edit;
 pub mod page;
 pub mod post;
 pub mod theme;
+pub mod translatable;
 
 pub use blocks::{
     BlockDef, BlockLoader, GROUPS, ModuleBlock, Slot, Variant, all_blocks, block_def, block_errors,

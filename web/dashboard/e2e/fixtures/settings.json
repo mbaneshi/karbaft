@@ -37,6 +37,7 @@
       "accent": "#C8553D",
       "density": "comfortable",
       "derivation_version": 1,
+      "look": "classic",
       "motion": "subtle",
       "preset": "orosi",
       "primary": "#16235A",
@@ -617,6 +618,39 @@
               "x-hidden": true,
               "x-label": "نسخهٔ طراحی"
             },
+            "look": {
+              "default": "classic",
+              "description": "Shape, depth, border and pattern: never a colour (the derivation owns\nthose), so contrast holds for every look.",
+              "enum": [
+                "classic",
+                "soft",
+                "minimal",
+                "civic",
+                "editorial",
+                "bento",
+                "neo",
+                "nature",
+                "haft-rang",
+                "girih",
+                "orosi"
+              ],
+              "type": "string",
+              "x-hint": "حال‌وهوای سایت: گوشه‌ها، سایه‌ها، کادرها و نقش. رنگ‌ها همان رنگ‌های برند شما می‌مانند.",
+              "x-label": "سبک",
+              "x-labels": [
+                "کلاسیک",
+                "نرم و مدرن",
+                "مینیمال",
+                "رسمی و ساده",
+                "مجله‌ای",
+                "بنتو",
+                "نئوبروتالیسم",
+                "طبیعی و خاکی",
+                "کاشی هفت‌رنگ",
+                "گره‌چینی",
+                "ارسی"
+              ]
+            },
             "motion": {
               "enum": [
                 "none",
@@ -711,6 +745,7 @@
             "preset",
             "primary",
             "accent",
+            "look",
             "type_pair",
             "roundness",
             "density",
