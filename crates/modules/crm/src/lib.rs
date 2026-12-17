@@ -580,6 +580,101 @@ impl Command for AttachDemo {
     }
 }
 
+/// Whether `tag` has the shape `attach_demo` mints: 12 lowercase hex.
+fn valid_demo_tag(tag: &str) -> bool {
+    tag.len() == 12 && tag.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenDemoLinkInput {
+    pub tag: String,
+    /// False for a preview (`HEAD`, a link-preview agent): resolve only.
+    pub record: bool,
+}
+
+/// A repeat open of the same link inside this window adds no activity.
+const OPEN_DEBOUNCE_MINUTES: i64 = 10;
+
+/// The public `/d/<tag>` link: returns the stored demo address and, with
+/// `record`, notes one `link_opened` activity (none if the opportunity has
+/// one newer than ten minutes). The row holds no IP, agent or referrer.
+///
+/// A visitor holds only `crm:demo_open`, not `crm_activity:write`, but
+/// entity writes inside a command's transaction are not checked against the
+/// actor's permissions (the same as `appointment.hold`). The command itself
+/// is the gate: it writes exactly one fixed-shape activity on an opportunity
+/// the tag names, and nothing else, so no system actor is needed.
+/// A malformed or unknown tag, an empty `demo_url` and a stored `demo_url`
+/// that fails [`valid_demo_url`] (the generic entity update does not run it)
+/// are all `NotFound`, and nothing is written.
+pub struct OpenDemoLink {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for OpenDemoLink {
+    const NAME: &'static str = "crm.demo_link.open";
+    const DESCRIPTION: &'static str = "Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity.";
+    const PERMISSION: &'static str = "crm:demo_open";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const VISITOR: bool = true;
+    type Input = OpenDemoLinkInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OpenDemoLinkInput) -> Result<Value, CommandError> {
+        if !valid_demo_tag(&input.tag) {
+            return Err(CommandError::EntityNotFound);
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let found: Option<(String, String)> = sqlx::query_as(
+            "SELECT id, data FROM crm_crm_opportunity WHERE json_extract(data, '$.demo_tag') = ?",
+        )
+        .bind(&input.tag)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(anyhow::Error::from)?;
+        let Some((id, data)) = found else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let url = data["demo_url"].as_str().unwrap_or("");
+        if !valid_demo_url(url) {
+            return Err(CommandError::EntityNotFound);
+        }
+        let url = url.to_owned();
+        if input.record {
+            let now = ctx.clock.now();
+            let fmt = "%Y-%m-%dT%H:%M:%S%.3fZ";
+            let cutoff = (now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES))
+                .format(fmt)
+                .to_string();
+            let (recent,): (i64,) = sqlx::query_as(
+                "SELECT COUNT(*) FROM crm_crm_activity
+                 WHERE json_extract(data, '$.opportunity') = ?
+                   AND json_extract(data, '$.kind') = 'link_opened'
+                   AND json_extract(data, '$.occurred_at') > ?",
+            )
+            .bind(&id)
+            .bind(&cutoff)
+            .fetch_one(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+            if recent == 0 {
+                tx.create(
+                    ctx,
+                    Activity::TYPE,
+                    json!({"opportunity": id, "kind": "link_opened",
+                           "occurred_at": now.format(fmt).to_string(),
+                           "summary": "پیوند دمو باز شد"}),
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(json!({"demo_url": url}))
+    }
+}
+
 /// Unique fields. The store reports a violation of an index named
 /// `<table>_<field>_uq` as `<field>.taken` on that field.
 const SETUP: &str = "
@@ -604,6 +699,7 @@ impl Module for Crm {
         m.setup(SETUP);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
+        m.command_with(|db| OpenDemoLink { db });
     }
 }
 

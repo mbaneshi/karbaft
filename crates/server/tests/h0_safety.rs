@@ -267,11 +267,14 @@ async fn reads_are_not_checked() {
 /// last four digits of a mobile.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
+/// `crm.demo_link.open`: `Auto` by design (the visitor route runs it); it needs
+/// a secret tag, writes one fixed `link_opened` row at most per ten minutes.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
         || name == "knowledge.search"
+        || name == "crm.demo_link.open"
 }
 
 /// F1: over the full application registry, an agent holding every
@@ -321,6 +324,11 @@ const VISITOR_COMMANDS: &[&str] = &[
     // a 256-bit token from the patient's SMS; cancels only inside the
     // self-cancel window; `Never`, so no agent runs it (Task 13).
     "appointment.cancel_by_link",
+    // `crm.demo_link.open`: the public `/d/<tag>` link. Needs a 12-hex tag
+    // that names an opportunity; returns only its stored, re-validated
+    // https demo address; writes at most one fixed-shape `link_opened`
+    // activity per ten minutes, with no IP, agent or referrer.
+    "crm.demo_link.open",
 ];
 
 /// F1 for visitors: a visitor holding every permission runs only the

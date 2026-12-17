@@ -805,6 +805,21 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "demo_url": "https://amir.karbaft.ir"})
         }
+        // An opportunity with a demo attached; opening its link notes `link_opened`.
+        "crm.demo_link.open" => {
+            crm_parents(w).await;
+            let out = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "crm.opportunity.attach_demo",
+                    json!({"opportunity": "k1-opp", "demo_url": "https://amir.karbaft.ir"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("crm.opportunity.attach_demo: {e:?}"));
+            json!({"tag": out["tag"], "record": true})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
