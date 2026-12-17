@@ -65,7 +65,7 @@ Each question has options, a recommendation (**R**) and the founder's say. Items
 
 **Q7. Third-party tags on the foreign lane.** The first client uses analytics and an ad pixel with server-side conversion events behind a consent banner; the Iran rule forbids foreign scripts. *Proposed:* **R** allow them on foreign-lane sites only, listed in the site's configuration, loaded only after consent, kept outside the 2 KiB first-party decorative script budget (ADR for the UI catalog, FD-27), and absent by default. A test pins that no `iran` site renders one.
 
-**Q8. Language setup for the first client.** *Proposed:* English as the site's base language, Arabic enabled as the second language with right-to-left layout. Slices 2a and 2b give `/en` and `/ar` style prefixes, but English-as-base means the base language has no prefix, whereas the client's live URLs are `/en/...` and `/ar/...`. Keeping those exact URLs (search ranking depends on them) is therefore a **requirement on the language layer**: either a site setting that prefixes the base language too, or permanent redirects with identical canonical and hreflang. Decide in slice 3 with the language-layer owner before any page moves.
+**Q8. Language setup for the first client.** *Proposed:* English as the site's base language, Arabic enabled as the second language with right-to-left layout. Slices 2a and 2b give `/en` and `/ar` style prefixes, but English-as-base means the base language has no prefix, whereas the client's live URLs are `/en/...` and `/ar/...`. Keeping those exact URLs (search ranking depends on them) is therefore a **requirement on the language layer**: either a site setting that prefixes the base language too, or permanent redirects with identical canonical and hreflang. Decide in slice 3 with the language-layer owner before any page moves. If keeping the `/en/...` URLs with English as the base needs a change to the language layer, that is a kernel change: it needs the founder's `core-change` label (ADR 0024) and is not assumed here.
 
 **Q9. Offsite backups for foreign sites.** **R** Not the Bale group. An S3-compatible object store abroad through the existing `s3` adapter, encrypted to a key only the operator holds (the same scheme as `karb-offsite`). Provider choice is open. The founder decided on 2026-12-17 to skip backups for the client's current stack for now; this RFC records that KarBaft sites on a foreign host should not go live without a destination.
 
@@ -105,8 +105,8 @@ Online checkout stays dormant until Q6 names a payment adapter.
 
 | Role | Holder | May | May not |
 |---|---|---|---|
-| Approver | the founder | approve this RFC and the ADR; give the go for DNS, tunnels, agent installs, production steps | |
-| Coordinator | the lead session | split #474 into issues, assign work, keep the order | implement features |
+| Approver | the founder | approve this RFC and the ADR; **assign the work**; give the go for DNS, tunnels, agent installs, production steps | |
+| Coordinator | the lead session | propose and order the work for the founder to assign, split #474 into issues, keep the order | assign work itself, implement features |
 | Single merger and releaser | the release-agent session | merge PRs, tag, own v0.18.9 and timing | design or build |
 | Host operator | the session on the foreign host | host facts, read-only monitoring, host tasks from an approved issue | change the host on its own initiative |
 | RFC author | the drafting session | write the ADR and RFC locally | push or open a PR before v0.18.9 |
@@ -118,7 +118,7 @@ Only one session touches the foreign host at a time; each change is announced be
 
 | Risk | Mitigation |
 |---|---|
-| The release binary is built for a newer CPU than the host has and crashes on start | build the foreign-host artifact for generic `x86-64` (v1 or v2), and have `karb-ctl smoke` run it on the host before the symlink moves; tell the release-agent before the first foreign release |
+| The release binary is built for a newer CPU than the host has and crashes on start | build the foreign-host artifact for generic `x86-64` (v1 or v2), and have `karb-ctl smoke` run it on the host before the symlink moves; the release-agent tests the first foreign binary on the foreign host before any foreign release |
 | A webhook or API client assumes IPv6 and fails silently on the host | test every outbound adapter over IPv4 only in S1 |
 | A single small host is a single point of failure | per-site backups to a destination abroad before a site goes live (Q9); sites are small (17.5 MB idle) so a rebuild is quick |
 | The control channel from Iran does not work | the host works without the control room (Q3); measure first |
@@ -136,6 +136,15 @@ Only one session touches the foreign host at a time; each change is announced be
 ## 10. Open items for the founder
 
 Done on 2026-12-18: the founder approved this RFC and ADR 0029, and accepted the three proposals (English base with Arabic second, Q8; the foreign-lane tag carve-out, Q7; all five slices planned). Q8's requirement on the language layer (keep the client's `/en/...` and `/ar/...` URLs) stands and is settled in slice 3.
+
+### 10.1 Still gated: approval unlocks nothing on its own
+
+- **Every production step** (deploys, DNS changes, tunnels, agent installs, anything customer-facing) needs the founder's go (FD-50).
+- **Slice S1** starts only when the founder says go, and its acceptance includes the legal check (Q4).
+- **A backup destination** abroad (Q9) is needed before any KarBaft site on the foreign host goes live; until then it is an accepted gap.
+- **The control channel** (Q3) waits for the approved Iran-to-host measurement.
+- **No provider is named** (Q6); the UAE adapters are chosen per client demand.
+- Approval changes nothing on the foreign host, in DNS or in Cloudflare.
 
 Still open:
 
