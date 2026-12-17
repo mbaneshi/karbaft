@@ -11,6 +11,7 @@ Run, and write the result in the item's issue:
 If another branch already does it, the item becomes "use that", and nothing is built.
 
 ## Stage 0: authoring and measuring (now; no kernel change; no dependency)
+**Status 2026-12-17:** the packs for all seven sites are built and measured locally (spec §3.1). What is left in stage 0: the founder's answers (spec §7, questions 6 and 7), the swap of each preview on arvan-box, and the readiness line per site in the epic.
 | Job | Site | Done when |
 |---|---|---|
 | Rebuild the home from existing blocks; add the works section; parity run | taban | coverage 95 % or each missing line explained; preview swapped on the founder's yes (#425) |

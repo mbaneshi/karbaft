@@ -25,6 +25,23 @@ Five read-only investigations of the real sources (2026-12-17), plus a measured 
 
 Facts checked on `dev` for this spec: the block catalogue has 19 types and no video block; markdown is `pulldown-cmark` with tables only; `robots.txt` and `sitemap.xml` exist, while per-page SEO fields, canonical, Open Graph, JSON-LD and hreflang were not found; there is no redirect table for old page addresses (only app-mount and booking redirects); site settings have `logo_file` and `favicon_file`, but a pack cannot name a logo because it needs a media id after apply; no custom head tags.
 
+### 3.1 Stage 0 results (2026-12-17)
+Native packs were built from the real sources with the 19 blocks that exist, applied to scratch sites, and measured with the parity tool (content coverage against the current preview). Packs are in `~/.local/share/karbaft-ops/sites-native/<site>/`, each with a `REPORT.md`. Nothing was applied to a server.
+
+| Site | Home | Other pages | Left over |
+|---|---|---|---|
+| taban | 72 % (13 of 47 lines; video, rotating gallery, booking wording) | inner pages 100 % | NC-10, NC-11, NC-1 |
+| yousefi | 94 % (2 lines, both explained) | about, services, contact 100 % | NC-11 slider and zoom, NC-1; hero eyebrow |
+| implantrescue | 94.6 % (7 lines, all explained) | 10 sampled pages 97–98 % | NC-12 linked tiles, NC-13, NC-14, multi-step upload form (NC-23) |
+| aiautobiz | 97 % **against the source folder** | 14 posts: 92–100 %; blog index 27 % | NC-12, 15, 16, 17, 19, 24; see the discrepancy below |
+| houshkar | landing 100 % effectively | none | NC-1, NC-15 |
+| filetransfer | 100 % | 6 legal pages 86–94 % (compared with the live site; the preview has none) | NC-3, NC-1, NC-15 |
+| farzanica | 98 % (193 of 196 lines), home only | the old 14 place pages unchanged | NC-12 (no links to the 14 places), NC-3, NC-19, NC-20 |
+
+**Discrepancy to settle.** The live aiautobiz.ir and its preview show the "put your shop online" offer page. The source folder `~/aiautobiz.ir/site` (last committed in August) is a different site: the "ای‌آی‌اتوبیز, smart systems" brand with the n8n book and 14 posts. The pack was built from the folder. Which one is current decides what native means for this site (§7).
+
+Coverage runs the same on both widths. The tool treats a line that one page splits in two (a footer note and its credit) as present (fix in PR #431).
+
 ## 4. Gap register
 "Covered by" names the in-flight work that owns it: **WS2** module sections, **WS3** theme looks, **WS4** composer, **LANG** language layer, **MOUNT** app mounts, **LIC** licences module. For those the work here is an acceptance check on a real site, not new code. Size is S (days) / M (a week or two) / L (several weeks).
 
@@ -43,12 +60,13 @@ Facts checked on `dev` for this spec: the block catalogue has 19 types and no vi
 |---|---|---|---|
 | NC-10 | **Video block**: loads on tap, a still image first, its own size cap (the theme spec's page budget already expects it) | taban | S–M |
 | NC-11 | **Gallery behaviours** without script: a rotating or shuffled set, zoom view (CSS target), before/after slider in CSS | taban, yousefi | M |
-| NC-12 | **Linked cards**, section anchors, numbered section markers | implantrescue, aiautobiz | S |
+| NC-12 | **Linked cards**; a small eyebrow line above a hero title; markdown in card bodies; a second line in a card title; several buttons in a hero (one allowed) and in an actions block (four allowed). Anchors already work: a block id renders as an anchor | implantrescue, aiautobiz, yousefi, farzanica, filetransfer | S |
 | NC-13 | A pack can set the logo and favicon by file name | taban, implantrescue | S |
 | NC-14 | **Redirects for old addresses**, editable, with a bulk import; blocks every cut-over | all | S–M |
 | NC-15 | **Page SEO**: title, description, canonical, Open Graph per page; JSON-LD (Organization, Service, FAQ, Article); head verification tags and a trust-seal slot (the enamad seal is tied to a domain and is re-issued at cut-over) | aiautobiz, farzanica, houshkar | M |
 | NC-16 | **Rich content in posts and pages**: callouts, table of contents with anchors, footnotes, inline LTR isolation, code blocks with CSS-only colouring, MathML passthrough, very long documents (50–350 KB) | aiautobiz, farzanica (250 formulas on one page) | M |
 | NC-17 | **Post series**: chapters, previous and next, progress ("5 of 11") | aiautobiz, farzanica (6 courses, 177 chapters) | M |
+| NC-19 | **Posts and the blog index**: an excerpt, tags and a signer line in the list block (the posts block shows a title and a date only, so a list with summaries reached 85 % on farzanica); an editable heading and intro on the blog index; a "hide from list" flag (series chapters); slugs that may nest or contain a dot (or redirects, NC-14) | aiautobiz (blog index 27 %), implantrescue (signer line), farzanica (discoveries) | M |
 | NC-18 | **Provenance fields per page**: licence, source, translator, "machine-translated, not reviewed" notice, rendered the same everywhere | farzanica | S–M |
 
 ### 4.3 New: a library for knowledge sites (farzanica)
@@ -58,6 +76,8 @@ The parked archetype, now with a real consumer. It follows the licences module's
 | NC-20a | Documents: the 268 chapters and papers, with maths, language, provenance, series | L |
 | NC-20b | Concepts, places, disciplines, technologies, institutions, with typed relations and numbered citations (`[S1]`, `free`, `checked`) | L |
 | NC-20c | Faceted listing and search over 1,014 discoveries, 171 institutions and the library | L |
+| NC-23 | **Multi-step form with checkboxes, a select, radios and a photo or scan upload** (the lead form has plain fields) | implantrescue (5-step evaluation form) | L |
+| NC-24 | **SVG media**, sanitised (uploads accept JPEG, PNG, WebP and GIF only; the packs rasterised logos) | aiautobiz | S |
 | NC-21 | Content importer from a markdown or JSON repository (also serves aiautobiz posts) | M |
 | NC-22 | **Island blocks** (map, atlas, slider) inside the page-budget tiers; needs WS3's size accounting | L |
 
@@ -102,6 +122,8 @@ Before an item starts: `git fetch`; `gh pr list`; `git branch -a --sort=-committ
 3. **farzanica:** build the library module in the stages of §4.3? Serving the static files unchanged would break the native rule; use it only as a stopgap if you want the site on the server first.
 4. **farzanica licences:** pages mix BY-SA and NC material and the brief forbids mixing them in one artifact; the per-page notice (NC-18) must carry this. Who checks it?
 5. **Which looks matter first** for taban, houshkar and aiautobiz (WS3 order).
+6. **aiautobiz:** which is the real site, the live offer page or the source folder's newer brand site and book (§3.1)?
+7. **Previews:** may the native packs replace the frozen previews on arvan-box, one site at a time (private, noindex)? The three dental sites carry patient photos whose consent must cover the new host first.
 
 ## 8. Not verified
 Whether hreflang is in ADR 0028; whether the markdown renderer's raw-HTML handling would allow MathML; how `cards` and `gallery` behave with 50 items; the size of filetransfer's bucket and user counts; the real houshkar product; the yousefi.ir original (it timed out); the English half of farzanica's library.
