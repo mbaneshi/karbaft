@@ -52,7 +52,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// `end_user` so both share one tested implementation), `[auth]` in config
 /// and migration 0024, and the data browser hiding `user_code.code_hash`;
 /// 25,649 with them.
-const CORE_LINE_BUDGET: usize = 25_650;
+/// Raised to 25,700 by the theme looks (`core-change`): `ThemeSettings.look`,
+/// the one new owner choice (eleven ids, Persian names). It is kernel because
+/// theme settings and their schema live here; 25,691 with it.
+const CORE_LINE_BUDGET: usize = 25_700;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
