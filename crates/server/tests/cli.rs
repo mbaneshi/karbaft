@@ -550,3 +550,102 @@ fn wallet_prices_are_set_and_shown_by_the_operator() {
         .assert()
         .failure();
 }
+
+/// One licence as `licenses.import` takes it, with `kind` for its one item.
+#[cfg(feature = "licenses")]
+fn licence_line(id: &str, kind: &str) -> String {
+    serde_json::json!({"licenses": [{
+        "id": id, "title": format!("مجوز {id}"), "sector": "صنفی",
+        "source_url": "https://example.test/x", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": kind, "seq": 1, "label": "شرط"}],
+    }]})
+    .to_string()
+}
+
+#[cfg(feature = "licenses")]
+async fn stored_licenses(cfg: &Path) -> i64 {
+    let (_app, state) = build_app(Config::load(cfg).unwrap()).await.unwrap();
+    sqlx::query_scalar("SELECT count(*) FROM licenses_license")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[cfg(feature = "licenses")]
+fn data_import(cfg: &Path, command: &str, file: &Path) -> assert_cmd::assert::Assert {
+    karb()
+        .args(["data", "import", "--config"])
+        .arg(cfg)
+        .args(["--command", command, "--input"])
+        .arg(file)
+        .assert()
+}
+
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn data_import_runs_each_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    karb()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    let file = dir.path().join("in.jsonl");
+    std::fs::write(
+        &file,
+        format!(
+            "{}\n\n{}\n",
+            licence_line("1", "cost"),
+            licence_line("2", "cost")
+        ),
+    )
+    .unwrap();
+    let out = data_import(&cfg, "licenses.import", &file).success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("imported 2 batches"), "{stdout}");
+    assert_eq!(stored_licenses(&cfg).await, 2);
+}
+
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn data_import_refuses_other_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    karb()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    let file = dir.path().join("in.jsonl");
+    std::fs::write(&file, "{\"module\":\"licenses\",\"enabled\":false}\n").unwrap();
+    data_import(&cfg, "modules.set_enabled", &file).failure();
+    assert_eq!(stored_licenses(&cfg).await, 0);
+}
+
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn data_import_stops_at_a_bad_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    karb()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    let file = dir.path().join("in.jsonl");
+    std::fs::write(
+        &file,
+        format!(
+            "{}\n{}\n{}\n",
+            licence_line("1", "cost"),
+            licence_line("2", "bad"),
+            licence_line("3", "cost")
+        ),
+    )
+    .unwrap();
+    let out = data_import(&cfg, "licenses.import", &file).failure();
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    assert!(stderr.contains("line 2"), "{stderr}");
+    assert_eq!(stored_licenses(&cfg).await, 1);
+}
