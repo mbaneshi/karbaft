@@ -23,6 +23,29 @@ query), `--endpoint <url>` (another public Overpass instance when the main one i
 down), `--out <dir>` (default `out/`). `.cache/` and `out/` are gitignored: generated
 lists stay out of git.
 
+## From find-clinic
+
+```sh
+bun run scout --from-clinic-db ~/find-clinic/data/clinics.db --city شیراز --out out/clinicdb
+```
+
+Reads the founder's private `find-clinic` SQLite database and writes the same CRM
+import CSV (`leads.csv` + `report.json`). Filters: `--city`, `--province`,
+`--kinds clinic,office` (the default; other kinds are skipped).
+
+- **Exported:** the business landline only, `source=import`,
+  `source_ref=find-clinic:<id>`, and `usage_restrictions` naming the upstream
+  sources. Rows that came from OpenStreetMap carry the ODbL sentence.
+- **Never exported:** mobile numbers, find-clinic `status` and `notes` (private
+  sales notes).
+- **Read-only:** the database is opened read-only and never written.
+- **Counts only:** the console prints one JSON line of counts, no row data. Keep
+  the output directory under `out/` (gitignored); it holds business contact data.
+
+Import steps: dashboard CSV import → preview → certain duplicates are skipped,
+possible duplicates are decided by a person. Importing into the live CRM needs the
+founder's go.
+
 ## Output
 
 `out/leads.csv`: the CRM import contract, in this column order:

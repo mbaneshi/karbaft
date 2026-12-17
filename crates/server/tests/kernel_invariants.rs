@@ -484,6 +484,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_opportunity" => json!({"business": "k1-biz", "title": format!("فرصت {n}")}),
         "crm_activity" => json!({"opportunity": "k1-opp", "occurred_at": "2026-12-10T08:00:00Z",
             "summary": format!("تماس {n}")}),
+        "crm_growth_asset" => json!({"kind": "message", "title": format!("پیام {n}"),
+            "tag": format!("k1-asset-{n}")}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
@@ -910,6 +912,36 @@ async fn prepare(w: &World, name: &str) -> Value {
         "shop.product.check" => {
             shop_parents(w).await;
             json!({"category": "k1-shop-cat", "attributes": []})
+        }
+        // Licences: a batch of one licence with one item; it logs the batch.
+        "licenses.import" => json!({"licenses": [{
+            "id": "k1-license", "title": "مجوز", "sector": "صنفی",
+            "source_url": "https://example.test/k1", "retrieved_at": "2026-11-25T19:06:48Z",
+            "items": [{"kind": "cost", "seq": 1, "label": "هزینه"}],
+        }]}),
+        // Translations: English is switched on, a page exists; `delete` removes
+        // what `set` wrote first.
+        "translation.set" | "translation.delete" => {
+            sqlx::query(
+                r#"INSERT OR REPLACE INTO settings ("group", value, version, updated_by, updated_at)
+                   VALUES ('languages', '{"base":"fa","enabled":["en"]}', 1, 'k1', '2026-12-17T00:00:00.000Z')"#,
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            let id = create(w, "page").await;
+            let set = json!({"target_type": "page", "target_id": id, "lang": "en",
+                             "fields": {"title": "Home"}, "published": false});
+            if name == "translation.delete" {
+                w.state
+                    .commands
+                    .run(&w.owner, "translation.set", set.clone())
+                    .await
+                    .unwrap();
+                json!({"target_type": "page", "target_id": id, "lang": "en"})
+            } else {
+                set
+            }
         }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");

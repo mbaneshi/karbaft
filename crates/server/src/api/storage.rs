@@ -17,9 +17,25 @@
 //! **Who:** a signed-in site user needs `storage:read` / `storage:write`
 //! (`storage:quota` to set quotas) and may act for any subject (default
 //! `site`). An end user, resolved by [`crate::storage::SubjectResolver`],
-//! acts only for their own subject and may not set quotas.
+//! acts only for their own subject and may not set quotas. With
+//! `X-Karb-As: member` the dashboard session is not looked at: the caller is
+//! the end user or nobody.
+//!
+//! An end user under [`MemberLimits`] has private small files only: list,
+//! `small`, download, preview, delete and their own quota. `kind=media`,
+//! multipart uploads, shares and setting quotas are refused; an empty file,
+//! a file over their count and an upload over their hourly cap too. They
+//! upload one file at a time (a second gets 429), and their storage is shut
+//! while no configured app may be served. A new route
+//! here must say which side it is on ([`Caller::unrestricted`]).
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, storage::problem};
+use crate::{
+    api::auth::CurrentUser,
+    app::AppState,
+    end_users::delete_if_there,
+    problem::Problem,
+    storage::{MemberLimits, MemberTurn, problem},
+};
 use axum::{
     Json, Router,
     body::Body,
@@ -31,8 +47,12 @@ use axum::{
 use karb_core::{
     auth::{Actor, ActorKind},
     ctx::Ctx,
+    end_user,
     policy::Decision,
-    storage::{CompletedPart, Kind, SITE_SUBJECT, Scope, StartUpload, valid_subject},
+    storage::{
+        CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage, StorageError,
+        valid_subject,
+    },
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -60,6 +80,8 @@ pub struct Caller {
     ctx: Ctx,
     /// `Some` for an end user: every call is scoped to this subject.
     own: Option<String>,
+    /// `Some` for an end user with a narrowed surface.
+    limits: Option<MemberLimits>,
 }
 
 impl Caller {
@@ -85,6 +107,22 @@ impl Caller {
         }
     }
 
+    /// Refuses a caller under [`MemberLimits`].
+    fn unrestricted(&self) -> Result<(), Problem> {
+        match self.limits {
+            Some(_) => Err(Problem::forbidden()),
+            None => Ok(()),
+        }
+    }
+
+    /// The store, under this caller's quota.
+    fn storage(&self, state: &AppState) -> Storage {
+        match self.limits {
+            Some(l) => state.files.with_default_quota(l.quota_bytes),
+            None => state.files.storage.clone(),
+        }
+    }
+
     fn require(&self, state: &AppState, perm: &str) -> Result<(), Problem> {
         if self.own.is_some() {
             return Ok(());
@@ -101,18 +139,39 @@ impl FromRequestParts<AppState> for Caller {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
         let ctx = |actor: Actor| Ctx {
+            lang: None,
             actor,
             clock: state.clock.clone(),
             ids: state.ids.clone(),
             cause: None,
         };
-        match CurrentUser::from_request_parts(parts, state).await {
-            Ok(CurrentUser(user)) => Ok(Caller {
-                ctx: ctx(user),
-                own: None,
-            }),
-            Err(e) => match state.files.subjects().subject(parts) {
-                Some(subject) if valid_subject(&subject) => Ok(Caller {
+        let as_member = parts
+            .headers
+            .get("x-karb-as")
+            .is_some_and(|v| v == "member");
+        let refused = if as_member {
+            Problem::unauthorized()
+        } else {
+            match CurrentUser::from_request_parts(parts, state).await {
+                Ok(CurrentUser(user)) => {
+                    return Ok(Caller {
+                        ctx: ctx(user),
+                        own: None,
+                        limits: None,
+                    });
+                }
+                Err(e) => e,
+            }
+        };
+        let resolver = state.files.subjects();
+        match resolver.subject(parts).await {
+            // A member also needs an app that may be served right now.
+            Some(subject)
+                if valid_subject(&subject)
+                    && (resolver.limits().is_none()
+                        || crate::app_mounts::member_storage_open(state)) =>
+            {
+                Ok(Caller {
                     ctx: ctx(Actor {
                         sub: format!("subject:{subject}"),
                         username: "end-user".into(),
@@ -120,9 +179,10 @@ impl FromRequestParts<AppState> for Caller {
                         kind: ActorKind::Visitor,
                     }),
                     own: Some(subject),
-                }),
-                _ => Err(e),
-            },
+                    limits: resolver.limits(),
+                })
+            }
+            _ => Err(refused),
         }
     }
 }
@@ -141,6 +201,13 @@ async fn list(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
+    let mut kind = q.kind;
+    if caller.limits.is_some() {
+        if kind == Some(Kind::Media) {
+            return Err(Problem::forbidden());
+        }
+        kind = Some(Kind::File);
+    }
     let scope = match (&caller.own, &q.subject) {
         (Some(_), _) => caller.scope(),
         (None, Some(s)) => Scope::Subject(s),
@@ -150,7 +217,7 @@ async fn list(
     let mut items = state
         .files
         .storage
-        .list(scope, q.kind, q.before.as_deref(), limit + 1)
+        .list(scope, kind, q.before.as_deref(), limit + 1)
         .await
         .map_err(problem)?;
     let next = (items.len() as u32 > limit).then(|| {
@@ -182,6 +249,7 @@ async fn start(
     Json(b): Json<StartBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:write")?;
+    caller.unrestricted()?;
     let subject_id = caller.subject_for(b.subject_id.as_deref())?;
     let plan = state
         .files
@@ -215,6 +283,7 @@ async fn complete(
     Json(b): Json<CompleteBody>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:write")?;
+    caller.unrestricted()?;
     let f = state
         .files
         .storage
@@ -230,6 +299,7 @@ async fn abort(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:write")?;
+    caller.unrestricted()?;
     state
         .files
         .storage
@@ -257,29 +327,99 @@ async fn small(
     body: Body,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:write")?;
+    if q.kind == Kind::Media {
+        caller.unrestricted()?;
+    }
     let subject = caller.subject_for(q.subject.as_deref())?;
+    // Before the body is read: a refused attempt costs nothing.
+    let turn = match caller.limits {
+        Some(_) => Some(
+            state
+                .files
+                .try_member_turn(&subject)
+                .ok_or_else(Problem::rate_limited)?,
+        ),
+        None => None,
+    };
+    let now = karb_core::clock::Clock::now(state.clock.as_ref());
+    if caller.limits.is_some() && !state.files.member_may_upload(&subject, now) {
+        return Err(Problem::rate_limited());
+    }
     let max = state.files.storage.limits().max_small_bytes;
     let bytes = axum::body::to_bytes(body, max as usize)
         .await
-        .map_err(|_| problem(karb_core::storage::StorageError::TooLarge { max }))?;
+        .map_err(|_| problem(StorageError::TooLarge { max }))?;
+    if caller.limits.is_some() && bytes.is_empty() {
+        return Err(problem(StorageError::Invalid("empty file".into())));
+    }
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let f = state
-        .files
-        .storage
+        .unwrap_or("application/octet-stream")
+        .to_owned();
+    // On its own task: a client that hangs up drops this future, and the
+    // store must still finish, or clean up after itself.
+    let bytes = Vec::from(bytes);
+    let f = tokio::spawn(store(state, caller, turn, subject, q, ct, bytes))
+        .await
+        .map_err(|e| Problem::internal(&e.into()))??;
+    Ok((StatusCode::CREATED, Json(json!(f))))
+}
+
+/// The part of [`small`] that writes.
+async fn store(
+    state: AppState,
+    caller: Caller,
+    // Kept to the end, so the count stays true while this file is added.
+    _turn: Option<MemberTurn>,
+    subject: String,
+    q: SmallQuery,
+    content_type: String,
+    bytes: Vec<u8>,
+) -> Result<FileView, Problem> {
+    let storage = caller.storage(&state);
+    if let Some(l) = caller.limits {
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
+        )
+        .bind(&subject)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(|e| Problem::internal(&e.into()))?;
+        if kept as u64 >= l.max_files {
+            return Err(Problem::new(
+                StatusCode::CONFLICT,
+                "storage.quota_exceeded",
+                format!("at most {} files can be kept", l.max_files),
+            ));
+        }
+    }
+    let f = storage
         .put_small(
             &caller.ctx,
             &subject,
             q.kind,
             &q.filename,
-            ct,
-            bytes.to_vec(),
+            &content_type,
+            bytes,
         )
         .await
         .map_err(problem)?;
-    Ok((StatusCode::CREATED, Json(json!(f))))
+    // A member's account may have been erased while the bytes were in
+    // flight: nothing is kept for nobody.
+    if caller.limits.is_some() {
+        let now = karb_core::clock::Clock::now(state.clock.as_ref());
+        let account = end_user::get(&state.pool, &subject, now)
+            .await
+            .map_err(|e| Problem::internal(&e))?;
+        if account.is_none() {
+            delete_if_there(&storage, &caller.ctx, &f.id, caller.scope())
+                .await
+                .map_err(problem)?;
+            return Err(Problem::unauthorized());
+        }
+    }
+    Ok(f)
 }
 
 async fn download(
@@ -364,6 +504,7 @@ async fn shares(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
+    caller.unrestricted()?;
     let items = state
         .files
         .storage
@@ -387,6 +528,7 @@ async fn share(
     Json(b): Json<ShareBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:share")?;
+    caller.unrestricted()?;
     let (share, token) = state
         .files
         .storage
@@ -416,6 +558,7 @@ async fn unshare(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:share")?;
+    caller.unrestricted()?;
     state
         .files
         .storage
@@ -438,9 +581,8 @@ async fn quota(
     caller.require(&state, "storage:read")?;
     let subject = caller.subject_for(q.subject.as_deref())?;
     let now = karb_core::clock::Clock::now(state.clock.as_ref());
-    let quota = state
-        .files
-        .storage
+    let quota = caller
+        .storage(&state)
         .quota(&subject, now)
         .await
         .map_err(problem)?;
@@ -451,7 +593,11 @@ async fn quota(
         "used_bytes": quota.used_bytes,
         "reserved_bytes": quota.reserved_bytes,
         "available_bytes": quota.available(),
-        "max_file_bytes": limits.max_file_bytes,
+        // A member has the small path only.
+        "max_file_bytes": match caller.limits {
+            Some(_) => limits.max_small_bytes,
+            None => limits.max_file_bytes,
+        },
         "max_small_bytes": limits.max_small_bytes,
         "backend": state.files.storage.blob().id(),
     })))
@@ -469,6 +615,7 @@ async fn set_quota(
     caller: Caller,
     Json(b): Json<QuotaBody>,
 ) -> Result<StatusCode, Problem> {
+    // No end user sets quotas, restricted or not.
     if caller.own.is_some() {
         return Err(Problem::forbidden());
     }

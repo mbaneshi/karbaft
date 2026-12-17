@@ -735,16 +735,16 @@ impl Storage {
         if let Some(u) = upload_id {
             self.blob.abort_multipart(&key, &u).await?;
         }
+        self.blob.delete(&key).await?; // a small upload has no id, only the object
         self.mark_deleted(ctx, id, event).await?;
         self.release_hold(ctx, hold_id).await;
         Ok(())
     }
 
-    /// The server-side path for small files the server must process before
-    /// storing: at most `max_small_bytes`, the declared type normalised, and
-    /// images re-encoded with all metadata (EXIF, GPS) removed. Counts
-    /// against the same quota and is metered like an upload. Returns the
-    /// stored file; other capabilities read it back with [`Storage::read`].
+    /// The server-side path for small files the server must process before storing:
+    /// at most `max_small_bytes`, the declared type normalised, and images re-encoded
+    /// with all metadata (EXIF, GPS) removed. Counts against the same quota and is
+    /// metered like an upload. Returns the file; [`Storage::read`] reads it back.
     pub async fn put_small(
         &self,
         ctx: &Ctx,
@@ -1117,6 +1117,7 @@ impl Storage {
         tx.commit().await?;
         let size = r.6.unwrap_or(0) as u64;
         let sys = Ctx {
+            lang: None,
             actor: Actor::system(),
             clock: Arc::new(crate::clock::FixedClock(now)),
             ids: Arc::new(UuidV7),
@@ -1294,6 +1295,7 @@ impl Storage {
     pub async fn sweep(&self, clock: Arc<dyn Clock>) -> Result<SweepReport, StorageError> {
         let now = clock.now();
         let ctx = Ctx {
+            lang: None,
             actor: Actor::system(),
             clock,
             ids: Arc::new(UuidV7),
@@ -1351,6 +1353,7 @@ impl Storage {
 
 fn system_ctx(ctx: &Ctx) -> Ctx {
     Ctx {
+        lang: None,
         actor: Actor::system(),
         clock: ctx.clock.clone(),
         ids: ctx.ids.clone(),

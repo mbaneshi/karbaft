@@ -10,12 +10,15 @@
 //!   (WebP, or JPEG for photos; see `karb_core::storage::media`).
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
-//! [`SubjectResolver`] is the seam it plugs into; until it lands the
-//! [`NoEndUsers`] stub resolves nobody, so only signed-in site users (with
-//! `storage:*`) reach the API.
+//! [`SubjectResolver`] is the seam it plugs into. The app attaches
+//! [`crate::end_users::MemberSubjects`] when `[end_users]` is set and
+//! `[apps]` names a module with an app mount; otherwise the [`NoEndUsers`] stub resolves nobody, so only
+//! signed-in site users (with `storage:*`) reach the API.
 
 use crate::app::AppState;
+use crate::forms::RateLimiter;
 use crate::problem::Problem;
+use async_trait::async_trait;
 use axum::{
     Router,
     body::Body,
@@ -24,29 +27,50 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, put},
 };
+use chrono::{DateTime, Utc};
 use karb_core::config::Config;
 use karb_core::storage::{
     Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
 };
+use karb_core::wallet::PriceList;
 use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::time::MissedTickBehavior;
 
 /// Who an end-user request acts for: an opaque subject id, or `None`.
+#[async_trait]
 pub trait SubjectResolver: Send + Sync {
-    fn subject(&self, parts: &Parts) -> Option<String>;
+    async fn subject(&self, parts: &Parts) -> Option<String>;
+
+    /// `Some` narrows these end users to private small files under a quota.
+    fn limits(&self) -> Option<MemberLimits> {
+        None
+    }
+}
+
+/// What a signed-in member gets instead of the whole end-user surface.
+#[derive(Debug, Clone, Copy)]
+pub struct MemberLimits {
+    /// Their quota, unless one is set for the subject.
+    pub quota_bytes: u64,
+    /// Live files each may keep, unfinished uploads included.
+    pub max_files: u64,
+    /// Uploads each may attempt in an hour (in memory, per process).
+    pub uploads_per_hour: usize,
 }
 
 /// The stub until end-user sign-in lands: nobody is an end user.
 pub struct NoEndUsers;
 
+#[async_trait]
 impl SubjectResolver for NoEndUsers {
-    fn subject(&self, _parts: &Parts) -> Option<String> {
+    async fn subject(&self, _parts: &Parts) -> Option<String> {
         None
     }
 }
@@ -57,6 +81,12 @@ pub struct Files {
     /// Set when the local adapter runs: it serves its own signed URLs.
     pub local: Option<Arc<LocalDisk>>,
     subjects: RwLock<Arc<dyn SubjectResolver>>,
+    /// Sized by the attached resolver's [`MemberLimits`].
+    member_uploads: RwLock<Arc<RateLimiter>>,
+    /// Members with an upload under way.
+    member_busy: Arc<Mutex<HashSet<String>>>,
+    pool: SqlitePool,
+    prices: Option<PriceList>,
 }
 
 impl Files {
@@ -64,10 +94,62 @@ impl Files {
         self.subjects.read().expect("not poisoned").clone()
     }
 
+    /// The same store, with `quota_bytes` as the quota of a subject that
+    /// has none set.
+    pub fn with_default_quota(&self, quota_bytes: u64) -> Storage {
+        let limits = Limits {
+            default_quota_bytes: quota_bytes,
+            ..self.storage.limits().clone()
+        };
+        let blob = self.storage.blob().clone();
+        Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
+    }
+
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
     pub fn set_subjects(&self, r: Arc<dyn SubjectResolver>) {
+        let per_hour = r.limits().map_or(0, |l| l.uploads_per_hour);
+        *self.member_uploads.write().expect("not poisoned") = member_uploads(per_hour);
         *self.subjects.write().expect("not poisoned") = r;
     }
+
+    /// Counts one upload attempt of a member; false when over the hour's cap.
+    pub fn member_may_upload(&self, subject: &str, now: DateTime<Utc>) -> bool {
+        let limiter = self.member_uploads.read().expect("not poisoned").clone();
+        limiter.allow(subject, now)
+    }
+
+    /// The member's one upload, or `None` while another is under way. Taken
+    /// before the body is read and held until the file is stored: one body
+    /// per member in memory, and uploads arriving together cannot all pass
+    /// the file count. A slow client holds up nobody but itself.
+    pub fn try_member_turn(&self, subject: &str) -> Option<MemberTurn> {
+        let mut busy = self.member_busy.lock().expect("not poisoned");
+        busy.insert(subject.to_owned()).then(|| MemberTurn {
+            busy: self.member_busy.clone(),
+            subject: subject.to_owned(),
+        })
+    }
+}
+
+/// Frees the member's turn when dropped.
+pub struct MemberTurn {
+    busy: Arc<Mutex<HashSet<String>>>,
+    subject: String,
+}
+
+impl Drop for MemberTurn {
+    fn drop(&mut self) {
+        let mut busy = self.busy.lock().expect("not poisoned");
+        busy.remove(&self.subject);
+    }
+}
+
+fn member_uploads(per_hour: usize) -> Arc<RateLimiter> {
+    Arc::new(RateLimiter::new(
+        per_hour,
+        chrono::Duration::hours(1),
+        10_000,
+    ))
 }
 
 /// Reads or creates the local adapter's URL-signing secret (0600).
@@ -95,6 +177,12 @@ fn signing_secret(dir: &std::path::Path) -> anyhow::Result<Vec<u8>> {
     Ok(raw.to_vec())
 }
 
+/// Where the local adapter keeps its files.
+pub fn local_dir(config: &Config) -> PathBuf {
+    let dir = config.storage.local_dir.clone();
+    dir.unwrap_or_else(|| config.data_dir.join("storage"))
+}
+
 /// The storage capability from `[storage]`.
 pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
     let c = &config.storage;
@@ -102,10 +190,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
     let (blob, local): (Arc<dyn karb_core::storage::BlobStore>, _) = match c.backend {
         Backend::Local => {
-            let dir = c
-                .local_dir
-                .clone()
-                .unwrap_or_else(|| config.data_dir.join("storage"));
+            let dir = local_dir(config);
             let disk = Arc::new(LocalDisk::new(
                 &dir,
                 config.base_url.clone(),
@@ -136,9 +221,13 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         }
     };
     Ok(Files {
-        storage: Storage::new(pool, blob, Limits::from(c), prices),
+        storage: Storage::new(pool.clone(), blob, Limits::from(c), prices.clone()),
         local,
         subjects: RwLock::new(Arc::new(NoEndUsers)),
+        member_uploads: RwLock::new(member_uploads(0)),
+        member_busy: Default::default(),
+        pool,
+        prices,
     })
 }
 

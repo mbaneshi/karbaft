@@ -599,3 +599,35 @@ async fn bad_subjects_and_cross_subject_access_are_refused() {
         1
     );
 }
+
+/// A process that dies while the bytes are being written leaves a row with
+/// no upload id beside a whole object: aborting it takes both.
+#[tokio::test]
+async fn aborting_an_interrupted_small_upload_removes_its_bytes() {
+    let t = setup().await;
+    let ctx = human();
+    let mut put =
+        Box::pin(t.s.put_small(&ctx, "site", Kind::File, "a", "text/plain", b"abc".to_vec()));
+    // Polled by hand until the object exists, then dropped.
+    let (id, path) = loop {
+        let done =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(put.as_mut().poll(cx).is_ready()))
+                .await;
+        assert!(!done, "finished before it could be interrupted");
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT id, blob_key FROM storage_object")
+                .fetch_optional(&t.pool)
+                .await
+                .unwrap();
+        if let Some((id, key)) = row {
+            let path = t.disk.object_path(&BlobKey::parse(&key).unwrap());
+            if path.exists() {
+                break (id, path);
+            }
+        }
+    };
+    drop(put);
+    t.s.delete(&ctx, &id, Scope::All).await.unwrap();
+    assert!(!path.exists());
+}
