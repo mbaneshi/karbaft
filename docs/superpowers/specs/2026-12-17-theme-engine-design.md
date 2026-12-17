@@ -59,3 +59,11 @@ Heavy parts (map, 3D, video) load on tap or when visible, with a still fallback 
 
 ## 8. Not shown by the preview
 The preview switches looks in the browser with hand-written CSS; it does not use `core::theme`, has no contrast guard on the free colour picker, and uses one typeface. Looks differ mainly in colour, shape, weight and the hero, less in layout. No real phone, slow network or owner has tried it.
+
+## 9. Founder's notes, 2026-12-17 (to be discussed, not decided)
+- **Dashboard quality** is far below Cloudflare, Vercel, Apple, Google, Anthropic, ChatGPT, Jira; the founder is uneasy showing it. ReUI-level quality should be central.
+- **Desktop-only power features** are acceptable: drag and drop, live preview.
+- Cross-cutting: functionality, usability, accessibility, keyboard shortcuts, SEO.
+- Conversational arranging of pages; template building.
+- Demos and previews on the landing page.
+- Extension: each new idea is an addition (look, section, effect, pack, module). The blocker: modules cannot add page sections (ADR 0026, approach C).
