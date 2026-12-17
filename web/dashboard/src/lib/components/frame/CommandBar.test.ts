@@ -56,4 +56,17 @@ describe('command bar', () => {
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		expect(goto).not.toHaveBeenCalled();
 	});
+
+	it('keeps the highlighted entry in view, and does not open over another dialog', async () => {
+		const seen = vi.fn();
+		Element.prototype.scrollIntoView = seen;
+		render(CommandBar, { sections, base: '' });
+		const other = document.body.appendChild(Object.assign(document.createElement('div'), { role: 'dialog' }));
+		await open();
+		expect(screen.queryByRole('combobox')).toBeNull();
+		other.remove();
+		await open();
+		await fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+		await waitFor(() => expect(seen).toHaveBeenCalled());
+	});
 });

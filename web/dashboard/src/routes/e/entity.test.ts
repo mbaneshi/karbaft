@@ -303,4 +303,43 @@ describe('list side panel and shortcuts', () => {
 		await fireEvent.keyDown(document.body, { code: 'KeyN', key: 'د' });
 		expect(goto).toHaveBeenCalledWith('/e/note/new');
 	});
+
+	const panelWithTyping = async () => {
+		wide(true);
+		render(ListPage);
+		await openRow();
+		const panel = await screen.findByRole('dialog');
+		await fireEvent.input(await within(panel).findByLabelText('عنوان'), { target: { value: 'متن تازه' } });
+		return panel;
+	};
+
+	it('asks before closing over typed changes, and keeps them', async () => {
+		const panel = await panelWithTyping();
+		await fireEvent.click(within(panel).getByRole('button', { name: 'بستن' }));
+		expect(within(panel).getByText('تغییرات ذخیره نشده‌اند.')).toBeTruthy();
+		expect(within(panel).getByDisplayValue('متن تازه')).toBeTruthy();
+		await fireEvent.click(within(panel).getByRole('link', { name: 'باز کردن کامل' }));
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.click(within(panel).getByRole('button', { name: 'بستن بدون ذخیره' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	});
+
+	it('offers to reload after a save conflict', async () => {
+		vi.mocked(api.updateEntity).mockRejectedValue(new Problem({ status: 409, title: 'c', detail: 'c', code: 'entity.conflict', current_version: 4 }));
+		const panel = await panelWithTyping();
+		await fireEvent.submit(panel.querySelector('form')!);
+		await fireEvent.click(await within(panel).findByRole('button', { name: 'بارگذاری دوباره' }));
+		await waitFor(() => expect(api.getEntity).toHaveBeenCalledTimes(2));
+	});
+
+	it('reloads the rows after a save without rebuilding the table', async () => {
+		vi.mocked(api.updateEntity).mockResolvedValue({ ...row, version: 4 } as never);
+		const panel = await panelWithTyping();
+		const grid = document.querySelector('table');
+		const reads = vi.mocked(api.listEntities).mock.calls.length;
+		await fireEvent.submit(panel.querySelector('form')!);
+		await waitFor(() => expect(vi.mocked(api.listEntities).mock.calls.length).toBeGreaterThan(reads));
+		await waitFor(() => expect(document.querySelector('table')).toBeTruthy());
+		expect(document.querySelector('table')).toBe(grid);
+	});
 });

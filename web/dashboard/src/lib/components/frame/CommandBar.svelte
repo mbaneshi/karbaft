@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Dialog } from 'bits-ui';
 	import Icon from '../Icon.svelte';
@@ -25,6 +26,8 @@
 	function shortcut(e: KeyboardEvent) {
 		// `code` is the physical key, so it works on a Persian layout too.
 		if (e.code !== 'KeyK' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+		// Never on top of another dialog: leaving it could drop what was typed there.
+		if (!open && document.querySelector('[role="dialog"]')) return;
 		e.preventDefault();
 		show(!open);
 	}
@@ -41,6 +44,7 @@
 			e.preventDefault();
 			const step = e.key === 'ArrowDown' ? 1 : -1;
 			active = found.length ? (active + step + found.length) % found.length : 0;
+			void tick().then(() => document.getElementById(`${uid}-${active}`)?.scrollIntoView?.({ block: 'nearest' }));
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			go(found[active]);

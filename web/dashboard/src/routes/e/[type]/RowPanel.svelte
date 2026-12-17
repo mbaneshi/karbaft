@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { createEntity, deleteEntity, getEntity, updateEntity } from '$lib/api/entities';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { EntityInfo } from '$lib/types';
+	import Button from '$lib/components/Button.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import Link from '$lib/components/Link.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -22,6 +24,7 @@
 	async function load() {
 		failure = '';
 		row = null;
+		dirty = asking = false;
 		try {
 			row = await getEntity(info.type, id);
 		} catch (e) {
@@ -46,25 +49,61 @@
 		onclose();
 	}
 
+	/** Typed and not saved: closing or leaving asks first. */
+	let dirty = $state(false);
+	let asking = $state(false);
+	/** Where to go once the owner agrees to leave; `null` is just closing. */
+	let next: string | null = null;
+	const full = $derived(`${base}/e/${info.type}/${encodeURIComponent(id)}`);
+
+	function leave(to: string | null) {
+		onclose();
+		if (to) void goto(to);
+	}
+	function close(to: string | null = null) {
+		if (!dirty) return leave(to);
+		next = to;
+		asking = true;
+	}
+
 	const title = $derived(String(row?.data[info.title_field] ?? info.label));
 </script>
 
-<Sheet bind:open={() => true, (v) => !v && onclose()} {title}>
-	<p><Link href="{base}/e/{info.type}/{encodeURIComponent(id)}">{ENTITIES.openFull}</Link></p>
+<Sheet bind:open={() => true, (v) => !v && close()} {title}>
+	<p>
+		<Link
+			href={full}
+			onclick={(e: MouseEvent) => {
+				if (!dirty) return;
+				e.preventDefault();
+				close(full);
+			}}>{ENTITIES.openFull}</Link
+		>
+	</p>
+	{#if asking}
+		<div role="alert">
+			<p>{ENTITIES.unsaved}</p>
+			<Button variant="primary" onclick={() => (asking = false)}>{ENTITIES.keepEditing}</Button>
+			<Button variant="quiet" onclick={() => leave(next)}>{ENTITIES.discard}</Button>
+		</div>
+	{/if}
 	{#if failure}
 		<ErrorPanel message={failure} onretry={load} />
 	{:else if !row}
 		<Skeleton lines={6} />
 	{:else}
-		<EntityForm
-			entity={{ label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: { create: 'create', update: 'update', delete: 'delete' } }}
-			{id}
-			version={row.version}
-			value={row.data}
-			title={String(row.data[info.title_field] ?? '')}
-			{run}
-			onsaved={() => done(ENTITIES.saved)}
-			ondeleted={() => done(ENTITIES.deleted)}
-		/>
+		<div oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
+			<EntityForm
+				entity={{ label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: { create: 'create', update: 'update', delete: 'delete' } }}
+				{id}
+				version={row.version}
+				value={row.data}
+				title={String(row.data[info.title_field] ?? '')}
+				{run}
+				onreload={load}
+				onsaved={() => done(ENTITIES.saved)}
+				ondeleted={() => done(ENTITIES.deleted)}
+			/>
+		</div>
 	{/if}
 </Sheet>

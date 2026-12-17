@@ -19,6 +19,7 @@ export const entry: CatalogEntry = {
 		{ name: 'sort / desc', type: 'string / boolean (bindable)', doc: 'Sort column and direction; header clicks cycle asc → desc → none.' },
 		{ name: 'filters', type: 'Filter[] (bindable)', doc: 'Typed filters (Daftar FilterOp), shown as removable chips.' },
 		{ name: 'selectable / selected', type: 'boolean / string[] (bindable)', doc: 'Row selection by key, kept across pages.' },
+		{ name: 'reload', type: 'number', doc: 'Raise it to fetch the current page again, keeping page and sort.' },
 		{ name: 'tools', type: 'boolean', doc: 'The filter and column controls (default on); off when the loader cannot filter.' },
 		{ name: 'onrowopen', type: '(row: Row) => void', doc: 'Enter on a cell opens the row (list → detail).' }
 	],

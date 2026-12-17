@@ -14,6 +14,9 @@ export function linked(label: string): string {
 
 export const ENTITIES = {
 	openFull: 'باز کردن کامل',
+	unsaved: 'تغییرات ذخیره نشده‌اند.',
+	keepEditing: 'ادامهٔ ویرایش',
+	discard: 'بستن بدون ذخیره',
 	search: 'جست‌وجو',
 	searchIn: (plural: string) => `جست‌وجو در ${plural}`,
 	searchHint: 'در همهٔ متن‌ها. «/» برای جست‌وجو، «N» برای مورد تازه.',

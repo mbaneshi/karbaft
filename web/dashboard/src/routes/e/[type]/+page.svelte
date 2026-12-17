@@ -127,10 +127,12 @@
 		panel = null;
 	});
 
-	// Beside the list only where there is room, and not for block pages, which need the width.
+	// Beside the list only where there is room, and only for types the panel shows in full.
 	function open(r: Row) {
 		const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 48rem)').matches;
-		if (wide && !info?.schema?.properties?.doc) panel = r.key;
+		// Services and providers show inherited site defaults only on the full page.
+		const full = !!info?.schema?.properties?.doc || type === 'service' || type === 'provider';
+		if (wide && !full) panel = r.key;
 		else void goto(editHref(r.key));
 	}
 
@@ -196,10 +198,11 @@
 
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
-		{#key `${type}|${q}|${reloads}`}
+		{#key `${type}|${q}`}
 			<DataTable
 				label={info.label_plural}
 				{columns}
+				reload={reloads}
 				{load}
 				pageSize={25}
 				tools={false}
