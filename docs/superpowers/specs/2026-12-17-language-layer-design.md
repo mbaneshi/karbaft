@@ -1,7 +1,7 @@
 # Language layer: Persian, Arabic and English public sites
 
 **Status:** approved by the founder on 2026-12-17, including a raised kernel line budget (F20). The `core-change` label is still applied per PR. **Box:** 1 (engine) and 3 (customer space).
-**Changes a one-way door** (stored data, public URLs): needs ADR 0027, a spike, a reversal plan and the founder's `core-change` label (ADR 0024).
+**Changes a one-way door** (stored data, public URLs): needs ADR 0028, a spike, a reversal plan and the founder's `core-change` label (ADR 0024).
 
 ## 1. Intent
 

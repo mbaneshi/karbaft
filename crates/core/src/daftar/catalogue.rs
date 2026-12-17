@@ -824,7 +824,7 @@ mod tests {
 
     #[test]
     fn record_language_is_plain_infrastructure() {
-        // Ids and language codes only (ADR 0027): nothing personal to mask.
+        // Ids and language codes only (ADR 0028): nothing personal to mask.
         let r = RULES
             .iter()
             .find(|r| r.table == "record_language")

@@ -2,7 +2,7 @@
 //! fixed; everything else is stored as typed. Search and uniqueness use
 //! `search_key`, which normalizes aggressively.
 
-/// A language a site can publish in (ADR 0027). A closed list: each carries
+/// A language a site can publish in (ADR 0028). A closed list: each carries
 /// its own save rule, and adding one is a code change.
 #[derive(
     Debug,

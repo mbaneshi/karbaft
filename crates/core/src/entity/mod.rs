@@ -765,7 +765,7 @@ impl EntityStore {
 }
 
 /// The language a record was saved in when it is not the site's base
-/// language (`record_language`, ADR 0027).
+/// language (`record_language`, ADR 0028).
 async fn record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<Lang>> {
     let row: Option<String> =
         sqlx::query_scalar("SELECT lang FROM record_language WHERE target_id = ?")

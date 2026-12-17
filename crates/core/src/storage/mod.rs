@@ -735,16 +735,16 @@ impl Storage {
         if let Some(u) = upload_id {
             self.blob.abort_multipart(&key, &u).await?;
         }
+        self.blob.delete(&key).await?; // a small upload has no id, only the object
         self.mark_deleted(ctx, id, event).await?;
         self.release_hold(ctx, hold_id).await;
         Ok(())
     }
 
-    /// The server-side path for small files the server must process before
-    /// storing: at most `max_small_bytes`, the declared type normalised, and
-    /// images re-encoded with all metadata (EXIF, GPS) removed. Counts
-    /// against the same quota and is metered like an upload. Returns the
-    /// stored file; other capabilities read it back with [`Storage::read`].
+    /// The server-side path for small files the server must process before storing:
+    /// at most `max_small_bytes`, the declared type normalised, and images re-encoded
+    /// with all metadata (EXIF, GPS) removed. Counts against the same quota and is
+    /// metered like an upload. Returns the file; [`Storage::read`] reads it back.
     pub async fn put_small(
         &self,
         ctx: &Ctx,

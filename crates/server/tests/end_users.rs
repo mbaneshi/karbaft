@@ -15,7 +15,9 @@ use karb_core::{
     auth::create_user,
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
+    end_user,
     module::Module,
+    sdk::{AppMount, ModuleBuilder},
     site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
@@ -56,13 +58,26 @@ struct T {
     _dir: tempfile::TempDir,
 }
 
+/// A module with an app mount: with its `[apps]` key, members keep files.
+struct Tool;
+
+impl Module for Tool {
+    fn manifest(&self) -> &'static str {
+        "id = \"tool\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.app_mount(AppMount { prefix: "tool" });
+    }
+}
+
 async fn setup_with(end_users: Option<EndUsersConfig>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let config = Config {
         end_users,
+        apps: [("tool".to_owned(), dir.path().join("app"))].into(),
         ..Config::minimal(dir.path())
     };
-    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(Tool)];
     let sms = Arc::new(Sms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
     let (app, state) = build_app_with(config, modules, caps).await.unwrap();
@@ -689,4 +704,191 @@ async fn the_operator_list_masks_phones_and_refuses_agents() {
     )
     .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+// ---- a member's files on erasure and retention ---------------------------
+
+async fn put_file(t: &T, member: &str) -> String {
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::post("/v1/storage/small?filename=a.txt")
+                .header(header::COOKIE, member)
+                .header(header::CONTENT_TYPE, "text/plain")
+                .body(Body::from("abc"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    v["id"].as_str().unwrap().to_owned()
+}
+
+async fn count(t: &T, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+const LIVE_FILES: &str = "SELECT COUNT(*) FROM storage_object WHERE state != 'deleted'";
+const ACCOUNTS: &str = "SELECT COUNT(*) FROM end_user";
+
+fn blob_path(t: &T, id: &str) -> std::path::PathBuf {
+    let key = karb_core::storage::BlobKey::object(id).unwrap();
+    t.state.files.local.as_ref().unwrap().object_path(&key)
+}
+
+async fn erase_own(t: &T, member: &str) -> Res {
+    let form = [("confirm", "yes")];
+    call(
+        t,
+        "POST",
+        "/u/account/erase",
+        "198.51.100.1",
+        Some(member),
+        &form,
+    )
+    .await
+}
+
+async fn operator_erase(t: &T, admin: &str, id: &str) -> Res {
+    let uri = format!("/v1/end-users/{id}/erase");
+    call(t, "POST", &uri, "198.51.100.1", Some(admin), &[]).await
+}
+
+async fn subject(t: &T, member: &str) -> String {
+    let r = call(t, "GET", "/u/me", "198.51.100.1", Some(member), &[]).await;
+    json_of(&r)["subject_id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn erase_removes_files() {
+    let t = setup().await;
+    let a = sign_in(&t, "198.51.100.1", PHONE).await;
+    let b = sign_in(&t, "198.51.100.1", "09351112233").await;
+    let admin = admin_cookie(&t).await;
+    let (fa, fb) = (put_file(&t, &a).await, put_file(&t, &b).await);
+    let bob = subject(&t, &b).await;
+
+    assert!(blob_path(&t, &fa).exists());
+    assert_eq!(erase_own(&t, &a).await.status, StatusCode::OK);
+    assert!(!blob_path(&t, &fa).exists());
+    assert!(blob_path(&t, &fb).exists(), "another member's file stays");
+    assert_eq!(count(&t, LIVE_FILES).await, 1);
+
+    let r = operator_erase(&t, &admin, &bob).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(!blob_path(&t, &fb).exists());
+    assert_eq!(count(&t, LIVE_FILES).await, 0);
+    assert_eq!(count(&t, ACCOUNTS).await, 0);
+}
+
+#[tokio::test]
+async fn erasing_a_subject_with_no_account_touches_no_files() {
+    let t = setup().await;
+    let admin = admin_cookie(&t).await;
+    let ctx = karb_core::ctx::Ctx {
+        actor: karb_core::auth::Actor::system(),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+        lang: None,
+    };
+    t.state
+        .files
+        .storage
+        .put_small(
+            &ctx,
+            "site",
+            karb_core::storage::Kind::File,
+            "a",
+            "text/plain",
+            b"a".to_vec(),
+        )
+        .await
+        .unwrap();
+    let r = operator_erase(&t, &admin, "site").await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(count(&t, LIVE_FILES).await, 1);
+}
+
+#[tokio::test]
+async fn a_file_that_will_not_delete_keeps_the_account() {
+    let t = setup().await;
+    let a = sign_in(&t, "198.51.100.1", PHONE).await;
+    let admin = admin_cookie(&t).await;
+    let id = put_file(&t, &a).await;
+    let alice = subject(&t, &a).await;
+    // A directory where the object was: removing it fails.
+    let path = blob_path(&t, &id);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+
+    let r = erase_own(&t, &a).await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(r.cookie().is_none(), "still signed in, to try again");
+    let r = operator_erase(&t, &admin, &alice).await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(count(&t, ACCOUNTS).await, 1);
+}
+
+#[tokio::test]
+async fn a_file_that_lands_during_erasure_is_removed_too() {
+    let t = setup().await;
+    let a = sign_in(&t, "198.51.100.1", PHONE).await;
+    // Stands in for an upload finishing after the first pass over the files.
+    sqlx::query(
+        "CREATE TRIGGER late_upload AFTER DELETE ON end_user BEGIN
+           INSERT INTO storage_object (id, subject_id, kind, blob_key, filename, content_type,
+                                       declared_bytes, size_bytes, state, created_at)
+           VALUES ('late', OLD.id, 'file', 'o/late', 'a', 'text/plain', 1, 1, 'ready',
+                   OLD.created_at);
+         END",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(erase_own(&t, &a).await.status, StatusCode::OK);
+    assert_eq!(count(&t, LIVE_FILES).await, 0);
+}
+
+#[tokio::test]
+async fn inactive_member_with_files_is_kept() {
+    let t = setup().await;
+    let a = sign_in(&t, "198.51.100.1", PHONE).await;
+    sign_in(&t, "198.51.100.1", "09351112233").await;
+    put_file(&t, &a).await;
+    let alice = subject(&t, &a).await;
+    let later = t.state.clock.now() + chrono::Duration::days(end_user::INACTIVE_DAYS + 1);
+    let swept = end_user::sweep(&t.state.pool, later).await.unwrap();
+    assert_eq!(swept.accounts, 1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM end_user")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [alice]);
+}
+
+#[tokio::test]
+async fn a_file_already_gone_does_not_stop_erasure() {
+    let t = setup().await;
+    let a = sign_in(&t, "198.51.100.1", PHONE).await;
+    put_file(&t, &a).await;
+    put_file(&t, &a).await;
+    // Deleting one marks the other gone, as a concurrent delete would.
+    sqlx::query(
+        "CREATE TRIGGER gone AFTER UPDATE OF state ON storage_object
+         WHEN NEW.state = 'deleted' BEGIN
+           UPDATE storage_object SET state = 'deleted' WHERE state != 'deleted';
+         END",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(erase_own(&t, &a).await.status, StatusCode::OK);
+    assert_eq!(count(&t, ACCOUNTS).await, 0);
 }

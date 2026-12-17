@@ -4,4 +4,4 @@
 **Why.** Dirty letters break search forever; rewriting digits or ZWNJ would silently change what users wrote (a title's ۱۴۰۵, a deliberate نیم‌فاصله).
 **Consequences.** `text::normalize_on_save` and `text::search_key` in core, applied to every stored string.
 
-**Amended by ADR 0027 (2026-12-17).** The on-save rule above is the *Persian* rule: it applies to text whose language is `fa`. Arabic and English text is stored as typed. `search_key` is unchanged.
+**Amended by ADR 0028 (2026-12-17).** The on-save rule above is the *Persian* rule: it applies to text whose language is `fa`. Arabic and English text is stored as typed. `search_key` is unchanged.

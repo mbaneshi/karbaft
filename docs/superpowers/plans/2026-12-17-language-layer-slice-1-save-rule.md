@@ -123,10 +123,10 @@ fn arabic_and_english_are_stored_as_typed() {
 ### Task 5: Decision record, budget, downgrade check
 
 **Files:**
-- Create: `docs/adr/0027-language-layer.md`
+- Create: `docs/adr/0028-language-layer.md`
 - Modify: `docs/adr/0004-persian-text.md`, `docs/adr/README.md`, `KERNEL.md`, `crates/core/tests/architecture.rs`, `docs/superpowers/specs/2026-12-17-language-layer-design.md` §10
 
-- [ ] **Step 1:** ADR 0027 records the decision (spec §6, §7.1, §10) and the reversal plan; mark ADR 0004's save rule as amended by it; add `Lang` to `KERNEL.md` Candidates, needed by this slice.
+- [ ] **Step 1:** ADR 0028 records the decision (spec §6, §7.1, §10) and the reversal plan; mark ADR 0004's save rule as amended by it; add `Lang` to `KERNEL.md` Candidates, needed by this slice.
 - [ ] **Step 2:** Raise `CORE_LINE_BUDGET` to the new line count rounded up to the next 50, with a comment in the existing style naming what was added. `cargo test -p karb-core --test architecture` passes.
 - [ ] **Step 3: Downgrade check.** Start the `dev` build's `karb` on a scratch data directory, then this branch's, then the `dev` build again. Record in spec §10 what the third start does.
 - [ ] **Step 4:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`: all pass.

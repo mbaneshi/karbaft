@@ -32,3 +32,14 @@ async fn the_shop_is_in_the_build_only_with_its_feature() {
         assert!(!takes_requests);
     }
 }
+
+#[tokio::test]
+async fn the_cad_module_is_in_the_build_only_with_its_feature() {
+    let modules = karb_modules::all();
+    let has_cad = modules
+        .iter()
+        .any(|m| m.manifest().contains("id = \"cad\""));
+    assert_eq!(has_cad, cfg!(feature = "cad"));
+    // It declares no entities; a site must still boot with it.
+    TestSite::new(modules).await;
+}

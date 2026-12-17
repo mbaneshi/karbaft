@@ -57,11 +57,13 @@ fn core_sources() -> Vec<PathBuf> {
 /// checks and the process-wide block table that page validation and the
 /// catalogue read. It is kernel because `Page::check` and the block catalogue
 /// live here and are static; 25,820 with it and the engine wallet change (#408).
-/// Raised again to 26,010 by the language layer (ADR 0027, `core-change`): the
-/// save rule must know the language, so `Lang`, the `languages` settings group
-/// and the record's language live where saving happens; 26,009 with both this and
-/// the module-sections change.
-const CORE_LINE_BUDGET: usize = 26_010;
+/// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
+/// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
+/// `[apps]` in config; 25,861 with them.
+/// Raised again by the language layer (ADR 0028, `core-change`): the save rule
+/// must know the language, so `Lang`, the `languages` settings group and the
+/// record's language live where saving happens. Core is 26,050 lines with this and the app-mounts change.
+const CORE_LINE_BUDGET: usize = 26_060;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

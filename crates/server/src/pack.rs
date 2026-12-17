@@ -56,7 +56,7 @@ pub struct Pack {
     /// leaves every module as it is (see the module notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
-    /// The site's base language and extra languages (ADR 0027); seeded first,
+    /// The site's base language and extra languages (ADR 0028); seeded first,
     /// because the language decides how every later text is saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub languages: Option<Languages>,
@@ -691,7 +691,7 @@ fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
 }
 
 /// A pack that names a base language other than the site's is refused once
-/// the site has pages or posts (ADR 0027): text saved earlier keeps the rule
+/// the site has pages or posts (ADR 0028): text saved earlier keeps the rule
 /// of the old base, and seeding the pack's text under the old one would alter
 /// it for good. A site with no content yet takes any base.
 async fn check_base_language(state: &AppState, pack: &Pack) -> anyhow::Result<()> {

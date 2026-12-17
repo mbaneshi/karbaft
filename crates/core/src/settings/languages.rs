@@ -1,4 +1,4 @@
-//! The `languages` settings group (ADR 0027): the site's base language and
+//! The `languages` settings group (ADR 0028): the site's base language and
 //! the extra languages its public pages are offered in. Hidden from the
 //! generated settings form until the dashboard has a language screen.
 
