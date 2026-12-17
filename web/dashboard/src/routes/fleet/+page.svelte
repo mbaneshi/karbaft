@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { fleetStatus, type FleetStatus, type HostRow } from '$lib/api/fleet';
-	import { Badge, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { fleetStatus, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
+	import { createEntity, listEntities } from '$lib/api/entities';
+	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { FLEET, ageText, diskText, errorKind } from '$lib/messages/fleet';
@@ -21,8 +22,54 @@
 		}
 	}
 
+	/** The known customer records by `site_id` (scoped to the host so two hosts may reuse an id). */
+	let records = $state<Record<string, { id: string; brand: string }> | null>(null);
+	let registryError = $state(false);
+	let creating = $state('');
+	let createError = $state('');
+	const key = (host: string, site: string) => `${host}\u0000${site}`;
+
+	async function loadRecords() {
+		try {
+			const out: Record<string, { id: string; brand: string }> = {};
+			let after: string | undefined;
+			do {
+				const page = await listEntities('fleet_customer_site', { limit: 200, after });
+				for (const it of page.items) {
+					const d = it.data as Record<string, unknown>;
+					out[key(String(d.host_id), String(d.site_id))] = { id: it.id, brand: String(d.brand ?? 'karbaft') };
+				}
+				after = page.next ?? undefined;
+			} while (after);
+			records = out;
+			registryError = false;
+		} catch {
+			records = null;
+			registryError = true;
+		}
+	}
+
+	/** One click: the record, prefilled from what the host reported. The brand starts as karbaft; edit it in the record. */
+	async function register(host: string, s: SiteStatus) {
+		creating = key(host, s.site);
+		createError = '';
+		try {
+			await createEntity('fleet_customer_site', { site_id: s.site, host_id: host, brand: 'karbaft', domain: s.domain });
+			await loadRecords();
+		} catch {
+			createError = FLEET.registerFailed;
+		} finally {
+			creating = '';
+		}
+	}
+
+	/** Only a plain host name becomes a link: the report is data from a host, never trusted as a URL. */
+	const SAFE_HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/i;
+	const siteUrl = (domain: string) => (SAFE_HOST.test(domain) ? `https://${domain}` : null);
+
 	$effect(() => {
 		load();
+		loadRecords();
 	});
 
 	const ageOf = (iso: string) => ageText((now - new Date(iso).getTime()) / 1000);
@@ -47,6 +94,8 @@
 {:else if status.hosts.length === 0}
 	<div data-testid="empty"><EmptyState title={FLEET.empty} text={FLEET.emptyText} icon="map-pin" /></div>
 {:else}
+	{#if registryError}<div data-testid="registry-error"><ErrorPanel message={FLEET.registryError} onretry={loadRecords} /></div>{/if}
+	{#if createError}<p role="alert" class="muted">{createError}</p>{/if}
 	<ul class="hosts">
 		{#each status.hosts as h (h.host_id)}
 			{@const s = silence(h, status.stale_after_secs)}
@@ -91,23 +140,55 @@
 								<thead>
 									<tr>
 										<th>{FLEET.cols.site}</th>
-										<th>{FLEET.cols.domain}</th>
-										<th>{FLEET.cols.version}</th>
-										<th>{FLEET.cols.ready}</th>
+										<th>{FLEET.cols.status}</th>
+										<th>{FLEET.cols.customer}</th>
 										<th>{FLEET.cols.backup}</th>
 										<th>{FLEET.cols.offsite}</th>
 									</tr>
 								</thead>
 								<tbody>
 									{#each r.sites as site (site.site)}
+										{@const url = siteUrl(site.domain)}
+										{@const rec = records?.[key(h.host_id, site.site)]}
 										<tr>
-											<td><Ltr text={site.site} /></td>
-											<td><Ltr text={site.domain} /></td>
-											<td>{#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</td>
 											<td>
-												<Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
-													>{site.ready ? FLEET.ready : FLEET.notReady}</Badge
-												>
+												<div class="stack">
+													{#if url}
+														<a href={url} target="_blank" rel="noopener noreferrer"><Ltr text={site.domain} /></a>
+														<a class="sub" href="{url}/admin" target="_blank" rel="noopener noreferrer">{FLEET.openAdmin}</a>
+													{:else}
+														<Ltr text={site.domain} />
+													{/if}
+													<span class="muted"><Ltr text={site.site} /></span>
+												</div>
+											</td>
+											<td>
+												<div class="stack">
+													<Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
+														>{site.ready ? FLEET.statusUp : FLEET.statusDown}</Badge
+													>
+													{#if !current}<span class="muted">{FLEET.statusUnknown}</span>{/if}
+													<span class="muted">{FLEET.version}: {#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</span>
+												</div>
+											</td>
+											<td>
+												{#if rec}
+													<div class="stack">
+														<Badge tone="info">{FLEET.brands[rec.brand] ?? rec.brand}</Badge>
+														<a class="sub" href="/e/fleet_customer_site/{rec.id}">{FLEET.editRecord}</a>
+													</div>
+												{:else if records}
+													<div class="stack">
+														<span title={FLEET.unregisteredHint}><Badge tone="warning">{FLEET.unregistered}</Badge></span>
+														<Button
+															variant="secondary"
+															disabled={creating === key(h.host_id, site.site)}
+															onclick={() => register(h.host_id, site)}>{FLEET.register}</Button
+														>
+													</div>
+												{:else}
+													{FLEET.none}
+												{/if}
 											</td>
 											<td>
 												{#if site.newest_backup_at}{jalali(site.newest_backup_at)} ({ageOf(site.newest_backup_at)}){:else}{FLEET.none}{/if}
@@ -152,6 +233,15 @@
 	.muted {
 		margin: 0;
 		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.stack {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+	.sub {
 		font-size: var(--font-size-sm);
 	}
 	.scroll {
