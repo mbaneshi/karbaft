@@ -14,8 +14,9 @@
 | `knowledge` | دانش | 0.1.0 |  | knowledge |
 | `appointments` | نوبت‌دهی | 0.1.0 |  | appointments |
 | `shop` | فروشگاه | 0.1.0 |  | shop |
+| `licenses` | مجوزها | 0.1.0 |  | licenses |
 
-## Commands (96)
+## Commands (97)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -79,6 +80,7 @@
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
+| `licenses.import` | `licenses:manage` | never | Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id. |
 | `location.create` | `location:write` | ask | Create a location (شعبه); returns its id and version. |
 | `location.delete` | `location:write` | ask | Delete a location (شعبه); optimistic lock by version, needs approval for agents. |
 | `location.update` | `location:write` | ask | Update a location (شعبه); optimistic lock by version. |
