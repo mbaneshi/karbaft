@@ -1,6 +1,6 @@
 # AI-native business OS: platform, senses, heartbeat
 
-**Status:** draft, waiting for the founder's approval. **Order chosen by the founder (2026-12-17):** platform, then senses, then heartbeat.
+**Status:** founder's answers recorded on 2026-12-17 (§7); only the safety fixes are cleared to start. **Order chosen by the founder (2026-12-17):** platform, then senses, then heartbeat.
 **Box:** 1 (engine) and 3 (customer space).
 **Ties together:** #326, #359, #382, #297, #180, #387–#390. It does not replace those issues.
 
@@ -111,10 +111,11 @@ As #326: goals with a measure, target and period; a workflow that runs each morn
 - **Live tests do not block the next part.** A part may start once its automated tests pass; its karbaft.ir test stays open until the founder deploys, with AI configured and a funded wallet. karbaft.ir ships `leads` only, so booking and shop read tools are proved by automated tests.
 - **Outside research starts from sources the owner supplies** (addresses, documents). Web search is a later, optional extra (FD-21).
 
-## 7. Open, for the founder
+## 7. Decided by the founder (2026-12-17)
 
-1. **When does building start?** Today's order puts AI after site provisioning, and porting own sites is top priority. This spec changes neither until the founder says so. That includes whether the C0 safety fixes (R4) may go ahead on their own.
-2. **May a sense be online-only?** Every feature is meant to work `onprem`, but whether a local model can handle Persian voice, document reading and images well enough is not known. Proposal: a sense works where the configured provider offers it and is visibly off elsewhere; no local speech or OCR engine in the first version.
+1. **Building starts after the own sites are ported.**
+2. **The safety fixes start now:** the wallet hold on engine model calls and real alert delivery (R4, #382 gaps 1 and 2). The single approval list stays with C0.
+3. **A sense may be online-only at first.** It works where the configured provider offers it and is visibly off elsewhere. No local speech or OCR engine in the first version.
 
 ## 8. Left to the builder
 
