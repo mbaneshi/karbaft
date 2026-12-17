@@ -23,6 +23,8 @@ export const UI = {
 	bandBrand: 'رنگ برند',
 	bandInverse: 'معکوس',
 	addBlock: 'افزودن بلوک',
+	missingBlock: 'بلوکی را که می‌خواهید نمی‌بینید؟',
+	aboutBlocks: 'بلوک چیست و چه بلوک‌هایی هست؟',
 	addSection: 'افزودن بخش',
 	section: 'بخش',
 	removeSection: 'حذف بخش',
