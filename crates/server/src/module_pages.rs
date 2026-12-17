@@ -64,7 +64,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
 /// language that is ready (its page language), or already answered.
 enum Lane {
     Base,
-    Lang(Lang, PageLang),
+    Lang(Lang, Box<PageLang>),
 }
 
 async fn lane(
@@ -85,7 +85,7 @@ async fn lane(
         return Err(not_found(state).await);
     };
     match language::for_lang_of(state, lang, language::Subject::Page(None)).await {
-        Some(pl) => Ok(Lane::Lang(lang, pl)),
+        Some(pl) => Ok(Lane::Lang(lang, Box::new(pl))),
         None if language::retired(state, lang).await => {
             let to = uri
                 .path()
@@ -198,6 +198,7 @@ async fn view(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn submit(
     state: &AppState,
     module: &str,

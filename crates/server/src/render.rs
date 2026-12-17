@@ -290,7 +290,7 @@ fn toman_filter(state: &minijinja::State, rial: i64) -> String {
             let n = (rial / 10).to_string();
             let mut out = String::new();
             for (i, c) in n.chars().enumerate() {
-                if i > 0 && (n.len() - i) % 3 == 0 {
+                if i > 0 && (n.len() - i).is_multiple_of(3) {
                     out.push(',');
                 }
                 out.push(c);
