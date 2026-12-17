@@ -121,6 +121,7 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     let mut actor = Actor::system();
     actor.perms = vec!["modules:write".into()];
     let ctx = Ctx {
+        lang: None,
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -403,6 +404,7 @@ fn spawn_appointments_due(state: &AppState) {
             loop {
                 tick.tick().await;
                 let ctx = Ctx {
+                    lang: None,
                     actor: Actor {
                         perms: vec!["appointment:system".into()],
                         ..Actor::system()
@@ -534,6 +536,7 @@ async fn build_parts(
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<ThemeSettings>();
+    registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();

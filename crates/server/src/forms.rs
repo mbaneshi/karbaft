@@ -349,6 +349,7 @@ pub(crate) async fn run_intake(state: &AppState, target: &str, data: serde_json:
         return Intake::Answer(closed(state).await);
     }
     let ctx = Ctx {
+        lang: None,
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),

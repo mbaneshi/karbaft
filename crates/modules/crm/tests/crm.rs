@@ -267,3 +267,60 @@ async fn logging_an_activity_moves_the_follow_up_in_one_audited_command() {
         .unwrap_err();
     assert_eq!(err.code(), "command.needs_approval");
 }
+
+fn codes(e: CommandError) -> Vec<(String, String)> {
+    match e {
+        CommandError::Invalid(f) => f.codes.into_iter().collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn asset(tag: &str) -> Value {
+    json!({"kind": "message", "title": "پیامک دندان‌پزشکان", "tag": tag})
+}
+
+#[tokio::test]
+async fn asset_tags_are_unique() {
+    let s = site().await;
+    s.create("crm_growth_asset", asset("dental-sms-1"))
+        .await
+        .unwrap();
+    let err = s
+        .create("crm_growth_asset", asset("dental-sms-1"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        codes(err),
+        [("/data/tag".to_owned(), "tag.taken".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn asset_tag_must_be_lowercase_slug() {
+    let s = site().await;
+    for bad in ["Dental SMS", "ab", "-abc", "a".repeat(41).as_str()] {
+        let err = s.create("crm_growth_asset", asset(bad)).await.unwrap_err();
+        assert!(
+            codes(err).iter().any(|(p, _)| p.ends_with("/tag")),
+            "{bad} rejected on /tag"
+        );
+    }
+    s.create("crm_growth_asset", asset("ok-tag-1"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn business_score_is_bounded() {
+    let s = site().await;
+    for score in [101, -1] {
+        let r = s
+            .create(
+                "crm_business",
+                json!({"name": "کلینیک", "source": "osm", "source_ref": format!("osm:node/s{score}"),
+                       "score": score}),
+            )
+            .await;
+        assert!(r.is_err(), "score {score} must be rejected");
+    }
+}

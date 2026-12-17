@@ -55,6 +55,7 @@ fn entity_type(state: &AppState, type_: &str) -> Result<(), Problem> {
 
 fn ctx(state: &AppState, user: karb_core::auth::Actor) -> Ctx {
     Ctx {
+        lang: None,
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),

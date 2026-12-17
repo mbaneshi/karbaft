@@ -16,6 +16,7 @@ Resident memory (`ps -o rss=`) of one `karb serve` process with one site. Idle =
 | 2026-12-11 | H0 drill site `h0-b` (v0.13.0, `karb-v0.13.0-f.min`, 43.1 MB, same binary as production), fresh DB | arvan-box (Ubuntu 24.04, x86_64), systemd `karb@h0-b`, `MemoryMax=96M` | 27.7 | — | — |
 | 2026-12-13 | karbaft.ir v0.14.0, static musl binary `karb-v0.14.0-f.min` (43.7 MB), live data | dedicated server `karbaft` (Ubuntu 26.04, x86_64), systemd `karb@karbaft`, `MemoryMax=96M` | 32.7 (hub `karb-hub`: 9.4) | — | — |
 | 2026-12-13 | karbaft.ir v0.14.2, static musl binary `karb-v0.14.2-f.min` (43.7 MB), live data | dedicated server `karbaft` (Ubuntu 26.04, x86_64), systemd `karb@karbaft`, `MemoryMax=96M` | 32.1 (hub `karb-hub`: 9.4) | — | — |
+| 2026-12-17 | CRM revenue funnel S1 (#415), release build `19d12c8` (41.5 MB, `--no-default-features --features leads`), fresh DB, then 5 businesses + 1 opportunity + 1 asset + 2 activities | macOS arm64 (dev laptop) | 28.8 (after a dashboard browser session: 52.3) | — | — |
 
 Load runs: macOS, 1,201 requests, 100% HTTP 200, average 0.56 ms, p99 2.88 ms. Staging, 1,200 requests from another machine over the tailnet, 100% HTTP 200, average 14.2 ms, p99 91.5 ms (mostly network).
 

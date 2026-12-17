@@ -61,7 +61,7 @@ First for Karbaft itself (Shiraz dentists, then the other roster industries). Th
 
 | Stage | What happens | Built on | New |
 |---|---|---|---|
-| Find | Clinics enter as `crm_business` with provenance | CRM CSV import, `find-clinic` export (555 rows) | an API/importer path so the finder writes through the API, not CSV by hand |
+| Find | Clinics enter as `crm_business` with provenance | CRM CSV import, `find-clinic` export (555 rows) | `lead-scout` reads the finder's database and emits the CRM import CSV; API push later (see amendment under §8) |
 | Score | fit + urgency number on the business | CRM fields | `score` + `score_reason`; rule-based first (no AI) |
 | Demo | demo site built from the lead | «ساخت دمو», host agent, job runner, `make-demo-pack` | trigger from an opportunity; link demo URL back on the record |
 | Outreach | message drafted with the demo link | smsgate/Kavenegar, Bale providers, GTM templates | draft generator; sending only after approval |
@@ -141,7 +141,7 @@ Every place the loop touches the outside world is a **port** (a small trait owne
 ## 6. Delivery order (thin slices, each shippable)
 
 1. **S1 Funnel and attribution:** score fields, `growth_asset`, `asset_tag` on activities, funnel read model on the home page. No new sending. Value alone: we see the pipeline.
-2. **S2 Find:** the finder writes through the API with provenance; certain/possible duplicate rules from CRM v1.
+2. **S2 Find:** `lead-scout` turns the finder's database into the CRM import CSV with provenance (amended 2026-12-17: no API push in S2); certain/possible duplicate rules from CRM v1 apply in the dashboard import.
 3. **S3 Demo from a lead:** trigger «ساخت دمو» from an opportunity; demo URL stored; "demo opened" recorded.
 4. **S4 Outreach drafts, the approval list and the `ChannelPort`:** templates (no AI), the founder's queue, caps and "do not contact". Ships first with the `manual` and Bale adapters; smsgate and Kavenegar adapters join as soon as the cold-SMS wording is read (the gate in §8), without changing the loop.
 5. **S5 The pulse:** follow-up drafts on a timer.
@@ -172,7 +172,7 @@ Marked **[call]** are proposals I made that the founder has not decided.
 - Quiet hours, daily caps and re-contact interval values.
 - Whether `growth_asset` is its own entity or reuses the content engine's post entity.
 - **[call]** "Demo opened" means *link opened*: outreach carries a short tracking link on karbaft.ir (`/d/<tag>`) that records `link_opened` against the opportunity and redirects to the demo URL. Demo sites never call back, so there is no new auth surface. It does not prove a person read the demo; the spec says "link opened" everywhere for that reason (S3 acceptance reads the same).
-- **[call]** The finder writes through a CRM API token scoped to import only, using `Source::Import` with `source_ref` set to the finder's id. The finder stays outside the repo (userland).
+- **[call, amended 2026-12-17 while planning S2]** The finder does not write through an API in S2: the repo has no machine auth (cookie sessions and one bot bearer path only), and the duplicate rule lives in the dashboard. `lead-scout` (in the repo) reads the finder's database read-only and writes the import CSV with `Source::Import` and `source_ref` `find-clinic:<id>`; the dashboard's audited CSV import does the writing. A machine-auth decision (and a server-side import command) is a later slice.
 - **[call]** Payment to `won`: the opportunity stores the demo/site-request id; the claim payment event carries that id; no phone matching.
 - **Gate:** the legal wording and opt-out line for cold SMS must be read by the founder before any SMS adapter with `cold_contact = true` is enabled (§5.8). It blocks those adapters only, not S4 as a whole.
 - Port trait shapes and where they live (module crate versus `core::sdk`) are the builder's call; keep them in the module until a second consumer needs them (two to enter the kernel, three to freeze).

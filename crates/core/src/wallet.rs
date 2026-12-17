@@ -609,6 +609,7 @@ pub async fn release_expired(pool: &SqlitePool, clock: Arc<dyn Clock>) -> anyhow
     .fetch_all(pool)
     .await?;
     let ctx = Ctx {
+        lang: None,
         actor: crate::auth::Actor::system(),
         clock,
         ids: Arc::new(crate::ids::UuidV7),

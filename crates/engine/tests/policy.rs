@@ -347,6 +347,7 @@ async fn setup(max_pending: u32) -> T {
         Utc.with_ymd_and_hms(2026, 12, 13, 9, 0, 0).unwrap(),
     ));
     let ctx = Ctx {
+        lang: None,
         actor: human(&["engine:approve"]),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),

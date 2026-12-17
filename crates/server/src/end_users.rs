@@ -228,6 +228,7 @@ async fn delete_files(
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: cause.map(str::to_owned),
+        lang: None,
     };
     let storage = &state.files.storage;
     for id in ids {
