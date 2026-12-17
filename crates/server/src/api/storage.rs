@@ -17,9 +17,21 @@
 //! **Who:** a signed-in site user needs `storage:read` / `storage:write`
 //! (`storage:quota` to set quotas) and may act for any subject (default
 //! `site`). An end user, resolved by [`crate::storage::SubjectResolver`],
-//! acts only for their own subject and may not set quotas.
+//! acts only for their own subject and may not set quotas. With
+//! `X-Karb-As: member` the dashboard session is not looked at: the caller is
+//! the end user or nobody.
+//!
+//! An end user under [`MemberLimits`] has private small files only: list,
+//! `small`, download, preview, delete and their own quota. `kind=media`,
+//! multipart uploads, shares and setting quotas are refused. A new route
+//! here must say which side it is on ([`Caller::unrestricted`]).
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, storage::problem};
+use crate::{
+    api::auth::CurrentUser,
+    app::AppState,
+    problem::Problem,
+    storage::{MemberLimits, problem},
+};
 use axum::{
     Json, Router,
     body::Body,
@@ -31,8 +43,9 @@ use axum::{
 use karb_core::{
     auth::{Actor, ActorKind},
     ctx::Ctx,
+    end_user,
     policy::Decision,
-    storage::{CompletedPart, Kind, SITE_SUBJECT, Scope, StartUpload, valid_subject},
+    storage::{CompletedPart, Kind, SITE_SUBJECT, Scope, StartUpload, Storage, valid_subject},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -60,6 +73,8 @@ pub struct Caller {
     ctx: Ctx,
     /// `Some` for an end user: every call is scoped to this subject.
     own: Option<String>,
+    /// `Some` for an end user with a narrowed surface.
+    limits: Option<MemberLimits>,
 }
 
 impl Caller {
@@ -85,6 +100,22 @@ impl Caller {
         }
     }
 
+    /// Refuses a caller under [`MemberLimits`].
+    fn unrestricted(&self) -> Result<(), Problem> {
+        match self.limits {
+            Some(_) => Err(Problem::forbidden()),
+            None => Ok(()),
+        }
+    }
+
+    /// The store, under this caller's quota.
+    fn storage(&self, state: &AppState) -> Storage {
+        match self.limits {
+            Some(l) => state.files.with_default_quota(l.quota_bytes),
+            None => state.files.storage.clone(),
+        }
+    }
+
     fn require(&self, state: &AppState, perm: &str) -> Result<(), Problem> {
         if self.own.is_some() {
             return Ok(());
@@ -106,23 +137,37 @@ impl FromRequestParts<AppState> for Caller {
             ids: state.ids.clone(),
             cause: None,
         };
-        match CurrentUser::from_request_parts(parts, state).await {
-            Ok(CurrentUser(user)) => Ok(Caller {
-                ctx: ctx(user),
-                own: None,
-            }),
-            Err(e) => match state.files.subjects().subject(parts) {
-                Some(subject) if valid_subject(&subject) => Ok(Caller {
-                    ctx: ctx(Actor {
-                        sub: format!("subject:{subject}"),
-                        username: "end-user".into(),
-                        perms: Vec::new(),
-                        kind: ActorKind::Visitor,
-                    }),
-                    own: Some(subject),
+        let as_member = parts
+            .headers
+            .get("x-karb-as")
+            .is_some_and(|v| v == "member");
+        let refused = if as_member {
+            Problem::unauthorized()
+        } else {
+            match CurrentUser::from_request_parts(parts, state).await {
+                Ok(CurrentUser(user)) => {
+                    return Ok(Caller {
+                        ctx: ctx(user),
+                        own: None,
+                        limits: None,
+                    });
+                }
+                Err(e) => e,
+            }
+        };
+        let resolver = state.files.subjects();
+        match resolver.subject(parts).await {
+            Some(subject) if valid_subject(&subject) => Ok(Caller {
+                ctx: ctx(Actor {
+                    sub: format!("subject:{subject}"),
+                    username: "end-user".into(),
+                    perms: Vec::new(),
+                    kind: ActorKind::Visitor,
                 }),
-                _ => Err(e),
-            },
+                own: Some(subject),
+                limits: resolver.limits(),
+            }),
+            _ => Err(refused),
         }
     }
 }
@@ -141,6 +186,13 @@ async fn list(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
+    let mut kind = q.kind;
+    if caller.limits.is_some() {
+        if kind == Some(Kind::Media) {
+            return Err(Problem::forbidden());
+        }
+        kind = Some(Kind::File);
+    }
     let scope = match (&caller.own, &q.subject) {
         (Some(_), _) => caller.scope(),
         (None, Some(s)) => Scope::Subject(s),
@@ -150,7 +202,7 @@ async fn list(
     let mut items = state
         .files
         .storage
-        .list(scope, q.kind, q.before.as_deref(), limit + 1)
+        .list(scope, kind, q.before.as_deref(), limit + 1)
         .await
         .map_err(problem)?;
     let next = (items.len() as u32 > limit).then(|| {
@@ -182,6 +234,7 @@ async fn start(
     Json(b): Json<StartBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:write")?;
+    caller.unrestricted()?;
     let subject_id = caller.subject_for(b.subject_id.as_deref())?;
     let plan = state
         .files
@@ -215,6 +268,7 @@ async fn complete(
     Json(b): Json<CompleteBody>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:write")?;
+    caller.unrestricted()?;
     let f = state
         .files
         .storage
@@ -230,6 +284,7 @@ async fn abort(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:write")?;
+    caller.unrestricted()?;
     state
         .files
         .storage
@@ -257,6 +312,9 @@ async fn small(
     body: Body,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:write")?;
+    if q.kind == Kind::Media {
+        caller.unrestricted()?;
+    }
     let subject = caller.subject_for(q.subject.as_deref())?;
     let max = state.files.storage.limits().max_small_bytes;
     let bytes = axum::body::to_bytes(body, max as usize)
@@ -266,9 +324,8 @@ async fn small(
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/octet-stream");
-    let f = state
-        .files
-        .storage
+    let storage = caller.storage(&state);
+    let f = storage
         .put_small(
             &caller.ctx,
             &subject,
@@ -279,6 +336,21 @@ async fn small(
         )
         .await
         .map_err(problem)?;
+    // A member's account may have been erased while the bytes were in
+    // flight: nothing is kept for nobody.
+    if caller.limits.is_some() {
+        let now = karb_core::clock::Clock::now(state.clock.as_ref());
+        let account = end_user::get(&state.pool, &subject, now)
+            .await
+            .map_err(|e| Problem::internal(&e))?;
+        if account.is_none() {
+            storage
+                .delete(&caller.ctx, &f.id, caller.scope())
+                .await
+                .map_err(problem)?;
+            return Err(Problem::unauthorized());
+        }
+    }
     Ok((StatusCode::CREATED, Json(json!(f))))
 }
 
@@ -364,6 +436,7 @@ async fn shares(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
+    caller.unrestricted()?;
     let items = state
         .files
         .storage
@@ -387,6 +460,7 @@ async fn share(
     Json(b): Json<ShareBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:share")?;
+    caller.unrestricted()?;
     let (share, token) = state
         .files
         .storage
@@ -416,6 +490,7 @@ async fn unshare(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:share")?;
+    caller.unrestricted()?;
     state
         .files
         .storage
@@ -438,9 +513,8 @@ async fn quota(
     caller.require(&state, "storage:read")?;
     let subject = caller.subject_for(q.subject.as_deref())?;
     let now = karb_core::clock::Clock::now(state.clock.as_ref());
-    let quota = state
-        .files
-        .storage
+    let quota = caller
+        .storage(&state)
         .quota(&subject, now)
         .await
         .map_err(problem)?;
@@ -469,6 +543,7 @@ async fn set_quota(
     caller: Caller,
     Json(b): Json<QuotaBody>,
 ) -> Result<StatusCode, Problem> {
+    // No end user sets quotas, restricted or not.
     if caller.own.is_some() {
         return Err(Problem::forbidden());
     }

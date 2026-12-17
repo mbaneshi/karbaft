@@ -626,6 +626,13 @@ async fn build_parts(
             clock: clock.clone(),
         }));
     }
+    // Members keep files only where there is an app for them to do it from.
+    if end_users.enabled() && config.apps.contains_key("cad") {
+        files.set_subjects(Arc::new(crate::end_users::MemberSubjects {
+            pool: pool.clone(),
+            clock: clock.clone(),
+        }));
+    }
     let booking_limits = Arc::new(crate::booking::BookingLimits::new(
         config.appointments.codes_per_hour,
     ));

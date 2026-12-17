@@ -10,12 +10,14 @@
 //!   (WebP, or JPEG for photos; see `karb_core::storage::media`).
 //!
 //! **Subjects:** end users are issued by the sign-in capability, not here.
-//! [`SubjectResolver`] is the seam it plugs into; until it lands the
-//! [`NoEndUsers`] stub resolves nobody, so only signed-in site users (with
-//! `storage:*`) reach the API.
+//! [`SubjectResolver`] is the seam it plugs into. The app attaches
+//! [`crate::end_users::MemberSubjects`] when `[end_users]` and `[apps] cad`
+//! are both set; otherwise the [`NoEndUsers`] stub resolves nobody, so only
+//! signed-in site users (with `storage:*`) reach the API.
 
 use crate::app::AppState;
 use crate::problem::Problem;
+use async_trait::async_trait;
 use axum::{
     Router,
     body::Body,
@@ -28,6 +30,7 @@ use karb_core::config::Config;
 use karb_core::storage::{
     Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
 };
+use karb_core::wallet::PriceList;
 use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;
@@ -38,15 +41,29 @@ use tokio::io::AsyncReadExt;
 use tokio::time::MissedTickBehavior;
 
 /// Who an end-user request acts for: an opaque subject id, or `None`.
+#[async_trait]
 pub trait SubjectResolver: Send + Sync {
-    fn subject(&self, parts: &Parts) -> Option<String>;
+    async fn subject(&self, parts: &Parts) -> Option<String>;
+
+    /// `Some` narrows these end users to private small files under a quota.
+    fn limits(&self) -> Option<MemberLimits> {
+        None
+    }
+}
+
+/// What a signed-in member gets instead of the whole end-user surface.
+#[derive(Debug, Clone, Copy)]
+pub struct MemberLimits {
+    /// Their quota, unless one is set for the subject.
+    pub quota_bytes: u64,
 }
 
 /// The stub until end-user sign-in lands: nobody is an end user.
 pub struct NoEndUsers;
 
+#[async_trait]
 impl SubjectResolver for NoEndUsers {
-    fn subject(&self, _parts: &Parts) -> Option<String> {
+    async fn subject(&self, _parts: &Parts) -> Option<String> {
         None
     }
 }
@@ -57,11 +74,24 @@ pub struct Files {
     /// Set when the local adapter runs: it serves its own signed URLs.
     pub local: Option<Arc<LocalDisk>>,
     subjects: RwLock<Arc<dyn SubjectResolver>>,
+    pool: SqlitePool,
+    prices: Option<PriceList>,
 }
 
 impl Files {
     pub fn subjects(&self) -> Arc<dyn SubjectResolver> {
         self.subjects.read().expect("not poisoned").clone()
+    }
+
+    /// The same store, with `quota_bytes` as the quota of a subject that
+    /// has none set.
+    pub fn with_default_quota(&self, quota_bytes: u64) -> Storage {
+        let limits = Limits {
+            default_quota_bytes: quota_bytes,
+            ..self.storage.limits().clone()
+        };
+        let blob = self.storage.blob().clone();
+        Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
     }
 
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
@@ -136,9 +166,11 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         }
     };
     Ok(Files {
-        storage: Storage::new(pool, blob, Limits::from(c), prices),
+        storage: Storage::new(pool.clone(), blob, Limits::from(c), prices.clone()),
         local,
         subjects: RwLock::new(Arc::new(NoEndUsers)),
+        pool,
+        prices,
     })
 }
 
