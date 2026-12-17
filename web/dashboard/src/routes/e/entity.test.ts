@@ -10,6 +10,7 @@ vi.mock('$lib/api/modules', async (orig) => ({
 	...(await orig<typeof import('$lib/api/modules')>()),
 	modules: vi.fn()
 }));
+vi.mock('$lib/api/settings', async (orig) => ({ ...(await orig<typeof import('$lib/api/settings')>()), previewSite: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
 	return {
@@ -25,6 +26,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as api from '$lib/api/entities';
 import * as modulesApi from '$lib/api/modules';
+import * as settingsApi from '$lib/api/settings';
 import { Problem } from '$lib/api';
 import { UI } from '$lib/messages/ui';
 import ListPage from './[type]/+page.svelte';
@@ -341,5 +343,70 @@ describe('list side panel and shortcuts', () => {
 		await waitFor(() => expect(vi.mocked(api.listEntities).mock.calls.length).toBeGreaterThan(reads));
 		await waitFor(() => expect(document.querySelector('table')).toBeTruthy());
 		expect(document.querySelector('table')).toBe(grid);
+	});
+});
+
+describe('page editor with live preview', () => {
+	const pageMods = [
+		{
+			id: 'site',
+			version: '1',
+			label: 'سایت',
+			enabled: true,
+			reason: null,
+			settings: [],
+			entities: [
+				{
+					type: 'page',
+					label: 'صفحه',
+					label_plural: 'صفحه‌ها',
+					title_field: 'title',
+					schema: { properties: { slug: { type: 'string', 'x-label': 'نشانی' }, title: { type: 'string', 'x-label': 'عنوان' } } }
+				}
+			]
+		}
+	];
+	const row = { id: 'p1', version: 2, data: { slug: 'home', title: 'خانه', doc: { sections: [] } } };
+	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+
+	beforeEach(() => {
+		params.type = 'page';
+		params.id = 'p1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(pageMods as never);
+		vi.mocked(api.getEntity).mockResolvedValue(row as never);
+		vi.mocked(api.revisions).mockResolvedValue([] as never);
+		vi.mocked(settingsApi.previewSite).mockResolvedValue({ html: '<p>x</p>', pages: [], colors: null });
+	});
+
+	it('shows the page as typed beside the form on a wide screen', async () => {
+		wide(true);
+		render(EditPage);
+		const title = await screen.findByLabelText('عنوان');
+		await waitFor(() => expect(settingsApi.previewSite).toHaveBeenCalled());
+		expect(vi.mocked(settingsApi.previewSite).mock.calls.at(-1)![0]).toMatchObject({ draft_page: { slug: 'home', title: 'خانه' } });
+		await fireEvent.input(title, { target: { value: 'خانهٔ تازه' } });
+		await waitFor(() => expect(vi.mocked(settingsApi.previewSite).mock.calls.at(-1)![0]).toMatchObject({ draft_page: { title: 'خانهٔ تازه' } }));
+	});
+
+	it('gives other types no preview', async () => {
+		wide(true);
+		params.type = 'note';
+		vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: '1', version: 1, data: { title: 'x' } } as never);
+		render(EditPage);
+		await screen.findByLabelText('عنوان');
+		await new Promise((r) => setTimeout(r, 450));
+		expect(settingsApi.previewSite).not.toHaveBeenCalled();
+	});
+
+	it('on a narrow screen keeps the form and offers the preview in a sheet', async () => {
+		wide(false);
+		render(EditPage);
+		await screen.findByLabelText('عنوان');
+		await new Promise((r) => setTimeout(r, 450));
+		expect(settingsApi.previewSite).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش' }));
+		await waitFor(() => expect(settingsApi.previewSite).toHaveBeenCalled());
+		expect(await screen.findByRole('dialog')).toBeTruthy();
 	});
 });

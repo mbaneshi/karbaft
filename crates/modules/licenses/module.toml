@@ -1,0 +1,6 @@
+id = "licenses"
+version = "0.1.0"
+label = "مجوزها"
+kernel = ">=0.0.1"
+requires = []
+provides = ["licenses"]
