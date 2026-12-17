@@ -468,6 +468,8 @@ test('keyboard: entity list → editor → save', async ({ page, external }) => 
 	await expect(page.getByRole('gridcell').first()).toBeFocused();
 	await expect(page.getByRole('gridcell').first()).toHaveText('راهنمای مالیات ۱۴۰۵');
 	await page.keyboard.press('Enter');
+	// On a wide screen the row opens in a side panel; its link goes to the full editor.
+	await page.getByRole('dialog').getByRole('link', { name: 'باز کردن کامل' }).click();
 	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
 	const title = page.getByLabel('عنوان', { exact: false }).first();
 	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵');
