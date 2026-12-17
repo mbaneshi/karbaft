@@ -20,8 +20,10 @@ import {
 	contactData,
 	CSV_COLUMNS,
 	domainOf,
+	assetStats,
 	dueFollowUps,
 	foldPhone,
+	funnel,
 	keysOf,
 	readImport,
 	summarize
@@ -171,5 +173,56 @@ describe('pipeline and follow-ups', () => {
 		const { container } = render(FollowUps);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(container.querySelector('[data-testid="followups"]')).toBeNull();
+	});
+});
+
+describe('funnel', () => {
+	const row = (id: string, data: Record<string, unknown>) => ({ id, data });
+	const act = (id: string, kind: string, opportunity: string, asset_tag = '') =>
+		row(id, { kind, opportunity, asset_tag });
+
+	it('counts_found_and_scored', () => {
+		const f = funnel(
+			[row('b1', { score: 80 }), row('b2', { score: 0 }), row('b3', { score: 'x' }), row('b4', { score: null })],
+			[],
+			[]
+		);
+		expect(f.found).toBe(4);
+		expect(f.scored).toBe(2);
+	});
+
+	it('unknown_stage_counts_as_discovered', () => {
+		const f = funnel([], [row('o1', { stage: 'demo' }), row('o2', { stage: 'bogus' }), row('o3', {})], []);
+		expect(f.stages.demo).toBe(1);
+		expect(f.stages.discovered).toBe(2);
+	});
+
+	it('counts_distinct_opportunities_per_kind', () => {
+		const f = funnel(
+			[],
+			[row('o1', { stage: 'won' }), row('o2', {})],
+			[act('a1', 'outreach_sent', 'o1'), act('a2', 'outreach_sent', 'o1'), act('a3', 'outreach_sent', 'o2'), act('a4', 'reply', 'o1'), act('a5', 'link_opened', 'o2')]
+		);
+		expect(f.outreach).toBe(2);
+		expect(f.replies).toBe(1);
+		expect(f.linksOpened).toBe(1);
+		expect(f.won).toBe(1);
+	});
+
+	it('asset_stats_group_by_tag_and_sort', () => {
+		const stats = assetStats(
+			[
+				act('1', 'outreach_sent', 'o1', 'b'),
+				act('2', 'outreach_sent', 'o2', 'b'),
+				act('3', 'outreach_sent', 'o3', 'a'),
+				act('4', 'reply', 'o3', 'a'),
+				act('5', 'outreach_sent', 'o4', 'ghost'),
+				act('6', 'outreach_sent', 'o5', '')
+			],
+			[row('s1', { tag: 'a', title: 'Alpha' }), row('s2', { tag: 'b', title: 'Beta' })]
+		);
+		expect(stats.map((s) => s.tag)).toEqual(['a', 'b', 'ghost']);
+		expect(stats[0]).toEqual({ tag: 'a', title: 'Alpha', sent: 1, replies: 1, opened: 0 });
+		expect(stats[2].title).toBe('ghost');
 	});
 });
