@@ -1,6 +1,6 @@
 # RFC: the foreign lane on ger (aiautobiz): ger as a deploy target, first client in Dubai (driven by #474)
 
-**Status:** draft, written locally, **not pushed**. It becomes a PR only after v0.18.9 is deployed (release-agent's condition), and nothing in it is built until the founder approves it. **Decision owner:** the founder. **ADR:** `docs/adr/0029-foreign-lane.md` (proposed, provisional number). **Drives:** #474.
+**Status:** approved by the founder on 2026-12-18, together with ADR 0029 (accepted). Nothing is built yet; slice S1 may start. **Decision owner:** the founder. **ADR:** `docs/adr/0029-foreign-lane.md`. **Drives:** #474.
 
 > This repository is public. Host-specific details (addresses, firewall rules, ports, users, sudo configuration, the client's identity) are kept in private ops notes and are left out on purpose, as in `2026-12-11-host-agent-wireguard-rfc.md`.
 
@@ -49,7 +49,7 @@ So the questions are how a host abroad is operated, which rules apply there, and
 
 ## 4. Decisions
 
-Each question has options, a recommendation (**R**) and the founder's say. Items marked *proposed* were put forward by the drafting session and accepted by the founder's "go with your proposals" on 2026-12-17; they are still open to change at review.
+Each question has options, a recommendation (**R**) and the founder's say. Items marked *proposed* were put forward by the drafting session; the founder accepted them with this RFC on 2026-12-18.
 
 **Q1. Shape of the third deploy target.** (a) **R** A `foreign` host in the same model as arvan-box: `karb-ctl`, systemd units, SQLite per site, Caddy, `karb-agent`. (b) Containers on k3s now: rejected, it adds an orchestrator for one client. (c) One virtual machine per client: rejected, it multiplies hosts to operate.
 
@@ -135,8 +135,45 @@ Only one session touches the foreign host at a time; each change is announced be
 
 ## 10. Open items for the founder
 
-1. Approve or amend this RFC and ADR 0029.
-2. Confirm the three proposals: English base with Arabic second (Q8), the foreign-lane tag carve-out (Q7), all five slices planned.
-3. The legal check on a UAE client's data in Germany (Q4).
-4. The backup destination (Q9) before a KarBaft site on the foreign host goes live.
-5. After the Iran-to-host measurement, the control channel (Q3).
+Done on 2026-12-18: the founder approved this RFC and ADR 0029, and accepted the three proposals (English base with Arabic second, Q8; the foreign-lane tag carve-out, Q7; all five slices planned). Q8's requirement on the language layer (keep the client's `/en/...` and `/ar/...` URLs) stands and is settled in slice 3.
+
+Still open:
+
+1. The legal check on a UAE client's data in Germany (Q4), before real client data moves into a KarBaft database.
+2. The backup destination (Q9). The founder skipped backups for the client's current stack on 2026-12-17; this is the one accepted gap on the checklist in section 11.1.
+3. After the Iran-to-host measurement, the control channel (Q3).
+
+## 11. Definition of done
+
+Two checklists: when the foreign host counts as in place (like arvan-box, for sites outside Iran), and when the client's previous app may be retired. A box is ticked only with evidence (a command's output, a test, a screenshot), not by assertion.
+
+### 11.1 The host is in place
+
+- [x] ADR 0029 and this RFC are approved (2026-12-18).
+- [ ] `karb-ctl provision`, `upgrade`, `rollback` and `smoke` work on the foreign host, with a binary built for generic `x86-64` (the host's CPU has no AVX2 or BMI2, so a newer build dies with "illegal instruction").
+- [ ] `karb-agent` is installed with the read verbs only, and the control room shows the host's sites and their status.
+- [ ] The operator needs no broad shell: routine steps go through narrow wrappers, and every production step still needs the founder's go (FD-50).
+- [ ] The control channel (Q3) is measured and chosen, and the host keeps serving its sites when the control room cannot reach it.
+- [ ] A foreign client's data is in its own database, there is no Iranian customer data on the host (Q4), and every site on it carries the lane flag.
+- [ ] A backup destination abroad exists and one restore has been rehearsed (Q9). **Accepted gap until the founder chooses a destination.**
+- [ ] An upgrade and a rollback have been rehearsed on a real foreign site.
+
+When the first four boxes are ticked, the host is *ready*. The lane is *proven* only when the next checklist is complete.
+
+### 11.2 The lane is proven
+
+A real foreign business runs on it: the first client's site is served by KarBaft from the foreign host through all five slices (S1 to S5), with **0 differences** against the recorded baseline of its live pages for every path, and its previous app is retired (11.3). This follows KarBaft's own rule that a lane counts as done only when a real business of that kind runs on it.
+
+### 11.3 Retiring the client's previous app
+
+The previous app is switched off only when all of these hold:
+
+- [ ] Slices S1 to S5 are accepted, and the parity comparison against the recorded baseline shows **0 differences** on every recorded page (148 HTML pages when the baseline was taken, 2026-12-17).
+- [ ] A test lead from each form reaches KarBaft, and the owner alert reaches a channel that works abroad (not the Bale group).
+- [ ] The consent-gated tags are checked in a real browser: analytics and ad conversion events still arrive.
+- [ ] Leads created in the previous app since slice S2 are imported once more, so none is lost.
+- [ ] The previous app has stayed on standby (not routed, one proxy line from being routed again) for a **watch period of 14 days**. *Proposed; the founder may change it.*
+- [ ] The search console shows no new coverage or canonical errors.
+- [ ] The founder gives an explicit go.
+
+Order after the go: stop the previous app's container; keep its image and data volume for 30 days; remove its proxy route and its manual deploy scripts; then retire the client's old cloud project after its own hold. Freeing the host's memory (the previous app uses 200 to 440 MiB of a host that has about 2 GiB) is a benefit, not a condition.
