@@ -28,6 +28,7 @@ pub mod settings;
 pub mod site;
 pub mod storage;
 pub mod theme;
+pub mod translations;
 pub mod wallet;
 
 use crate::app::AppState;
@@ -58,6 +59,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     overview::routes,
     onboarding::routes,
     fleet::routes,
+    translations::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.
