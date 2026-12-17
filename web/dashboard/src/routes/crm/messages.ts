@@ -129,6 +129,13 @@ export const CRM = {
 	settingsSaved: 'تنظیمات ذخیره شد.',
 	settingsBadNumber: (label: string, min: number, max: number) => `«${label}» باید عددی صحیح بین ${faDigits(min)} و ${faDigits(max)} باشد.`,
 	settingsBadLink: 'نشانی پایهٔ سایت باید با https:// شروع شود.',
+	settingsQuietEqual: 'ساعت شروع و پایان سکوت نباید برابر باشند.',
+	settingsBadTimezone: 'منطقهٔ زمانی را بنویسید (مثلاً Asia/Tehran، حداکثر ۶۴ نویسه).',
+	settingsLongLine: 'جملهٔ لغو عضویت حداکثر ۲۰۰ نویسه می‌تواند باشد.',
+	checkFailed: 'بررسی این پیش‌نویس انجام نشد؛ تأیید ممکن نیست. صفحه را دوباره باز کنید.',
+	noApprovePermission: 'شما اجازهٔ تأیید ارسال را ندارید.',
+	queuedNote: 'پس از تأیید، پیام در صف ارسال می‌ماند و بعداً قابل لغو نیست.',
+	quietNote: 'ساعت‌های سکوت برای تأیید دستی هم اعمال می‌شود.',
 	settingsNothing: 'تغییری نیست.',
 	coldSms: 'پیامک به کسی که هنوز با ما حرف نزده',
 	coldSmsWarning:

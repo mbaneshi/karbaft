@@ -8,7 +8,7 @@ import { runCommand } from './commands';
 export const attachDemo = (opportunity: string, demoUrl: string) =>
 	runCommand<{ tag: string; link_path: string }>('crm.opportunity.attach_demo', { opportunity, demo_url: demoUrl });
 
-export type OutreachCheck = { ok: boolean; code?: string; recipient_masked: string | null; channel: string; version: number };
+export type OutreachCheck = { ok: boolean; code?: string; recipient_masked: string | null; channel: string; version: number; body: string };
 /** A refusal is a normal result of approve, draft and mark_sent, not an error. */
 export type Refusable<T> = T | { refused: string };
 

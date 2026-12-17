@@ -57,6 +57,10 @@ export function settingsError(s: OutreachSettings): string | null {
 		const v = s[k] as unknown;
 		if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) return CRM.settingsBadNumber(label, min, max);
 	}
+	if (s.quiet_from_hour === s.quiet_to_hour) return CRM.settingsQuietEqual;
+	const tz = s.timezone.trim();
+	if (!tz || tz.length > 64) return CRM.settingsBadTimezone;
+	if (s.optout_line.length > 200) return CRM.settingsLongLine;
 	const link = s.link_base.trim();
 	if (link && !link.startsWith('https://')) return CRM.settingsBadLink;
 	if (s.cold_sms_enabled && !s.optout_line.trim()) return CRM.coldSmsNeedsLine;

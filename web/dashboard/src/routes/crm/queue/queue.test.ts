@@ -7,6 +7,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
 	return { ...real, listEntities: vi.fn() };
 });
+vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/crm', () => ({
 	checkOutreach: vi.fn(),
 	approveOutreach: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('$lib/api/crm', () => ({
 }));
 
 import { Problem } from '$lib/api';
+import * as auth from '$lib/api/auth';
 import * as crm from '$lib/api/crm';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
@@ -94,7 +96,8 @@ const page = (items: unknown[], ref_titles: Record<string, string> = {}) => ({ i
 const row = (id: string, data: D, updated_at = '2026-12-17T10:00:00.000Z') => ({ id, version: 3, data, updated_at });
 const draft = (id: string, extra: D = {}, at?: string) =>
 	row(id, { opportunity: 'o1', asset_tag: 'intro-1', channel: 'manual', body: `متن ${id}`, state: 'draft', ...extra }, at);
-const ok = (extra: Partial<crm.OutreachCheck> = {}): crm.OutreachCheck => ({ ok: true, recipient_masked: null, channel: 'manual', version: 3, ...extra });
+const ok = (extra: Partial<crm.OutreachCheck> = {}): crm.OutreachCheck => ({ ok: true, recipient_masked: null, channel: 'manual', version: 3, body: 'متن m', ...extra });
+const checkBy = (over: Record<string, Partial<crm.OutreachCheck>> = {}) => (async (id: string) => ok({ body: `متن ${id}`, ...(over[id] ?? {}) })) as never;
 
 function setup(drafts: unknown[], settings: unknown[] = []) {
 	vi.mocked(mods.modules).mockResolvedValue([
@@ -107,18 +110,21 @@ function setup(drafts: unknown[], settings: unknown[] = []) {
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(crm.reconcileOutreach).mockResolvedValue({ sent: 0, failed: 0 });
+	vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'o', perms: ['*:*'] } as auth.Me);
 });
 
 describe('the approval queue page', () => {
 	it('reconciles once on open and lists drafts newest first, never a raw number', async () => {
 		setup([draft('d1', {}, '2026-12-16T10:00:00.000Z'), draft('d2', { channel: 'sms' }, '2026-12-17T10:00:00.000Z'), draft('d3', { state: 'sent_manual' })]);
-		vi.mocked(crm.checkOutreach).mockImplementation((async (id: string) =>
-			id === 'd2' ? ok({ channel: 'sms', recipient_masked: '0912***4567' }) : ok()) as never);
+		vi.mocked(crm.checkOutreach).mockImplementation(
+			checkBy({ d2: { channel: 'sms', recipient_masked: '***4567', body: 'متن d2\nلغو ۱۱' } })
+		);
 		render(Queue);
 		const rows = await screen.findAllByTestId('draft');
 		expect(rows).toHaveLength(2);
 		expect(rows[0].textContent).toContain('متن d2');
-		expect(rows[0].textContent).toContain('0912***4567');
+		expect(rows[0].textContent).toContain('***4567');
+		expect(rows[0].textContent).toContain('لغو ۱۱');
 		expect(rows[0].textContent).toContain('intro-1');
 		expect(rows[0].textContent).toContain('پیامک');
 		expect(rows[0].textContent).toContain(CRM.states.draft);
@@ -129,7 +135,7 @@ describe('the approval queue page', () => {
 
 	it('offers «تأیید و ارسال» for bale and sms and «تأیید» for manual, only when check is ok', async () => {
 		setup([draft('s', { channel: 'sms' }), draft('m')]);
-		vi.mocked(crm.checkOutreach).mockResolvedValue(ok());
+		vi.mocked(crm.checkOutreach).mockImplementation(checkBy());
 		render(Queue);
 		const rows = await screen.findAllByTestId('draft');
 		const by = (t: string) => rows.find((r) => r.textContent?.includes(t))!;
@@ -140,7 +146,7 @@ describe('the approval queue page', () => {
 
 	it('a draft whose check fails has no approve button and shows the Persian reason', async () => {
 		setup([draft('x', { channel: 'sms' })]);
-		vi.mocked(crm.checkOutreach).mockResolvedValue({ ok: false, code: 'cold_sms_disabled', recipient_masked: null, channel: 'sms', version: 3 });
+		vi.mocked(crm.checkOutreach).mockResolvedValue({ ok: false, code: 'cold_sms_disabled', recipient_masked: '***4567', channel: 'sms', version: 3, body: 'متن m' });
 		render(Queue);
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(r.textContent).toContain(refusalMessage('cold_sms_disabled')));
@@ -161,7 +167,7 @@ describe('the approval queue page', () => {
 
 	it('approve passes the version from check, once, and a queued sms leaves the waiting list', async () => {
 		setup([draft('s', { channel: 'sms' })]);
-		vi.mocked(crm.checkOutreach).mockResolvedValue(ok({ channel: 'sms', recipient_masked: '0912***4567', version: 7 }));
+		vi.mocked(crm.checkOutreach).mockResolvedValue(ok({ channel: 'sms', recipient_masked: '***4567', body: 'متن s', version: 7 }));
 		vi.mocked(crm.approveOutreach).mockResolvedValue({ state: 'queued' });
 		render(Queue);
 		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید و ارسال:/ }));
@@ -196,7 +202,7 @@ describe('the approval queue page', () => {
 
 	it('a refusal shows its Persian message, keeps the row and re-checks it', async () => {
 		setup([draft('m')]);
-		vi.mocked(crm.checkOutreach).mockResolvedValueOnce(ok()).mockResolvedValueOnce({ ok: false, code: 'cap_daily', recipient_masked: null, channel: 'manual', version: 3 });
+		vi.mocked(crm.checkOutreach).mockResolvedValueOnce(ok()).mockResolvedValueOnce({ ok: false, code: 'cap_daily', recipient_masked: null, channel: 'manual', version: 3, body: 'متن m' });
 		vi.mocked(crm.approveOutreach).mockResolvedValue({ refused: 'cap_daily' });
 		render(Queue);
 		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید:/ }));
@@ -209,15 +215,72 @@ describe('the approval queue page', () => {
 
 	it('stale_draft re-checks that row and offers approve again at the new version', async () => {
 		setup([draft('m')]);
-		vi.mocked(crm.checkOutreach).mockResolvedValueOnce(ok({ version: 3 })).mockResolvedValueOnce(ok({ version: 4 }));
+		vi.mocked(crm.checkOutreach)
+			.mockResolvedValueOnce(ok({ version: 3, body: 'متن قدیمی' }))
+			.mockResolvedValueOnce(ok({ version: 4, body: 'متن تازه' }));
 		vi.mocked(crm.approveOutreach).mockResolvedValueOnce({ refused: 'stale_draft' }).mockResolvedValueOnce({ state: 'approved' });
 		render(Queue);
 		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید:/ }));
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(r.textContent).toContain(refusalMessage('stale_draft')));
 		expect(crm.checkOutreach).toHaveBeenCalledTimes(2);
+		// The new body is on screen before approve is offered again, and the old one is gone.
+		expect(r.textContent).toContain('متن تازه');
+		expect(r.textContent).not.toContain('متن قدیمی');
 		await fireEvent.click(within(r).getByRole('button', { name: /^تأیید:/ }));
 		await waitFor(() => expect(crm.approveOutreach).toHaveBeenLastCalledWith('m', 4));
+	});
+
+	it('shows the checked body, not the listed one', async () => {
+		setup([draft('m')]);
+		vi.mocked(crm.checkOutreach).mockResolvedValue(ok({ body: 'متن دقیق\nلغو ۱۱' }));
+		render(Queue);
+		const r = await screen.findByTestId('draft');
+		await waitFor(() => expect(r.textContent).toContain('لغو ۱۱'));
+		expect(r.textContent).not.toContain('متن m');
+	});
+
+	it('says so on the row when the check call fails', async () => {
+		setup([draft('m')]);
+		vi.mocked(crm.checkOutreach).mockRejectedValue(new Error('boom'));
+		render(Queue);
+		const r = await screen.findByTestId('draft');
+		await waitFor(() => expect(r.textContent).toContain(CRM.checkFailed));
+		expect(within(r).queryByRole('button', { name: /^تأیید:/ })).toBeNull();
+	});
+
+	it('shows the honest notes: quiet hours on every row, no cancel after queueing on bale and sms', async () => {
+		setup([draft('s', { channel: 'sms' }), draft('m')]);
+		vi.mocked(crm.checkOutreach).mockImplementation(checkBy());
+		render(Queue);
+		const rows = await screen.findAllByTestId('draft');
+		for (const r of rows) expect(r.textContent).toContain(CRM.quietNote);
+		const by = (t: string) => rows.find((r) => r.textContent?.includes(t))!;
+		await waitFor(() => expect(by('متن s').textContent).toContain(CRM.queuedNote));
+		expect(by('متن m').textContent).not.toContain(CRM.queuedNote);
+	});
+
+	it('a forbidden approve says so in Persian and keeps the row', async () => {
+		setup([draft('m')]);
+		vi.mocked(crm.checkOutreach).mockResolvedValue(ok());
+		vi.mocked(crm.approveOutreach).mockRejectedValue(new Problem({ status: 403, title: 'x', code: 'auth.forbidden' } as never));
+		render(Queue);
+		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید:/ }));
+		const r = await screen.findByTestId('draft');
+		await waitFor(() => expect(r.textContent).toContain(CRM.noApprovePermission));
+		expect(r.textContent).toContain('متن m');
+	});
+
+	it('hides approve and mark-sent without the approve permission', async () => {
+		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'x', perms: ['crm_outreach_draft:write'] } as auth.Me);
+		setup([draft('m'), draft('a', { state: 'approved' })]);
+		vi.mocked(crm.checkOutreach).mockResolvedValue(ok());
+		render(Queue);
+		const rows = await screen.findAllByTestId('draft');
+		await waitFor(() => expect(crm.checkOutreach).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: /^تأیید:/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: /^ثبت ارسال دستی:/ })).toBeNull();
+		expect(rows[0].textContent).toContain(CRM.noApprovePermission);
 	});
 
 	it('reject asks for a reason first and sends it', async () => {
@@ -239,7 +302,7 @@ describe('the approval queue page', () => {
 
 	it('does not render an empty opportunity quote or an empty code', async () => {
 		setup([draft('x', { opportunity: 'zz' })]);
-		vi.mocked(crm.checkOutreach).mockResolvedValue({ ok: false, recipient_masked: null, channel: 'manual', version: 3 });
+		vi.mocked(crm.checkOutreach).mockResolvedValue({ ok: false, recipient_masked: null, channel: 'manual', version: 3, body: 'متن m' });
 		render(Queue);
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(within(r).queryByText(CRM.rowChecking)).toBeNull());
@@ -284,6 +347,28 @@ describe('outreach settings in the queue', () => {
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadLink);
 		expect(crm.setOutreachSettings).not.toHaveBeenCalled();
+	});
+
+	it('refuses equal quiet hours, a long opt-out line and a bad timezone, and trims the link', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, link_base: 'https://t.ir' });
+		await open();
+		await fireEvent.input(screen.getByLabelText(CRM.quietFrom), { target: { value: '9' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsQuietEqual);
+		await fireEvent.input(screen.getByLabelText(CRM.quietFrom), { target: { value: '21' } });
+		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: '' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadTimezone);
+		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: 'Asia/Tehran' } });
+		await fireEvent.input(screen.getByLabelText(CRM.optoutLine), { target: { value: 'x'.repeat(201) } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsLongLine);
+		expect(crm.setOutreachSettings).not.toHaveBeenCalled();
+		await fireEvent.input(screen.getByLabelText(CRM.optoutLine), { target: { value: '' } });
+		await fireEvent.input(screen.getByLabelText(CRM.linkBase), { target: { value: '  https://t.ir  ' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		await waitFor(() => expect(crm.setOutreachSettings).toHaveBeenCalledWith({ link_base: 'https://t.ir' }));
 	});
 
 	it('takes the saved baseline from what the server returned', async () => {

@@ -11,7 +11,9 @@
 		type OutreachSettings
 	} from '$lib/api/crm';
 	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
+	import { me } from '$lib/api/auth';
 	import { jalali } from '$lib/jalali';
+	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { crmInfo, listAll } from '../data';
 	import { CRM } from '../messages';
@@ -39,6 +41,8 @@
 	let rows = $state<QueueRow[] | null>(null);
 	let titles = $state<Record<string, string>>({});
 	let attempt = $state(0);
+	let perms = $state<string[]>([]);
+	const canApprove = $derived(allowed(perms, 'crm_outreach:approve'));
 	let reconciled = false;
 
 	let rejectFor = $state<QueueRow | null>(null);
@@ -52,6 +56,8 @@
 	let settingsBusy = $state(false);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
+	/** approve and mark_sent need their own permission; a 403 there says so. */
+	const approveMessage = (e: unknown) => (e instanceof Problem && e.status === 403 ? CRM.noApprovePermission : message(e));
 
 	async function load() {
 		failure = '';
@@ -94,15 +100,25 @@
 
 	async function recheck(r: QueueRow) {
 		r.checking = true;
+		if (r.notice === CRM.checkFailed) r.notice = '';
 		try {
 			r.check = await checkOutreach(r.id);
 			r.version = r.check.version;
+			// What the founder reads is what approve would send at this version.
+			r.data = { ...r.data, body: r.check.body };
 		} catch {
 			r.check = null;
+			r.notice = CRM.checkFailed;
 		} finally {
 			r.checking = false;
 		}
 	}
+
+	$effect(() => {
+		me()
+			.then((u) => (perms = u.perms))
+			.catch(() => (perms = []));
+	});
 
 	$effect(() => {
 		void attempt;
@@ -139,7 +155,7 @@
 			r.check = null;
 			toasts.show(res.state === 'approved' ? CRM.approvedManual : CRM.approvedSent, 'success');
 		} catch (e) {
-			r.notice = message(e);
+			r.notice = approveMessage(e);
 		} finally {
 			r.busy = false;
 		}
@@ -157,7 +173,7 @@
 			leave(r, res.state);
 			toasts.show(CRM.markedSent, 'success');
 		} catch (e) {
-			r.notice = message(e);
+			r.notice = approveMessage(e);
 		} finally {
 			r.busy = false;
 		}
@@ -194,6 +210,7 @@
 	async function saveSettings(e: SubmitEvent) {
 		e.preventDefault();
 		settingsFailure = '';
+		form.link_base = form.link_base.trim();
 		const invalid = settingsError(form);
 		if (invalid) {
 			settingsFailure = invalid;
@@ -256,13 +273,16 @@
 			{/if}
 			{#if r.notice}<p class="reason" role="alert">{r.notice}</p>{/if}
 			{#if waitsForFounder(state)}
+				<p class="sub">{CRM.quietNote}</p>
+				{#if r.data.channel !== 'manual'}<p class="sub">{CRM.queuedNote}</p>{/if}
+				{#if !canApprove}<p class="sub">{CRM.noApprovePermission}</p>{/if}
 				<div class="actions">
-					{#if state === 'draft' && r.check?.ok}
+					{#if canApprove && state === 'draft' && r.check?.ok}
 						<Button variant="primary" loading={r.busy} aria-label={CRM.rowLabel(r.data.channel === 'manual' ? CRM.approve : CRM.approveSend, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => void approve(r)}>
 							{r.data.channel === 'manual' ? CRM.approve : CRM.approveSend}
 						</Button>
 					{/if}
-					{#if state === 'approved'}
+					{#if canApprove && state === 'approved'}
 						<Button variant="primary" loading={r.busy} aria-label={CRM.rowLabel(CRM.markSent, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => void markSent(r)}>{CRM.markSent}</Button>
 					{/if}
 					{#if state === 'draft'}
