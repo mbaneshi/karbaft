@@ -57,7 +57,9 @@ fn ids(data: &Value) -> Vec<&str> {
 async fn empty_store_is_not_found() {
     let s = site_with(vec![]).await;
     let mut read = Read::begin(s.pool()).await.unwrap();
-    let e = list_page(&mut read, PageInput::default()).await.unwrap_err();
+    let e = list_page(&mut read, PageInput::default())
+        .await
+        .unwrap_err();
     assert!(matches!(e, PageError::NotFound));
     let e = detail_page(&mut read, by_id("x")).await.unwrap_err();
     assert!(matches!(e, PageError::NotFound));

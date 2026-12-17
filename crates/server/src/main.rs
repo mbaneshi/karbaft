@@ -107,6 +107,18 @@ enum DataCommand {
         #[arg(long)]
         backup_dir: PathBuf,
     },
+    /// Load bulk data through a module's `<module>.import` command: each
+    /// line of `--input` (JSONL) is one command input, run in order. Stops
+    /// at the first bad line; lines before it stay.
+    Import {
+        #[arg(long)]
+        config: PathBuf,
+        /// The command, e.g. `licenses.import`. Only names ending `.import`.
+        #[arg(long)]
+        command: String,
+        #[arg(long)]
+        input: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -408,13 +420,20 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn data_command(command: DataCommand) -> anyhow::Result<()> {
-    let DataCommand::Put {
-        config,
-        table,
-        key,
-        sets,
-        backup_dir,
-    } = command;
+    let (config, table, key, sets, backup_dir) = match command {
+        DataCommand::Put {
+            config,
+            table,
+            key,
+            sets,
+            backup_dir,
+        } => (config, table, key, sets, backup_dir),
+        DataCommand::Import {
+            config,
+            command,
+            input,
+        } => return data_import(config, &command, &input).await,
+    };
     let sets = sets
         .iter()
         .map(|s| {
@@ -462,6 +481,56 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         "{table} {key}: set {} column(s); event seq {seq}",
         sets.len()
     );
+    Ok(())
+}
+
+/// `karb data import`: runs `command` once per JSONL line as the operator,
+/// holding only `<module>:manage`. Through the command registry, so the
+/// command's own checks and audit apply.
+async fn data_import(
+    config: PathBuf,
+    command: &str,
+    input: &std::path::Path,
+) -> anyhow::Result<()> {
+    use std::io::BufRead;
+    let module = command
+        .strip_suffix(".import")
+        .filter(|m| !m.is_empty() && !m.contains('.'))
+        .with_context(|| format!("{command:?} is not an import command (<module>.import)"))?;
+    let file =
+        std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
+    let config = Config::load(&config)?;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let operator = auth::Actor {
+        sub: "operator:cli".to_owned(),
+        username: "operator".to_owned(),
+        perms: vec![format!("{module}:manage")],
+        kind: auth::ActorKind::Human,
+    };
+    let ctx = karb_core::ctx::Ctx::system(operator);
+    let mut batches = 0usize;
+    for (i, line) in std::io::BufReader::new(file).lines().enumerate() {
+        let n = i + 1;
+        let line = line.with_context(|| format!("line {n}: reading"))?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let value: serde_json::Value =
+            serde_json::from_str(&line).with_context(|| format!("line {n}: not JSON"))?;
+        state
+            .commands
+            .run(&ctx, command, value)
+            .await
+            .map_err(|e| anyhow::anyhow!("line {n}: {e}"))?;
+        batches += 1;
+    }
+    println!("imported {batches} batches");
     Ok(())
 }
 
