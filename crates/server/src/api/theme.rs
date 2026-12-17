@@ -119,13 +119,21 @@ fn draft_page(mut v: Value) -> Result<Page, Problem> {
     if !errors.is_empty() {
         return Err(Problem::from(CommandError::Invalid(errors)));
     }
-    serde_json::from_value(v).map_err(|_| {
+    // The same lenient reader the public site uses for stored pages, after the checks above.
+    let complete = v["slug"].is_string()
+        && v["title"].as_str().is_some_and(|t| !t.is_empty())
+        && v["doc"].is_object();
+    let needs = || {
         Problem::invalid_field(
             "/draft_page",
             "required",
             "a page needs a slug, a title and a doc",
         )
-    })
+    };
+    if !complete {
+        return Err(needs());
+    }
+    public::lenient_page(&v).ok_or_else(needs)
 }
 
 /// `POST /v1/theme/preview` (FD-27 faithful preview): one of the site's own
