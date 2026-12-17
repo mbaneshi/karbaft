@@ -911,6 +911,12 @@ async fn prepare(w: &World, name: &str) -> Value {
             shop_parents(w).await;
             json!({"category": "k1-shop-cat", "attributes": []})
         }
+        // Licences: a batch of one licence with one item; it logs the batch.
+        "licenses.import" => json!({"licenses": [{
+            "id": "k1-license", "title": "مجوز", "sector": "صنفی",
+            "source_url": "https://example.test/k1", "retrieved_at": "2026-11-25T19:06:48Z",
+            "items": [{"kind": "cost", "seq": 1, "label": "هزینه"}],
+        }]}),
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             crm_parents(w).await;
