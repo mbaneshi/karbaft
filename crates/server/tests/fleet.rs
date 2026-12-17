@@ -372,13 +372,15 @@ async fn unreadable_signing_key_refuses_to_start() {
 
 async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let (app, state) = build_app_with(
-        Config::minimal(dir.path()),
-        modules(),
-        Capabilities::default(),
-    )
-    .await
-    .unwrap();
+    let (app, state) = app_with_admin_config(Config::minimal(dir.path())).await;
+    (app, state, dir)
+}
+
+/// [`app_with_admin`] for a given config (e.g. one with `[control_room]`).
+async fn app_with_admin_config(config: Config) -> (Router, AppState) {
+    let (app, state) = build_app_with(config, modules(), Capabilities::default())
+        .await
+        .unwrap();
     create_user(&state.pool, "owner", "pw-123456", "admin")
         .await
         .unwrap();
@@ -391,7 +393,7 @@ async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
     create_user(&state.pool, "editor", "pw-123456", "editor")
         .await
         .unwrap();
-    (app, state, dir)
+    (app, state)
 }
 
 /// The API as a control room serving `hosts` would: the same state with a
@@ -540,12 +542,7 @@ async fn status_reports_the_provision_zone() {
         control_room: Some(control_room(key)),
         ..Config::minimal(dir.path())
     };
-    let (app, state) = build_app_with(config, modules(), Capabilities::default())
-        .await
-        .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
-        .await
-        .unwrap();
+    let (app, state) = app_with_admin_config(config).await;
     let owner = login(&app, "owner").await;
 
     // No zone configured: the field is there and null.
