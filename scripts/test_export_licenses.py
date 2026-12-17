@@ -1,0 +1,106 @@
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "export-licenses.py")
+
+TYPES = """CREATE TABLE license_types (
+  id TEXT PRIMARY KEY, uid TEXT, code TEXT, title_fa TEXT NOT NULL, official_title_fa TEXT,
+  org1_name TEXT, introduction_fa TEXT, guide_message_fa TEXT, receive_method TEXT,
+  issue_duration TEXT, issue_duration_unit TEXT, validity TEXT, validity_unit TEXT,
+  source_url TEXT NOT NULL, catalog_retrieved_at TEXT NOT NULL, detail_retrieved_at TEXT)"""
+FACTS = "CREATE TABLE license_facts (license_id TEXT PRIMARY KEY, sector TEXT NOT NULL)"
+ITEMS = """CREATE TABLE license_items (
+  license_id TEXT NOT NULL, kind TEXT NOT NULL, seq INTEGER NOT NULL, label_fa TEXT NOT NULL,
+  description_fa TEXT, amount TEXT, PRIMARY KEY (license_id, kind, seq))"""
+
+
+def build(path):
+    db = sqlite3.connect(path)
+    for ddl in (TYPES, FACTS, ITEMS):
+        db.execute(ddl)
+    rows = [
+        ("1", "c1", "الف", "رسمی الف", "اتحادیه", "7", "روز کاری", "5", "سال",
+         "2026-11-25T10:00:00Z", "2026-11-26T10:00:00Z"),
+        ("2", None, "ب", None, None, None, None, None, None, "2026-11-25T10:00:00Z", None),
+        ("3", "c3", "ج", None, "سازمان", "3", None, None, None, "2026-11-25T10:00:00Z", None),
+    ]
+    for r in rows:
+        db.execute(
+            "INSERT INTO license_types (id, code, title_fa, official_title_fa, org1_name,"
+            " issue_duration, issue_duration_unit, validity, validity_unit, source_url,"
+            " catalog_retrieved_at, detail_retrieved_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,'https://x.test/'||?,?,?)",
+            (*r[:9], r[0], r[9], r[10]),
+        )
+        db.execute("INSERT INTO license_facts VALUES (?, ?)", (r[0], "صنفی"))
+    db.executemany(
+        "INSERT INTO license_items VALUES (?,?,?,?,?,?)",
+        [
+            ("1", "document", 1, "مدرک", None, None),
+            ("1", "condition", 2, "شرط دوم", "توضیح", None),
+            ("1", "condition", 1, "شرط اول", None, None),
+            ("1", "cost", 1, "هزینه", None, "۱۰۰"),
+        ],
+    )
+    db.commit()
+    db.close()
+
+
+class Export(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.src = os.path.join(self.dir.name, "src.sqlite")
+        self.out = os.path.join(self.dir.name, "out.jsonl")
+        build(self.src)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_export(self, *extra):
+        subprocess.run([sys.executable, SCRIPT, self.src, self.out, *extra], check=True)
+        with open(self.out, encoding="utf-8") as f:
+            return [json.loads(line) for line in f]
+
+    def test_batches_and_fields(self):
+        lines = self.run_export("--batch", "2")
+        self.assertEqual([len(b["licenses"]) for b in lines], [2, 1])
+        first = lines[0]["licenses"][0]
+        self.assertEqual(first["id"], "1")
+        self.assertEqual(first["title"], "الف")
+        self.assertEqual(first["official_title"], "رسمی الف")
+        self.assertEqual(first["issuer"], "اتحادیه")
+        self.assertEqual(first["sector"], "صنفی")
+        self.assertEqual(first["issue_duration"], "7 روز کاری")
+        self.assertEqual(first["validity"], "5 سال")
+        self.assertEqual(first["retrieved_at"], "2026-11-26T10:00:00Z")
+        self.assertEqual(first["source_url"], "https://x.test/1")
+        self.assertEqual(
+            [(i["kind"], i["seq"]) for i in first["items"]],
+            [("condition", 1), ("condition", 2), ("cost", 1), ("document", 1)],
+        )
+        self.assertEqual(first["items"][2]["amount"], "۱۰۰")
+
+    def test_nulls_stay_null(self):
+        lines = self.run_export("--batch", "2")
+        second = lines[0]["licenses"][1]
+        for key in ("code", "official_title", "issuer", "issue_duration", "validity"):
+            self.assertIsNone(second[key], key)
+        self.assertEqual(second["items"], [])
+        self.assertEqual(second["retrieved_at"], "2026-11-25T10:00:00Z")
+        third = lines[1]["licenses"][0]
+        self.assertEqual(third["issue_duration"], "3")
+
+    def test_source_is_opened_read_only(self):
+        before = os.path.getmtime(self.src)
+        self.run_export()
+        self.assertEqual(before, os.path.getmtime(self.src))
+
+
+if __name__ == "__main__":
+    unittest.main()
