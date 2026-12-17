@@ -18,6 +18,7 @@ describe('menu registry', () => {
 			'/',
 			'/guide',
 			'/settings/site',
+			'/translations',
 			'/e/note',
 			'/agent',
 			'/bazdid',
@@ -88,7 +89,7 @@ describe('menu registry', () => {
 		const sections = groupMenu(buildMenu(routeMenus, full)).map((s) => [s.id, s.items.map((e) => e.href)]);
 		expect(sections).toEqual([
 			['home', ['/', '/guide']],
-			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop']],
+			['site', ['/settings/site', '/settings/theme', '/settings/chrome', '/settings/shop', '/translations']],
 			['content', ['/e/page', '/e/post', '/e/faq_item', '/files']],
 			['assistant', ['/agent', '/settings/brain']],
 			['audience', ['/e/lead', '/bazdid', '/end-users']],

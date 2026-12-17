@@ -104,6 +104,15 @@ enum TranslationsCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Print a ready-to-fill import file: every field still to translate, with
+    /// its base text, for one language.
+    Missing {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        /// `ar` or `en`.
+        lang: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -444,7 +453,27 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                 },
         } => translations_import(config, &file, dry_run).await,
+        Command::Translations {
+            command: TranslationsCommand::Missing { config, lang },
+        } => translations_missing(config, lang).await,
     }
+}
+
+/// `karb translations missing`: read-only, no command is run.
+async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<()> {
+    let lang: karb_core::text::Lang = serde_json::from_value(serde_json::Value::String(lang))
+        .context("the language is `ar` or `en`")?;
+    let config = Config::load(&config)?;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let rows = karb_server::translations_view::missing(&state, lang).await?;
+    println!("{}", serde_json::to_string_pretty(&rows)?);
+    Ok(())
 }
 
 /// `karb translations import`: as the operator, holding only

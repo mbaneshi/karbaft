@@ -268,7 +268,7 @@ impl Command for SetTranslation {
                 ));
             }
             if i.target_type == "page" && !translatable::untranslatable_blocks(&src).is_empty() {
-                return Err(bad("/published", "translation.untranslatable", "the page has blocks whose text cannot be translated yet (only hero and text can); keep it a draft".into()));
+                return Err(bad("/published", "translation.untranslatable", "the page has blocks whose text cannot be translated yet (blocks added by modules, such as the shop); keep it a draft".into()));
             }
         }
         let id = format!("{}:{}:{}", i.target_type, i.target_id, i.lang.as_str());
