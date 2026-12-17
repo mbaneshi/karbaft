@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Refuse a release without its note (#456).
+# Usage: scripts/check-release-note vX.Y.Z
+# Passes when docs/releases/vX.Y.Z.md exists and has real content (not just
+# whitespace and a heading). Run from anywhere; paths are relative to the repo.
+set -euo pipefail
+
+tag="${1:-}"
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "usage: check-release-note vX.Y.Z (got '${tag}')" >&2
+  exit 2
+fi
+
+root="${RELEASE_NOTES_ROOT:-$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+note="$root/docs/releases/$tag.md"
+
+if [[ ! -f "$note" ]]; then
+  echo "release note missing: docs/releases/$tag.md" >&2
+  echo "write it (see docs/releases/README.md), merge it to dev, then cut $tag." >&2
+  exit 1
+fi
+
+# Content beyond blank lines and the first '# ' heading.
+body="$(grep -v '^[[:space:]]*$' "$note" | grep -v '^# ' || true)"
+if [[ -z "$body" ]]; then
+  echo "release note is empty: docs/releases/$tag.md has no text besides its heading" >&2
+  exit 1
+fi
+
+echo "release note ok: docs/releases/$tag.md"
