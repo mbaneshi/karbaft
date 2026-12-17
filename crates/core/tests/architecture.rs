@@ -60,7 +60,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 25,900 by the theme looks (`core-change`): `ThemeSettings.look`,
 /// the one new owner choice (eleven ids, Persian names). It is kernel because
 /// theme settings and their schema live here.
-const CORE_LINE_BUDGET: usize = 25_900;
+/// Raised to 25,920 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
+/// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
+/// `[apps]` in config; the looks and the mounts together need 25,920.
+const CORE_LINE_BUDGET: usize = 25_920;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
