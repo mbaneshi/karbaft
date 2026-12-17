@@ -46,6 +46,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             log_refused(id, why);
         }
     }
+    warn_about_exposure(&state.config, &ids);
     let mut router = Router::new();
     for (module, mount) in mounts {
         let prefix = mount.prefix;
@@ -93,6 +94,22 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     router
 }
 
+/// Warns (once, at boot) about each servable mount that may expose private data.
+fn warn_about_exposure(config: &Config, ids: &[&str]) {
+    let mut private = vec![
+        ("data directory", config.data_dir.clone()),
+        ("storage directory", local_dir(config)),
+    ];
+    private.extend(KNOWN_PRIVATE.map(|(what, path)| (what, PathBuf::from(path))));
+    for id in ids {
+        if let Ok(Some(root)) = app_dir(config, id) {
+            for warning in exposure_warnings(id, &root, &private) {
+                tracing::warn!("{warning}");
+            }
+        }
+    }
+}
+
 /// What the boot log says about `[apps]`, given the compiled mounts' modules.
 fn config_warnings(
     apps: &BTreeMap<String, PathBuf>,
@@ -119,16 +136,88 @@ fn config_warnings(
     nobody.into_iter().chain(each).collect()
 }
 
+/// How many directory entries the boot scan looks at.
+const SCAN_LIMIT: usize = 2000;
+/// How many suspicious names a warning lists.
+const NAMES_SHOWN: usize = 12;
+
+/// Where private data lives on a standard install, besides the configured
+/// `data_dir` and storage directory (which are refused outright). The backup
+/// directory is a command-line argument the server never sees, so the
+/// documented default and the config directory are named here; anything else
+/// is caught by the file-name scan.
+const KNOWN_PRIVATE: [(&str, &str); 2] = [
+    ("site config directory", "/etc/karb"),
+    ("backup directory", "/var/lib/private/karb-backups"),
+];
+
+/// Whether `name` looks like something a site keeps private: config, key,
+/// database dump or backup, archive, or an env file.
+fn looks_private(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n == ".env"
+        || n.starts_with(".env.")
+        || n.contains(".tar")
+        || [
+            ".toml", ".key", ".sql", ".dump", ".sqlite", ".sqlite3", ".db", ".age",
+        ]
+        .iter()
+        .any(|ext| n.ends_with(ext))
+}
+
+/// Names (sorted, at most [`NAMES_SHOWN`]) among the first `limit` entries of
+/// `dir` that [`looks_private`]. Top level only.
+fn suspicious_names(dir: &FsPath, limit: usize) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = entries
+        .take(limit)
+        .filter_map(Result::ok)
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| looks_private(n))
+        .collect();
+    found.sort();
+    found.truncate(NAMES_SHOWN);
+    found
+}
+
+/// Loud boot warnings for a mount whose canonical directory `root` may hand
+/// members private data: it overlaps (is, holds, or is inside) one of
+/// `private`'s paths, or its top level holds private-looking files. Never
+/// changes what is served.
+fn exposure_warnings(key: &str, root: &FsPath, private: &[(&str, PathBuf)]) -> Vec<String> {
+    let overlaps = private.iter().filter_map(|(what, path)| {
+        let path = std::fs::canonicalize(path).ok()?;
+        let overlap = within(&path, root).unwrap_or(false) || within(root, &path).unwrap_or(false);
+        overlap.then(|| {
+            format!(
+                "[apps] {key}: {} overlaps the {what} ({}); every signed-in member can download files from the mount",
+                root.display(),
+                path.display()
+            )
+        })
+    });
+    let names = suspicious_names(root, SCAN_LIMIT);
+    let files = (!names.is_empty()).then(|| {
+        format!(
+            "[apps] {key}: {} holds files that look private ({}); every signed-in member can download them",
+            root.display(),
+            names.join(", ")
+        )
+    });
+    overlaps.chain(files).collect()
+}
+
 /// The canonical directory to serve from, or `None` when the app is absent.
 /// Resolved per request, so a deploy may swap a symlink under a running site.
 fn root_of(state: &AppState, module: &str) -> Option<PathBuf> {
     if !state.modules.is_enabled(module) || !state.end_users.enabled() {
         return None;
     }
-    app_dir(&state.config, module).unwrap_or_else(|why| {
-        log_refused(module, why);
-        None
-    })
+    // A refusal was logged once at boot ([`routes`]); logging it here would
+    // write one error line per request.
+    app_dir(&state.config, module).unwrap_or(None)
 }
 
 fn log_refused(module: &str, why: &str) {
@@ -387,6 +476,90 @@ mod tests {
         let w = config_warnings(&apps, &["cad"], false);
         assert!(w.len() == 1 && w[0].contains("[end_users]"), "{w:?}");
         assert!(config_warnings(&BTreeMap::new(), &["cad"], false).is_empty());
+    }
+
+    fn touch(dir: &FsPath, name: &str) {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+
+    #[test]
+    fn a_plain_web_build_draws_no_exposure_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(dir.path(), "index.html");
+        std::fs::create_dir(dir.path().join("assets")).unwrap();
+        touch(&dir.path().join("assets"), "app.js");
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        assert!(exposure_warnings("cad", &root, &[]).is_empty());
+    }
+
+    #[test]
+    fn warns_when_the_mount_overlaps_a_private_path_either_way() {
+        let top = tempfile::tempdir().unwrap();
+        let top = std::fs::canonicalize(top.path()).unwrap();
+        let backups = top.join("backups");
+        std::fs::create_dir_all(backups.join("inner")).unwrap();
+        let private = [("backup directory", backups.clone())];
+        for mount in [top.clone(), backups.clone(), backups.join("inner")] {
+            let w = exposure_warnings("cad", &mount, &private);
+            assert!(
+                w.len() == 1
+                    && w[0].contains("[apps] cad")
+                    && w[0].contains("backup directory")
+                    && w[0].contains(&mount.display().to_string()),
+                "{mount:?}: {w:?}"
+            );
+        }
+        let sibling = top.join("web");
+        std::fs::create_dir(&sibling).unwrap();
+        assert!(exposure_warnings("cad", &sibling, &private).is_empty());
+        // A private path that does not exist cannot overlap.
+        let gone = [("x", top.join("nope"))];
+        assert!(exposure_warnings("cad", &sibling, &gone).is_empty());
+    }
+
+    #[test]
+    fn warns_about_private_looking_files_at_the_top_level() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = [
+            "site.toml",
+            "signing.KEY",
+            "dump.sql",
+            "a.dump",
+            "x.sqlite",
+            "karb-2026.db",
+            "b.tar",
+            "b.tar.gz",
+            "s.age",
+            ".env",
+            ".env.production",
+        ];
+        for n in names {
+            touch(dir.path(), n);
+        }
+        touch(dir.path(), "index.html");
+        touch(dir.path(), "app.js");
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let w = exposure_warnings("cad", &root, &[]);
+        assert_eq!(w.len(), 1, "{w:?}");
+        for n in names {
+            assert!(w[0].contains(n), "{n} missing: {}", w[0]);
+        }
+        assert!(!w[0].contains("app.js") && !w[0].contains("index.html"));
+    }
+
+    #[test]
+    fn the_scan_is_top_level_only_and_capped() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("deep");
+        std::fs::create_dir(&sub).unwrap();
+        touch(&sub, "secret.key");
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        assert!(exposure_warnings("cad", &root, &[]).is_empty());
+        // At most `limit` entries are looked at, however many the directory has.
+        for i in 0..10 {
+            touch(dir.path(), &format!("k{i}.key"));
+        }
+        assert_eq!(suspicious_names(&root, 4).len(), 4);
     }
 
     #[test]
