@@ -30,6 +30,26 @@
 	/** Previewed only when it is on this site: the dashboard loads nothing from elsewhere. */
 	const local = $derived(typeof value === 'string' && value.startsWith('/') ? value : '');
 
+	/**
+	 * Whether the site serves `value` publicly. Only a `/media/<id>` of a site
+	 * `media` object with variants does; an ordinary file 404s there and the
+	 * public page would show only the alt text (#460). `null` = unknown/ok.
+	 */
+	let unresolved = $state(false);
+	$effect(() => {
+		const v = value;
+		unresolved = false;
+		if (typeof v !== 'string' || !v.startsWith('/media/')) return;
+		let live = true;
+		// `manual`: a good image answers with a redirect to the blob, which we need not follow.
+		fetch(`${v.split('?')[0]}?w=64`, { method: 'GET', redirect: 'manual', credentials: 'same-origin' })
+			.then((r) => {
+				if (live && r.status === 404) unresolved = true;
+			})
+			.catch(() => {});
+		return () => (live = false);
+	});
+
 	async function load() {
 		failure = '';
 		try {
@@ -54,7 +74,7 @@
 		busy = true;
 		failure = '';
 		try {
-			const f = await uploadFile(file);
+			const f = await uploadFile(file, undefined, undefined, 'media');
 			value = src(f);
 			open = false;
 		} catch {
@@ -73,7 +93,7 @@
 		<Button icon="images" onclick={show}>{UI.pickImage}</Button>
 		{#if value}<Button variant="quiet" icon="trash" onclick={() => (value = '')}>{UI.removeImage}</Button>{/if}
 	</div>
-	<TextField {id} label={UI.imageAddress} bind:value {error} maxlength={field.maxLength} dir="ltr" />
+	<TextField {id} label={UI.imageAddress} bind:value error={error ?? (unresolved ? UI.imageNotPublic : undefined)} maxlength={field.maxLength} dir="ltr" />
 </div>
 
 <Dialog bind:open title={UI.imageDialog} description={UI.imageDialogHint}>

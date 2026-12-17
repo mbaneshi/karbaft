@@ -34,6 +34,35 @@ describe('Image', () => {
 	});
 });
 
+describe('Image public check (#460)', () => {
+	it('says so when a /media/<id> does not resolve, and stays quiet when it does', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+		const bad = render(Image, { id: 'f-img2', label: 'تصویر', field: {}, value: '/media/plain-file' });
+		expect(await screen.findByText(UI.imageNotPublic)).toBeInTheDocument();
+		bad.unmount();
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })));
+		render(Image, { id: 'f-img3', label: 'تصویر', field: {}, value: '/media/ok-file' });
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+		expect(screen.queryByText(UI.imageNotPublic)).toBeNull();
+	});
+
+	it('uploads from the dialog as site media, so the file is public', async () => {
+		const calls: { url: string; body?: string }[] = [];
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+			calls.push({ url: String(url), body: init?.body as string });
+			return json({ items: [], next: null });
+		}));
+		render(Image, { id: 'f-img4', label: 'تصویر', field: {}, value: '' });
+		await fireEvent.click(screen.getByRole('button', { name: UI.pickImage }));
+		const input = document.querySelector('input[type=file]') as HTMLInputElement;
+		const f = new File(['x'], 'a.png', { type: 'image/png' });
+		await fireEvent.change(input, { target: { files: [f] } });
+		await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith('/v1/storage/uploads'))).toBe(true));
+		const up = calls.find((c) => c.url.endsWith('/v1/storage/uploads'))!;
+		expect(JSON.parse(up.body!).kind).toBe('media');
+	});
+});
+
 describe('Link', () => {
 	it("offers the site's pages by title and keeps a typed address as custom", async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => json({ items: [{ id: 'p1', version: 1, data: { slug: 'about', title: 'دربارهٔ ما' } }], next: null })));

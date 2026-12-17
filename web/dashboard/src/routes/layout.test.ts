@@ -34,7 +34,7 @@ describe('dashboard shell', () => {
 		expect(agent).toHaveAttribute('aria-current', 'page');
 		// Other sections start closed: their links are in the DOM but hidden.
 		expect(nav.getByRole('link', { name: 'نام و شعار سایت', hidden: true })).toHaveAttribute('href', '/admin/settings/site');
-		expect(nav.getAllByRole('link', { hidden: true })).toHaveLength(14); // home, the guide, one settings group, no entity types, eleven screens (no fleet off the control room)
+		expect(nav.getAllByRole('link', { hidden: true })).toHaveLength(15); // home, the guide, one settings group, no entity types, twelve screens (no fleet off the control room)
 		expect(nav.queryByRole('link', { name: FLEET.nav, hidden: true })).toBeNull();
 		expect(nav.getByRole('button', { name: SHELL.sections.assistant })).toHaveAttribute('aria-expanded', 'true');
 		expect(nav.getByRole('button', { name: SHELL.sections.site })).toHaveAttribute('aria-expanded', 'false');
