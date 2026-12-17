@@ -5,6 +5,7 @@ pub mod app;
 pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
+pub mod demo_link;
 pub mod end_users;
 mod engine;
 mod engine_alerts;
