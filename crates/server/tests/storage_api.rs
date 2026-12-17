@@ -1437,8 +1437,6 @@ async fn list_next_cursor_is_present_iff_more_rows_exist() {
     assert_eq!(j["items"].as_array().unwrap().len(), 200);
     assert!(j["next"].is_null());
 }
-||||||| 20b6703
-
 
 // ---- the site-wide storage cap ---------------------------------------------
 
