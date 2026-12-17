@@ -52,7 +52,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// `end_user` so both share one tested implementation), `[auth]` in config
 /// and migration 0024, and the data browser hiding `user_code.code_hash`;
 /// 25,649 with them.
-const CORE_LINE_BUDGET: usize = 25_650;
+/// Raised to 26,000 by the language layer (ADR 0027, `core-change`): the
+/// save rule must know the language, so `Lang`, the `languages` settings group
+/// and the record's language live where saving happens.
+const CORE_LINE_BUDGET: usize = 26_000;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
