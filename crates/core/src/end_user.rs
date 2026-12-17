@@ -490,7 +490,7 @@ pub struct Swept {
 }
 
 /// Retention (H0-4): expired codes and sessions go, and accounts with no
-/// sign-in for [`INACTIVE_DAYS`] are erased (`end_user.purged`).
+/// sign-in for [`INACTIVE_DAYS`] and no stored file are erased (`end_user.purged`).
 pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swept> {
     let mut out = Swept {
         codes: sqlx::query("DELETE FROM end_user_code WHERE expires_at <= ?")
@@ -506,7 +506,7 @@ pub async fn sweep(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Swep
         accounts: 0,
     };
     let stale: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM end_user WHERE last_seen_at < ? ORDER BY id")
+        sqlx::query_scalar("SELECT id FROM end_user WHERE last_seen_at < ? AND id NOT IN (SELECT subject_id FROM storage_object WHERE state = 'ready') ORDER BY id")
             .bind(to_db(now - Duration::days(INACTIVE_DAYS)))
             .fetch_all(pool)
             .await?;
@@ -536,6 +536,7 @@ async fn event(
     name: &str,
 ) -> anyhow::Result<()> {
     let ctx = Ctx {
+        lang: None,
         actor: by.clone(),
         clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
         ids: std::sync::Arc::new(crate::ids::UuidV7),

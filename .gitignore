@@ -30,3 +30,4 @@ web/dashboard/playwright-report/
 web/dashboard/test-results-site/
 web/dashboard/playwright-site-report/
 .playwright-mcp
+__pycache__/

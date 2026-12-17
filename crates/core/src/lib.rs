@@ -36,6 +36,7 @@ pub mod storage;
 pub mod testkit;
 pub mod text;
 pub mod theme;
+pub mod translation;
 pub mod types;
 pub(crate) mod validate;
 pub mod wallet;

@@ -420,6 +420,15 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         Some("shop_request"),
         cfg!(feature = "shop"),
     ),
+    // The licence list: reference data imported by the operator; no visitor input.
+    ("licenses", "/licenses", None, cfg!(feature = "licenses")),
+    // One licence by id; read-only, no form, nothing a visitor can write.
+    (
+        "licenses",
+        "/licenses/{id}",
+        None,
+        cfg!(feature = "licenses"),
+    ),
 ];
 
 #[tokio::test]

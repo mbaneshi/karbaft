@@ -34,3 +34,5 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 | [0024](0024-architecture-guardrails.md) | Fitness ratchets F20–F22, a generated system map, the one-way-door list, *organization* defined | two-way | accepted, incl. F23 (founder-applied `core-change` label) |
 | [0025](0025-engine-approvals-approver-executes.md) | Engine approvals: the approver executes; kernel autonomy is a floor under the engine's risk tiers | one-way (the path) | accepted, built in #227 |
 | [0026](0026-module-public-pages.md) | A module serves its own public pages: read-only loaders, its templates, sitemap entries, visitor intake; boot-checked, pinned in `h0_safety` | two-way | accepted; shop built, booking next |
+| [0027](0027-app-mounts.md) | A module can mount a built browser app, served to signed-in end users | two-way | accepted, being built |
+| [0028](0028-language-layer.md) | Text is saved by its language: closed list `fa`/`ar`/`en`, a `languages` setting, a record keeps its language; ADR 0004's rule applies to Persian only | one-way | accepted; slice 1 (the save rule) built, translations and public URLs next |
