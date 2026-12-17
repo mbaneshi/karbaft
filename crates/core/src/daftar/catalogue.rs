@@ -246,6 +246,7 @@ const RULES: &[Rule] = &[
         &[],
     ),
     rule("heartbeat", Infra, None, &["id", "at"], &[]),
+    rule("record_language", Infra, None, &["target_id", "lang"], &[]),
     rule(
         "wallet",
         Infra,
@@ -819,5 +820,17 @@ mod tests {
         assert!(!log.visible.contains(&"before") && !log.visible.contains(&"after"));
         let outbox = RULES.iter().find(|r| r.table == "outbox").unwrap();
         assert!(!outbox.visible.contains(&"body"));
+    }
+
+    #[test]
+    fn record_language_is_plain_infrastructure() {
+        // Ids and language codes only (ADR 0028): nothing personal to mask.
+        let r = RULES
+            .iter()
+            .find(|r| r.table == "record_language")
+            .expect("record_language has a rule");
+        assert!(matches!(r.class, TableClass::Infrastructure));
+        assert_eq!(r.visible, ["target_id", "lang"]);
+        assert!(r.hidden.is_empty());
     }
 }

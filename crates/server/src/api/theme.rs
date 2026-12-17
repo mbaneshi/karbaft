@@ -50,7 +50,12 @@ async fn derive(
         return Err(Problem::forbidden());
     }
     let Json(body) = body?;
-    let theme: ThemeSettings = match state.settings.check("theme", body.clone()) {
+    let lang = state
+        .settings
+        .base_lang()
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    let theme: ThemeSettings = match state.settings.check("theme", body.clone(), lang) {
         Ok(v) => serde_json::from_value(v).map_err(|e| Problem::internal(&e.into()))?,
         // The schema passed and only the contrast rule refused: answer
         // with the refusal's details.
@@ -153,8 +158,13 @@ async fn preview(
         return Err(Problem::forbidden());
     }
     let Json(b) = body?;
+    let lang = state
+        .settings
+        .base_lang()
+        .await
+        .map_err(|e| Problem::internal(&e))?;
     let theme: ThemeSettings = match b.theme {
-        Some(v) => serde_json::from_value(state.settings.check("theme", v)?)
+        Some(v) => serde_json::from_value(state.settings.check("theme", v, lang)?)
             .map_err(|e| Problem::internal(&e.into()))?,
         None => state
             .settings
@@ -167,7 +177,7 @@ async fn preview(
         .map(|v| {
             state
                 .settings
-                .check("site", v)
+                .check("site", v, lang)
                 .map_err(Problem::from)
                 .and_then(|v| serde_json::from_value(v).map_err(|e| Problem::internal(&e.into())))
         })

@@ -77,6 +77,7 @@ async fn decide(
     id: String,
 ) -> Result<Json<Value>, Problem> {
     let ctx = Ctx {
+        lang: None,
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),

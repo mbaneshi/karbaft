@@ -43,6 +43,7 @@ async fn topup(
 ) -> Result<Json<Value>, Problem> {
     let Json(input) = body?;
     let ctx = Ctx {
+        lang: None,
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -55,6 +56,7 @@ async fn topup(
 
 fn system_ctx(state: &AppState, cause: &str) -> Ctx {
     Ctx {
+        lang: None,
         actor: Actor::system(),
         clock: state.clock.clone(),
         ids: state.ids.clone(),

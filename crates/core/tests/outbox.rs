@@ -41,6 +41,7 @@ async fn setup() -> T {
         Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap(),
     )));
     let ctx = Ctx {
+        lang: None,
         actor: Actor::system(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),

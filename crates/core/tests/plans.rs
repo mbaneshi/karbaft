@@ -62,6 +62,7 @@ fn owner() -> Actor {
 
 fn ctx_at(actor: Actor, at: DateTime<Utc>) -> Ctx {
     Ctx {
+        lang: None,
         actor,
         clock: Arc::new(FixedClock(at)),
         ids: Arc::new(UuidV7),

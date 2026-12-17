@@ -137,6 +137,7 @@ fn owner_with(state: &AppState, user: &Actor, perm: &str) -> Result<(), Problem>
 
 fn ctx(state: &AppState, user: Actor) -> Ctx {
     Ctx {
+        lang: None,
         actor: user,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
