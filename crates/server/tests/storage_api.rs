@@ -623,7 +623,7 @@ struct Site {
     app: Router,
     state: AppState,
     sms: Arc<Sms>,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 async fn member_site(apps: &[&str]) -> Site {
@@ -648,7 +648,7 @@ async fn member_site(apps: &[&str]) -> Site {
         app,
         state,
         sms,
-        _dir: dir,
+        dir,
     }
 }
 
@@ -957,7 +957,11 @@ impl SubjectResolver for Ghost {
         Some("gone".to_owned())
     }
     fn limits(&self) -> Option<MemberLimits> {
-        Some(MemberLimits { quota_bytes: 10 })
+        Some(MemberLimits {
+            quota_bytes: 10,
+            max_files: 10,
+            uploads_per_hour: 10,
+        })
     }
 }
 
@@ -973,4 +977,170 @@ async fn an_upload_that_outlives_its_account_is_removed() {
             .await
             .unwrap();
     assert_eq!(left, 0);
+}
+
+// ---- hung-up uploads and the bounds on churn ------------------------------
+
+/// The stored objects of the local adapter, part-written ones aside.
+fn blobs(dir: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| {
+            let p = e.path();
+            if p.is_dir() {
+                blobs(&p)
+            } else {
+                let skip = p.extension().is_some_and(|x| x == "tmp" || x == "key");
+                usize::from(!skip)
+            }
+        })
+        .sum()
+}
+
+async fn count(site: &Site, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql)
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap()
+}
+
+const LIVE: &str = "SELECT COUNT(*) FROM storage_object WHERE state != 'deleted'";
+const READY: &str = "SELECT COUNT(*) FROM storage_object WHERE state = 'ready'";
+
+/// Sends an upload and hangs up as soon as `reached` holds: the request's
+/// future is polled by hand and then dropped, as on a client disconnect.
+async fn hang_up_when(site: &Site, cookie: &str, reached: impl AsyncFn() -> bool) {
+    let req = Request::post("/v1/storage/small?filename=a")
+        .header(header::COOKIE, cookie)
+        .body(Body::from("abc"))
+        .unwrap();
+    let mut res = Box::pin(site.app.clone().oneshot(req));
+    for _ in 0..5_000 {
+        let done =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(res.as_mut().poll(cx).is_ready()))
+                .await;
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        if reached().await || done {
+            return;
+        }
+    }
+    panic!("the upload never got there");
+}
+
+/// Waits for background work to leave neither a live row nor a byte.
+async fn assert_nothing_kept(site: &Site) {
+    let store = site.dir.path().join("storage");
+    for _ in 0..500 {
+        if count(site, LIVE).await == 0 && blobs(&store) == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!(
+        "kept: {} rows, {} blobs",
+        count(site, LIVE).await,
+        blobs(&store)
+    );
+}
+
+#[tokio::test]
+async fn erasing_after_a_hung_up_upload_leaves_no_bytes() {
+    let site = member_site(&["cad"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let store = site.dir.path().join("storage");
+    hang_up_when(&site, &alice, async || blobs(&store) > 0).await;
+    let r = send(
+        &site.app,
+        "POST",
+        "/u/account/erase",
+        &[
+            ("cookie", alice.as_str()),
+            ("content-type", "application/x-www-form-urlencoded"),
+        ],
+        b"confirm=yes".to_vec(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_nothing_kept(&site).await;
+}
+
+#[tokio::test]
+async fn a_hung_up_upload_for_an_erased_account_is_removed() {
+    let site = member_site(&["cad"]).await;
+    site.state.files.set_subjects(Arc::new(Ghost));
+    hang_up_when(&site, "x=y", async || count(&site, READY).await > 0).await;
+    assert_nothing_kept(&site).await;
+}
+
+#[tokio::test]
+async fn a_member_may_not_store_nothing() {
+    let site = member_site(&["cad"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let r = put(&site.app, &alice, "filename=a", b"").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.json()["code"], "storage.invalid");
+    assert_eq!(count(&site, "SELECT COUNT(*) FROM storage_object").await, 0);
+    let q = get(&site.app, &alice, "/v1/storage/quota").await.json();
+    assert_eq!(q["max_file_bytes"], 10 * MIB);
+    // Staff are as before.
+    create_user(&site.state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let admin = login(&site.app).await;
+    let r = put(&site.app, &admin, "filename=a", b"").await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let q = get(&site.app, &admin, "/v1/storage/quota").await.json();
+    assert_eq!(q["max_file_bytes"], 5 * 1024 * MIB);
+}
+
+#[tokio::test]
+async fn a_member_keeps_at_most_1000_files_however_they_arrive() {
+    let site = member_site(&["cad"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let id = put_ok(&site.app, &alice, "a", b"a").await;
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 998)
+         INSERT INTO storage_object (id, subject_id, kind, blob_key, filename, content_type,
+                                     declared_bytes, size_bytes, state, created_at)
+         SELECT 'f' || i, subject_id, 'file', 'o/f' || i, 'a', 'text/plain', 1, 1, 'ready',
+                created_at
+         FROM n, storage_object WHERE storage_object.id = ?",
+    )
+    .bind(&id)
+    .execute(&site.state.pool)
+    .await
+    .unwrap();
+    // 999 kept; six at once for the last place.
+    let mut tasks = tokio::task::JoinSet::new();
+    for i in 0..6 {
+        let (app, cookie) = (site.app.clone(), alice.clone());
+        tasks.spawn(async move {
+            let r = put(&app, &cookie, &format!("filename=b{i}"), b"b").await;
+            (r.status, r.json()["code"].clone())
+        });
+    }
+    let results = tasks.join_all().await;
+    let created = results.iter().filter(|r| r.0 == StatusCode::CREATED);
+    assert_eq!(created.count(), 1, "{results:?}");
+    for r in results.iter().filter(|r| r.0 != StatusCode::CREATED) {
+        assert_eq!(*r, (StatusCode::CONFLICT, json!("storage.quota_exceeded")));
+    }
+    assert_eq!(count(&site, LIVE).await, 1000);
+}
+
+#[tokio::test]
+async fn a_member_uploads_at_most_120_times_an_hour() {
+    let site = member_site(&["cad"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    let bob = sign_in(&site, BOB).await;
+    for i in 0..120 {
+        put_ok(&site.app, &alice, &format!("f{i}"), b"a").await;
+    }
+    let r = put(&site.app, &alice, "filename=more", b"a").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r.json()["code"], "rate_limited");
+    put_ok(&site.app, &bob, "mine", b"b").await;
 }

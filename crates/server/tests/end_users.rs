@@ -858,3 +858,23 @@ async fn inactive_member_with_files_is_kept() {
         .unwrap();
     assert_eq!(left, [alice]);
 }
+
+#[tokio::test]
+async fn a_file_already_gone_does_not_stop_erasure() {
+    let t = setup().await;
+    let a = sign_in(&t, "198.51.100.1", PHONE).await;
+    put_file(&t, &a).await;
+    put_file(&t, &a).await;
+    // Deleting one marks the other gone, as a concurrent delete would.
+    sqlx::query(
+        "CREATE TRIGGER gone AFTER UPDATE OF state ON storage_object
+         WHEN NEW.state = 'deleted' BEGIN
+           UPDATE storage_object SET state = 'deleted' WHERE state != 'deleted';
+         END",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(erase_own(&t, &a).await.status, StatusCode::OK);
+    assert_eq!(count(&t, ACCOUNTS).await, 0);
+}

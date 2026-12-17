@@ -43,7 +43,7 @@ use karb_core::{
     config::EndUsersConfig,
     ctx::Ctx,
     end_user::{self, CodeError},
-    storage::Scope,
+    storage::{BlobError, Scope, Storage, StorageError},
 };
 use minijinja::context;
 use serde::Deserialize;
@@ -167,6 +167,8 @@ impl SubjectResolver for MemberSubjects {
     fn limits(&self) -> Option<MemberLimits> {
         Some(MemberLimits {
             quota_bytes: 104_857_600,
+            max_files: 1000,
+            uploads_per_hour: 120,
         })
     }
 }
@@ -195,6 +197,19 @@ pub async fn erase_account(
     Ok(erased)
 }
 
+/// Deletes a file; one that is already gone is what was wanted.
+pub(crate) async fn delete_if_there(
+    storage: &Storage,
+    ctx: &Ctx,
+    id: &str,
+    scope: Scope<'_>,
+) -> Result<(), StorageError> {
+    match storage.delete(ctx, id, scope).await {
+        Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
+        done => done,
+    }
+}
+
 /// Deletes every file of `subject_id`, unfinished uploads included.
 async fn delete_files(
     state: &AppState,
@@ -214,12 +229,9 @@ async fn delete_files(
         ids: state.ids.clone(),
         cause: cause.map(str::to_owned),
     };
+    let storage = &state.files.storage;
     for id in ids {
-        state
-            .files
-            .storage
-            .delete(&ctx, &id, Scope::Subject(subject_id))
-            .await?;
+        delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
     }
     Ok(())
 }

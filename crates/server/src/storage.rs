@@ -16,6 +16,7 @@
 //! signed-in site users (with `storage:*`) reach the API.
 
 use crate::app::AppState;
+use crate::forms::RateLimiter;
 use crate::problem::Problem;
 use async_trait::async_trait;
 use axum::{
@@ -26,6 +27,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, put},
 };
+use chrono::{DateTime, Utc};
 use karb_core::config::Config;
 use karb_core::storage::{
     Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
@@ -35,9 +37,11 @@ use karb_provider_s3::S3Store;
 use rand::Rng;
 use sqlx::SqlitePool;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
+use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::MissedTickBehavior;
 
 /// Who an end-user request acts for: an opaque subject id, or `None`.
@@ -56,6 +60,10 @@ pub trait SubjectResolver: Send + Sync {
 pub struct MemberLimits {
     /// Their quota, unless one is set for the subject.
     pub quota_bytes: u64,
+    /// Live files each may keep, unfinished uploads included.
+    pub max_files: u64,
+    /// Uploads each may attempt in an hour (in memory, per process).
+    pub uploads_per_hour: usize,
 }
 
 /// The stub until end-user sign-in lands: nobody is an end user.
@@ -74,6 +82,10 @@ pub struct Files {
     /// Set when the local adapter runs: it serves its own signed URLs.
     pub local: Option<Arc<LocalDisk>>,
     subjects: RwLock<Arc<dyn SubjectResolver>>,
+    /// Sized by the attached resolver's [`MemberLimits`].
+    member_uploads: RwLock<Arc<RateLimiter>>,
+    /// Striped by subject: one upload of a member at a time.
+    member_turns: [Mutex<()>; 16],
     pool: SqlitePool,
     prices: Option<PriceList>,
 }
@@ -96,8 +108,33 @@ impl Files {
 
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
     pub fn set_subjects(&self, r: Arc<dyn SubjectResolver>) {
+        let per_hour = r.limits().map_or(0, |l| l.uploads_per_hour);
+        *self.member_uploads.write().expect("not poisoned") = member_uploads(per_hour);
         *self.subjects.write().expect("not poisoned") = r;
     }
+
+    /// Counts one upload attempt of a member; false when over the hour's cap.
+    pub fn member_may_upload(&self, subject: &str, now: DateTime<Utc>) -> bool {
+        let limiter = self.member_uploads.read().expect("not poisoned").clone();
+        limiter.allow(subject, now)
+    }
+
+    /// Held while a member's files are counted and one more is stored, so
+    /// that uploads arriving together cannot all pass the count.
+    pub async fn member_turn(&self, subject: &str) -> MutexGuard<'_, ()> {
+        let mut h = DefaultHasher::new();
+        subject.hash(&mut h);
+        let stripe = h.finish() as usize % self.member_turns.len();
+        self.member_turns[stripe].lock().await
+    }
+}
+
+fn member_uploads(per_hour: usize) -> Arc<RateLimiter> {
+    Arc::new(RateLimiter::new(
+        per_hour,
+        chrono::Duration::hours(1),
+        10_000,
+    ))
 }
 
 /// Reads or creates the local adapter's URL-signing secret (0600).
@@ -169,6 +206,8 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         storage: Storage::new(pool.clone(), blob, Limits::from(c), prices.clone()),
         local,
         subjects: RwLock::new(Arc::new(NoEndUsers)),
+        member_uploads: RwLock::new(member_uploads(0)),
+        member_turns: Default::default(),
         pool,
         prices,
     })

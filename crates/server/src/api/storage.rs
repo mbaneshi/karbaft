@@ -23,12 +23,14 @@
 //!
 //! An end user under [`MemberLimits`] has private small files only: list,
 //! `small`, download, preview, delete and their own quota. `kind=media`,
-//! multipart uploads, shares and setting quotas are refused. A new route
+//! multipart uploads, shares and setting quotas are refused; an empty file,
+//! a file over their count and an upload over their hourly cap too. A new route
 //! here must say which side it is on ([`Caller::unrestricted`]).
 
 use crate::{
     api::auth::CurrentUser,
     app::AppState,
+    end_users::delete_if_there,
     problem::Problem,
     storage::{MemberLimits, problem},
 };
@@ -45,7 +47,10 @@ use karb_core::{
     ctx::Ctx,
     end_user,
     policy::Decision,
-    storage::{CompletedPart, Kind, SITE_SUBJECT, Scope, StartUpload, Storage, valid_subject},
+    storage::{
+        CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage, StorageError,
+        valid_subject,
+    },
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -316,23 +321,71 @@ async fn small(
         caller.unrestricted()?;
     }
     let subject = caller.subject_for(q.subject.as_deref())?;
+    // Before the body is read: a refused attempt costs nothing.
+    let now = karb_core::clock::Clock::now(state.clock.as_ref());
+    if caller.limits.is_some() && !state.files.member_may_upload(&subject, now) {
+        return Err(Problem::rate_limited());
+    }
     let max = state.files.storage.limits().max_small_bytes;
     let bytes = axum::body::to_bytes(body, max as usize)
         .await
-        .map_err(|_| problem(karb_core::storage::StorageError::TooLarge { max }))?;
+        .map_err(|_| problem(StorageError::TooLarge { max }))?;
+    if caller.limits.is_some() && bytes.is_empty() {
+        return Err(problem(StorageError::Invalid("empty file".into())));
+    }
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
+        .unwrap_or("application/octet-stream")
+        .to_owned();
+    // On its own task: a client that hangs up drops this future, and the
+    // store must still finish, or clean up after itself.
+    let f = tokio::spawn(store(state, caller, subject, q, ct, bytes.to_vec()))
+        .await
+        .map_err(|e| Problem::internal(&e.into()))??;
+    Ok((StatusCode::CREATED, Json(json!(f))))
+}
+
+/// The part of [`small`] that writes.
+async fn store(
+    state: AppState,
+    caller: Caller,
+    subject: String,
+    q: SmallQuery,
+    content_type: String,
+    bytes: Vec<u8>,
+) -> Result<FileView, Problem> {
     let storage = caller.storage(&state);
+    // Kept to the end, so the count stays true while this file is added.
+    let _turn = match caller.limits {
+        Some(l) => {
+            let turn = state.files.member_turn(&subject).await;
+            let kept: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
+            )
+            .bind(&subject)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|e| Problem::internal(&e.into()))?;
+            if kept as u64 >= l.max_files {
+                return Err(Problem::new(
+                    StatusCode::CONFLICT,
+                    "storage.quota_exceeded",
+                    format!("at most {} files can be kept", l.max_files),
+                ));
+            }
+            Some(turn)
+        }
+        None => None,
+    };
     let f = storage
         .put_small(
             &caller.ctx,
             &subject,
             q.kind,
             &q.filename,
-            ct,
-            bytes.to_vec(),
+            &content_type,
+            bytes,
         )
         .await
         .map_err(problem)?;
@@ -344,14 +397,13 @@ async fn small(
             .await
             .map_err(|e| Problem::internal(&e))?;
         if account.is_none() {
-            storage
-                .delete(&caller.ctx, &f.id, caller.scope())
+            delete_if_there(&storage, &caller.ctx, &f.id, caller.scope())
                 .await
                 .map_err(problem)?;
             return Err(Problem::unauthorized());
         }
     }
-    Ok((StatusCode::CREATED, Json(json!(f))))
+    Ok(f)
 }
 
 async fn download(
@@ -525,7 +577,11 @@ async fn quota(
         "used_bytes": quota.used_bytes,
         "reserved_bytes": quota.reserved_bytes,
         "available_bytes": quota.available(),
-        "max_file_bytes": limits.max_file_bytes,
+        // A member has the small path only.
+        "max_file_bytes": match caller.limits {
+            Some(_) => limits.max_small_bytes,
+            None => limits.max_file_bytes,
+        },
         "max_small_bytes": limits.max_small_bytes,
         "backend": state.files.storage.blob().id(),
     })))
