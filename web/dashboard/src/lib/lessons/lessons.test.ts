@@ -25,7 +25,7 @@ describe('lessons', () => {
 	it('every lesson has the shape the spec fixes', () => {
 		for (const l of LESSONS) expect(lessonProblems(l), l.id).toEqual([]);
 		const ids = LESSONS.map((l) => l.id);
-		expect(ids).toEqual(['website', 'domain', 'payment', 'sms', 'ai']);
+		expect(ids).toEqual(['website', 'domain', 'payment', 'sms', 'ai', 'ladder', 'bands', 'blocks', 'history', 'moduleBlocks']);
 		expect(lessonById('website')?.title).toBe('سایت چطور کار می‌کند؟');
 		expect(lessonById('nope')).toBeUndefined();
 	});
