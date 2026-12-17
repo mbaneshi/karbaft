@@ -714,6 +714,7 @@ impl EntityStore {
         if affected == 0 {
             return Ok(false);
         }
+        forget_record_lang(&mut tx, id).await?;
         let event = format!("{}.{verb}", def.type_);
         eventlog::append(
             &mut tx,
@@ -763,6 +764,25 @@ impl EntityStore {
     }
 }
 
+/// The language a record was saved in when it is not the site's base
+/// language (`record_language`, ADR 0027).
+async fn record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<Lang>> {
+    let row: Option<String> =
+        sqlx::query_scalar("SELECT lang FROM record_language WHERE target_id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    Ok(row.and_then(|l| serde_json::from_value(Value::String(l)).ok()))
+}
+
+async fn forget_record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM record_language WHERE target_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
 /// The create on the caller's transaction (which holds the write lock):
 /// validation, reference check, row, event (as `command`), `on_created`.
 pub(crate) async fn create_in(
@@ -772,10 +792,8 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let lang = match ctx.lang {
-        Some(l) => l,
-        None => crate::settings::base_lang_in(tx).await?,
-    };
+    let base = crate::settings::base_lang_in(tx).await?;
+    let lang = ctx.lang.unwrap_or(base);
     let data = def.validate(data, lang)?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
@@ -796,6 +814,14 @@ pub(crate) async fn create_in(
     .execute(&mut *tx)
     .await
     .map_err(|e| write_error(def, e))?;
+    if lang != base {
+        sqlx::query("INSERT INTO record_language (target_id, lang) VALUES (?, ?)")
+            .bind(&id)
+            .bind(lang.as_str())
+            .execute(&mut *tx)
+            .await
+            .map_err(anyhow::Error::from)?;
+    }
     append(
         tx,
         ctx,
@@ -821,10 +847,10 @@ pub(crate) async fn update_in(
     expected_version: i64,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let lang = match ctx.lang {
-        Some(l) => l,
-        None => crate::settings::base_lang_in(tx).await?,
-    };
+    let lang = record_lang(tx, id)
+        .await?
+        .or(ctx.lang)
+        .unwrap_or(crate::settings::base_lang_in(tx).await?);
     let data = def.validate(data, lang)?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
@@ -892,6 +918,7 @@ pub(crate) async fn delete_in(
     if affected == 0 {
         return Err(conflict_or_missing(tx, def, id).await);
     }
+    forget_record_lang(tx, id).await?;
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     (def.on_deleted)(tx, ctx, id).await?;
     Ok(())
