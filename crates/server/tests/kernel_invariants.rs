@@ -653,6 +653,27 @@ async fn outreach_parents(w: &World) {
         .await
         .unwrap();
     }
+    // The sender limits read the wall clock here: a zone in which it is now
+    // around noon keeps the fixtures out of quiet hours at any time of day.
+    let utc_hour = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        / 3600
+        % 24) as i64;
+    let offset = (12 - utc_hour + 11).rem_euclid(24) - 11; // -11..=12
+    // `Etc/GMT-3` is UTC+3: the sign is inverted.
+    let zone = if offset == 0 {
+        "Etc/UTC".to_owned()
+    } else {
+        format!("Etc/GMT{:+}", -offset)
+    };
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"timezone": zone, "link_base": "https://karbaft.ir"}),
+    )
+    .await;
 }
 
 /// Runs `cmd` as the owner (setup); panics on failure.

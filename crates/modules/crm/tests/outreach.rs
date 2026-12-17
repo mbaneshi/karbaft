@@ -2,8 +2,9 @@
 //! message asset, the founder's approval (refusals included), sending
 //! through the outbox, the manual channel, replies and reconciliation.
 
+use chrono::{DateTime, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Actor, Value, json, sqlx};
+use karb_core::sdk::{Actor, CommandError, Value, json, sqlx};
 use karb_module_crm::Crm;
 
 const TAG: &str = "dental-msg-1";
@@ -13,6 +14,23 @@ const BALE: &str = "551234777";
 
 async fn site() -> Site {
     Site::new(vec![Box::new(Crm)]).await
+}
+
+/// 2026-12-17 12:30 in Tehran (UTC+3:30): inside the default sending hours.
+const DAYTIME: &str = "2026-12-17T09:00:00Z";
+
+fn utc(s: &str) -> DateTime<Utc> {
+    s.parse().unwrap()
+}
+
+/// Runs a command as the owner with the clock frozen at `now`.
+async fn run_on(s: &Site, cmd: &str, input: Value, now: &str) -> Result<Value, CommandError> {
+    s.run_at(s.owner(), cmd, input, utc(now)).await
+}
+
+/// Runs a command at [`DAYTIME`], so no test depends on the wall clock.
+async fn run_day(s: &Site, cmd: &str, input: Value) -> Result<Value, CommandError> {
+    run_on(s, cmd, input, DAYTIME).await
 }
 
 struct Fx {
@@ -61,7 +79,7 @@ async fn fx(s: &Site) -> Fx {
     .unwrap();
     s.create(
         "crm_outreach_settings",
-        json!({"link_base": "https://karbaft.ir"}),
+        json!({"link_base": "https://karbaft.ir", "recontact_days": 0}),
     )
     .await
     .unwrap();
@@ -91,7 +109,8 @@ async fn draft(s: &Site, f: &Fx, channel: &str, contact: Option<&str>) -> String
 /// Approves the draft at its current version, as the queue would after a check.
 async fn approve(s: &Site, id: &str) -> Value {
     let version = s.get("crm_outreach_draft", id).await.unwrap()["version"].clone();
-    s.run(
+    run_day(
+        s,
         "crm.outreach.approve",
         json!({"id": id, "version": version}),
     )
@@ -135,7 +154,7 @@ async fn patch(s: &Site, type_: &str, id: &str, fields: Value) {
 }
 
 async fn settings(s: &Site, fields: Value) {
-    let mut data = json!({"link_base": "https://karbaft.ir"});
+    let mut data = json!({"link_base": "https://karbaft.ir", "recontact_days": 0});
     for (k, v) in fields.as_object().unwrap() {
         data[k] = v.clone();
     }
@@ -299,8 +318,7 @@ async fn a_reset_draft_is_not_sent_again() {
     assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
     // The generic update can still write `state` (hidden in the form only).
     patch(&s, "crm_outreach_draft", &id, json!({"state": "draft"})).await;
-    let check = s
-        .run("crm.outreach.check", json!({"id": id}))
+    let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
     assert_eq!(check["code"], "wrong_state", "{check}");
@@ -313,8 +331,7 @@ async fn approve_refuses_a_stale_draft() {
     let s = site().await;
     let f = fx(&s).await;
     let id = draft(&s, &f, "bale", Some(&f.contact)).await;
-    let check = s
-        .run("crm.outreach.check", json!({"id": id}))
+    let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
     assert_eq!(check["ok"], true, "{check}");
@@ -328,11 +345,16 @@ async fn approve_refuses_a_stale_draft() {
         json!({"body": "متن دیگری که دیده نشده"}),
     )
     .await;
-    let out = s
-        .run("crm.outreach.approve", json!({"id": id, "version": seen}))
-        .await
-        .unwrap();
+    let out = run_day(
+        &s,
+        "crm.outreach.approve",
+        json!({"id": id, "version": seen}),
+    )
+    .await
+    .unwrap();
     assert_eq!(out, json!({"refused": "stale_draft"}));
+    // Nothing was attempted, so nothing is logged.
+    assert_eq!(notes(&s).await, 0);
     assert!(s.outbox().await.is_empty());
     assert_eq!(state(&s, &id).await, "draft");
     // At the version just checked, it goes.
@@ -412,8 +434,7 @@ async fn manual_is_never_gated() {
     let f = fx(&s).await;
     // Cold SMS off, no contact, no recipient at all.
     let id = draft(&s, &f, "manual", None).await;
-    let check = s
-        .run("crm.outreach.check", json!({"id": id}))
+    let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
     assert_eq!(
@@ -435,8 +456,7 @@ async fn sms_body_carries_the_optout_line() {
     )
     .await;
     let id = draft(&s, &f, "sms", Some(&f.contact)).await;
-    let check = s
-        .run("crm.outreach.check", json!({"id": id}))
+    let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
     assert_eq!(
@@ -491,8 +511,7 @@ async fn sms_with_the_optout_line_past_the_limit_is_body_too_long() {
         json!({"body": "ا".repeat(1000)}),
     )
     .await;
-    let check = s
-        .run("crm.outreach.check", json!({"id": id}))
+    let check = run_day(&s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
     assert_eq!(check["code"], "body_too_long", "{check}");
@@ -879,8 +898,7 @@ async fn settings_set_upserts_and_validates() {
 
 /// Runs `check`, then `approve`, on the same draft and returns both codes.
 async fn check_then_approve(s: &Site, id: &str) -> (Value, Value) {
-    let check = s
-        .run("crm.outreach.check", json!({"id": id}))
+    let check = run_day(s, "crm.outreach.check", json!({"id": id}))
         .await
         .unwrap();
     let approved = approve(s, id).await;
@@ -1009,4 +1027,323 @@ async fn check_matches_approve() {
         seen.push(code);
     }
     assert_eq!(seen.len(), 12);
+}
+
+// ------------------------------------------------------------- limits (S4 task 4)
+
+/// Moves a draft to a decided state at `decided_at`, as an earlier send would have.
+async fn decided(s: &Site, id: &str, state: &str, decided_at: &str) {
+    patch(
+        s,
+        "crm_outreach_draft",
+        id,
+        json!({"state": state, "decided_at": decided_at}),
+    )
+    .await;
+}
+
+async fn check_on(s: &Site, id: &str, now: &str) -> Value {
+    run_on(s, "crm.outreach.check", json!({"id": id}), now)
+        .await
+        .unwrap()
+}
+
+async fn approve_on(s: &Site, id: &str, now: &str) -> Value {
+    let version = s.get("crm_outreach_draft", id).await.unwrap()["version"].clone();
+    run_on(
+        s,
+        "crm.outreach.approve",
+        json!({"id": id, "version": version}),
+        now,
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn daily_cap_refuses_the_21st_in_site_time() {
+    // Cap 2 stands for 20: the same logic. Hours 3..4 keep quiet hours out of it.
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(
+        &s,
+        json!({"daily_cap": 2, "quiet_from_hour": 3, "quiet_to_hour": 4}),
+    )
+    .await;
+    // 2026-12-16T21:30Z is 01:00 on 17 December in Tehran, 16 December in UTC.
+    let now = "2026-12-16T21:30:00Z";
+    // Decided at 23:30 Tehran time the day before: not today in the site's
+    // time zone, though the same instant is on today's UTC date.
+    let old = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &old, "sent", "2026-12-16T20:00:00.000Z").await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    assert_eq!(check_on(&s, &id, now).await["ok"], true);
+    // Two today (00:15 and 00:30 local); failures count, rejections do not.
+    let a = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &a, "failed", "2026-12-16T20:45:00.000Z").await;
+    let rejected = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &rejected, "rejected", "2026-12-16T21:00:00.000Z").await;
+    assert_eq!(check_on(&s, &id, now).await["ok"], true);
+    let b = draft(&s, &f, "manual", None).await;
+    decided(&s, &b, "approved", "2026-12-16T21:10:00.000Z").await;
+    let check = check_on(&s, &id, now).await;
+    assert_eq!(check["code"], "cap_daily", "{check}");
+    assert_eq!(
+        approve_on(&s, &id, now).await,
+        json!({"refused": "cap_daily"})
+    );
+    assert_eq!(state(&s, &id).await, "draft");
+    assert!(s.outbox().await.is_empty());
+    // The next local day starts again at zero.
+    assert_eq!(
+        approve_on(&s, &id, "2026-12-18T09:00:00Z").await,
+        json!({"state": "queued"})
+    );
+}
+
+#[tokio::test]
+async fn quiet_hours_refuse_at_22_and_at_02_and_allow_at_10() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    // Default window 21..9 in Asia/Tehran (UTC+3:30); from inclusive, to exclusive.
+    for (utc, local, quiet) in [
+        ("2026-12-17T18:30:00Z", "22:00", true),
+        ("2026-12-16T22:30:00Z", "02:00", true),
+        ("2026-12-17T17:30:00Z", "21:00", true),
+        ("2026-12-17T20:29:00Z", "23:59", true),
+        ("2026-12-17T20:30:00Z", "00:00", true),
+        ("2026-12-17T05:29:00Z", "08:59", true),
+        ("2026-12-17T05:30:00Z", "09:00", false),
+        ("2026-12-17T06:30:00Z", "10:00", false),
+        ("2026-12-17T17:29:00Z", "20:59", false),
+    ] {
+        let check = check_on(&s, &id, utc).await;
+        if quiet {
+            assert_eq!(check["code"], "quiet_hours", "{local}: {check}");
+        } else {
+            assert_eq!(check["ok"], true, "{local}: {check}");
+        }
+    }
+    // A window that does not wrap: 01:00 to 05:00.
+    settings(&s, json!({"quiet_from_hour": 1, "quiet_to_hour": 5})).await;
+    assert_eq!(
+        check_on(&s, &id, "2026-12-16T22:30:00Z").await["code"],
+        "quiet_hours"
+    );
+    assert_eq!(check_on(&s, &id, "2026-12-17T01:30:00Z").await["ok"], true);
+    assert_eq!(check_on(&s, &id, "2026-12-17T06:30:00Z").await["ok"], true);
+}
+
+#[tokio::test]
+async fn recontact_refuses_within_14_days_per_contact_and_per_business_without_contact_and_allows_after()
+ {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    let now = DAYTIME; // 17 December
+    // Per contact: sent 13 days ago blocks, a draft or a rejection does not.
+    let prior = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &prior, "sent", "2026-12-04T09:00:00.000Z").await;
+    let next = draft(&s, &f, "bale", Some(&f.contact)).await;
+    assert_eq!(check_on(&s, &next, now).await["code"], "recontact");
+    assert_eq!(
+        approve_on(&s, &next, now).await,
+        json!({"refused": "recontact"})
+    );
+    assert_eq!(state(&s, &next).await, "draft");
+    // Another contact of the same business is a different key.
+    let other = s
+        .create(
+            "crm_contact",
+            json!({"business": f.biz, "name": "دکتر ب", "phone": "09129998877", "bale_id": "551299"}),
+        )
+        .await
+        .unwrap();
+    let to_other = draft(&s, &f, "bale", Some(&other)).await;
+    assert_eq!(check_on(&s, &to_other, now).await["ok"], true);
+    // 15 days after the send: free again.
+    decided(&s, &prior, "sent", "2026-12-02T09:00:00.000Z").await;
+    assert_eq!(check_on(&s, &next, now).await["ok"], true);
+    // Rejected, approved-and-waiting and plain drafts never count.
+    decided(&s, &prior, "rejected", "2026-12-16T09:00:00.000Z").await;
+    assert_eq!(check_on(&s, &next, now).await["ok"], true);
+
+    // Per business when the draft has no contact: any state that was sent.
+    for state in ["queued", "sent", "failed", "sent_manual"] {
+        let s = site().await;
+        let f = fx(&s).await;
+        settings(&s, json!({"recontact_days": 14})).await;
+        let prior = draft(&s, &f, "manual", None).await;
+        decided(&s, &prior, state, "2026-12-12T09:00:00.000Z").await;
+        let next = draft(&s, &f, "manual", None).await;
+        let check = check_on(&s, &next, now).await;
+        assert_eq!(check["code"], "recontact", "{state}: {check}");
+        decided(&s, &prior, state, "2026-12-02T09:00:00.000Z").await;
+        assert_eq!(check_on(&s, &next, now).await["ok"], true, "{state}");
+    }
+    // Another business is never affected.
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    let prior = draft(&s, &f, "manual", None).await;
+    decided(&s, &prior, "sent_manual", "2026-12-16T09:00:00.000Z").await;
+    let biz2 = s
+        .create("crm_business", json!({"name": "کلینیک دیگر"}))
+        .await
+        .unwrap();
+    let opp2 = s
+        .create(
+            "crm_opportunity",
+            json!({"business": biz2, "title": "سایت"}),
+        )
+        .await
+        .unwrap();
+    run_day(
+        &s,
+        "crm.opportunity.attach_demo",
+        json!({"opportunity": opp2, "demo_url": "https://other.karbaft.ir"}),
+    )
+    .await
+    .unwrap();
+    let out = s
+        .run(
+            "crm.outreach.draft",
+            json!({"opportunity": opp2, "asset_tag": TAG, "channel": "manual"}),
+        )
+        .await
+        .unwrap();
+    let id2 = out["id"].as_str().unwrap();
+    assert_eq!(check_on(&s, id2, now).await["ok"], true);
+}
+
+#[tokio::test]
+async fn recontact_zero_days_disables_the_rule() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 0})).await;
+    let prior = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &prior, "sent", "2026-12-17T08:59:00.000Z").await;
+    let next = draft(&s, &f, "bale", Some(&f.contact)).await;
+    assert_eq!(check_on(&s, &next, DAYTIME).await["ok"], true);
+    assert_eq!(
+        approve_on(&s, &next, DAYTIME).await,
+        json!({"state": "queued"})
+    );
+}
+
+#[tokio::test]
+async fn refused_draft_stays_in_draft_and_logs_a_note() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    // 22:00 in Tehran.
+    assert_eq!(
+        approve_on(&s, &id, "2026-12-17T18:30:00Z").await,
+        json!({"refused": "quiet_hours"})
+    );
+    assert_eq!(state(&s, &id).await, "draft");
+    assert!(s.outbox().await.is_empty());
+    let notes = activities(&s, "note").await;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0]["summary"], "ارسال رد شد: quiet_hours");
+    assert_eq!(notes[0]["asset_tag"], TAG);
+    assert_eq!(notes[0]["opportunity"], f.opp);
+    // Re-contact is logged the same way.
+    let prior = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &prior, "sent", "2026-12-16T09:00:00.000Z").await;
+    assert_eq!(
+        approve_on(&s, &id, DAYTIME).await,
+        json!({"refused": "recontact"})
+    );
+    let notes = activities(&s, "note").await;
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n["summary"] == "ارسال رد شد: recontact"),
+        "{notes:?}"
+    );
+    assert_eq!(state(&s, &id).await, "draft");
+    assert!(activities(&s, "outreach_sent").await.is_empty());
+}
+
+#[tokio::test]
+async fn two_approvals_cannot_both_pass_at_cap_minus_one() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"daily_cap": 2})).await;
+    let prior = draft(&s, &f, "bale", Some(&f.contact)).await;
+    decided(&s, &prior, "sent", "2026-12-17T07:00:00.000Z").await;
+    let a = draft(&s, &f, "bale", Some(&f.contact)).await;
+    let b = draft(&s, &f, "bale", Some(&f.contact)).await;
+    let (ra, rb) = tokio::join!(approve_on(&s, &a, DAYTIME), approve_on(&s, &b, DAYTIME));
+    let mut outs = vec![ra.to_string(), rb.to_string()];
+    outs.sort();
+    assert_eq!(
+        outs,
+        [
+            json!({"refused": "cap_daily"}).to_string(),
+            json!({"state": "queued"}).to_string()
+        ]
+    );
+    assert_eq!(s.outbox().await.len(), 1);
+}
+
+#[tokio::test]
+async fn check_matches_approve_for_the_limit_codes() {
+    for code in ["quiet_hours", "cap_daily", "recontact", "ok"] {
+        let s = site().await;
+        let f = fx(&s).await;
+        let mut now = DAYTIME;
+        match code {
+            "quiet_hours" => now = "2026-12-17T18:30:00Z",
+            "cap_daily" => {
+                settings(&s, json!({"daily_cap": 1})).await;
+                let p = draft(&s, &f, "manual", None).await;
+                decided(&s, &p, "approved", "2026-12-17T08:00:00.000Z").await;
+            }
+            "recontact" => {
+                settings(&s, json!({"recontact_days": 14})).await;
+                let p = draft(&s, &f, "bale", Some(&f.contact)).await;
+                decided(&s, &p, "failed", "2026-12-10T08:00:00.000Z").await;
+            }
+            _ => {}
+        }
+        let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+        let check = check_on(&s, &id, now).await;
+        let approved = approve_on(&s, &id, now).await;
+        if code == "ok" {
+            assert_eq!(check["ok"], true, "{check}");
+            assert_eq!(approved, json!({"state": "queued"}));
+        } else {
+            assert_eq!(check["ok"], false, "{code}: {check}");
+            assert_eq!(check["code"], code, "{check}");
+            assert_eq!(approved, json!({"refused": code}), "{code}");
+            assert!(s.outbox().await.is_empty(), "{code}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn optout_line_is_added_when_the_body_only_ends_like_it() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(
+        &s,
+        json!({"cold_sms_enabled": true, "optout_line": "لغو ۱۱"}),
+    )
+    .await;
+    // The body's last characters match the line, but not on a line of their own.
+    let id = draft(&s, &f, "sms", Some(&f.contact)).await;
+    patch(
+        &s,
+        "crm_outreach_draft",
+        &id,
+        json!({"body": "سلام، برای لغو ۱۱"}),
+    )
+    .await;
+    assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
+    assert_eq!(s.outbox().await[0].2, "سلام، برای لغو ۱۱\nلغو ۱۱");
 }

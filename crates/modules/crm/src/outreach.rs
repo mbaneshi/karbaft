@@ -13,6 +13,8 @@ use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
     OutreachSettings, load_settings,
 };
+use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
+use chrono_tz::Tz;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value,
     anyhow, async_trait, json, outbox, sqlx,
@@ -161,14 +163,129 @@ fn fill(
     Ok(body)
 }
 
-/// The sender limits (daily cap, quiet hours, re-contact). A hook both
-/// `check` and `approve` call; it passes until Task 4 fills it.
+/// The sender limits, in this order: quiet hours, the daily cap, the
+/// re-contact rule. A hook both `check` and `approve` call, on the caller's
+/// snapshot or write transaction, so the counts agree with the write that
+/// follows (`approve` runs under `BEGIN IMMEDIATE`: two approvals cannot both
+/// pass at cap minus one). `now` is the command's clock; every day and hour
+/// below is in `settings.timezone`, never UTC. The draft being checked is in
+/// state `draft`, which no count includes.
 pub async fn check_limits(
-    _settings: &OutreachSettings,
-    _conn: &mut SqliteConnection,
-    _draft: &OutreachDraft,
+    settings: &OutreachSettings,
+    conn: &mut SqliteConnection,
+    draft: &OutreachDraft,
+    now: DateTime<Utc>,
 ) -> Result<(), &'static str> {
+    let tz: Tz = settings.timezone.parse().unwrap_or(chrono_tz::Asia::Tehran);
+    let local = now.with_timezone(&tz);
+    let (from, to) = (
+        u32::from(settings.quiet_from_hour),
+        u32::from(settings.quiet_to_hour),
+    );
+    let hour = local.hour();
+    // From inclusive, to exclusive; from > to wraps midnight.
+    let quiet = if from < to {
+        (from..to).contains(&hour)
+    } else {
+        hour >= from || hour < to
+    };
+    if quiet {
+        return Err("quiet_hours");
+    }
+    // A failed read refuses: when the count is unknown, nothing is sent.
+    let (start, end) = local_day_bounds(tz, local.date_naive());
+    let sent_today = count_decided(
+        conn,
+        &["queued", "sent", "failed", "approved", "sent_manual"],
+        &start.format(TS).to_string(),
+        Some(&end.format(TS).to_string()),
+        None,
+    )
+    .await
+    .map_err(|_| "limits_unavailable")?;
+    if sent_today >= i64::from(settings.daily_cap) {
+        return Err("cap_daily");
+    }
+    if settings.recontact_days > 0 {
+        let since = (now - Duration::days(i64::from(settings.recontact_days)))
+            .format(TS)
+            .to_string();
+        let key = match &draft.contact {
+            Some(contact) => Key::Contact(contact),
+            None => Key::Business(&draft.opportunity),
+        };
+        let recent = count_decided(
+            conn,
+            &["queued", "sent", "failed", "sent_manual"],
+            &since,
+            None,
+            Some(key),
+        )
+        .await
+        .map_err(|_| "limits_unavailable")?;
+        if recent > 0 {
+            return Err("recontact");
+        }
+    }
     Ok(())
+}
+
+/// What the re-contact rule keys on: the contact, or the business of the
+/// opportunity the draft belongs to.
+enum Key<'a> {
+    Contact(&'a str),
+    Business(&'a str),
+}
+
+/// UTC instants of the start of the local day and of the next one.
+fn local_day_bounds(tz: Tz, day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
+    let midnight = |d: NaiveDate| {
+        let naive = d.and_hms_opt(0, 0, 0).unwrap_or_default();
+        tz.from_local_datetime(&naive)
+            .earliest()
+            // A zone that skips midnight: the first valid instant after it.
+            .or_else(|| {
+                tz.from_local_datetime(&(naive + Duration::hours(1)))
+                    .earliest()
+            })
+            .map_or_else(|| naive.and_utc(), |t| t.with_timezone(&Utc))
+    };
+    (midnight(day), midnight(day.succ_opt().unwrap_or(day)))
+}
+
+/// Drafts in `states` decided at or after `from` (and before `until`), all
+/// of them or only those of one key. Timestamps are fixed-width UTC strings,
+/// so string order is time order.
+async fn count_decided(
+    conn: &mut SqliteConnection,
+    states: &[&str],
+    from: &str,
+    until: Option<&str>,
+    key: Option<Key<'_>>,
+) -> Result<i64, sqlx::Error> {
+    let (contact, opportunity) = match key {
+        Some(Key::Contact(c)) => (Some(c), None),
+        Some(Key::Business(o)) => (None, Some(o)),
+        None => (None, None),
+    };
+    let q = sqlx::query_as::<_, (i64,)>(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft d
+         WHERE json_extract(d.data, '$.state') IN (SELECT value FROM json_each(?1))
+           AND json_extract(d.data, '$.decided_at') >= ?2
+           AND (?3 IS NULL OR json_extract(d.data, '$.decided_at') < ?3)
+           AND (?4 IS NULL OR json_extract(d.data, '$.contact') = ?4)
+           AND (?5 IS NULL OR (SELECT json_extract(o.data, '$.business')
+                                 FROM crm_crm_opportunity o
+                                WHERE o.id = json_extract(d.data, '$.opportunity'))
+                              = (SELECT json_extract(o.data, '$.business')
+                                   FROM crm_crm_opportunity o WHERE o.id = ?5))",
+    )
+    .bind(json!(states).to_string())
+    .bind(from)
+    .bind(until)
+    .bind(contact)
+    .bind(opportunity);
+    Ok(q.fetch_one(conn).await?.0)
 }
 
 /// A recipient as the queue may show it: an SMS number as `0912***4567`, a
@@ -201,6 +318,7 @@ async fn evaluate(
     conn: &mut SqliteConnection,
     settings: &OutreachSettings,
     draft: &OutreachDraft,
+    now: DateTime<Utc>,
 ) -> Result<Verdict, CommandError> {
     let channel = Channel::from(draft.channel);
     let contact: Option<Contact> = match &draft.contact {
@@ -213,7 +331,16 @@ async fn evaluate(
         .ok()
         .and_then(|r| r.as_deref())
         .and_then(|r| mask(channel, r));
-    let outcome = rules(conn, settings, draft, channel, contact.as_ref(), recipient).await?;
+    let outcome = rules(
+        conn,
+        settings,
+        draft,
+        channel,
+        contact.as_ref(),
+        recipient,
+        now,
+    )
+    .await?;
     Ok(Verdict { outcome, masked })
 }
 
@@ -224,6 +351,7 @@ async fn rules(
     channel: Channel,
     contact: Option<&Contact>,
     recipient: Result<Option<String>, &'static str>,
+    now: DateTime<Utc>,
 ) -> Result<Result<Option<String>, &'static str>, CommandError> {
     // A draft once decided stays decided, even if its state was written
     // back to `draft` through the generic update: never enqueue twice.
@@ -262,7 +390,7 @@ async fn rules(
         Ok(r) => r,
         Err(code) => return Ok(Err(code)),
     };
-    if let Err(code) = check_limits(settings, conn, draft).await {
+    if let Err(code) = check_limits(settings, conn, draft, now).await {
         return Ok(Err(code));
     }
     Ok(Ok(recipient))
@@ -281,7 +409,10 @@ async fn do_not_contact(
 /// The text as it is queued: an SMS ends with the opt-out line, added once.
 fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> String {
     let line = settings.optout_line.trim();
-    if !channel.cold_contact() || line.is_empty() || body.trim_end().ends_with(line) {
+    // Skipped only when the last LINE is the opt-out line: a body that merely
+    // ends with the same characters still gets it.
+    let last_line = body.trim_end().rsplit('\n').next().unwrap_or("").trim();
+    if !channel.cold_contact() || line.is_empty() || last_line == line {
         body.to_owned()
     } else {
         format!("{body}\n{line}")
@@ -444,7 +575,7 @@ impl Command for CheckOutreach {
         };
         let draft: OutreachDraft = parse(&data)?;
         let settings = load_settings(read.conn()).await?;
-        let v = evaluate(read.conn(), &settings, &draft).await?;
+        let v = evaluate(read.conn(), &settings, &draft, ctx.clock.now()).await?;
         // `version` goes back to `approve`, so the text approved is the text checked.
         let mut out = json!({"ok": v.outcome.is_ok(), "recipient_masked": v.masked,
                              "channel": draft.channel, "version": version});
@@ -488,7 +619,10 @@ impl Command for ApproveOutreach {
         }
         let draft: OutreachDraft = parse(&data)?;
         let settings = load_settings(tx.conn()).await?;
-        let recipient = match evaluate(tx.conn(), &settings, &draft).await?.outcome {
+        let recipient = match evaluate(tx.conn(), &settings, &draft, ctx.clock.now())
+            .await?
+            .outcome
+        {
             Ok(r) => r,
             // A double click or a decided draft: nothing was attempted, so no note.
             Err("wrong_state") => return Ok(refused("wrong_state")),
