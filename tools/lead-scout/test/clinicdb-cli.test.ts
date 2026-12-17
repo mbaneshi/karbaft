@@ -15,18 +15,22 @@ async function run(args: string[]) {
 }
 
 describe("argument validation", () => {
-  for (const args of [
-    ["--from-clinic-db", "x.db", "--city", ""],
-    ["--from-clinic-db", "x.db", "--kinds", ""],
-    ["--city", "شیراز"],
-    ["--province", "فارس"],
-    ["--kinds", "clinic"],
-  ]) {
-    test(`exit2_${args.slice(-2).join("_")}`, async () => {
+  const db = build([{ id: 1, name: "کلینیک یک", phones: ["07132345678"] }]);
+  const cases: [string[], string][] = [
+    [["--from-clinic-db", db, "--city", ""], "lead-scout: --city must not be empty"],
+    [["--from-clinic-db", db, "--province", ""], "lead-scout: --province must not be empty"],
+    [["--from-clinic-db", db, "--kinds", ""], "lead-scout: --kinds must not be empty"],
+    [["--city", "شیراز"], "lead-scout: --city needs --from-clinic-db"],
+    [["--province", "فارس"], "lead-scout: --province needs --from-clinic-db"],
+    [["--kinds", "clinic"], "lead-scout: --kinds needs --from-clinic-db"],
+  ];
+  for (const [args, msg] of cases) {
+    test(`exit2_${args.filter((a) => a !== db).join("_")}`, async () => {
       const r = await run(args);
       expect(r.code).toBe(2);
       expect(r.stdout).toBe("");
-      expect(r.stderr.trim().split("\n")).toHaveLength(1);
+      expect(r.stderr).toBe(`${msg}\n`);
+      expect(existsSync(join(r.out, "leads.csv"))).toBe(false);
     });
   }
 });

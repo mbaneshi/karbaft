@@ -68,28 +68,22 @@ async function writeOutputs(outDir: string, rows: BusinessRow[], report: object)
   return { csvPath, reportPath };
 }
 
+// Messages name the problem only: never a row, a clinic name or a phone number.
+const fail = (msg: string): never => {
+  console.error(`lead-scout: ${msg}`);
+  process.exit(2);
+};
 const clinicDb = values["from-clinic-db"];
-{
-  const bad = (msg: string): never => {
-    console.error(`lead-scout: ${msg}`);
-    process.exit(2);
-  };
-  if (clinicDb === undefined) {
-    for (const f of ["city", "province", "kinds"] as const) {
-      if (values[f] !== undefined) bad(`--${f} needs --from-clinic-db`);
-    }
+if (clinicDb === undefined) {
+  for (const f of ["city", "province", "kinds"] as const) {
+    if (values[f] !== undefined) fail(`--${f} needs --from-clinic-db`);
   }
-  for (const f of ["city", "province"] as const) {
-    if (values[f] !== undefined && !values[f]!.trim()) bad(`--${f} must not be empty`);
-  }
-  if (values.kinds !== undefined && !values.kinds.split(",").some((k) => k.trim())) bad("--kinds must not be empty");
 }
+for (const f of ["city", "province"] as const) {
+  if (values[f] !== undefined && !values[f]!.trim()) fail(`--${f} must not be empty`);
+}
+if (values.kinds !== undefined && !values.kinds.split(",").some((k) => k.trim())) fail("--kinds must not be empty");
 if (clinicDb !== undefined) {
-  // Messages name the problem only: never a row, a clinic name or a phone number.
-  const fail = (msg: string): never => {
-    console.error(`lead-scout: ${msg}`);
-    process.exit(2);
-  };
   if (!existsSync(clinicDb) || !statSync(clinicDb).isFile()) fail("database not found");
   if (statSync(clinicDb).size === 0) fail("database is empty");
   try {

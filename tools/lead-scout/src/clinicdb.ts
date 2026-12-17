@@ -64,7 +64,7 @@ export function clinicToRow(c: ClinicRecord, phones: string[], sources: string[]
   ]
     .filter(Boolean)
     .join("; ");
-  const upstream = [...new Set(sources)].sort();
+  const upstream = [...new Set(sources.map((x) => x.trim()).filter(Boolean))].sort();
   const restrictions = [upstream.length ? `find-clinic export; upstream: ${upstream.join(", ")}` : "find-clinic export", upstream.includes("osm") ? OSM_USAGE : ""]
     .filter(Boolean)
     .join("; ");
