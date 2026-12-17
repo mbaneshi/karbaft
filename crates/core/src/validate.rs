@@ -1,6 +1,6 @@
 //! Helpers shared by settings and entity validation.
 
-use crate::text::normalize_on_save;
+use crate::text::{Lang, normalize_on_save_in};
 use serde_json::Value;
 
 /// The JSON-Schema keywords the dashboard has Persian copy for; anything else is `invalid`.
@@ -25,14 +25,16 @@ pub(crate) fn keyword_code(keyword: &str) -> &'static str {
         .unwrap_or("invalid")
 }
 
-/// `normalize_on_save` on every string value (object keys are left alone).
-pub(crate) fn normalize_strings(v: Value) -> Value {
+/// `normalize_on_save_in` on every string value (object keys are left alone).
+pub(crate) fn normalize_strings(v: Value, lang: Lang) -> Value {
     match v {
-        Value::String(s) => Value::String(normalize_on_save(&s)),
-        Value::Array(a) => Value::Array(a.into_iter().map(normalize_strings).collect()),
+        Value::String(s) => Value::String(normalize_on_save_in(lang, &s)),
+        Value::Array(a) => {
+            Value::Array(a.into_iter().map(|v| normalize_strings(v, lang)).collect())
+        }
         Value::Object(o) => Value::Object(
             o.into_iter()
-                .map(|(k, v)| (k, normalize_strings(v)))
+                .map(|(k, v)| (k, normalize_strings(v, lang)))
                 .collect(),
         ),
         other => other,

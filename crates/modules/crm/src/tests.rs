@@ -33,6 +33,7 @@ fn every_field_is_labelled_and_ordered() {
         schema_of::<Contact>(),
         schema_of::<Opportunity>(),
         schema_of::<Activity>(),
+        schema_of::<GrowthAsset>(),
     ] {
         let props = s["properties"].as_object().unwrap();
         let order: Vec<&str> = s["x-order"]
@@ -87,4 +88,77 @@ fn lost_needs_a_reason() {
     let ok = json!({"business": "b", "title": "t", "stage": "lost", "lost_reason": "گران بود"});
     assert!(Opportunity::check(&ok).is_empty());
     assert!(Opportunity::check(&json!({"stage": "demo", "lost_reason": ""})).is_empty());
+}
+
+#[test]
+fn activity_kinds_keep_old_values_and_add_three() {
+    let s = schema_of::<Activity>();
+    let kind = &s["properties"]["kind"];
+    assert_eq!(
+        kind["enum"],
+        json!([
+            "note",
+            "call",
+            "meeting",
+            "demo",
+            "message",
+            "outreach_sent",
+            "reply",
+            "link_opened"
+        ])
+    );
+    assert_eq!(kind["x-labels"].as_array().unwrap().len(), 8);
+}
+
+#[test]
+fn old_activity_kinds_still_deserialize() {
+    let a: Activity = serde_json::from_value(json!({
+        "opportunity": "o1",
+        "kind": "message",
+        "occurred_at": "2026-12-01T10:00:00Z",
+        "summary": "x"
+    }))
+    .unwrap();
+    assert_eq!(a.kind, ActivityKind::Message);
+    assert_eq!(
+        serde_json::to_value(ActivityKind::Message).unwrap(),
+        "message"
+    );
+    assert_eq!(
+        serde_json::to_value(ActivityKind::OutreachSent).unwrap(),
+        "outreach_sent"
+    );
+}
+
+#[test]
+fn score_is_a_bounded_integer() {
+    let s = schema_of::<Business>();
+    let score = &s["properties"]["score"];
+    assert_eq!(score["minimum"], 0);
+    assert_eq!(score["maximum"], 100);
+}
+
+#[test]
+fn new_fields_are_audited_without_personal_text() {
+    for f in ["score", "score_reason"] {
+        assert!(Business::AUDIT_VALUES.contains(&f), "{f}");
+    }
+    for f in ["demo_url", "source_campaign"] {
+        assert!(Opportunity::AUDIT_VALUES.contains(&f), "{f}");
+    }
+    assert!(Activity::AUDIT_VALUES.contains(&"asset_tag"));
+    assert!(!Activity::AUDIT_VALUES.contains(&"summary"));
+}
+
+#[test]
+fn growth_asset_is_labelled_and_ordered() {
+    let s = schema_of::<GrowthAsset>();
+    assert_eq!(s["properties"].as_object().unwrap().len(), 6);
+    assert_eq!(GrowthAsset::TYPE, "crm_growth_asset");
+}
+
+#[test]
+fn growth_asset_body_is_masked() {
+    assert!(!GrowthAsset::AUDIT_VALUES.contains(&"body"));
+    assert!(GrowthAsset::AUDIT_VALUES.contains(&"tag"));
 }

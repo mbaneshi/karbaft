@@ -291,3 +291,39 @@ async fn public_chrome_icon_switch_and_script_budget() {
     let (_, blog) = get_page(&app, "/blog").await;
     assert!(blog.contains("<title>وبلاگ · "));
 }
+
+#[tokio::test]
+async fn tagline_becomes_meta_description_escaped() {
+    let (app, _s, _d) = setup().await;
+    // A new site has no tagline, so no empty description tag either.
+    let (_, before) = get_page(&app, "/").await;
+    assert!(!before.contains("name=\"description\""));
+
+    let cookie = login(&app).await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/site", Some(&cookie), None))
+        .await
+        .unwrap();
+    let got: Value = serde_json::from_str(&text_of(res).await).unwrap();
+    let version = got["version"].as_i64().unwrap();
+    let mut value = got["value"].clone();
+    value["tagline"] = json!("نوبت‌دهی آنلاین برای کلینیک \"آرت\" <b>");
+    let res = app
+        .clone()
+        .oneshot(req(
+            "PUT",
+            "/v1/settings/site",
+            Some(&cookie),
+            Some(json!({"value": value, "version": version})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let body = page_eventually_contains(&app, "name=\"description\"").await;
+    assert!(body.contains("content=\"نوبت‌دهی آنلاین برای کلینیک &quot;آرت&quot; &lt;b&gt;\""));
+    // Inner pages carry it too.
+    let (_, blog) = get_page(&app, "/blog").await;
+    assert!(blog.contains("name=\"description\""));
+}

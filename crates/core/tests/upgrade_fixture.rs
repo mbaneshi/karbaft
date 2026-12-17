@@ -251,6 +251,7 @@ async fn regenerate() {
         .await
         .unwrap();
     let mut ctx = Ctx {
+        lang: None,
         actor: Actor {
             sub: "01900000-0000-7000-8000-00000000a001".into(),
             username: "admin-demo".into(),

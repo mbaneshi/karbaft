@@ -479,6 +479,7 @@ async fn event(
 ) -> anyhow::Result<()> {
     extra["phone_end"] = json!(phone_end(phone));
     let ctx = Ctx {
+        lang: None,
         actor: by.clone(),
         clock: std::sync::Arc::new(crate::clock::FixedClock(now)),
         ids: std::sync::Arc::new(crate::ids::UuidV7),

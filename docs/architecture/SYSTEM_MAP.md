@@ -14,8 +14,9 @@
 | `knowledge` | دانش | 0.1.0 |  | knowledge |
 | `appointments` | نوبت‌دهی | 0.1.0 |  | appointments |
 | `shop` | فروشگاه | 0.1.0 |  | shop |
+| `licenses` | مجوزها | 0.1.0 |  | licenses |
 
-## Commands (96)
+## Commands (100)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -53,6 +54,9 @@
 | `crm_contact.delete` | `crm_contact:write` | ask | Delete a crm_contact (مخاطب); optimistic lock by version, needs approval for agents. |
 | `crm_contact.erase` | `crm_contact:erase` | never | Erase a crm_contact (مخاطب); erases personal data on request; people only, never agents. |
 | `crm_contact.update` | `crm_contact:write` | ask | Update a crm_contact (مخاطب); optimistic lock by version. |
+| `crm_growth_asset.create` | `crm_growth_asset:write` | ask | Create a crm_growth_asset (ابزار رشد); returns its id and version. |
+| `crm_growth_asset.delete` | `crm_growth_asset:write` | ask | Delete a crm_growth_asset (ابزار رشد); optimistic lock by version, needs approval for agents. |
+| `crm_growth_asset.update` | `crm_growth_asset:write` | ask | Update a crm_growth_asset (ابزار رشد); optimistic lock by version. |
 | `crm_opportunity.create` | `crm_opportunity:write` | ask | Create a crm_opportunity (فرصت فروش); returns its id and version. |
 | `crm_opportunity.delete` | `crm_opportunity:write` | ask | Delete a crm_opportunity (فرصت فروش); optimistic lock by version, needs approval for agents. |
 | `crm_opportunity.update` | `crm_opportunity:write` | ask | Update a crm_opportunity (فرصت فروش); optimistic lock by version. |
@@ -79,6 +83,7 @@
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
+| `licenses.import` | `licenses:manage` | never | Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id. |
 | `location.create` | `location:write` | ask | Create a location (شعبه); returns its id and version. |
 | `location.delete` | `location:write` | ask | Delete a location (شعبه); optimistic lock by version, needs approval for agents. |
 | `location.update` | `location:write` | ask | Update a location (شعبه); optimistic lock by version. |

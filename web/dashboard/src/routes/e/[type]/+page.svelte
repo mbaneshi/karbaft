@@ -7,6 +7,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, EmptyState, ErrorPanel, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
+	import RowPanel from './RowPanel.svelte';
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { Row } from '$lib/api/daftar';
@@ -118,7 +119,36 @@
 	}
 
 	const editHref = (id: string) => `${base}/e/${type}/${encodeURIComponent(id)}`;
-	const open = (r: Row) => goto(editHref(r.key));
+	/** The row shown beside the list, and a counter that reloads the list after a change. */
+	let panel = $state<string | null>(null);
+	let reloads = $state(0);
+	$effect(() => {
+		void type;
+		panel = null;
+	});
+
+	// Beside the list only where there is room, and only for types the panel shows in full.
+	function open(r: Row) {
+		const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 48rem)').matches;
+		// Services and providers show inherited site defaults only on the full page.
+		const full = !!info?.schema?.properties?.doc || type === 'service' || type === 'provider';
+		if (wide && !full) panel = r.key;
+		else void goto(editHref(r.key));
+	}
+
+	/** «/» searches and «N» starts a new row; `code` is the physical key, so any layout works. */
+	function shortcut(e: KeyboardEvent) {
+		if (!info || panel || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+		const t = e.target;
+		if (t instanceof Element && t.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="combobox"]')) return;
+		if (e.code === 'Slash') {
+			e.preventDefault();
+			document.getElementById('entity-search')?.focus();
+		} else if (e.code === 'KeyN') {
+			e.preventDefault();
+			void goto(`${base}/e/${type}/new`);
+		}
+	}
 
 	// A click on a cell opens its row too (Enter does it from the keyboard).
 	function onclick(e: MouseEvent) {
@@ -129,6 +159,8 @@
 		if (r > 0 && shown[r - 1]) void open(shown[r - 1]);
 	}
 </script>
+
+<svelte:window onkeydown={shortcut} />
 
 {#if failure}
 	<PageHeader title={info?.label_plural ?? ENTITIES.notFound} />
@@ -161,7 +193,7 @@
 	{/snippet}
 
 	{#snippet rowAction({ row, name }: { row: Row; name: string })}
-		<Button variant="quiet" icon="pencil" aria-label={ENTITIES.edit(name)} title={ENTITIES.edit(name)} onclick={() => open(row)} />
+		<Button variant="quiet" icon="pencil" aria-label={ENTITIES.edit(name)} title={ENTITIES.edit(name)} onclick={() => goto(editHref(row.key))} />
 	{/snippet}
 
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -170,6 +202,7 @@
 			<DataTable
 				label={info.label_plural}
 				{columns}
+				reload={reloads}
 				{load}
 				pageSize={25}
 				tools={false}
@@ -180,6 +213,10 @@
 			/>
 		{/key}
 	</div>
+
+	{#if panel}
+		<RowPanel {info} id={panel} onclose={() => (panel = null)} onsaved={() => reloads++} />
+	{/if}
 {/if}
 
 <style>

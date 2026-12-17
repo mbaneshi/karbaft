@@ -166,6 +166,7 @@ async fn confirm(
     }
     let key = found.key;
     let ctx = Ctx {
+        lang: None,
         actor: user.clone(),
         clock: state.clock.clone(),
         ids: state.ids.clone(),

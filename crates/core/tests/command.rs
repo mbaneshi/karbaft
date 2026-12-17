@@ -182,6 +182,7 @@ async fn fixed_clock_flows_into_audit() {
     let t = setup().await;
     let at = Utc.with_ymd_and_hms(2030, 1, 2, 3, 4, 5).unwrap();
     let c = Ctx {
+        lang: None,
         actor: actor(&["*:*"], ActorKind::Human),
         clock: Arc::new(FixedClock(at)),
         ids: Arc::new(UuidV7),

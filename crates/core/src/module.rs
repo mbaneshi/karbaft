@@ -23,11 +23,11 @@ use sqlx::SqlitePool;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
-/// Every compiled module's public prefix, enabled or not: no owner's page
-/// may take one (ADR 0026).
+/// Every compiled module's public prefix and app mount, enabled or not: no
+/// owner's page may take one (ADR 0026, 0027).
 static PUBLIC_PREFIXES: RwLock<BTreeSet<String>> = RwLock::new(BTreeSet::new());
 
-pub(crate) fn is_public_prefix(slug: &str) -> bool {
+pub fn is_public_prefix(slug: &str) -> bool {
     PUBLIC_PREFIXES.read().expect("prefix lock").contains(slug)
 }
 
@@ -108,6 +108,13 @@ struct SettingsDecl {
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
 
+/// A built browser app served under `/<prefix>/` from the directory the site
+/// config names in `[apps] <module id>` (ADR 0027).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppMount {
+    pub prefix: &'static str,
+}
+
 pub struct ModuleBuilder {
     module: String,
     entities: Vec<EntityDef>,
@@ -119,6 +126,8 @@ pub struct ModuleBuilder {
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
+    mounts: Vec<AppMount>,
+    blocks: Vec<crate::site::ModuleBlock>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -175,6 +184,11 @@ impl ModuleBuilder {
         self.pages.push(page);
     }
 
+    /// A place for a built browser app (ADR 0027); checked at boot.
+    pub fn app_mount(&mut self, mount: AppMount) {
+        self.mounts.push(mount);
+    }
+
     /// `(name, source)`; every name starts `<module id>/`.
     pub fn templates(&mut self, templates: &[(&'static str, &'static str)]) {
         self.templates.extend_from_slice(templates);
@@ -184,9 +198,15 @@ impl ModuleBuilder {
     pub fn sitemap(&mut self, f: Sitemap) {
         self.sitemaps.push(f);
     }
+
+    /// A page section the owner can place on any page; checked at boot. The
+    /// type starts with `<module id>_` and its templates come from `templates`.
+    pub fn block(&mut self, b: crate::site::ModuleBlock) {
+        self.blocks.push(b);
+    }
 }
 
-/// The boot checks on a module's public pages (ADR 0026).
+/// The boot checks on a module's public pages and app mounts (ADR 0026, 0027).
 fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow::Result<()> {
     let id = &b.module;
     for (name, _) in &b.templates {
@@ -209,6 +229,14 @@ fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow
             "module {id}: page {path}: bad intake {:?}",
             p.intake
         );
+    }
+    for &AppMount { prefix } in &b.mounts {
+        let ok = slug_ok(prefix) && !RESERVED.contains(&prefix);
+        ensure!(ok, "module {id}: app /{prefix}: reserved or bad address");
+        // Unlike pages, a mount shares its segment with nothing.
+        if let Some(other) = claimed.insert(prefix, id.clone()) {
+            bail!("module {id}: /{prefix} is already claimed by module {other}");
+        }
     }
     Ok(())
 }
@@ -277,6 +305,7 @@ struct ModuleInfo {
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
+    mounts: Vec<AppMount>,
 }
 
 struct Inner {
@@ -411,9 +440,14 @@ impl ModuleRegistry {
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
+                mounts: Vec::new(),
+                blocks: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
+            for b in &builder.blocks {
+                crate::site::blocks::check_module_block(&manifest.id, b, &builder.templates)?;
+            }
             for sql in &builder.setup {
                 crate::reserved::check_module_ddl(&manifest.id, sql)
                     .map_err(|e| anyhow::anyhow!(e))?;
@@ -424,6 +458,9 @@ impl ModuleRegistry {
                      until the settings API enforces module enablement",
                     manifest.id
                 );
+            }
+            for b in std::mem::take(&mut builder.blocks) {
+                crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
             collected.push(Collected { manifest, builder });
         }
@@ -473,6 +510,7 @@ impl ModuleRegistry {
         let mut infos = Vec::new();
         let mut guarded: Vec<Guarded> = Vec::new();
         let boot = Ctx {
+            lang: None,
             actor: Actor::system(),
             clock,
             ids: id_gen,
@@ -601,6 +639,7 @@ impl ModuleRegistry {
                 pages: builder.pages,
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
+                mounts: builder.mounts,
             });
         }
 
@@ -695,6 +734,14 @@ impl ModuleRegistry {
     pub fn public_pages(&self) -> Vec<(String, PublicPage)> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.pages.iter().map(|p| (m.manifest.id.clone(), *p)))
+            .collect()
+    }
+
+    /// Every module's app mounts as `(module, mount)`, enabled or not, like
+    /// [`Self::public_pages`].
+    pub fn app_mounts(&self) -> Vec<(String, AppMount)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.mounts.iter().map(|a| (m.manifest.id.clone(), *a)))
             .collect()
     }
 

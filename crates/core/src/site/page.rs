@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// Slugs the public router owns.
-pub(crate) const RESERVED: [&str; 7] = ["admin", "v1", "static", "blog", "f", "healthz", "plans"];
+pub(crate) const RESERVED: [&str; 9] = [
+    "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Block {
@@ -101,10 +103,15 @@ pub struct PageDoc {
 /// types and props happens in `Page::check`, which reports precise codes.
 fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<PageDoc>();
-    let blocks: Vec<Value> = builtin_blocks().iter().map(|b| b.describe()).collect();
+    let blocks: Vec<Value> = builtin_blocks()
+        .iter()
+        .map(|b| b.describe())
+        .chain(super::blocks::module_block_catalogue())
+        .collect();
     let groups: Vec<Value> = super::blocks::GROUPS
         .iter()
         .map(|(id, label)| json!({"id": id, "label": label}))
+        .chain(super::blocks::module_block_groups())
         .collect();
     s.insert("x-label".into(), json!("محتوا"));
     s.insert("x-widget".into(), json!("blocks"));
@@ -170,10 +177,13 @@ impl Entity for Page {
                     out.push((format!("{at}/id"), "block.duplicate_id".to_owned()));
                 }
                 let type_ = block["type"].as_str().unwrap_or("");
-                match builtin_blocks().iter().position(|b| b.type_ == type_) {
+                let def = builtin_blocks()
+                    .iter()
+                    .find(|b| b.type_ == type_)
+                    .or_else(|| super::blocks::module_block(type_).map(|m| m.0));
+                match def {
                     None => out.push((format!("{at}/type"), "block.unknown".to_owned())),
-                    Some(k) => {
-                        let def = &builtin_blocks()[k];
+                    Some(def) => {
                         let variant = block.get("variant").and_then(Value::as_str);
                         if def.variant(variant).is_none() {
                             out.push((format!("{at}/variant"), "block.variant".to_owned()));

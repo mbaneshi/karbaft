@@ -1,7 +1,10 @@
 #!/usr/bin/env bun
+import { Database } from "bun:sqlite";
+import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
+import { DEFAULT_KINDS, readClinicRows } from "./clinicdb.ts";
 import { toCsv } from "./csv.ts";
 import { dedupe } from "./dedupe.ts";
 import { normaliseOsm, type Normalised } from "./normalize.ts";
@@ -17,6 +20,10 @@ Usage: bun run scout [options]
   --endpoint <url>   Overpass endpoint (default ${OVERPASS_URL})
   --out <dir>        Output folder (default out/)
   --scope <s>        shiraz | fars (default shiraz): which rows go in the CSV
+  --from-clinic-db <file>  Build the CSV from a find-clinic SQLite export instead of OSM (no network)
+  --city <name>      With --from-clinic-db: only this city
+  --province <name>  With --from-clinic-db: only this province
+  --kinds <a,b>      With --from-clinic-db: clinic kinds to include (default clinic,office)
   --presence         Opt-in: check each clinic's homepage (robots.txt respected)
   --print-query      Print the Overpass query and exit
 `;
@@ -28,6 +35,10 @@ const { values } = parseArgs({
     endpoint: { type: "string" },
     out: { type: "string", default: "out" },
     scope: { type: "string", default: "shiraz" },
+    "from-clinic-db": { type: "string" },
+    city: { type: "string" },
+    province: { type: "string" },
+    kinds: { type: "string" },
     presence: { type: "boolean", default: false },
     "print-query": { type: "boolean", default: false },
     help: { type: "boolean", default: false },
@@ -45,6 +56,78 @@ if (values["print-query"]) {
 if (values.scope !== "shiraz" && values.scope !== "fars") {
   console.error("--scope must be shiraz or fars");
   process.exit(2);
+}
+
+/** Write leads.csv and report.json (shared by the OSM and find-clinic paths); returns both paths. */
+async function writeOutputs(outDir: string, rows: BusinessRow[], report: object): Promise<{ csvPath: string; reportPath: string }> {
+  await mkdir(outDir, { recursive: true });
+  const csvPath = join(outDir, "leads.csv");
+  await Bun.write(csvPath, toCsv(rows));
+  const reportPath = join(outDir, "report.json");
+  await Bun.write(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  return { csvPath, reportPath };
+}
+
+const clinicDb = values["from-clinic-db"];
+if (clinicDb !== undefined) {
+  // Messages name the problem only: never a row, a clinic name or a phone number.
+  const fail = (msg: string): never => {
+    console.error(`lead-scout: ${msg}`);
+    process.exit(2);
+  };
+  if (!existsSync(clinicDb) || !statSync(clinicDb).isFile()) fail("database not found");
+  if (statSync(clinicDb).size === 0) fail("database is empty");
+  try {
+    const probe = new Database(clinicDb, { readonly: true });
+    try {
+      const has = probe.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'clinics'").get();
+      if (!has) fail("no clinics table");
+    } finally {
+      probe.close();
+    }
+  } catch {
+    fail("not a readable SQLite database");
+  }
+  const kinds = values.kinds ? values.kinds.split(",").map((k) => k.trim()).filter(Boolean) : undefined;
+  let res: ReturnType<typeof readClinicRows>;
+  try {
+    res = readClinicRows(clinicDb, {
+      ...(values.city ? { city: values.city } : {}),
+      ...(values.province ? { province: values.province } : {}),
+      ...(kinds ? { kinds } : {}),
+    });
+  } catch {
+    fail("could not read the clinics table");
+    process.exit(2);
+  }
+  const d = dedupe(res.rows);
+  const counts = {
+    skipped_no_name: res.skipped.no_name,
+    skipped_other_kind: res.skipped.other_kind,
+    mobile_only: res.mobile_only,
+    csv_rows: d.rows.length,
+    with_phone: d.rows.filter((r) => r.phone).length,
+    with_website: d.rows.filter((r) => r.website).length,
+    with_address: d.rows.filter((r) => r.address).length,
+    certain_duplicates_dropped: d.certain.reduce((s, c) => s + c.count - 1, 0),
+    possible_duplicate_groups: d.possible.length,
+  };
+  const scope =
+    values.city || values.province || kinds
+      ? { city: values.city ?? null, province: values.province ?? null, kinds: kinds ?? DEFAULT_KINDS }
+      : null;
+  const report = {
+    generated_at: new Date().toISOString(),
+    source: { name: "find-clinic export", path_basename: basename(clinicDb) },
+    scope,
+    counts,
+    certain_duplicates: d.certain,
+    possible_duplicates: d.possible,
+  };
+  const { csvPath, reportPath } = await writeOutputs(values.out, d.rows, report);
+  console.log(JSON.stringify(counts));
+  console.log(`wrote ${csvPath} and ${reportPath}`);
+  process.exit(0);
 }
 
 const { data, fromCache } = await loadOverpass(values.cache, {
@@ -75,10 +158,6 @@ if (values.presence) {
   }
 }
 
-await mkdir(values.out, { recursive: true });
-const csvPath = join(values.out, "leads.csv");
-await Bun.write(csvPath, toCsv(d.rows));
-
 const extras = new Map(scoped.map((n) => [n.extra.source_ref, n.extra]));
 const report = {
   generated_at: new Date().toISOString(),
@@ -108,6 +187,6 @@ const report = {
   extras: d.rows.map((r) => extras.get(r.source_ref)),
   presence,
 };
-await Bun.write(join(values.out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+const { csvPath, reportPath } = await writeOutputs(values.out, d.rows, report);
 console.log(JSON.stringify(report.counts));
-console.log(`wrote ${csvPath} and ${join(values.out, "report.json")}`);
+console.log(`wrote ${csvPath} and ${reportPath}`);

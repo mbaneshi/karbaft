@@ -45,7 +45,7 @@ pub enum Verification {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
     "name", "category", "city", "district", "address", "website", "phone",
-    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "notes"
+    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "score", "score_reason", "notes"
 ],
     "x-icon" = "map-pin",
     "x-section" = "audience",
@@ -102,6 +102,13 @@ pub struct Business {
         extend("x-label" = "محدودیت استفاده", "x-widget" = "text", "x-hint" = "مثلاً شرط مجوز داده")
     )]
     pub usage_restrictions: String,
+    /// How good a fit this business looks, 0 to 100.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 100), extend("x-label" = "امتیاز"))]
+    pub score: Option<i64>,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "دلیل امتیاز", "x-widget" = "text"))]
+    pub score_reason: String,
     #[serde(default)]
     #[schemars(length(max = 4000), extend("x-label" = "یادداشت", "x-widget" = "textarea"))]
     pub notes: String,
@@ -126,6 +133,8 @@ impl Entity for Business {
         "collected_at",
         "verification",
         "usage_restrictions",
+        "score",
+        "score_reason",
         "notes",
     ];
 }
@@ -223,7 +232,7 @@ pub enum Stage {
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "notes"
+    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -254,6 +263,12 @@ pub struct Opportunity {
         extend("x-label" = "چرا از دست رفت", "x-widget" = "text", "x-show-when" = {"stage": "lost"})
     )]
     pub lost_reason: String,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "پیوند نمایش", "x-widget" = "text"))]
+    pub demo_url: String,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
+    pub source_campaign: String,
     /// Links to the demo and the proposal until those have their own Karbs.
     #[serde(default)]
     #[schemars(
@@ -275,6 +290,8 @@ impl Entity for Opportunity {
         "estimated_value_rial",
         "next_follow_up",
         "lost_reason",
+        "demo_url",
+        "source_campaign",
         "notes",
     ];
 
@@ -291,8 +308,11 @@ impl Entity for Opportunity {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(inline, extend("x-labels" = ["یادداشت", "تماس تلفنی", "جلسه", "نمایش محصول", "پیام"]))]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "یادداشت", "تماس تلفنی", "جلسه", "نمایش محصول", "پیام",
+    "پیام ارسال شد", "پاسخ آمد", "پیوند باز شد"
+]))]
 pub enum ActivityKind {
     #[default]
     Note,
@@ -300,13 +320,16 @@ pub enum ActivityKind {
     Meeting,
     Demo,
     Message,
+    OutreachSent,
+    Reply,
+    LinkOpened,
 }
 
 /// Something that happened on an opportunity. Logged through
 /// [`LogActivity`], a set `next_follow_up` also moves the opportunity's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["opportunity", "kind", "occurred_at", "summary", "next_follow_up"],
+    "x-order" = ["opportunity", "kind", "occurred_at", "summary", "asset_tag", "next_follow_up"],
     "x-icon" = "list-checks",
     "x-section" = "audience",
     "x-description" = "تماس‌ها، جلسه‌ها و یادداشت‌های هر فرصت فروش."
@@ -322,6 +345,9 @@ pub struct Activity {
     #[schemars(length(min = 1, max = 2000), extend("x-label" = "خلاصه", "x-widget" = "textarea"))]
     pub summary: String,
     #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "برچسب پیام", "x-widget" = "text"))]
+    pub asset_tag: String,
+    #[serde(default)]
     #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
     pub next_follow_up: Option<String>,
 }
@@ -332,8 +358,13 @@ impl Entity for Activity {
     const LABEL_PLURAL: &'static str = "فعالیت‌ها";
     const TITLE_FIELD: &'static str = "summary";
     /// The summary may name people: masked.
-    const AUDIT_VALUES: &'static [&'static str] =
-        &["opportunity", "kind", "occurred_at", "next_follow_up"];
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "opportunity",
+        "kind",
+        "occurred_at",
+        "asset_tag",
+        "next_follow_up",
+    ];
 }
 
 /// `crm.log_activity` input: the activity's data, as for `crm_activity.create`.
@@ -388,6 +419,76 @@ impl Command for LogActivity {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پیام", "پست", "ویدیو", "صفحهٔ فرود"]))]
+pub enum AssetKind {
+    #[default]
+    Message,
+    Post,
+    Video,
+    Landing,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پیش‌نویس", "تأییدشده", "منتشرشده", "بازنشسته"]))]
+pub enum AssetStatus {
+    #[default]
+    Draft,
+    Approved,
+    Published,
+    Retired,
+}
+
+/// The attribution key: every outgoing message, post and video references
+/// one `tag`, and activities and opportunities carry it back so a won deal
+/// can be traced to what brought it. The tag is unique (see `SETUP`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["kind", "title", "tag", "channel", "status", "body"],
+    "x-icon" = "list-checks",
+    "x-section" = "audience",
+    "x-description" = "هر پیام، پست یا ویدیویی که می‌فرستیم، با برچسب یکتایی که فروش را به آن برمی‌گرداند."
+))]
+pub struct GrowthAsset {
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نوع"))]
+    pub kind: AssetKind,
+    #[schemars(length(min = 1, max = 200), extend("x-label" = "عنوان", "x-widget" = "text"))]
+    pub title: String,
+    #[schemars(
+        length(min = 3, max = 40),
+        regex(pattern = "^[a-z0-9][a-z0-9-]{2,39}$"),
+        extend("x-label" = "برچسب", "x-widget" = "text", "x-hint" = "حروف کوچک انگلیسی، عدد و خط تیره؛ مثلاً dental-sms-1")
+    )]
+    pub tag: String,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "کانال", "x-widget" = "text"))]
+    pub channel: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "وضعیت"))]
+    pub status: AssetStatus,
+    #[serde(default)]
+    #[schemars(length(max = 8000), extend("x-label" = "متن", "x-widget" = "textarea"))]
+    pub body: String,
+}
+
+impl Entity for GrowthAsset {
+    const TYPE: &'static str = "crm_growth_asset";
+    const LABEL: &'static str = "ابزار رشد";
+    const LABEL_PLURAL: &'static str = "ابزارهای رشد";
+    const TITLE_FIELD: &'static str = "title";
+    /// The body is free text: masked.
+    const AUDIT_VALUES: &'static [&'static str] = &["kind", "title", "tag", "channel", "status"];
+}
+
+/// Unique fields. The store reports a violation of an index named
+/// `<table>_<field>_uq` as `<field>.taken` on that field.
+const SETUP: &str = "
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_growth_asset_tag_uq
+        ON crm_crm_growth_asset (json_extract(data, '$.tag'));";
+
 pub struct Crm;
 
 impl Module for Crm {
@@ -399,6 +500,8 @@ impl Module for Crm {
         m.entity::<Contact>();
         m.entity::<Opportunity>();
         m.entity::<Activity>();
+        m.entity::<GrowthAsset>();
+        m.setup(SETUP);
         m.command_with(|db| LogActivity { db });
     }
 }

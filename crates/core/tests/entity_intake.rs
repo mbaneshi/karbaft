@@ -7,6 +7,7 @@ use karb_core::events::{Bus, Event};
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
+use karb_core::text::{Lang, search_key};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -382,4 +383,128 @@ async fn visitor_runs_only_auto_commands() {
         count(&t.pool, "SELECT COUNT(*) FROM tickets_ticket").await,
         1
     );
+}
+
+fn in_language(base: &Ctx, lang: Option<Lang>) -> Ctx {
+    let mut c = base.clone();
+    c.lang = lang;
+    c
+}
+
+async fn intake_name(t: &T, lang: Option<Lang>, name: &str) -> (String, String) {
+    let out = t
+        .commands
+        .run(
+            &in_language(&t.visitor, lang),
+            "ticket.intake",
+            json!({"data": {"name": name, "phone": "09120000000"}}),
+        )
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    let (data, key): (String, String) =
+        sqlx::query_as("SELECT data, search_key FROM tickets_ticket WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    (data["name"].as_str().unwrap().to_owned(), key)
+}
+
+#[tokio::test]
+async fn intake_in_arabic_is_stored_as_typed() {
+    let t = setup().await;
+    let (name, _) = intake_name(&t, Some(Lang::Ar), "علي كريم").await;
+    assert_eq!(name, "علي كريم");
+}
+
+#[tokio::test]
+async fn intake_without_language_normalises_as_before() {
+    let t = setup().await;
+    let (name, _) = intake_name(&t, None, "علي كريم").await;
+    assert_eq!(name, "علی کریم");
+}
+
+#[tokio::test]
+async fn search_finds_arabic_with_either_letter_form() {
+    let t = setup().await;
+    let (_, key) = intake_name(&t, Some(Lang::Ar), "علي كريم").await;
+    assert_eq!(key, search_key("علی کریم"));
+    assert_eq!(key, search_key("علي كريم"));
+}
+
+async fn language_rows(t: &T) -> i64 {
+    count(&t.pool, "SELECT COUNT(*) FROM record_language").await
+}
+
+#[tokio::test]
+async fn owner_edit_keeps_a_visitors_arabic() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(
+            &in_language(&t.visitor, Some(Lang::Ar)),
+            "ticket.intake",
+            json!({"data": {"name": "علي كريم", "phone": "09120000000"}}),
+        )
+        .await
+        .unwrap();
+    t.commands
+        .run(
+            &t.admin,
+            "ticket.update",
+            json!({"id": out["id"], "version": out["version"], "data": {
+                "name": "علي كريم", "phone": "09120000000", "status": "contacted"}}),
+        )
+        .await
+        .unwrap();
+    let data: String = sqlx::query_scalar("SELECT data FROM tickets_ticket WHERE id = ?")
+        .bind(out["id"].as_str().unwrap())
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(data["name"], "علي كريم");
+    assert_eq!(data["status"], "contacted");
+}
+
+#[tokio::test]
+async fn persian_records_write_no_language_row() {
+    let t = setup().await;
+    intake_name(&t, None, "علی").await;
+    intake_name(&t, Some(Lang::Fa), "رضا").await;
+    assert_eq!(language_rows(&t).await, 0);
+}
+
+#[tokio::test]
+async fn removing_a_record_removes_its_language() {
+    let t = setup().await;
+    let mut ids = vec![];
+    for _ in 0..2 {
+        let out = t
+            .commands
+            .run(
+                &in_language(&t.visitor, Some(Lang::Ar)),
+                "ticket.intake",
+                json!({"data": {"name": "علي", "phone": "09120000000"}}),
+            )
+            .await
+            .unwrap();
+        ids.push(out);
+    }
+    assert_eq!(language_rows(&t).await, 2);
+    t.commands
+        .run(
+            &t.admin,
+            "ticket.delete",
+            json!({"id": ids[0]["id"], "version": ids[0]["version"]}),
+        )
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.admin, "ticket.erase", json!({"id": ids[1]["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(language_rows(&t).await, 0);
 }
