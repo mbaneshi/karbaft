@@ -92,4 +92,50 @@ describe("--from-clinic-db", () => {
       expect(r.stderr + r.stdout).not.toContain("secret-row");
     }
   });
+
+  test("reports_shared_landline_as_possible_duplicate", async () => {
+    const db = build([
+      { id: 1, name: "الف", phones: ["07132345678"], website: null },
+      { id: 2, name: "ب", phones: ["07132345678"], website: null },
+    ]);
+    const r = await run(["--from-clinic-db", db]);
+    expect(r.code).toBe(0);
+    const report = JSON.parse(readFileSync(join(r.out, "report.json"), "utf8"));
+    expect(report.counts.csv_rows).toBe(2);
+    expect(
+      report.possible_duplicates.some(
+        (g: { reason: string; key: string; source_refs: string[] }) => g.reason === "phone" && g.key === "+987132345678" && g.source_refs.length === 2,
+      ),
+    ).toBe(true);
+  });
+
+  test("wrong_schema_and_garbage_files_fail_cleanly", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "leadscout-schema-"));
+    const noProvince = join(dir, "noprovince.db");
+    const a = new Database(noProvince, { create: true });
+    a.exec(`CREATE TABLE clinics (id INTEGER PRIMARY KEY, name TEXT, name_en TEXT, kind TEXT, city TEXT, address TEXT, website TEXT, instagram TEXT, lat REAL, lon REAL, updated_at TEXT);
+      CREATE TABLE clinic_phones (phone TEXT, clinic_id INTEGER); CREATE TABLE source_records (source TEXT, clinic_id INTEGER);
+      INSERT INTO clinics (id, name, kind, city) VALUES (1, 'secret-row', 'clinic', 'x')`);
+    a.close();
+    const noPhones = join(dir, "nophones.db");
+    const b = new Database(noPhones, { create: true });
+    b.exec(`CREATE TABLE clinics (id INTEGER PRIMARY KEY, name TEXT, name_en TEXT, kind TEXT, city TEXT, province TEXT, address TEXT, website TEXT, instagram TEXT, lat REAL, lon REAL, updated_at TEXT);
+      INSERT INTO clinics (id, name, kind, city) VALUES (1, 'secret-row', 'clinic', 'x')`);
+    b.close();
+    const garbage = join(dir, "garbage.db");
+    writeFileSync(garbage, "this is secret-row, not a sqlite file\n".repeat(50));
+    for (const [path, msg] of [
+      [noProvince, "could not read the clinics table"],
+      [noPhones, "could not read the clinics table"],
+      [garbage, "not a readable SQLite database"],
+    ] as const) {
+      const r = await run(["--from-clinic-db", path]);
+      expect(r.code).toBe(2);
+      expect(existsSync(join(r.out, "leads.csv"))).toBe(false);
+      expect(existsSync(join(r.out, "report.json"))).toBe(false);
+      expect(r.stderr).toContain(msg);
+      expect(r.stderr.trim().split("\n")).toHaveLength(1);
+      expect(r.stderr + r.stdout).not.toContain("secret-row");
+    }
+  });
 });
