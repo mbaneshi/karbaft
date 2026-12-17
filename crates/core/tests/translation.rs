@@ -201,7 +201,7 @@ async fn a_change_is_in_the_event_log() {
 }
 
 #[tokio::test]
-async fn publishing_refuses_a_page_with_text_that_cannot_be_translated_yet() {
+async fn a_page_with_list_items_is_published_once_every_item_is_translated() {
     let t = setup(r#"["en"]"#).await;
     let page = json!({"slug": "services", "title": "خدمات", "published": true, "doc": {"sections": [
         {"blocks": [{"id": "c1", "type": "cards", "props": {"title": "کارت",
@@ -213,27 +213,32 @@ async fn publishing_refuses_a_page_with_text_that_cannot_be_translated_yet() {
         .await
         .unwrap();
     let id = out["id"].as_str().unwrap();
-    let input = |published: bool| {
-        json!({"target_type": "page", "target_id": id, "lang": "en",
-        "fields": {"title": "Services"}, "published": published})
+    let run = |fields: Value, published: bool| {
+        t.commands.run(
+            &t.ctx,
+            "translation.set",
+            json!({"target_type": "page", "target_id": id, "lang": "en",
+                   "fields": fields, "published": published}),
+        )
     };
-    let e = t
-        .commands
-        .run(&t.ctx, "translation.set", input(true))
-        .await
-        .unwrap_err();
+    let h = |s: &str| karb_core::translation::source_hash(s);
+    // Only the title: the list items are still in Persian, so not publishable.
+    let e = run(json!({"title": "Services"}), true).await.unwrap_err();
     assert_eq!(
         invalid(e),
-        (
-            "/published".to_owned(),
-            "translation.untranslatable".to_owned()
-        )
+        ("/published".to_owned(), "translation.incomplete".to_owned())
     );
-    // A draft is fine: nothing is shown to visitors.
-    t.commands
-        .run(&t.ctx, "translation.set", input(false))
+    // A path whose hash matches no current item text is refused.
+    let e = run(json!({"block:c1/items/title#0000000000000000": "x"}), false)
         .await
-        .unwrap();
+        .unwrap_err();
+    assert_eq!(invalid(e).0, "/fields");
+    let all = json!({
+        "title": "Services", "block:c1/title": "Cards",
+        format!("block:c1/items/title#{}", h("الف")): "A",
+        format!("block:c1/items/body#{}", h("ب")): "B",
+    });
+    run(all, true).await.unwrap();
 }
 
 #[tokio::test]
