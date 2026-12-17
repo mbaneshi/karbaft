@@ -10,7 +10,7 @@ The repo already chose where context lives. FD-49 puts content work inside each 
 
 ## What the spike showed (2026-12-17, local, not in the repo)
 
-`takumi-cli` 0.3.4 (a command-line wrapper around the takumi Rust renderer) rendered four of the twelve trial slides from the same HTML that Headless Chrome rendered, using the vendored `themes/default/static/vazirmatn.woff2`.
+`takumi-cli` 0.3.4 (a command-line wrapper around the takumi Rust renderer) rendered all twelve trial slides from the same HTML that Headless Chrome rendered, using the vendored `themes/default/static/vazirmatn.woff2`. Each slide was then compared with its Chrome render.
 
 | Check | Result |
 |---|---|
@@ -18,9 +18,13 @@ The repo already chose where context lives. FD-49 puts content work inside each 
 | Latin run (`https`) inside Persian, wrapped in `<bdi>` | Correct |
 | `text-wrap: balance`, flex, card layout | Worked; the balanced wrap avoided an orphan word that Chrome left |
 | Time and peak memory, one run each | about 0.01 s and 26 MB, against 1.7 s and 235 MB for Chrome via `htmlshot` (that figure includes its `bun` launcher) |
+| Layout against Chrome, all 12 slides | Positions and line breaks match. 0.2 to 0.3% of pixels differ beyond a 10% colour tolerance on every slide, and a diff image of the worst one (slide 1) shows only glyph-edge anti-aliasing |
+| Repeatability | Slide 7 rendered three times gave byte-identical PNGs, and the same checksum as the earlier run |
+| Warnings | None, on all 12 slides |
+| Symbol glyph | The cover's swipe arrow `←` differs: Chrome used a system fallback font (long thin arrow), takumi used Vazirmatn's own glyph (short chevron). Symbols outside the font are not portable across renderers, so templates draw them as SVG |
 | Binary | 17.5 MB CLI |
 
-**Not verified:** pixel diff (judged by eye); the other eight slides; gradients and shadows (none used); the in-process crate API (only the CLI was run); which core version the CLI embeds; repeat runs. The research note's warning about fast version churn still stands.
+**Not verified:** gradients and shadows (none used); the in-process crate API (only the CLI was run, and only its output files were compared); which core version the CLI embeds; any machine other than one Mac; speed and memory over many renders (one run each). The research note's warning about fast version churn still stands.
 
 ## Goals
 
@@ -90,8 +94,8 @@ The site's own engine (FD-49) reads that business's data, applies a **prompt pac
 
 ## Acceptance (when built)
 
-- Four trial slides render byte-for-byte stable across runs with the pinned crate version.
-- The 12 trial slides match the Chrome renders within a stated pixel tolerance, checked by a script.
+- The trial slides render byte-for-byte stable across runs with the pinned crate version (shown for one slide in the spike; to be shown for all twelve).
+- The 12 trial slides match the Chrome renders within a stated pixel tolerance, checked by a script (the spike reached 0.2 to 0.3% of pixels differing beyond a 10% colour tolerance, by a hand-run ImageMagick `compare`).
 - Peak memory and time are measured and recorded in `docs/metrics.md`.
 - A slot containing HTML, a URL or a 10 MB string is refused or escaped, never fetched or crashed on.
 - The conformance run covers Persian digits, ZWNJ, a Latin run and a long title.
