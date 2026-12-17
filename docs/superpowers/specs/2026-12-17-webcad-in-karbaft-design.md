@@ -41,8 +41,8 @@ data, replacing the webcad.ir deployment, DWG write.
    missing directory is logged at boot. The prefix is reserved like public-page prefixes.
 3. **Storage for end users.** Today only `plans` gets a subject resolver
    (`app.rs`); `files` never does, so members cannot store anything. Wire
-   `MemberSubjects` into file storage only when `[end_users]` and `[apps] cad` are
-   both set. It implements `plans::SubjectSource` (async) while files expect the
+   `MemberSubjects` into file storage only when `[end_users]` is set and `[apps]`
+   names a module with an app mount; it answers only while that module is on. It implements `plans::SubjectSource` (async) while files expect the
    synchronous `SubjectResolver`, so one of them has to adapt.
    Members get less than the current resolver would give them (my call): private
    small files only; no share links, no `media` kind, no multipart uploads; 100 MiB
@@ -63,6 +63,28 @@ data, replacing the webcad.ir deployment, DWG write.
 6. **Erasure.** When a member erases their account, their drawings are deleted too.
    Members who have drawings are not erased automatically for inactivity (my calls).
    Drawings over the small-upload limit (10 MiB by default) fail with a clear message.
+
+## Member storage, as built
+| Limit | As built |
+|---|---|
+| One file | 10 MiB (`[storage] max_small_bytes`), small upload path only |
+| Total per member | 100 MiB, unless a quota is set for them |
+| Files kept | 1000 |
+| Upload attempts | 120 per hour (in memory, per process) |
+| Uploads at once | one; a second gets `429` before its body is read |
+| Empty files | refused |
+| Visibility | private only: no share links, no `media` kind, no multipart |
+
+- A client sends `X-Karb-As: member` to act as the signed-in member: the dashboard session in the
+  same browser is then not looked at.
+- An account that has stored files is not erased automatically for inactivity.
+- Erasing an account, by the member or by staff, deletes its files.
+- A member's upload is charged to the operator's wallet, at the same price as staff uploads.
+- There is no site-wide total: the limits are per member, and sign-up is open to any phone.
+- A mount whose directory is or holds `data_dir` (the database and, by default, the stored files),
+  or overlaps the local storage directory in either direction, is refused: nothing is served, member
+  storage is not opened by it, and an error is logged. Checked at boot and on every request, symlinks
+  followed. A directory nested inside `data_dir` (outside the storage directory) is allowed.
 
 ## Errors
 Failed save keeps the drawing open and says why (signed out, too large, quota, offline).
