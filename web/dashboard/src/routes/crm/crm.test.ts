@@ -12,6 +12,7 @@ import * as mods from '$lib/api/modules';
 import type { ModuleInfo } from '$lib/types';
 import FollowUps from './FollowUps.svelte';
 import Funnel from './Funnel.svelte';
+import Pipeline from './+page.svelte';
 import { menu } from './menu';
 import {
 	BUSINESS_COLUMNS,
@@ -297,5 +298,34 @@ describe('Funnel card', () => {
 		const { container } = render(Funnel);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(container.querySelector('[data-testid="funnel"]')).toBeNull();
+	});
+});
+
+describe('demo from an opportunity (#415)', () => {
+	const page = (items: unknown[]) => ({ items, next: null, ref_titles: { b1: 'کلینیک الف' } });
+	function setup(opps: Record<string, unknown>[]) {
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
+		]);
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string) =>
+			t === 'crm_business'
+				? page([{ id: 'b1', version: 1, data: { name: 'کلینیک الف', city: 'شیراز' } }])
+				: page(opps.map((data, i) => ({ id: `o${i + 1}`, version: 1, data })))) as never);
+	}
+
+	it('shows «ساخت دمو» with the business prefilled, and no tracking link without a demo', async () => {
+		setup([{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: '', demo_tag: '' }]);
+		render(Pipeline);
+		const card = await screen.findByTestId('opportunity');
+		expect(card.querySelector('[data-testid="tracking-link"]')).toBeNull();
+		expect(screen.getByRole('button', { name: 'ساخت دمو' })).toBeInTheDocument();
+	});
+
+	it('shows the tracking link and a copy button when a demo is attached', async () => {
+		setup([{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }]);
+		render(Pipeline);
+		const row = await screen.findByTestId('tracking-link');
+		expect(row.textContent).toContain(`${window.location.origin}/d/a1b2c3d4e5f6`);
+		expect(screen.getByRole('button', { name: 'رونوشت پیوند' })).toBeInTheDocument();
 	});
 });

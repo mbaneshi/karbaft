@@ -70,5 +70,11 @@ export const CRM = {
 	funnelSent: 'ارسال',
 	funnelReply: 'پاسخ',
 	funnelOpen: 'باز شد',
-	funnelAll: 'خط فروش'
+	funnelAll: 'خط فروش',
+
+	makeDemo: 'ساخت دمو',
+	trackingLink: 'پیوند ردیابی',
+	copyLink: 'رونوشت پیوند',
+	linkCopied: 'پیوند رونوشت شد.',
+	linkCopyFailed: 'رونوشت پیوند نشد. آن را دستی بردارید.'
 };
