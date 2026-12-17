@@ -56,8 +56,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// declares a page section (`ModuleBuilder::block`, `ModuleBlock`), its boot
 /// checks and the process-wide block table that page validation and the
 /// catalogue read. It is kernel because `Page::check` and the block catalogue
-/// live here and are static; 25,782 with it.
-const CORE_LINE_BUDGET: usize = 25_800;
+/// live here and are static; 25,820 with it and the engine wallet change (#408).
+const CORE_LINE_BUDGET: usize = 25_850;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
