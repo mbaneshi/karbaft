@@ -95,3 +95,30 @@ export const CITIES: string[] = [
 	'برازجان', 'گناوه', 'کنگان', 'دیلم', 'دامغان', 'گرمسار', 'مهدی‌شهر', 'فیروزکوه', 'دماوند', 'رباط‌کریم', 'شهر ری', 'لواسان', 'هشتگرد',
 	'نظرآباد', 'اشتهارد', 'فردیس', 'طالقان'
 ];
+
+/**
+ * The address a demo will have (`https://<site>.<zone>`), or null without a
+ * zone or when the site name breaks the server's rule (#415).
+ */
+export function demoUrl(site: string, zone: string | null): string | null {
+	const z = zone?.trim() ?? '';
+	if (!z || !SITE_RE.test(site)) return null;
+	return `https://${site}.${z}`;
+}
+
+/** What the request page fills in from an opportunity's «ساخت دمو» link (#415). */
+export function prefillFromQuery(params: URLSearchParams): { business: string; city: string; pack: string; opp: string | null } {
+	const pack = params.get('pack') ?? '';
+	const opp = params.get('opp') ?? '';
+	return {
+		business: (params.get('business') ?? '').trim().slice(0, 100),
+		city: (params.get('city') ?? '').trim().slice(0, 100),
+		pack: PACKS.some((p) => p.id === pack) ? pack : 'professional',
+		opp: /^[A-Za-z0-9_-]{1,64}$/.test(opp) ? opp : null
+	};
+}
+
+/** The short link the founder sends: `<origin>/d/<tag>`. The origin is passed in, so this stays pure. */
+export function trackingLink(origin: string, tag: string): string {
+	return `${origin.replace(/\/+$/, '')}/d/${tag}`;
+}
