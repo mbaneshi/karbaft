@@ -18,6 +18,7 @@ pub(super) const EXPIRED: &str = "approval.expired";
 pub(super) const CHANGED: &str = "approval.content_changed";
 pub(super) const BAD_ARGUMENTS: &str = "tool.invalid_arguments";
 pub(super) const OVER_BUDGET: &str = "budget.denied";
+pub(super) const INSUFFICIENT_FUNDS: &str = "wallet.insufficient_funds";
 pub(super) const PROVIDER_FAILED: &str = "provider.failed";
 pub(super) const PROVIDER_UNAVAILABLE: &str = "provider.unavailable";
 
