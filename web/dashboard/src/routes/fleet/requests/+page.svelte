@@ -30,17 +30,20 @@
 	let loadError = $state('');
 	/** The operator typed a site name: stop suggesting one from the business name. */
 	let siteEdited = $state(false);
-	let cityQuery = $state('');
+	// «ساخت دمو» from an opportunity: the form starts filled, read once at init so the
+	// city combobox mounts with its value (it reads it only at mount).
+	const prefill = prefillFromQuery(page.url.searchParams);
+	let cityQuery = $state(prefill.city);
 
 	let site = $state('');
-	let pack = $state('professional');
-	let businessName = $state('');
-	let city = $state('');
+	let pack = $state(prefill.pack);
+	let businessName = $state(prefill.business);
+	let city = $state(prefill.city);
 	let phone = $state('');
 	let hostId = $state('');
 	let consent = $state(false);
 	/** The opportunity this demo is for (`?opp=`); the operator still types his own mobile and ticks consent. */
-	let opp = $state<string | null>(null);
+	let opp = $state<string | null>(prefill.opp);
 	let zone = $state<string | null>(null);
 	let errors = $state<Record<string, string>>({});
 	let formError = $state('');
@@ -66,18 +69,6 @@
 
 	$effect(() => {
 		load();
-	});
-
-	// «ساخت دمو» from an opportunity: fill the form once, from the address.
-	let prefilled = false;
-	$effect(() => {
-		if (prefilled) return;
-		prefilled = true;
-		const q = prefillFromQuery(page.url.searchParams);
-		if (q.business) businessName = q.business;
-		if (q.city) city = cityQuery = q.city;
-		if (page.url.searchParams.has('pack')) pack = q.pack;
-		opp = q.opp;
 	});
 
 	// The site name follows the business name until the operator types one.

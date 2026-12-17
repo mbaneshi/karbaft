@@ -246,4 +246,16 @@ describe('from an opportunity (#415)', () => {
 		await waitFor(() => expect(api.requestSite).toHaveBeenCalled());
 		expect(crm.attachDemo).not.toHaveBeenCalled();
 	});
+
+	it('shows the prefilled city in the city field and submits it', async () => {
+		setRows([]);
+		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2&pack=dental');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(crm.attachDemo).mockResolvedValue({ tag: 'a1b2c3d4e5f6', link_path: '/d/a1b2c3d4e5f6' });
+		const { container } = render(Page);
+		await screen.findByTestId('empty');
+		expect((container.querySelector('#rq-city') as HTMLInputElement).value).toBe('شیراز');
+		await submit();
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'شیراز', pack: 'dental' })));
+	});
 });
