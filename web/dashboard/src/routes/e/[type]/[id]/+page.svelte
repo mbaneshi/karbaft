@@ -12,6 +12,10 @@
 	import Revisions from '$lib/Revisions.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
 	import { withSiteHints } from '$lib/switchHints';
+	import Button from '$lib/components/Button.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
+	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
+	import PagePreview from './PagePreview.svelte';
 
 	/**
 	 * One entity's editor on the kit: the EntityForm pattern over the
@@ -27,6 +31,18 @@
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 	let formKey = $state(0);
+
+	/** The form as typed, for the live preview of a page. */
+	let live = $state<Record<string, unknown> | null>(null);
+	let sheet = $state(false);
+	const media = typeof matchMedia === 'function' ? matchMedia('(min-width: 64rem)') : null;
+	let wide = $state(media?.matches ?? false);
+	$effect(() => {
+		if (!media) return;
+		const on = (e: MediaQueryListEvent) => (wide = e.matches);
+		media.addEventListener('change', on);
+		return () => media.removeEventListener('change', on);
+	});
 
 	const type = $derived(page.params.type ?? '');
 	const id = $derived(page.params.id ?? '');
@@ -134,6 +150,12 @@
 		const v = saved[info.title_field];
 		return typeof v === 'string' && v ? v : info.label;
 	});
+	/** Only the site's own pages have a live preview. */
+	const previewDraft = $derived(
+		type === 'page' && live && typeof live.slug === 'string' && live.slug !== ''
+			? { slug: String(live.slug), title: String(live.title ?? ''), doc: live.doc ?? { sections: [] } }
+			: null
+	);
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 </script>
 
@@ -152,7 +174,7 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="layout">
+	<div class="layout" class:composer={type === 'page' && wide}>
 		<section class="card form">
 			{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
 			{#key formKey}
@@ -168,13 +190,25 @@
 					{ondeleted}
 					oncancel={() => goto(listHref)}
 					onreload={load}
+					onchange={(d) => (live = d)}
 				/>
 			{/key}
 		</section>
-		{#if !isNew}
+		{#if type === 'page' && wide && previewDraft}
+			<div class="composer-preview">
+				<PagePreview draft={previewDraft} />
+				{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
+			</div>
+		{:else if !isNew}
 			<Revisions revisions={history} onrestore={restore} />
 		{/if}
 	</div>
+	{#if type === 'page' && !wide && previewDraft}
+		<p><Button onclick={() => (sheet = true)}>{PAGE_PREVIEW.open}</Button></p>
+		<Sheet bind:open={sheet} title={PAGE_PREVIEW.title}>
+			<PagePreview draft={previewDraft} />
+		</Sheet>
+	{/if}
 {/if}
 
 <style>
@@ -188,6 +222,18 @@
 		.layout {
 			grid-template-columns: minmax(0, 1fr) 18rem;
 		}
+		/* The page editor: the form beside the page as it will look. */
+		.layout.composer {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+	}
+	/* The frame's main column is narrow; the editor with a preview takes the room it needs. */
+	:global(main:has(.layout.composer)) {
+		max-inline-size: 96rem;
+	}
+	.composer-preview {
+		position: sticky;
+		inset-block-start: calc(var(--size-topbar) + 1rem);
 	}
 	.card {
 		padding: var(--space-inset-card);
