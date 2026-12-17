@@ -392,6 +392,38 @@ pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
     })
 }
 
+/// How long a module's block loader may take before the block is skipped.
+const MODULE_BLOCK_LOAD: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The data of every module block on the page whose module is on, by block
+/// id; a block whose loader fails or is too slow is left out (and so skipped).
+async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, serde_json::Value> {
+    let mut out = BTreeMap::new();
+    let mine = page.doc.sections.iter().flat_map(|s| &s.blocks).filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
+    let mut read = None;
+    for (block, (_, module, load)) in mine {
+        if !state.modules.is_enabled(&module) {
+            continue;
+        }
+        let Some(load) = load else {
+            out.insert(block.id.clone(), serde_json::Value::Null);
+            continue;
+        };
+        if read.is_none() {
+            read = karb_core::sdk::Read::begin(&state.read_pool).await.ok();
+        }
+        let Some(read) = read.as_mut() else { continue };
+        match tokio::time::timeout(MODULE_BLOCK_LOAD, load(read, &block.props)).await {
+            Ok(Ok(v)) => {
+                out.insert(block.id.clone(), v);
+            }
+            Ok(Err(e)) => tracing::warn!(page = %page.slug, block = %block.id, error = ?e, "module block data failed; skipped"),
+            Err(_) => tracing::warn!(page = %page.slug, block = %block.id, "module block data timed out; skipped"),
+        }
+    }
+    out
+}
+
 /// Renders one block; any problem skips the block (never a 500).
 fn render_block(
     state: &AppState,
@@ -400,10 +432,18 @@ fn render_block(
     form: &FormState,
     posts: &Value,
     bookings: &BTreeMap<String, Value>,
+    module_data: &BTreeMap<String, serde_json::Value>,
 ) -> Option<String> {
     let def = karb_core::site::builtin_blocks()
         .iter()
-        .find(|b| b.type_ == block.type_);
+        .find(|b| b.type_ == block.type_)
+        // A module's block renders only when its data loaded (see `module_block_data`).
+        .or_else(|| {
+            module_data
+                .contains_key(&block.id)
+                .then(|| karb_core::site::module_block(&block.type_).map(|m| m.0))
+                .flatten()
+        });
     let Some(def) = def else {
         tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
         return None;
@@ -424,7 +464,7 @@ fn render_block(
     let mine = form.block_id.as_deref() == Some(block.id.as_str());
     let empty = BTreeMap::new();
     let ctx = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)) },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => module_data.get(&block.id).map(|v| Value::from(Serde(v))).unwrap_or(Value::UNDEFINED) },
         page => context! { slug => &page.slug, title => &page.title },
         posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
@@ -512,6 +552,7 @@ pub(crate) async fn render_page_drafts(
             bookings.insert(b.id.clone(), view);
         }
     }
+    let module_data = module_block_data(state, page).await;
     let sections: Vec<Value> = page
         .doc
         .sections
@@ -520,7 +561,7 @@ pub(crate) async fn render_page_drafts(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings))
+                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings, &module_data))
                 .map(Value::from_safe_string)
                 .collect();
             context! {
