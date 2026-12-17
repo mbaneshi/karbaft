@@ -225,17 +225,18 @@ async fn rules(
     contact: Option<&Contact>,
     recipient: Result<Option<String>, &'static str>,
 ) -> Result<Result<Option<String>, &'static str>, CommandError> {
-    if draft.state != DraftState::Draft {
+    // A draft once decided stays decided, even if its state was written
+    // back to `draft` through the generic update: never enqueue twice.
+    if draft.state != DraftState::Draft || draft.outbox_id.is_some() || draft.decided_at.is_some() {
         return Ok(Err("wrong_state"));
     }
     let (opp, _) = fetch_ref(conn, SQL_OPPORTUNITY, &draft.opportunity).await?;
-    let business: Business = parse(
-        &fetch_ref(conn, SQL_BUSINESS, opp["business"].as_str().unwrap_or(""))
-            .await?
-            .0,
-    )?;
-    if business.do_not_contact || contact.is_some_and(|c| c.do_not_contact) {
+    let biz_id = opp["business"].as_str().unwrap_or("");
+    if do_not_contact(conn, biz_id, contact).await? {
         return Ok(Err("do_not_contact"));
+    }
+    if contact.is_some_and(|c| c.business != biz_id) {
+        return Ok(Err("contact_mismatch"));
     }
     let Some(template) = usable_asset(conn, &draft.asset_tag).await? else {
         return Ok(Err("asset_missing"));
@@ -254,6 +255,9 @@ async fn rules(
     {
         return Ok(Err("cold_sms_disabled"));
     }
+    if queued_body(channel, &draft.body, settings).chars().count() > MAX_BODY_CHARS {
+        return Ok(Err("body_too_long"));
+    }
     let recipient = match recipient {
         Ok(r) => r,
         Err(code) => return Ok(Err(code)),
@@ -262,6 +266,26 @@ async fn rules(
         return Ok(Err(code));
     }
     Ok(Ok(recipient))
+}
+
+/// Whether the business, or the contact when there is one, said no.
+async fn do_not_contact(
+    conn: &mut SqliteConnection,
+    business: &str,
+    contact: Option<&Contact>,
+) -> Result<bool, CommandError> {
+    let business: Business = parse(&fetch_ref(conn, SQL_BUSINESS, business).await?.0)?;
+    Ok(business.do_not_contact || contact.is_some_and(|c| c.do_not_contact))
+}
+
+/// The text as it is queued: an SMS ends with the opt-out line, added once.
+fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> String {
+    let line = settings.optout_line.trim();
+    if !channel.cold_contact() || line.is_empty() || body.trim_end().ends_with(line) {
+        body.to_owned()
+    } else {
+        format!("{body}\n{line}")
+    }
 }
 
 fn channel_label(c: Channel) -> &'static str {
@@ -415,14 +439,15 @@ impl Command for CheckOutreach {
     async fn execute(&self, ctx: &Ctx, input: DraftIdInput) -> Result<Value, CommandError> {
         no_visitors(ctx, Self::NAME)?;
         let mut read = self.db.read().await?;
-        let Some((data, _)) = fetch(read.conn(), SQL_DRAFT, &input.id).await? else {
+        let Some((data, version)) = fetch(read.conn(), SQL_DRAFT, &input.id).await? else {
             return Err(CommandError::EntityNotFound);
         };
         let draft: OutreachDraft = parse(&data)?;
         let settings = load_settings(read.conn()).await?;
         let v = evaluate(read.conn(), &settings, &draft).await?;
+        // `version` goes back to `approve`, so the text approved is the text checked.
         let mut out = json!({"ok": v.outcome.is_ok(), "recipient_masked": v.masked,
-                             "channel": draft.channel});
+                             "channel": draft.channel, "version": version});
         if let Err(code) = v.outcome {
             out["code"] = json!(code);
         }
@@ -432,6 +457,14 @@ impl Command for CheckOutreach {
 
 // ---------------------------------------------------------------- approve
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ApproveInput {
+    pub id: String,
+    /// The draft version `crm.outreach.check` returned: a draft changed
+    /// since is refused (`stale_draft`), so no text is sent unseen.
+    pub version: i64,
+}
+
 pub struct ApproveOutreach {
     pub(crate) db: Db,
 }
@@ -439,21 +472,26 @@ pub struct ApproveOutreach {
 #[async_trait]
 impl Command for ApproveOutreach {
     const NAME: &'static str = "crm.outreach.approve";
-    const DESCRIPTION: &'static str = "The founder approves a drafted message: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and is logged as a note.";
+    const DESCRIPTION: &'static str = "The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note.";
     const PERMISSION: &'static str = DRAFT_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;
-    type Input = DraftIdInput;
+    type Input = ApproveInput;
     type Output = Value;
 
-    async fn execute(&self, ctx: &Ctx, input: DraftIdInput) -> Result<Value, CommandError> {
+    async fn execute(&self, ctx: &Ctx, input: ApproveInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
         let Some((data, version)) = fetch(tx.conn(), SQL_DRAFT, &input.id).await? else {
             return Err(CommandError::EntityNotFound);
         };
+        if version != input.version {
+            return Ok(refused("stale_draft"));
+        }
         let draft: OutreachDraft = parse(&data)?;
         let settings = load_settings(tx.conn()).await?;
         let recipient = match evaluate(tx.conn(), &settings, &draft).await?.outcome {
             Ok(r) => r,
+            // A double click or a decided draft: nothing was attempted, so no note.
+            Err("wrong_state") => return Ok(refused("wrong_state")),
             Err(code) => {
                 activity(
                     &mut tx,
@@ -473,10 +511,7 @@ impl Command for ApproveOutreach {
         let decided = now(ctx);
         let state = match (channel.outbox_name(), recipient) {
             (Some(name), Some(to)) => {
-                let mut body = draft.body.clone();
-                if channel.cold_contact() {
-                    body = format!("{body}\n{}", settings.optout_line.trim());
-                }
+                let body = queued_body(channel, &draft.body, &settings);
                 let outbox_id = outbox::enqueue(tx.conn(), ctx, name, &to, &body)
                     .await
                     .map_err(CommandError::Other)?;
@@ -585,6 +620,27 @@ impl Command for MarkSentOutreach {
         let draft: OutreachDraft = parse(&data)?;
         if draft.state != DraftState::Approved || draft.channel != OutreachChannel::Manual {
             return Ok(refused("wrong_state"));
+        }
+        // A "no" that arrived after the approval still wins.
+        let (opp, _) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
+        let contact: Option<Contact> = match &draft.contact {
+            Some(id) => Some(parse(&fetch_ref(tx.conn(), SQL_CONTACT, id).await?.0)?),
+            None => None,
+        };
+        let biz = opp["business"].as_str().unwrap_or("").to_owned();
+        if do_not_contact(tx.conn(), &biz, contact.as_ref()).await? {
+            activity(
+                &mut tx,
+                ctx,
+                &draft.opportunity,
+                "note",
+                "ارسال رد شد: do_not_contact",
+                &draft.asset_tag,
+                None,
+            )
+            .await?;
+            tx.commit().await?;
+            return Ok(refused("do_not_contact"));
         }
         set_draft(
             &mut tx,
@@ -755,6 +811,30 @@ impl Command for ReconcileOutreach {
 
 // ----------------------------------------------------------- settings_set
 
+/// `crm.outreach.settings_set` input: only the fields to change. Each is
+/// merged over the stored row (or the defaults when none exists), then the
+/// whole row is validated as the entity.
+#[derive(Debug, Default, Deserialize, serde::Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cold_sms_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optout_line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_cap: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_from_hour: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_to_hour: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recontact_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_base: Option<String>,
+}
+
 pub struct SetOutreachSettings {
     pub(crate) db: Db,
 }
@@ -762,20 +842,26 @@ pub struct SetOutreachSettings {
 #[async_trait]
 impl Command for SetOutreachSettings {
     const NAME: &'static str = "crm.outreach.settings_set";
-    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base). Returns the stored settings.";
+    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base); fields left out keep their stored value. Returns the stored settings.";
     const PERMISSION: &'static str = "crm_outreach_settings:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    type Input = OutreachSettings;
+    type Input = SettingsPatch;
     type Output = Value;
 
-    async fn execute(&self, ctx: &Ctx, input: OutreachSettings) -> Result<Value, CommandError> {
+    async fn execute(&self, ctx: &Ctx, input: SettingsPatch) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
         let existing: Option<(String, i64)> =
             sqlx::query_as("SELECT id, version FROM crm_crm_outreach_settings LIMIT 1")
                 .fetch_optional(tx.conn())
                 .await
                 .map_err(other)?;
-        let data = serde_json::to_value(&input).map_err(other)?;
+        // The stored settings (defaults filled in) with the input over them.
+        let mut data = serde_json::to_value(load_settings(tx.conn()).await?).map_err(other)?;
+        if let Value::Object(patch) = serde_json::to_value(&input).map_err(other)? {
+            for (k, v) in patch {
+                data[k] = v;
+            }
+        }
         match existing {
             Some((id, version)) => {
                 tx.update(ctx, OutreachSettings::TYPE, &id, data, version)

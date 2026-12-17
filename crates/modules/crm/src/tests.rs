@@ -228,6 +228,9 @@ fn outreach_draft_body_is_masked_in_audit() {
     assert!(OutreachDraft::AUDIT_VALUES.contains(&"state"));
     let s = schema_of::<OutreachDraft>();
     assert_eq!(s["properties"]["outbox_id"]["x-hidden"], true);
+    // The queue moves the state; the founder edits only the body.
+    assert_eq!(s["properties"]["state"]["x-hidden"], true);
+    assert!(s["properties"]["body"].get("x-hidden").is_none());
     assert_eq!(s["properties"]["decided_at"]["x-hidden"], true);
     assert_eq!(
         s["properties"]["channel"]["enum"],

@@ -46,14 +46,14 @@
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
-| `crm.outreach.approve` | `crm_outreach_draft:write` | never | The founder approves a drafted message: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and is logged as a note. |
+| `crm.outreach.approve` | `crm_outreach_draft:write` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
 | `crm.outreach.check` | `crm_outreach_draft:write` | auto | Read only: whether a drafted message would be approved now, the refusal code if not, and the masked recipient. |
 | `crm.outreach.draft` | `crm_outreach_draft:write` | auto | Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}. |
 | `crm.outreach.log_reply` | `crm_outreach_draft:write` | ask | Log a reply to outreach on a sales opportunity: a follow-up for the next day; with stop, the business is marked do-not-contact. |
 | `crm.outreach.mark_sent` | `crm_outreach_draft:write` | never | The founder records that he sent an approved manual message by hand; logs outreach_sent. |
 | `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |
 | `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
-| `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base). Returns the stored settings. |
+| `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base); fields left out keep their stored value. Returns the stored settings. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
 | `crm_activity.update` | `crm_activity:write` | ask | Update a crm_activity (فعالیت); optimistic lock by version. |

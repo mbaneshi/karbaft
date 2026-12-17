@@ -890,14 +890,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Read only (listed in READS).
         "crm.outreach.check" => json!({"id": outreach_draft(w, "bale").await}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
-        "crm.outreach.approve" => json!({"id": outreach_draft(w, "bale").await}),
+        "crm.outreach.approve" => {
+            json!({"id": outreach_draft(w, "bale").await, "version": 1})
+        }
         "crm.outreach.reject" => {
             json!({"id": outreach_draft(w, "bale").await, "reason": "نه"})
         }
         // An approved manual draft, marked as sent by hand.
         "crm.outreach.mark_sent" => {
             let id = outreach_draft(w, "manual").await;
-            run_owner(w, "crm.outreach.approve", json!({"id": id})).await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
             json!({"id": id})
         }
         // A reply asking to stop: activity, follow-up and do-not-contact.
@@ -908,7 +910,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // A queued bale draft whose outbox row was sent.
         "crm.outreach.reconcile" => {
             let id = outreach_draft(w, "bale").await;
-            run_owner(w, "crm.outreach.approve", json!({"id": id})).await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
             sqlx::query("UPDATE outbox SET status = 'sent'")
                 .execute(&w.state.pool)
                 .await

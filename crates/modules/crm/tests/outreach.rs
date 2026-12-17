@@ -88,10 +88,19 @@ async fn draft(s: &Site, f: &Fx, channel: &str, contact: Option<&str>) -> String
         .to_owned()
 }
 
+/// Approves the draft at its current version, as the queue would after a check.
 async fn approve(s: &Site, id: &str) -> Value {
-    s.run("crm.outreach.approve", json!({"id": id}))
-        .await
-        .unwrap()
+    let version = s.get("crm_outreach_draft", id).await.unwrap()["version"].clone();
+    s.run(
+        "crm.outreach.approve",
+        json!({"id": id, "version": version}),
+    )
+    .await
+    .unwrap()
+}
+
+async fn notes(s: &Site) -> usize {
+    activities(s, "note").await.len()
 }
 
 async fn state(s: &Site, id: &str) -> String {
@@ -207,7 +216,10 @@ async fn agent_cannot_approve_or_mark_sent() {
         .await
         .unwrap();
     for cmd in ["crm.outreach.approve", "crm.outreach.mark_sent"] {
-        let err = s.run_as(&agent, cmd, json!({"id": id})).await.unwrap_err();
+        let err = s
+            .run_as(&agent, cmd, json!({"id": id, "version": 1}))
+            .await
+            .unwrap_err();
         assert_eq!(err.code(), "auth.forbidden", "{cmd}");
     }
     for (cmd, input) in [
@@ -248,7 +260,9 @@ async fn approve_twice_enqueues_once() {
     let f = fx(&s).await;
     let id = draft(&s, &f, "bale", Some(&f.contact)).await;
     assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
+    // A double click: refused, nothing enqueued and no «ارسال رد شد» note.
     assert_eq!(approve(&s, &id).await, json!({"refused": "wrong_state"}));
+    assert_eq!(notes(&s).await, 0);
     let outbox = s.outbox().await;
     assert_eq!(outbox.len(), 1);
     assert_eq!(outbox[0].0, "bale");
@@ -274,6 +288,55 @@ async fn approve_twice_enqueues_once() {
     assert_eq!(state(&s, &other).await, "rejected");
     assert_eq!(approve(&s, &other).await, json!({"refused": "wrong_state"}));
     assert_eq!(s.outbox().await.len(), 1);
+    assert_eq!(notes(&s).await, 0);
+}
+
+#[tokio::test]
+async fn a_reset_draft_is_not_sent_again() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
+    // The generic update can still write `state` (hidden in the form only).
+    patch(&s, "crm_outreach_draft", &id, json!({"state": "draft"})).await;
+    let check = s
+        .run("crm.outreach.check", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(check["code"], "wrong_state", "{check}");
+    assert_eq!(approve(&s, &id).await, json!({"refused": "wrong_state"}));
+    assert_eq!(s.outbox().await.len(), 1);
+}
+
+#[tokio::test]
+async fn approve_refuses_a_stale_draft() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    let check = s
+        .run("crm.outreach.check", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(check["ok"], true, "{check}");
+    let seen = check["version"].clone();
+    assert_eq!(seen, 1);
+    // The body changes after the founder read it.
+    patch(
+        &s,
+        "crm_outreach_draft",
+        &id,
+        json!({"body": "متن دیگری که دیده نشده"}),
+    )
+    .await;
+    let out = s
+        .run("crm.outreach.approve", json!({"id": id, "version": seen}))
+        .await
+        .unwrap();
+    assert_eq!(out, json!({"refused": "stale_draft"}));
+    assert!(s.outbox().await.is_empty());
+    assert_eq!(state(&s, &id).await, "draft");
+    // At the version just checked, it goes.
+    assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
 }
 
 #[tokio::test]
@@ -355,7 +418,7 @@ async fn manual_is_never_gated() {
         .unwrap();
     assert_eq!(
         check,
-        json!({"ok": true, "recipient_masked": null, "channel": "manual"})
+        json!({"ok": true, "recipient_masked": null, "channel": "manual", "version": 1})
     );
     assert_eq!(approve(&s, &id).await, json!({"state": "approved"}));
     assert!(s.outbox().await.is_empty());
@@ -378,18 +441,73 @@ async fn sms_body_carries_the_optout_line() {
         .unwrap();
     assert_eq!(
         check,
-        json!({"ok": true, "recipient_masked": "0912***4567", "channel": "sms"})
+        json!({"ok": true, "recipient_masked": "0912***4567", "channel": "sms", "version": 1})
     );
     assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
-    let outbox = s.outbox().await;
-    assert_eq!(outbox.len(), 1);
-    let (channel, to, body) = &outbox[0];
-    assert_eq!((channel.as_str(), to.as_str()), ("sms", MOBILE));
-    assert!(body.ends_with("\nلغو ۱۱"), "{body}");
-    assert!(body.starts_with("سلام کلینیک آفتاب"), "{body}");
+    let text = format!(
+        "سلام کلینیک آفتاب، نمونهٔ سایت شما: https://karbaft.ir/d/{}",
+        f.demo_tag
+    );
+    assert_eq!(
+        s.outbox().await,
+        [(
+            "sms".to_owned(),
+            MOBILE.to_owned(),
+            format!("{text}\nلغو ۱۱")
+        )]
+    );
     // The stored draft keeps the text without the opt-out line.
     let row = s.get("crm_outreach_draft", &id).await.unwrap();
-    assert!(!row["data"]["body"].as_str().unwrap().contains("لغو ۱۱"));
+    assert_eq!(row["data"]["body"], text);
+
+    // A body that already ends with the line does not get it twice.
+    let again = draft(&s, &f, "sms", Some(&f.contact)).await;
+    patch(
+        &s,
+        "crm_outreach_draft",
+        &again,
+        json!({"body": "سلام\nلغو ۱۱"}),
+    )
+    .await;
+    assert_eq!(approve(&s, &again).await, json!({"state": "queued"}));
+    assert_eq!(s.outbox().await[1].2, "سلام\nلغو ۱۱");
+}
+
+#[tokio::test]
+async fn sms_with_the_optout_line_past_the_limit_is_body_too_long() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(
+        &s,
+        json!({"cold_sms_enabled": true, "optout_line": "لغو ۱۱"}),
+    )
+    .await;
+    let id = draft(&s, &f, "sms", Some(&f.contact)).await;
+    // 1000 characters: a valid draft, too long once the line is added.
+    patch(
+        &s,
+        "crm_outreach_draft",
+        &id,
+        json!({"body": "ا".repeat(1000)}),
+    )
+    .await;
+    let check = s
+        .run("crm.outreach.check", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(check["code"], "body_too_long", "{check}");
+    assert_eq!(approve(&s, &id).await, json!({"refused": "body_too_long"}));
+    assert!(s.outbox().await.is_empty());
+    // Manual and bale add nothing, so the same body is fine there.
+    let bale = draft(&s, &f, "bale", Some(&f.contact)).await;
+    patch(
+        &s,
+        "crm_outreach_draft",
+        &bale,
+        json!({"body": "ا".repeat(1000)}),
+    )
+    .await;
+    assert_eq!(approve(&s, &bale).await, json!({"state": "queued"}));
 }
 
 #[tokio::test]
@@ -487,6 +605,48 @@ async fn draft_needs_an_approved_message_asset() {
 }
 
 #[tokio::test]
+async fn mark_sent_rechecks_do_not_contact() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let by_biz = draft(&s, &f, "manual", None).await;
+    let by_contact = draft(&s, &f, "manual", Some(&f.contact)).await;
+    approve(&s, &by_biz).await;
+    approve(&s, &by_contact).await;
+    // The contact says no after the approval.
+    patch(
+        &s,
+        "crm_contact",
+        &f.contact,
+        json!({"do_not_contact": true}),
+    )
+    .await;
+    assert_eq!(
+        s.run("crm.outreach.mark_sent", json!({"id": by_contact}))
+            .await
+            .unwrap(),
+        json!({"refused": "do_not_contact"})
+    );
+    assert_eq!(state(&s, &by_contact).await, "approved");
+    // Then the business.
+    patch(&s, "crm_business", &f.biz, json!({"do_not_contact": true})).await;
+    assert_eq!(
+        s.run("crm.outreach.mark_sent", json!({"id": by_biz}))
+            .await
+            .unwrap(),
+        json!({"refused": "do_not_contact"})
+    );
+    assert_eq!(state(&s, &by_biz).await, "approved");
+    assert!(activities(&s, "outreach_sent").await.is_empty());
+    let notes = activities(&s, "note").await;
+    assert_eq!(notes.len(), 2);
+    assert!(
+        notes
+            .iter()
+            .all(|n| n["summary"] == "ارسال رد شد: do_not_contact" && n["asset_tag"] == TAG)
+    );
+}
+
+#[tokio::test]
 async fn mark_sent_moves_stage_once() {
     let s = site().await;
     let f = fx(&s).await;
@@ -534,11 +694,33 @@ async fn log_reply_with_stop_sets_do_not_contact_and_follow_up() {
     use chrono::{Duration, TimeZone, Utc};
     let s = site().await;
     let f = fx(&s).await;
-    let id = draft(&s, &f, "manual", None).await;
-    approve(&s, &id).await;
-    s.run("crm.outreach.mark_sent", json!({"id": id}))
+    // Two messages with different tags. The later one (by time) is marked
+    // first, so insertion order and time order disagree.
+    s.create(
+        "crm_growth_asset",
+        json!({"kind": "message", "title": "پیام دوم", "tag": "dental-msg-2",
+               "status": "approved", "body": "سلام دوباره {business}"}),
+    )
+    .await
+    .unwrap();
+    let t0 = Utc.with_ymd_and_hms(2026, 12, 16, 8, 0, 0).unwrap();
+    let second = s
+        .run(
+            "crm.outreach.draft",
+            json!({"opportunity": f.opp, "asset_tag": "dental-msg-2", "channel": "manual"}),
+        )
         .await
-        .unwrap();
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let first = draft(&s, &f, "manual", None).await;
+    for (id, at) in [(&second, t0 + Duration::hours(2)), (&first, t0)] {
+        approve(&s, id).await;
+        s.run_at(s.owner(), "crm.outreach.mark_sent", json!({"id": id}), at)
+            .await
+            .unwrap();
+    }
     let now = Utc.with_ymd_and_hms(2026, 12, 17, 8, 0, 0).unwrap();
     s.run_at(
         s.owner(),
@@ -550,7 +732,7 @@ async fn log_reply_with_stop_sets_do_not_contact_and_follow_up() {
     .unwrap();
     let replies = activities(&s, "reply").await;
     assert_eq!(replies.len(), 1);
-    assert_eq!(replies[0]["asset_tag"], TAG);
+    assert_eq!(replies[0]["asset_tag"], "dental-msg-2");
     let next = (now + Duration::days(1))
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
         .to_string();
@@ -629,7 +811,11 @@ async fn agent_cannot_change_settings() {
         .await
         .unwrap_err();
     assert_eq!(err.code(), "auth.forbidden");
-    // The generic entity commands stop an agent too.
+    // What this proves: `crm.outreach.settings_set` is `Never`, so the
+    // kernel refuses it to any agent. Known limit: the generic entity
+    // commands (`crm_outreach_settings.create` / `.update`) are `Ask`, so an
+    // agent is only held for approval there, not forbidden; closing that
+    // path needs a core change (recorded in the S4 review).
     let err = s
         .run_as(
             &agent,
@@ -638,10 +824,7 @@ async fn agent_cannot_change_settings() {
         )
         .await
         .unwrap_err();
-    assert!(
-        matches!(err.code(), "command.needs_approval" | "auth.forbidden"),
-        "{err:?}"
-    );
+    assert_eq!(err.code(), "command.needs_approval", "{err:?}");
     let mut conn = s.pool().acquire().await.unwrap();
     let got = karb_module_crm::load_settings(&mut conn).await.unwrap();
     assert!(!got.cold_sms_enabled);
@@ -668,6 +851,14 @@ async fn settings_set_upserts_and_validates() {
         .unwrap();
     assert_eq!(out["daily_cap"], 9);
     assert_eq!(s.list("crm_outreach_settings").await.len(), 1);
+    // A partial input keeps every field it does not name.
+    let out = s
+        .run("crm.outreach.settings_set", json!({"recontact_days": 30}))
+        .await
+        .unwrap();
+    assert_eq!(out["daily_cap"], 9);
+    assert_eq!(out["recontact_days"], 30);
+    assert_eq!(out["link_base"], "https://karbaft.ir");
     let err = s
         .run(
             "crm.outreach.settings_set",
@@ -710,6 +901,8 @@ async fn check_matches_approve() {
         "placeholder_unfilled",
         "asset_missing",
         "wrong_state",
+        "contact_mismatch",
+        "body_too_long",
         "ok",
     ] {
         let s = site().await;
@@ -775,6 +968,31 @@ async fn check_matches_approve() {
                     .unwrap();
                 id
             }
+            "contact_mismatch" => {
+                let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+                let other = s
+                    .create("crm_business", json!({"name": "کلینیک دیگر"}))
+                    .await
+                    .unwrap();
+                patch(&s, "crm_contact", &f.contact, json!({"business": other})).await;
+                id
+            }
+            "body_too_long" => {
+                settings(
+                    &s,
+                    json!({"cold_sms_enabled": true, "optout_line": "لغو ۱۱"}),
+                )
+                .await;
+                let id = draft(&s, &f, "sms", Some(&f.contact)).await;
+                patch(
+                    &s,
+                    "crm_outreach_draft",
+                    &id,
+                    json!({"body": "ا".repeat(1000)}),
+                )
+                .await;
+                id
+            }
             _ => draft(&s, &f, "bale", Some(&f.contact)).await,
         };
         let (check, approved) = check_then_approve(&s, &id).await;
@@ -790,5 +1008,5 @@ async fn check_matches_approve() {
         }
         seen.push(code);
     }
-    assert_eq!(seen.len(), 10);
+    assert_eq!(seen.len(), 12);
 }

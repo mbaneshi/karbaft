@@ -547,7 +547,7 @@ pub enum DraftState {
 /// Nothing is sent from it until it is approved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["opportunity", "contact", "asset_tag", "channel", "body", "state", "reason"],
+    "x-order" = ["opportunity", "contact", "asset_tag", "channel", "body", "reason"],
     "x-icon" = "list-checks",
     "x-section" = "audience",
     "x-description" = "پیام‌های آمادهٔ ارسال؛ هیچ‌کدام بدون تأیید شما فرستاده نمی‌شود."
@@ -569,8 +569,9 @@ pub struct OutreachDraft {
     /// The text, with the demo link already filled in. May name people: masked.
     #[schemars(length(min = 1, max = 1000), extend("x-label" = "متن", "x-widget" = "textarea"))]
     pub body: String,
+    /// Moved only by the outreach commands: hidden in the generic form.
     #[serde(default)]
-    #[schemars(extend("x-label" = "وضعیت"))]
+    #[schemars(extend("x-label" = "وضعیت", "x-hidden" = true))]
     pub state: DraftState,
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "دلیل", "x-widget" = "text"))]
