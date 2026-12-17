@@ -129,3 +129,194 @@ async fn persian_site_renders_unchanged() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     golden("not_found", &missing);
 }
+
+fn owner_ctx() -> karb_core::ctx::Ctx {
+    karb_core::ctx::Ctx::system(karb_core::auth::Actor {
+        sub: "owner-1".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    })
+}
+
+async fn run(state: &AppState, command: &str, input: Value) -> Value {
+    state
+        .commands
+        .run(&owner_ctx(), command, input)
+        .await
+        .unwrap_or_else(|e| panic!("{command}: {e:?}"))
+}
+
+async fn page_id(state: &AppState, slug: &str) -> String {
+    sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = ?")
+        .bind(slug)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+async fn translate(state: &AppState, target: (&str, &str), fields: Value, published: bool) {
+    run(
+        state,
+        "translation.set",
+        json!({"target_type": target.0, "target_id": target.1, "lang": "en",
+               "fields": fields, "published": published}),
+    )
+    .await;
+}
+
+/// Switches English on and translates the site name, the menu and both pages.
+async fn enable_english(state: &AppState) {
+    run(
+        state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "fa", "enabled": ["en"]}}),
+    )
+    .await;
+    run(
+        state,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "فرزانیکا", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    run(
+        state,
+        "settings.update",
+        json!({"group": "chrome", "version": 0, "value": {"menu": [
+            {"label": "خانه", "href": "/"}, {"label": "درباره", "href": "/about"}]}}),
+    )
+    .await;
+    translate(
+        state,
+        ("settings", "site"),
+        json!({"name": "Farzanica"}),
+        true,
+    )
+    .await;
+    translate(
+        state,
+        ("settings", "chrome"),
+        json!({"menu://label": "Home", "menu:/about/label": "About"}),
+        true,
+    )
+    .await;
+    let home = page_id(state, "home").await;
+    translate(
+        state,
+        ("page", &home),
+        json!({"title": "Home", "block:h1/title": "Land surveying office",
+               "block:h1/subtitle": "Accuracy in every metre",
+               "block:t1/markdown": "Read [about us](/about) first"}),
+        true,
+    )
+    .await;
+    let about = page_id(state, "about").await;
+    translate(
+        state,
+        ("page", &about),
+        json!({"title": "About", "block:t2/markdown": "About us"}),
+        true,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn english_home_is_served_ltr_with_a_switcher() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let (status, body) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(r#"<html lang="en" dir="ltr">"#), "{body}");
+    assert!(body.contains("Land surveying office"));
+    assert!(body.contains("Farzanica"));
+    assert!(
+        body.contains(r#"href="/" hreflang="fa""#),
+        "a link back to Persian: {}",
+        &body[body.find("<body").unwrap_or(0)..]
+    );
+    assert!(!body.contains("/ar"), "no link to a language that is off");
+    let (status, fa) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        fa.contains(r#"href="/en" hreflang="en""#),
+        "Persian page links to English"
+    );
+    assert!(fa.contains(r#"<html lang="fa" dir="rtl">"#));
+}
+
+#[tokio::test]
+async fn a_language_that_is_not_complete_is_404_and_unlisted() {
+    let (app, state, _c, _d) = persian_site().await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "fa", "enabled": ["en"]}}),
+    )
+    .await;
+    let (status, _) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, fa) = get(&app, "/").await;
+    assert!(
+        !fa.contains("hreflang"),
+        "no switcher while English is not ready"
+    );
+}
+
+#[tokio::test]
+async fn internal_links_keep_the_language() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let (_, body) = get(&app, "/en").await;
+    assert!(
+        body.contains(r#"href="/en/about""#),
+        "markdown link: {body}"
+    );
+    assert!(
+        body.contains(r#"<a href="/en/about">About</a>"#),
+        "menu link"
+    );
+    let (status, about) = get(&app, "/en/about").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(about.contains("About us"));
+}
+
+#[tokio::test]
+async fn markdown_in_a_translation_is_sanitised() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let about = page_id(&state, "about").await;
+    translate(
+        &state,
+        ("page", &about),
+        json!({"block:t2/markdown": "<script>alert(1)</script>\n\nHello"}),
+        true,
+    )
+    .await;
+    let (_, body) = get(&app, "/en/about").await;
+    assert!(!body.contains("<script>alert(1)"));
+    assert!(body.contains("Hello"));
+}
+
+#[tokio::test]
+async fn a_slug_named_like_a_language_is_refused() {
+    let (app, _state, cookie, _d) = persian_site().await;
+    for slug in ["en", "ar"] {
+        let data = json!({"slug": slug, "title": "x", "published": true,
+                          "doc": {"sections": [{"blocks": []}]}});
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/entities/page")
+                    .header(header::COOKIE, &cookie)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({"data": data}).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(res.status().is_client_error(), "{slug}: {}", res.status());
+    }
+}
