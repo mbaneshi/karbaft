@@ -632,3 +632,132 @@ async fn open_is_refused_for_agents_and_allowed_for_visitors() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn outreach_draft_rejects_unknown_channel_and_oversized_body() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let ok = json!({"opportunity": opp, "asset_tag": "dental-sms-1", "channel": "manual",
+                    "body": "سلام"});
+    let id = s.create("crm_outreach_draft", ok.clone()).await.unwrap();
+    let row = s.get("crm_outreach_draft", &id).await.unwrap();
+    assert_eq!(row["data"]["state"], "draft");
+    let mut bad = ok.clone();
+    bad["channel"] = json!("fax");
+    assert!(matches!(
+        s.create("crm_outreach_draft", bad).await,
+        Err(CommandError::Invalid(_))
+    ));
+    let mut long = ok.clone();
+    long["body"] = json!("a".repeat(1001));
+    assert!(matches!(
+        s.create("crm_outreach_draft", long).await,
+        Err(CommandError::Invalid(_))
+    ));
+    let mut exact = ok.clone();
+    exact["body"] = json!("a".repeat(1000));
+    s.create("crm_outreach_draft", exact).await.unwrap();
+    let mut with_contact = ok;
+    with_contact["contact"] = json!("nope");
+    assert!(matches!(
+        s.create("crm_outreach_draft", with_contact).await,
+        Err(CommandError::Invalid(_))
+    ));
+}
+
+#[tokio::test]
+async fn draft_body_never_reaches_the_audit_log() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let id = s
+        .create(
+            "crm_outreach_draft",
+            json!({"opportunity": opp, "asset_tag": "dental-sms-1", "body": "راز-بدنه-پیام"}),
+        )
+        .await
+        .unwrap();
+    for (_, after) in s.events(&id).await {
+        let after = after.unwrap();
+        assert!(!after.contains("راز-بدنه-پیام"), "{after}");
+        assert!(after.contains("dental-sms-1"), "{after}");
+    }
+}
+
+async fn load(s: &Site) -> karb_module_crm::OutreachSettings {
+    let mut conn = s.pool().acquire().await.unwrap();
+    karb_module_crm::load_settings(&mut conn).await.unwrap()
+}
+
+#[tokio::test]
+async fn settings_default_when_no_row() {
+    let s = site().await;
+    assert_eq!(load(&s).await, karb_module_crm::OutreachSettings::default());
+}
+
+#[tokio::test]
+async fn settings_are_one_row_and_read_back() {
+    let s = site().await;
+    s.create(
+        "crm_outreach_settings",
+        json!({"daily_cap": 5, "link_base": "https://karbaft.ir"}),
+    )
+    .await
+    .unwrap();
+    let got = load(&s).await;
+    assert_eq!((got.daily_cap, got.quiet_from_hour), (5, 21));
+    assert_eq!(got.link_base, "https://karbaft.ir");
+    assert!(
+        s.create("crm_outreach_settings", json!({"daily_cap": 6}))
+            .await
+            .is_err(),
+        "a second settings row is refused"
+    );
+}
+
+#[tokio::test]
+async fn settings_reject_bad_hours_and_unknown_timezone() {
+    let s = site().await;
+    for bad in [
+        json!({"quiet_from_hour": 24}),
+        json!({"quiet_to_hour": 99}),
+        json!({"daily_cap": 0}),
+        json!({"daily_cap": 1001}),
+        json!({"recontact_days": 366}),
+        json!({"timezone": "Mars/Base"}),
+    ] {
+        assert!(
+            matches!(
+                s.create("crm_outreach_settings", bad.clone()).await,
+                Err(CommandError::Invalid(_))
+            ),
+            "{bad}"
+        );
+    }
+    s.create(
+        "crm_outreach_settings",
+        json!({"quiet_from_hour": 23, "quiet_to_hour": 0, "daily_cap": 1000,
+               "recontact_days": 0, "timezone": "Europe/Berlin"}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn link_base_must_be_https() {
+    let s = site().await;
+    for bad in ["http://karbaft.ir", "karbaft.ir", "javascript:alert(1)"] {
+        assert!(
+            matches!(
+                s.create("crm_outreach_settings", json!({ "link_base": bad }))
+                    .await,
+                Err(CommandError::Invalid(_))
+            ),
+            "{bad}"
+        );
+    }
+    s.create("crm_outreach_settings", json!({"link_base": ""}))
+        .await
+        .unwrap();
+}
