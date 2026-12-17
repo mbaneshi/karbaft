@@ -79,3 +79,14 @@ fn bad_bale_section_errors_never_echo_the_token() {
         assert!(err.contains(&path.display().to_string()), "{case}: {err}");
     }
 }
+
+#[test]
+fn apps_table_defaults_empty_and_parses() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = Config::load(&write(dir.path(), "")).unwrap();
+    assert!(c.apps.is_empty());
+
+    let c = Config::load(&write(dir.path(), "[apps]\ncad = \"/x\"\n")).unwrap();
+    assert_eq!(c.apps.len(), 1);
+    assert_eq!(c.apps["cad"], Path::new("/x"));
+}

@@ -11,6 +11,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { ModuleInfo } from '$lib/types';
 import FollowUps from './FollowUps.svelte';
+import Funnel from './Funnel.svelte';
 import { menu } from './menu';
 import {
 	BUSINESS_COLUMNS,
@@ -20,8 +21,10 @@ import {
 	contactData,
 	CSV_COLUMNS,
 	domainOf,
+	assetStats,
 	dueFollowUps,
 	foldPhone,
+	funnel,
 	keysOf,
 	readImport,
 	summarize
@@ -171,5 +174,128 @@ describe('pipeline and follow-ups', () => {
 		const { container } = render(FollowUps);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(container.querySelector('[data-testid="followups"]')).toBeNull();
+	});
+});
+
+describe('funnel', () => {
+	const row = (id: string, data: Record<string, unknown>) => ({ id, data });
+	const act = (id: string, kind: string, opportunity: string, asset_tag = '') =>
+		row(id, { kind, opportunity, asset_tag });
+
+	it('counts_found_and_scored', () => {
+		const f = funnel(
+			[row('b1', { score: 80 }), row('b2', { score: 0 }), row('b3', { score: 'x' }), row('b4', { score: null })],
+			[],
+			[]
+		);
+		expect(f.found).toBe(4);
+		expect(f.scored).toBe(2);
+	});
+
+	it('unknown_stage_counts_as_discovered', () => {
+		const f = funnel([], [row('o1', { stage: 'demo' }), row('o2', { stage: 'bogus' }), row('o3', {})], []);
+		expect(f.stages.demo).toBe(1);
+		expect(f.stages.discovered).toBe(2);
+	});
+
+	it('counts_distinct_opportunities_per_kind', () => {
+		const f = funnel(
+			[],
+			[row('o1', { stage: 'won' }), row('o2', {})],
+			[act('a1', 'outreach_sent', 'o1'), act('a2', 'outreach_sent', 'o1'), act('a3', 'outreach_sent', 'o2'), act('a4', 'reply', 'o1'), act('a5', 'link_opened', 'o2')]
+		);
+		expect(f.outreach).toBe(2);
+		expect(f.replies).toBe(1);
+		expect(f.linksOpened).toBe(1);
+		expect(f.won).toBe(1);
+	});
+
+	it('asset_stats_group_by_tag_and_sort', () => {
+		const stats = assetStats(
+			[
+				act('1', 'outreach_sent', 'o1', 'b'),
+				act('2', 'outreach_sent', 'o2', 'b'),
+				act('3', 'outreach_sent', 'o3', 'a'),
+				act('4', 'reply', 'o3', 'a'),
+				act('5', 'outreach_sent', 'o4', 'ghost'),
+				act('6', 'outreach_sent', 'o5', '')
+			],
+			[row('s1', { tag: 'a', title: 'Alpha' }), row('s2', { tag: 'b', title: 'Beta' })]
+		);
+		expect(stats.map((s) => s.tag)).toEqual(['a', 'b', 'ghost']);
+		expect(stats[0]).toEqual({ tag: 'a', title: 'Alpha', sent: 1, replies: 1, opened: 0 });
+		expect(stats[2].title).toBe('ghost');
+	});
+});
+
+describe('Funnel card', () => {
+	const crmOn = () =>
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
+		]);
+	const page = (items: { id: string; data: Record<string, unknown> }[], next: string | null = null) => ({
+		items: items.map((i) => ({ ...i, version: 1 })),
+		next,
+		ref_titles: {}
+	});
+
+	it('shows_counts_and_assets', async () => {
+		crmOn();
+		const byType: Record<string, ReturnType<typeof page>> = {
+			crm_business: page([
+				{ id: 'b1', data: { score: 70 } },
+				{ id: 'b2', data: {} }
+			]),
+			crm_opportunity: page([
+				{ id: 'o1', data: { stage: 'demo' } },
+				{ id: 'o2', data: { stage: 'won' } }
+			]),
+			crm_activity: page([
+				{ id: 'a1', data: { kind: 'outreach_sent', opportunity: 'o1', asset_tag: 'dental-1' } },
+				{ id: 'a2', data: { kind: 'reply', opportunity: 'o1', asset_tag: 'dental-1' } }
+			]),
+			crm_growth_asset: page([{ id: 's1', data: { tag: 'dental-1', title: 'پیامک دندان‌پزشک' } }])
+		};
+		vi.mocked(entities.listEntities).mockImplementation(async (t: string) => byType[t] ?? page([]));
+		render(Funnel);
+		const card = await screen.findByTestId('funnel');
+		await waitFor(() => expect(card.textContent).toContain('پیامک دندان‌پزشک'));
+		const num = (id: string) => screen.getByTestId(id).querySelector('.num')?.textContent;
+		const asset = screen.getByTestId('funnel-asset-dental-1').textContent ?? '';
+		expect(asset).toContain('ارسال ۱');
+		expect(asset).toContain('پاسخ ۱');
+		expect(asset).toContain('باز شد ۰');
+		expect(num('funnel-found')).toBe('۲');
+		expect(num('funnel-scored')).toBe('۱');
+		expect(num('funnel-stage-demo')).toBe('۱');
+		expect(num('funnel-stage-won')).toBe('۱');
+		expect(screen.queryByTestId('funnel-won')).toBeNull();
+	});
+
+	it('counts_every_page', async () => {
+		crmOn();
+		const rows = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `b${from + i}`, data: {} }));
+		vi.mocked(entities.listEntities).mockImplementation(async (t: string, o?: { after?: string }) => {
+			if (t !== 'crm_business') return page([]);
+			return o?.after ? page(rows(5, 200)) : page(rows(200), 'p2');
+		});
+		render(Funnel);
+		await waitFor(() => expect(screen.getByTestId('funnel-found').textContent).toContain('۲۰۵'));
+	});
+
+	it('empty_crm_says_so', async () => {
+		crmOn();
+		vi.mocked(entities.listEntities).mockImplementation(async () => page([]));
+		render(Funnel);
+		const card = await screen.findByTestId('funnel');
+		await waitFor(() => expect(card.textContent).toContain('هنوز داده‌ای نیست'));
+		expect(screen.getByTestId('funnel-found').textContent).toContain('۰');
+	});
+
+	it('shows_nothing_when_crm_is_off', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([]);
+		const { container } = render(Funnel);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(container.querySelector('[data-testid="funnel"]')).toBeNull();
 	});
 });

@@ -28,6 +28,7 @@ export const UI = {
 	removeSection: 'حذف بخش',
 	removeBlock: 'حذف بلوک',
 	moveUp: 'بردن به بالا',
+	drag: 'کشیدن',
 	moveDown: 'بردن به پایین',
 	addItem: 'افزودن مورد',
 	removeItem: 'حذف مورد',

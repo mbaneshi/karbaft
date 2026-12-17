@@ -33,8 +33,13 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             "shop/product.html",
             include_str!("../templates/product.html"),
         ),
+        (
+            "shop/products_block.html",
+            include_str!("../templates/products_block.html"),
+        ),
     ]);
     m.sitemap(addresses);
+    m.block(crate::block::products_section());
 }
 
 fn failed(e: sqlx::Error) -> PageError {

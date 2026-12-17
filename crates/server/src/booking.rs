@@ -197,6 +197,7 @@ fn page_path(slug: &str) -> String {
 
 fn visitor(state: &AppState) -> Ctx {
     Ctx {
+        lang: None,
         actor: Actor::visitor(vec![VISIT.to_owned()]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -420,6 +421,7 @@ async fn limited(
 /// Runs `appointment.release_hold` as the system: the code never went out.
 async fn release_hold(state: &AppState, booking: &str) {
     let ctx = Ctx {
+        lang: None,
         actor: Actor {
             kind: ActorKind::System,
             perms: vec!["appointment:system".into()],

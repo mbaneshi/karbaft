@@ -27,6 +27,7 @@ use crate::app::AppState;
 use crate::forms::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use crate::public::{base_ctx, server_error};
+use crate::storage::{MemberLimits, SubjectResolver};
 use axum::{
     Form, Json, Router,
     extract::{DefaultBodyLimit, FromRequestParts, Query, State},
@@ -37,9 +38,12 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Duration};
 use karb_core::{
+    auth::Actor,
     capability::{CapabilityError, SmsSender},
     config::EndUsersConfig,
+    ctx::Ctx,
     end_user::{self, CodeError},
+    storage::{BlobError, Scope, Storage, StorageError},
 };
 use minijinja::context;
 use serde::Deserialize;
@@ -124,27 +128,113 @@ async fn subject_of(parts: &Parts, state: &AppState) -> Result<Option<String>, P
         .map_err(|e| Problem::internal(&e))
 }
 
-/// End-user sign-in as the plans' [`SubjectSource`](crate::plans::SubjectSource):
-/// the buyer is whoever holds a live `karb_member` session. Attached by
-/// `build_app_with` when `[end_users]` is configured.
+/// End-user sign-in as the plans' [`SubjectSource`](crate::plans::SubjectSource)
+/// and file storage's [`SubjectResolver`]: whoever holds a live `karb_member`
+/// session. `build_app_with` attaches it to plans when `[end_users]` is
+/// configured, and to storage when `[apps]` names a mounted module too.
 pub struct MemberSubjects {
     pub pool: sqlx::SqlitePool,
     pub clock: std::sync::Arc<dyn karb_core::clock::Clock>,
 }
 
-#[async_trait::async_trait]
-impl crate::plans::SubjectSource for MemberSubjects {
-    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
+impl MemberSubjects {
+    async fn signed_in(&self, headers: &HeaderMap) -> Option<String> {
         let token = token_from(headers)?;
         match end_user::session_subject(&self.pool, &token, self.clock.now()).await {
             Ok(s) => s,
             Err(e) => {
-                // Fail closed: nobody is signed in, so checkout refuses.
+                // Fail closed: nobody is signed in.
                 tracing::warn!(error = %e, "member session lookup failed");
                 None
             }
         }
     }
+}
+
+#[async_trait::async_trait]
+impl crate::plans::SubjectSource for MemberSubjects {
+    async fn subject(&self, headers: &HeaderMap) -> Option<String> {
+        self.signed_in(headers).await
+    }
+}
+
+#[async_trait::async_trait]
+impl SubjectResolver for MemberSubjects {
+    async fn subject(&self, parts: &Parts) -> Option<String> {
+        self.signed_in(&parts.headers).await
+    }
+
+    fn limits(&self) -> Option<MemberLimits> {
+        Some(MemberLimits {
+            quota_bytes: 104_857_600,
+            max_files: 1000,
+            uploads_per_hour: 120,
+        })
+    }
+}
+
+/// Erases an end user's account, their files first: a file that will not
+/// delete keeps the account, so the erasure can be tried again. False when
+/// there is no such account, and then nothing is touched.
+pub async fn erase_account(
+    state: &AppState,
+    subject_id: &str,
+    by: &Actor,
+    cause: Option<&str>,
+) -> anyhow::Result<bool> {
+    let now = state.clock.now();
+    // Never delete the files of a subject that is not an end user (`site`).
+    if end_user::get(&state.pool, subject_id, now).await?.is_none() {
+        return Ok(false);
+    }
+    delete_files(state, subject_id, by, cause).await?;
+    let erased =
+        end_user::erase(&state.pool, subject_id, by, now, cause, "end_user.erased").await?;
+    // An upload may have finished since the first pass.
+    if let Err(e) = delete_files(state, subject_id, by, cause).await {
+        tracing::warn!(error = %e, "files of an erased account remain");
+    }
+    Ok(erased)
+}
+
+/// Deletes a file; one that is already gone is what was wanted.
+pub(crate) async fn delete_if_there(
+    storage: &Storage,
+    ctx: &Ctx,
+    id: &str,
+    scope: Scope<'_>,
+) -> Result<(), StorageError> {
+    match storage.delete(ctx, id, scope).await {
+        Err(StorageError::NotFound | StorageError::Blob(BlobError::NotFound)) => Ok(()),
+        done => done,
+    }
+}
+
+/// Deletes every file of `subject_id`, unfinished uploads included.
+async fn delete_files(
+    state: &AppState,
+    subject_id: &str,
+    by: &Actor,
+    cause: Option<&str>,
+) -> anyhow::Result<()> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM storage_object WHERE subject_id = ? AND state != 'deleted'",
+    )
+    .bind(subject_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let ctx = Ctx {
+        actor: by.clone(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: cause.map(str::to_owned),
+        lang: None,
+    };
+    let storage = &state.files.storage;
+    for id in ids {
+        delete_if_there(storage, &ctx, &id, Scope::Subject(subject_id)).await?;
+    }
+    Ok(())
 }
 
 /// The signed-in end user's opaque `subject_id`; 401 when there is none.
@@ -269,7 +359,7 @@ fn cookie(state: &AppState, value: &str, clear: bool) -> HeaderValue {
 }
 
 /// Percent-encodes everything but unreserved characters (a query value).
-fn query_encode(s: &str) -> String {
+pub(crate) fn query_encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -648,17 +738,7 @@ async fn erase(
     if f.confirm != "yes" {
         return see_other("/u/account?erase_error=1");
     }
-    let now = state.clock.now();
-    match end_user::erase(
-        &state.pool,
-        &subject,
-        &end_user::actor(&subject),
-        now,
-        None,
-        "end_user.erased",
-    )
-    .await
-    {
+    match erase_account(&state, &subject, &end_user::actor(&subject), None).await {
         Ok(_) => {
             let mut res = render(
                 &state,

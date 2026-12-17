@@ -1,0 +1,24 @@
+import type { CatalogEntry } from '../catalog';
+import ScreenGuide from './ScreenGuide.svelte';
+
+export const entry: CatalogEntry = {
+	id: 'screen-guide',
+	kind: 'pattern',
+	surface: 'dashboard',
+	version: '1.0.0',
+	title: 'راهنمای صفحه',
+	summary:
+		"What a screen is for: one sentence on why, one example and three steps, with «فهمیدم» to close it. Closed once, it stays closed for that address (this browser's storage) and a small button reopens it. `PageHeader` draws it from `lib/messages/guides.ts`; screens pass nothing.",
+	component: ScreenGuide,
+	props: [
+		{ name: 'path', type: 'string', required: true, doc: 'The dashboard address the choice to close is remembered for.' },
+		{ name: 'text', type: 'ScreenGuideText', required: true, doc: '{ why, example, steps: [3] } in Persian.' }
+	],
+	variants: ['open', 'closed'],
+	slots: [],
+	reads: ['--space-inset-card', '--space-gap-stack', '--space-gap-inline', '--space-gap-section', '--radius-card', '--color-surface-raised', '--color-border-default', '--color-text-muted'],
+	phone: 'One column; the three steps wrap under each other.',
+	motion: { none: 'Static.', full: 'Static.' },
+	permissions: [],
+	fixtures: [{ id: 'open', label: 'راهنمای باز', props: { path: '/dev-kit/sample', text: { why: 'کسانی که از سایت درخواست فرستاده‌اند.', example: 'مریمی شماره گذاشته است.', steps: ['درخواست را باز کنید', 'تماس بگیرید', 'وضعیت را ثبت کنید'] } } }]
+};

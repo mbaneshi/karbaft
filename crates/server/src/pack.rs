@@ -27,13 +27,13 @@
 //! (#336), so a demo's header carries the business's name.
 
 use crate::app::AppState;
-use anyhow::{Context, anyhow};
+use anyhow::{Context, anyhow, bail};
 use karb_core::{
     agent::Brain,
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
-    settings::{SettingsGroup, site::SiteSettings},
+    settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
 use serde::{Deserialize, Serialize};
@@ -56,6 +56,10 @@ pub struct Pack {
     /// leaves every module as it is (see the module notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
+    /// The site's base language and extra languages (ADR 0028); seeded first,
+    /// because the language decides how every later text is saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub languages: Option<Languages>,
     /// Site name and tagline; seeded only on a site that never set them.
     #[serde(default)]
     pub site: Option<SiteSettings>,
@@ -177,6 +181,7 @@ fn seeder(state: &AppState, pack: &Pack) -> Ctx {
         .perms
         .extend(pack.seed.iter().map(|r| format!("{}:write", r.type_)));
     Ctx {
+        lang: None,
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -685,6 +690,34 @@ fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
     })
 }
 
+/// A pack that names a base language other than the site's is refused once
+/// the site has pages or posts (ADR 0028): text saved earlier keeps the rule
+/// of the old base, and seeding the pack's text under the old one would alter
+/// it for good. A site with no content yet takes any base.
+async fn check_base_language(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let Some(want) = pack.languages.as_ref().map(|l| l.base) else {
+        return Ok(());
+    };
+    let have = state.settings.base_lang().await?;
+    if want == have {
+        return Ok(());
+    }
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM site_page) + (SELECT COUNT(*) FROM site_post)",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if rows > 0 {
+        bail!(
+            "the pack's base language is {} but this site's is {} and it already has content; \
+             changing a site's base language is not supported",
+            want.as_str(),
+            have.as_str()
+        );
+    }
+    Ok(())
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 /// The pack is filled from `vars` first ([`fill`]).
@@ -699,6 +732,7 @@ pub async fn apply(
     check_form_targets(state, pack)?;
     check_media(pack)?;
     check_seed(state, pack)?;
+    check_base_language(state, pack).await?;
     let ctx = seeder(state, pack);
     let mut out = Vec::new();
     let mut media = Media {
@@ -708,6 +742,30 @@ pub async fn apply(
 
     // First: the checks above and the seed below assume the pack's modules.
     apply_modules(state, &ctx, pack, dry_run, &mut out).await?;
+
+    if let Some(languages) = &pack.languages {
+        let group = Languages::GROUP;
+        let (_, version) = state
+            .settings
+            .get(group)
+            .await
+            .map_err(|e| anyhow!("reading languages settings: {e}"))?;
+        if version == 0 {
+            if !dry_run {
+                let input = json!({"group": group, "value": languages, "version": 0});
+                run(state, &ctx, "settings.update", input).await?;
+            }
+            out.push(PackChange::Added {
+                kind: "languages".into(),
+                slug: group.into(),
+            });
+        } else {
+            out.push(PackChange::Kept {
+                kind: "languages".into(),
+                slug: group.into(),
+            });
+        }
+    }
 
     let group = ThemeSettings::GROUP;
     let (_, version) = state

@@ -190,6 +190,7 @@ async fn link(
     chat_id: &str,
 ) -> anyhow::Result<bool> {
     let ctx = Ctx {
+        lang: None,
         actor: crate::auth::Actor::system(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),

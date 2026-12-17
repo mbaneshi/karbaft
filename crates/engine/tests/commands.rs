@@ -40,6 +40,7 @@ async fn setup() -> (SqlitePool, Commands, Ctx) {
         ),
     );
     let ctx = Ctx {
+        lang: None,
         actor: Actor {
             sub: "u1".into(),
             username: "founder".into(),
