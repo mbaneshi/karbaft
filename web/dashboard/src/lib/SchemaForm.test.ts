@@ -96,8 +96,20 @@ describe('SchemaForm annotations (#107)', () => {
 	it('shows fields in x-order and never the hidden design version', () => {
 		const { container } = render(SchemaForm, { schema: theme, value: themeValue() });
 		const ids = [...container.querySelectorAll('[id^="f-"]')].map((e) => e.id).filter((id) => !id.includes('-pick') && !id.endsWith('-hint'));
-		expect(ids).toEqual(['f-preset', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion']);
+		expect(ids).toEqual(['f-preset', 'f-look', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion']);
 		expect(screen.queryByText('نسخهٔ طراحی')).toBeNull();
+	});
+
+	it('offers the eleven looks by their Persian names, classic first', () => {
+		const { container } = render(SchemaForm, { schema: theme, value: { ...themeValue(), look: 'classic' } });
+		const labels = (theme as any).properties.look['x-labels'] as string[];
+		expect(labels).toHaveLength(11);
+		expect(labels[0]).toBe('کلاسیک');
+		const text = container.textContent ?? '';
+		expect(text).toContain('سبک');
+		// A closed select shows the chosen look by its Persian name, never its id.
+		expect(text).toContain('کلاسیک');
+		expect(text).not.toContain('classic');
 	});
 
 	it('shows the colours only for the custom brand, main colour before accent', () => {

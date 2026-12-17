@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ site.lang|default("fa") }}" dir="{{ site.dir|default("rtl") }}">
+<html lang="{{ site.lang|default("fa") }}" dir="{{ site.dir|default("rtl") }}"{% if theme.look %} data-look="{{ theme.look }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -241,6 +241,7 @@ section.band > .block:last-child { margin-block-end: 0; }
   .faq summary .icon { transition: none; }
 }
 </style>
+{%- if theme.look %}{% include "looks.html" %}{% endif %}
 </head>
 <body>
 {#- Header and footer are site slots (chrome settings); the markup after `else` is the fallback when a slot cannot render. -#}

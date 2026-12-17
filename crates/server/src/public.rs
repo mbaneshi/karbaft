@@ -249,6 +249,8 @@ pub(crate) async fn base_ctx_in(
         roundness => Value::from(Serde(&theme.roundness)),
         density => Value::from(Serde(&theme.density)),
         motion => Value::from(Serde(&theme.motion)),
+        // `classic` is how every site looked before looks existed: no attribute.
+        look => match Value::from(Serde(&theme.look)).as_str() { Some("classic") | None => Value::UNDEFINED, Some(l) => Value::from(l) },
     };
     (site, theme)
 }
