@@ -138,7 +138,7 @@
 			toasts.show(REQUESTS.created, 'success');
 			// Only after the request exists: a failed request attaches nothing.
 			const url = opp ? demoUrl(requested, zone) : null;
-			if (opp && !url) formError = REQUESTS.attachFailed;
+			if (opp && !url) formError = REQUESTS.noZone;
 			else if (opp && url) {
 				try {
 					await attachDemo(opp, url);

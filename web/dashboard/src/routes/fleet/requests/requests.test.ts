@@ -12,6 +12,7 @@ vi.mock('$lib/api/fleet', async (orig) => {
 import { Problem } from '$lib/api';
 import * as api from '$lib/api/fleet';
 import * as crm from '$lib/api/crm';
+import { toasts } from '$lib/components';
 import { REQUESTS } from '$lib/messages/fleet';
 import Page from './+page.svelte';
 
@@ -187,8 +188,10 @@ describe('from an opportunity (#415)', () => {
 		render(Page);
 		await screen.findByTestId('empty');
 		expect((screen.getByLabelText(new RegExp(REQUESTS.businessName)) as HTMLInputElement).value).toBe('کلینیک');
+		const toast = vi.spyOn(toasts, 'show');
 		await submit();
 		await waitFor(() => expect(crm.attachDemo).toHaveBeenCalledWith('o1', 'https://demo-new.karbaft.ir'));
+		await waitFor(() => expect(toast).toHaveBeenCalledWith(REQUESTS.attached, 'success'));
 		expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ pack: 'dental', city: 'شیراز', site: 'demo-new' }));
 	});
 
@@ -199,7 +202,26 @@ describe('from an opportunity (#415)', () => {
 		render(Page);
 		await screen.findByTestId('empty');
 		await submit();
-		await waitFor(() => expect(api.requestSite).toHaveBeenCalled());
+		// The rejection has surfaced as the visible error before we look at attach.
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(screen.queryByText(REQUESTS.attachFailed)).toBeNull();
+		expect(crm.attachDemo).not.toHaveBeenCalled();
+	});
+
+	it('says the demo link was not attached when the zone is not set', async () => {
+		setRows([]);
+		vi.mocked(api.fleetStatus).mockResolvedValue({
+			stale_after_secs: 900,
+			zone: null,
+			hosts: [{ host_id: 'arvan-box', received_at: null, ok: false, error: null, report: null, last_ok_at: null }]
+		});
+		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await submit();
+		expect(await screen.findByText(REQUESTS.noZone)).toBeInTheDocument();
+		expect(api.requestSite).toHaveBeenCalledTimes(1);
 		expect(crm.attachDemo).not.toHaveBeenCalled();
 	});
 

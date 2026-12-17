@@ -45,10 +45,10 @@
 				return;
 			}
 			info = i;
-			const res = await listAll('crm_opportunity');
+			const [res, biz] = await Promise.all([listAll('crm_opportunity'), businessCities()]);
 			opps = res.items;
 			titles = res.refTitles;
-			cities = await businessCities();
+			cities = biz;
 		} catch (e) {
 			failure = message(e);
 		}
@@ -181,6 +181,7 @@
 									<span class="sub">{CRM.trackingLink}</span>
 									<code dir="ltr">{link}</code>
 									<Button variant="quiet" icon="copy" onclick={() => void copy(link)}>{CRM.copyLink}</Button>
+									<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>
 								</div>
 							{/if}
 							<Select
@@ -191,7 +192,9 @@
 								disabled={busy === o.id}
 								onchange={(v) => void move(o, v as Stage)}
 							/>
-							<Button variant="quiet" icon="plus" onclick={() => goto(demoHref(o, title))}>{CRM.makeDemo}</Button>
+							{#if !o.data.demo_url}
+								<Button variant="quiet" icon="plus" onclick={() => goto(demoHref(o, title))}>{CRM.makeDemo}</Button>
+							{/if}
 							<Button
 								variant="quiet"
 								icon="pencil"

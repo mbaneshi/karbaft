@@ -75,6 +75,8 @@ export const CRM = {
 	makeDemo: 'ساخت دمو',
 	trackingLink: 'پیوند ردیابی',
 	copyLink: 'رونوشت پیوند',
+	linkCaveat: 'این پیوند وقتی کار می‌کند که سایت دمو ساخته شده باشد.',
+	linkCaveatLink: 'وضعیت درخواست‌ها',
 	linkCopied: 'پیوند رونوشت شد.',
 	linkCopyFailed: 'رونوشت پیوند نشد. آن را دستی بردارید.'
 };
