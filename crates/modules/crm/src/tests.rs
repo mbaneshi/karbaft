@@ -120,7 +120,10 @@ fn old_activity_kinds_still_deserialize() {
     }))
     .unwrap();
     assert_eq!(a.kind, ActivityKind::Message);
-    assert_eq!(serde_json::to_value(ActivityKind::Message).unwrap(), "message");
+    assert_eq!(
+        serde_json::to_value(ActivityKind::Message).unwrap(),
+        "message"
+    );
     assert_eq!(
         serde_json::to_value(ActivityKind::OutreachSent).unwrap(),
         "outreach_sent"

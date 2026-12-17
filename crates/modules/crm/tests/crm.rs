@@ -282,7 +282,9 @@ fn asset(tag: &str) -> Value {
 #[tokio::test]
 async fn asset_tags_are_unique() {
     let s = site().await;
-    s.create("crm_growth_asset", asset("dental-sms-1")).await.unwrap();
+    s.create("crm_growth_asset", asset("dental-sms-1"))
+        .await
+        .unwrap();
     let err = s
         .create("crm_growth_asset", asset("dental-sms-1"))
         .await
@@ -303,7 +305,9 @@ async fn asset_tag_must_be_lowercase_slug() {
             "{bad} rejected on /tag"
         );
     }
-    s.create("crm_growth_asset", asset("ok-tag-1")).await.unwrap();
+    s.create("crm_growth_asset", asset("ok-tag-1"))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

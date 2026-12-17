@@ -358,8 +358,13 @@ impl Entity for Activity {
     const LABEL_PLURAL: &'static str = "فعالیت‌ها";
     const TITLE_FIELD: &'static str = "summary";
     /// The summary may name people: masked.
-    const AUDIT_VALUES: &'static [&'static str] =
-        &["opportunity", "kind", "occurred_at", "asset_tag", "next_follow_up"];
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "opportunity",
+        "kind",
+        "occurred_at",
+        "asset_tag",
+        "next_follow_up",
+    ];
 }
 
 /// `crm.log_activity` input: the activity's data, as for `crm_activity.create`.
