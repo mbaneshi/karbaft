@@ -280,3 +280,68 @@ export function byStage<T extends OppRow>(opps: T[]): Record<Stage, T[]> {
 	}
 	return out;
 }
+
+/** A loaded entity row, as far as the funnel needs it. */
+export interface Row {
+	id: string;
+	data: Record<string, unknown>;
+}
+
+export interface Funnel {
+	found: number;
+	scored: number;
+	stages: Record<Stage, number>;
+	outreach: number;
+	replies: number;
+	linksOpened: number;
+	won: number;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** Distinct opportunity ids having at least one activity of `kind`. */
+function distinctOpps(activities: Row[], kind: string): number {
+	const ids = new Set<string>();
+	for (const a of activities) if (a.data.kind === kind) ids.add(str(a.data.opportunity));
+	return ids.size;
+}
+
+/** The revenue funnel: found, scored, per-stage, outreach, replies, opened links, won. */
+export function funnel(businesses: Row[], opps: Row[], activities: Row[]): Funnel {
+	const grouped = byStage(opps.map((o) => ({ ...o, version: 0 })));
+	const stages = Object.fromEntries(STAGES.map((s) => [s, grouped[s].length])) as Record<Stage, number>;
+	return {
+		found: businesses.length,
+		scored: businesses.filter((b) => typeof b.data.score === 'number' && Number.isFinite(b.data.score)).length,
+		stages,
+		outreach: distinctOpps(activities, 'outreach_sent'),
+		replies: distinctOpps(activities, 'reply'),
+		linksOpened: distinctOpps(activities, 'link_opened'),
+		won: stages.won
+	};
+}
+
+export interface AssetStat {
+	tag: string;
+	title: string;
+	sent: number;
+	replies: number;
+	opened: number;
+}
+
+/** Per growth-asset tag: sends, replies and opens; most replies first, then most sent, then tag. */
+export function assetStats(activities: Row[], assets: Row[]): AssetStat[] {
+	const titles = new Map(assets.map((a) => [str(a.data.tag), str(a.data.title)]));
+	const by = new Map<string, AssetStat>();
+	for (const a of activities) {
+		const tag = str(a.data.asset_tag);
+		const kind = a.data.kind;
+		if (!tag || (kind !== 'outreach_sent' && kind !== 'reply' && kind !== 'link_opened')) continue;
+		let s = by.get(tag);
+		if (!s) by.set(tag, (s = { tag, title: titles.get(tag) || tag, sent: 0, replies: 0, opened: 0 }));
+		if (kind === 'outreach_sent') s.sent++;
+		else if (kind === 'reply') s.replies++;
+		else s.opened++;
+	}
+	return [...by.values()].sort((x, y) => y.replies - x.replies || y.sent - x.sent || x.tag.localeCompare(y.tag));
+}
