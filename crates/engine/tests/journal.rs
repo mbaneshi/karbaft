@@ -116,6 +116,7 @@ async fn setup() -> (T, ()) {
     let mut actor = Actor::system();
     actor.perms = ["test.write", "test.read"].map(String::from).into();
     let ctx = Ctx {
+        lang: None,
         actor,
         clock: clock.clone(),
         ids: Arc::new(UuidV7),

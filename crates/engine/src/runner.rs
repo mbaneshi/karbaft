@@ -246,6 +246,7 @@ impl Runner {
             return Ok(None);
         };
         let ctx = Ctx {
+            lang: None,
             actor: role_actor(&self.deps.owner, &cfg, &run.role, &self.tool_perms),
             clock: self.deps.clock.clone(),
             ids: self.deps.ids.clone(),
