@@ -52,10 +52,16 @@ fn core_sources() -> Vec<PathBuf> {
 /// `end_user` so both share one tested implementation), `[auth]` in config
 /// and migration 0024, and the data browser hiding `user_code.code_hash`;
 /// 25,649 with them.
-/// Raised to 25,850 by the language layer (ADR 0027, `core-change`): the
+/// Raised to 25,800 by the module-sections change (`core-change`): a module
+/// declares a page section (`ModuleBuilder::block`, `ModuleBlock`), its boot
+/// checks and the process-wide block table that page validation and the
+/// catalogue read. It is kernel because `Page::check` and the block catalogue
+/// live here and are static; 25,820 with it and the engine wallet change (#408).
+/// Raised again to 26,010 by the language layer (ADR 0027, `core-change`): the
 /// save rule must know the language, so `Lang`, the `languages` settings group
-/// and the record's language live where saving happens; 25,838 with them.
-const CORE_LINE_BUDGET: usize = 25_850;
+/// and the record's language live where saving happens; 26,009 with both this and
+/// the module-sections change.
+const CORE_LINE_BUDGET: usize = 26_010;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

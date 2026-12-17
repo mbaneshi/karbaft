@@ -46,8 +46,8 @@ describe('SideNav sections', () => {
 
 	it('opens the current section, keeps others closed, and remembers a toggle', async () => {
 		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو' });
-		const money = screen.getByRole('button', { name: 'پول و پرداخت' });
-		const content = screen.getByRole('button', { name: 'محتوا' });
+		const money = screen.getByRole('button', { name: 'درآمد و هزینه' });
+		const content = screen.getByRole('button', { name: 'نوشته‌ها و صفحه‌ها' });
 		expect(money).toHaveAttribute('aria-expanded', 'true');
 		expect(content).toHaveAttribute('aria-expanded', 'false');
 		expect(content).toHaveAttribute('aria-controls', expect.stringContaining('content'));
@@ -60,7 +60,7 @@ describe('SideNav sections', () => {
 
 	it('as a rail, shows every entry by its icon and keeps the name accessible (note 66)', () => {
 		render(SideNav, { items, path: '/wallet', base: '/admin', label: 'منو', rail: true });
-		expect(screen.queryByRole('button', { name: 'محتوا' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'نوشته‌ها و صفحه‌ها' })).toBeNull();
 		expect(screen.getByRole('link', { name: 'وبلاگ' })).toHaveAttribute('href', '/admin/e/post');
 		expect(screen.getByRole('link', { name: 'کیف پول' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByText('وبلاگ')).toHaveClass('kit-visually-hidden');

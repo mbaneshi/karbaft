@@ -581,7 +581,7 @@ async fn build_parts(
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
-    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock).await?;
+    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids).await?;
     register_engine_commands(
         &mut commands,
         engine.approvals.clone(),

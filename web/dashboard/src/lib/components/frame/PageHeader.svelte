@@ -1,8 +1,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
+	import { guideFor } from '$lib/messages/guides';
+	import ScreenGuide from '../patterns/ScreenGuide.svelte';
 
 	/** A screen's title, an optional one-line description and its actions (wrap on phones). */
 	let { title, description, actions }: { title: string; description?: string; actions?: Snippet } = $props();
+
+	// The gallery and tests may render a header with no address: then there is no guide.
+	const path = $derived(page.url?.pathname.slice((base ?? '').length).replace(/(?<=.)\/$/, '') || '/');
+	const guide = $derived(page.url ? guideFor(path) : null);
 </script>
 
 <header class="page-header">
@@ -12,6 +20,7 @@
 	</div>
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 </header>
+{#if guide}<ScreenGuide {path} text={guide} />{/if}
 
 <style>
 	.page-header {

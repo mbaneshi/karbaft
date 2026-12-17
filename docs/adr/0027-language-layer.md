@@ -14,4 +14,4 @@
 
 **Reversal.** Nothing here is read until a site changes `base` or a command carries `Ctx.lang`; on a Persian site every save is byte-for-byte as before. To back out, leave `languages` unset. The only schema change is the additive table `record_language`. A manual binary downgrade on a migrated database is expected to fail to start (the migrator does not ignore unknown migrations); roll back by restoring the pre-upgrade backup, as `karb-ctl upgrade` does.
 
-**Consequences.** The kernel grows (F20 raised to 25,850, from 25,650): the save rule has to know the language where saving happens. Text saved earlier as Persian stays as it was; changing a site's base language later does not rewrite old rows, and changing it is not supported once the site has content.
+**Consequences.** The kernel grows (F20 raised by about 190 lines, to 26,010 after merging with the module-sections change): the save rule has to know the language where saving happens. Text saved earlier as Persian stays as it was; changing a site's base language later does not rewrite old rows, and changing it is not supported once the site has content.
