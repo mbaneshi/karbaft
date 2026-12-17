@@ -82,14 +82,12 @@ async fn a_chosen_look_is_on_the_html_element() {
 #[tokio::test]
 async fn each_look_emits_only_its_own_small_style_and_never_a_script() {
     let t = setup().await;
-    let mut version = 0;
     let looks = ["soft", "minimal", "civic", "editorial", "bento", "neo", "nature", "haft-rang", "girih", "orosi"];
-    for look in looks {
+    for (version, look) in looks.into_iter().enumerate() {
         let theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D", "type_pair": "vazirmatn",
             "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1, "look": look});
         let input = json!({"group": "theme", "value": theme, "version": version});
         t.state.commands.run(&t.admin, "settings.update", input).await.unwrap();
-        version += 1;
         let html = t.html().await;
         let mine = format!("html[data-look=\"{look}\"]");
         assert!(html.contains(&mine), "{look} has no style");
