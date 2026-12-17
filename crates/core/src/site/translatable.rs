@@ -50,7 +50,10 @@ pub fn page_fields(page: &Value) -> Fields {
         let (Some(id), Some(ty)) = (b["id"].as_str(), b["type"].as_str()) else {
             continue;
         };
-        let props = PROPS.iter().find(|(n, _)| *n == ty).map_or(&[][..], |p| p.1);
+        let props = PROPS
+            .iter()
+            .find(|(n, _)| *n == ty)
+            .map_or(&[][..], |p| p.1);
         for p in props {
             if let Some(t) = text(&b["props"][*p]) {
                 out.push((format!("block:{id}/{p}"), t.into()));

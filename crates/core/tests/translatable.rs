@@ -44,7 +44,12 @@ fn page_fields_lists_only_marked_props() {
     let paths: Vec<&str> = fields.iter().map(|(p, _)| p.as_str()).collect();
     assert_eq!(
         paths,
-        ["title", "block:h1/title", "block:h1/subtitle", "block:t1/markdown"]
+        [
+            "title",
+            "block:h1/title",
+            "block:h1/subtitle",
+            "block:t1/markdown"
+        ]
     );
     assert_eq!(fields[1].1, "عنوان");
 }
@@ -87,7 +92,10 @@ fn apply_page_replaces_only_translated_strings() {
     assert_eq!(out["title"], "Home");
     let hero = &out["doc"]["sections"][0]["blocks"][0];
     assert_eq!(hero["props"]["title"], "Heading");
-    assert_eq!(hero["props"]["subtitle"], "زیر", "missing keeps the base text");
+    assert_eq!(
+        hero["props"]["subtitle"], "زیر",
+        "missing keeps the base text"
+    );
     assert_eq!(hero["props"]["cta_href"], "/x");
     assert_eq!(hero["props"]["image_src"], "/media/a");
     assert_eq!(hero["id"], "h1");
@@ -116,7 +124,8 @@ fn menu_labels_are_keyed_by_href() {
         ("menu://label", "Home", "خانه"),
         ("menu:/about/label", "About", "درباره"),
     ]);
-    let mut reordered = json!({"menu": [{"label": "درباره", "href": "/about"}, {"label": "خانه", "href": "/"}]});
+    let mut reordered =
+        json!({"menu": [{"label": "درباره", "href": "/about"}, {"label": "خانه", "href": "/"}]});
     let m = merge(&chrome_fields(&reordered), &t);
     apply_chrome(&mut reordered, &m);
     assert_eq!(reordered["menu"][0]["label"], "About");
@@ -126,6 +135,7 @@ fn menu_labels_are_keyed_by_href() {
 
 #[test]
 fn site_fields_are_the_name_and_tagline() {
-    let fields = site_fields(&json!({"name": "فرزانیکا", "tagline": "", "primary_color": "#000000"}));
+    let fields =
+        site_fields(&json!({"name": "فرزانیکا", "tagline": "", "primary_color": "#000000"}));
     assert_eq!(fields, [("name".to_owned(), "فرزانیکا".to_owned())]);
 }
