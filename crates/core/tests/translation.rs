@@ -188,3 +188,73 @@ async fn a_change_is_in_the_event_log() {
         "no text in the log"
     );
 }
+
+#[tokio::test]
+async fn publishing_refuses_a_page_with_text_that_cannot_be_translated_yet() {
+    let t = setup(r#"["en"]"#).await;
+    let page = json!({"slug": "services", "title": "خدمات", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "c1", "type": "cards", "props": {"title": "کارت",
+            "items": [{"title": "الف", "body": "ب"}]}}]}
+    ]}});
+    let out = t
+        .commands
+        .run(&t.ctx, "page.create", json!({"data": page}))
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap();
+    let input = |published: bool| {
+        json!({"target_type": "page", "target_id": id, "lang": "en",
+        "fields": {"title": "Services"}, "published": published})
+    };
+    let e = t
+        .commands
+        .run(&t.ctx, "translation.set", input(true))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        invalid(e),
+        (
+            "/published".to_owned(),
+            "translation.untranslatable".to_owned()
+        )
+    );
+    // A draft is fine: nothing is shown to visitors.
+    t.commands
+        .run(&t.ctx, "translation.set", input(false))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn translated_text_must_fit_the_block_it_goes_into() {
+    let t = setup(r#"["en"]"#).await;
+    let long = "x".repeat(135);
+    let e = t
+        .set("en", json!({"block:h1/title": long}), false)
+        .await
+        .unwrap_err();
+    assert_eq!(invalid(e).0, "/fields");
+}
+
+#[tokio::test]
+async fn leaving_published_out_keeps_it() {
+    let t = setup(r#"["en"]"#).await;
+    let all = json!({"title": "Home", "block:h1/title": "Hello", "block:h1/subtitle": "World"});
+    t.set("en", all, true).await.unwrap();
+    t.commands
+        .run(
+            &t.ctx,
+            "translation.set",
+            json!({"target_type": "page", "target_id": t.page_id, "lang": "en",
+                   "fields": {"title": "Home 2"}}),
+        )
+        .await
+        .unwrap();
+    let published: i64 =
+        sqlx::query_scalar("SELECT published FROM translation WHERE target_id = ?")
+            .bind(&t.page_id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(published, 1);
+}

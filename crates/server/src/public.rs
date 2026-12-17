@@ -37,7 +37,7 @@ pub fn public_router() -> Router<AppState> {
         )
         .merge(booking::routes())
         .route("/{slug}", get(page_by_slug))
-        .route("/{lang}/{slug}", get(lang_page))
+        .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
 }
 
 /// Every request no route matched (#214). Without it such a request got the
@@ -190,6 +190,18 @@ pub(crate) async fn base_ctx_in(
     pl: &PageLang,
 ) -> (Value, Value) {
     let nav_pages = nav_pages(state).await;
+    // A second language lists only the pages it has, under its own address.
+    let nav_pages: Vec<Value> = if pl.prefix.is_empty() {
+        nav_pages
+    } else {
+        language::nav_pages(state, pl.lang, &nav_pages)
+            .await
+            .into_iter()
+            .map(|(slug, title)| {
+                context! { slug => format!("{}/{slug}", pl.prefix.trim_start_matches('/')), title => title }
+            })
+            .collect()
+    };
     let has_posts = has_published_post(state).await;
     let chrome = match &pl.chrome {
         Some(c) => c.clone(),
@@ -211,6 +223,7 @@ pub(crate) async fn base_ctx_in(
         .collect();
     let site_info = context! {
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
+        home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
         ..site_info
     };
@@ -691,7 +704,9 @@ async fn page_by_slug(
     Query(q): Query<PageQuery>,
     visit: Visit,
 ) -> Response {
-    if let Some(lang) = language::parse(&slug) {
+    if let Some(lang) = language::parse(&slug)
+        && language::claims(&state, lang).await
+    {
         let res = lang_inner(&state, lang, "home", q).await;
         return counted(&state, &visit, res);
     }
@@ -729,20 +744,28 @@ async fn lang_inner(
     slug: &str,
     q: PageQuery,
 ) -> Response {
+    let to_base = |code: StatusCode| {
+        let to = if slug == "home" {
+            "/".to_owned()
+        } else {
+            format!("/{slug}")
+        };
+        (code, [(header::LOCATION, to)]).into_response()
+    };
     let Some(pl) = language::for_lang(state, lang, Some(slug)).await else {
-        if language::retired(state, lang).await {
-            let to = if slug == "home" {
-                "/".to_owned()
-            } else {
-                format!("/{slug}")
-            };
-            return (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, to)]).into_response();
+        if language::plain_slug(slug) && language::retired(state, lang).await {
+            return to_base(StatusCode::MOVED_PERMANENTLY);
         }
         return not_found(state).await;
     };
+    if !language::plain_slug(slug) {
+        return not_found_in(state, &pl.without_head()).await;
+    }
     match language::translated_page(state, lang, slug).await {
         Some(page) => render_page_in(state, &page, &q.form_state(), false, None, None, &pl).await,
-        None => not_found_in(state, &pl).await,
+        // A page with no translation yet: the base page, not a dead link.
+        None if matches!(load_page(state, slug).await, Ok(Some(_))) => to_base(StatusCode::FOUND),
+        None => not_found_in(state, &pl.without_head()).await,
     }
 }
 

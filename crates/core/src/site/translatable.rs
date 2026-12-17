@@ -14,6 +14,21 @@ const PROPS: &[(&str, &[&str])] = &[
     ("text", &["markdown"]),
 ];
 
+/// Ids of the page's blocks whose text cannot be translated yet (every
+/// block but the types in `PROPS`): publishing such a page would show part of
+/// it in the base language.
+pub fn untranslatable_blocks(page: &Value) -> Vec<String> {
+    let blocks = page["doc"]["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|s| s["blocks"].as_array().into_iter().flatten());
+    blocks
+        .filter(|b| !PROPS.iter().any(|(n, _)| b["type"].as_str() == Some(n)))
+        .map(|b| b["id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
 /// What a merge found: the text to show per path, which paths have no
 /// translation (they show the base text) and which were translated from
 /// text that has since changed (they keep showing the translation).
@@ -29,11 +44,13 @@ fn text(v: &Value) -> Option<&str> {
 }
 
 fn blocks_mut(page: &mut Value) -> impl Iterator<Item = &mut Value> {
-    page["doc"]["sections"]
-        .as_array_mut()
+    page.get_mut("doc")
+        .and_then(|d| d.get_mut("sections"))
+        .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
-        .flat_map(|s| s["blocks"].as_array_mut().into_iter().flatten())
+        .filter_map(|s| s.get_mut("blocks").and_then(Value::as_array_mut))
+        .flatten()
 }
 
 pub fn page_fields(page: &Value) -> Fields {
@@ -108,19 +125,30 @@ pub fn merge(base: &[(String, String)], tr: &Translation) -> Merged {
     m
 }
 
-fn set(slot: &mut Value, m: &Merged, path: &str) {
-    if let (Some(v), true) = (m.values.get(path), slot.is_string()) {
-        *slot = Value::String(v.clone());
+/// Replaces the string at `v[key]` when there is one; never adds a key.
+fn set(v: &mut Value, key: &str, m: &Merged, path: &str) {
+    if let (Some(text), Some(slot)) = (m.values.get(path), v.get_mut(key))
+        && slot.is_string()
+    {
+        *slot = Value::String(text.clone());
     }
 }
 
 pub fn apply_page(page: &mut Value, m: &Merged) {
-    set(&mut page["title"], m, "title");
+    set(page, "title", m, "title");
     for b in blocks_mut(page) {
-        let id = b["id"].as_str().unwrap_or_default().to_owned();
-        if let Some(props) = b["props"].as_object_mut() {
+        let id = b
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if let Some(props) = b.get_mut("props").and_then(Value::as_object_mut) {
             for (k, v) in props {
-                set(v, m, &format!("block:{id}/{k}"));
+                if let Some(text) = m.values.get(&format!("block:{id}/{k}"))
+                    && v.is_string()
+                {
+                    *v = Value::String(text.clone());
+                }
             }
         }
     }
@@ -128,18 +156,23 @@ pub fn apply_page(page: &mut Value, m: &Merged) {
 
 pub fn apply_chrome(chrome: &mut Value, m: &Merged) {
     for k in ["header_cta_label", "footer_note"] {
-        set(&mut chrome[k], m, k);
+        set(chrome, k, m, k);
     }
     for (list, key) in [("menu", "menu"), ("footer_links", "footer_link")] {
-        for item in chrome[list].as_array_mut().into_iter().flatten() {
-            let href = item["href"].as_str().unwrap_or_default().to_owned();
-            set(&mut item["label"], m, &format!("{key}:{href}/label"));
+        let items = chrome.get_mut(list).and_then(Value::as_array_mut);
+        for item in items.into_iter().flatten() {
+            let href = item
+                .get("href")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            set(item, "label", m, &format!("{key}:{href}/label"));
         }
     }
 }
 
 pub fn apply_site(site: &mut Value, m: &Merged) {
     for k in ["name", "tagline"] {
-        set(&mut site[k], m, k);
+        set(site, k, m, k);
     }
 }

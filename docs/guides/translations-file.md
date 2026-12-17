@@ -25,9 +25,14 @@ A JSON array of rows:
 
 - `target`: `page:<slug>`, `settings:site` or `settings:chrome`.
 - `lang`: `ar` or `en`. It must already be in the site's `languages` setting (`enabled`).
-- `published`: show this language's version to visitors. Every translatable field of
-  the target must be filled first. A language is public only when the home page,
-  the site name and (if the menu has labels) the menu are published.
+- `published`: show this language's version to visitors. Left out, the stored value stays
+  (a new translation is a draft). Every translatable field of the target must be filled
+  first, and the translated text must fit the block or setting it goes into (a hero title
+  is at most 120 characters, a menu label 40). A page with blocks other than `hero` and
+  `text` cannot be published yet (their text has no translation slot until slice 2b).
+  A language is public only when the home page, the site name and the menu and footer
+  (`settings:chrome`, which may have no fields) are published. A page with no published
+  translation sends `/en/<slug>` to the base page.
 - `fields`: path → text. An empty text removes the field.
 
 ## Field paths

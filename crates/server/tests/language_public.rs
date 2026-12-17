@@ -479,3 +479,254 @@ async fn import_reports_every_bad_row_before_writing() {
     assert!(err.contains("row 5") && err.contains("row 6"), "{err}");
     assert_eq!(translation_rows(&state).await, 0, "nothing applied");
 }
+
+async fn status_and_location(
+    app: &Router,
+    method: &str,
+    uri: &str,
+) -> (StatusCode, Option<String>) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let loc = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    (res.status(), loc)
+}
+
+#[tokio::test]
+async fn bilingual_site_survives_concurrent_page_requests() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let mut set = tokio::task::JoinSet::new();
+    for i in 0..32 {
+        let app = app.clone();
+        let uri = if i % 2 == 0 { "/about" } else { "/en/about" };
+        set.spawn(async move { get(&app, uri).await.0 });
+    }
+    let all = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let mut v = vec![];
+        while let Some(r) = set.join_next().await {
+            v.push(r.unwrap());
+        }
+        v
+    })
+    .await
+    .expect("32 requests finish in 10 s (no pool starvation)");
+    assert!(all.iter().all(|s| *s == StatusCode::OK), "{all:?}");
+}
+
+#[tokio::test]
+async fn a_retired_language_never_redirects_off_the_site() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 1, "value": {"base": "fa", "enabled": []}}),
+    )
+    .await;
+    for uri in ["/en/%2Fevil.example", "/en/%5Cevil.example", "/en/x%0Ay"] {
+        let (status, loc) = status_and_location(&app, "GET", uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {loc:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_made_up_address_never_reaches_a_switcher_link() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    for uri in ["/en/%2Fevil.example", "/en/https:%2F%2Fevil.example"] {
+        let (_, body) = get(&app, uri).await;
+        assert!(!body.contains("evil.example"), "{uri}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn non_page_routes_do_not_claim_the_home_page_as_canonical() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    for uri in ["/blog", "/no-such-page", "/en/no-such-page"] {
+        let (_, body) = get(&app, uri).await;
+        assert!(!body.contains("canonical"), "{uri}");
+        assert!(!body.contains(r#"<link rel="alternate""#), "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_without_a_translation_goes_to_the_base_page_not_a_404() {
+    let (app, state, cookie, _d) = persian_site().await;
+    create_page(
+        &app,
+        &cookie,
+        "extra",
+        "اضافه",
+        json!([{"id": "t9", "type": "text", "props": {"markdown": "متن"}}]),
+    )
+    .await;
+    enable_english(&state).await;
+    let (status, loc) = status_and_location(&app, "GET", "/en/extra").await;
+    assert_eq!(
+        (status, loc.as_deref()),
+        (StatusCode::FOUND, Some("/extra"))
+    );
+    let (status, _) = get(&app, "/en/zzz").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, body) = get(&app, "/extra").await;
+    assert!(
+        !body.contains(r#"<link rel="alternate" hreflang="en""#),
+        "hreflang names only languages the page has"
+    );
+}
+
+#[tokio::test]
+async fn english_pages_link_to_english_pages() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let (_, body) = get(&app, "/en").await;
+    assert!(body.contains(r#"<a class="brand" href="/en">"#), "{body}");
+    let (_, nf) = get(&app, "/en/zzz").await;
+    assert!(
+        nf.contains(r#"<a href="/en">Back to the home page</a>"#),
+        "{nf}"
+    );
+}
+
+#[tokio::test]
+async fn the_automatic_menu_of_a_second_language_lists_translated_pages() {
+    let (app, state, _c, _d) = persian_site().await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "fa", "enabled": ["en"]}}),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "فرزانیکا", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    translate(
+        &state,
+        ("settings", "site"),
+        json!({"name": "Farzanica"}),
+        true,
+    )
+    .await;
+    translate(&state, ("settings", "chrome"), json!({}), true).await;
+    let home = page_id(&state, "home").await;
+    translate(&state, ("page", &home),
+        json!({"title": "Home", "block:h1/title": "H", "block:h1/subtitle": "S", "block:t1/markdown": "x"}), true).await;
+    let about = page_id(&state, "about").await;
+    translate(
+        &state,
+        ("page", &about),
+        json!({"title": "About", "block:t2/markdown": "y"}),
+        true,
+    )
+    .await;
+    let (_, body) = get(&app, "/en").await;
+    assert!(body.contains(r#"<a href="/en/about">About</a>"#), "{body}");
+    assert!(
+        !body.contains("درباره"),
+        "no Persian title in the English menu"
+    );
+}
+
+#[tokio::test]
+async fn editing_the_persian_chrome_does_not_take_english_down() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "chrome", "version": 1, "value": {"footer_note": "یادداشت",
+               "menu": [{"label": "خانه", "href": "/"}, {"label": "درباره", "href": "/about"}]}}),
+    )
+    .await;
+    let (status, _) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_existing_page_named_en_still_serves_when_no_language_claims_it() {
+    let (app, state, _c, _d) = persian_site().await;
+    let data = json!({"slug": "en", "title": "انگلیسی", "published": true,
+        "doc": {"sections": [{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "قدیمی"}}]}]}});
+    sqlx::query("INSERT INTO site_page (id, data, version, search_key, created_at, updated_at) VALUES ('old-en', ?, 1, 'x', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')")
+        .bind(data.to_string())
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (status, body) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("قدیمی"));
+}
+
+#[tokio::test]
+async fn a_wrong_method_on_a_two_segment_path_is_still_a_404() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let (status, _) = status_and_location(&app, "POST", "/foo/bar").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_language_needs_a_published_chrome_row_even_without_labels() {
+    // Otherwise adding a footer note later would take a live language down.
+    let (app, state, _c, _d) = persian_site().await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "fa", "enabled": ["en"]}}),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "فرزانیکا", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    translate(
+        &state,
+        ("settings", "site"),
+        json!({"name": "Farzanica"}),
+        true,
+    )
+    .await;
+    let home = page_id(&state, "home").await;
+    translate(&state, ("page", &home),
+        json!({"title": "Home", "block:h1/title": "H", "block:h1/subtitle": "S", "block:t1/markdown": "x"}), true).await;
+    let (status, _) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn import_without_published_keeps_what_is_live() {
+    let (app, state, _c, _d) = persian_site().await;
+    prepare_settings(&state).await;
+    let ctx = owner_ctx();
+    karb_server::translations_import::run(&state, &ctx, &import_file(), false)
+        .await
+        .unwrap();
+    let file =
+        json!([{"target": "settings:site", "lang": "en", "fields": {"name": "Farzanica 2"}}])
+            .to_string();
+    karb_server::translations_import::run(&state, &ctx, &file, false)
+        .await
+        .unwrap();
+    let (status, _) = get(&app, "/en").await;
+    assert_eq!(status, StatusCode::OK, "still live");
+}

@@ -32,16 +32,19 @@ pub fn source_hash(text: &str) -> String {
 
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
+use crate::entity::Entity;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::languages::Languages;
-use crate::site::translatable;
+use crate::settings::site::SiteSettings;
+use crate::site::translatable::{self, Merged};
+use crate::site::{ChromeSettings, page::Page};
 use crate::text::{Lang, normalize_on_save_in};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
 
-type Extract = fn(&Value) -> Vec<(String, String)>;
+type Fields = Vec<(String, String)>;
 
 fn bad(pointer: &str, code: &str, message: String) -> CommandError {
     let mut e = FieldErrors::default();
@@ -76,25 +79,22 @@ pub async fn get(
     .transpose()
 }
 
-/// The translatable text of a record, as `(path, base text)`. `page` takes a
-/// page id; `settings` takes the group `site` or `chrome`.
-pub async fn base_fields(
+/// The record a translation belongs to, as JSON. `page` takes a page id;
+/// `settings` takes the group `site` or `chrome` (its defaults until saved).
+async fn load(
     conn: &mut SqliteConnection,
     target_type: &str,
     target_id: &str,
-) -> Result<Vec<(String, String)>, CommandError> {
-    let (sql, fields): (&str, Extract) = match (target_type, target_id) {
-        ("page", _) => (
-            "SELECT data FROM site_page WHERE id = ?",
-            translatable::page_fields,
-        ),
+) -> Result<Value, CommandError> {
+    let (sql, default) = match (target_type, target_id) {
+        ("page", _) => ("SELECT data FROM site_page WHERE id = ?", None),
         ("settings", "site") => (
             r#"SELECT value FROM settings WHERE "group" = ?"#,
-            translatable::site_fields,
+            serde_json::to_value(SiteSettings::default()).ok(),
         ),
         ("settings", "chrome") => (
             r#"SELECT value FROM settings WHERE "group" = ?"#,
-            translatable::chrome_fields,
+            serde_json::to_value(ChromeSettings::default()).ok(),
         ),
         _ => {
             return Err(bad(
@@ -109,13 +109,67 @@ pub async fn base_fields(
         .fetch_optional(&mut *conn)
         .await
         .map_err(db)?;
-    match row {
-        Some(json) => Ok(fields(
-            &serde_json::from_str(&json).map_err(|e| CommandError::Other(e.into()))?,
-        )),
-        None if target_type == "page" => Err(CommandError::EntityNotFound),
-        None => Ok(vec![]),
+    match (row, default) {
+        (Some(json), _) => serde_json::from_str(&json).map_err(|e| CommandError::Other(e.into())),
+        (None, Some(d)) => Ok(d),
+        (None, None) => Err(CommandError::EntityNotFound),
     }
+}
+
+fn fields_of(target_type: &str, target_id: &str, v: &Value) -> Fields {
+    match (target_type, target_id) {
+        ("page", _) => translatable::page_fields(v),
+        ("settings", "site") => translatable::site_fields(v),
+        _ => translatable::chrome_fields(v),
+    }
+}
+
+/// The translatable text of a record, as `(path, base text)`.
+pub async fn base_fields(
+    conn: &mut SqliteConnection,
+    target_type: &str,
+    target_id: &str,
+) -> Result<Fields, CommandError> {
+    let v = load(conn, target_type, target_id).await?;
+    Ok(fields_of(target_type, target_id, &v))
+}
+
+/// What the translation would break if shown: the record with the merged
+/// text, checked like the owner's own edit. Problems the base text already
+/// has are not the translator's.
+fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<String> {
+    let mut shown = src.clone();
+    match (target_type, target_id) {
+        ("page", _) => translatable::apply_page(&mut shown, m),
+        ("settings", "site") => translatable::apply_site(&mut shown, m),
+        _ => translatable::apply_chrome(&mut shown, m),
+    }
+    let list = |v: &Value| -> Vec<String> {
+        match (target_type, target_id) {
+            ("page", _) => Page::check(v)
+                .into_iter()
+                .map(|(p, c)| format!("{p} ({c})"))
+                .collect(),
+            ("settings", "site") => schema_problems::<SiteSettings>(v),
+            _ => schema_problems::<ChromeSettings>(v),
+        }
+    };
+    let before = list(src);
+    list(&shown)
+        .into_iter()
+        .filter(|p| !before.contains(p))
+        .collect()
+}
+
+fn schema_problems<T: JsonSchema>(v: &Value) -> Vec<String> {
+    let schema = serde_json::to_value(schemars::schema_for!(T)).unwrap_or_default();
+    let Ok(validator) = jsonschema::validator_for(&schema) else {
+        return vec![];
+    };
+    crate::validate::schema_errors(&validator, v)
+        .into_iter()
+        .map(|(p, _, m)| format!("{p}: {m}"))
+        .collect()
 }
 
 async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandError> {
@@ -138,9 +192,10 @@ pub struct SetInput {
     pub lang: Lang,
     /// Field path -> text in `lang`. An empty text removes the field.
     pub fields: std::collections::BTreeMap<String, String>,
-    /// Show this language to visitors; every translatable field must be filled.
+    /// Show this language to visitors; every translatable field must be
+    /// filled. Left out, the stored value stays (a new translation is a draft).
     #[serde(default)]
-    pub published: bool,
+    pub published: Option<bool>,
 }
 
 pub struct SetTranslation(SqlitePool);
@@ -169,7 +224,8 @@ impl Command for SetTranslation {
                 format!("{} is not switched on", i.lang.as_str()),
             ));
         }
-        let base = base_fields(&mut tx, &i.target_type, &i.target_id).await?;
+        let src = load(&mut tx, &i.target_type, &i.target_id).await?;
+        let base = fields_of(&i.target_type, &i.target_id, &src);
         let mut tr = get(&mut tx, &i.target_type, &i.target_id, i.lang)
             .await?
             .unwrap_or_default();
@@ -194,14 +250,27 @@ impl Command for SetTranslation {
                 );
             }
         }
-        if i.published && base.iter().any(|(p, _)| !tr.fields.contains_key(p)) {
+        tr.published = i.published.unwrap_or(tr.published);
+        let m = translatable::merge(&base, &tr);
+        if let Some(p) = problems(&i.target_type, &i.target_id, &src, &m).first() {
             return Err(bad(
-                "/published",
-                "translation.incomplete",
-                "every translatable field must be filled before publishing".into(),
+                "/fields",
+                "translation.invalid",
+                format!("the translated text does not fit: {p}"),
             ));
         }
-        tr.published = i.published;
+        if tr.published {
+            if base.iter().any(|(p, _)| !tr.fields.contains_key(p)) {
+                return Err(bad(
+                    "/published",
+                    "translation.incomplete",
+                    "every translatable field must be filled before publishing".into(),
+                ));
+            }
+            if i.target_type == "page" && !translatable::untranslatable_blocks(&src).is_empty() {
+                return Err(bad("/published", "translation.untranslatable", "the page has blocks whose text cannot be translated yet (only hero and text can); keep it a draft".into()));
+            }
+        }
         let id = format!("{}:{}:{}", i.target_type, i.target_id, i.lang.as_str());
         sqlx::query(
             "INSERT INTO translation (target_type, target_id, lang, data, published, updated_at, updated_by)
@@ -230,7 +299,6 @@ impl Command for SetTranslation {
         };
         eventlog::append(&mut tx, ctx, Some(Self::NAME), event).await?;
         tx.commit().await.map_err(db)?;
-        let m = translatable::merge(&base, &tr);
         Ok(json!({"missing": m.missing, "stale": m.stale}))
     }
 }

@@ -20,8 +20,9 @@ use std::collections::BTreeMap;
 struct Row {
     target: String,
     lang: Lang,
+    /// Left out, the stored value stays (a new translation is a draft).
     #[serde(default)]
-    published: bool,
+    published: Option<bool>,
     fields: BTreeMap<String, String>,
 }
 
@@ -99,7 +100,7 @@ pub async fn run(state: &AppState, ctx: &Ctx, file: &str, dry_run: bool) -> anyh
             Some(t) => !t.is_empty(),
             None => have.fields.contains_key(p),
         };
-        if row.published
+        if row.published.unwrap_or(have.published)
             && let Some((p, _)) = base.iter().find(|(p, _)| !filled(p))
         {
             bad(format!(
@@ -108,7 +109,7 @@ pub async fn run(state: &AppState, ctx: &Ctx, file: &str, dry_run: bool) -> anyh
             ));
             continue;
         }
-        let same = have.published == row.published
+        let same = row.published.is_none_or(|p| p == have.published)
             && row
                 .fields
                 .iter()

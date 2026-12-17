@@ -275,6 +275,20 @@ async fn enabled_refuses_base_and_duplicates() {
     }
 }
 
+#[tokio::test]
+async fn persian_cannot_be_a_second_language_yet() {
+    // Only `ar` and `en` have public addresses; `fa` as an extra language
+    // would give a switcher link to a 404.
+    let c = ctx().await;
+    match c
+        .put("languages", json!({"base": "ar", "enabled": ["fa"]}), 0)
+        .await
+    {
+        Err(CommandError::Invalid(e)) => assert!(e.codes.contains_key("/enabled"), "{e:?}"),
+        other => panic!("expected Invalid at /enabled, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_group_with_nothing_to_edit_is_not_listed() {
     let mut registry = Registry::new();
