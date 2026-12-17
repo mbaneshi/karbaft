@@ -313,22 +313,23 @@ async fn asset_tag_must_be_lowercase_slug() {
 #[tokio::test]
 async fn business_score_is_bounded() {
     let s = site().await;
-    for (score, code) in [
+    for (score, want) in [
         (json!(101), "maximum"),
         (json!(-1), "minimum"),
         (json!(50.5), "type"),
     ] {
-        let r = s
+        let err = s
             .create(
                 "crm_business",
                 json!({"name": "کلینیک", "source": "osm", "source_ref": format!("osm:node/s{score}"),
                        "score": score}),
             )
-            .await;
-        let err = r.expect_err(&format!("score {score} must be rejected"));
-        assert!(
-            format!("{err:?}").contains(code),
-            "score {score}: expected {code}, got {err:?}"
+            .await
+            .expect_err("score must be rejected");
+        assert_eq!(
+            codes(err),
+            vec![("/data/score".to_string(), want.to_string())],
+            "score {score}"
         );
     }
 }
