@@ -61,6 +61,7 @@ impl OwnerAlertSink {
             clock: self.clock.clone(),
             ids: self.ids.clone(),
             cause: Some("engine:alert".to_owned()),
+            lang: None,
         };
         let since = to_db(self.clock.now() - Duration::hours(REPEAT_HOURS));
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;

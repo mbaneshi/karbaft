@@ -63,6 +63,7 @@ struct T {
 
 fn at(actor: &Actor, when: DateTime<Utc>) -> Ctx {
     Ctx {
+        lang: None,
         actor: actor.clone(),
         clock: Arc::new(FixedClock(when)),
         ids: Arc::new(UuidV7),
