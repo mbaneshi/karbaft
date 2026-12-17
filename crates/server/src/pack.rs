@@ -181,6 +181,7 @@ fn seeder(state: &AppState, pack: &Pack) -> Ctx {
         .perms
         .extend(pack.seed.iter().map(|r| format!("{}:write", r.type_)));
     Ctx {
+        lang: None,
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),

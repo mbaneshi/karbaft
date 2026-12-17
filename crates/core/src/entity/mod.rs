@@ -9,7 +9,7 @@ use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
-use crate::text::search_key;
+use crate::text::{Lang, search_key};
 use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
 use schemars::JsonSchema;
@@ -242,8 +242,8 @@ impl EntityDef {
     /// Normalizes strings, validates against the schema and returns the
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
-    pub(crate) fn validate(&self, data: Value) -> Result<Value, CommandError> {
-        let mut data = normalize_strings(data, crate::text::Lang::Fa);
+    pub(crate) fn validate(&self, data: Value, lang: Lang) -> Result<Value, CommandError> {
+        let mut data = normalize_strings(data, lang);
         let mut errors = FieldErrors::default();
         self.normalize_phones(&mut data, &mut errors);
         // `insert` keeps the first error per pointer, so a phone error wins.
@@ -772,7 +772,11 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let data = def.validate(data)?;
+    let lang = match ctx.lang {
+        Some(l) => l,
+        None => crate::settings::base_lang_in(tx).await?,
+    };
+    let data = def.validate(data, lang)?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
@@ -817,7 +821,11 @@ pub(crate) async fn update_in(
     expected_version: i64,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let data = def.validate(data)?;
+    let lang = match ctx.lang {
+        Some(l) => l,
+        None => crate::settings::base_lang_in(tx).await?,
+    };
+    let data = def.validate(data, lang)?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;

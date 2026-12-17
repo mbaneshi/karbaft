@@ -278,6 +278,7 @@ async fn setup(cost: FlatCost) -> T {
     )));
     let sink = Arc::new(FakeAlertSink::default());
     let human = Ctx {
+        lang: None,
         actor: founder(),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),

@@ -7,6 +7,7 @@ use karb_core::events::{Bus, Event};
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
+use karb_core::text::{Lang, search_key};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -382,4 +383,53 @@ async fn visitor_runs_only_auto_commands() {
         count(&t.pool, "SELECT COUNT(*) FROM tickets_ticket").await,
         1
     );
+}
+
+fn in_language(base: &Ctx, lang: Option<Lang>) -> Ctx {
+    let mut c = base.clone();
+    c.lang = lang;
+    c
+}
+
+async fn intake_name(t: &T, lang: Option<Lang>, name: &str) -> (String, String) {
+    let out = t
+        .commands
+        .run(
+            &in_language(&t.visitor, lang),
+            "ticket.intake",
+            json!({"data": {"name": name, "phone": "09120000000"}}),
+        )
+        .await
+        .unwrap();
+    let id = out["id"].as_str().unwrap().to_owned();
+    let (data, key): (String, String) =
+        sqlx::query_as("SELECT data, search_key FROM tickets_ticket WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    (data["name"].as_str().unwrap().to_owned(), key)
+}
+
+#[tokio::test]
+async fn intake_in_arabic_is_stored_as_typed() {
+    let t = setup().await;
+    let (name, _) = intake_name(&t, Some(Lang::Ar), "علي كريم").await;
+    assert_eq!(name, "علي كريم");
+}
+
+#[tokio::test]
+async fn intake_without_language_normalises_as_before() {
+    let t = setup().await;
+    let (name, _) = intake_name(&t, None, "علي كريم").await;
+    assert_eq!(name, "علی کریم");
+}
+
+#[tokio::test]
+async fn search_finds_arabic_with_either_letter_form() {
+    let t = setup().await;
+    let (_, key) = intake_name(&t, Some(Lang::Ar), "علي كريم").await;
+    assert_eq!(key, search_key("علی کریم"));
+    assert_eq!(key, search_key("علي كريم"));
 }

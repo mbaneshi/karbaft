@@ -101,6 +101,7 @@ impl FromRequestParts<AppState> for Caller {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
         let ctx = |actor: Actor| Ctx {
+            lang: None,
             actor,
             clock: state.clock.clone(),
             ids: state.ids.clone(),

@@ -473,6 +473,7 @@ impl ModuleRegistry {
         let mut infos = Vec::new();
         let mut guarded: Vec<Guarded> = Vec::new();
         let boot = Ctx {
+            lang: None,
             actor: Actor::system(),
             clock,
             ids: id_gen,

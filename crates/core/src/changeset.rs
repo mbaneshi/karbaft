@@ -18,6 +18,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::edit::{AddBlockInput, SetBlockInput, add_block, set_block};
+use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -538,8 +539,8 @@ impl Changesets {
 
     /// Validates a page the way the entity store would on save and returns
     /// the canonical form that would be stored.
-    fn canonical(def: &EntityDef, op: usize, data: Value) -> Result<Page, Fail> {
-        let data = def.validate(data).map_err(|e| match e {
+    fn canonical(def: &EntityDef, op: usize, data: Value, lang: Lang) -> Result<Page, Fail> {
+        let data = def.validate(data, lang).map_err(|e| match e {
             CommandError::Invalid(errors) => at(op, errors),
             other => Fail::Other(anyhow!(other)),
         })?;
@@ -700,6 +701,9 @@ impl Changesets {
     }
 
     async fn replay(&self, conn: &mut SqliteConnection, ops: &[Op]) -> Result<Simulation, Fail> {
+        let lang = crate::settings::base_lang_in(conn)
+            .await
+            .map_err(Fail::Other)?;
         let mut drafts: Vec<Draft> = Vec::new();
         let mut settings: Vec<(SettingsChange, i64)> = Vec::new();
         for (n, op) in ops.iter().enumerate() {
@@ -716,7 +720,7 @@ impl Changesets {
                         .await?;
                     let page =
                         set_block(&drafts[d].page, &i.block_id, &i.props).map_err(|e| at(n, e))?;
-                    drafts[d].page = Self::canonical(def, n, json!(page))?;
+                    drafts[d].page = Self::canonical(def, n, json!(page), lang)?;
                     drafts[d].version += 1;
                 }
                 ("page.add_block", Some(def)) => {
@@ -726,7 +730,7 @@ impl Changesets {
                         .await?;
                     let page = add_block(&drafts[d].page, i.after.as_deref(), &i.block)
                         .map_err(|e| at(n, e))?;
-                    drafts[d].page = Self::canonical(def, n, json!(page))?;
+                    drafts[d].page = Self::canonical(def, n, json!(page), lang)?;
                     drafts[d].version += 1;
                 }
                 ("page.update", Some(def)) => {
@@ -734,7 +738,7 @@ impl Changesets {
                     let d = self
                         .draft(conn, def, &mut drafts, n, "/id", &i.id, i.version)
                         .await?;
-                    let page = Self::canonical(def, n, i.data)?;
+                    let page = Self::canonical(def, n, i.data, lang)?;
                     if self
                         .slug_taken(conn, def, &drafts, &page.slug, &i.id)
                         .await?
@@ -746,7 +750,7 @@ impl Changesets {
                 }
                 ("page.create", Some(def)) => {
                     let i: CreateIn = parse(n, &op.input)?;
-                    let page = Self::canonical(def, n, i.data)?;
+                    let page = Self::canonical(def, n, i.data, lang)?;
                     let page_id = format!("new-{n}");
                     if self
                         .slug_taken(conn, def, &drafts, &page.slug, &page_id)
