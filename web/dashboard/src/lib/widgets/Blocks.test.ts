@@ -155,3 +155,39 @@ describe('Blocks', () => {
 		expect(screen.queryByRole('group', { name: UI.blockVariant })).toBeNull();
 	});
 });
+
+describe('reordering blocks', () => {
+	const three = () => reactive({ sections: [{ blocks: ['a', 'b', 'c'].map((id) => ({ id, type: 'text', props: {} })) }] });
+	const ids = (v: ReturnType<typeof three>) => v.sections[0].blocks.map((b: { id: string }) => b.id);
+
+	it('announces where a block went when moved with the keyboard buttons', async () => {
+		const value = three();
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		await fireEvent.click(screen.getAllByRole('button', { name: 'بردن به پایین' })[0]);
+		expect(ids(value)).toEqual(['b', 'a', 'c']);
+		expect(screen.getByRole('status')).toHaveTextContent('به جای ۲ رفت');
+	});
+
+	it('drags a block by its handle to the place under the pointer', async () => {
+		const value = three();
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		const blocks = [...document.querySelectorAll<HTMLElement>('.block')];
+		blocks.forEach((el, n) => (el.getBoundingClientRect = () => ({ top: n * 100, height: 90, bottom: n * 100 + 90, left: 0, right: 0, width: 0, x: 0, y: n * 100, toJSON() {} }) as DOMRect));
+		const handle = screen.getAllByRole('button', { name: 'کشیدن' })[0];
+		await fireEvent.pointerDown(handle, { clientY: 40, pointerId: 1 });
+		await fireEvent.pointerMove(window, { clientY: 260, pointerId: 1 });
+		await fireEvent.pointerUp(window, { clientY: 260, pointerId: 1 });
+		expect(ids(value)).toEqual(['b', 'c', 'a']);
+		expect(screen.getByRole('status')).toHaveTextContent('به جای ۳ رفت');
+	});
+
+	it('does not start a drag from a text field', async () => {
+		const value = three();
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		const field0 = document.querySelector('.block input, .block textarea') as HTMLElement | null;
+		if (field0) await fireEvent.pointerDown(field0, { clientY: 10, pointerId: 1 });
+		await fireEvent.pointerMove(window, { clientY: 260, pointerId: 1 });
+		await fireEvent.pointerUp(window, { clientY: 260, pointerId: 1 });
+		expect(ids(value)).toEqual(['a', 'b', 'c']);
+	});
+});
