@@ -29,4 +29,5 @@ pub mod status;
 pub mod storage;
 pub mod supervise;
 pub mod tokens;
+pub mod translations_import;
 pub mod wording;

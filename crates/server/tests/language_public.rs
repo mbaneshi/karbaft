@@ -165,8 +165,8 @@ async fn translate(state: &AppState, target: (&str, &str), fields: Value, publis
     .await;
 }
 
-/// Switches English on and translates the site name, the menu and both pages.
-async fn enable_english(state: &AppState) {
+/// Switches English on and saves the site name and the menu (untranslated).
+async fn prepare_settings(state: &AppState) {
     run(
         state,
         "settings.update",
@@ -187,6 +187,11 @@ async fn enable_english(state: &AppState) {
             {"label": "خانه", "href": "/"}, {"label": "درباره", "href": "/about"}]}}),
     )
     .await;
+}
+
+/// [`prepare_settings`], then translates the site name, the menu and both pages.
+async fn enable_english(state: &AppState) {
+    prepare_settings(state).await;
     translate(
         state,
         ("settings", "site"),
@@ -387,4 +392,90 @@ async fn a_language_switched_off_redirects_to_the_base_page() {
         .await
         .unwrap();
     assert_eq!(res.headers()[header::LOCATION], "/");
+}
+
+fn import_file() -> String {
+    json!([
+        {"target": "settings:site", "lang": "en", "published": true,
+         "fields": {"name": "Farzanica"}},
+        {"target": "settings:chrome", "lang": "en", "published": true,
+         "fields": {"menu://label": "Home", "menu:/about/label": "About"}},
+        {"target": "page:home", "lang": "en", "published": true,
+         "fields": {"title": "Home", "block:h1/title": "Land surveying office",
+                    "block:h1/subtitle": "Accuracy", "block:t1/markdown": "Hello"}},
+        {"target": "page:about", "lang": "en", "published": true,
+         "fields": {"title": "About", "block:t2/markdown": "About us"}}
+    ])
+    .to_string()
+}
+
+async fn translation_rows(state: &AppState) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM translation")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+async fn set_events(state: &AppState) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'translation.set'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn import_applies_and_is_idempotent() {
+    let (app, state, _c, _d) = persian_site().await;
+    prepare_settings(&state).await;
+    let ctx = owner_ctx();
+    let first = karb_server::translations_import::run(&state, &ctx, &import_file(), false)
+        .await
+        .unwrap();
+    assert_eq!((first.changed, first.unchanged), (4, 0));
+    let (status, body) = get(&app, "/en/about").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("About us"));
+    let before = set_events(&state).await;
+    let again = karb_server::translations_import::run(&state, &ctx, &import_file(), false)
+        .await
+        .unwrap();
+    assert_eq!((again.changed, again.unchanged), (0, 4));
+    assert_eq!(
+        set_events(&state).await,
+        before,
+        "a second run writes nothing"
+    );
+}
+
+#[tokio::test]
+async fn dry_run_writes_nothing() {
+    let (_app, state, _c, _d) = persian_site().await;
+    prepare_settings(&state).await;
+    let r = karb_server::translations_import::run(&state, &owner_ctx(), &import_file(), true)
+        .await
+        .unwrap();
+    assert_eq!(r.changed, 4);
+    assert_eq!(translation_rows(&state).await, 0);
+}
+
+#[tokio::test]
+async fn import_reports_every_bad_row_before_writing() {
+    let (_app, state, _c, _d) = persian_site().await;
+    prepare_settings(&state).await;
+    let mut rows: Vec<Value> = serde_json::from_str(&import_file()).unwrap();
+    rows.push(
+        json!({"target": "page:no-such-page", "lang": "en", "published": false,
+                     "fields": {"title": "x"}}),
+    );
+    rows.push(
+        json!({"target": "page:home", "lang": "en", "published": false,
+                     "fields": {"block:nope/title": "x"}}),
+    );
+    let file = Value::Array(rows).to_string();
+    let err = karb_server::translations_import::run(&state, &owner_ctx(), &file, false)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("row 5") && err.contains("row 6"), "{err}");
+    assert_eq!(translation_rows(&state).await, 0, "nothing applied");
 }
