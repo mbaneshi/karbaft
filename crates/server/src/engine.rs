@@ -2,16 +2,18 @@
 //! its minute tick when `<data_dir>/engine/` holds a valid config.
 
 use crate::app::AppState;
+use crate::engine_alerts::OwnerAlertSink;
 use crate::supervise::supervise_on;
 use karb_core::auth::Actor;
 use karb_core::capability::{AiProvider, CapabilityError};
 use karb_core::clock::Clock;
 use karb_core::command::Commands;
+use karb_core::ids::IdGen;
 use karb_engine::{
     AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
     CreditWatch, EngineConfig, EngineDeps, ExchangeRate, Gateway, GuardLimits, Guarded, Journal,
-    LogAlertSink, ProviderCost, RunStore, Runner, Scheduler, check_against_registry,
-    gateway::Jitter, tool_autonomy,
+    ProviderCost, RunStore, Runner, Scheduler, check_against_registry, gateway::Jitter,
+    tool_autonomy,
 };
 use karb_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
@@ -55,6 +57,7 @@ pub(crate) async fn engine_boot(
     data_dir: &Path,
     pool: &SqlitePool,
     clock: &Arc<dyn Clock>,
+    ids: &Arc<dyn IdGen>,
 ) -> anyhow::Result<EngineBoot> {
     karb_engine::schema::setup(pool).await?;
     let dir = data_dir.join(ENGINE_DIR);
@@ -71,7 +74,11 @@ pub(crate) async fn engine_boot(
         .as_ref()
         .map(|(cfg, _)| cfg.budgets.clone())
         .unwrap_or_default();
-    let sink: Arc<dyn AlertSink> = Arc::new(LogAlertSink);
+    let sink: Arc<dyn AlertSink> = Arc::new(OwnerAlertSink::new(
+        pool.clone(),
+        clock.clone(),
+        ids.clone(),
+    ));
     let control = Control::new(pool.clone(), clock.clone());
     Ok(EngineBoot {
         // The kill switches hold approved actions too, not only new steps.
