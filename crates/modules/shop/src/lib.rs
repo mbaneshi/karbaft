@@ -6,6 +6,7 @@
 //! enforces it). Guide: docs/guides/new-karb.md.
 
 mod attributes;
+mod block;
 mod catalogue;
 mod category;
 mod pages;
@@ -17,6 +18,7 @@ pub use catalogue::{
     Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
     load_catalogue, load_product,
 };
+pub use block::{products_block, products_section};
 pub use category::{AttrKind, AttributeDef, Category, Choice};
 pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};
