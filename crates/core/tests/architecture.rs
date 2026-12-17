@@ -70,7 +70,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// fits the block it goes into; 26,618 with them. Translations are
 /// kernel because pages and settings are, and deleting a record must delete
 /// its translations in the same transaction.
-const CORE_LINE_BUDGET: usize = 26_650;
+/// Raised to 26,700 by the theme looks (`core-change`): `ThemeSettings.look`,
+/// the one new owner choice (eleven ids, Persian names). It is kernel because
+/// theme settings and their schema live here. Core is 26,660 lines with both.
+const CORE_LINE_BUDGET: usize = 26_700;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
