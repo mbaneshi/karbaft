@@ -32,7 +32,7 @@ pub struct StorageConfig {
     /// The cap for the server-side path (small files the server processes).
     pub max_small_bytes: u64,
     /// All files of the site together (every subject and kind, unfinished
-    /// uploads included); uploads past it are refused. 0 = no cap.
+    /// uploads included); uploads past it are refused. 0 (the default) = no cap.
     pub site_cap_bytes: u64,
 }
 
@@ -46,7 +46,7 @@ impl Default for StorageConfig {
             max_file_bytes: 5 * GIB,
             part_size_bytes: 16 * MIB,
             max_small_bytes: 10 * MIB,
-            site_cap_bytes: 20 * GIB,
+            site_cap_bytes: 0,
         }
     }
 }
