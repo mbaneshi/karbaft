@@ -18,6 +18,9 @@
 		ondone
 	}: { open?: boolean; opportunity: { id: string; title: string; business: string }; ondone: () => void } = $props();
 
+	// Isolate the Latin tag so the RTL option cannot reorder it.
+	const LRI = String.fromCharCode(0x2066);
+	const PDI = String.fromCharCode(0x2069);
 	let channel = $state('manual');
 	let tag = $state('');
 	let contact = $state('');
@@ -46,6 +49,16 @@
 
 	$effect(() => {
 		if (open && !loaded) void load();
+	});
+
+	// Closing clears the form; the page also keys this component on the opportunity.
+	$effect(() => {
+		if (!open) {
+			channel = 'manual';
+			tag = '';
+			contact = '';
+			failure = '';
+		}
 	});
 
 	async function create(e: SubmitEvent) {
@@ -82,7 +95,7 @@
 			<label for="crm-draft-asset">{CRM.draftAsset}</label>
 			<select id="crm-draft-asset" class="kit-input" bind:value={tag}>
 				<option value="">{CRM.choose}</option>
-				{#each assets as a (a.tag)}<option value={a.tag}>{a.title} ({a.tag})</option>{/each}
+				{#each assets as a (a.tag)}<option value={a.tag}>{a.title} ({LRI}{a.tag}{PDI})</option>{/each}
 			</select>
 			{#if loaded && assets.length === 0}<p class="hint">{CRM.draftNoAssets}</p>{/if}
 		</div>

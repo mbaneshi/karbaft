@@ -133,9 +133,9 @@ describe('the approval queue page', () => {
 		render(Queue);
 		const rows = await screen.findAllByTestId('draft');
 		const by = (t: string) => rows.find((r) => r.textContent?.includes(t))!;
-		expect(within(by('متن s')).getByRole('button', { name: CRM.approveSend })).toBeInTheDocument();
-		expect(within(by('متن m')).getByRole('button', { name: CRM.approve })).toBeInTheDocument();
-		expect(within(by('متن m')).queryByRole('button', { name: CRM.approveSend })).toBeNull();
+		expect(within(by('متن s')).getByRole('button', { name: /^تأیید و ارسال:/ })).toBeInTheDocument();
+		expect(within(by('متن m')).getByRole('button', { name: /^تأیید:/ })).toBeInTheDocument();
+		expect(within(by('متن m')).queryByRole('button', { name: /^تأیید و ارسال:/ })).toBeNull();
 	});
 
 	it('a draft whose check fails has no approve button and shows the Persian reason', async () => {
@@ -144,9 +144,9 @@ describe('the approval queue page', () => {
 		render(Queue);
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(r.textContent).toContain(refusalMessage('cold_sms_disabled')));
-		expect(within(r).queryByRole('button', { name: CRM.approve })).toBeNull();
-		expect(within(r).queryByRole('button', { name: CRM.approveSend })).toBeNull();
-		expect(within(r).getByRole('button', { name: CRM.reject })).toBeInTheDocument();
+		expect(within(r).queryByRole('button', { name: /^تأیید:/ })).toBeNull();
+		expect(within(r).queryByRole('button', { name: /^تأیید و ارسال:/ })).toBeNull();
+		expect(within(r).getByRole('button', { name: /^رد:/ })).toBeInTheDocument();
 		expect(crm.approveOutreach).not.toHaveBeenCalled();
 	});
 
@@ -156,7 +156,7 @@ describe('the approval queue page', () => {
 		render(Queue);
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(within(r).queryByText(CRM.rowChecking)).toBeNull());
-		expect(within(r).queryByRole('button', { name: CRM.approve })).toBeNull();
+		expect(within(r).queryByRole('button', { name: /^تأیید:/ })).toBeNull();
 	});
 
 	it('approve passes the version from check, once, and a queued sms leaves the waiting list', async () => {
@@ -164,10 +164,10 @@ describe('the approval queue page', () => {
 		vi.mocked(crm.checkOutreach).mockResolvedValue(ok({ channel: 'sms', recipient_masked: '0912***4567', version: 7 }));
 		vi.mocked(crm.approveOutreach).mockResolvedValue({ state: 'queued' });
 		render(Queue);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.approveSend }));
+		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید و ارسال:/ }));
 		await waitFor(() => expect(crm.approveOutreach).toHaveBeenCalledWith('s', 7));
 		expect(crm.approveOutreach).toHaveBeenCalledTimes(1);
-		await waitFor(() => expect(screen.queryByRole('button', { name: CRM.approveSend })).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('button', { name: /^تأیید و ارسال:/ })).toBeNull());
 		expect(screen.queryByTestId('draft')).toBeNull();
 		expect(screen.getByTestId('in-flight').textContent).toContain(CRM.states.queued);
 	});
@@ -178,18 +178,19 @@ describe('the approval queue page', () => {
 		vi.mocked(crm.approveOutreach).mockResolvedValue({ state: 'approved' });
 		vi.mocked(crm.markSentOutreach).mockResolvedValue({ state: 'sent_manual' });
 		render(Queue);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.approve }));
-		const mark = await screen.findByRole('button', { name: CRM.markSent });
-		expect(screen.queryByRole('button', { name: CRM.approve })).toBeNull();
+		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید:/ }));
+		const mark = await screen.findByRole('button', { name: /^ثبت ارسال دستی:/ });
+		expect(screen.queryByRole('button', { name: /^تأیید:/ })).toBeNull();
 		await fireEvent.click(mark);
 		await waitFor(() => expect(crm.markSentOutreach).toHaveBeenCalledWith('m'));
-		await waitFor(() => expect(screen.queryByTestId('draft')).toBeNull());
+		await waitFor(() => expect(screen.queryByText(/متن m/)).toBeNull());
+		expect(screen.queryByTestId('in-flight')).toBeNull();
 	});
 
 	it('an approved manual draft from an earlier visit shows «ثبت ارسال دستی» without a check', async () => {
 		setup([draft('m', { state: 'approved' })]);
 		render(Queue);
-		expect(await screen.findByRole('button', { name: CRM.markSent })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: /^ثبت ارسال دستی:/ })).toBeInTheDocument();
 		expect(crm.checkOutreach).not.toHaveBeenCalled();
 	});
 
@@ -198,10 +199,12 @@ describe('the approval queue page', () => {
 		vi.mocked(crm.checkOutreach).mockResolvedValueOnce(ok()).mockResolvedValueOnce({ ok: false, code: 'cap_daily', recipient_masked: null, channel: 'manual', version: 3 });
 		vi.mocked(crm.approveOutreach).mockResolvedValue({ refused: 'cap_daily' });
 		render(Queue);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.approve }));
+		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید:/ }));
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(r.textContent).toContain(refusalMessage('cap_daily')));
-		expect(within(r).queryByRole('button', { name: CRM.approve })).toBeNull();
+		// The reason shows once, not as a notice and again as the check's reason.
+		expect(r.textContent!.split(refusalMessage('cap_daily'))).toHaveLength(2);
+		expect(within(r).queryByRole('button', { name: /^تأیید:/ })).toBeNull();
 	});
 
 	it('stale_draft re-checks that row and offers approve again at the new version', async () => {
@@ -209,11 +212,11 @@ describe('the approval queue page', () => {
 		vi.mocked(crm.checkOutreach).mockResolvedValueOnce(ok({ version: 3 })).mockResolvedValueOnce(ok({ version: 4 }));
 		vi.mocked(crm.approveOutreach).mockResolvedValueOnce({ refused: 'stale_draft' }).mockResolvedValueOnce({ state: 'approved' });
 		render(Queue);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.approve }));
+		await fireEvent.click(await screen.findByRole('button', { name: /^تأیید:/ }));
 		const r = await screen.findByTestId('draft');
 		await waitFor(() => expect(r.textContent).toContain(refusalMessage('stale_draft')));
 		expect(crm.checkOutreach).toHaveBeenCalledTimes(2);
-		await fireEvent.click(within(r).getByRole('button', { name: CRM.approve }));
+		await fireEvent.click(within(r).getByRole('button', { name: /^تأیید:/ }));
 		await waitFor(() => expect(crm.approveOutreach).toHaveBeenLastCalledWith('m', 4));
 	});
 
@@ -222,7 +225,7 @@ describe('the approval queue page', () => {
 		vi.mocked(crm.checkOutreach).mockResolvedValue(ok());
 		vi.mocked(crm.rejectOutreach).mockResolvedValue({ state: 'rejected' });
 		render(Queue);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.reject }));
+		await fireEvent.click(await screen.findByRole('button', { name: /^رد:/ }));
 		expect(crm.rejectOutreach).not.toHaveBeenCalled();
 		const dialog = await screen.findByRole('dialog');
 		const confirm = within(dialog).getByRole('button', { name: CRM.reject });
@@ -230,7 +233,19 @@ describe('the approval queue page', () => {
 		await fireEvent.input(within(dialog).getByLabelText(new RegExp(CRM.rejectReason)), { target: { value: 'لحن بد' } });
 		await fireEvent.click(confirm);
 		await waitFor(() => expect(crm.rejectOutreach).toHaveBeenCalledWith('m', 'لحن بد'));
-		await waitFor(() => expect(screen.queryByTestId('draft')).toBeNull());
+		await waitFor(() => expect(screen.queryByText(/متن m/)).toBeNull());
+		expect(screen.queryByTestId('in-flight')).toBeNull();
+	});
+
+	it('does not render an empty opportunity quote or an empty code', async () => {
+		setup([draft('x', { opportunity: 'zz' })]);
+		vi.mocked(crm.checkOutreach).mockResolvedValue({ ok: false, recipient_masked: null, channel: 'manual', version: 3 });
+		render(Queue);
+		const r = await screen.findByTestId('draft');
+		await waitFor(() => expect(within(r).queryByText(CRM.rowChecking)).toBeNull());
+		expect(r.textContent).not.toContain('«»');
+		expect(r.textContent).not.toContain('کد: )');
+		expect(r.textContent).not.toContain(CRM.notOk);
 	});
 
 	it('shows the empty state and the error state', async () => {
@@ -258,9 +273,31 @@ describe('outreach settings in the queue', () => {
 		await fireEvent.click(screen.getByText(CRM.settingsTitle));
 	};
 
+	it('refuses a cleared number and a non-https link before calling the server', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		await open();
+		await fireEvent.input(screen.getByLabelText(CRM.dailyCap), { target: { value: '' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadNumber(CRM.dailyCap, 1, 1000));
+		await fireEvent.input(screen.getByLabelText(CRM.dailyCap), { target: { value: '5' } });
+		await fireEvent.input(screen.getByLabelText(CRM.linkBase), { target: { value: 'http://x.ir' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadLink);
+		expect(crm.setOutreachSettings).not.toHaveBeenCalled();
+	});
+
+	it('takes the saved baseline from what the server returned', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, link_base: 'https://stored.ir' });
+		await open();
+		await fireEvent.input(screen.getByLabelText(CRM.linkBase), { target: { value: 'https://example.ir' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		await waitFor(() => expect((screen.getByLabelText(CRM.linkBase) as HTMLInputElement).value).toBe('https://stored.ir'));
+	});
+
 	it('sends only the changed fields', async () => {
 		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
-		vi.mocked(crm.setOutreachSettings).mockResolvedValue({});
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, link_base: 'https://example.ir' });
 		await open();
 		await fireEvent.input(screen.getByLabelText(CRM.linkBase), { target: { value: 'https://example.ir' } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
@@ -295,13 +332,15 @@ describe('opportunity card actions', () => {
 			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
 		]);
 		vi.mocked(entities.listEntities).mockImplementation((async (t: string) => {
-			if (t === 'crm_opportunity') return page([row('o1', { title: 'سایت', business: 'b1', stage: 'demo' })]);
+			if (t === 'crm_opportunity')
+				return page([row('o1', { title: 'سایت', business: 'b1', stage: 'demo' }), row('o2', { title: 'دیگری', business: 'b2', stage: 'demo' })]);
 			if (t === 'crm_growth_asset')
 				return page([
 					row('a1', { tag: 'intro-1', kind: 'message', status: 'approved', title: 'معرفی' }),
 					row('a2', { tag: 'draft-x', kind: 'message', status: 'draft', title: 'پیش‌نویس' })
 				]);
-			if (t === 'crm_contact') return page([row('c1', { name: 'دکتر', business: 'b1', phone: '09121234567' })]);
+			if (t === 'crm_contact')
+				return page([row('c1', { name: 'دکتر', business: 'b1', phone: '09121234567' }), row('c2', { name: 'مهندس', business: 'b2' })]);
 			return page([]);
 		}) as never);
 	}
@@ -310,7 +349,7 @@ describe('opportunity card actions', () => {
 		pipe();
 		vi.mocked(crm.logReply).mockResolvedValue({ id: 'x', next_follow_up: '', do_not_contact: true });
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.replyAction }));
+		await fireEvent.click((await screen.findAllByRole('button', { name: CRM.replyAction }))[0]);
 		const dialog = await screen.findByRole('dialog');
 		await fireEvent.click(within(dialog).getByLabelText(new RegExp(CRM.replyStop)));
 		await fireEvent.click(within(dialog).getByRole('button', { name: CRM.save }));
@@ -321,7 +360,7 @@ describe('opportunity card actions', () => {
 		pipe();
 		vi.mocked(crm.logReply).mockResolvedValue({ id: 'x', next_follow_up: '', do_not_contact: false });
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.replyAction }));
+		await fireEvent.click((await screen.findAllByRole('button', { name: CRM.replyAction }))[0]);
 		await fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: CRM.save }));
 		await waitFor(() => expect(crm.logReply).toHaveBeenCalledWith('o1', false));
 	});
@@ -330,7 +369,7 @@ describe('opportunity card actions', () => {
 		pipe();
 		vi.mocked(crm.draftOutreach).mockResolvedValue({ id: 'd1' });
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.draftAction }));
+		await fireEvent.click((await screen.findAllByRole('button', { name: CRM.draftAction }))[0]);
 		const dialog = await screen.findByRole('dialog');
 		const asset = (await within(dialog).findByLabelText(CRM.draftAsset)) as HTMLSelectElement;
 		await waitFor(() => expect(asset.options.length).toBeGreaterThan(1));
@@ -344,7 +383,7 @@ describe('opportunity card actions', () => {
 		pipe();
 		vi.mocked(crm.draftOutreach).mockResolvedValue({ refused: 'demo_missing' });
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.draftAction }));
+		await fireEvent.click((await screen.findAllByRole('button', { name: CRM.draftAction }))[0]);
 		const dialog = await screen.findByRole('dialog');
 		const asset = (await within(dialog).findByLabelText(CRM.draftAsset)) as HTMLSelectElement;
 		await waitFor(() => expect(asset.options.length).toBeGreaterThan(1));
@@ -358,5 +397,24 @@ describe('opportunity card actions', () => {
 			expect(crm.draftOutreach).toHaveBeenCalledWith({ opportunity: 'o1', asset_tag: 'intro-1', channel: 'sms', contact: 'c1' })
 		);
 		expect(await within(dialog).findByText(refusalMessage('demo_missing'))).toBeInTheDocument();
+	});
+
+	it('a second opportunity of another business shows only its own contacts', async () => {
+		pipe();
+		render(Pipeline);
+		const open = async (i: number) => {
+			await fireEvent.click((await screen.findAllByRole('button', { name: CRM.draftAction }))[i]);
+			const dialog = await screen.findByRole('dialog');
+			await fireEvent.change(within(dialog).getByLabelText(CRM.channel), { target: { value: 'sms' } });
+			const sel = (await within(dialog).findByLabelText(CRM.draftContact)) as HTMLSelectElement;
+			await waitFor(() => expect(sel.options.length).toBeGreaterThan(1));
+			return { dialog, names: [...sel.options].map((o) => o.textContent) };
+		};
+		const a = await open(0);
+		expect(a.names).toEqual([CRM.choose, 'دکتر']);
+		await fireEvent.click(within(a.dialog).getByRole('button', { name: CRM.cancel }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		const b = await open(1);
+		expect(b.names).toEqual([CRM.choose, 'مهندس']);
 	});
 });

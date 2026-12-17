@@ -268,7 +268,9 @@
 {/if}
 
 {#if draftFor}
-	<DraftDialog bind:open={draftOpen} opportunity={draftFor} ondone={() => toasts.show(CRM.drafted, 'success')} />
+	{#key draftFor.id}
+		<DraftDialog bind:open={draftOpen} opportunity={draftFor} ondone={() => toasts.show(CRM.drafted, 'success')} />
+	{/key}
 {/if}
 
 <style>

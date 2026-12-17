@@ -15,7 +15,10 @@ export const visibleInQueue = (state: string): boolean => VISIBLE.includes(state
 /** Still needs the founder's hand: a draft to approve, or a manual send to record. */
 export const waitsForFounder = (state: string): boolean => state === 'draft' || state === 'approved';
 
-/** The stored defaults of `OutreachSettings`, shown when no row exists yet. */
+/**
+ * The stored defaults of `OutreachSettings`, shown when no row exists yet.
+ * Mirrors `load_settings` in crates/modules/crm/src/lib.rs, which is the truth.
+ */
 export const DEFAULT_SETTINGS: OutreachSettings = {
 	cold_sms_enabled: false,
 	optout_line: '',
@@ -39,4 +42,23 @@ export function settingsPatch(before: OutreachSettings, after: OutreachSettings)
 /** Newest first: by update time, then id (ids sort by creation). */
 export function newestFirst<T extends { id: string; updated_at?: string }>(rows: T[]): T[] {
 	return [...rows].sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? '') || b.id.localeCompare(a.id));
+}
+
+const RANGES: [keyof OutreachSettings, string, number, number][] = [
+	['daily_cap', CRM.dailyCap, 1, 1000],
+	['quiet_from_hour', CRM.quietFrom, 0, 23],
+	['quiet_to_hour', CRM.quietTo, 0, 23],
+	['recontact_days', CRM.recontactDays, 0, 365]
+];
+
+/** A Persian error for the first invalid field, or null. A cleared number is invalid. */
+export function settingsError(s: OutreachSettings): string | null {
+	for (const [k, label, min, max] of RANGES) {
+		const v = s[k] as unknown;
+		if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) return CRM.settingsBadNumber(label, min, max);
+	}
+	const link = s.link_base.trim();
+	if (link && !link.startsWith('https://')) return CRM.settingsBadLink;
+	if (s.cold_sms_enabled && !s.optout_line.trim()) return CRM.coldSmsNeedsLine;
+	return null;
 }

@@ -15,7 +15,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { crmInfo, listAll } from '../data';
 	import { CRM } from '../messages';
-	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
+	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsError, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
 
 	/**
 	 * The outreach approval queue. Nothing here sends by itself: a draft is
@@ -47,7 +47,8 @@
 
 	let saved = $state<OutreachSettings>({ ...DEFAULT_SETTINGS });
 	let form = $state<OutreachSettings>({ ...DEFAULT_SETTINGS });
-	let settingsError = $state('');
+	let settingsFailure = $state('');
+	let settingsLoaded = false;
 	let settingsBusy = $state(false);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -81,7 +82,8 @@
 		try {
 			const res = await listAll('crm_outreach_settings');
 			const d = res.items[0]?.data;
-			if (d) {
+			if (d && !settingsLoaded) {
+				settingsLoaded = true;
 				saved = { ...DEFAULT_SETTINGS, ...(d as Partial<OutreachSettings>) };
 				form = { ...saved };
 			}
@@ -110,12 +112,14 @@
 	const waiting = $derived((rows ?? []).filter((r) => waitsForFounder(String(r.data.state))));
 	const inFlight = $derived((rows ?? []).filter((r) => !waitsForFounder(String(r.data.state))));
 
+	/** The row's new state: a state the queue does not show removes the row. */
 	const leave = (r: QueueRow, state: string) => {
-		r.data = { ...r.data, state };
+		if (visibleInQueue(state)) r.data = { ...r.data, state };
+		else rows = (rows ?? []).filter((x) => x.id !== r.id);
 	};
 
 	async function approve(r: QueueRow) {
-		if (!r.check?.ok) return;
+		if (r.busy || !r.check?.ok) return;
 		r.busy = true;
 		r.notice = '';
 		try {
@@ -126,6 +130,8 @@
 					attempt++;
 				} else {
 					await recheck(r);
+					// The re-check says the same thing: show it once.
+					if (r.check && !r.check.ok && r.check.code && refusalMessage(r.check.code) === r.notice) r.notice = '';
 				}
 				return;
 			}
@@ -187,23 +193,26 @@
 
 	async function saveSettings(e: SubmitEvent) {
 		e.preventDefault();
-		settingsError = '';
+		settingsFailure = '';
+		const invalid = settingsError(form);
+		if (invalid) {
+			settingsFailure = invalid;
+			return;
+		}
 		const patch = settingsPatch(saved, form);
 		if (Object.keys(patch).length === 0) {
 			toasts.show(CRM.settingsNothing, 'info');
 			return;
 		}
-		if (form.cold_sms_enabled && !form.optout_line.trim()) {
-			settingsError = CRM.coldSmsNeedsLine;
-			return;
-		}
 		settingsBusy = true;
 		try {
-			await setOutreachSettings(patch);
-			saved = { ...form };
+			// What the server stored is the new baseline, never the local form.
+			const stored = await setOutreachSettings(patch);
+			saved = { ...DEFAULT_SETTINGS, ...(stored as Partial<OutreachSettings>) };
+			form = { ...saved };
 			toasts.show(CRM.settingsSaved, 'success');
 		} catch (err) {
-			settingsError = message(err);
+			settingsFailure = message(err);
 		} finally {
 			settingsBusy = false;
 		}
@@ -234,7 +243,7 @@
 				{#if r.updated_at}<span class="sub">{jalali(r.updated_at)}</span>{/if}
 			</div>
 			<p class="body">{String(r.data.body ?? '')}</p>
-			<p class="sub">{CRM.whyText(opp)}</p>
+			{#if opp}<p class="sub">{CRM.whyText(opp)}</p>{/if}
 			{#if r.check?.recipient_masked}
 				<p class="sub">{CRM.recipient}: <bdi dir="ltr" class="masked">{r.check.recipient_masked}</bdi></p>
 			{:else if r.data.channel === 'manual'}
@@ -242,22 +251,22 @@
 			{/if}
 			{#if r.checking}
 				<p class="sub">{CRM.rowChecking}</p>
-			{:else if state === 'draft' && r.check && !r.check.ok}
-				<p class="reason" role="status">{CRM.notOk} {refusalMessage(r.check.code ?? '')}</p>
+			{:else if state === 'draft' && r.check && !r.check.ok && r.check.code}
+				<p class="reason" role="status">{CRM.notOk} {refusalMessage(r.check.code)}</p>
 			{/if}
 			{#if r.notice}<p class="reason" role="alert">{r.notice}</p>{/if}
 			{#if waitsForFounder(state)}
 				<div class="actions">
 					{#if state === 'draft' && r.check?.ok}
-						<Button variant="primary" loading={r.busy} onclick={() => void approve(r)}>
+						<Button variant="primary" loading={r.busy} aria-label={CRM.rowLabel(r.data.channel === 'manual' ? CRM.approve : CRM.approveSend, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => void approve(r)}>
 							{r.data.channel === 'manual' ? CRM.approve : CRM.approveSend}
 						</Button>
 					{/if}
 					{#if state === 'approved'}
-						<Button variant="primary" loading={r.busy} onclick={() => void markSent(r)}>{CRM.markSent}</Button>
+						<Button variant="primary" loading={r.busy} aria-label={CRM.rowLabel(CRM.markSent, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => void markSent(r)}>{CRM.markSent}</Button>
 					{/if}
 					{#if state === 'draft'}
-						<Button disabled={r.busy} onclick={() => askReject(r)}>{CRM.reject}</Button>
+						<Button disabled={r.busy} aria-label={CRM.rowLabel(CRM.reject, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => askReject(r)}>{CRM.reject}</Button>
 					{/if}
 				</div>
 			{/if}
@@ -289,7 +298,7 @@
 			<TextField id="out-optout" label={CRM.optoutLine} bind:value={form.optout_line} />
 			<Checkbox id="out-cold" label={CRM.coldSms} bind:checked={form.cold_sms_enabled} />
 			<p class="warning">{CRM.coldSmsWarning}</p>
-			{#if settingsError}<p class="reason" role="alert" data-testid="settings-error">{settingsError}</p>{/if}
+			{#if settingsFailure}<p class="reason" role="alert" data-testid="settings-error">{settingsFailure}</p>{/if}
 			<div class="actions"><Button type="submit" variant="primary" loading={settingsBusy}>{CRM.settingsSave}</Button></div>
 		</form>
 	</details>
@@ -297,7 +306,7 @@
 
 <Dialog bind:open={rejectOpen} title={CRM.rejectTitle}>
 	<form id="crm-reject" onsubmit={confirmReject}>
-		<TextField id="crm-reject-reason" label={CRM.rejectReason} bind:value={rejectReason} required />
+		<TextField id="crm-reject-reason" label={CRM.rejectReason} bind:value={rejectReason} maxlength={300} required />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (rejectOpen = false)}>{CRM.cancel}</Button>
