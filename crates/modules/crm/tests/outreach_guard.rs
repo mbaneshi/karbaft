@@ -451,6 +451,43 @@ async fn erase_needs_the_approve_permission_and_no_agent_runs_it() {
     assert!(s.get("crm_outreach_draft", &id).await.is_none());
 }
 
+#[tokio::test]
+async fn erase_refuses_a_queued_draft_until_it_is_reconciled() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f).await;
+    approve(&s, &id).await;
+    assert_eq!(
+        s.get("crm_outreach_draft", &id).await.unwrap()["data"]["state"],
+        "queued"
+    );
+    clear_activities(&s).await;
+    let outbox_before = s.outbox().await.len();
+    assert_eq!(
+        run(&s, "crm.outreach.erase", json!({"id": id}))
+            .await
+            .unwrap(),
+        json!({"refused": "queued_cannot_erase"})
+    );
+    assert!(s.get("crm_outreach_draft", &id).await.is_some());
+    assert_eq!(s.outbox().await.len(), outbox_before);
+    assert!(s.list("crm_activity").await.is_empty(), "no note");
+    assert_eq!(seals(&s).await, 0);
+    // Once the delivery queue settles it, erase works.
+    sqlx::query("UPDATE outbox SET status = 'sent'")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    run(&s, "crm.outreach.reconcile", json!({})).await.unwrap();
+    assert_eq!(
+        run(&s, "crm.outreach.erase", json!({"id": id}))
+            .await
+            .unwrap(),
+        json!({"erased": id})
+    );
+    assert!(s.get("crm_outreach_draft", &id).await.is_none());
+}
+
 async fn guard_row(s: &Site, id: &str) -> Option<bool> {
     sqlx::query_scalar("SELECT undecided FROM crm_outreach_draft_guard WHERE id = ?")
         .bind(id)

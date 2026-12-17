@@ -918,7 +918,7 @@ pub struct EraseOutreach {
 #[async_trait]
 impl Command for EraseOutreach {
     const NAME: &'static str = "crm.outreach.erase";
-    const DESCRIPTION: &'static str = "Erase one outreach draft, decided or not (its text is personal data); a note on the opportunity records that a draft was erased, without its text.";
+    const DESCRIPTION: &'static str = "Erase one outreach draft, decided or not (its text is personal data); a note on the opportunity records that a draft was erased, without its text. پیامِ در صف ارسال با پاک‌کردن لغو نمی‌شود و پاک‌کردنش رد می‌شود ({refused: queued_cannot_erase}).";
     const PERMISSION: &'static str = APPROVE_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = DraftIdInput;
@@ -930,6 +930,11 @@ impl Command for EraseOutreach {
             return Err(CommandError::EntityNotFound);
         };
         let draft: OutreachDraft = parse(&data)?;
+        // A queued message is already in the outbox and still sends:
+        // erasing the draft would not cancel it, only hide it.
+        if draft.state == DraftState::Queued {
+            return Ok(refused("queued_cannot_erase"));
+        }
         activity(
             &mut tx,
             ctx,
