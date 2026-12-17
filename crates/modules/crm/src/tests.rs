@@ -42,9 +42,15 @@ fn every_field_is_labelled_and_ordered() {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert_eq!(order.len(), props.len(), "x-order lists every field");
+        let hidden = |p: &Value| p["x-hidden"] == true;
+        let visible = props.values().filter(|p| !hidden(p)).count();
+        assert_eq!(order.len(), visible, "x-order lists every visible field");
         for (name, p) in props {
-            assert!(order.contains(&name.as_str()), "{name} in x-order");
+            assert_eq!(
+                order.contains(&name.as_str()),
+                !hidden(p),
+                "{name} in x-order"
+            );
             assert!(p["x-label"].is_string(), "{name} has a Persian label");
         }
     }
@@ -161,4 +167,37 @@ fn growth_asset_is_labelled_and_ordered() {
 fn growth_asset_body_is_masked() {
     assert!(!GrowthAsset::AUDIT_VALUES.contains(&"body"));
     assert!(GrowthAsset::AUDIT_VALUES.contains(&"tag"));
+}
+
+#[test]
+fn demo_url_rules() {
+    let long = format!("https://example.ir/{}", "a".repeat(290));
+    let exact = format!("https://example.ir/{}", "a".repeat(300 - 19));
+    let over = format!("https://example.ir/{}", "a".repeat(301 - 19));
+    assert_eq!(exact.len(), 300);
+    assert_eq!(over.len(), 301);
+    for (url, ok) in [
+        ("https://amir.karbaft.ir", true),
+        ("https://amir.karbaft.ir/path?x=1", true),
+        ("http://amir.karbaft.ir", false),
+        ("javascript:alert(1)", false),
+        ("//amir.karbaft.ir", false),
+        ("https://user:pw@amir.karbaft.ir", false),
+        ("https://localhost", false),
+        ("https://amir karbaft.ir", false),
+        ("https://", false),
+        ("", false),
+        (long.as_str(), false),
+        (exact.as_str(), true),
+        (over.as_str(), false),
+    ] {
+        assert_eq!(valid_demo_url(url), ok, "{url}");
+    }
+}
+
+#[test]
+fn demo_tag_is_audited_and_patterned() {
+    assert!(Opportunity::AUDIT_VALUES.contains(&"demo_tag"));
+    let s = schema_of::<Opportunity>();
+    assert_eq!(s["properties"]["demo_tag"]["pattern"], "^([a-f0-9]{12})?$");
 }

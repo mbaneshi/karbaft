@@ -324,3 +324,302 @@ async fn business_score_is_bounded() {
         assert!(r.is_err(), "score {score} must be rejected");
     }
 }
+
+fn is_tag(t: &str) -> bool {
+    t.len() == 12 && t.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+}
+
+#[tokio::test]
+async fn attach_demo_sets_url_and_tag() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let out = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": "https://amir.karbaft.ir"}),
+        )
+        .await
+        .unwrap();
+    let tag = out["tag"].as_str().unwrap();
+    assert!(is_tag(tag), "{tag}");
+    assert_eq!(out["link_path"], format!("/d/{tag}"));
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["demo_url"], "https://amir.karbaft.ir");
+    assert_eq!(row["data"]["demo_tag"], tag);
+    let acts = s.list("crm_activity").await;
+    assert_eq!(acts.len(), 1);
+    assert_eq!(acts[0]["data"]["kind"], "demo");
+    assert_eq!(acts[0]["data"]["opportunity"], opp);
+}
+
+#[tokio::test]
+async fn attach_demo_twice_keeps_tag() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let a = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": "https://a.karbaft.ir"}),
+        )
+        .await
+        .unwrap();
+    let b = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": "https://b.karbaft.ir"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(a["tag"], b["tag"]);
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["demo_url"], "https://b.karbaft.ir");
+    assert_eq!(row["data"]["demo_tag"], a["tag"]);
+}
+
+#[tokio::test]
+async fn attach_demo_tags_are_unique_per_opportunity() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let o1 = opportunity(&s, &biz).await;
+    let o2 = opportunity(&s, &biz).await;
+    let mut tags = vec![];
+    for o in [&o1, &o2] {
+        let out = s
+            .run(
+                "crm.opportunity.attach_demo",
+                json!({"opportunity": o, "demo_url": "https://x.karbaft.ir"}),
+            )
+            .await
+            .unwrap();
+        tags.push(out["tag"].as_str().unwrap().to_owned());
+    }
+    assert_ne!(tags[0], tags[1]);
+}
+
+#[tokio::test]
+async fn attach_demo_unknown_opportunity_is_not_found() {
+    let s = site().await;
+    let err = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": "nope", "demo_url": "https://x.karbaft.ir"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.not_found");
+}
+
+#[tokio::test]
+async fn attach_demo_refuses_bad_urls_and_writes_nothing() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let long = format!("https://example.ir/{}", "a".repeat(290));
+    for url in [
+        "http://a.karbaft.ir",
+        "javascript:alert(1)",
+        "//a.karbaft.ir",
+        "https://u:pw@a.karbaft.ir",
+        "https://a.karbaft.ir/فارسی",
+        long.as_str(),
+    ] {
+        let err = s
+            .run(
+                "crm.opportunity.attach_demo",
+                json!({"opportunity": opp, "demo_url": url}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.failed", "{url}");
+    }
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["demo_url"], "");
+    assert!(s.list("crm_activity").await.is_empty());
+}
+
+fn demo_visitor() -> karb_core::sdk::Actor {
+    karb_core::sdk::Actor::visitor(vec!["crm:demo_open".to_owned()])
+}
+
+async fn with_demo(s: &Site, url: &str) -> (String, String) {
+    let biz = business(s, 1).await;
+    let opp = opportunity(s, &biz).await;
+    let out = s
+        .run(
+            "crm.opportunity.attach_demo",
+            json!({"opportunity": opp, "demo_url": url}),
+        )
+        .await
+        .unwrap();
+    (opp, out["tag"].as_str().unwrap().to_owned())
+}
+
+async fn link_opened_count(s: &Site) -> usize {
+    s.list("crm_activity")
+        .await
+        .iter()
+        .filter(|a| a["data"]["kind"] == "link_opened")
+        .count()
+}
+
+#[tokio::test]
+async fn open_records_link_opened() {
+    let s = site().await;
+    let (opp, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    let out = s
+        .run_as(
+            &demo_visitor(),
+            "crm.demo_link.open",
+            json!({"tag": tag, "record": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out, json!({"demo_url": "https://amir.karbaft.ir"}));
+    let opened: Vec<_> = s
+        .list("crm_activity")
+        .await
+        .into_iter()
+        .filter(|a| a["data"]["kind"] == "link_opened")
+        .collect();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0]["data"]["opportunity"], opp);
+    assert_eq!(opened[0]["data"]["summary"], "پیوند دمو باز شد");
+}
+
+#[tokio::test]
+async fn open_with_record_false_writes_nothing() {
+    let s = site().await;
+    let (_, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    let out = s
+        .run_as(
+            &demo_visitor(),
+            "crm.demo_link.open",
+            json!({"tag": tag, "record": false}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["demo_url"], "https://amir.karbaft.ir");
+    assert_eq!(link_opened_count(&s).await, 0);
+}
+
+#[tokio::test]
+async fn second_open_within_ten_minutes_adds_nothing() {
+    use chrono::{Duration, Utc};
+    let s = site().await;
+    let (_, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    let v = demo_visitor();
+    let input = json!({"tag": tag, "record": true});
+    let t0 = Utc::now();
+    s.run_at(&v, "crm.demo_link.open", input.clone(), t0)
+        .await
+        .unwrap();
+    s.run_at(
+        &v,
+        "crm.demo_link.open",
+        input.clone(),
+        t0 + Duration::minutes(9),
+    )
+    .await
+    .unwrap();
+    assert_eq!(link_opened_count(&s).await, 1);
+    s.run_at(&v, "crm.demo_link.open", input, t0 + Duration::minutes(11))
+        .await
+        .unwrap();
+    assert_eq!(link_opened_count(&s).await, 2);
+}
+
+#[tokio::test]
+async fn open_unknown_or_malformed_tag_is_not_found() {
+    let s = site().await;
+    with_demo(&s, "https://amir.karbaft.ir").await;
+    let long = "a".repeat(200);
+    for tag in [
+        "000000000000",
+        "../",
+        "ABCDEF012345",
+        "abc",
+        "",
+        "abcdef01234g",
+        long.as_str(),
+    ] {
+        let err = s
+            .run_as(
+                &demo_visitor(),
+                "crm.demo_link.open",
+                json!({"tag": tag, "record": true}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "entity.not_found", "{tag}");
+    }
+    assert_eq!(link_opened_count(&s).await, 0);
+}
+
+#[tokio::test]
+async fn open_without_demo_url_is_not_found() {
+    let s = site().await;
+    let (opp, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    // The generic update can clear the address; the tag stays.
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    let mut data = row["data"].clone();
+    data["demo_url"] = json!("");
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": opp, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let err = s
+        .run_as(
+            &demo_visitor(),
+            "crm.demo_link.open",
+            json!({"tag": tag, "record": true}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.not_found");
+    assert_eq!(link_opened_count(&s).await, 0);
+}
+
+#[tokio::test]
+async fn open_with_invalid_stored_url_is_not_found() {
+    let s = site().await;
+    let (opp, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    // The generic entity update does not run `valid_demo_url`.
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    let mut data = row["data"].clone();
+    data["demo_url"] = json!("http://evil.example");
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": opp, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let err = s
+        .run_as(
+            &demo_visitor(),
+            "crm.demo_link.open",
+            json!({"tag": tag, "record": true}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.not_found");
+    assert_eq!(link_opened_count(&s).await, 0);
+}
+
+#[tokio::test]
+async fn open_is_refused_for_agents_and_allowed_for_visitors() {
+    let s = site().await;
+    let (_, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    let input = json!({"tag": tag, "record": false});
+    let err = s
+        .run_as(&s.agent(), "crm.demo_link.open", input.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "auth.forbidden");
+    s.run_as(&demo_visitor(), "crm.demo_link.open", input)
+        .await
+        .unwrap();
+}

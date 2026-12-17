@@ -7,6 +7,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
+	import { trackingLink } from '../fleet/requests/form';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import ActivityDialog from './ActivityDialog.svelte';
 	import { crmInfo, enumLabels, listAll, siteTz } from './data';
@@ -22,6 +23,8 @@
 	let failure = $state('');
 	let opps = $state<EntityRow[] | null>(null);
 	let titles = $state<Record<string, string>>({});
+	/** Business id → city, for the «ساخت دمو» prefill; empty when it could not be read. */
+	let cities = $state<Record<string, string>>({});
 	let attempt = $state(0);
 	let busy = $state<string | null>(null);
 
@@ -42,11 +45,44 @@
 				return;
 			}
 			info = i;
-			const res = await listAll('crm_opportunity');
+			const [res, biz] = await Promise.all([listAll('crm_opportunity'), businessCities()]);
 			opps = res.items;
 			titles = res.refTitles;
+			cities = biz;
 		} catch (e) {
 			failure = message(e);
+		}
+	}
+
+	async function businessCities(): Promise<Record<string, string>> {
+		try {
+			const res = await listAll('crm_business');
+			return Object.fromEntries(res.items.map((b) => [b.id, String(b.data.city ?? '')]));
+		} catch {
+			return {};
+		}
+	}
+
+	/** «ساخت دمو»: the request form, filled from this opportunity. */
+	function demoHref(o: EntityRow, title: string): string {
+		const biz = typeof o.data.business === 'string' ? o.data.business : '';
+		const q = new URLSearchParams({ opp: o.id, business: titles[biz] || title, city: cities[biz] ?? '', pack: 'dental' });
+		return `${base}/fleet/requests?${q}`;
+	}
+
+	/** The tracking link, only when a demo is attached. */
+	function linkOf(o: EntityRow): string | null {
+		const tag = typeof o.data.demo_tag === 'string' ? o.data.demo_tag : '';
+		const url = typeof o.data.demo_url === 'string' ? o.data.demo_url : '';
+		return tag && url ? trackingLink(window.location.origin, tag) : null;
+	}
+
+	async function copy(text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			toasts.show(CRM.linkCopied, 'success');
+		} catch {
+			toasts.show(CRM.linkCopyFailed, 'danger');
 		}
 	}
 
@@ -139,6 +175,15 @@
 									{#if !['won', 'lost'].includes(stage) && isOverdue(at, now, tz)}<Badge tone="warning">{CRM.overdue}</Badge>{/if}
 								</span>
 							{/if}
+							{#if linkOf(o)}
+								{@const link = linkOf(o) ?? ''}
+								<div class="link" data-testid="tracking-link">
+									<span class="sub">{CRM.trackingLink}</span>
+									<code dir="ltr">{link}</code>
+									<Button variant="quiet" icon="copy" onclick={() => void copy(link)}>{CRM.copyLink}</Button>
+									<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>
+								</div>
+							{/if}
 							<Select
 								id="crm-stage-{o.id}"
 								label={CRM.stage}
@@ -147,6 +192,9 @@
 								disabled={busy === o.id}
 								onchange={(v) => void move(o, v as Stage)}
 							/>
+							{#if !o.data.demo_url}
+								<Button variant="quiet" icon="plus" onclick={() => goto(demoHref(o, title))}>{CRM.makeDemo}</Button>
+							{/if}
 							<Button
 								variant="quiet"
 								icon="pencil"
@@ -235,6 +283,15 @@
 	.title {
 		font-weight: 600;
 		color: inherit;
+	}
+	.link {
+		display: grid;
+		gap: 0.25rem;
+		min-inline-size: 0;
+	}
+	.link code {
+		overflow-wrap: anywhere;
+		font-size: var(--font-size-sm);
 	}
 	.sub {
 		display: flex;
