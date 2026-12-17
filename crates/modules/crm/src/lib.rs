@@ -986,5 +986,8 @@ impl Module for Crm {
     }
 }
 
+mod channel;
+pub use channel::Channel;
+
 #[cfg(test)]
 mod tests;
