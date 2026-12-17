@@ -556,10 +556,13 @@ mod tests {
         let root = std::fs::canonicalize(dir.path()).unwrap();
         assert!(exposure_warnings("cad", &root, &[]).is_empty());
         // At most `limit` entries are looked at, however many the directory has.
+        // read_dir order is up to the filesystem, so the `deep` folder may be
+        // one of the four looked at: three or four names, never more, never all ten.
         for i in 0..10 {
             touch(dir.path(), &format!("k{i}.key"));
         }
-        assert_eq!(suspicious_names(&root, 4).len(), 4);
+        let n = suspicious_names(&root, 4).len();
+        assert!((3..=4).contains(&n), "looked at too many or too few: {n}");
     }
 
     #[test]
