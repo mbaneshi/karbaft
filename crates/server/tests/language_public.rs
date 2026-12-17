@@ -737,3 +737,44 @@ async fn import_without_published_keeps_what_is_live() {
     let (status, _) = get(&app, "/en").await;
     assert_eq!(status, StatusCode::OK, "still live");
 }
+
+#[tokio::test]
+async fn list_items_are_translated_and_reorder_safe() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    let items = |first: &str, second: &str| {
+        json!([{"id": "f1", "type": "faq", "props": {"title": "پرسش‌ها",
+            "items": [{"question": first, "answer": "پاسخ ۱"},
+                      {"question": second, "answer": "پاسخ ۲"}]}}])
+    };
+    create_page(&app, &cookie, "faq", "پرسش‌ها", items("چرا؟", "چگونه؟")).await;
+    let id = page_id(&state, "faq").await;
+    let h = karb_core::translation::source_hash;
+    let fields = json!({
+        "title": "FAQ", "block:f1/title": "Questions",
+        format!("block:f1/items/question#{}", h("چرا؟")): "Why?",
+        format!("block:f1/items/question#{}", h("چگونه؟")): "How?",
+        format!("block:f1/items/answer#{}", h("پاسخ ۱")): "Answer one",
+        format!("block:f1/items/answer#{}", h("پاسخ ۲")): "Answer two",
+    });
+    translate(&state, ("page", &id), fields, true).await;
+    let (status, body) = get(&app, "/en/faq").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (why, how) = (body.find("Why?").unwrap(), body.find("How?").unwrap());
+    assert!(why < how && body.contains("Answer one") && body.contains("Answer two"));
+    assert!(!body.contains("چرا؟"), "no Persian question is left");
+    // The Persian page is untouched.
+    let (_, fa) = get(&app, "/faq").await;
+    assert!(fa.contains("چرا؟") && !fa.contains("Why?"));
+    // Swap the two questions in the base page: each keeps its own translation.
+    run(
+        &state,
+        "page.update",
+        json!({"id": id, "version": 1, "data": {"slug": "faq", "title": "پرسش‌ها", "published": true,
+            "doc": {"sections": [{"blocks": items("چگونه؟", "چرا؟")}]}}}),
+    )
+    .await;
+    let (_, body) = get(&app, "/en/faq").await;
+    let (how, why) = (body.find("How?").unwrap(), body.find("Why?").unwrap());
+    assert!(how < why, "order follows the base page: {body}");
+}
