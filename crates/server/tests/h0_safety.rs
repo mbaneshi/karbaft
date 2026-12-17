@@ -267,14 +267,11 @@ async fn reads_are_not_checked() {
 /// last four digits of a mobile.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
-/// `crm.demo_link.open`: `Auto` by design (the visitor route runs it); it needs
-/// a secret tag, writes one fixed `link_opened` row at most per ten minutes.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
         || name == "knowledge.search"
-        || name == "crm.demo_link.open"
 }
 
 /// F1: over the full application registry, an agent holding every

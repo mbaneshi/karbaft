@@ -616,7 +616,7 @@ impl Command for OpenDemoLink {
     const NAME: &'static str = "crm.demo_link.open";
     const DESCRIPTION: &'static str = "Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity.";
     const PERMISSION: &'static str = "crm:demo_open";
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Never;
     const VISITOR: bool = true;
     type Input = OpenDemoLinkInput;
     type Output = Value;
@@ -627,7 +627,8 @@ impl Command for OpenDemoLink {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let found: Option<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM crm_crm_opportunity WHERE json_extract(data, '$.demo_tag') = ?",
+            "SELECT id, data FROM crm_crm_opportunity WHERE json_extract(data, '$.demo_tag') = ?
+               AND json_extract(data, '$.demo_tag') != ''",
         )
         .bind(&input.tag)
         .fetch_optional(tx.conn())

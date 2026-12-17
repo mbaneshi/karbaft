@@ -607,3 +607,18 @@ async fn open_with_invalid_stored_url_is_not_found() {
     assert_eq!(err.code(), "entity.not_found");
     assert_eq!(link_opened_count(&s).await, 0);
 }
+
+#[tokio::test]
+async fn open_is_refused_for_agents_and_allowed_for_visitors() {
+    let s = site().await;
+    let (_, tag) = with_demo(&s, "https://amir.karbaft.ir").await;
+    let input = json!({"tag": tag, "record": false});
+    let err = s
+        .run_as(&s.agent(), "crm.demo_link.open", input.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "auth.forbidden");
+    s.run_as(&demo_visitor(), "crm.demo_link.open", input)
+        .await
+        .unwrap();
+}
