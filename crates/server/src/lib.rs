@@ -2,6 +2,7 @@ pub mod admin;
 pub mod analytics;
 pub mod api;
 pub mod app;
+pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
 pub mod end_users;

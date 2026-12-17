@@ -66,6 +66,10 @@ pub struct Config {
     /// `[auth]`: dashboard sign-in limits (#192). Absent: the defaults.
     #[serde(default)]
     pub auth: AuthConfig,
+    /// `[apps]`: module id to the directory of its built browser app (ADR
+    /// 0027). Absent: nothing is served and nothing new is allowed.
+    #[serde(default)]
+    pub apps: std::collections::BTreeMap<String, PathBuf>,
 }
 
 /// `[auth]`. Sign-in codes go out through the `[[sms]]` providers.

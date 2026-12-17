@@ -57,7 +57,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// checks and the process-wide block table that page validation and the
 /// catalogue read. It is kernel because `Page::check` and the block catalogue
 /// live here and are static; 25,820 with it and the engine wallet change (#408).
-const CORE_LINE_BUDGET: usize = 25_850;
+/// Raised to 25,870 by ADR 0027 (`core-change`): app mounts. `AppMount`, its
+/// boot check beside the public prefixes, `ModuleRegistry::app_mounts` and
+/// `[apps]` in config; 25,861 with them.
+const CORE_LINE_BUDGET: usize = 25_870;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

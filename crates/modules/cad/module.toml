@@ -1,0 +1,6 @@
+id = "cad"
+version = "0.1.0"
+label = "نقشه‌کشی"
+kernel = ">=0.0.1"
+requires = []
+provides = ["cad"]

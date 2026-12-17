@@ -6,7 +6,9 @@ use karb_core::db;
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::policy::RolePolicy;
+use karb_core::sdk::{AppMount, PageFuture, PageInput, PublicPage, Read};
 use karb_core::settings::Registry;
+use karb_core::site::SiteModule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -636,4 +638,113 @@ async fn a_bad_retention_where_fails_build() {
     let (_t, r) = try_build(vec![m], &Capabilities::default()).await;
     let msg = format!("{:#}", r.err().expect("must fail"));
     assert!(msg.contains("RETENTION_WHERE"), "{msg}");
+}
+
+// App mounts (ADR 0027).
+
+fn mounting(manifest: &'static str, entity: fn(&mut ModuleBuilder)) -> Box<dyn Module> {
+    Box::new(Notes { manifest, entity })
+}
+
+const OTHER: &str = r#"
+id = "other"
+version = "0.1.0"
+label = "x"
+kernel = ">=0.1"
+"#;
+
+async fn mount_error(modules: Vec<Box<dyn Module>>) -> String {
+    let (_t, r) = try_build(modules, &Capabilities::default()).await;
+    format!("{:#}", r.err().expect("boot should fail"))
+}
+
+fn nothing(_: &mut Read, _: PageInput) -> PageFuture<'_> {
+    Box::pin(async { Ok(json!({})) })
+}
+
+fn mount_tool(m: &mut ModuleBuilder) {
+    m.app_mount(AppMount { prefix: "tool" });
+}
+
+#[tokio::test]
+async fn app_mount_is_listed() {
+    let (_t, r) = try_build(vec![mounting(NOTES, mount_tool)], &Capabilities::default()).await;
+    let mounts = r.unwrap().app_mounts();
+    let listed: Vec<_> = mounts.iter().map(|(m, a)| (m.as_str(), a.prefix)).collect();
+    assert_eq!(listed, [("notes", "tool")]);
+}
+
+#[tokio::test]
+async fn app_mount_on_reserved_prefix_stops_boot() {
+    let e = mount_error(vec![mounting(NOTES, |m| {
+        m.app_mount(AppMount { prefix: "admin" })
+    })])
+    .await;
+    assert!(e.contains("/admin") && e.contains("reserved"), "{e}");
+    let e = mount_error(vec![mounting(NOTES, |m| {
+        m.app_mount(AppMount { prefix: "a/b" })
+    })])
+    .await;
+    assert!(e.contains("a/b"), "{e}");
+}
+
+#[tokio::test]
+async fn app_mount_clashing_with_public_page_stops_boot() {
+    let page = |m: &mut ModuleBuilder| {
+        m.public_page(PublicPage {
+            path: "/tool",
+            load: nothing,
+            template: "other/x.html",
+            intake: None,
+        });
+        m.templates(&[("other/x.html", "")]);
+    };
+    // Either order of registration.
+    for modules in [
+        vec![mounting(NOTES, mount_tool), mounting(OTHER, page)],
+        vec![mounting(OTHER, page), mounting(NOTES, mount_tool)],
+        vec![mounting(NOTES, mount_tool), mounting(OTHER, mount_tool)],
+    ] {
+        let e = mount_error(modules).await;
+        assert!(e.contains("/tool") && e.contains("claimed"), "{e}");
+    }
+    // Nor may one module both mount an address and serve a page on it.
+    let e = mount_error(vec![mounting(OTHER, |m| {
+        m.public_page(PublicPage {
+            path: "/tool",
+            load: nothing,
+            template: "other/x.html",
+            intake: None,
+        });
+        m.templates(&[("other/x.html", "")]);
+        mount_tool(m);
+    })])
+    .await;
+    assert!(e.contains("claimed"), "{e}");
+}
+
+#[tokio::test]
+async fn page_slug_cannot_take_app_prefix() {
+    let (t, r) = try_build(
+        vec![Box::new(SiteModule), mounting(NOTES, mount_tool)],
+        &Capabilities::default(),
+    )
+    .await;
+    r.unwrap();
+    let page = json!({"data": {"slug": "tool", "title": "x", "published": true,
+        "doc": {"sections": []}}});
+    let err = t
+        .commands
+        .run(&t.admin, "page.create", page)
+        .await
+        .unwrap_err();
+    match err {
+        CommandError::Invalid(f) => assert!(
+            f.codes
+                .iter()
+                .any(|(p, c)| p == "/data/slug" && c == "slug"),
+            "{f:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
 }

@@ -50,3 +50,9 @@ trust_proxy = true
 # Bale for a user who linked it). An SMS costs money, so the site caps them.
 # [auth]
 # sign_in_codes_per_day = 100         # optional, default 100
+
+# A module's browser app, served to signed-in end users at /<module>/ (ADR
+# 0027). Needs a build with that module (--features cad) and [end_users].
+# Absent: nothing is served. The value is the directory of the built app.
+# [apps]
+# cad = "/var/lib/karb/example/apps/cad"   # Docker: "/data/apps/cad"
