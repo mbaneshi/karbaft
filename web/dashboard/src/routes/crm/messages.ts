@@ -61,12 +61,11 @@ export const CRM = {
 
 	funnelTitle: 'قیف فروش',
 	funnelEmpty: 'هنوز داده‌ای نیست. کسب‌وکارها را وارد کنید و هر پیام را با یک برچسب ثبت کنید.',
-	funnelFound: 'پیدا شده',
+	funnelFound: 'کسب‌وکار ثبت‌شده',
 	funnelScored: 'امتیازدار',
 	funnelOutreach: 'پیام فرستاده‌شده',
 	funnelReplies: 'پاسخ',
 	funnelOpened: 'بازشدن پیوند',
-	funnelWon: 'برنده',
 	funnelAssets: 'پیام‌ها و برچسب‌ها',
 	funnelSent: 'ارسال',
 	funnelReply: 'پاسخ',

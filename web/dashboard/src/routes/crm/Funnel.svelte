@@ -61,7 +61,6 @@
 			<li data-testid="funnel-outreach"><span class="num">{n(f.outreach)}</span><span class="lbl">{CRM.funnelOutreach}</span></li>
 			<li data-testid="funnel-replies"><span class="num">{n(f.replies)}</span><span class="lbl">{CRM.funnelReplies}</span></li>
 			<li data-testid="funnel-opened"><span class="num">{n(f.linksOpened)}</span><span class="lbl">{CRM.funnelOpened}</span></li>
-			<li data-testid="funnel-won"><span class="num">{n(f.won)}</span><span class="lbl">{CRM.funnelWon}</span></li>
 		</ul>
 		{#if empty}
 			<p class="none">{CRM.funnelEmpty}</p>

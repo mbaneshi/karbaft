@@ -260,11 +260,16 @@ describe('Funnel card', () => {
 		render(Funnel);
 		const card = await screen.findByTestId('funnel');
 		await waitFor(() => expect(card.textContent).toContain('پیامک دندان‌پزشک'));
-		const asset = screen.getByTestId('funnel-asset-dental-1');
-		expect(asset.textContent).toContain('۱');
-		expect(screen.getByTestId('funnel-found').textContent).toContain('۲');
-		expect(screen.getByTestId('funnel-scored').textContent).toContain('۱');
-		expect(screen.getByTestId('funnel-won').textContent).toContain('۱');
+		const num = (id: string) => screen.getByTestId(id).querySelector('.num')?.textContent;
+		const asset = screen.getByTestId('funnel-asset-dental-1').textContent ?? '';
+		expect(asset).toContain('ارسال ۱');
+		expect(asset).toContain('پاسخ ۱');
+		expect(asset).toContain('باز شد ۰');
+		expect(num('funnel-found')).toBe('۲');
+		expect(num('funnel-scored')).toBe('۱');
+		expect(num('funnel-stage-demo')).toBe('۱');
+		expect(num('funnel-stage-won')).toBe('۱');
+		expect(screen.queryByTestId('funnel-won')).toBeNull();
 	});
 
 	it('counts_every_page', async () => {
