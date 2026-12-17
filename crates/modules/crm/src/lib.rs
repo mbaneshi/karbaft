@@ -444,6 +444,10 @@ pub enum AssetStatus {
 /// The attribution key: every outgoing message, post and video references
 /// one `tag`, and activities and opportunities carry it back so a won deal
 /// can be traced to what brought it. The tag is unique (see `SETUP`).
+///
+/// Not yet safe to send from: `created_by`, a file reference and
+/// `do_not_contact` are required before any sender (S4) may use an asset,
+/// and none of them exists on this entity today.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["kind", "title", "tag", "channel", "status", "body"],
