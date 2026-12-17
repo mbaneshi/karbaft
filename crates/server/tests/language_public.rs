@@ -1071,3 +1071,133 @@ async fn a_language_that_is_off_is_ignored_by_the_form() {
         "Arabic is off: back to Persian"
     );
 }
+
+// --- slice 3: blog posts in a second language ---
+
+async fn create_post(app: &Router, cookie: &str, slug: &str, title: &str, body: &str) -> String {
+    let data = json!({"slug": slug, "title": title, "body": body, "published": true,
+                      "published_at": "2026-12-01T08:00:00.000Z"});
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/entities/post")
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"data": data}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(
+        status.is_success(),
+        "create post {slug}: {}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let v: Value = serde_json::from_slice(&bytes).unwrap();
+    v["id"].as_str().unwrap().to_owned()
+}
+
+/// Two published posts; only `first` is translated (and published) in English.
+async fn blog_in_english(app: &Router, state: &AppState, cookie: &str) -> (String, String) {
+    enable_english(state).await;
+    let first = create_post(app, cookie, "first", "نخستین نوشته", "متن **اول**").await;
+    let second = create_post(app, cookie, "second", "نوشتهٔ دوم", "متن دوم").await;
+    translate(
+        state,
+        ("post", &first),
+        json!({"title": "The first post", "body": "Text with **bold** and [home](/)"}),
+        true,
+    )
+    .await;
+    (first, second)
+}
+
+#[tokio::test]
+async fn the_english_blog_lists_only_translated_posts() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (status, en) = get(&app, "/en/blog").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"<html lang="en" dir="ltr">"#));
+    assert!(
+        en.contains(r#"href="/en/blog/first""#) && en.contains("The first post"),
+        "{en}"
+    );
+    assert!(!en.contains("second") && !en.contains("نوشتهٔ دوم"), "{en}");
+    assert!(en.contains("<h1>Blog</h1>"), "{en}");
+    // Persian blog unchanged: both posts, Persian heading.
+    let (_, fa) = get(&app, "/blog").await;
+    assert!(
+        fa.contains("نخستین نوشته") && fa.contains("نوشتهٔ دوم") && fa.contains("<h1>وبلاگ</h1>")
+    );
+}
+
+#[tokio::test]
+async fn an_english_post_is_served_translated_or_not_at_all() {
+    let (app, state, cookie, _d) = persian_site().await;
+    let (first, _second) = blog_in_english(&app, &state, &cookie).await;
+    let (status, post) = get(&app, "/en/blog/first").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains("<h1>The first post</h1>") && post.contains("<strong>bold</strong>"));
+    assert!(
+        post.contains(r#"href="/en""#),
+        "internal links keep the language: {post}"
+    );
+    assert_eq!(get(&app, "/en/blog/second").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/en/blog/nope").await.0, StatusCode::NOT_FOUND);
+    // A translation that is not published is not shown.
+    translate(&state, ("post", &first), json!({}), false).await;
+    assert_eq!(get(&app, "/en/blog/first").await.0, StatusCode::NOT_FOUND);
+    // The Persian post is untouched.
+    assert_eq!(get(&app, "/blog/first").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_switcher_on_a_post_goes_to_the_same_post() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (_, en) = get(&app, "/en/blog/first").await;
+    assert!(en.contains(r#"href="/blog/first" hreflang="fa""#), "{en}");
+    let (_, fa) = get(&app, "/blog/first").await;
+    assert!(
+        fa.contains(r#"href="/en/blog/first" hreflang="en""#),
+        "{fa}"
+    );
+    // A post with no English goes to the English blog, not a dead link.
+    let (_, fa2) = get(&app, "/blog/second").await;
+    assert!(fa2.contains(r#"href="/en/blog" hreflang="en""#), "{fa2}");
+}
+
+#[tokio::test]
+async fn a_posts_block_on_an_english_page_lists_translated_posts() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    create_page(
+        &app,
+        &cookie,
+        "news",
+        "اخبار",
+        json!([{"id": "p1", "type": "posts", "props": {"title": "آخرین‌ها", "count": 3}}]),
+    )
+    .await;
+    let id = page_id(&state, "news").await;
+    translate(
+        &state,
+        ("page", &id),
+        json!({"title": "News", "block:p1/title": "Latest"}),
+        true,
+    )
+    .await;
+    let (status, en) = get(&app, "/en/news").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"href="/en/blog/first""#) && en.contains("The first post"));
+    assert!(!en.contains("نوشتهٔ دوم"));
+    assert!(
+        en.contains("2026-12-01") && !en.contains("۱۴۰۵"),
+        "plain date, not Jalali"
+    );
+}

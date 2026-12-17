@@ -7,9 +7,10 @@ use crate::public::lenient_page;
 use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::translatable::{
-    apply_chrome, apply_page, apply_site, chrome_fields, merge, page_fields, site_fields,
+    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, merge, page_fields,
+    post_fields, site_fields,
 };
-use karb_core::site::{ChromeSettings, Page};
+use karb_core::site::{ChromeSettings, Page, Post};
 use karb_core::text::Lang;
 use karb_core::translation::{self, Translation};
 use serde_json::Value;
@@ -177,6 +178,70 @@ async fn page_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Va
     (v["published"] == true).then_some((id, v))
 }
 
+async fn post_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Value)> {
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT id, data FROM site_post WHERE json_extract(data, '$.slug') = ?")
+            .bind(slug)
+            .fetch_optional(&mut *conn)
+            .await
+            .ok()
+            .flatten();
+    let (id, data) = row?;
+    let v: Value = serde_json::from_str(&data).ok()?;
+    (v["published"] == true).then_some((id, v))
+}
+
+/// The published posts that have a published translation in `lang`, with
+/// the translated title and body, newest first.
+pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
+    let Ok(mut conn) = state.pool.acquire().await else {
+        return vec![];
+    };
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM site_post")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap_or_default();
+    let prefix = format!("/{}", lang.as_str());
+    let mut out = vec![];
+    for (id, data) in rows {
+        let Ok(mut v) = serde_json::from_str::<Value>(&data) else {
+            continue;
+        };
+        if v["published"] != true {
+            continue;
+        }
+        let Some(tr) = published(&mut conn, "post", &id, lang).await else {
+            continue;
+        };
+        let m = merge(&post_fields(&v), &tr);
+        apply_post(&mut v, &m);
+        if let Some(b) = v["body"].as_str() {
+            v["body"] = localize_markdown(&prefix, b).into();
+        }
+        if let Ok(p) = serde_json::from_value::<Post>(v) {
+            out.push(p);
+        }
+    }
+    crate::public::sort_newest(&mut out);
+    out
+}
+
+/// Whether `lang` has a published translation of a published post (the
+/// automatic menu links to the blog only then).
+pub async fn has_translated_post(state: &AppState, lang: Lang) -> bool {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM translation t JOIN site_post p ON p.id = t.target_id
+         WHERE t.target_type = 'post' AND t.lang = ? AND t.published = 1
+           AND json_extract(p.data, '$.published') = 1 LIMIT 1",
+    )
+    .bind(lang.as_str())
+    .fetch_optional(&state.pool)
+    .await
+    .ok()
+    .flatten()
+    .is_some()
+}
+
 /// Ready means a visitor would see a whole site: the home page, the site
 /// name and the menu and footer are translated and published. The chrome row
 /// is required even when the chrome has no labels (it may be empty), so a
@@ -221,13 +286,26 @@ pub fn plain_slug(s: &str) -> bool {
 /// blog, a 404): the switcher then goes to each language's home page and the
 /// head carries no canonical or `hreflang`. An address that is no page of the
 /// site is treated like that too.
+/// What a language's links are about: an owner page, the blog index or one
+/// post.
+#[derive(Clone, Copy)]
+pub enum Subject<'a> {
+    Page(Option<&'a str>),
+    Blog,
+    Post(&'a str),
+}
+
 async fn links(
     state: &AppState,
     base: Lang,
     current: Lang,
     ready: &[Lang],
-    slug: Option<&str>,
+    subject: Subject<'_>,
 ) -> PageLang {
+    let slug = match subject {
+        Subject::Page(s) => s,
+        _ => None,
+    };
     let mut pl = PageLang {
         lang: current,
         dir: dir(current),
@@ -255,9 +333,27 @@ async fn links(
         _ => None,
     };
     let is_home = page.as_ref().is_some_and(|(s, _)| *s == "home");
+    // The post this is about: its id, only for a published post.
+    let post = match subject {
+        Subject::Post(s) => post_row(&mut conn, s).await.map(|(id, _)| (s, id)),
+        _ => None,
+    };
     let mut all = vec![];
     for lang in std::iter::once(base).chain(ready.iter().copied()) {
-        let (href, exact) = if lang == base {
+        let (href, exact) = if matches!(subject, Subject::Blog | Subject::Post(_)) {
+            let blog = if lang == base {
+                "/blog".to_owned()
+            } else {
+                format!("/{}/blog", lang.as_str())
+            };
+            match &post {
+                Some((s, _)) if lang == base => (format!("{blog}/{s}"), true),
+                Some((s, id)) if published(&mut conn, "post", id, lang).await.is_some() => {
+                    (format!("{blog}/{s}"), true)
+                }
+                _ => (blog, false),
+            }
+        } else if lang == base {
             let h = match &page {
                 Some((s, _)) if !is_home => format!("/{s}"),
                 _ => "/".to_owned(),
@@ -283,7 +379,7 @@ async fn links(
             exact,
         ));
     }
-    if page.is_some() && all.iter().filter(|(_, exact)| *exact).count() > 1 {
+    if (page.is_some() || post.is_some()) && all.iter().filter(|(_, exact)| *exact).count() > 1 {
         let abs = |a: &Alt| crate::seo::url(state, a.href.trim_start_matches('/'));
         pl.hreflangs = all
             .iter()
@@ -308,18 +404,28 @@ async fn links(
 /// The page language of a base-language page (a Persian page on a Persian
 /// site): the switcher lists the ready languages.
 pub async fn for_base(state: &AppState, slug: Option<&str>) -> PageLang {
+    for_base_of(state, Subject::Page(slug)).await
+}
+
+/// [`for_base`] for the blog or a post too.
+pub async fn for_base_of(state: &AppState, subject: Subject<'_>) -> PageLang {
     let (base, ready) = available(state).await;
-    links(state, base, base, &ready, slug).await
+    links(state, base, base, &ready, subject).await
 }
 
 /// The page language of `/lang/...`; `None` when that language is not ready
 /// (not enabled, or not yet fully translated).
 pub async fn for_lang(state: &AppState, lang: Lang, slug: Option<&str>) -> Option<PageLang> {
+    for_lang_of(state, lang, Subject::Page(slug)).await
+}
+
+/// [`for_lang`] for the blog or a post too.
+pub async fn for_lang_of(state: &AppState, lang: Lang, subject: Subject<'_>) -> Option<PageLang> {
     let (base, ready) = available(state).await;
     if !ready.contains(&lang) {
         return None;
     }
-    let mut pl = links(state, base, lang, &ready, slug).await;
+    let mut pl = links(state, base, lang, &ready, subject).await;
     // Settings reads first: no connection is held while another is taken.
     let mut chrome =
         serde_json::to_value(state.settings.get_typed::<ChromeSettings>().await.ok()?).ok()?;
