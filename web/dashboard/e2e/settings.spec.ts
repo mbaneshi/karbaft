@@ -266,8 +266,10 @@ test('theme form by keyboard: the preview follows each change; custom shows the 
 	await expect(page.locator('iframe[data-preview-mode="dark"]')).toHaveCount(1);
 	await page.getByRole('button', { name: 'روشن', exact: true }).click();
 
-	// Tab moves on to the type pair (the colour fields are not there)
+	// Tab moves on to the look, then the type pair (the colour fields are not there)
 	await preset.focus();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#f-look')).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.locator('#f-type_pair')).toBeFocused();
 
