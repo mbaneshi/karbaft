@@ -37,7 +37,7 @@ fn not_yet(host_id: &str) -> Value {
     })
 }
 
-/// `{ stale_after_secs, hosts: [HostRow…] }`: one entry per configured host,
+/// `{ stale_after_secs, hosts: [HostRow…], zone }`: one entry per configured host,
 /// in config order. Rows of hosts no longer configured are left out.
 async fn status(
     State(state): State<AppState>,
@@ -71,7 +71,15 @@ async fn status(
                 .unwrap_or_else(|| not_yet(&h.id))
         })
         .collect();
+    // The domain new sites get (`<site>.<zone>`), so the dashboard can build
+    // a demo's address; `null` until the operator sets it.
+    let zone = state
+        .settings
+        .get_typed::<crate::fleet::ControlRoomSettings>()
+        .await
+        .ok()
+        .and_then(|s| s.provision_zone);
     Ok(Json(
-        json!({ "stale_after_secs": cr.stale_after_secs, "hosts": hosts }),
+        json!({ "stale_after_secs": cr.stale_after_secs, "hosts": hosts, "zone": zone }),
     ))
 }

@@ -25,7 +25,8 @@
 //! `small`, download, preview, delete and their own quota. `kind=media`,
 //! multipart uploads, shares and setting quotas are refused; an empty file,
 //! a file over their count and an upload over their hourly cap too. They
-//! upload one file at a time (a second gets 429), and their storage is shut
+//! upload one file at a time (a second gets 429; a body that stalls 20 s or
+//! takes over 2 minutes ends with 408 and frees the turn), and their storage is shut
 //! while no configured app may be served. A new route
 //! here must say which side it is on ([`Caller::unrestricted`]).
 
@@ -34,7 +35,7 @@ use crate::{
     app::AppState,
     end_users::delete_if_there,
     problem::Problem,
-    storage::{MemberLimits, MemberTurn, problem},
+    storage::{MemberLimits, MemberTurn, body_problem, problem},
 };
 use axum::{
     Json, Router,
@@ -354,9 +355,12 @@ async fn small(
     // Full already: refused before the body is read.
     state.files.check_site_cap(cap, 1, now).await?;
     let max = state.files.storage.limits().max_small_bytes;
-    let bytes = axum::body::to_bytes(body, max as usize)
+    // A stalled or dripping client is cut off; `turn` drops with the error.
+    let bytes = state
+        .files
+        .read_upload_body(body, max)
         .await
-        .map_err(|_| problem(StorageError::TooLarge { max }))?;
+        .map_err(|e| body_problem(e, max))?;
     state
         .files
         .check_site_cap(cap, bytes.len() as u64, now)
@@ -371,7 +375,6 @@ async fn small(
         .to_owned();
     // On its own task: a client that hangs up drops this future, and the
     // store must still finish, or clean up after itself.
-    let bytes = Vec::from(bytes);
     let f = tokio::spawn(store(state, caller, turn, subject, q, ct, bytes))
         .await
         .map_err(|e| Problem::internal(&e.into()))??;

@@ -9,6 +9,7 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header, request::Parts},
 };
+use futures_util::StreamExt;
 use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user,
@@ -1144,6 +1145,71 @@ async fn an_abandoned_body_frees_the_members_turn() {
         .await
         .unwrap();
     assert!(r.status().is_client_error(), "{}", r.status());
+    put_ok(&site.app, &alice, "after", b"a").await;
+}
+
+/// A body that trickles: one byte now, then nothing for a long while.
+fn trickling_body() -> Body {
+    let stream = futures_util::stream::once(async { Ok::<_, std::io::Error>(vec![b'x']) }).chain(
+        futures_util::stream::once(async {
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            Ok(vec![b'y'])
+        }),
+    );
+    Body::from_stream(stream)
+}
+
+/// A client that stalls mid-body is cut off with a 408, and its turn is
+/// free again at once.
+#[tokio::test]
+async fn a_stalled_upload_body_times_out_and_frees_the_turn() {
+    let site = member_site(&["tool"]).await;
+    site.state.files.set_upload_timeouts(
+        std::time::Duration::from_millis(100),
+        std::time::Duration::from_secs(5),
+    );
+    let alice = sign_in(&site, ALICE).await;
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        site.app
+            .clone()
+            .oneshot(slow_upload(&alice, trickling_body())),
+    )
+    .await
+    .expect("the server gave up on the stalled body")
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::REQUEST_TIMEOUT);
+    let body = r.into_body().collect().await.unwrap().to_bytes();
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v["code"], "storage.upload_timeout", "{v}");
+    assert_nothing_kept(&site).await;
+    put_ok(&site.app, &alice, "after", b"a").await;
+}
+
+/// A body that keeps sending, but too slowly to finish, hits the total
+/// deadline.
+#[tokio::test]
+async fn a_dripping_upload_body_hits_the_total_deadline() {
+    let site = member_site(&["tool"]).await;
+    site.state.files.set_upload_timeouts(
+        std::time::Duration::from_secs(5),
+        std::time::Duration::from_millis(300),
+    );
+    let alice = sign_in(&site, ALICE).await;
+    let drip = futures_util::stream::unfold(0u8, |n| async move {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        Some((Ok::<_, std::io::Error>(vec![n]), n.wrapping_add(1)))
+    });
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        site.app
+            .clone()
+            .oneshot(slow_upload(&alice, Body::from_stream(drip))),
+    )
+    .await
+    .expect("the server gave up on the dripping body")
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::REQUEST_TIMEOUT);
     put_ok(&site.app, &alice, "after", b"a").await;
 }
 

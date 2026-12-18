@@ -70,6 +70,9 @@ fn files() -> tempfile::TempDir {
     std::fs::create_dir_all(app.join("assets")).unwrap();
     std::fs::write(app.join("index.html"), "APP").unwrap();
     std::fs::write(app.join("a.js"), "JS").unwrap();
+    std::fs::create_dir_all(app.join("_app/immutable")).unwrap();
+    std::fs::write(app.join("_app/immutable/h.js"), "HASHED").unwrap();
+    std::fs::write(app.join("version.json"), "{}").unwrap();
     std::fs::write(app.join("assets/b.css"), "CSS").unwrap();
     std::fs::write(app.join(".env"), "SECRET").unwrap();
     std::fs::write(dir.path().join("secret"), "SECRET").unwrap();
@@ -157,6 +160,30 @@ async fn send(t: &T, method: &str, uri: &str, cookie: Option<&str>, form: &str) 
 
 async fn get(t: &T, uri: &str, cookie: Option<&str>) -> Res {
     send(t, "GET", uri, cookie, "").await
+}
+
+async fn get_if_none_match(t: &T, uri: &str, cookie: Option<&str>, tag: &str) -> Res {
+    let peer: SocketAddr = "10.0.0.1:40000".parse().unwrap();
+    let mut b = Request::builder()
+        .uri(uri)
+        .header(header::IF_NONE_MATCH, tag)
+        .extension(ConnectInfo(peer));
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    let res = t
+        .app
+        .clone()
+        .oneshot(b.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    Res {
+        status,
+        headers,
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+    }
 }
 
 /// Signs a member in through `/u/...`; returns the `karb_member=...` pair.
@@ -440,4 +467,129 @@ async fn a_directory_that_holds_the_local_storage_is_refused() {
     for uri in ["/cad/", "/cad/a.js", "/cad/blobs/signing.key"] {
         assert_site_not_found(&get(&t, uri, Some(&c)).await, uri);
     }
+}
+
+#[tokio::test]
+async fn files_carry_a_strong_etag_and_length() {
+    let t = setup().await;
+    let c = sign_in(&t).await;
+    let r = get(&t, "/cad/a.js", Some(&c)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let tag = r.header(header::ETAG);
+    assert!(tag.starts_with('"') && tag.ends_with('"'), "{tag}");
+    assert_eq!(r.header(header::CONTENT_LENGTH), "2");
+    assert_eq!(r.body, "JS");
+    // Stable across requests, different between files.
+    assert_eq!(
+        get(&t, "/cad/a.js", Some(&c)).await.header(header::ETAG),
+        tag
+    );
+    let other = get(&t, "/cad/assets/b.css", Some(&c)).await;
+    assert_ne!(other.header(header::ETAG), tag);
+}
+
+#[tokio::test]
+async fn a_matching_if_none_match_is_a_304_without_a_body() {
+    let t = setup().await;
+    let c = sign_in(&t).await;
+    let tag = get(&t, "/cad/a.js", Some(&c))
+        .await
+        .header(header::ETAG)
+        .to_owned();
+    for header_value in [
+        tag.clone(),
+        format!("\"zzz\", {tag}"),
+        format!("W/{tag}"),
+        "*".into(),
+    ] {
+        let r = get_if_none_match(&t, "/cad/a.js", Some(&c), &header_value).await;
+        assert_eq!(r.status, StatusCode::NOT_MODIFIED, "{header_value}");
+        assert_eq!(r.body, "");
+        assert_eq!(r.header(header::ETAG), tag);
+        assert_eq!(r.header(header::CACHE_CONTROL), "private, no-cache");
+        assert_eq!(r.header(header::X_CONTENT_TYPE_OPTIONS), "nosniff");
+    }
+    let r = get_if_none_match(&t, "/cad/a.js", Some(&c), "\"other\"").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body, "JS");
+}
+
+#[tokio::test]
+async fn a_changed_file_is_sent_again() {
+    let t = setup().await;
+    let c = sign_in(&t).await;
+    let path = t.dir.path().join("app/a.js");
+    let tag = get(&t, "/cad/a.js", Some(&c))
+        .await
+        .header(header::ETAG)
+        .to_owned();
+    // Same size, new modification time.
+    std::fs::write(&path, "J2").unwrap();
+    let f = std::fs::File::options().write(true).open(&path).unwrap();
+    f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+        .unwrap();
+    let r = get_if_none_match(&t, "/cad/a.js", Some(&c), &tag).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body, "J2");
+    assert_ne!(r.header(header::ETAG), tag);
+    // Different size.
+    let tag = r.header(header::ETAG).to_owned();
+    std::fs::write(&path, "LONGER").unwrap();
+    let r = get_if_none_match(&t, "/cad/a.js", Some(&c), &tag).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body, "LONGER");
+}
+
+#[tokio::test]
+async fn hashed_assets_are_immutable_for_the_member_only() {
+    let t = setup().await;
+    let c = sign_in(&t).await;
+    let r = get(&t, "/cad/_app/immutable/h.js", Some(&c)).await;
+    assert_eq!(r.body, "HASHED");
+    assert_eq!(
+        r.header(header::CACHE_CONTROL),
+        "private, max-age=31536000, immutable"
+    );
+    for uri in [
+        "/cad/",
+        "/cad/index.html",
+        "/cad/version.json",
+        "/cad/deep/link",
+    ] {
+        let r = get(&t, uri, Some(&c)).await;
+        assert_eq!(
+            r.header(header::CACHE_CONTROL),
+            "private, no-cache",
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_matching_etag_does_not_open_the_gate() {
+    let t = setup().await;
+    let c = sign_in(&t).await;
+    let tag = get(&t, "/cad/a.js", Some(&c))
+        .await
+        .header(header::ETAG)
+        .to_owned();
+    for cookie in [None, Some("karb_member=forged")] {
+        let r = get_if_none_match(&t, "/cad/a.js", cookie, &tag).await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+        assert_eq!(r.header(header::ETAG), "");
+        let r = get_if_none_match(&t, "/cad/a.js", cookie, "*").await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+    }
+}
+
+#[tokio::test]
+async fn a_large_file_streams_whole() {
+    let t = setup().await;
+    let c = sign_in(&t).await;
+    let big = "x".repeat(300_000);
+    std::fs::write(t.dir.path().join("app/big.js"), &big).unwrap();
+    let r = get(&t, "/cad/big.js", Some(&c)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.header(header::CONTENT_LENGTH), "300000");
+    assert_eq!(r.body.len(), 300_000);
 }
