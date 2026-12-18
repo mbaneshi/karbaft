@@ -30,8 +30,8 @@ CSV is used so the files diff well, open in a spreadsheet and need no tooling. U
 | `ind:` | industry beyond the families, for global scope | ISIC Rev.4 class when one fits (#283) | `ind:isic-8620` |
 | `geo:` | country or territory | ISO 3166-1 alpha-2, lower case; subdivisions ISO 3166-2 | `geo:ir`, `geo:ir-07`, `geo:ae` |
 | `lang:` | language or locale | BCP 47 | `lang:fa`, `lang:fa-AF`, `lang:ar-AE` |
-| `org:` | organisation type | this folder | `org:multi-branch` |
-| `dept:` | department or function | this folder (APQC-style) | `dept:sales` |
+| `org:` | organisation type | `data/platform/org/org-types.csv` (the single home) | `org:multi-branch` |
+| `dept:` | department or function | `data/platform/org/departments.csv` (the single home; `dept:operations` is an alias of `dept:ops`) | `dept:sales` |
 | `bm:` | business model | this folder | `bm:appointment` |
 | `web:` | website or app type | this folder | `web:booking-portal` |
 | `wf:` | workflow | this folder | `wf:lead-to-customer` |
