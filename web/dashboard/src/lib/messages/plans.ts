@@ -1,15 +1,19 @@
+import { bilingual, LOCALE, resolve } from '$lib/i18n';
+import { PLANS as EN_PLANS, PLAN_FIELD_ERRORS as EN_PLAN_FIELD_ERRORS } from './en/plans';
+
 /** Copy for the plans screen (#92): plans end users buy, and their purchases. */
 import type { PurchaseStatus } from '$lib/api/plans';
 
 /** Rials shown as toman, in Persian digits: «۱۵۰٬۰۰۰ تومان». */
 export function toman(rial: number): string {
-	return `${Math.trunc(rial / 10).toLocaleString('fa-IR')} تومان`;
+	return `${Math.trunc(rial / 10).toLocaleString(NUM)} ${resolve(LOCALE, 'تومان', 'toman')}`;
 }
 
+const NUM = resolve(LOCALE, 'fa-IR', 'en-US');
 export const GB = 1_000_000_000;
 export const MB = 1_000_000;
 
-export const PLANS = {
+export const PLANS = bilingual({
 	nav: 'طرح‌ها و فروش',
 	title: 'طرح‌ها و فروش',
 	intro: 'طرح‌هایی که کاربران سایت می‌خرند، و خریدهای آن‌ها. پرداخت از درگاه زیبال انجام می‌شود.',
@@ -74,21 +78,22 @@ export const PLANS = {
 		expired: 'منقضی',
 		refunded: 'بازپرداخت‌شده'
 	} as Record<PurchaseStatus, string>
-};
+}, EN_PLANS);
 
 function bytes(n: number): string {
-	if (n >= GB && n % GB === 0) return `${(n / GB).toLocaleString('fa-IR')} گیگابایت`;
-	if (n >= MB && n % MB === 0) return `${(n / MB).toLocaleString('fa-IR')} مگابایت`;
-	return `${n.toLocaleString('fa-IR')} بایت`;
+	const u = bilingual({ gb: 'گیگابایت', mb: 'مگابایت', b: 'بایت' }, { gb: 'GB', mb: 'MB', b: 'bytes' });
+	if (n >= GB && n % GB === 0) return `${(n / GB).toLocaleString(NUM)} ${u.gb}`;
+	if (n >= MB && n % MB === 0) return `${(n / MB).toLocaleString(NUM)} ${u.mb}`;
+	return `${n.toLocaleString(NUM)} ${u.b}`;
 }
 
 /** One Persian line per quota; unknown keys show their name. */
 export function quotaLines(q: Record<string, number>): string[] {
-	return Object.entries(q).map(([k, v]) => PLANS.quota[k]?.(v) ?? `${k}: ${v.toLocaleString('fa-IR')}`);
+	return Object.entries(q).map(([k, v]) => PLANS.quota[k]?.(v) ?? `${k}: ${v.toLocaleString(NUM)}`);
 }
 
 /** Field and root codes the plan commands return. */
-export const PLAN_FIELD_ERRORS: Record<string, string> = {
+export const PLAN_FIELD_ERRORS: Record<string, string> = bilingual({
 	taken: 'طرح دیگری همین نشانی را دارد.',
 	multipleOf: 'قیمت باید تومان کامل باشد.',
 	minimum: 'کمتر از حد مجاز است.',
@@ -97,4 +102,4 @@ export const PLAN_FIELD_ERRORS: Record<string, string> = {
 	maxLength: 'بلندتر از حد مجاز است.',
 	refunded: 'این خرید پیش‌تر بازپرداخت شده است.',
 	not_paid: 'فقط خرید پرداخت‌شده بازپرداخت می‌شود.'
-};
+}, EN_PLAN_FIELD_ERRORS);
