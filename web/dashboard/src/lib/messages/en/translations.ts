@@ -10,6 +10,7 @@ export const TRANSLATIONS = {
 	siteName: 'Site name and tagline',
 	chrome: 'Menu and footer',
 	page: (title: string) => `Page: ${title}`,
+	post: (title: string) => `Post: ${title}`,
 	progress: (done: number, total: number) => `${done} of ${total} translated`,
 	base: 'Persian text',
 	translation: 'Translation',
@@ -24,7 +25,7 @@ export const TRANSLATIONS = {
 		title: 'Title',
 		block: (id: string, prop: string) => `Block "${id}" — ${prop}`,
 		item: (id: string, list: string, prop: string) => `Block "${id}" — ${list}, ${prop}`,
-		other: (p: string) => p
+		other: (p: string) => (p === 'body' ? 'Text' : p)
 	},
 	empty: 'This part has no text to translate.',
 	errors: {
