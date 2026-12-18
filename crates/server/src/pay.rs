@@ -70,7 +70,13 @@ async fn callback(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Redirect {
-    let Some(track) = q.get("trackId").map(|t| t.trim()).filter(|t| !t.is_empty()) else {
+    // Zibal calls back with `trackId`, ZarinPal with `Authority` (its track id).
+    let Some(track) = q
+        .get("trackId")
+        .or_else(|| q.get("Authority"))
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+    else {
         return Redirect::to(&format!("{RETURN_PATH}?topup=unknown"));
     };
     let intent = state.payments.lookup(track).await.ok().flatten();

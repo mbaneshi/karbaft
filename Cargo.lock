@@ -1659,6 +1659,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-zarinpal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-zibal"
 version = "0.1.0"
 dependencies = [
@@ -1700,6 +1714,7 @@ dependencies = [
  "karb-provider-openai-compat",
  "karb-provider-s3",
  "karb-provider-smsgate",
+ "karb-provider-zarinpal",
  "karb-provider-zibal",
  "mime_guess",
  "minijinja",
