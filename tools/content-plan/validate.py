@@ -10,7 +10,7 @@ ENUM = {
     "claim_status": {"available","coming","vision"},
     "cta": {"demo","quote","consult","trial","read-next"},
     "priority": {"P0","P1","P2","P3"},
-    "status": {"planned"},
+    "status": {"planned","briefed","drafted","reviewed","approved","published"},
     "category": {"industries","agents","workflows","features","countries","web-types","organisations","business-models","comparisons","integrations","localisation"},
 }
 CAPS = None
