@@ -49,4 +49,4 @@ Result on 2026-12-18 (debug build, laptop): base kit 9 of 9, families 1,931 with
 
 ## Reading it back
 
-The derived facts are plain tables for now. A read function that returns a licence's items with the new fields (authority, gateway, mode, base-kit flag, family size) is the next step of the plan (Task 4); the journeys module will use it for the base-kit stage, the by-authority checks and "N other licences share these requirements".
+`licenses::items(read, id)` (a plain read function over a read snapshot, no command) returns a licence with its items and the v2 fields: per item the gateway, the mode, the authority that answers and whether it is in the base kit; per licence who may apply (`receiver_types` and the three flags) and the size of its family (itself included; 0 when derive has not run or it has nothing to compare). A site that never imported the new fields or never derived gets the raw fields and "no family, no base kit", not an error. The journeys module uses it for the base-kit stage, the by-authority checks and "N other licences share these requirements".
