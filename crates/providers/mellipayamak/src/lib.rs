@@ -76,8 +76,9 @@ impl MelliPayamak {
     }
 
     /// The auth fields of a request. UNCONFIRMED (issue #502, open point 1):
-    /// the public docs say code 110 means "use an ApiKey instead of the
-    /// password" but not how it is sent. Until the panel PDF confirms it, the
+    /// the "key in the password field" rule below is a guess. The public docs
+    /// say code 110 means "use an ApiKey instead of the password" but not how
+    /// it is sent. Until `webservice-send.pdf` or a real test confirms it, the
     /// secret goes in the `password` field. This is the only place to change.
     fn auth_fields(&self) -> [(&'static str, &str); 2] {
         [("username", &self.username), ("password", &self.secret)]
