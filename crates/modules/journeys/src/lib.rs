@@ -12,11 +12,13 @@
 mod definitions;
 mod engine;
 mod model;
+mod pages;
 mod source_licenses;
 
 pub use definitions::LICENSES;
 pub use engine::build;
 pub use model::{AudienceRule, Definition, Facts, Item, MarkedItem, Roadmap, Stage, StageDef};
+pub use pages::{APPLICANTS, assessment_page, roadmap_page};
 pub use source_licenses::{LicenseHeader, from_license};
 
 use karb_core::sdk::{Module, ModuleBuilder};
@@ -27,5 +29,7 @@ impl Module for Journeys {
     fn manifest(&self) -> &'static str {
         include_str!("../module.toml")
     }
-    fn register(&self, _m: &mut ModuleBuilder) {}
+    fn register(&self, m: &mut ModuleBuilder) {
+        pages::register(m);
+    }
 }

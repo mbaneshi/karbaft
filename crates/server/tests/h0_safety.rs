@@ -434,6 +434,11 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         None,
         cfg!(feature = "licenses"),
     ),
+    // The journeys choice of applicant: reads one licence's header; no form, no script.
+    ("journeys", "/assessment", None, cfg!(feature = "journeys")),
+    // The staged roadmap of one licence; answers live in the query string only,
+    // nothing a visitor can write; the page is noindex.
+    ("journeys", "/roadmap", None, cfg!(feature = "journeys")),
 ];
 
 #[tokio::test]
