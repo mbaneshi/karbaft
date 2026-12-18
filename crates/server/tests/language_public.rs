@@ -879,3 +879,199 @@ async fn the_missing_template_is_a_valid_import_file() {
     .unwrap();
     assert!(r.changed >= 1);
 }
+
+// --- slice 2c: the lead form in the visitor's language, foreign numbers ---
+
+#[cfg(feature = "leads")]
+fn urlenc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// POSTs the form of block `c1` on page `contact`; returns status, location, body.
+#[cfg(feature = "leads")]
+async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
+    let peer: std::net::SocketAddr = "203.0.113.7:40000".parse().unwrap();
+    let body = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}", urlenc(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/f/contact/c1")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .extension(axum::extract::ConnectInfo(peer))
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, location, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+/// A `contact` page with a lead form, translated and published in English.
+#[cfg(feature = "leads")]
+async fn english_contact_page(app: &Router, state: &AppState, cookie: &str) {
+    create_page(
+        app,
+        cookie,
+        "contact",
+        "تماس",
+        json!([{"id": "c1", "type": "form", "props": {"target": "lead"}}]),
+    )
+    .await;
+    let id = page_id(state, "contact").await;
+    translate(state, ("page", &id), json!({"title": "Contact"}), true).await;
+}
+
+#[cfg(feature = "leads")]
+async fn leads(state: &AppState) -> Vec<Value> {
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM leads_lead")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|r| serde_json::from_str(r).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn the_english_form_speaks_english_and_carries_its_language() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    english_contact_page(&app, &state, &cookie).await;
+    let (status, en) = get(&app, "/en/contact").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"name="lang" value="en""#), "{en}");
+    for word in [
+        "<label>Name<input",
+        "<label>Phone<input",
+        "<label>Message<textarea",
+        ">Send</button>",
+    ] {
+        assert!(en.contains(word), "{word}: {en}");
+    }
+    assert!(!en.contains("نام<input"), "no Persian label left");
+    let (_, fa) = get(&app, "/contact").await;
+    assert!(
+        !fa.contains(r#"name="lang""#),
+        "the Persian form is unchanged"
+    );
+    assert!(fa.contains("نام<input") && fa.contains("تلفن<input"));
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn a_foreign_number_is_accepted_on_the_english_form() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    english_contact_page(&app, &state, &cookie).await;
+    let (status, location, body) = post_form(
+        &app,
+        &[
+            ("lang", "en"),
+            ("name", "Ada"),
+            ("phone", "+44 20 7946 0958"),
+            ("message", "hello"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(location.as_deref(), Some("/en/contact?sent=1#c1"));
+    let all = leads(&state).await;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["phone"], "+442079460958");
+    let lang: Option<String> = sqlx::query_scalar(
+        "SELECT lang FROM record_language WHERE target_id IN (SELECT id FROM leads_lead)",
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        lang.as_deref(),
+        Some("en"),
+        "the lead remembers its language"
+    );
+    let sms: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE recipient LIKE '%7946%'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(sms, 0, "nothing is sent to a foreign number");
+    // The thank-you note is English.
+    let (_, thanks) = get(&app, "/en/contact?sent=1").await;
+    assert!(
+        thanks.contains("Thank you") || thanks.contains("received"),
+        "{thanks}"
+    );
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn a_bad_number_on_the_english_form_is_refused_in_english() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    english_contact_page(&app, &state, &cookie).await;
+    let (status, _, body) = post_form(
+        &app,
+        &[("lang", "en"), ("name", "Ada"), ("phone", "+44 20")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(r#"<html lang="en" dir="ltr">"#), "{body}");
+    assert!(body.contains("valid phone number"), "{body}");
+    assert!(body.contains(r#"value="+44 20""#), "what was typed is kept");
+    assert!(leads(&state).await.is_empty());
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn a_persian_only_site_still_refuses_foreign_numbers() {
+    let (app, state, cookie, _d) = persian_site().await;
+    create_page(
+        &app,
+        &cookie,
+        "contact",
+        "تماس",
+        json!([{"id": "c1", "type": "form", "props": {"target": "lead"}}]),
+    )
+    .await;
+    let (status, _, body) =
+        post_form(&app, &[("name", "Ada"), ("phone", "+44 20 7946 0958")]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("شمارهٔ موبایل درست نیست."), "{body}");
+    assert!(leads(&state).await.is_empty());
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn a_language_that_is_off_is_ignored_by_the_form() {
+    let (app, state, cookie, _d) = persian_site().await;
+    enable_english(&state).await;
+    english_contact_page(&app, &state, &cookie).await;
+    let (status, location, body) = post_form(
+        &app,
+        &[("lang", "ar"), ("name", "Ada"), ("phone", "09123456789")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(
+        location.as_deref(),
+        Some("/contact?sent=1#c1"),
+        "Arabic is off: back to Persian"
+    );
+}
