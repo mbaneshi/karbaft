@@ -1046,6 +1046,24 @@ pub struct SettingsPatch {
     pub recontact_days: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_base: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pulse_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub followup_asset_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_followups: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_days: Option<u32>,
+}
+
+/// A follow-up tag is empty (no follow-up) or the `growth_asset.tag` shape.
+fn followup_tag_ok(tag: &str) -> bool {
+    tag.is_empty()
+        || ((3..=40).contains(&tag.len())
+            && !tag.starts_with('-')
+            && tag
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
 }
 
 pub struct SetOutreachSettings {
@@ -1055,13 +1073,26 @@ pub struct SetOutreachSettings {
 #[async_trait]
 impl Command for SetOutreachSettings {
     const NAME: &'static str = "crm.outreach.settings_set";
-    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base); fields left out keep their stored value. Returns the stored settings.";
+    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse); fields left out keep their stored value. Returns the stored settings.";
     const PERMISSION: &'static str = "crm_outreach_settings:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SettingsPatch;
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: SettingsPatch) -> Result<Value, CommandError> {
+        if input.max_followups.is_some_and(|n| n > 10) {
+            return Ok(refused("max_followups_range"));
+        }
+        if input.stale_days.is_some_and(|n| !(1..=365).contains(&n)) {
+            return Ok(refused("stale_days_range"));
+        }
+        if input
+            .followup_asset_tag
+            .as_deref()
+            .is_some_and(|t| !followup_tag_ok(t))
+        {
+            return Ok(refused("followup_tag_shape"));
+        }
         let mut tx = self.db.write(Self::NAME).await?;
         let existing: Option<(String, i64)> =
             sqlx::query_as("SELECT id, version FROM crm_crm_outreach_settings LIMIT 1")

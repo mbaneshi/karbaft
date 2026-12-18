@@ -299,6 +299,11 @@ pub struct Opportunity {
         extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
     )]
     pub notes: String,
+    /// Set by the pulse when an open opportunity has had no activity for
+    /// `OutreachSettings::stale_days`; never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "بی‌حرکت", "x-hidden" = true))]
+    pub stale: bool,
 }
 
 impl Entity for Opportunity {
@@ -317,6 +322,7 @@ impl Entity for Opportunity {
         "demo_tag",
         "source_campaign",
         "notes",
+        "stale",
     ];
 
     /// A lost opportunity says why.
@@ -647,7 +653,8 @@ pub enum OutreachKey {
 #[schemars(extend(
     "x-order" = [
         "key", "cold_sms_enabled", "optout_line", "daily_cap", "quiet_from_hour",
-        "quiet_to_hour", "timezone", "recontact_days", "link_base"
+        "quiet_to_hour", "timezone", "recontact_days", "link_base", "pulse_enabled",
+        "followup_asset_tag", "max_followups", "stale_days"
     ],
     "x-icon" = "settings",
     "x-section" = "audience",
@@ -682,8 +689,29 @@ pub struct OutreachSettings {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://karbaft.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
     pub link_base: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "ضربان پیگیری", "x-hint" = "روشن: پیگیری‌ها خودکار پیش‌نویس می‌شوند؛ چیزی بدون تأیید شما فرستاده نمی‌شود."))]
+    pub pulse_enabled: bool,
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = "^([a-z0-9][a-z0-9-]{2,39})?$"),
+        extend("x-label" = "برچسب پیام پیگیری", "x-widget" = "text", "x-hint" = "برچسب یک پیام آمادهٔ بانک پیام‌ها؛ خالی: پیگیری پیش‌نویس نمی‌شود.")
+    )]
+    pub followup_asset_tag: String,
+    #[serde(default = "default_max_followups")]
+    #[schemars(range(min = 0, max = 10), extend("x-label" = "حداکثر پیگیری", "x-hint" = "از ۰ تا ۱۰ پیگیری برای هر فرصت."))]
+    pub max_followups: u32,
+    #[serde(default = "default_stale_days")]
+    #[schemars(range(min = 1, max = 365), extend("x-label" = "روز تا بی‌حرکت", "x-hint" = "فرصت باز بدون فعالیت پس از این تعداد روز بی‌حرکت علامت می‌خورد."))]
+    pub stale_days: u32,
 }
 
+fn default_max_followups() -> u32 {
+    2
+}
+fn default_stale_days() -> u32 {
+    30
+}
 fn default_daily_cap() -> u32 {
     20
 }
@@ -712,6 +740,10 @@ impl Default for OutreachSettings {
             timezone: default_timezone(),
             recontact_days: default_recontact_days(),
             link_base: String::new(),
+            pulse_enabled: false,
+            followup_asset_tag: String::new(),
+            max_followups: default_max_followups(),
+            stale_days: default_stale_days(),
         }
     }
 }
@@ -731,6 +763,10 @@ impl Entity for OutreachSettings {
         "timezone",
         "recontact_days",
         "link_base",
+        "pulse_enabled",
+        "followup_asset_tag",
+        "max_followups",
+        "stale_days",
     ];
 
     /// A real time zone name, distinct quiet-hour ends (equal would mean

@@ -914,6 +914,69 @@ async fn settings_set_upserts_and_validates() {
     assert_eq!(err.code(), "validation.failed");
 }
 
+#[tokio::test]
+async fn settings_default_pulse_off() {
+    let s = site().await;
+    let out = s
+        .run("crm.outreach.settings_set", json!({"daily_cap": 5}))
+        .await
+        .unwrap();
+    assert_eq!(out["pulse_enabled"], false);
+    assert_eq!(out["followup_asset_tag"], "");
+    assert_eq!(out["max_followups"], 2);
+    assert_eq!(out["stale_days"], 30);
+}
+
+#[tokio::test]
+async fn settings_set_takes_the_pulse_fields() {
+    let s = site().await;
+    let out = s
+        .run(
+            "crm.outreach.settings_set",
+            json!({"pulse_enabled": true, "followup_asset_tag": "follow-up-1", "max_followups": 4, "stale_days": 45}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["pulse_enabled"], true);
+    assert_eq!(out["followup_asset_tag"], "follow-up-1");
+    assert_eq!(out["max_followups"], 4);
+    assert_eq!(out["stale_days"], 45);
+    // A partial patch keeps them; the bounds are inclusive.
+    let out = s
+        .run(
+            "crm.outreach.settings_set",
+            json!({"max_followups": 0, "stale_days": 365, "followup_asset_tag": ""}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["pulse_enabled"], true);
+    assert_eq!(out["max_followups"], 0);
+    assert_eq!(out["stale_days"], 365);
+    assert_eq!(out["followup_asset_tag"], "");
+}
+
+#[tokio::test]
+async fn settings_set_refuses_bad_pulse_values() {
+    let s = site().await;
+    for (patch, code) in [
+        (json!({"max_followups": 11}), "max_followups_range"),
+        (json!({"stale_days": 0}), "stale_days_range"),
+        (json!({"stale_days": 366}), "stale_days_range"),
+        (json!({"followup_asset_tag": "ab"}), "followup_tag_shape"),
+        (json!({"followup_asset_tag": "Bad Tag"}), "followup_tag_shape"),
+        (json!({"followup_asset_tag": "-abc"}), "followup_tag_shape"),
+        (
+            json!({"followup_asset_tag": "a".repeat(41)}),
+            "followup_tag_shape",
+        ),
+    ] {
+        let out = s.run("crm.outreach.settings_set", patch).await.unwrap();
+        assert_eq!(out["refused"], code);
+    }
+    // Nothing was stored by a refusal.
+    assert!(s.list("crm_outreach_settings").await.is_empty());
+}
+
 /// Runs `check`, then `approve`, on the same draft and returns both codes.
 async fn check_then_approve(s: &Site, id: &str) -> (Value, Value) {
     let check = run_day(s, "crm.outreach.check", json!({"id": id}))
