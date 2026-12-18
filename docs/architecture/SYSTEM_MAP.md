@@ -15,6 +15,7 @@
 | `appointments` | نوبت‌دهی | 0.1.0 |  | appointments |
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
+| `journeys` | سفرها | 0.1.0 |  | journeys |
 
 ## Commands (102)
 
