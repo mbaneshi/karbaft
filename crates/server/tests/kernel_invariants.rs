@@ -939,6 +939,22 @@ async fn prepare(w: &World, name: &str) -> Value {
             "source_url": "https://example.test/k1", "retrieved_at": "2026-11-25T19:06:48Z",
             "items": [{"kind": "cost", "seq": 1, "label": "هزینه"}],
         }]}),
+        // Licences: one licence with a guide and one inquiry is seeded, so derive
+        // has something to compute; it writes the base kit and the families and
+        // logs the run.
+        "licenses.derive" => {
+            for sql in [
+                "INSERT OR IGNORE INTO licenses_license
+                    (id, title, sector, guide, source_url, retrieved_at)
+                 VALUES ('k1-license', 'مجوز', 'صنفی', 'راهنما',
+                         'https://example.test/k1', '2026-11-25T19:06:48Z')",
+                "INSERT OR IGNORE INTO licenses_item (license_id, kind, seq, label)
+                 VALUES ('k1-license', 'inquiry', 1, 'استعلام')",
+            ] {
+                sqlx::query(sql).execute(&w.state.pool).await.unwrap();
+            }
+            json!({})
+        }
         // Translations: English is switched on, a page exists; `delete` removes
         // what `set` wrote first.
         "translation.set" | "translation.delete" => {
