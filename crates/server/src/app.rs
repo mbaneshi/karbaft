@@ -35,6 +35,7 @@ use karb_provider_bale::Bale;
 use karb_provider_kavenegar::Kavenegar;
 use karb_provider_openai_compat::OpenAiCompat;
 use karb_provider_smsgate::{Limits, SmsGate};
+use karb_provider_zarinpal::Zarinpal;
 use karb_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -198,6 +199,19 @@ pub fn capabilities_and_gates(
             a.token.clone(),
             a.model.clone(),
             Duration::from_secs(a.timeout_secs),
+        )?));
+    }
+    anyhow::ensure!(
+        config.zibal.is_none() || config.zarinpal.is_none(),
+        "[zibal] and [zarinpal] are both set: a site has one payment provider"
+    );
+    if let Some(z) = &config.zarinpal {
+        caps = caps.with_payments(Arc::new(Zarinpal::new(
+            z.merchant.clone(),
+            z.api_base
+                .clone()
+                .unwrap_or_else(karb_provider_zarinpal::default_api_base),
+            Duration::from_secs(z.timeout_secs),
         )?));
     }
     if let Some(z) = &config.zibal {
@@ -760,6 +774,25 @@ mod tests {
         .unwrap();
         assert!(caps.has("messenger"));
         assert!(!format!("{caps:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn zarinpal_config_gives_the_payments_capability_and_excludes_zibal() {
+        let mut c = config(None);
+        c.zarinpal = Some(karb_core::config::ZarinpalConfig {
+            merchant: "m-SECRET".into(),
+            api_base: None,
+            timeout_secs: 5,
+        });
+        let caps = capabilities(&c).unwrap();
+        assert_eq!(caps.payments().unwrap().id(), "zarinpal");
+        assert!(!format!("{caps:?}").contains("SECRET"));
+        c.zibal = Some(karb_core::config::ZibalConfig {
+            merchant: "m".into(),
+            api_base: None,
+            timeout_secs: 5,
+        });
+        assert!(capabilities(&c).is_err());
     }
 
     #[test]

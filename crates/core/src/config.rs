@@ -37,6 +37,10 @@ pub struct Config {
     /// payments capability, and top-up is refused.
     #[serde(default)]
     pub zibal: Option<ZibalConfig>,
+    /// `[zarinpal]`: ZarinPal as the payment gateway instead of Zibal. A site
+    /// has ONE payment provider: setting both is a startup error.
+    #[serde(default)]
+    pub zarinpal: Option<ZarinpalConfig>,
     /// `[wallet]`: operator settings for the prepaid wallet (#59).
     #[serde(default)]
     pub wallet: Option<WalletConfig>,
@@ -401,6 +405,74 @@ impl<'de> Deserialize<'de> for ZibalConfig {
 impl std::fmt::Debug for ZibalConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ZibalConfig")
+            .field("merchant", &"[redacted]")
+            .field("api_base", &self.api_base.as_ref().map(|u| u.as_str()))
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
+}
+
+/// `[zarinpal]`. Hand-deserialized like `BaleConfig`: no error quotes a value,
+/// so the merchant id cannot leak through a config error.
+#[derive(Clone)]
+pub struct ZarinpalConfig {
+    /// Secret: never logged or shown. Fake ids work on the sandbox api_base.
+    pub merchant: String,
+    /// Default `https://payment.zarinpal.com/ (sandbox: https://sandbox.zarinpal.com/)`.
+    pub api_base: Option<url::Url>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for ZarinpalConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<ZarinpalConfig, D::Error> {
+        use serde::de::Error;
+        let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
+            return Err(D::Error::custom("[zarinpal] must be a table"));
+        };
+        if let Some(k) = t
+            .keys()
+            .find(|k| !matches!(k.as_str(), "merchant" | "api_base" | "timeout_secs"))
+        {
+            let k: String = k.chars().take(32).collect();
+            return Err(D::Error::custom(format!(
+                "unknown key `{k}` in [zarinpal]; expected `merchant`, `api_base` or `timeout_secs`"
+            )));
+        }
+        let merchant = match t.get("merchant") {
+            Some(toml::Value::String(s)) if !s.trim().is_empty() => s.clone(),
+            Some(toml::Value::String(_)) => {
+                return Err(D::Error::custom("[zarinpal] merchant is empty"));
+            }
+            Some(_) => return Err(D::Error::custom("[zarinpal] merchant must be a string")),
+            None => return Err(D::Error::custom("[zarinpal] merchant is missing")),
+        };
+        let api_base = match t.get("api_base") {
+            None => None,
+            Some(toml::Value::String(s)) => Some(url::Url::parse(s).map_err(|e| {
+                D::Error::custom(format!("[zarinpal] api_base is not a valid url: {e}"))
+            })?),
+            Some(_) => return Err(D::Error::custom("[zarinpal] api_base must be a string")),
+        };
+        let timeout_secs = match t.get("timeout_secs") {
+            None => 20,
+            Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[zarinpal] timeout_secs must be a positive integer",
+                ));
+            }
+        };
+        Ok(ZarinpalConfig {
+            merchant,
+            api_base,
+            timeout_secs,
+        })
+    }
+}
+
+impl std::fmt::Debug for ZarinpalConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ZarinpalConfig")
             .field("merchant", &"[redacted]")
             .field("api_base", &self.api_base.as_ref().map(|u| u.as_str()))
             .field("timeout_secs", &self.timeout_secs)
