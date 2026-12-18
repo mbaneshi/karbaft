@@ -8,6 +8,16 @@ import { toCsv } from "../src/csv.ts";
 import { build } from "./helpers/clinicdb-fixture.ts";
 
 describe("clinicdb", () => {
+  test("empty_string_source_leaves_no_trailing_upstream", () => {
+    const { rows } = readClinicRows(build([{ id: 9, name: "منبع خالی", sources: [""] }]));
+    expect(rows[0]!.usage_restrictions).toBe("find-clinic export");
+  });
+
+  test("no_dangling_upstream_without_sources", () => {
+    const { rows } = readClinicRows(build([{ id: 8, name: "بدون منبع", sources: [] }]));
+    expect(rows[0]!.usage_restrictions).toBe("find-clinic export");
+  });
+
   test("maps_a_clinic_with_provenance", () => {
     const { rows } = readClinicRows(build([{ id: 7, name: "کلینیک تست", phones: ["07132345678"], sources: ["osm", "divar", "osm"] }]));
     expect(rows).toHaveLength(1);

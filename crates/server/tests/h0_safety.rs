@@ -321,6 +321,11 @@ const VISITOR_COMMANDS: &[&str] = &[
     // a 256-bit token from the patient's SMS; cancels only inside the
     // self-cancel window; `Never`, so no agent runs it (Task 13).
     "appointment.cancel_by_link",
+    // `crm.demo_link.open`: the public `/d/<tag>` link. Needs a 12-hex tag
+    // that names an opportunity; returns only its stored, re-validated
+    // https demo address; writes at most one fixed-shape `link_opened`
+    // activity per ten minutes, with no IP, agent or referrer.
+    "crm.demo_link.open",
 ];
 
 /// F1 for visitors: a visitor holding every permission runs only the
