@@ -30,6 +30,23 @@
 | P-14 | Discounts | annual · pioneer · partner | **Annual + time-boxed pioneer**, each versioned | The pioneer dental price is already "locked 1405/9/21" |
 | P-19 | Requests for features that don't exist yet | reject · roadmap · paid custom work · **evaluate: roadmap or paid** | **Evaluate each one**: roadmap if reusable (FD-22), paid custom work otherwise, never a promise of a date | It protects the order of work (FD-42, FD-43) |
 
+## Consolidated recommendations for final approval (2026-12-18)
+
+These combine this register's defaults with the consultant's review of 2026-12-18. **Approving them approves policies only; every monetary amount stays unapproved (FD-53).**
+
+| # | Exact recommendation |
+|---|---|
+| P-1 | Karbaft is a **software platform plus professional services**. The first customers are **micro and small businesses**, starting with dental and the existing packs. |
+| P-2 | **Hybrid open-source model:** an AGPL core that anyone may self-host, plus paid hosting, setup, packs, premium themes, agents and services. Any commercial licence or licence change needs legal review and the founder's approval first. |
+| P-3 | The platform unit is **one business instance**. Seats, modules and consumption are charged on top. |
+| P-4 | **Self-service setup is free where the product makes it possible** (D0). Professional setup (D1–D5) is paid and priced from book 3 (services). |
+| P-8 | Software targets a **70–80% gross margin**, to be tested. Human services have their own margin, calculated separately. The floor is direct cost ÷ (1 − margin). |
+| P-9 | **Four customer-facing families over the nine technical tiers:** Presence · Business · Intelligence · AI Workforce (حضور دیجیتال · کسب‌وکار دیجیتال · کسب‌وکار هوشمند · نیروی کار هوش مصنوعی). Solution pages may show more specific packages. |
+| P-11 | **Standard prices public, custom work by quote.** Each price goes public only after it is approved **and** the founder lifts FD-47 for that page. Until then, every page says "request a quote". |
+| P-13 | **The community edition (self-hosted AGPL), plus public demos and a trial with stated limits** (duration, quotas; synthetic data on demos). |
+| P-14 | **One standard discount policy** based on commitment (annual), volume, market and real cost. A time-boxed pioneer price is allowed. Every discount is versioned, and no discount goes below the delivery floor without an approved subsidy. |
+| P-19 | **Requests for features that don't exist:** evaluate their general value. If reusable, the feature goes on the roadmap (FD-22, FD-42 order); if not, paid custom development. Never promise a date. |
+
 ## Deferred: not needed until the tier or partner exists
 
 P-12 (autonomous operations: base + usage + assurance, hard caps), P-15 (enterprise by contract), P-17 (partner and agency pricing).
