@@ -51,7 +51,7 @@ fn refused(code: &str) -> Value {
 
 /// `Auto` lets a visitor through the autonomy gate; outreach is the
 /// business's own, so these commands fail closed for any visitor.
-fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
+pub(crate) fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
     if ctx.actor.kind == ActorKind::Visitor {
         return Err(CommandError::Forbidden {
             reason: format!("visitors may not run {name}"),
@@ -94,7 +94,7 @@ fn parse<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, CommandError
 
 /// The text of the `growth_asset` tagged `tag` when it is a `message` that is
 /// `approved` or `published`; `None` otherwise.
-async fn usable_asset(
+pub(crate) async fn usable_asset(
     conn: &mut SqliteConnection,
     tag: &str,
 ) -> Result<Option<String>, CommandError> {
@@ -567,38 +567,71 @@ impl Command for DraftOutreach {
     async fn execute(&self, ctx: &Ctx, input: DraftInput) -> Result<Value, CommandError> {
         no_visitors(ctx, Self::NAME)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity).await? else {
+        let out = create_draft(
+            &mut tx,
+            ctx,
+            &input.opportunity,
+            &input.asset_tag,
+            input.channel,
+            input.contact,
+            "",
+        )
+        .await?;
+        // A refusal wrote nothing: the transaction is dropped, not committed.
+        if out.get("refused").is_none() {
+            tx.commit().await?;
+        }
+        Ok(out)
+    }
+}
+
+/// Creates one undecided draft on `opportunity` from the asset tagged
+/// `asset_tag` ({business} and {demo_link} filled in), on the caller's write
+/// transaction; `reason` is stored when not empty (the pulse marks its
+/// follow-ups with it). Returns `{id}` or `{refused: code}`; a refusal writes
+/// nothing. The caller commits.
+pub(crate) async fn create_draft(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    opportunity: &str,
+    asset_tag: &str,
+    channel: OutreachChannel,
+    contact: Option<String>,
+    reason: &str,
+) -> Result<Value, CommandError> {
+    let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity).await? else {
+        return Err(CommandError::EntityNotFound);
+    };
+    let biz_id = opp["business"].as_str().unwrap_or("").to_owned();
+    if let Some(contact) = &contact {
+        let Some((c, _)) = fetch(tx.conn(), SQL_CONTACT, contact).await? else {
             return Err(CommandError::EntityNotFound);
         };
-        let biz_id = opp["business"].as_str().unwrap_or("").to_owned();
-        if let Some(contact) = &input.contact {
-            let Some((c, _)) = fetch(tx.conn(), SQL_CONTACT, contact).await? else {
-                return Err(CommandError::EntityNotFound);
-            };
-            if c["business"].as_str() != Some(biz_id.as_str()) {
-                return Ok(refused("contact_mismatch"));
-            }
+        if c["business"].as_str() != Some(biz_id.as_str()) {
+            return Ok(refused("contact_mismatch"));
         }
-        let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
-        let settings = load_settings(tx.conn()).await?;
-        let Some(template) = usable_asset(tx.conn(), &input.asset_tag).await? else {
-            return Ok(refused("asset_missing"));
-        };
-        let body = match fill(&template, &business.name, &opp, &settings) {
-            Ok(b) => b,
-            Err(code) => return Ok(refused(code)),
-        };
-        let mut data = json!({"opportunity": input.opportunity, "asset_tag": input.asset_tag,
-                              "channel": input.channel, "body": body, "state": "draft"});
-        if let Some(c) = input.contact {
-            data["contact"] = json!(c);
-        }
-        let seal = sealed(tx.conn(), Seal::Draft).await?;
-        let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
-        seal.done(tx.conn()).await?;
-        tx.commit().await?;
-        Ok(json!({ "id": id }))
     }
+    let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
+    let settings = load_settings(tx.conn()).await?;
+    let Some(template) = usable_asset(tx.conn(), asset_tag).await? else {
+        return Ok(refused("asset_missing"));
+    };
+    let body = match fill(&template, &business.name, &opp, &settings) {
+        Ok(b) => b,
+        Err(code) => return Ok(refused(code)),
+    };
+    let mut data = json!({"opportunity": opportunity, "asset_tag": asset_tag,
+                          "channel": channel, "body": body, "state": "draft"});
+    if let Some(c) = contact {
+        data["contact"] = json!(c);
+    }
+    if !reason.is_empty() {
+        data["reason"] = json!(reason);
+    }
+    let seal = sealed(tx.conn(), Seal::Draft).await?;
+    let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
+    seal.done(tx.conn()).await?;
+    Ok(json!({ "id": id }))
 }
 
 // ------------------------------------------------------------------ check
