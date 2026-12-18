@@ -23,7 +23,7 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
+pub(crate) const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 /// `OutreachDraft.body`'s schema maximum.
 const MAX_BODY_CHARS: usize = 1000;
 
@@ -32,16 +32,17 @@ const DRAFT_PERMISSION: &str = "crm_outreach_draft:write";
 /// who write and reject drafts cannot send.
 const APPROVE_PERMISSION: &str = "crm_outreach:approve";
 
-const SQL_OPPORTUNITY: &str = "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";
-const SQL_BUSINESS: &str = "SELECT data, version FROM crm_crm_business WHERE id = ?";
-const SQL_CONTACT: &str = "SELECT data, version FROM crm_crm_contact WHERE id = ?";
+pub(crate) const SQL_OPPORTUNITY: &str =
+    "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";
+pub(crate) const SQL_BUSINESS: &str = "SELECT data, version FROM crm_crm_business WHERE id = ?";
+pub(crate) const SQL_CONTACT: &str = "SELECT data, version FROM crm_crm_contact WHERE id = ?";
 const SQL_DRAFT: &str = "SELECT data, version FROM crm_crm_outreach_draft WHERE id = ?";
 
 fn now(ctx: &Ctx) -> String {
     ctx.clock.now().format(TS).to_string()
 }
 
-fn other(e: impl Into<anyhow::Error>) -> CommandError {
+pub(crate) fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
 
@@ -61,7 +62,7 @@ pub(crate) fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
 }
 
 /// One row's `(data, version)` by id.
-async fn fetch(
+pub(crate) async fn fetch(
     conn: &mut SqliteConnection,
     sql: &'static str,
     id: &str,
@@ -78,7 +79,7 @@ async fn fetch(
 }
 
 /// A row that an `x-ref` guarantees; its absence is an internal error.
-async fn fetch_ref(
+pub(crate) async fn fetch_ref(
     conn: &mut SqliteConnection,
     sql: &'static str,
     id: &str,
@@ -88,7 +89,7 @@ async fn fetch_ref(
         .ok_or_else(|| other(anyhow::anyhow!("a referenced crm row is missing")))
 }
 
-fn parse<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, CommandError> {
+pub(crate) fn parse<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, CommandError> {
     serde_json::from_value(data.clone()).map_err(other)
 }
 
@@ -807,13 +808,14 @@ impl Command for RejectOutreach {
         if !matches!(draft.state, DraftState::Draft | DraftState::Approved) {
             return Ok(refused("wrong_state"));
         }
+        let reason = crate::pulse::keep_followup_marker(&draft.reason, input.reason);
         set_draft(
             &mut tx,
             ctx,
             &input.id,
             data,
             version,
-            json!({"state": "rejected", "reason": input.reason, "decided_at": now(ctx)}),
+            json!({"state": "rejected", "reason": reason, "decided_at": now(ctx)}),
         )
         .await?;
         tx.commit().await?;

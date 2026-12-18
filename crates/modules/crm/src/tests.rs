@@ -274,8 +274,7 @@ fn settings_defaults_match_ruling_seven() {
 
 #[test]
 fn opportunity_stale_defaults_false_and_is_hidden() {
-    let o: Opportunity =
-        serde_json::from_value(json!({"business": "b", "title": "t"})).unwrap();
+    let o: Opportunity = serde_json::from_value(json!({"business": "b", "title": "t"})).unwrap();
     assert!(!o.stale);
     assert!(Opportunity::AUDIT_VALUES.contains(&"stale"));
 }

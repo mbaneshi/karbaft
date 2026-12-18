@@ -1088,6 +1088,7 @@ impl Module for Crm {
         m.command_with(|db| outreach::ReconcileOutreach { db });
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
+        m.command_with(|db| pulse::PulseRun { db });
     }
 }
 
@@ -1100,6 +1101,8 @@ pub use channel::Channel;
 pub use guard::SETUP as GUARD_SETUP;
 pub mod outreach;
 pub use outreach::check_limits;
+mod pulse;
+pub use pulse::FOLLOWUP_REASON;
 
 #[cfg(test)]
 mod tests;
