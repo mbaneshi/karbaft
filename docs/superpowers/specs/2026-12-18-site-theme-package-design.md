@@ -50,7 +50,7 @@ Unverified: whether the override directory is documented for operators, and whet
 | Step | What | Core change? |
 |---|---|---|
 | **T0** | The package for the home page, the About page and the blog: brand tokens, fonts served from the site, templates that replace the default ones, the header, footer, mobile menu and language toggle. The pixel check (§6) runs on these pages | **No.** Replaces existing template names only |
-| **T1** | The boards and accessories pages through the shop module's template overrides: board grid by tier and series, the board page with its spec table, the hull table, accessory lines | **No**, if the shop module's templates cover them. Needs checking against the catalogue the export holds |
+| **T1** | The boards and accessories pages through the shop module's template overrides: board grid by tier and series, the board page with its spec table, the hull table, accessory lines | **No core change**, but T1 **depends on a module step first**: the shop's price field is required (whole rials) and the client has no prices, so the board and list pages would show a price of 0. The shop module needs a "no price" state (a module change, not core). Order it before T1. Whether the module's templates cover the rest needs checking against the catalogue the export holds |
 | **T2** | Behaviour: hero video, consent banner, the cookie settings link. Tags stay off until slice S5 | **Probably.** Script accounting for an override theme; a declared tier (FD-51) |
 | **T3** | Anything T0 to T2 cannot express because a **new template name** or a **new block type** is needed | **Yes.** One small generic hook per pull request: for example "an override may add templates that a page or a module names", and "a site may declare its own block types" |
 | **T4** | The language prefix (RFC Q8): keep `/en/...` and `/ar/...` with English as the base | **Yes.** Already flagged in the RFC. Settled in slice 3 |
@@ -99,13 +99,14 @@ The founder may widen "exact" to every page or narrow it to these. Default: thes
 2. "Exact" on the pages in §7 only, or on every page.
 3. Whether T2's behaviours (hero video, consent banner) must match to the pixel, or only in behaviour.
 4. Who applies the `core-change` label: the founder, on each core pull request, when T2 to T4 start.
+5. Where the package source lives. It holds the client's fonts, images and templates, so it must not land in this public repository: a private repository, or the foreign host only.
 
 ## 11. Roles
 
 | Role | Holder | Does |
 |---|---|---|
 | Approver | the founder | approves this design, sets the threshold, applies the `core-change` label |
-| Coordinator | the lead session | proposes and orders the steps for the founder to assign |
+| Coordinator | the lead session | proposes the order for the founder to approve (report-only; the founder assigns all work) |
 | Builder | a worker, assigned by the founder | builds one step per pull request |
 | Single merger | the release-agent session | merges, tags, and tests the first foreign build on the foreign host |
 | Live site owner | the session that owns the client's live site (this author) | supplies the live pages for comparison and the export; never merges here |
