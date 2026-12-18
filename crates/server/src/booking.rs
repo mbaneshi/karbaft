@@ -18,16 +18,20 @@
 //! client address.
 
 use crate::app::AppState;
-use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter, field_message};
-use crate::public::{FormState, base_ctx, load_page, render_page, server_error};
+use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter, field_message_in};
+use crate::language;
+use crate::public::{FormState, base_ctx, load_page, server_error};
+use crate::wording::t;
 use axum::{
     Form, Router,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, RawPathParams, State},
     http::{HeaderValue, StatusCode, header},
+    middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use karb_core::text::Lang;
 use karb_core::{
     auth::{Actor, ActorKind},
     capability::CapabilityError,
@@ -40,6 +44,7 @@ use karb_core::{
 use minijinja::{Value, context, value::Serde};
 use serde_json::{Map, json};
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 /// The module a booking block needs.
 pub const MODULE: &str = "appointments";
@@ -81,7 +86,7 @@ impl BookingLimits {
 }
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
+    let base = Router::new()
         .route(
             "/b/{slug}/{block_id}/hold",
             post(hold).layer(DefaultBodyLimit::max(BODY_LIMIT)),
@@ -97,7 +102,80 @@ pub fn routes() -> Router<AppState> {
             get(cancel_page)
                 .post(cancel_post)
                 .layer(DefaultBodyLimit::max(BODY_LIMIT)),
+        );
+    // The same flow under `/{lang}` for a second language (ADR 0028, slice 4).
+    let lang = Router::new()
+        .route(
+            "/{lang}/b/{slug}/{block_id}/hold",
+            post(hold).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
+        .route(
+            "/{lang}/b/{slug}/{block_id}/confirm",
+            post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
+        )
+        .route("/{lang}/b/{slug}/{block_id}/code/{booking}", get(code_page))
+        .route("/{lang}/b/{slug}/{block_id}/done/{booking}", get(done_page))
+        .route(
+            "/{lang}/b/cancel/{token}",
+            get(cancel_page)
+                .post(cancel_post)
+                .layer(DefaultBodyLimit::max(BODY_LIMIT)),
+        )
+        .route_layer(middleware::from_fn(lang_scope));
+    base.merge(lang)
+}
+
+tokio::task_local! {
+    /// The language of the booking request being served (Persian when unset).
+    static LANG: Lang;
+}
+
+fn cur() -> Lang {
+    LANG.try_with(|l| *l).unwrap_or(Lang::Fa)
+}
+
+/// `""` for Persian, else `/en`: what the flow's own addresses start with.
+fn lp() -> String {
+    match cur() {
+        Lang::Fa => String::new(),
+        l => format!("/{}", l.as_str()),
+    }
+}
+
+fn w(key: &str) -> &'static str {
+    t(cur(), key)
+}
+
+/// Runs `f` as a request in `lang` (the booking block is rendered inside a
+/// page in a second language).
+pub(crate) async fn with_lang<F: std::future::Future>(lang: Lang, f: F) -> F::Output {
+    LANG.scope(lang, f).await
+}
+
+/// Puts a `/{lang}/b/...` request in its language; a code that is no second
+/// language is a 404 (the language's readiness is checked by [`lang_gate`]).
+async fn lang_scope(params: RawPathParams, req: axum::extract::Request, next: Next) -> Response {
+    let code = params
+        .iter()
+        .find(|(k, _)| *k == "lang")
+        .map(|(_, v)| v.to_owned())
+        .unwrap_or_default();
+    match language::parse(&code) {
+        Some(l) if l != Lang::Fa => LANG.scope(l, next.run(req)).await,
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// `Some(answer)` when the request is in a second language that is not ready.
+async fn lang_gate(state: &AppState) -> Option<Response> {
+    let lang = cur();
+    if lang == Lang::Fa {
+        return None;
+    }
+    match language::for_lang_of(state, lang, language::Subject::Page(None)).await {
+        Some(_) => None,
+        None => Some(closed(state).await),
+    }
 }
 
 /// The visitor's choices so far: `?s=` service, `?p=` provider or `any`,
@@ -188,16 +266,20 @@ fn href(url: String) -> Value {
 
 /// The page's own path: `/` for `home`.
 fn page_path(slug: &str) -> String {
-    if slug == "home" {
-        "/".to_owned()
-    } else {
-        format!("/{slug}")
+    let l = lp();
+    match (slug, l.is_empty()) {
+        ("home", true) => "/".to_owned(),
+        ("home", false) => l,
+        (slug, _) => format!("{l}/{slug}"),
     }
 }
 
 fn visitor(state: &AppState) -> Ctx {
     Ctx {
-        lang: None,
+        lang: match cur() {
+            Lang::Fa => None,
+            l => Some(l),
+        },
         actor: Actor::visitor(vec![VISIT.to_owned()]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -285,10 +367,37 @@ pub(crate) async fn block_view(
             None => q.s.is_none() && services.is_empty() && !all_services.is_empty(),
         };
     let provider_name = match q.p.as_deref() {
-        Some("any") => Some("هر کدام".to_owned()),
+        Some("any") => Some(w("bk_any").to_owned()),
         _ => find("providers", &q.p, "id").and_then(|p| p["name"].as_str().map(str::to_owned)),
     };
     let day = find("days", &q.d, "date");
+    // The module's day names are Jalali and its times use Persian digits:
+    // a second language shows plain dates and Latin digits.
+    let (days, slots) = if cur() == Lang::Fa {
+        (out["days"].clone(), out["slots"].clone())
+    } else {
+        let mut days = out["days"].clone();
+        for d in days.as_array_mut().into_iter().flatten() {
+            if let Some(date) = d["date"].as_str().map(str::to_owned) {
+                d["label"] = date.into();
+            }
+        }
+        let mut slots = out["slots"].clone();
+        for sl in slots.as_array_mut().into_iter().flatten() {
+            if let Some(l) = sl["label"].as_str() {
+                sl["label"] = latin_digits(l).into();
+            }
+        }
+        (days, slots)
+    };
+    let day = day.map(|mut d| {
+        if cur() != Lang::Fa
+            && let Some(date) = d["date"].as_str().map(str::to_owned)
+        {
+            d["label"] = date.into();
+        }
+        d
+    });
     let path = page_path(&page.slug);
     let back = |q: BookingQuery| href(format!("{path}{}#{}", q.query_string(), block.id));
     context! {
@@ -301,9 +410,9 @@ pub(crate) async fn block_view(
         services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
-        provider_question => out["provider_question"].as_str().unwrap_or("نوبت با چه کسی باشد؟"),
-        days => Value::from(Serde(&out["days"])),
-        slots => Value::from(Serde(&out["slots"])),
+        provider_question => out["provider_question"].as_str().unwrap_or(w("bk_who")),
+        days => Value::from(Serde(&days)),
+        slots => Value::from(Serde(&slots)),
         empty_note => out["empty_note"].as_bool().unwrap_or(true),
         service => Value::from(Serde(&service)),
         provider_name => provider_name,
@@ -320,7 +429,7 @@ pub(crate) async fn block_view(
             let page = out["page"].as_u64().unwrap_or(0) as u32;
             back(BookingQuery { s: q.s.clone(), p: q.p.clone(), d: None, w: Some(page + 1) })
         }),
-        action => href(format!("/b/{}/{}/hold", page.slug, block.id)),
+        action => href(format!("{}/b/{}/{}/hold", lp(), page.slug, block.id)),
         // A fresh key per render: a double submit of this form returns the
         // same booking instead of a second one.
         key => state.ids.new_id(),
@@ -349,7 +458,13 @@ async fn booking_block(
 }
 
 async fn page_ctx(state: &AppState, status: StatusCode, template: &str, extra: Value) -> Response {
-    let (site, theme) = base_ctx(state).await;
+    let (site, theme) = match cur() {
+        Lang::Fa => base_ctx(state).await,
+        l => match language::for_lang_of(state, l, language::Subject::Page(None)).await {
+            Some(pl) => crate::public::base_ctx_in(state, None, None, &pl).await,
+            None => base_ctx(state).await,
+        },
+    };
     match state
         .renderer
         .render(template, context! { site, theme, ..extra })
@@ -380,8 +495,8 @@ async fn closed(state: &AppState) -> Response {
         state,
         StatusCode::NOT_FOUND,
         "booking.closed",
-        "نوبت‌دهی در دسترس نیست",
-        "این بخش نوبت‌دهی بسته شده یا وجود ندارد.",
+        w("bk_closed_t"),
+        w("bk_closed_m"),
     )
     .await
 }
@@ -391,15 +506,27 @@ async fn not_found(state: &AppState) -> Response {
         state,
         StatusCode::NOT_FOUND,
         "booking.unknown",
-        "این نوبت پیدا نشد",
-        "نشانی درست نیست یا این نوبت دیگر وجود ندارد.",
+        w("bk_unknown_t"),
+        w("bk_unknown_m"),
     )
     .await
 }
 
+/// The site's name in the request's language (the base name when it has none).
+async fn site_name(state: &AppState) -> String {
+    let base = state.live.site().name.clone();
+    match cur() {
+        Lang::Fa => base,
+        l => language::for_lang_of(state, l, language::Subject::Page(None))
+            .await
+            .and_then(|pl| pl.site.map(|s| s.name))
+            .unwrap_or(base),
+    }
+}
+
 /// The code SMS text (spec §5.5); never logged.
 fn code_text(site: &str, code: &str) -> String {
-    format!("کد تأیید نوبت شما در {site}: {code}")
+    w("bk_sms").replace("{site}", site).replace("{code}", code)
 }
 
 /// A 429 from a code limit, with the wait it gives.
@@ -455,8 +582,8 @@ async fn rate_limited(state: &AppState) -> Response {
         state,
         StatusCode::TOO_MANY_REQUESTS,
         "intake.rate_limited",
-        "تلاش‌ها زیاد بود",
-        "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        w("bk_many_t"),
+        w("bk_many_m"),
     )
     .await;
     res.headers_mut()
@@ -472,11 +599,11 @@ fn see_other(state: &AppState, to: String) -> Response {
 }
 
 fn done_url(slug: &str, block_id: &str, booking: &str) -> String {
-    format!("/b/{slug}/{block_id}/done/{booking}")
+    format!("{}/b/{slug}/{block_id}/done/{booking}", lp())
 }
 
 fn code_url(slug: &str, block_id: &str, booking: &str) -> String {
-    format!("/b/{slug}/{block_id}/code/{booking}")
+    format!("{}/b/{slug}/{block_id}/code/{booking}", lp())
 }
 
 /// «این زمان همین حالا گرفته شد», with a link back keeping the choices.
@@ -555,17 +682,21 @@ fn field_errors(e: &FieldErrors, keys: &[String]) -> BTreeMap<String, String> {
                 None if rest == "name" || rest == "mobile" => rest.to_owned(),
                 _ => return None,
             };
-            Some((field, field_message(code).to_owned()))
+            Some((field, field_message_in(cur(), code).to_owned()))
         })
         .collect()
 }
 
 pub async fn hold(
     State(state): State<AppState>,
-    Path((slug, block_id)): Path<(String, String)>,
+    Path(p): Path<HashMap<String, String>>,
     ClientKey(client): ClientKey,
     Form(fields): Form<Vec<(String, String)>>,
 ) -> Response {
+    let (slug, block_id) = (p["slug"].clone(), p["block_id"].clone());
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
     // 0. The published page, its booking block and the module.
     let (page, block) = match booking_block(&state, &slug, &block_id).await {
         Ok(Some(found)) => found,
@@ -633,8 +764,9 @@ pub async fn hold(
         } else {
             "maxLength"
         };
-        let errors = BTreeMap::from([("name".to_owned(), field_message(code).to_owned())]);
-        return render_page(&state, &page, &rerender(errors), false, None).await;
+        let errors =
+            BTreeMap::from([("name".to_owned(), field_message_in(cur(), code).to_owned())]);
+        return crate::forms::render_in_lang(&state, &page, &rerender(errors), cur()).await;
     }
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
 
@@ -670,8 +802,8 @@ pub async fn hold(
                 &state,
                 wait,
                 "booking.codes_limited",
-                "پیامک‌ها زیاد بود",
-                "پیامک‌های کد زیاد فرستاده شده؛ کمی بعد دوباره امتحان کنید.",
+                w("bk_smsmany_t"),
+                w("bk_smsmany_m"),
             )
             .await;
         }
@@ -707,8 +839,8 @@ pub async fn hold(
                         &state,
                         StatusCode::CONFLICT,
                         "limit.mobile",
-                        "نوبت‌های این شماره به سقف رسیده",
-                        "این شماره از قبل نوبت آینده دارد؛ برای نوبت دیگر با ما تماس بگیرید.",
+                        w("bk_cap_t"),
+                        w("bk_cap_m"),
                     )
                     .await
                 }
@@ -721,7 +853,7 @@ pub async fn hold(
                         tracing::warn!(codes = ?e.codes, "booking hold rejected");
                         return taken(&state, &page, &block, &query).await;
                     }
-                    render_page(&state, &page, &rerender(errors), false, None).await
+                    crate::forms::render_in_lang(&state, &page, &rerender(errors), cur()).await
                 }
                 code => {
                     tracing::warn!(code = %code, "booking hold refused");
@@ -748,7 +880,7 @@ pub async fn hold(
             release_hold(&state, booking).await;
             return closed(&state).await;
         };
-        let text = code_text(&state.live.site().name, code);
+        let text = code_text(&site_name(&state).await, code);
         if let Err(e) = state.end_users.sms.send(&phone, &text).await {
             // Never the number, the code or the text in the log.
             let kind = match e {
@@ -764,8 +896,8 @@ pub async fn hold(
                 &state,
                 StatusCode::SERVICE_UNAVAILABLE,
                 "booking.sms_failed",
-                "پیامک فرستاده نشد",
-                "ارسال پیامک ناموفق بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+                w("bk_smsfail_t"),
+                w("bk_smsfail_m"),
             )
             .await;
         }
@@ -820,12 +952,20 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
         .await
         .and_then(|t| t.parse().ok())
         .unwrap_or(chrono_tz::Asia::Tehran);
+    let fa = cur() == Lang::Fa;
     let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
         .ok()
-        .map(day_label);
-    let time = DateTime::parse_from_rfc3339(s("start_at"))
-        .ok()
-        .map(|t| persian_digits(&t.with_timezone(&tz).format("%H:%M").to_string()));
+        .map(|d| {
+            if fa {
+                day_label(d)
+            } else {
+                d.format("%Y-%m-%d").to_string()
+            }
+        });
+    let time = DateTime::parse_from_rfc3339(s("start_at")).ok().map(|t| {
+        let hm = t.with_timezone(&tz).format("%H:%M").to_string();
+        if fa { persian_digits(&hm) } else { hm }
+    });
     Summary { service, day, time }
 }
 
@@ -851,7 +991,7 @@ async fn render_code(
         status,
         "booking/code.html",
         context! {
-            action => href(format!("/b/{slug}/{block_id}/confirm")),
+            action => href(format!("{}/b/{slug}/{block_id}/confirm", lp())),
             booking,
             error,
             service => held.service,
@@ -864,8 +1004,16 @@ async fn render_code(
 
 pub async fn code_page(
     State(state): State<AppState>,
-    Path((slug, block_id, booking)): Path<(String, String, String)>,
+    Path(p): Path<HashMap<String, String>>,
 ) -> Response {
+    let (slug, block_id, booking) = (
+        p["slug"].clone(),
+        p["block_id"].clone(),
+        p["booking"].clone(),
+    );
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
     let (page, block) = match booking_block(&state, &slug, &block_id).await {
         Ok(Some(found)) => found,
         Ok(None) => return closed(&state).await,
@@ -892,10 +1040,14 @@ pub async fn code_page(
 
 pub async fn confirm(
     State(state): State<AppState>,
-    Path((slug, block_id)): Path<(String, String)>,
+    Path(p): Path<HashMap<String, String>>,
     ClientKey(client): ClientKey,
     Form(fields): Form<Vec<(String, String)>>,
 ) -> Response {
+    let (slug, block_id) = (p["slug"].clone(), p["block_id"].clone());
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
     let (page, block) = match booking_block(&state, &slug, &block_id).await {
         Ok(Some(found)) => found,
         Ok(None) => return closed(&state).await,
@@ -915,8 +1067,8 @@ pub async fn confirm(
             &state,
             wait,
             "booking.wrong_limited",
-            "تلاش‌ها زیاد بود",
-            "کدهای نادرست زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+            w("bk_many_t"),
+            w("bk_wrongmany_m"),
         )
         .await;
     }
@@ -964,10 +1116,12 @@ pub async fn confirm(
                     .and_then(|m| m.strip_prefix("left="))
                     .and_then(|n| n.parse::<u32>().ok())
                     .unwrap_or(0);
-                let error = format!(
-                    "کد درست نیست؛ {} بار دیگر می‌توانید امتحان کنید.",
+                let n = if cur() == Lang::Fa {
                     persian_digits(&left.to_string())
-                );
+                } else {
+                    left.to_string()
+                };
+                let error = w("bk_wrongcode").replace("{n}", &n);
                 render_code(
                     &state,
                     StatusCode::OK,
@@ -995,12 +1149,12 @@ pub async fn confirm(
 
 fn status_label(status: &str) -> &'static str {
     match status {
-        "booked" => "نوبت شما رزرو شد",
-        "confirmed" => "نوبت شما تأیید شد",
-        "pending_approval" => "درخواست نوبت ثبت شد؛ پس از تأیید خبر می‌دهیم",
-        "attended" => "این نوبت انجام شد",
-        "cancelled" => "این نوبت لغو شد",
-        _ => "این نوبت دیگر برقرار نیست",
+        "booked" => w("bk_st_booked"),
+        "confirmed" => w("bk_st_confirmed"),
+        "pending_approval" => w("bk_st_pending"),
+        "attended" => w("bk_st_attended"),
+        "cancelled" => w("bk_st_cancelled"),
+        _ => w("bk_st_gone"),
     }
 }
 
@@ -1021,8 +1175,16 @@ async fn row_field(state: &AppState, table: &str, id: &str, field: &str) -> Opti
 /// Never the name or mobile.
 pub async fn done_page(
     State(state): State<AppState>,
-    Path((slug, block_id, booking)): Path<(String, String, String)>,
+    Path(p): Path<HashMap<String, String>>,
 ) -> Response {
+    let (slug, block_id, booking) = (
+        p["slug"].clone(),
+        p["block_id"].clone(),
+        p["booking"].clone(),
+    );
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
     match booking_block(&state, &slug, &block_id).await {
         Ok(Some(_)) => {}
         Ok(None) => return closed(&state).await,
@@ -1061,17 +1223,25 @@ pub async fn done_page(
 /// never logged, the page is not cached or indexed and sends no referrer.
 pub async fn cancel_page(
     State(state): State<AppState>,
-    Path(token): Path<String>,
+    Path(p): Path<HashMap<String, String>>,
     ClientKey(client): ClientKey,
 ) -> Response {
+    let token = p["token"].clone();
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
     run_cancel(&state, &token, &client, false).await
 }
 
 pub async fn cancel_post(
     State(state): State<AppState>,
-    Path(token): Path<String>,
+    Path(p): Path<HashMap<String, String>>,
     ClientKey(client): ClientKey,
 ) -> Response {
+    let token = p["token"].clone();
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
     run_cancel(&state, &token, &client, true).await
 }
 
@@ -1080,8 +1250,8 @@ async fn invalid_link(state: &AppState) -> Response {
         state,
         StatusCode::NOT_FOUND,
         "booking.link_invalid",
-        "این پیوند معتبر نیست",
-        "این پیوند معتبر نیست یا پیش‌تر به کار رفته است.",
+        w("bk_link_t"),
+        w("bk_link_m"),
     )
     .await
 }
@@ -1127,7 +1297,7 @@ async fn run_cancel(state: &AppState, token: &str, client: &str, cancel: bool) -
             day => s("day_label"),
             time => s("time"),
             tracking_code => s("tracking_code"),
-            action => href(format!("/b/cancel/{}", url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>())),
+            action => href(format!("{}/b/cancel/{}", lp(), url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>())),
         },
     )
     .await;
