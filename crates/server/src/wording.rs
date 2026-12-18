@@ -25,6 +25,55 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "العودة إلى الصفحة الرئيسية",
             "Back to the home page",
         ),
+        "form_name" => ("نام", "الاسم", "Name"),
+        "form_phone" => ("تلفن", "الهاتف", "Phone"),
+        "form_message" => ("پیام", "الرسالة", "Message"),
+        "form_send" => ("ارسال", "إرسال", "Send"),
+        "form_thanks" => (
+            "پیام شما رسید؛ به‌زودی تماس می‌گیریم.",
+            "وصلتنا رسالتك، وسنتواصل معك قريبًا.",
+            "Thank you, we received your message and will be in touch soon.",
+        ),
+        "form_thanks_compact" => (
+            "درخواست شما رسید؛ به‌زودی تماس می‌گیریم.",
+            "وصلنا طلبك، وسنتواصل معك قريبًا.",
+            "Thank you, we received your request and will be in touch soon.",
+        ),
+        "form_consent" => (
+            "موافقم که برای پیگیری همین درخواست با من تماس گرفته شود.",
+            "أوافق على التواصل معي بخصوص هذا الطلب.",
+            "I agree to be contacted about this request.",
+        ),
+        "err_required" => (
+            "این خانه لازم است.",
+            "هذا الحقل مطلوب.",
+            "This field is required.",
+        ),
+        "err_min" => (
+            "این خانه نباید خالی باشد.",
+            "يجب ألا يكون هذا الحقل فارغًا.",
+            "This field must not be empty.",
+        ),
+        "err_max" => (
+            "بلندتر از حد مجاز است.",
+            "النص أطول من الحد المسموح.",
+            "This is longer than allowed.",
+        ),
+        "err_phone" => (
+            "شمارهٔ موبایل درست نیست.",
+            "أدخل رقم هاتف صحيحًا. خارج إيران ابدأ بـ + ورمز الدولة.",
+            "Please enter a valid phone number. Outside Iran, start with + and the country code.",
+        ),
+        "err_value" => (
+            "مقدار درست نیست.",
+            "القيمة غير صحيحة.",
+            "This value is not valid.",
+        ),
+        "err_consent" => (
+            "برای ثبت درخواست، این گزینه را تیک بزنید.",
+            "ضع علامة في هذا المربع لإرسال طلبك.",
+            "Please tick this box to send your request.",
+        ),
         _ => return "??",
     };
     match lang {
