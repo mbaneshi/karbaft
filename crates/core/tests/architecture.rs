@@ -82,7 +82,12 @@ fn core_sources() -> Vec<PathBuf> {
 /// mask them before any AI call. Core is 26,8xx lines with it.
 /// Raised to 26,900 by slice 3 (`core-change`): a post as a translation
 /// target (`translation` load, fields and checks; `site::translatable`).
-const CORE_LINE_BUDGET: usize = 26_900;
+/// Raised to 27,000 by two payment and SMS provider config sections
+/// (`core-change`, #505 and #543): `Config` denies unknown keys, so a
+/// provider's `[melli_payamak]` and `[zarinpal]` sections have to be declared
+/// here even though the adapters live in `crates/providers`. Together they add
+/// about 80 lines; core is about 26,975 with both.
+const CORE_LINE_BUDGET: usize = 27_000;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
