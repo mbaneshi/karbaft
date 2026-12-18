@@ -9,7 +9,11 @@
 |---|---|---|
 | `README.md` | ids, statuses and how records join | v0 |
 | `content-plan/README.md` | the 1,000-topic editorial plan: columns and allocation | v0 |
-| `content-plan/*.csv` | the topic rows, one file per category | v0 being filled |
+| `content-plan/*.csv` | the topic rows, one file per category | v0, 1,000 rows (FD-54 baseline) |
+| `features.csv` | feature-availability registry with evidence | v0 |
+| `pricing/` | pricing units, reference book, assumptions, approvals | v0, nothing approved |
+| `intelligence/` | market-intelligence registries and the agent catalog | v0 schemas |
+| `pilots/` | the ten pilot commercial packages (FD-54) | in progress |
 | later: `industries.csv`, `countries.csv`, `languages.csv`, `organisations.csv`, `business-models.csv`, `web-types.csv`, `features.csv`, `workflows.csv`, `agents.csv`, `solutions.csv`, `products.csv` | registries | not started |
 
 CSV is used so the files diff well, open in a spreadsheet and need no tooling. UTF-8, comma-separated, quoted where needed, and Persian in Persian script.
@@ -34,7 +38,16 @@ CSV is used so the files diff well, open in a spreadsheet and need no tooling. U
 | `agent:` | AI agent role | this folder | `agent:sales.followup` |
 | `sol:` | commercial solution | `solutions.csv` | `sol:dental-clinic` |
 | `prod:` | commercial product | `products.csv` (#521, product tiers and pricing) | `prod:module.crm` |
-| `tier:` | maturity tier | tiers proposal (PR #519) | `tier:T3` |
+| `tier:` | maturity tier | tiers proposal (PR #519), FD-53 | `tier:T3` |
+| `agent:intel.` | market-intelligence agent (a sub-namespace of `agent:`) | `intelligence/agents.csv` | `agent:intel.pricing` |
+| `src:` | source / evidence record | `intelligence/sources.csv` | `src:iso-3166` |
+| `obs:` | observation or opportunity signal | `intelligence/observations.csv` | `obs:2026-12-0001` |
+| `cpt:` | competitor | `intelligence/competitors.csv` | `cpt:wix` |
+| `cf:` | competitor feature | `intelligence/competitor-features.csv` | `cf:wix.booking` |
+| `ph:` | price history row | `intelligence/price-history.csv` | `ph:wix.2026-12` |
+| `cmp:` | comparison record | `intelligence/comparisons.csv` | `cmp:wordpress-vs-karbaft.hosting` |
+| `mon:` | monitoring entry | `intelligence/monitoring.csv` | `mon:competitors-ir` |
+| `persona:`, `prob:`, `goal:`, `offer:`, `sku:`, `ent:`, `price:`, `demo:`, `page:`, `skill:`, `bundle:` | commercial ontology objects | `docs/business/2026-12-18-commercial-ontology.md` §1 | `offer:dental-clinic.T3.ir` |
 | `art:` | canonical article | `content-plan/*.csv` | `art:0001` |
 
 Ids never change once merged. A renamed record keeps its id and gains an alias.
