@@ -43,7 +43,7 @@ const reg = (items: Reg[]) =>
 	vi.mocked(ents.listEntities).mockResolvedValue({ items: items.map((i) => ({ ...i, version: 1 })), next: null } as never);
 const CLINIC: Reg = { id: 'r1', data: { site_id: 'clinic', host_id: 'arvan-1', brand: 'houshkar', domain: 'clinic.example.ir' } };
 
-const set = (hosts: api.HostRow[]) => vi.mocked(api.fleetStatus).mockResolvedValue({ stale_after_secs: 900, hosts });
+const set = (hosts: api.HostRow[]) => vi.mocked(api.fleetStatus).mockResolvedValue({ stale_after_secs: 900, zone: null, hosts });
 
 beforeEach(() => {
 	vi.resetAllMocks();
