@@ -164,22 +164,18 @@ impl Command for Import {
         let mut tx = self.db.write(Self::NAME).await?;
         for l in &input.licenses {
             let conn = tx.conn();
-            for table in [
-                "licenses_item",
-                "licenses_item_meta",
-                "licenses_license_meta",
+            // A replaced licence loses its v2 rows too, family included: it is
+            // in no family until `licenses.derive` runs again.
+            for delete in [
+                "DELETE FROM licenses_item WHERE license_id = ?",
+                "DELETE FROM licenses_item_meta WHERE license_id = ?",
+                "DELETE FROM licenses_license_meta WHERE license_id = ?",
             ] {
-                // A replaced licence loses its v2 rows too, family included: it
-                // is in no family until `licenses.derive` runs again.
-                sqlx::query(match table {
-                    "licenses_item" => "DELETE FROM licenses_item WHERE license_id = ?",
-                    "licenses_item_meta" => "DELETE FROM licenses_item_meta WHERE license_id = ?",
-                    _ => "DELETE FROM licenses_license_meta WHERE license_id = ?",
-                })
-                .bind(&l.id)
-                .execute(&mut *conn)
-                .await
-                .map_err(failed)?;
+                sqlx::query(delete)
+                    .bind(&l.id)
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(failed)?;
             }
             sqlx::query(
                 "INSERT INTO licenses_license (id, code, title, official_title, issuer, sector,
