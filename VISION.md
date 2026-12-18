@@ -2,6 +2,10 @@
 
 An open-source system, built in Rust and Svelte on Iranian infrastructure, that helps make Iran digital, modern and transparent. The vision is big. The next step is always small and finishable.
 
+## Scope: global plan, Iran-first validation (FD-52, 2026-12-18)
+
+The architecture, opportunity research, content and language roadmap are planned for every market, and localisation is independent of language. Selling and building still start where we can prove them: Iran is the first validation market, not a boundary. Each other market opens when its providers, payments, language and law are ready (the foreign lane, ADR 0029, is the first). The horizons below describe the execution order, which is unchanged (FD-42, FD-43).
+
 ## Horizon 1 (now): an Iranian WordPress in one binary
 
 A content platform that replaces WordPress for Iranian sites. It covers pages and posts, Persian SEO, media, auth, analytics and logging, and it deploys with one command. The page builder, forms, SMS, bots, AI and a shop come next, each as a plugin on the same core.

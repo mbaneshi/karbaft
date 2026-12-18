@@ -1,6 +1,6 @@
 # Proposal: universal product tiers, from Static to Autonomous
 
-**Date:** 2026-12-18 · **Status:** draft for the founder. No tier, price or entitlement here is approved (FD-37, FD-47). **Box:** 2 (control room sends entitlements) and 3 (site enforces them).
+**Date:** 2026-12-18 · **Status:** **principles approved in FD-53** (T0–T8 ids and Persian labels; tiers are maturity classes, not cumulative purchases; standalone products and bundles; availability per solution × feature × market; EUR reference currency; FD-47 stands). **No price, entitlement or sellable tier here is approved.** The §2 status column is superseded by `data/business/features.csv`. **Box:** 2 (control room sends entitlements) and 3 (site enforces them).
 **Source:** the founder's addendum of 2026-12-18 ("Universal Product Tiers, Pricing Architecture & Commercial Page Factory"), checked against the repo. Part of the opportunity program (`docs/research/2026-12-18-opportunity-program-baseline.md`).
 **Rule from `docs/business/README.md`:** every number is marked **[measured]**, **[sourced]**, **[assumed]** or **[unknown]**. Every price below is **[assumed]**, a planning hypothesis and not an offer.
 
@@ -97,10 +97,10 @@ Customers can also buy a single product: a site, a landing page, a store, one mo
 
 ## 9. Questions for the founder
 
-1. Adopt T0–T8 as the commercial vocabulary, in Persian too? Suggested names: ایستا، پویا، تعاملی، عملیاتی، خودکار، هوشمند، عامل‌محور، خودگردان.
-2. Should tiers be cumulative bundles, or labels over freely chosen modules?
-3. Which tiers can be sold now? Suggested: T1–T3, with T4 for CRM and leads only.
-4. Pricing currency per lane: toman for `iran` sites, and EUR or AED for the foreign lane once a payment adapter exists?
+1. ~~Adopt T0–T8 and Persian names~~ **Approved (FD-53):** رایگان / جامعه کاربری، ایستا، پویا، تعاملی، عملیاتی، خودکار، هوشمند، عامل‌محور، خودگردان.
+2. ~~Cumulative?~~ **Approved (FD-53):** not mandatory cumulative purchases; bundles and standalone products both exist.
+3. **Approved approach (FD-53):** availability per solution × feature × market, never a whole tier. Candidates: T1–T2 now (after verification); T3–T4 as verified configurations only; T5–T6 as limited verified capabilities or pilots; T7 a roadmap or controlled pilot; T8 vision.
+4. **Approved (FD-53):** EUR is the reference price-book currency; local currencies are separate (Iran: rial for accounting, toman for display); the final accounting currency needs validation.
 5. Should the existing pioneer dental prices become the T1/T2 anchor for dental?
 6. Does #200 (feature gates and tiers) become the engineering home of the tiers, with this file as its commercial spec?
 
