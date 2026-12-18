@@ -7,9 +7,13 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it).
 
+mod derive;
+mod derive_cmd;
 mod import;
 mod pages;
 
+pub use derive::{BASE_KIT_SHARE, CheckRow, Derived, FamilyRow, Recipe, RecipeItem, derive};
+pub use derive_cmd::{Derive, DeriveInput};
 pub use import::{Import, ImportInput, ItemIn, LicenseIn};
 pub use pages::{PAGE_SIZE, addresses, detail_page, list_page};
 
@@ -41,7 +45,41 @@ const SETUP: &str = "
         PRIMARY KEY (license_id, kind, seq)
     );
     CREATE INDEX IF NOT EXISTS licenses_license_title ON licenses_license (title, id);
-    CREATE INDEX IF NOT EXISTS licenses_item_by_license ON licenses_item (license_id, kind, seq);";
+    CREATE INDEX IF NOT EXISTS licenses_item_by_license ON licenses_item (license_id, kind, seq);
+    -- v2 (additive: the tables above are never altered). Who answers an inquiry,
+    -- through which gateway, online or offline; who may apply; the family a
+    -- licence belongs to once `licenses.derive` has run.
+    CREATE TABLE IF NOT EXISTS licenses_item_meta (
+        license_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        gateway TEXT,
+        mode TEXT,
+        answered_by TEXT,
+        PRIMARY KEY (license_id, kind, seq)
+    );
+    CREATE TABLE IF NOT EXISTS licenses_license_meta (
+        license_id TEXT PRIMARY KEY,
+        receiver_types TEXT,
+        for_person INTEGER NOT NULL DEFAULT 0,
+        for_company INTEGER NOT NULL DEFAULT 0,
+        for_foreign INTEGER NOT NULL DEFAULT 0,
+        family_id TEXT
+    );
+    CREATE INDEX IF NOT EXISTS licenses_license_meta_family ON licenses_license_meta (family_id);
+    -- Written by `licenses.derive`.
+    CREATE TABLE IF NOT EXISTS licenses_check (
+        label TEXT PRIMARY KEY,
+        answered_by TEXT,
+        offline INTEGER NOT NULL,
+        license_count INTEGER NOT NULL,
+        is_base_kit INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS licenses_family (
+        id TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        sample_title TEXT NOT NULL
+    );";
 
 pub struct Licenses;
 
@@ -52,6 +90,7 @@ impl Module for Licenses {
     fn register(&self, m: &mut ModuleBuilder) {
         m.setup(SETUP);
         m.command_with(|db| Import { db });
+        m.command_with(|db| Derive { db });
         pages::register(m);
     }
 }
