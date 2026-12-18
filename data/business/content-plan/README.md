@@ -59,3 +59,16 @@ The detailed outline, research list, internal links and FAQ are written into a *
 5. **Comparisons** are fair and factual, with sources checked at writing time. No raw competitor material goes into the public repo (master reference §16).
 6. **Market ≠ language.** `market` and `languages` are set separately.
 7. **Persian first** for `geo:ir` rows. Rows for other markets list their own languages first.
+
+## Coverage, v0 (2026-12-18)
+
+All 1,000 rows are written, and `python3 -I tools/content-plan/validate.py data/business/content-plan/*.csv` passes. The validator checks ids, enums, slugs, duplicate titles, `cap:` ids against `matrix.csv` and the ref formats.
+
+| | |
+|---|---|
+| Claim status | 476 `available` · 431 `coming` · 93 `vision` |
+| Priority | 90 P0 · 258 P1 · 405 P2 · 247 P3 |
+| Markets | 809 Iran (`geo:ir` and provinces) · 60 global · 30 UAE · 10 Iraq · the rest across 15 other countries |
+| Solutions | 33 `sol:` ids (`sol:wholesale-distribution` added for archetype A6) |
+
+**Before any row is written up**, check the rows whose `notes` say "verify" or "confirm in the registry" against the feature-availability registry (#520 W4). Several capabilities are assumed rather than confirmed: per-dentist schedules, file upload in request forms, draft and preview, FAQPage markup, low-balance wallet alerts, booking outside clinics, and the export scope. The ISO 3166-2 codes for Iranian provinces also need checking.
