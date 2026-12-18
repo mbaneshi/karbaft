@@ -1509,6 +1509,8 @@ name = "karb-module-journeys"
 version = "0.1.0"
 dependencies = [
  "karb-core",
+ "karb-module-licenses",
+ "serde_json",
  "tokio",
 ]
 
