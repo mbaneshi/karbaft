@@ -554,7 +554,8 @@ impl std::fmt::Debug for AiConfig {
 /// Hand-deserialized so no error quotes a value.
 #[derive(Clone)]
 pub struct SmsConfig {
-    /// `"kavenegar"` or `"smsgate"` (a phone running SMSGate's local server).
+    /// `"kavenegar"`, `"mellipayamak"` or `"smsgate"` (a phone running
+    /// SMSGate's local server).
     pub provider: String,
     /// File holding the provider secret. A bare file name is a per-site
     /// key file (see [`resolve_key_file`]); `Config::load` stores the
@@ -562,9 +563,10 @@ pub struct SmsConfig {
     pub key_file: PathBuf,
     /// Required for smsgate (the phone's address, e.g. `http://<ip>:8080`).
     pub api_base: Option<url::Url>,
-    /// Kavenegar's sender line number; absent: the account default.
+    /// Sender line number. Kavenegar: absent means the account default;
+    /// mellipayamak: the private line, required.
     pub sender: Option<String>,
-    /// smsgate only, required: the Basic-auth user.
+    /// Required for smsgate (the Basic-auth user) and mellipayamak (the panel login).
     pub user: Option<String>,
     /// smsgate only: messages per day (provider default 20).
     pub daily_cap: Option<u32>,
@@ -622,28 +624,30 @@ impl<'de> Deserialize<'de> for SmsConfig {
         };
         let provider =
             string("provider")?.ok_or_else(|| D::Error::custom("[[sms]] provider is missing"))?;
-        let gate = match provider.as_str() {
-            "kavenegar" => false,
-            "smsgate" => true,
+        let (gate, melli) = match provider.as_str() {
+            "kavenegar" => (false, false),
+            "smsgate" => (true, false),
+            "mellipayamak" => (false, true),
             _ => {
                 return Err(D::Error::custom(
-                    "[[sms]] provider is not supported; expected `kavenegar` or `smsgate`",
+                    "[[sms]] provider is not supported; expected `kavenegar`, `smsgate` or \
+                     `mellipayamak`",
                 ));
             }
         };
-        let only = |key: &str, for_gate: bool| -> Result<(), D::Error> {
-            if t.contains_key(key) && gate != for_gate {
+        let only = |key: &str, ok: bool, names: &str| -> Result<(), D::Error> {
+            if t.contains_key(key) && !ok {
                 return Err(D::Error::custom(format!(
-                    "[[sms]] {key} applies only to provider `{}`",
-                    if for_gate { "smsgate" } else { "kavenegar" }
+                    "[[sms]] {key} applies only to provider {names}"
                 )));
             }
             Ok(())
         };
-        for k in ["user", "daily_cap", "cooldown_secs"] {
-            only(k, true)?;
+        only("user", gate || melli, "`smsgate` or `mellipayamak`")?;
+        for k in ["daily_cap", "cooldown_secs"] {
+            only(k, gate, "`smsgate`")?;
         }
-        only("sender", false)?;
+        only("sender", !gate, "`kavenegar` or `mellipayamak`")?;
         let key_file =
             string("key_file")?.ok_or_else(|| D::Error::custom("[[sms]] key_file is missing"))?;
         let api_base = string("api_base")?
@@ -654,6 +658,11 @@ impl<'de> Deserialize<'de> for SmsConfig {
         if gate && (api_base.is_none() || user.is_none()) {
             return Err(D::Error::custom(
                 "[[sms]] provider `smsgate` needs `api_base` and `user`",
+            ));
+        }
+        if melli && user.is_none() {
+            return Err(D::Error::custom(
+                "[[sms]] provider `mellipayamak` needs `user`",
             ));
         }
         let daily_cap = int("daily_cap", 1)?
@@ -935,6 +944,28 @@ mod ai_tests {
         assert!(format!("{e:#}").contains("not supported"));
         assert!(load("[[sms]]\nprovider = \"kavenegar\"\n").is_err());
         assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\nbogus = 1\n").is_err());
+    }
+
+    #[test]
+    fn mellipayamak_entries_parse_and_reject_bad_input() {
+        const MP: &str = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k/mp\"\n\
+                          user = \"u\"\nsender = \"5000100\"\n";
+        let c = load(MP).unwrap();
+        let m = &c.sms[0];
+        assert_eq!(m.provider, "mellipayamak");
+        assert_eq!(m.user.as_deref(), Some("u"));
+        assert_eq!(m.sender.as_deref(), Some("5000100"));
+        assert_eq!(m.timeout_secs, 10);
+        assert!(load(&format!("{MP}timeout_secs = 4\n")).is_ok());
+        // a login is required; smsgate-only knobs are refused
+        let no_user = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k\"\nsender = \"1\"\n";
+        assert!(load(no_user).is_err());
+        assert!(load(&format!("{MP}daily_cap = 5\n")).is_err());
+        assert!(load(&format!("{MP}cooldown_secs = 5\n")).is_err());
+        // kavenegar still refuses `user`
+        assert!(
+            load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\nuser = \"u\"\n").is_err()
+        );
     }
 
     #[test]
