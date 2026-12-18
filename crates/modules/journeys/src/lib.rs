@@ -9,6 +9,14 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test enforces
 //! it).
 
+mod definitions;
+mod engine;
+mod model;
+
+pub use definitions::LICENSES;
+pub use engine::build;
+pub use model::{AudienceRule, Definition, Facts, Item, MarkedItem, Roadmap, Stage, StageDef};
+
 use karb_core::sdk::{Module, ModuleBuilder};
 
 pub struct Journeys;
