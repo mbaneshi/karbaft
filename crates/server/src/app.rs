@@ -33,6 +33,7 @@ use karb_core::{
 use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_kavenegar::Kavenegar;
+use karb_provider_mellipayamak::MelliPayamak;
 use karb_provider_openai_compat::OpenAiCompat;
 use karb_provider_smsgate::{Limits, SmsGate};
 use karb_provider_zarinpal::Zarinpal;
@@ -181,6 +182,20 @@ pub fn capabilities_and_gates(
             )?);
             gates.push(gate.clone());
             caps = caps.with_sms(gate);
+            continue;
+        }
+        if s.provider == "mellipayamak" {
+            caps = caps.with_sms(Arc::new(MelliPayamak::new(
+                s.user.clone().context("[[sms]] mellipayamak needs user")?,
+                key,
+                s.sender
+                    .clone()
+                    .context("[[sms]] mellipayamak needs sender (a private line)")?,
+                s.api_base
+                    .clone()
+                    .unwrap_or_else(MelliPayamak::default_api_base),
+                Some(timeout),
+            )?));
             continue;
         }
         caps = caps.with_sms(Arc::new(Kavenegar::new(
@@ -762,6 +777,47 @@ mod tests {
         assert_eq!(gates.len(), 1);
         assert!(!format!("{caps:?} {:?}", gates[0]).contains("SECRET"));
         assert!(format!("{caps:?}").contains("[\"smsgate\", \"kavenegar\"]"));
+    }
+
+    #[test]
+    fn mellipayamak_joins_failover_in_config_order() {
+        use karb_core::config::SmsConfig;
+        let dir = tempfile::tempdir().unwrap();
+        let kv = dir.path().join("kv.key");
+        let mp = dir.path().join("mp.key");
+        std::fs::write(&kv, "SECRETKEY\n").unwrap();
+        std::fs::write(&mp, "SECRETPASS\n").unwrap();
+        let kavenegar = SmsConfig {
+            provider: "kavenegar".into(),
+            key_file: kv,
+            api_base: None,
+            sender: None,
+            user: None,
+            daily_cap: None,
+            cooldown_secs: None,
+            timeout_secs: 10,
+        };
+        let mut melli = kavenegar.clone();
+        melli.provider = "mellipayamak".into();
+        melli.key_file = mp;
+        melli.user = Some("u".into());
+        melli.sender = Some("5000100".into());
+        let mut c = config(None);
+        c.sms = vec![kavenegar.clone(), melli.clone()];
+        let caps = capabilities(&c).unwrap();
+        assert!(!format!("{caps:?}").contains("SECRET"));
+        assert!(format!("{caps:?}").contains("[\"kavenegar\", \"mellipayamak\"]"));
+        c.sms = vec![melli.clone(), kavenegar];
+        let caps = capabilities(&c).unwrap();
+        assert!(format!("{caps:?}").contains("[\"mellipayamak\", \"kavenegar\"]"));
+        // a private line and a login are both required
+        melli.sender = None;
+        c.sms = vec![melli.clone()];
+        assert!(capabilities(&c).is_err());
+        melli.sender = Some("5000100".into());
+        melli.user = None;
+        c.sms = vec![melli];
+        assert!(capabilities(&c).is_err());
     }
 
     #[test]
