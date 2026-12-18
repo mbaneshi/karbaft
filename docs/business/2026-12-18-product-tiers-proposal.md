@@ -20,7 +20,7 @@ Status per capability: **built** (in the code, with tests), **partly** (built wi
 
 | Tier | Name | Customer gets | Today in Karbaft | Pricing model (proposal) |
 |---|---|---|---|---|
-| T0 | Free / Sandbox | A demo or trial site, explore mode, self-hosted community edition (AGPL) | Demo sites through «ساخت دمو» (FD-48) **built**; explore mode #263 (visitors walk a demo's admin without signing up) **planned**; trial sign-up #195 (landing and self-serve trial) **designed** | Free, time-limited |
+| T0 | Community / Free (رایگان / جامعه کاربری) | A demo or trial site, explore mode, self-hosted community edition (AGPL) | Demo sites through «ساخت دمو» (FD-48) **built**; explore mode #263 (visitors walk a demo's admin without signing up) **planned**; trial sign-up #195 (landing and self-serve trial) **designed** | Free, time-limited |
 | T1 | Static | Informational site: services, portfolio, contact, SEO | Pages, menu, sitemap, Persian SEO **built** | One-time setup |
 | T2 | Dynamic | CMS, blog, forms, dashboard, analytics, more languages | Blog, dashboard, bazdid analytics **built**; lead forms **built**; pages in `ar`/`en` **built** (slices 2a, 2b); blog posts in other languages #484 (blog posts in a second language) **planned** | Subscription |
 | T3 | Interactive | Bookings, inquiries, payments, customer portal | Clinic booking (`appointments`) **built**; shop catalogue + request form **built**; Zibal provider **built** (plans on karbaft.ir); shop online checkout **none** (FD-42); visitor accounts / portal #198 (customer's own dashboard) **on hold** | Subscription + modules |
