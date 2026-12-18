@@ -150,6 +150,16 @@ class Export(unittest.TestCase):
         self.assertEqual(oracle["authorities"], ["وزارت الف / سازمان ب"])
         self.assertEqual(oracle["applicant"], {"1": [1, 0, 0], "2": [0, 1, 0], "3": [0, 0, 1]})
 
+    def test_only_the_last_line_asks_for_derive(self):
+        lines = self.run_export("--batch", "1")
+        self.assertEqual(len(lines), 3)
+        self.assertEqual([("derive" in l) for l in lines], [False, False, True])
+        self.assertIs(lines[-1]["derive"], True)
+
+    def test_no_derive_leaves_the_flag_out(self):
+        lines = self.run_export("--batch", "1", "--no-derive")
+        self.assertTrue(all("derive" not in l for l in lines))
+
     def test_source_is_opened_read_only(self):
         before = os.path.getmtime(self.src)
         self.run_export()
