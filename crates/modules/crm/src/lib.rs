@@ -9,8 +9,8 @@
 //! export shows them. No automatic outreach of any kind lives here.
 
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, Value, anyhow,
-    async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -45,7 +45,8 @@ pub enum Verification {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
     "name", "category", "city", "district", "address", "website", "phone",
-    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "score", "score_reason", "notes"
+    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "score", "score_reason",
+    "do_not_contact", "notes"
 ],
     "x-icon" = "map-pin",
     "x-section" = "audience",
@@ -109,6 +110,10 @@ pub struct Business {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "دلیل امتیاز", "x-widget" = "text"))]
     pub score_reason: String,
+    /// Wins over everything: outreach to this business is refused.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
+    pub do_not_contact: bool,
     #[serde(default)]
     #[schemars(length(max = 4000), extend("x-label" = "یادداشت", "x-widget" = "textarea"))]
     pub notes: String,
@@ -135,6 +140,7 @@ impl Entity for Business {
         "usage_restrictions",
         "score",
         "score_reason",
+        "do_not_contact",
         "notes",
     ];
 }
@@ -142,7 +148,7 @@ impl Entity for Business {
 /// A person at a business. Name, phone and email are personal data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["business", "name", "role", "phone", "email", "how_obtained", "consent_note"],
+    "x-order" = ["business", "name", "role", "phone", "bale_id", "email", "how_obtained", "consent_note", "do_not_contact"],
     "x-icon" = "users",
     "x-section" = "audience",
     "x-description" = "آدم‌های هر کسب‌وکار؛ موبایل و ایمیل دادهٔ شخصی‌اند و در فهرست‌ها پوشیده می‌مانند."
@@ -161,6 +167,11 @@ pub struct Contact {
     #[serde(default)]
     #[schemars(extend("x-label" = "موبایل", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: Option<String>,
+    /// The person's chat id with the Bale bot; a bot can only write to people
+    /// who messaged it first. Personal data: masked.
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "شناسهٔ بله", "x-widget" = "text"))]
+    pub bale_id: Option<String>,
     #[serde(default)]
     #[schemars(length(max = 200), extend("x-label" = "ایمیل", "x-widget" = "text"))]
     pub email: Option<String>,
@@ -176,6 +187,10 @@ pub struct Contact {
         extend("x-label" = "رضایت", "x-widget" = "text", "x-hint" = "گفته که می‌شود با او تماس گرفت؟ کی و چطور؟")
     )]
     pub consent_note: String,
+    /// Wins over everything: outreach to this person is refused.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این شخص تأیید نمی‌شود."))]
+    pub do_not_contact: bool,
 }
 
 /// A contact is kept while anything about its business moves: erased when
@@ -202,8 +217,9 @@ impl Entity for Contact {
     const TITLE_FIELD: &'static str = "name";
     const RETENTION_DAYS: Option<u32> = Some(CONTACT_RETENTION_DAYS);
     const RETENTION_WHERE: Option<&'static str> = Some(CONTACT_RETENTION_WHERE);
-    /// Name, phone, email and the consent note are personal: masked.
-    const AUDIT_VALUES: &'static [&'static str] = &["business", "role", "how_obtained"];
+    /// Name, phone, Bale id, email and the consent note are personal: masked.
+    const AUDIT_VALUES: &'static [&'static str] =
+        &["business", "role", "how_obtained", "do_not_contact"];
 }
 
 /// Where an opportunity stands. `won` is followed by `onboarding`.
@@ -266,6 +282,13 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "پیوند نمایش", "x-widget" = "text"))]
     pub demo_url: String,
+    /// The short tracking key of `/d/<tag>`; set by `crm.opportunity.attach_demo`.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = "^([a-f0-9]{12})?$"),
+        extend("x-label" = "برچسب پیوند نمایش", "x-widget" = "text", "x-hidden" = true)
+    )]
+    pub demo_tag: String,
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
     pub source_campaign: String,
@@ -291,6 +314,7 @@ impl Entity for Opportunity {
         "next_follow_up",
         "lost_reason",
         "demo_url",
+        "demo_tag",
         "source_campaign",
         "notes",
     ];
@@ -444,9 +468,14 @@ pub enum AssetStatus {
 /// The attribution key: every outgoing message, post and video references
 /// one `tag`, and activities and opportunities carry it back so a won deal
 /// can be traced to what brought it. The tag is unique (see `SETUP`).
+///
+/// `body_file` names the source file of the text (a path in the repo or
+/// content kit). The author is the kernel row's own `created_by`, and
+/// `do_not_contact` lives on the business and contact, so none of the three
+/// is repeated here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["kind", "title", "tag", "channel", "status", "body"],
+    "x-order" = ["kind", "title", "tag", "channel", "status", "body", "body_file"],
     "x-icon" = "list-checks",
     "x-section" = "audience",
     "x-description" = "هر پیام، پست یا ویدیویی که می‌فرستیم، با برچسب یکتایی که فروش را به آن برمی‌گرداند."
@@ -472,6 +501,9 @@ pub struct GrowthAsset {
     #[serde(default)]
     #[schemars(length(max = 8000), extend("x-label" = "متن", "x-widget" = "textarea"))]
     pub body: String,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "فایل متن", "x-widget" = "text"))]
+    pub body_file: Option<String>,
 }
 
 impl Entity for GrowthAsset {
@@ -480,14 +512,517 @@ impl Entity for GrowthAsset {
     const LABEL_PLURAL: &'static str = "ابزارهای رشد";
     const TITLE_FIELD: &'static str = "title";
     /// The body is free text: masked.
-    const AUDIT_VALUES: &'static [&'static str] = &["kind", "title", "tag", "channel", "status"];
+    const AUDIT_VALUES: &'static [&'static str] =
+        &["kind", "title", "tag", "channel", "status", "body_file"];
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["دستی", "بله", "پیامک"]))]
+pub enum OutreachChannel {
+    #[default]
+    Manual,
+    Bale,
+    Sms,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "پیش‌نویس", "تأییدشده", "در صف ارسال", "ارسال شد", "ارسال نشد", "دستی ارسال شد", "ردشده"
+]))]
+pub enum DraftState {
+    #[default]
+    Draft,
+    // A `manual` draft the founder approved, waiting for `mark_sent`.
+    Approved,
+    Queued,
+    Sent,
+    Failed,
+    SentManual,
+    Rejected,
+}
+
+/// A message written for one opportunity, waiting for the founder's click.
+/// Nothing is sent from it until it is approved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["opportunity", "contact", "asset_tag", "channel", "body", "reason"],
+    "x-icon" = "list-checks",
+    "x-section" = "audience",
+    "x-description" = "پیام‌های آمادهٔ ارسال؛ هیچ‌کدام بدون تأیید شما فرستاده نمی‌شود."
+))]
+pub struct OutreachDraft {
+    #[schemars(extend("x-label" = "فرصت فروش", "x-ref" = "crm_opportunity"))]
+    pub opportunity: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "مخاطب", "x-ref" = "crm_contact"))]
+    pub contact: Option<String>,
+    #[schemars(
+        length(min = 3, max = 40),
+        extend("x-label" = "برچسب پیام", "x-widget" = "text")
+    )]
+    pub asset_tag: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "کانال"))]
+    pub channel: OutreachChannel,
+    /// The text, with the demo link already filled in. May name people: masked.
+    #[schemars(length(min = 1, max = 1000), extend("x-label" = "متن", "x-widget" = "textarea"))]
+    pub body: String,
+    /// Moved only by the outreach commands: hidden in the generic form.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "وضعیت", "x-hidden" = true))]
+    pub state: DraftState,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "دلیل", "x-widget" = "text"))]
+    pub reason: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "شناسهٔ صف ارسال", "x-widget" = "text", "x-hidden" = true))]
+    pub outbox_id: Option<String>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "زمان تصمیم", "x-widget" = "datetime", "x-hidden" = true))]
+    pub decided_at: Option<String>,
+}
+
+impl Entity for OutreachDraft {
+    const TYPE: &'static str = "crm_outreach_draft";
+    const LABEL: &'static str = "پیش‌نویس پیام";
+    const LABEL_PLURAL: &'static str = "پیش‌نویس‌های پیام";
+    const TITLE_FIELD: &'static str = "asset_tag";
+    /// The body may name people and the reason is free text: masked.
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "opportunity",
+        "contact",
+        "asset_tag",
+        "channel",
+        "state",
+        "outbox_id",
+        "decided_at",
+    ];
+
+    /// The outreach guard (`guard.rs`): created only undecided unless an
+    /// outreach command sealed the write.
+    async fn on_created(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::draft_created(tx, id, data).await
+    }
+
+    /// Edited through the form only while it stays undecided.
+    async fn on_updated(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::draft_updated(tx, id, data).await
+    }
+
+    /// A decided draft is kept.
+    async fn on_deleted(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+    ) -> anyhow::Result<()> {
+        guard::draft_deleted(tx, id).await
+    }
+}
+
+/// The single value of `OutreachSettings::key`: the settings are one row
+/// (the unique index `crm_crm_outreach_settings_key_uq`, as `booking_settings`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["سایت"]))]
+pub enum OutreachKey {
+    #[default]
+    Site,
+}
+
+/// Rules the founder owns, changeable without code. One row; when it does
+/// not exist yet, [`OutreachSettings::default`] applies (see [`load_settings`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = [
+        "key", "cold_sms_enabled", "optout_line", "daily_cap", "quiet_from_hour",
+        "quiet_to_hour", "timezone", "recontact_days", "link_base"
+    ],
+    "x-icon" = "settings",
+    "x-section" = "audience",
+    "x-menu" = false,
+    "x-description" = "قانون‌های ارسال پیام: سقف روزانه، ساعت سکوت، فاصلهٔ تماس مجدد و پیامک سرد."
+))]
+pub struct OutreachSettings {
+    #[serde(default)]
+    #[schemars(extend("x-label" = "ردیف", "x-hint" = "همیشه «سایت»؛ تنظیمات فقط یک ردیف دارد."))]
+    pub key: OutreachKey,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پیامک سرد", "x-hint" = "روشن: پیامک به کسی که هنوز با ما حرف نزده تأیید می‌شود؛ نیازمند جملهٔ لغو عضویت."))]
+    pub cold_sms_enabled: bool,
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "جملهٔ لغو عضویت", "x-widget" = "text", "x-hint" = "به آخر هر پیامک افزوده می‌شود."))]
+    pub optout_line: String,
+    #[serde(default = "default_daily_cap")]
+    #[schemars(range(min = 1, max = 1000), extend("x-label" = "سقف روزانه"))]
+    pub daily_cap: u32,
+    #[serde(default = "default_quiet_from")]
+    #[schemars(range(min = 0, max = 23), extend("x-label" = "شروع ساعت سکوت", "x-hint" = "از ۰ تا ۲۳؛ بازه می‌تواند از نیمه‌شب بگذرد."))]
+    pub quiet_from_hour: u8,
+    #[serde(default = "default_quiet_to")]
+    #[schemars(range(min = 0, max = 23), extend("x-label" = "پایان ساعت سکوت"))]
+    pub quiet_to_hour: u8,
+    #[serde(default = "default_timezone")]
+    #[schemars(length(min = 1, max = 64), extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran"))]
+    pub timezone: String,
+    #[serde(default = "default_recontact_days")]
+    #[schemars(range(min = 0, max = 365), extend("x-label" = "فاصلهٔ تماس مجدد (روز)"))]
+    pub recontact_days: u32,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://karbaft.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
+    pub link_base: String,
+}
+
+fn default_daily_cap() -> u32 {
+    20
+}
+fn default_quiet_from() -> u8 {
+    21
+}
+fn default_quiet_to() -> u8 {
+    9
+}
+fn default_timezone() -> String {
+    "Asia/Tehran".to_owned()
+}
+fn default_recontact_days() -> u32 {
+    14
+}
+
+impl Default for OutreachSettings {
+    fn default() -> Self {
+        Self {
+            key: OutreachKey::Site,
+            cold_sms_enabled: false,
+            optout_line: String::new(),
+            daily_cap: default_daily_cap(),
+            quiet_from_hour: default_quiet_from(),
+            quiet_to_hour: default_quiet_to(),
+            timezone: default_timezone(),
+            recontact_days: default_recontact_days(),
+            link_base: String::new(),
+        }
+    }
+}
+
+impl Entity for OutreachSettings {
+    const TYPE: &'static str = "crm_outreach_settings";
+    const LABEL: &'static str = "تنظیمات ارسال پیام";
+    const LABEL_PLURAL: &'static str = "تنظیمات ارسال پیام";
+    const TITLE_FIELD: &'static str = "key";
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "key",
+        "cold_sms_enabled",
+        "optout_line",
+        "daily_cap",
+        "quiet_from_hour",
+        "quiet_to_hour",
+        "timezone",
+        "recontact_days",
+        "link_base",
+    ];
+
+    /// A real time zone name, distinct quiet-hour ends (equal would mean
+    /// never or always quiet), an opt-out line whenever cold SMS is on, and a
+    /// base address that is an `https://` origin.
+    fn check(data: &Value) -> Vec<(String, String)> {
+        let mut out = vec![];
+        if let Some(tz) = data["timezone"].as_str()
+            && tz.parse::<chrono_tz::Tz>().is_err()
+        {
+            out.push(("/timezone".to_owned(), "timezone".to_owned()));
+        }
+        if let (Some(from), Some(to)) = (
+            data["quiet_from_hour"].as_u64(),
+            data["quiet_to_hour"].as_u64(),
+        ) && from == to
+        {
+            out.push(("/quiet_to_hour".to_owned(), "quiet_hours".to_owned()));
+        }
+        if data["cold_sms_enabled"] == true
+            && data["optout_line"].as_str().unwrap_or("").trim().is_empty()
+        {
+            out.push(("/optout_line".to_owned(), "optout_required".to_owned()));
+        }
+        if let Some(base) = data["link_base"].as_str()
+            && !base.is_empty()
+            && (!valid_demo_url(base) || base.contains(['?', '#']))
+        {
+            out.push(("/link_base".to_owned(), "format".to_owned()));
+        }
+        out
+    }
+
+    /// Written only by `crm.outreach.settings_set` (the outreach guard).
+    async fn on_created(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::settings_written(tx).await
+    }
+
+    async fn on_updated(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::settings_written(tx).await
+    }
+
+    async fn on_deleted(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        _id: &str,
+    ) -> anyhow::Result<()> {
+        guard::settings_written(tx).await
+    }
+}
+
+/// The settings row, or the defaults while none has been saved. Read it in
+/// the same transaction as the decision it governs.
+pub async fn load_settings(
+    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+) -> Result<OutreachSettings, CommandError> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT data FROM crm_crm_outreach_settings LIMIT 1")
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(anyhow::Error::from)?;
+    match row {
+        Some((d,)) => Ok(serde_json::from_str(&d).map_err(anyhow::Error::from)?),
+        None => Ok(OutreachSettings::default()),
+    }
+}
+
+/// A demo address a visitor may be sent to: `https://`, a host with at least
+/// two labels, no userinfo, no whitespace, at most 300 characters.
+pub fn valid_demo_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if url.len() > 300
+        || !url.is_ascii()
+        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') || authority.contains('\\') {
+        return false;
+    }
+    let host = authority.split(':').next().unwrap_or("");
+    let labels: Vec<&str> = host.split('.').collect();
+    labels.len() >= 2
+        && labels
+            .iter()
+            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AttachDemoInput {
+    pub opportunity: String,
+    pub demo_url: String,
+}
+
+/// Stores the demo address on an opportunity with a short tracking tag
+/// (kept when the address changes) and notes it as a `demo` activity.
+pub struct AttachDemo {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for AttachDemo {
+    const NAME: &'static str = "crm.opportunity.attach_demo";
+    const DESCRIPTION: &'static str = "Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = AttachDemoInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: AttachDemoInput) -> Result<Value, CommandError> {
+        if !valid_demo_url(&input.demo_url) {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "format",
+                "demo_url must be an https:// address".to_owned(),
+            )));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let found: Option<(String, i64)> =
+            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                .bind(&input.opportunity)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?;
+        let Some((data, version)) = found else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let mut tag = data["demo_tag"].as_str().unwrap_or("").to_owned();
+        if tag.is_empty() {
+            // The tag is the only secret behind the public `/d/<tag>` link.
+            // The head of a UUIDv7 is a timestamp and a counter, so only the
+            // last 6 hex chars (24 bits of rand_b) of each of two independent
+            // ids are used: 2 x 24 = 48 random bits in 12 hex characters.
+            let tail = |id: String| {
+                let id = id.replace('-', "");
+                id[id.len().saturating_sub(6)..].to_ascii_lowercase()
+            };
+            tag = format!("{}{}", tail(ctx.ids.new_id()), tail(ctx.ids.new_id()));
+        }
+        data["demo_url"] = json!(input.demo_url);
+        data["demo_tag"] = json!(tag);
+        tx.update(ctx, Opportunity::TYPE, &input.opportunity, data, version)
+            .await?;
+        tx.create(
+            ctx,
+            Activity::TYPE,
+            json!({"opportunity": input.opportunity, "kind": "demo",
+                   "occurred_at": ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+                   "summary": "پیوند دمو ثبت شد"}),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"tag": tag, "link_path": format!("/d/{tag}")}))
+    }
+}
+
+/// Whether `tag` has the shape `attach_demo` mints: 12 lowercase hex.
+fn valid_demo_tag(tag: &str) -> bool {
+    tag.len() == 12 && tag.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenDemoLinkInput {
+    pub tag: String,
+    /// False for a preview (`HEAD`, a link-preview agent): resolve only.
+    pub record: bool,
+}
+
+/// A repeat open of the same link inside this window adds no activity.
+const OPEN_DEBOUNCE_MINUTES: i64 = 10;
+
+/// `link_opened` rows of one opportunity newer than `cutoff`.
+async fn recent_opens(
+    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+    opportunity: &str,
+    cutoff: &str,
+) -> Result<i64, CommandError> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_activity
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND json_extract(data, '$.kind') = 'link_opened'
+           AND json_extract(data, '$.occurred_at') > ?",
+    )
+    .bind(opportunity)
+    .bind(cutoff)
+    .fetch_one(conn)
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(n)
+}
+
+/// The public `/d/<tag>` link: returns the stored demo address and, with
+/// `record`, notes one `link_opened` activity (none if the opportunity has
+/// one newer than ten minutes). The row holds no IP, agent or referrer.
+///
+/// A visitor holds only `crm:demo_open`, not `crm_activity:write`, but
+/// entity writes inside a command's transaction are not checked against the
+/// actor's permissions (the same as `appointment.hold`). The command itself
+/// is the gate: it writes exactly one fixed-shape activity on an opportunity
+/// the tag names, and nothing else, so no system actor is needed.
+/// A malformed or unknown tag, an empty `demo_url` and a stored `demo_url`
+/// that fails [`valid_demo_url`] (the generic entity update does not run it)
+/// are all `NotFound`, and nothing is written.
+pub struct OpenDemoLink {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for OpenDemoLink {
+    const NAME: &'static str = "crm.demo_link.open";
+    const DESCRIPTION: &'static str = "Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity.";
+    const PERMISSION: &'static str = "crm:demo_open";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const VISITOR: bool = true;
+    type Input = OpenDemoLinkInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OpenDemoLinkInput) -> Result<Value, CommandError> {
+        if !valid_demo_tag(&input.tag) {
+            return Err(CommandError::EntityNotFound);
+        }
+        // Resolve and debounce on a read snapshot: an unknown tag, a
+        // preview and a repeat open never take the site-wide write lock.
+        let now = ctx.clock.now();
+        let fmt = "%Y-%m-%dT%H:%M:%S%.3fZ";
+        let cutoff = (now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES))
+            .format(fmt)
+            .to_string();
+        let (id, url, recent) = {
+            let mut read = self.db.read().await?;
+            let found: Option<(String, String)> = sqlx::query_as(
+                "SELECT id, data FROM crm_crm_opportunity
+                 WHERE json_extract(data, '$.demo_tag') = ?
+                   AND json_extract(data, '$.demo_tag') != ''",
+            )
+            .bind(&input.tag)
+            .fetch_optional(read.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+            let Some((id, data)) = found else {
+                return Err(CommandError::EntityNotFound);
+            };
+            let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+            let url = data["demo_url"].as_str().unwrap_or("");
+            if !valid_demo_url(url) {
+                return Err(CommandError::EntityNotFound);
+            }
+            let recent = recent_opens(read.conn(), &id, &cutoff).await?;
+            (id, url.to_owned(), recent)
+        };
+        if input.record && recent == 0 {
+            let mut tx = self.db.write(Self::NAME).await?;
+            // Re-check under the write lock: two opens may race.
+            if recent_opens(tx.conn(), &id, &cutoff).await? == 0 {
+                tx.create(
+                    ctx,
+                    Activity::TYPE,
+                    json!({"opportunity": id, "kind": "link_opened",
+                           "occurred_at": now.format(fmt).to_string(),
+                           "summary": "پیوند دمو باز شد"}),
+                )
+                .await?;
+                tx.commit().await?;
+            }
+        }
+        Ok(json!({"demo_url": url}))
+    }
 }
 
 /// Unique fields. The store reports a violation of an index named
 /// `<table>_<field>_uq` as `<field>.taken` on that field.
 const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_growth_asset_tag_uq
-        ON crm_crm_growth_asset (json_extract(data, '$.tag'));";
+        ON crm_crm_growth_asset (json_extract(data, '$.tag'));
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_opportunity_demo_tag_uq
+        ON crm_crm_opportunity (json_extract(data, '$.demo_tag'))
+        WHERE json_extract(data, '$.demo_tag') != '';
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_outreach_settings_key_uq
+        ON crm_crm_outreach_settings (json_extract(data, '$.key'));";
 
 pub struct Crm;
 
@@ -501,10 +1036,34 @@ impl Module for Crm {
         m.entity::<Opportunity>();
         m.entity::<Activity>();
         m.entity::<GrowthAsset>();
+        m.entity::<OutreachDraft>();
+        m.entity::<OutreachSettings>();
         m.setup(SETUP);
+        m.setup(guard::SETUP);
         m.command_with(|db| LogActivity { db });
+        m.command_with(|db| AttachDemo { db });
+        m.command_with(|db| OpenDemoLink { db });
+        m.command_with(|db| outreach::DraftOutreach { db });
+        m.command_with(|db| outreach::CheckOutreach { db });
+        m.command_with(|db| outreach::ApproveOutreach { db });
+        m.command_with(|db| outreach::RejectOutreach { db });
+        m.command_with(|db| outreach::MarkSentOutreach { db });
+        m.command_with(|db| outreach::LogReply { db });
+        m.command_with(|db| outreach::ReconcileOutreach { db });
+        m.command_with(|db| outreach::EraseOutreach { db });
+        m.command_with(|db| outreach::SetOutreachSettings { db });
     }
 }
+
+mod channel;
+mod guard;
+pub use channel::Channel;
+/// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
+/// public so a test can run it again as a reboot would.
+#[doc(hidden)]
+pub use guard::SETUP as GUARD_SETUP;
+pub mod outreach;
+pub use outreach::check_limits;
 
 #[cfg(test)]
 mod tests;

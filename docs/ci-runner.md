@@ -1,0 +1,92 @@
+# CI runner (optional, faster CI)
+
+CI runs on GitHub's shared `ubuntu-latest` machines (4 CPUs). `rust` was one 17-minute job
+that compiled from a half-warm cache. A runner of our own keeps its build folders between
+runs, so later runs recompile only what changed. It is **optional and switchable**: the heavy
+jobs (`web`, `rust`, `dashboard-e2e`, `site-e2e`) read the repository variable `CI_RUNNER`.
+
+| `CI_RUNNER` | Where the heavy jobs run |
+|---|---|
+| not set (today) | GitHub's `ubuntu-latest` |
+| `karb-ci` | our runner, for pushes to `dev` and for pull requests from branches of this repository |
+
+A pull request **from a fork never reaches our runner**: the workflow falls back to
+`ubuntu-latest` for it. To go back at any time: delete the variable. Nothing else changes.
+
+## Security (read before registering)
+
+The repository is public and a runner executes whatever a workflow says.
+- Only branches of this repository run on it (the fork rule above). Our own agents and
+  Dependabot push such branches; treat anything they push as code that runs on the host.
+- Host: `ubu` (the lab server). **Never register a runner on a machine that holds personal
+  keys** (not the Mac, not a customer host such as arvan-box or the karbaft host).
+- The runner user needs Docker (the Playwright jobs run in a container), and Docker access is
+  root-equivalent on that host. Use a host with nothing else worth stealing.
+- In GitHub: Settings, Actions, General, "Fork pull request workflows from outside
+  collaborators": choose **Require approval for all outside collaborators**.
+- The runner token lives only in the runner's own config on the host. No PAT, no secret in
+  the repository.
+
+## Set up (founder, once, on `ubu`)
+
+Registering a runner needs a GitHub token, so it is a founder step.
+
+1. In GitHub: Settings, Actions, Runners, **New self-hosted runner** (Linux, x64). It shows
+   the download commands and a one-hour token; use those (they are always the current version).
+2. On `ubu`, as a dedicated user:
+   ```bash
+   sudo adduser --disabled-password --gecos "" karbci
+   sudo usermod -aG docker karbci
+   sudo -iu karbci
+   # the download commands from step 1, then:
+   ./config.sh --url https://github.com/mbaneshi/karbaft --token <TOKEN> \
+     --name ubu-karb-ci --labels karb-ci --unattended --replace
+   exit
+   cd /home/karbci/actions-runner   # or wherever step 1 unpacked it
+   sudo ./svc.sh install karbci && sudo ./svc.sh start
+   ```
+3. Tools the jobs expect on the host: `git`, `curl`, `jq`, a C toolchain (`build-essential`,
+   `pkg-config`), and `rustup` (the workflow installs the pinned Rust itself). Node and pnpm
+   come from the workflow's own actions. If the first run names something missing, install it
+   and add it here.
+4. Check that GitHub shows the runner **Idle** (Settings, Actions, Runners).
+5. Switch on: `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`.
+6. Switch off: `gh variable delete CI_RUNNER --repo mbaneshi/karbaft`.
+
+## Three runners on `ubu` (one job at a time per runner)
+
+One runner runs one job at a time, so the seven parallel `rust` jobs would queue behind each
+other. `ubu` has 8 CPUs: run three runners side by side, each in its own folder, with the same
+label. Repeat for `runner-2` and `runner-3`, with a fresh token from the "New self-hosted runner"
+page each time (a token is good for one hour):
+
+```bash
+sudo -iu karbci
+mkdir runner-2 && cd runner-2
+# the download commands from the GitHub page, then:
+./config.sh --url https://github.com/mbaneshi/karbaft --token <TOKEN> \
+  --name ubu-karb-ci-2 --labels karb-ci --unattended --replace
+exit
+sudo bash -c 'cd /home/karbci/runner-2 && ./svc.sh install karbci && ./svc.sh start'
+```
+
+Each runner keeps its own work folder and build cache (about 20 GB each): check `df -h /` first.
+
+### The fault of 2026-12-18 (fixed in CI)
+
+`dashboard-e2e` and `site-e2e` run in a root container. The files they left in the runner's work
+folder (`.git`, `node_modules`, `.svelte-kit`) belonged to root, so the next job's checkout failed
+with `Permission denied`. Both jobs now end with a step that gives the workspace back to the runner
+user. If it ever happens again: `sudo rm -rf /home/karbci/actions-runner/_work/karbaft`.
+
+## Trial
+
+Turn it on, push one branch, and compare the `rust` job times with the table in the PR that
+added this file. Keep it only if it is clearly faster and stable. If `ubu` is down, jobs wait
+for a runner that never comes: delete the variable and re-run.
+
+## Upkeep
+
+- The runner updates itself. Free disk now and then:
+  `docker system prune -af` and `rm -rf /home/karbci/actions-runner/_work/_temp`.
+- Keep `ubu` off any list of production hosts; it is a lab.

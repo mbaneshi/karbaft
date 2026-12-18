@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const pageState = vi.hoisted(() => ({ url: new URL('http://x/admin/fleet/requests') }));
+vi.mock('$app/state', () => ({ page: pageState }));
+vi.mock('$lib/api/crm', () => ({ attachDemo: vi.fn() }));
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
 	return { ...real, fleetStatus: vi.fn(), listSiteRequests: vi.fn(), requestSite: vi.fn(), siteAction: vi.fn() };
@@ -8,6 +11,8 @@ vi.mock('$lib/api/fleet', async (orig) => {
 
 import { Problem } from '$lib/api';
 import * as api from '$lib/api/fleet';
+import * as crm from '$lib/api/crm';
+import { toasts } from '$lib/components';
 import { REQUESTS } from '$lib/messages/fleet';
 import Page from './+page.svelte';
 
@@ -33,8 +38,10 @@ function setRows(rows: ReturnType<typeof req>[]) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	pageState.url = new URL('http://x/admin/fleet/requests');
 	vi.mocked(api.fleetStatus).mockResolvedValue({
 		stale_after_secs: 900,
+		zone: 'karbaft.ir',
 		hosts: [{ host_id: 'arvan-box', received_at: null, ok: false, error: null, report: null, last_ok_at: null }]
 	});
 });
@@ -161,5 +168,94 @@ describe('make a demo', () => {
 		await fillValid();
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
 		expect(await screen.findByText(REQUESTS.fieldCodes.throttle)).toBeInTheDocument();
+	});
+});
+
+describe('from an opportunity (#415)', () => {
+	const open = (q: string) => (pageState.url = new URL(`http://x/admin/fleet/requests?${q}`));
+	const submit = async () => {
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '09121234567' } });
+		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+	};
+
+	it('prefills the form and attaches the demo after the request exists', async () => {
+		setRows([]);
+		open('opp=o1&business=%DA%A9%D9%84%DB%8C%D9%86%DB%8C%DA%A9&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2&pack=dental');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(crm.attachDemo).mockResolvedValue({ tag: 'a1b2c3d4e5f6', link_path: '/d/a1b2c3d4e5f6' });
+		render(Page);
+		await screen.findByTestId('empty');
+		expect((screen.getByLabelText(new RegExp(REQUESTS.businessName)) as HTMLInputElement).value).toBe('کلینیک');
+		const toast = vi.spyOn(toasts, 'show');
+		await submit();
+		await waitFor(() => expect(crm.attachDemo).toHaveBeenCalledWith('o1', 'https://demo-new.karbaft.ir'));
+		await waitFor(() => expect(toast).toHaveBeenCalledWith(REQUESTS.attached, 'success'));
+		expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ pack: 'dental', city: 'شیراز', site: 'demo-new' }));
+	});
+
+	it('attaches nothing when the request fails', async () => {
+		setRows([]);
+		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2');
+		vi.mocked(api.requestSite).mockRejectedValue(new Problem({ status: 500, title: 'x', code: 'internal' } as never));
+		render(Page);
+		await screen.findByTestId('empty');
+		await submit();
+		// The rejection has surfaced as the visible error before we look at attach.
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(screen.queryByText(REQUESTS.attachFailed)).toBeNull();
+		expect(crm.attachDemo).not.toHaveBeenCalled();
+	});
+
+	it('says the demo link was not attached when the zone is not set', async () => {
+		setRows([]);
+		vi.mocked(api.fleetStatus).mockResolvedValue({
+			stale_after_secs: 900,
+			zone: null,
+			hosts: [{ host_id: 'arvan-box', received_at: null, ok: false, error: null, report: null, last_ok_at: null }]
+		});
+		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await submit();
+		expect(await screen.findByText(REQUESTS.noZone)).toBeInTheDocument();
+		expect(api.requestSite).toHaveBeenCalledTimes(1);
+		expect(crm.attachDemo).not.toHaveBeenCalled();
+	});
+
+	it('says the request still exists when the attach fails', async () => {
+		setRows([]);
+		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(crm.attachDemo).mockRejectedValue(new Error('boom'));
+		render(Page);
+		await screen.findByTestId('empty');
+		await submit();
+		expect(await screen.findByText(REQUESTS.attachFailed)).toBeInTheDocument();
+	});
+
+	it('does not attach without an opportunity', async () => {
+		setRows([]);
+		open('business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await submit();
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalled());
+		expect(crm.attachDemo).not.toHaveBeenCalled();
+	});
+
+	it('shows the prefilled city in the city field and submits it', async () => {
+		setRows([]);
+		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2&pack=dental');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(crm.attachDemo).mockResolvedValue({ tag: 'a1b2c3d4e5f6', link_path: '/d/a1b2c3d4e5f6' });
+		const { container } = render(Page);
+		await screen.findByTestId('empty');
+		expect((container.querySelector('#rq-city') as HTMLInputElement).value).toBe('شیراز');
+		await submit();
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'شیراز', pack: 'dental' })));
 	});
 });

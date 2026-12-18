@@ -34,6 +34,8 @@ fn every_field_is_labelled_and_ordered() {
         schema_of::<Opportunity>(),
         schema_of::<Activity>(),
         schema_of::<GrowthAsset>(),
+        schema_of::<OutreachDraft>(),
+        schema_of::<OutreachSettings>(),
     ] {
         let props = s["properties"].as_object().unwrap();
         let order: Vec<&str> = s["x-order"]
@@ -42,9 +44,15 @@ fn every_field_is_labelled_and_ordered() {
             .iter()
             .map(|v| v.as_str().unwrap())
             .collect();
-        assert_eq!(order.len(), props.len(), "x-order lists every field");
+        let hidden = |p: &Value| p["x-hidden"] == true;
+        let visible = props.values().filter(|p| !hidden(p)).count();
+        assert_eq!(order.len(), visible, "x-order lists every visible field");
         for (name, p) in props {
-            assert!(order.contains(&name.as_str()), "{name} in x-order");
+            assert_eq!(
+                order.contains(&name.as_str()),
+                !hidden(p),
+                "{name} in x-order"
+            );
             assert!(p["x-label"].is_string(), "{name} has a Persian label");
         }
     }
@@ -153,7 +161,7 @@ fn new_fields_are_audited_without_personal_text() {
 #[test]
 fn growth_asset_is_labelled_and_ordered() {
     let s = schema_of::<GrowthAsset>();
-    assert_eq!(s["properties"].as_object().unwrap().len(), 6);
+    assert_eq!(s["properties"].as_object().unwrap().len(), 7);
     assert_eq!(GrowthAsset::TYPE, "crm_growth_asset");
 }
 
@@ -161,4 +169,140 @@ fn growth_asset_is_labelled_and_ordered() {
 fn growth_asset_body_is_masked() {
     assert!(!GrowthAsset::AUDIT_VALUES.contains(&"body"));
     assert!(GrowthAsset::AUDIT_VALUES.contains(&"tag"));
+}
+
+#[test]
+fn demo_url_rules() {
+    let long = format!("https://example.ir/{}", "a".repeat(290));
+    let exact = format!("https://example.ir/{}", "a".repeat(300 - 19));
+    let over = format!("https://example.ir/{}", "a".repeat(301 - 19));
+    assert_eq!(exact.len(), 300);
+    assert_eq!(over.len(), 301);
+    for (url, ok) in [
+        ("https://amir.karbaft.ir", true),
+        ("https://amir.karbaft.ir/path?x=1", true),
+        ("http://amir.karbaft.ir", false),
+        ("javascript:alert(1)", false),
+        ("//amir.karbaft.ir", false),
+        ("https://user:pw@amir.karbaft.ir", false),
+        ("https://localhost", false),
+        ("https://amir karbaft.ir", false),
+        ("https://", false),
+        ("", false),
+        (long.as_str(), false),
+        (exact.as_str(), true),
+        (over.as_str(), false),
+    ] {
+        assert_eq!(valid_demo_url(url), ok, "{url}");
+    }
+}
+
+#[test]
+fn demo_tag_is_audited_and_patterned() {
+    assert!(Opportunity::AUDIT_VALUES.contains(&"demo_tag"));
+    let s = schema_of::<Opportunity>();
+    assert_eq!(s["properties"]["demo_tag"]["pattern"], "^([a-f0-9]{12})?$");
+}
+
+#[test]
+fn do_not_contact_defaults_false_on_old_rows() {
+    let b: Business = serde_json::from_value(json!({"name": "x"})).unwrap();
+    assert!(!b.do_not_contact);
+    let c: Contact = serde_json::from_value(json!({"business": "b", "name": "x"})).unwrap();
+    assert!(!c.do_not_contact);
+    assert_eq!(c.bale_id, None);
+    let a: GrowthAsset = serde_json::from_value(json!({"title": "t", "tag": "abc"})).unwrap();
+    assert_eq!(a.body_file, None);
+    assert!(Business::AUDIT_VALUES.contains(&"do_not_contact"));
+    assert!(Contact::AUDIT_VALUES.contains(&"do_not_contact"));
+    assert!(
+        !Contact::AUDIT_VALUES.contains(&"bale_id"),
+        "bale_id is masked"
+    );
+}
+
+#[test]
+fn outreach_draft_body_is_masked_in_audit() {
+    assert!(!OutreachDraft::AUDIT_VALUES.contains(&"body"));
+    // The reason is free text the founder types: masked too.
+    assert!(!OutreachDraft::AUDIT_VALUES.contains(&"reason"));
+    assert!(OutreachDraft::AUDIT_VALUES.contains(&"asset_tag"));
+    assert!(OutreachDraft::AUDIT_VALUES.contains(&"state"));
+    let s = schema_of::<OutreachDraft>();
+    assert_eq!(s["properties"]["outbox_id"]["x-hidden"], true);
+    // The queue moves the state; the founder edits only the body.
+    assert_eq!(s["properties"]["state"]["x-hidden"], true);
+    assert!(s["properties"]["body"].get("x-hidden").is_none());
+    assert_eq!(s["properties"]["decided_at"]["x-hidden"], true);
+    assert_eq!(
+        s["properties"]["channel"]["enum"],
+        json!(["manual", "bale", "sms"])
+    );
+    assert_eq!(
+        s["properties"]["state"]["enum"],
+        json!([
+            "draft",
+            "approved",
+            "queued",
+            "sent",
+            "failed",
+            "sent_manual",
+            "rejected"
+        ])
+    );
+}
+
+#[test]
+fn settings_defaults_match_ruling_seven() {
+    let d = OutreachSettings::default();
+    assert_eq!(
+        (
+            d.daily_cap,
+            d.quiet_from_hour,
+            d.quiet_to_hour,
+            d.recontact_days
+        ),
+        (20, 21, 9, 14)
+    );
+    assert_eq!(d.timezone, "Asia/Tehran");
+    assert!(!d.cold_sms_enabled && d.optout_line.is_empty() && d.link_base.is_empty());
+    let from_empty: OutreachSettings = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(from_empty, d);
+}
+
+#[test]
+fn settings_check_timezone_and_link_base() {
+    assert!(OutreachSettings::check(&json!({"timezone": "Asia/Tehran"})).is_empty());
+    assert_eq!(
+        OutreachSettings::check(&json!({"timezone": "Mars/Base"})),
+        vec![("/timezone".to_owned(), "timezone".to_owned())]
+    );
+    assert!(OutreachSettings::check(&json!({"link_base": "https://karbaft.ir"})).is_empty());
+    for bad in ["http://karbaft.ir", "karbaft.ir", "https://karbaft.ir/?a=1"] {
+        assert_eq!(
+            OutreachSettings::check(&json!({ "link_base": bad })),
+            vec![("/link_base".to_owned(), "format".to_owned())],
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn settings_check_quiet_hours_and_cold_sms_rules() {
+    assert_eq!(
+        OutreachSettings::check(&json!({"quiet_from_hour": 9, "quiet_to_hour": 9})),
+        vec![("/quiet_to_hour".to_owned(), "quiet_hours".to_owned())]
+    );
+    assert!(
+        OutreachSettings::check(&json!({"quiet_from_hour": 21, "quiet_to_hour": 9})).is_empty()
+    );
+    assert_eq!(
+        OutreachSettings::check(&json!({"cold_sms_enabled": true, "optout_line": " "})),
+        vec![("/optout_line".to_owned(), "optout_required".to_owned())]
+    );
+    assert!(
+        OutreachSettings::check(&json!({"cold_sms_enabled": true, "optout_line": "لغو ۱"}))
+            .is_empty()
+    );
+    assert!(OutreachSettings::check(&json!({"cold_sms_enabled": false})).is_empty());
 }

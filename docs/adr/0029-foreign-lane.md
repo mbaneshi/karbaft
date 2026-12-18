@@ -1,6 +1,6 @@
 # 0029 — The foreign lane: a host abroad runs KarBaft sites for clients outside Iran · two-way
 
-**Status.** Proposed 2026-12-17, **awaiting the founder's approval**. Until then nothing in this ADR is in force and the "Iranian providers only" text in `.claude/CLAUDE.md` is unchanged. Not yet in the ADR index (`README.md`); the number is provisional and is re-checked when the PR opens. Design: `docs/superpowers/specs/2026-12-17-foreign-lane-on-ger-rfc.md`. Issue: #474.
+**Status.** Accepted 2026-12-18 by the founder, together with the RFC. Nothing is built yet; slice S1 of the RFC is next. The "Iranian providers only" and "no foreign runtime dependencies" constraints in `.claude/CLAUDE.md` are **unchanged**: they apply to every `iran` site, and a pointer to this ADR was added next to them by the PR that accepted it. Design: `docs/superpowers/specs/2026-12-17-foreign-lane-on-ger-rfc.md`. Issue: #474.
 
 **Context.**
 - The hard constraints say the runtime uses Iranian providers only, and that users load no foreign scripts (FD-21). Both are right for the Iran lane: those providers and scripts are the ones that keep working through international cutoffs.
@@ -21,7 +21,7 @@
 
 **Consequences.**
 - Adding a foreign site costs a lane flag and a site configuration, not a fork. The kernel does not change: the lane is a property of a site and its host, and the rules above are enforced by configuration review and the agent's allow-list.
-- The Iran lane keeps its guarantees untouched. A reader of `.claude/CLAUDE.md` needs one extra line after approval ("the foreign lane has its own rules: ADR 0029"); that line is added by the PR that marks this ADR accepted, not before.
+- The Iran lane keeps its guarantees untouched. A reader of `.claude/CLAUDE.md` gets one extra line ("the foreign lane has its own rules: ADR 0029"), added by the PR that marked this ADR accepted.
 - A new class of third-party script exists, only on the foreign lane. A test must pin that an `iran` site never renders one (the RFC's slice 5).
 
 **Reversal.** Two-way. Nothing is built by this ADR. If the foreign lane is dropped, the foreign client's site moves to its own server or back to its previous stack, and the lane flag is never used. A host abroad can be removed with `karb-ctl remove` per site; data and backups stay with the client.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITIES, PACKS, checkSite, latinOnly, normalMobile, suggestSite } from './form';
+import { CITIES, PACKS, checkSite, demoUrl, latinOnly, normalMobile, prefillFromQuery, suggestSite, trackingLink } from './form';
 
 describe('demo form checks (#363)', () => {
 	it('suggests a site name the server accepts', () => {
@@ -39,5 +39,35 @@ describe('demo form checks (#363)', () => {
 		const dirs = Object.keys(import.meta.glob('../../../../../../packs/*/pack.json')).map((p) => p.split('/').at(-2));
 		expect(PACKS.map((p) => p.id).sort()).toEqual(dirs.sort());
 		expect(new Set(CITIES).size).toBe(CITIES.length);
+	});
+});
+
+describe('demo from an opportunity (#415)', () => {
+	it('builds the demo address from the site and the zone', () => {
+		expect(demoUrl('klinik-taban', 'karbaft.ir')).toBe('https://klinik-taban.karbaft.ir');
+		expect(demoUrl('klinik-taban', null)).toBeNull();
+		expect(demoUrl('klinik-taban', '')).toBeNull();
+		expect(demoUrl('Klinik', 'karbaft.ir')).toBeNull();
+		expect(demoUrl('a b', 'karbaft.ir')).toBeNull();
+	});
+
+	it('prefills the form from the query, with a safe pack and opportunity id', () => {
+		const p = (q: string) => prefillFromQuery(new URLSearchParams(q));
+		expect(p('opp=0193-ab_c&business=%DA%A9%D9%84%DB%8C%D9%86%DB%8C%DA%A9&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2&pack=dental')).toEqual({
+			business: 'کلینیک',
+			city: 'شیراز',
+			pack: 'dental',
+			opp: '0193-ab_c'
+		});
+		expect(p('pack=nope').pack).toBe('professional');
+		expect(p('')).toEqual({ business: '', city: '', pack: 'professional', opp: null });
+		expect(p('opp=a/../b').opp).toBeNull();
+		expect(p('opp=' + 'a'.repeat(65)).opp).toBeNull();
+		expect(p('business=' + 'x'.repeat(300)).business.length).toBe(100);
+	});
+
+	it('builds the tracking link from an origin and a tag', () => {
+		expect(trackingLink('https://karbaft.ir', 'a1b2c3d4e5f6')).toBe('https://karbaft.ir/d/a1b2c3d4e5f6');
+		expect(trackingLink('https://karbaft.ir/', 'a1b2c3d4e5f6')).toBe('https://karbaft.ir/d/a1b2c3d4e5f6');
 	});
 });
