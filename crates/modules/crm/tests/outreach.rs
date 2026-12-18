@@ -1517,3 +1517,49 @@ async fn approve_and_mark_sent_need_their_own_permission() {
         .await
         .unwrap();
 }
+
+/// Approves and marks a manual draft sent at `at`.
+async fn send_manual(s: &Site, f: &Fx, at: &str) {
+    let id = draft(s, f, "manual", None).await;
+    approve(s, &id).await;
+    s.run_at(s.owner(), "crm.outreach.mark_sent", json!({"id": id}), utc(at))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn first_send_schedules_the_follow_up() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    patch(&s, "crm_opportunity", &f.opp, json!({"stage": "qualified"})).await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(opp["data"]["stage"], "contacted");
+    assert_eq!(opp["data"]["next_follow_up"], "2026-12-31T10:00:00.000Z");
+}
+
+#[tokio::test]
+async fn send_keeps_a_future_follow_up_the_founder_set() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    let far = "2027-03-01T00:00:00.000Z";
+    patch(&s, "crm_opportunity", &f.opp, json!({"stage": "qualified", "next_follow_up": far})).await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(opp["data"]["stage"], "contacted");
+    assert_eq!(opp["data"]["next_follow_up"], far);
+}
+
+#[tokio::test]
+async fn send_does_not_schedule_on_a_won_opportunity() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    patch(&s, "crm_opportunity", &f.opp, json!({"stage": "won"})).await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(opp["data"]["stage"], "won");
+    assert!(opp["data"]["next_follow_up"].is_null() || opp["data"]["next_follow_up"] == "");
+}
