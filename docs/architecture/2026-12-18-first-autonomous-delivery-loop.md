@@ -14,7 +14,7 @@ Why (facts):
 - three P0 drafts already exist (`art:0001`, `art:0003`, `art:0005`);
 - pilot 1 is the strongest of the ten (`data/business/pilots/01-dental-clinic.md`).
 
-**Excluded (fact):** clinical records, diagnosis, the visitor and patient assistant (FD-47 "later"), online payment by patients, and a custom domain (#196).
+**Excluded (fact):** clinical records, diagnosis, the visitor and patient assistant (FD-47 "later"), online payment by patients, a custom domain (#196), **cold SMS outreach** (needs a new FD-34 decision plus legal wording) and **AI-written outreach** (S8 not built).
 
 ## 2. Two runs
 
@@ -25,26 +25,28 @@ Why (facts):
 
 ## 3. The loop, stage by stage: status today
 
+**Corrected 2026-12-18** after checking against latest `dev` (`356b01c`) and the founder's description (`docs/business/2026-12-18-first-commercial-loop-readiness.md`, `data/business/first-loop-readiness.csv`).
+
 Status: **auto** (runs without a human) · **assisted** (a tool exists; a human drives it) · **manual** · **blocked** (by a gap or a decision).
 
 | # | Stage | How it runs today | Status | Blocker or gap | Track |
 |---|---|---|---|---|---|
-| 1 | Market research | founder; intelligence registries; competitor pass 1 | manual | — | B |
-| 2 | Content | P0 drafts in the repo; publishing through the pack or dashboard | assisted | founder approval (FD-56(8)) | B |
-| 3 | Landing page | `/dandanpezeshki` exists, unpublished; PR #544 (qualify the custom-domain claim) | assisted | FD-47; PR #544 | B |
-| 4 | Solution composition | `pack:dental` + `karb pack apply --dry-run` | assisted | the standard customer build with appointments (#325, FD-56(4)) | A |
-| 5 | Working demo | `demo-dental` through «ساخت دمو» (host agent, job runner, FD-48) | assisted | nightly reset (#262); explore mode (#263) | C |
-| 6 | Pricing | pioneer dental plans on karbaft.ir (drafts) | blocked | P-series and prices unapproved (FD-47, FD-53) | B |
-| 7 | Customer configuration | first-run checklist (#225) and lessons (#232) are merged; no business interview (#333) | manual | intake form or interview | C |
-| 8 | Order | Zibal provider built; plans carry prices in rial | blocked | FD-47; Zibal activation and the payment gate (#175, founder's commercial checklist) | B |
-| 9 | Provisioning | host agent `provision` verb (FD-48) | assisted | the founder's go per production step | C |
-| 10 | Validation | health checks, H0 drills, backups | assisted | no per-delivery gate (tests, isolation, audit) | A |
-| 11 | Delivery | onboarding pieces merged; cut-over on the founder's go | manual | owner onboarding (#202); FD-42: no preview link before onboarding | C |
-| 12 | Operations | booking reminders, owner alerts, daily backups | auto | the Kavenegar line or the second gateway (#502) | A |
-| 13 | Support | health status, alerts to the founder | manual | — | C |
-| 14 | Feedback | interviews by the founder | manual | in-app feedback (parked) | B |
+| 1 | Prospect discovery | the founder's private `find-clinic` data exported by `tools/lead-scout`, imported as CSV into the CRM (S2, #454) | assisted | discovery runs **outside the repo** | B |
+| 2 | Digital-presence audit | opt-in homepage check, scored 0–5, written to `report.json` (not to the CRM); covers clinics with a website only | assisted (thin) | a richer audit, if any, is outside the repo | B |
+| 3 | Opportunity identification | a 0–100 score typed in by hand; one opportunity per imported business | manual | the scoring rules are not built | B |
+| 4 | Outreach content | template text plus a demo site from `pack:dental` with name and city | assisted | AI wording (S8) and the content engine (#361) are not built | B |
+| 5 | Outreach preparation | drafts and the approval queue (S4, #494); demo from a lead with a tracking link (S3, #472) | assisted | **merged, but in no release tag**: probably not live on karbaft.ir | B |
+| 6 | Human-reviewed sending | the founder approves in the queue and sends by hand; opens are counted | manual | cold SMS needs a new FD-34 decision, legal wording and an opt-out line; the clinics have landlines only | B |
+| 7 | Response and follow-up | logged in the CRM; follow-up timer (S5, #516) is an open PR | manual | — | B |
+| 8 | Proposal | manual; the pioneer dental plans are drafts | blocked | P-series and pricing go (FD-47, FD-53) | B |
+| 9 | Payment | Zibal sandbox only; ZarinPal merchant approved (#517), provider PR #543 needs the `core-change` label; card transfer against an invoice (#319) | blocked | founder: price, receipt and VAT (#175); provider window ends about 2026-12-24 (FD-34) | B |
+| 10 | Solution composition | `pack:dental` + `karb pack apply --dry-run` | assisted | the standard customer build with appointments (#325, FD-56(4)) | A |
+| 11 | Provisioning | host agent `provision` verb (FD-48); per-feature-set binaries on arvan-box (`deploy/karb-host-ops`) | assisted | the founder's go per production step | C |
+| 12 | Delivery and owner hand-over | setup link sent once by SMS; fallback `karb user create-owner --setup-link`; checklist (#225) and lessons (#232) merged | assisted | the link is never retried (#356); Kavenegar `412 invalid sender` (#319); the FD-42 onboarding gate is the founder's call while #202 is open | C |
+| 13 | Operations | booking reminders, owner alerts, daily backups | auto, **if SMS works** | #356, #319; the second gateway (#505) refuses links | A |
+| 14 | Support and feedback | health status, alerts; interviews by the founder | manual | in-app feedback (parked) | C |
 
-**Summary (fact):** stages 5, 9 and 12 already run with tools; 1, 2, 3, 4, 7, 10, 11, 13 and 14 need a person; 6 and 8 are blocked by founder decisions. **No new module is needed for the first loop.**
+**Summary (fact):** no new module is needed. The first paying customer is blocked by four things only, all of them the founder's: an approved pilot price, a lawful way to be paid with a receipt, a reliable owner hand-over, and three production go-aheads (import the prospect list into the live CRM, accept the site request, cut over from preview to live). Releasing S3 and S4 is cheap: it is a tagged release, which the agent can install on karbaft.ir under FD-50.
 
 ## 4. What to measure in every run
 
@@ -56,6 +58,7 @@ Status: **auto** (runs without a human) · **assisted** (a tool exists; a human 
 | Reliability | failed steps, retries, rollbacks, incidents in the first 30 days |
 | Customer value | leads and bookings per month against the baseline the clinic reports, and the no-show trend (#393) |
 | Repeatability | delivery time and human minutes for the 2nd and 3rd delivery against the 1st |
+| Acquisition | response rate, link-open rate, time to first reply, cost per acquisition (the funnel already counts per message tag, S1) |
 
 Records: `data/business/delivery-runs/<date>-<run>.md`, one per run, with the table above filled in. Nothing personal goes in the public repo.
 
@@ -63,7 +66,7 @@ Records: `data/business/delivery-runs/<date>-<run>.md`, one per run, with the ta
 
 | Milestone | Exit test | Main dependencies |
 |---|---|---|
-| **L1 Internal dry run** | a prospect demo is provisioned, onboarded and handed over on a demo site; every stage is timed | #544, the standard build decision (#325) |
+| **L1 Internal dry run** | the release with S3 and S4 is deployed; one manual outreach cycle is logged through the queue; a prospect demo is provisioned, onboarded and handed over; every stage is timed | a tagged release with #472 and #494; #544; the standard build decision (#325) |
 | **L2 First external delivery** | one Shiraz clinic is live with booking and reminders; metrics recorded; consent for naming asked | P-series and the pricing go; Zibal or manual invoicing; onboarding (#202) |
 | **L3 Second delivery** | the 2nd clinic takes **≤ 50% of L2's human minutes** | nightly demo reset (#262); intake form; delivery gate |
 | **L4 Self-serve trial** | a visitor goes from the dental landing page to a trial site without a human step (FD-48 v2, #195) | security and governance gaps closed first (FD-56(1)) |
