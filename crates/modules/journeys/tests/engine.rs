@@ -76,3 +76,69 @@ fn text_is_unchanged() {
     assert_eq!(got, &it, "label, description and amount are byte for byte");
     assert_eq!(got.label.as_bytes(), label.as_bytes());
 }
+
+fn applicant(who: &str) -> Facts {
+    let mut f = Facts::default();
+    f.0.insert("applicant".to_owned(), who.to_owned());
+    f
+}
+
+fn marks(r: &karb_module_journeys::Roadmap) -> Vec<(String, bool)> {
+    r.stages
+        .iter()
+        .flat_map(|s| {
+            s.items
+                .iter()
+                .map(|m| (m.item.key.clone(), m.for_applicant))
+        })
+        .collect()
+}
+
+#[test]
+fn item_for_another_applicant_is_marked_not_dropped() {
+    let items = vec![
+        item("co", "document", "روزنامه رسمی برای اشخاص حقوقی"),
+        item("fo", "document", "گذرنامه برای اتباع خارجی"),
+        item("any", "document", "فرم درخواست"),
+    ];
+    let r = build(&LICENSES, &items, &applicant("person"));
+    let m = marks(&r);
+    assert_eq!(m.len(), 3, "nothing dropped");
+    assert!(m.contains(&("co".to_owned(), false)));
+    assert!(m.contains(&("fo".to_owned(), false)));
+    assert!(m.contains(&("any".to_owned(), true)));
+}
+
+#[test]
+fn item_with_no_audience_words_is_for_everyone() {
+    let items = vec![item("x", "condition", "داشتن محل کسب")];
+    for who in ["person", "company", "foreign"] {
+        let r = build(&LICENSES, &items, &applicant(who));
+        assert!(marks(&r).iter().all(|(_, ok)| *ok), "{who}");
+    }
+}
+
+#[test]
+fn no_applicant_fact_marks_nothing() {
+    let items = vec![item("co", "document", "اساسنامه شخص حقوقی")];
+    let r = build(&LICENSES, &items, &Facts::default());
+    assert!(marks(&r).iter().all(|(_, ok)| *ok));
+}
+
+#[test]
+fn an_item_naming_the_applicant_and_another_stays_for_the_applicant() {
+    let items = vec![item(
+        "both",
+        "document",
+        "اشخاص حقیقی ایرانی یا اشخاص حقوقی",
+    )];
+    let r = build(&LICENSES, &items, &applicant("company"));
+    assert!(marks(&r).iter().all(|(_, ok)| *ok));
+}
+
+#[test]
+fn an_unknown_applicant_marks_nothing() {
+    let items = vec![item("co", "document", "اساسنامه شخص حقوقی")];
+    let r = build(&LICENSES, &items, &applicant("martian"));
+    assert!(marks(&r).iter().all(|(_, ok)| *ok));
+}

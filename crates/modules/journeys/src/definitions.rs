@@ -2,7 +2,7 @@
 //! documents, conditions, costs. The base-kit and rules stages join when the
 //! import carries their data (licences import v2).
 
-use crate::model::{Definition, StageDef};
+use crate::model::{AudienceRule, Definition, StageDef};
 
 pub const OTHER_STAGE: StageDef = StageDef {
     id: "other",
@@ -33,5 +33,24 @@ pub const LICENSES: Definition = Definition {
             kinds: &["cost"],
         },
     ],
-    audience: &[],
+    audience: &[
+        AudienceRule {
+            who: "foreign",
+            phrases: &["اتباع خارجی", "گذرنامه", "پروانه کار"],
+        },
+        AudienceRule {
+            who: "company",
+            phrases: &[
+                "اشخاص حقوقی",
+                "شخص حقوقی",
+                "روزنامه رسمی",
+                "شناسه ملی",
+                "اساسنامه",
+            ],
+        },
+        AudienceRule {
+            who: "person",
+            phrases: &["اشخاص حقیقی ایرانی", "نظام وظیفه"],
+        },
+    ],
 };
