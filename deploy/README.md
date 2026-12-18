@@ -170,6 +170,49 @@ and the running site can no longer write (logins fail with a server error and
 the journal says `attempt to write a readonly database`). If that already
 happened, `sudo systemctl restart karb@<site>` hands the directory back.
 
+### SMS through Melli Payamak (mellipayamak, #502)
+
+`mellipayamak` sends free text through a Melli Payamak (ملی پیامک) panel over
+its REST web service. It is **opt-in**: nothing uses it until a site's config
+has an `[[sms]]` entry for it, and it is not enabled on karbaft.ir or any
+customer site by this change. Entries are tried in file order, so list it
+first to make it the default and keep another provider after it.
+
+```toml
+[[sms]]
+provider = "mellipayamak"
+user = "<panel-username>"
+sender = "<private-line-number>"   # a private line; shared lines are refused over the API
+key_file = "mellipayamak.key"      # /etc/karb/<site>.d/mellipayamak.key: the panel password or ApiKey
+# api_base = "https://rest.payamak-panel.com/"
+# timeout_secs = 10
+```
+
+Store the key like any provider key (`install -m 600 /dev/stdin
+/etc/karb/<site>.d/mellipayamak.key`, then restart). The key goes only in that
+file: never in the config, the repo, an issue or a PR.
+
+**Allow-list the egress IP.** The panel refuses calls from IPs not on its
+allowed-IP list (codes 108/109/111). Add the public IP the site calls from
+(arvan-box for previews and customer sites, the dedicated server for
+karbaft.ir) in the panel settings before the first send.
+
+**Known limits.** Free text only (no OTP or pattern sends); text with a link is
+refused (code 14); the panel needs the documents completed and credit.
+Unconfirmed: whether a panel that answers code 110 wants the ApiKey in the
+`password` field (that is what the adapter does, in `auth_fields`).
+
+**One real test message (founder runs it, key in the environment only).**
+
+```sh
+MELLIPAYAMAK_USER=<user> MELLIPAYAMAK_KEY=<key> MELLIPAYAMAK_SENDER=<line> \
+MELLIPAYAMAK_TEST_RECEPTOR=09XXXXXXXXX \
+  cargo test -p karb-provider-mellipayamak -- --ignored real_api_smoke
+```
+
+It must deliver from a private line before the provider becomes any site's
+default.
+
 ### SMS through a phone (smsgate, #318)
 
 `smsgate` sends through an Android phone with its own SIM running the "SMS
