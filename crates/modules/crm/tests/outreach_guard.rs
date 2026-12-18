@@ -613,6 +613,102 @@ async fn generic_update_cannot_change_a_followup_reason() {
     assert_eq!(seals(&s).await, 0);
 }
 
+/// A second opportunity of the fixture's business.
+async fn other_opportunity(s: &Site, f: &Fx) -> String {
+    let biz = s.get("crm_opportunity", &f.opp).await.unwrap()["data"]["business"].clone();
+    s.create(
+        "crm_opportunity",
+        json!({"business": biz, "title": "فروشگاه"}),
+    )
+    .await
+    .unwrap()
+}
+
+async fn followup_pin(s: &Site, id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT opportunity FROM crm_outreach_followup_opportunity WHERE id = ?")
+        .bind(id)
+        .fetch_optional(s.pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn generic_update_cannot_move_a_followup_to_another_opportunity() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = followup_draft(&s, &f).await;
+    let other = other_opportunity(&s, &f).await;
+    let before = s.get("crm_outreach_draft", &id).await.unwrap()["data"].clone();
+    // Moving it would lower the first opportunity's follow-up count.
+    refused_by_the_guard(
+        generic_update(&s, "crm_outreach_draft", &id, json!({"opportunity": other})).await,
+    );
+    refused_by_the_guard(
+        generic_update(
+            &s,
+            "crm_outreach_draft",
+            &id,
+            json!({"opportunity": other, "body": "متن تازه"}),
+        )
+        .await,
+    );
+    let row = s.get("crm_outreach_draft", &id).await.unwrap();
+    assert_eq!(row["data"], before);
+    assert_eq!(row["data"]["opportunity"], json!(f.opp));
+    // The body stays editable.
+    generic_update(&s, "crm_outreach_draft", &id, json!({"body": "متن تازه"}))
+        .await
+        .unwrap();
+    let row = s.get("crm_outreach_draft", &id).await.unwrap();
+    assert_eq!(row["data"]["body"], "متن تازه");
+    assert_eq!(row["data"]["opportunity"], json!(f.opp));
+    assert_eq!(seals(&s).await, 0);
+    // An ordinary draft can still be moved.
+    let plain = draft(&s, &f).await;
+    generic_update(
+        &s,
+        "crm_outreach_draft",
+        &plain,
+        json!({"opportunity": other}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_backfill_pins_the_opportunity_of_a_followup() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = followup_draft(&s, &f).await;
+    assert_eq!(followup_pin(&s, &id).await.as_deref(), Some(f.opp.as_str()));
+    // A follow-up written before the pin existed: no pin row means no
+    // generic edit at all (fail closed) until boot fills it.
+    sqlx::query("DELETE FROM crm_outreach_followup_opportunity WHERE id = ?")
+        .bind(&id)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    refused_by_the_guard(generic_update(&s, "crm_outreach_draft", &id, json!({"body": "x"})).await);
+    reboot_backfill(&s).await;
+    assert_eq!(followup_pin(&s, &id).await.as_deref(), Some(f.opp.as_str()));
+    generic_update(&s, "crm_outreach_draft", &id, json!({"body": "x"}))
+        .await
+        .unwrap();
+    // The pin is monotone: data rewritten behind the kernel's back does not
+    // move it on the next boot.
+    let other = other_opportunity(&s, &f).await;
+    sqlx::query(
+        "UPDATE crm_crm_outreach_draft SET data = json_set(data, '$.opportunity', ?) WHERE id = ?",
+    )
+    .bind(&other)
+    .bind(&id)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    reboot_backfill(&s).await;
+    assert_eq!(followup_pin(&s, &id).await.as_deref(), Some(f.opp.as_str()));
+}
+
 #[tokio::test]
 async fn generic_delete_of_a_followup_draft_is_refused() {
     let s = site().await;
