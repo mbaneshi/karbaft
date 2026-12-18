@@ -67,7 +67,12 @@ const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
-const READS: &[&str] = &["appointment.find_slots", "appointment.day"];
+/// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+const READS: &[&str] = &[
+    "appointment.find_slots",
+    "appointment.day",
+    "crm.outreach.check",
+];
 
 /// Commands allowed to call a provider, and the one call each may make.
 /// `wallet.topup_request`: the gateway handshake is interactive (the payer
@@ -486,6 +491,9 @@ fn sample(type_: &str, n: u32) -> Value {
             "summary": format!("تماس {n}")}),
         "crm_growth_asset" => json!({"kind": "message", "title": format!("پیام {n}"),
             "tag": format!("k1-asset-{n}")}),
+        "crm_outreach_draft" => json!({"opportunity": "k1-opp", "asset_tag": "k1-asset-1",
+            "body": format!("پیام {n}")}),
+        "crm_outreach_settings" => json!({"daily_cap": 10 + n}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
@@ -619,10 +627,98 @@ async fn shop_parents(w: &World) {
     }
 }
 
+/// The outreach rows the S4 samples point at, on top of `crm_parents`: a
+/// contact with a Bale id and an approved message asset (setup only).
+async fn outreach_parents(w: &World) {
+    crm_parents(w).await;
+    for (table, id, data) in [
+        (
+            "crm_crm_contact",
+            "k1-contact",
+            r#"{"business":"k1-biz","name":"k1","bale_id":"777"}"#,
+        ),
+        (
+            "crm_crm_growth_asset",
+            "k1-msg",
+            r#"{"kind":"message","title":"k1","tag":"k1-msg","status":"approved","body":"سلام {business}"}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+    // The sender limits read the wall clock here: a zone in which it is now
+    // around noon keeps the fixtures out of quiet hours at any time of day.
+    let utc_hour = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        / 3600
+        % 24) as i64;
+    let offset = (12 - utc_hour + 11).rem_euclid(24) - 11; // -11..=12
+    // `Etc/GMT-3` is UTC+3: the sign is inverted.
+    let zone = if offset == 0 {
+        "Etc/UTC".to_owned()
+    } else {
+        format!("Etc/GMT{:+}", -offset)
+    };
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"timezone": zone, "link_base": "https://karbaft.ir"}),
+    )
+    .await;
+}
+
+/// Runs `cmd` as the owner (setup); panics on failure.
+async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
+    w.state
+        .commands
+        .run(&w.owner, cmd, input)
+        .await
+        .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
+}
+
+/// A fresh outreach draft on `k1-opp` (setup); returns its id.
+async fn outreach_draft(w: &World, channel: &str) -> String {
+    outreach_parents(w).await;
+    let out = run_owner(
+        w,
+        "crm.outreach.draft",
+        json!({"opportunity": "k1-opp", "asset_tag": "k1-msg", "channel": channel,
+               "contact": "k1-contact"}),
+    )
+    .await;
+    out["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("crm.outreach.draft refused: {out}"))
+        .to_owned()
+}
+
+/// The outreach settings row is written only by `crm.outreach.settings_set`,
+/// which seals its write (crm `guard.rs`). The generic settings commands
+/// are still registered, so their K1 fixtures stand in for that command: a
+/// seal written here (setup only) lets exactly one generic write through.
+async fn outreach_seal(w: &World) {
+    sqlx::query("INSERT INTO crm_outreach_seal (kind) VALUES ('settings')")
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+}
+
 /// Creates a `type_` row as the owner (setup, before the snapshot).
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
     shop_parents(w).await;
+    if type_ == "crm_outreach_settings" {
+        outreach_seal(w).await;
+    }
     let out = w
         .state
         .commands
@@ -820,6 +916,45 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("crm.opportunity.attach_demo: {e:?}"));
             json!({"tag": out["tag"], "record": true})
         }
+        // S4 outreach: a draft from an approved message asset (no demo link).
+        "crm.outreach.draft" => {
+            outreach_parents(w).await;
+            json!({"opportunity": "k1-opp", "asset_tag": "k1-msg", "channel": "bale",
+                   "contact": "k1-contact"})
+        }
+        // Read only (listed in READS).
+        "crm.outreach.check" => json!({"id": outreach_draft(w, "bale").await}),
+        // A bale draft: approving it enqueues one message and logs outreach_sent.
+        "crm.outreach.approve" => {
+            json!({"id": outreach_draft(w, "bale").await, "version": 1})
+        }
+        "crm.outreach.reject" => {
+            json!({"id": outreach_draft(w, "bale").await, "reason": "نه"})
+        }
+        // An approved manual draft, marked as sent by hand.
+        "crm.outreach.mark_sent" => {
+            let id = outreach_draft(w, "manual").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
+            json!({"id": id})
+        }
+        // A reply asking to stop: activity, follow-up and do-not-contact.
+        "crm.outreach.log_reply" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "stop": true})
+        }
+        // A queued bale draft whose outbox row was sent.
+        "crm.outreach.reconcile" => {
+            let id = outreach_draft(w, "bale").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
+            sqlx::query("UPDATE outbox SET status = 'sent'")
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            json!({})
+        }
+        // Erases a draft (sealed delete) and notes the erase on `k1-opp`.
+        "crm.outreach.erase" => json!({"id": outreach_draft(w, "bale").await}),
+        "crm.outreach.settings_set" => json!({"daily_cap": 5}),
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
@@ -967,20 +1102,29 @@ async fn prepare(w: &World, name: &str) -> Value {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
             crm_parents(w).await;
             shop_parents(w).await;
-            match verb {
-                "create" | "intake" => json!({"data": sample(type_, 2)}),
-                "update" => {
-                    let id = create(w, type_).await;
-                    json!({"id": id, "data": sample(type_, 2), "version": 1})
-                }
-                "delete" => json!({"id": create(w, type_).await, "version": 1}),
-                "erase" => json!({"id": create(w, type_).await}),
-                _ => panic!(
-                    "no K1/F4 fixture for command {name:?}: add one to prepare() in \
-                     crates/server/tests/kernel_invariants.rs"
-                ),
+            let input = generic_input(w, type_, verb).await;
+            if type_ == "crm_outreach_settings" {
+                outreach_seal(w).await;
             }
+            input
         }
+    }
+}
+
+/// The input of a generic entity command (`<type>.<verb>`), after its setup.
+async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
+    match verb {
+        "create" | "intake" => json!({"data": sample(type_, 2)}),
+        "update" => {
+            let id = create(w, type_).await;
+            json!({"id": id, "data": sample(type_, 2), "version": 1})
+        }
+        "delete" => json!({"id": create(w, type_).await, "version": 1}),
+        "erase" => json!({"id": create(w, type_).await}),
+        _ => panic!(
+            "no K1/F4 fixture for command {type_}.{verb}: add one to prepare() in \
+             crates/server/tests/kernel_invariants.rs"
+        ),
     }
 }
 
@@ -1267,6 +1411,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.day",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    "crm.outreach.check",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",
