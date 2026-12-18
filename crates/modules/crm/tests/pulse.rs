@@ -610,3 +610,192 @@ async fn agent_and_visitor_cannot_run_the_pulse() {
     }
     assert!(followups(&s).await.is_empty());
 }
+
+#[tokio::test]
+async fn unapproved_followup_asset_skips_with_a_reason() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    send_manual(&s, &f).await;
+    s.create(
+        "crm_growth_asset",
+        json!({"kind": "message", "title": "پیش‌نویس", "tag": "followup-draft",
+               "status": "draft", "body": FU_BODY}),
+    )
+    .await
+    .unwrap();
+    settings(&s, json!({"followup_asset_tag": "followup-draft"})).await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"followup_asset_missing": 1}));
+    assert!(followups(&s).await.is_empty());
+    assert_eq!(
+        opp_field(&s, &f.opp, "next_follow_up").await,
+        "2026-12-31T09:00:00.000Z"
+    );
+}
+
+#[tokio::test]
+async fn empty_link_base_skips_with_a_reason_and_others_still_run() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    send_manual(&s, &f).await;
+    // A second business: an opportunity with no demo, also due.
+    let biz2 = s
+        .create("crm_business", json!({"name": "کلینیک ماه"}))
+        .await
+        .unwrap();
+    let opp2 = s
+        .create(
+            "crm_opportunity",
+            json!({"business": biz2, "title": "سایت"}),
+        )
+        .await
+        .unwrap();
+    send_manual_on(&s, &opp2, PLAIN_TAG, SEND).await;
+    // A third, untouched for long: the same tick still flags it.
+    let biz3 = s
+        .create("crm_business", json!({"name": "کلینیک ستاره"}))
+        .await
+        .unwrap();
+    let opp3 = s
+        .create(
+            "crm_opportunity",
+            json!({"business": biz3, "title": "سایت"}),
+        )
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?",
+    )
+    .bind(&opp3)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    settings(&s, json!({"link_base": ""})).await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 0, "{out}");
+    assert_eq!(
+        out["skipped"],
+        json!({"link_base_missing": 1, "demo_missing": 1})
+    );
+    assert_eq!(out["stale_marked"], 1, "{out}");
+    assert_eq!(opp_field(&s, &opp3, "stale").await, true);
+    // With the base back, the one with a demo is drafted.
+    settings(&s, json!({"link_base": "https://karbaft.ir"})).await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(out["skipped"], json!({"demo_missing": 1}));
+    assert_eq!(followups(&s).await[0]["opportunity"], f.opp);
+}
+
+#[tokio::test]
+async fn stale_uses_created_at_when_there_is_no_activity() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 30})).await;
+    // No attach_demo, so no activity at all on these two.
+    let old = s
+        .create(
+            "crm_opportunity",
+            json!({"business": f.biz, "title": "قدیمی"}),
+        )
+        .await
+        .unwrap();
+    let new = s
+        .create(
+            "crm_opportunity",
+            json!({"business": f.biz, "title": "تازه"}),
+        )
+        .await
+        .unwrap();
+    for (id, at) in [
+        (&old, "2026-11-01T00:00:00.000Z"),
+        (&new, "2026-12-10T00:00:00.000Z"),
+    ] {
+        sqlx::query("UPDATE crm_crm_opportunity SET created_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(id)
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    let out = pulse(&s, "2026-12-17T09:00:00Z").await;
+    assert_eq!(opp_field(&s, &old, "stale").await, true, "{out}");
+    assert_eq!(opp_field(&s, &new, "stale").await, false, "{out}");
+}
+
+#[tokio::test]
+async fn an_open_draft_clears_an_existing_stale_flag() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 30})).await;
+    sqlx::query("UPDATE crm_crm_opportunity SET created_at = '2026-01-01T00:00:00.000Z'")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE crm_crm_activity SET created_at = '2026-01-01T00:00:00.000Z',
+             data = json_set(data, '$.occurred_at', '2026-01-01T00:00:00.000Z')",
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let now = "2026-12-17T09:00:00Z";
+    assert_eq!(pulse(&s, now).await["stale_marked"], 1);
+    assert_eq!(opp_field(&s, &f.opp, "stale").await, true);
+    // A draft now waits on it (no activity is logged by drafting).
+    draft_on(&s, &f.opp, TAG, "manual", None).await;
+    let out = pulse(&s, now).await;
+    assert_eq!(out["stale_cleared"], 1, "{out}");
+    assert_eq!(opp_field(&s, &f.opp, "stale").await, false);
+}
+
+#[tokio::test]
+async fn batch_limit_is_twenty_drafts_per_tick() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    // 21 due opportunities, each due a minute later than the one before,
+    // each with a sent manual message (written directly: the daily cap and
+    // re-contact rule are not what this test is about).
+    let mut opps = Vec::new();
+    for i in 0..21 {
+        let due = format!("2026-12-20T00:{i:02}:00.000Z");
+        let opp = s
+            .create(
+                "crm_opportunity",
+                json!({"business": f.biz, "title": format!("فرصت {i}"), "stage": "contacted",
+                       "demo_tag": format!("abcdef{i:06}"), "next_follow_up": due}),
+            )
+            .await
+            .unwrap();
+        let data = json!({"opportunity": opp, "asset_tag": TAG, "channel": "manual",
+                          "body": "سلام", "state": "sent_manual",
+                          "decided_at": "2026-12-01T00:00:00.000Z"});
+        sqlx::query(
+            "INSERT INTO crm_crm_outreach_draft (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+        )
+        .bind(format!("sent-{i}"))
+        .bind(data.to_string())
+        .execute(s.pool())
+        .await
+        .unwrap();
+        opps.push(opp);
+    }
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 20, "{out}");
+    let drafted: Vec<String> = followups(&s)
+        .await
+        .iter()
+        .map(|d| d["opportunity"].as_str().unwrap().to_owned())
+        .collect();
+    // Oldest due first: the last one waits.
+    assert!(!drafted.contains(&opps[20]));
+    assert_eq!(
+        opp_field(&s, &opps[20], "next_follow_up").await,
+        "2026-12-20T00:20:00.000Z"
+    );
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(followups(&s).await.len(), 21);
+}
