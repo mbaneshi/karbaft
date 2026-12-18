@@ -107,7 +107,7 @@ fn clinic() -> Value {
 }
 
 #[tokio::test]
-async fn crm_module_is_registered_with_five_entities() {
+async fn crm_module_is_registered_with_seven_entities() {
     let (app, _state, _dir) = setup().await;
     let c = login(&app).await;
     let (s, mods, _) = call(&app, "GET", "/v1/modules", &c, None).await;
@@ -132,7 +132,9 @@ async fn crm_module_is_registered_with_five_entities() {
             "crm_contact",
             "crm_opportunity",
             "crm_activity",
-            "crm_growth_asset"
+            "crm_growth_asset",
+            "crm_outreach_draft",
+            "crm_outreach_settings"
         ]
     );
 }

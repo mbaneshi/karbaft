@@ -372,13 +372,15 @@ async fn unreadable_signing_key_refuses_to_start() {
 
 async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let (app, state) = build_app_with(
-        Config::minimal(dir.path()),
-        modules(),
-        Capabilities::default(),
-    )
-    .await
-    .unwrap();
+    let (app, state) = app_with_admin_config(Config::minimal(dir.path())).await;
+    (app, state, dir)
+}
+
+/// [`app_with_admin`] for a given config (e.g. one with `[control_room]`).
+async fn app_with_admin_config(config: Config) -> (Router, AppState) {
+    let (app, state) = build_app_with(config, modules(), Capabilities::default())
+        .await
+        .unwrap();
     create_user(&state.pool, "owner", "pw-123456", "admin")
         .await
         .unwrap();
@@ -391,7 +393,7 @@ async fn app_with_admin() -> (Router, AppState, tempfile::TempDir) {
     create_user(&state.pool, "editor", "pw-123456", "editor")
         .await
         .unwrap();
-    (app, state, dir)
+    (app, state)
 }
 
 /// The API as a control room serving `hosts` would: the same state with a
@@ -529,6 +531,37 @@ async fn fleet_status_follows_the_configured_hosts() {
                "error": null, "report": null, "last_ok_at": null})
     );
     assert_eq!(hosts[1]["ok"], true);
+}
+
+#[tokio::test]
+async fn status_reports_the_provision_zone() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("fleet.key");
+    std::fs::write(&key, pkcs8()).unwrap();
+    let config = Config {
+        control_room: Some(control_room(key)),
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = app_with_admin_config(config).await;
+    let owner = login(&app, "owner").await;
+
+    // No zone configured: the field is there and null.
+    let (status, body) = fleet_status(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["zone"], Value::Null, "{body}");
+
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('control_room', ?, 1, NULL, '2026-12-17T10:00:00.000Z')"#,
+    )
+    .bind(json!({"provision_zone": "karbaft.ir"}).to_string())
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (status, body) = fleet_status(&app, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["zone"], "karbaft.ir", "{body}");
+    assert_eq!(body["stale_after_secs"], 900);
 }
 
 async fn site_info(app: &Router, cookie: &str) -> Value {
