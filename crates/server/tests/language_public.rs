@@ -882,7 +882,7 @@ async fn the_missing_template_is_a_valid_import_file() {
 
 // --- slice 2c: the lead form in the visitor's language, foreign numbers ---
 
-#[cfg(feature = "leads")]
+#[cfg(any(feature = "leads", feature = "shop"))]
 fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -895,6 +895,15 @@ fn urlenc(s: &str) -> String {
 /// POSTs the form of block `c1` on page `contact`; returns status, location, body.
 #[cfg(feature = "leads")]
 async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
+    post_to(app, "/f/contact/c1", fields).await
+}
+
+#[cfg(any(feature = "leads", feature = "shop"))]
+async fn post_to(
+    app: &Router,
+    uri: &str,
+    fields: &[(&str, &str)],
+) -> (StatusCode, Option<String>, String) {
     let peer: std::net::SocketAddr = "203.0.113.7:40000".parse().unwrap();
     let body = fields
         .iter()
@@ -906,7 +915,7 @@ async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/f/contact/c1")
+                .uri(uri)
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                 .extension(axum::extract::ConnectInfo(peer))
                 .body(Body::from(body))
@@ -1074,4 +1083,293 @@ async fn a_language_that_is_off_is_ignored_by_the_form() {
         Some("/contact?sent=1#c1"),
         "Arabic is off: back to Persian"
     );
+}
+
+// --- slice 3: blog posts in a second language ---
+
+async fn create_post(app: &Router, cookie: &str, slug: &str, title: &str, body: &str) -> String {
+    let data = json!({"slug": slug, "title": title, "body": body, "published": true,
+                      "published_at": "2026-12-01T08:00:00.000Z"});
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/entities/post")
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"data": data}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(
+        status.is_success(),
+        "create post {slug}: {}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let v: Value = serde_json::from_slice(&bytes).unwrap();
+    v["id"].as_str().unwrap().to_owned()
+}
+
+/// Two published posts; only `first` is translated (and published) in English.
+async fn blog_in_english(app: &Router, state: &AppState, cookie: &str) -> (String, String) {
+    enable_english(state).await;
+    let first = create_post(app, cookie, "first", "نخستین نوشته", "متن **اول**").await;
+    let second = create_post(app, cookie, "second", "نوشتهٔ دوم", "متن دوم").await;
+    translate(
+        state,
+        ("post", &first),
+        json!({"title": "The first post", "body": "Text with **bold** and [home](/)"}),
+        true,
+    )
+    .await;
+    (first, second)
+}
+
+#[tokio::test]
+async fn the_english_blog_lists_only_translated_posts() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (status, en) = get(&app, "/en/blog").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"<html lang="en" dir="ltr">"#));
+    assert!(
+        en.contains(r#"href="/en/blog/first""#) && en.contains("The first post"),
+        "{en}"
+    );
+    assert!(!en.contains("second") && !en.contains("نوشتهٔ دوم"), "{en}");
+    assert!(en.contains("<h1>Blog</h1>"), "{en}");
+    // Persian blog unchanged: both posts, Persian heading.
+    let (_, fa) = get(&app, "/blog").await;
+    assert!(
+        fa.contains("نخستین نوشته") && fa.contains("نوشتهٔ دوم") && fa.contains("<h1>وبلاگ</h1>")
+    );
+}
+
+#[tokio::test]
+async fn an_english_post_is_served_translated_or_not_at_all() {
+    let (app, state, cookie, _d) = persian_site().await;
+    let (first, _second) = blog_in_english(&app, &state, &cookie).await;
+    let (status, post) = get(&app, "/en/blog/first").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains("<h1>The first post</h1>") && post.contains("<strong>bold</strong>"));
+    assert!(
+        post.contains(r#"href="/en""#),
+        "internal links keep the language: {post}"
+    );
+    assert_eq!(get(&app, "/en/blog/second").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/en/blog/nope").await.0, StatusCode::NOT_FOUND);
+    // A translation that is not published is not shown.
+    translate(&state, ("post", &first), json!({}), false).await;
+    assert_eq!(get(&app, "/en/blog/first").await.0, StatusCode::NOT_FOUND);
+    // The Persian post is untouched.
+    assert_eq!(get(&app, "/blog/first").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_switcher_on_a_post_goes_to_the_same_post() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (_, en) = get(&app, "/en/blog/first").await;
+    assert!(en.contains(r#"href="/blog/first" hreflang="fa""#), "{en}");
+    let (_, fa) = get(&app, "/blog/first").await;
+    assert!(
+        fa.contains(r#"href="/en/blog/first" hreflang="en""#),
+        "{fa}"
+    );
+    // A post with no English goes to the English blog, not a dead link.
+    let (_, fa2) = get(&app, "/blog/second").await;
+    assert!(fa2.contains(r#"href="/en/blog" hreflang="en""#), "{fa2}");
+}
+
+#[tokio::test]
+async fn a_posts_block_on_an_english_page_lists_translated_posts() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    create_page(
+        &app,
+        &cookie,
+        "news",
+        "اخبار",
+        json!([{"id": "p1", "type": "posts", "props": {"title": "آخرین‌ها", "count": 3}}]),
+    )
+    .await;
+    let id = page_id(&state, "news").await;
+    translate(
+        &state,
+        ("page", &id),
+        json!({"title": "News", "block:p1/title": "Latest"}),
+        true,
+    )
+    .await;
+    let (status, en) = get(&app, "/en/news").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"href="/en/blog/first""#) && en.contains("The first post"));
+    assert!(!en.contains("نوشتهٔ دوم"));
+    assert!(
+        en.contains("2026-12-01") && !en.contains("۱۴۰۵"),
+        "plain date, not Jalali"
+    );
+}
+
+#[tokio::test]
+async fn the_sitemap_lists_translated_posts_and_the_english_blog() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (status, xml) = get(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/en/blog/first"), 1, "{xml}");
+    assert_eq!(count("/en/blog"), 1, "{xml}");
+    assert_eq!(
+        count("/en/blog/second"),
+        0,
+        "an untranslated post is not listed"
+    );
+    assert_eq!(count("/blog/second"), 1, "the Persian post still is");
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn missing_and_import_cover_posts() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let rows = karb_server::translations_view::missing(&state, karb_core::text::Lang::En)
+        .await
+        .unwrap();
+    assert!(
+        rows.iter().all(|r| r["target"] != "post:first"),
+        "translated: not listed"
+    );
+    let second = rows
+        .iter()
+        .find(|r| r["target"] == "post:second")
+        .expect("an untranslated post is listed");
+    assert_eq!(second["fields"]["title"], "نوشتهٔ دوم");
+    // Fill it in and import it, published.
+    let file = json!([{"target": "post:second", "lang": "en", "published": true,
+        "fields": {"title": "The second post", "body": "Second text"}}]);
+    let r = karb_server::translations_import::run(&state, &owner_ctx(), &file.to_string(), false)
+        .await
+        .unwrap();
+    assert_eq!(r.changed, 1);
+    assert_eq!(get(&app, "/en/blog/second").await.0, StatusCode::OK);
+    let bad = json!([{"target": "post:nope", "lang": "en", "fields": {"title": "x"}}]);
+    assert!(
+        karb_server::translations_import::run(&state, &owner_ctx(), &bad.to_string(), false)
+            .await
+            .is_err()
+    );
+}
+
+// --- slice 4: shop pages in the visitor's language ---
+
+/// One category and one product (Persian records) on an English-ready site.
+#[cfg(feature = "shop")]
+async fn english_shop(state: &AppState) -> String {
+    enable_english(state).await;
+    let cat = run(
+        state,
+        "shop_category.create",
+        json!({"data": {"name": "گوشی", "slug": "phones", "position": 1,
+            "attributes": [], "published": true}}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let product = |name: &str, slug: &str, price: i64| {
+        json!({"data": {"name": name, "slug": slug, "code": slug.to_uppercase(),
+            "category": cat, "price_rial": price, "in_stock": true, "photos": [],
+            "description": "توضیح", "attributes": [], "published": true}})
+    };
+    let id = run(
+        state,
+        "shop_product.create",
+        product("گلکسی", "galaxy", 150_000_000),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(
+        state,
+        "shop_product.create",
+        product("بدون قیمت", "nopirce", 0),
+    )
+    .await;
+    id
+}
+
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn the_english_catalogue_speaks_english() {
+    let (app, state, _c, _d) = persian_site().await;
+    english_shop(&state).await;
+    let (status, en) = get(&app, "/en/products").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"<html lang="en" dir="ltr">"#), "{en}");
+    assert!(en.contains("<h1>Products</h1>"), "{en}");
+    assert!(
+        en.contains(r#"href="/en/products/galaxy""#),
+        "links keep the language: {en}"
+    );
+    assert!(
+        en.contains("15,000,000 Toman"),
+        "price in the page's language: {en}"
+    );
+    assert!(en.contains("Contact us"), "{en}");
+    assert!(!en.contains("محصولات<"), "no Persian heading left");
+    // The Persian catalogue is unchanged.
+    let (_, fa) = get(&app, "/products").await;
+    assert!(fa.contains("<h1>محصولات</h1>") && fa.contains("تماس بگیرید") && fa.contains("تومان"));
+    // A language that is not ready has no shop pages.
+    assert_eq!(get(&app, "/ar/products").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn an_english_request_to_buy_is_saved_with_its_language() {
+    let (app, state, _c, _d) = persian_site().await;
+    let product = english_shop(&state).await;
+    let (status, page) = get(&app, "/en/products/galaxy").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains(r#"action="/en/products/galaxy""#), "{page}");
+    assert!(page.contains("Request to buy"), "{page}");
+    let (status, location, body) = post_to(
+        &app,
+        "/en/products/galaxy",
+        &[
+            ("name", "Ada"),
+            ("phone", "+44 20 7946 0958"),
+            ("product", &product),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(location.as_deref(), Some("/en/products/galaxy?sent=1"));
+    let lang: Option<String> = sqlx::query_scalar(
+        "SELECT lang FROM record_language WHERE target_id IN (SELECT id FROM shop_shop_request)",
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(lang.as_deref(), Some("en"));
+    let (_, thanks) = get(&app, "/en/products/galaxy?sent=1").await;
+    assert!(thanks.contains("we received your request"), "{thanks}");
+    // A bad number is refused in English, on the English address.
+    let (status, _, body) = post_to(
+        &app,
+        "/en/products/galaxy",
+        &[("name", "Ada"), ("phone", "+44 20"), ("product", &product)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("valid phone number") && body.contains(r#"<html lang="en" dir="ltr">"#));
 }
