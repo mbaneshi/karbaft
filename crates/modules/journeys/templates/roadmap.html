@@ -1,0 +1,20 @@
+{#- The staged roadmap of one licence (module journeys, ADR 0026). `data`: the licence, `stages` and who the visitor said they are. Nothing is dropped: an item for another applicant is only marked. No script; the page is noindex because its address holds a visitor's answer. A site overrides it with theme/journeys/roadmap.html. -#}
+{% extends "base.html" %}
+{% block title %}{{ data.title }} · نقشهٔ راه · {{ site.name }}{% endblock %}
+{% block description %}
+<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+{% block content %}
+<nav aria-label="مسیر"><a href="{{ data.assessment_href|safe_url }}">تغییر پاسخ</a></nav>
+<article class="block">
+<h1>{{ data.title }}</h1>
+<p class="muted">{{ data.sector }}{% if data.issuer %} · {{ data.issuer }}{% endif %}</p>
+{% if data.who_label %}<p>برای: <strong>{{ data.who_label }}</strong>. مواردی که به متقاضی دیگری اشاره دارد نشان‌دار شده است، نه حذف.</p>{% endif %}
+{% if data.total == 0 %}<p class="muted">برای این مجوز هنوز مدارک، شرایط یا استعلامی ثبت نشده است.</p>{% endif %}
+{% for s in data.stages %}{% if s.count > 0 %}<section><h2>{{ s.title }} <span class="muted">({{ s.count|fa_digits }})</span></h2>
+<ol>{% for i in s.items %}<li>{{ i.label }}{% if i.amount %} <span class="muted">({{ i.amount|fa_digits }})</span>{% endif %}{% if not i.for_applicant %} <em class="muted">· مربوط به متقاضی دیگر</em>{% endif %}{% if i.description %}<p class="muted">{{ i.description }}</p>{% endif %}</li>
+{% endfor %}</ol></section>
+{% endif %}{% endfor %}
+<p class="muted note">منبع: <a href="{{ data.source_url|safe_url }}" rel="noopener nofollow">{{ data.source_url }}</a> · دریافت‌شده در {{ data.retrieved_at|jalali }}</p>
+</article>
+{% endblock %}
