@@ -1,0 +1,1168 @@
+//! The outreach commands (S4): a draft from an approved message asset, the
+//! founder's approval, sending through the kernel outbox or by hand, replies
+//! and delivery reconciliation.
+//!
+//! Every rule that can refuse a send lives in [`evaluate`], which both
+//! `crm.outreach.check` (read only) and `crm.outreach.approve` run, so the
+//! queue shows exactly the code an approval would return. A refusal is a
+//! normal result (`{"refused": code}`), never an error: `approve` commits a
+//! `note` activity for it. No recipient, number or body ever goes into an
+//! activity summary, an error or a log line.
+
+use crate::guard::{Seal, sealed};
+use crate::{
+    Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
+    OutreachSettings, load_settings,
+};
+use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
+use chrono_tz::Tz;
+use karb_core::sdk::{
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value,
+    anyhow, async_trait, json, outbox, sqlx,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
+/// `OutreachDraft.body`'s schema maximum.
+const MAX_BODY_CHARS: usize = 1000;
+
+const DRAFT_PERMISSION: &str = "crm_outreach_draft:write";
+/// Approving a send and recording a manual one: a separate grant, so staff
+/// who write and reject drafts cannot send.
+const APPROVE_PERMISSION: &str = "crm_outreach:approve";
+
+const SQL_OPPORTUNITY: &str = "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";
+const SQL_BUSINESS: &str = "SELECT data, version FROM crm_crm_business WHERE id = ?";
+const SQL_CONTACT: &str = "SELECT data, version FROM crm_crm_contact WHERE id = ?";
+const SQL_DRAFT: &str = "SELECT data, version FROM crm_crm_outreach_draft WHERE id = ?";
+
+fn now(ctx: &Ctx) -> String {
+    ctx.clock.now().format(TS).to_string()
+}
+
+fn other(e: impl Into<anyhow::Error>) -> CommandError {
+    CommandError::Other(e.into())
+}
+
+fn refused(code: &str) -> Value {
+    json!({ "refused": code })
+}
+
+/// `Auto` lets a visitor through the autonomy gate; outreach is the
+/// business's own, so these commands fail closed for any visitor.
+fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
+    if ctx.actor.kind == ActorKind::Visitor {
+        return Err(CommandError::Forbidden {
+            reason: format!("visitors may not run {name}"),
+        });
+    }
+    Ok(())
+}
+
+/// One row's `(data, version)` by id.
+async fn fetch(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    id: &str,
+) -> Result<Option<(Value, i64)>, CommandError> {
+    let found: Option<(String, i64)> = sqlx::query_as(sql)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(other)?;
+    match found {
+        Some((data, version)) => Ok(Some((serde_json::from_str(&data).map_err(other)?, version))),
+        None => Ok(None),
+    }
+}
+
+/// A row that an `x-ref` guarantees; its absence is an internal error.
+async fn fetch_ref(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    id: &str,
+) -> Result<(Value, i64), CommandError> {
+    fetch(conn, sql, id)
+        .await?
+        .ok_or_else(|| other(anyhow::anyhow!("a referenced crm row is missing")))
+}
+
+fn parse<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, CommandError> {
+    serde_json::from_value(data.clone()).map_err(other)
+}
+
+/// The text of the `growth_asset` tagged `tag` when it is a `message` that is
+/// `approved` or `published`; `None` otherwise.
+async fn usable_asset(
+    conn: &mut SqliteConnection,
+    tag: &str,
+) -> Result<Option<String>, CommandError> {
+    let found: Option<(String,)> = sqlx::query_as(
+        "SELECT data FROM crm_crm_growth_asset WHERE json_extract(data, '$.tag') = ?",
+    )
+    .bind(tag)
+    .fetch_optional(conn)
+    .await
+    .map_err(other)?;
+    let Some((data,)) = found else {
+        return Ok(None);
+    };
+    let a: Value = serde_json::from_str(&data).map_err(other)?;
+    let usable =
+        a["kind"] == "message" && matches!(a["status"].as_str(), Some("approved" | "published"));
+    Ok(usable.then(|| a["body"].as_str().unwrap_or("").to_owned()))
+}
+
+/// Whether `text` holds a `{name}` placeholder (lowercase ASCII and `_`).
+fn has_placeholder(text: &str) -> bool {
+    placeholders(text).next().is_some()
+}
+
+fn placeholders(text: &str) -> impl Iterator<Item = &str> {
+    text.split('{').skip(1).filter_map(|rest| {
+        let name = rest.split('}').next()?;
+        let closed = rest.len() > name.len();
+        (closed && !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+            .then_some(name)
+    })
+}
+
+/// `link_base` + `/d/` + the opportunity's demo tag.
+fn demo_link(opp: &Value, s: &OutreachSettings) -> Result<String, &'static str> {
+    let tag = opp["demo_tag"].as_str().unwrap_or("");
+    if tag.is_empty() {
+        return Err("demo_missing");
+    }
+    let base = s.link_base.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("link_base_missing");
+    }
+    Ok(format!("{base}/d/{tag}"))
+}
+
+/// The asset's text with `{business}` and `{demo_link}` filled in. Any other
+/// placeholder refuses, so a raw `{...}` is never sent.
+fn fill(
+    template: &str,
+    business: &str,
+    opp: &Value,
+    s: &OutreachSettings,
+) -> Result<String, &'static str> {
+    if placeholders(template).any(|p| p != "business" && p != "demo_link") {
+        return Err("placeholder_unfilled");
+    }
+    // The link first: a business name is never searched for placeholders.
+    let mut body = template.to_owned();
+    if template.contains("{demo_link}") {
+        body = body.replace("{demo_link}", &demo_link(opp, s)?);
+    }
+    let body = body.replace("{business}", business);
+    if body.trim().is_empty() {
+        return Err("asset_missing");
+    }
+    if body.chars().count() > MAX_BODY_CHARS {
+        return Err("body_too_long");
+    }
+    Ok(body)
+}
+
+/// The sender limits, in this order: quiet hours, the daily cap, the
+/// re-contact rule. A hook both `check` and `approve` call, on the caller's
+/// snapshot or write transaction, so the counts agree with the write that
+/// follows (`approve` runs under `BEGIN IMMEDIATE`: two approvals cannot both
+/// pass at cap minus one). `now` is the command's clock; every day and hour
+/// below is in `settings.timezone`, never UTC. The draft being checked is in
+/// state `draft`, which no count includes.
+pub async fn check_limits(
+    settings: &OutreachSettings,
+    conn: &mut SqliteConnection,
+    draft: &OutreachDraft,
+    now: DateTime<Utc>,
+) -> Result<(), &'static str> {
+    let tz: Tz = settings.timezone.parse().unwrap_or(chrono_tz::Asia::Tehran);
+    let local = now.with_timezone(&tz);
+    let (from, to) = (
+        u32::from(settings.quiet_from_hour),
+        u32::from(settings.quiet_to_hour),
+    );
+    let hour = local.hour();
+    // From inclusive, to exclusive; from > to wraps midnight.
+    let quiet = if from < to {
+        (from..to).contains(&hour)
+    } else {
+        hour >= from || hour < to
+    };
+    if quiet {
+        return Err("quiet_hours");
+    }
+    // A failed read refuses: when the count is unknown, nothing is sent.
+    let (start, end) = local_day_bounds(tz, local.date_naive());
+    let sent_today = count_decided(
+        conn,
+        &["queued", "sent", "failed", "approved", "sent_manual"],
+        &start.format(TS).to_string(),
+        Some(&end.format(TS).to_string()),
+        None,
+    )
+    .await
+    .map_err(|_| "limits_unavailable")?;
+    if sent_today >= i64::from(settings.daily_cap) {
+        return Err("cap_daily");
+    }
+    if settings.recontact_days > 0 {
+        let since = (now - Duration::days(i64::from(settings.recontact_days)))
+            .format(TS)
+            .to_string();
+        let key = match &draft.contact {
+            Some(contact) => Key::Contact(contact),
+            None => Key::Business(&draft.opportunity),
+        };
+        let recent = count_decided(
+            conn,
+            // An approved manual draft counts too: the founder may be
+            // about to send it by hand (conservative).
+            &["queued", "sent", "failed", "approved", "sent_manual"],
+            &since,
+            None,
+            Some(key),
+        )
+        .await
+        .map_err(|_| "limits_unavailable")?;
+        if recent > 0 {
+            return Err("recontact");
+        }
+    }
+    Ok(())
+}
+
+/// What the re-contact rule keys on: the contact, or the business of the
+/// opportunity the draft belongs to.
+enum Key<'a> {
+    Contact(&'a str),
+    Business(&'a str),
+}
+
+/// UTC instants of the start of the local day and of the next one.
+fn local_day_bounds(tz: Tz, day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
+    let midnight = |d: NaiveDate| {
+        let naive = d.and_hms_opt(0, 0, 0).unwrap_or_default();
+        tz.from_local_datetime(&naive)
+            .earliest()
+            // A zone that skips midnight: the first valid instant after it.
+            .or_else(|| {
+                tz.from_local_datetime(&(naive + Duration::hours(1)))
+                    .earliest()
+            })
+            .map_or_else(|| naive.and_utc(), |t| t.with_timezone(&Utc))
+    };
+    (midnight(day), midnight(day.succ_opt().unwrap_or(day)))
+}
+
+/// Drafts in `states` decided at or after `from` (and before `until`), all
+/// of them or only those of one key. Timestamps are fixed-width UTC strings,
+/// so string order is time order.
+async fn count_decided(
+    conn: &mut SqliteConnection,
+    states: &[&str],
+    from: &str,
+    until: Option<&str>,
+    key: Option<Key<'_>>,
+) -> Result<i64, sqlx::Error> {
+    let (contact, opportunity) = match key {
+        Some(Key::Contact(c)) => (Some(c), None),
+        Some(Key::Business(o)) => (None, Some(o)),
+        None => (None, None),
+    };
+    let q = sqlx::query_as::<_, (i64,)>(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft d
+         WHERE json_extract(d.data, '$.state') IN (SELECT value FROM json_each(?1))
+           AND json_extract(d.data, '$.decided_at') >= ?2
+           AND (?3 IS NULL OR json_extract(d.data, '$.decided_at') < ?3)
+           AND (?4 IS NULL OR json_extract(d.data, '$.contact') = ?4)
+           AND (?5 IS NULL OR (SELECT json_extract(o.data, '$.business')
+                                 FROM crm_crm_opportunity o
+                                WHERE o.id = json_extract(d.data, '$.opportunity'))
+                              = (SELECT json_extract(o.data, '$.business')
+                                   FROM crm_crm_opportunity o WHERE o.id = ?5))",
+    )
+    .bind(json!(states).to_string())
+    .bind(from)
+    .bind(until)
+    .bind(contact)
+    .bind(opportunity);
+    Ok(q.fetch_one(conn).await?.0)
+}
+
+/// A recipient as the queue may show it: an SMS number as its last four
+/// digits (`***4567`, what appointments shows an agent), a Bale id as its
+/// last three characters.
+fn mask(channel: Channel, recipient: &str) -> Option<String> {
+    let chars: Vec<char> = recipient.chars().collect();
+    let tail = |n: usize| -> String { chars[chars.len().saturating_sub(n)..].iter().collect() };
+    match channel {
+        Channel::Manual => None,
+        Channel::Sms if chars.len() > 4 => Some(format!("***{}", tail(4))),
+        Channel::Bale if chars.len() > 3 => Some(format!("***{}", tail(3))),
+        Channel::Sms | Channel::Bale => Some("***".to_owned()),
+    }
+}
+
+/// What every refusal rule says about a draft: the recipient (`None` for
+/// manual) or a refusal code, and the masked recipient for the queue.
+struct Verdict {
+    outcome: Result<Option<String>, &'static str>,
+    masked: Option<String>,
+}
+
+/// Runs every refusal rule, in a fixed order, on the caller's snapshot or
+/// transaction. `do_not_contact` comes before anything about the message.
+async fn evaluate(
+    conn: &mut SqliteConnection,
+    settings: &OutreachSettings,
+    draft: &OutreachDraft,
+    now: DateTime<Utc>,
+) -> Result<Verdict, CommandError> {
+    let channel = Channel::from(draft.channel);
+    let contact: Option<Contact> = match &draft.contact {
+        Some(id) => Some(parse(&fetch_ref(conn, SQL_CONTACT, id).await?.0)?),
+        None => None,
+    };
+    let recipient = channel.recipient_for(contact.as_ref());
+    let masked = recipient
+        .as_ref()
+        .ok()
+        .and_then(|r| r.as_deref())
+        .and_then(|r| mask(channel, r));
+    let outcome = rules(
+        conn,
+        settings,
+        draft,
+        channel,
+        contact.as_ref(),
+        recipient,
+        now,
+    )
+    .await?;
+    Ok(Verdict { outcome, masked })
+}
+
+async fn rules(
+    conn: &mut SqliteConnection,
+    settings: &OutreachSettings,
+    draft: &OutreachDraft,
+    channel: Channel,
+    contact: Option<&Contact>,
+    recipient: Result<Option<String>, &'static str>,
+    now: DateTime<Utc>,
+) -> Result<Result<Option<String>, &'static str>, CommandError> {
+    // A draft once decided stays decided, even if its state was written
+    // back to `draft` through the generic update: never enqueue twice.
+    if draft.state != DraftState::Draft || draft.outbox_id.is_some() || draft.decided_at.is_some() {
+        return Ok(Err("wrong_state"));
+    }
+    let (opp, _) = fetch_ref(conn, SQL_OPPORTUNITY, &draft.opportunity).await?;
+    let biz_id = opp["business"].as_str().unwrap_or("");
+    if do_not_contact(conn, biz_id, contact).await? {
+        return Ok(Err("do_not_contact"));
+    }
+    if contact.is_some_and(|c| c.business != biz_id) {
+        return Ok(Err("contact_mismatch"));
+    }
+    let Some(template) = usable_asset(conn, &draft.asset_tag).await? else {
+        return Ok(Err("asset_missing"));
+    };
+    // The link in the body must still resolve: the tag and base are re-read.
+    if template.contains("{demo_link}")
+        && let Err(code) = demo_link(&opp, settings)
+    {
+        return Ok(Err(code));
+    }
+    if has_placeholder(&draft.body) {
+        return Ok(Err("placeholder_unfilled"));
+    }
+    if channel.cold_contact()
+        && (!settings.cold_sms_enabled || settings.optout_line.trim().is_empty())
+    {
+        return Ok(Err("cold_sms_disabled"));
+    }
+    if queued_body(channel, &draft.body, settings).chars().count() > MAX_BODY_CHARS {
+        return Ok(Err("body_too_long"));
+    }
+    let recipient = match recipient {
+        Ok(r) => r,
+        Err(code) => return Ok(Err(code)),
+    };
+    if let Err(code) = check_limits(settings, conn, draft, now).await {
+        return Ok(Err(code));
+    }
+    Ok(Ok(recipient))
+}
+
+/// Whether the business, or the contact when there is one, said no.
+async fn do_not_contact(
+    conn: &mut SqliteConnection,
+    business: &str,
+    contact: Option<&Contact>,
+) -> Result<bool, CommandError> {
+    let business: Business = parse(&fetch_ref(conn, SQL_BUSINESS, business).await?.0)?;
+    Ok(business.do_not_contact || contact.is_some_and(|c| c.do_not_contact))
+}
+
+/// The text as it is queued: an SMS ends with the opt-out line, added once.
+fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> String {
+    let line = settings.optout_line.trim();
+    // Skipped only when the last LINE is the opt-out line: a body that merely
+    // ends with the same characters still gets it.
+    let last_line = body.trim_end().rsplit('\n').next().unwrap_or("").trim();
+    if !channel.cold_contact() || line.is_empty() || last_line == line {
+        body.to_owned()
+    } else {
+        format!("{body}\n{line}")
+    }
+}
+
+/// The refusal as the activity timeline shows it (Persian); an unknown code
+/// is shown as itself.
+fn refusal_label(code: &str) -> &str {
+    match code {
+        "do_not_contact" => "درخواست عدم تماس",
+        "cold_sms_disabled" => "پیامک سرد خاموش است",
+        "needs_mobile" => "موبایل معتبر ندارد",
+        "needs_bale_id" => "شناسهٔ بله ندارد",
+        "demo_missing" => "دمو وصل نشده",
+        "link_base_missing" => "نشانی پایهٔ سایت خالی است",
+        "wrong_state" => "منتظر تأیید نیست",
+        "stale_draft" => "پیش‌نویس عوض شده",
+        "cap_daily" => "سقف روزانه پر شده",
+        "quiet_hours" => "ساعت سکوت",
+        "recontact" => "فاصلهٔ تماس مجدد",
+        "contact_mismatch" => "مخاطب از این کسب‌وکار نیست",
+        "asset_missing" => "پیام تأییدشده پیدا نشد",
+        "body_too_long" => "متن بلند است",
+        "placeholder_unfilled" => "جای خالی پر نشده",
+        "limits_unavailable" => "سقف‌ها سنجیده نشد",
+        other => other,
+    }
+}
+
+fn channel_label(c: Channel) -> &'static str {
+    match c {
+        Channel::Manual => "دستی",
+        Channel::Bale => "بله",
+        Channel::Sms => "پیامک",
+    }
+}
+
+/// Creates one activity on `opportunity`; returns its id.
+async fn activity(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    opportunity: &str,
+    kind: &str,
+    summary: &str,
+    asset_tag: &str,
+    next_follow_up: Option<&str>,
+) -> Result<String, CommandError> {
+    let mut data = json!({"opportunity": opportunity, "kind": kind, "occurred_at": now(ctx),
+                          "summary": summary, "asset_tag": asset_tag});
+    if let Some(next) = next_follow_up {
+        data["next_follow_up"] = json!(next);
+    }
+    let (id, _) = tx.create(ctx, Activity::TYPE, data).await?;
+    Ok(id)
+}
+
+/// Logs `outreach_sent` and moves a discovered or qualified opportunity to
+/// contacted (spec §5.2); any other stage is left as it is.
+async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), CommandError> {
+    let label = channel_label(draft.channel.into());
+    activity(
+        tx,
+        ctx,
+        &draft.opportunity,
+        "outreach_sent",
+        &format!("پیام فرستاده شد ({label})"),
+        &draft.asset_tag,
+        None,
+    )
+    .await?;
+    let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
+    if matches!(opp["stage"].as_str(), Some("discovered" | "qualified")) {
+        opp["stage"] = json!("contacted");
+        tx.update(ctx, Opportunity::TYPE, &draft.opportunity, opp, version)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Writes `fields` onto a draft row (read in this transaction at `version`).
+async fn set_draft(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    id: &str,
+    mut data: Value,
+    version: i64,
+    fields: Value,
+) -> Result<(), CommandError> {
+    for (k, v) in fields.as_object().into_iter().flatten() {
+        data[k] = v.clone();
+    }
+    let seal = sealed(tx.conn(), Seal::Draft).await?;
+    tx.update(ctx, OutreachDraft::TYPE, id, data, version)
+        .await?;
+    seal.done(tx.conn()).await
+}
+
+// ------------------------------------------------------------------ draft
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DraftInput {
+    pub opportunity: String,
+    /// The `growth_asset` tag of an approved or published message.
+    pub asset_tag: String,
+    pub channel: OutreachChannel,
+    /// The person to write to; needed for `bale` and `sms`.
+    #[serde(default)]
+    pub contact: Option<String>,
+}
+
+pub struct DraftOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for DraftOutreach {
+    const NAME: &'static str = "crm.outreach.draft";
+    const DESCRIPTION: &'static str = "Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}.";
+    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = DraftInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DraftInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let biz_id = opp["business"].as_str().unwrap_or("").to_owned();
+        if let Some(contact) = &input.contact {
+            let Some((c, _)) = fetch(tx.conn(), SQL_CONTACT, contact).await? else {
+                return Err(CommandError::EntityNotFound);
+            };
+            if c["business"].as_str() != Some(biz_id.as_str()) {
+                return Ok(refused("contact_mismatch"));
+            }
+        }
+        let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
+        let settings = load_settings(tx.conn()).await?;
+        let Some(template) = usable_asset(tx.conn(), &input.asset_tag).await? else {
+            return Ok(refused("asset_missing"));
+        };
+        let body = match fill(&template, &business.name, &opp, &settings) {
+            Ok(b) => b,
+            Err(code) => return Ok(refused(code)),
+        };
+        let mut data = json!({"opportunity": input.opportunity, "asset_tag": input.asset_tag,
+                              "channel": input.channel, "body": body, "state": "draft"});
+        if let Some(c) = input.contact {
+            data["contact"] = json!(c);
+        }
+        let seal = sealed(tx.conn(), Seal::Draft).await?;
+        let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
+        seal.done(tx.conn()).await?;
+        tx.commit().await?;
+        Ok(json!({ "id": id }))
+    }
+}
+
+// ------------------------------------------------------------------ check
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DraftIdInput {
+    pub id: String,
+}
+
+pub struct CheckOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for CheckOutreach {
+    const NAME: &'static str = "crm.outreach.check";
+    const DESCRIPTION: &'static str = "Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version.";
+    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = DraftIdInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DraftIdInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let mut read = self.db.read().await?;
+        let Some((data, version)) = fetch(read.conn(), SQL_DRAFT, &input.id).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let draft: OutreachDraft = parse(&data)?;
+        let settings = load_settings(read.conn()).await?;
+        let v = evaluate(read.conn(), &settings, &draft, ctx.clock.now()).await?;
+        // `version` goes back to `approve`, and `body` is exactly what
+        // `approve` would queue at that version (sms: with the opt-out
+        // line), both from this one snapshot: the text approved is the text
+        // shown.
+        let body = queued_body(Channel::from(draft.channel), &draft.body, &settings);
+        let mut out = json!({"ok": v.outcome.is_ok(), "recipient_masked": v.masked,
+                             "channel": draft.channel, "version": version, "body": body});
+        if let Err(code) = v.outcome {
+            out["code"] = json!(code);
+        }
+        Ok(out)
+    }
+}
+
+// ---------------------------------------------------------------- approve
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ApproveInput {
+    pub id: String,
+    /// The draft version `crm.outreach.check` returned: a draft changed
+    /// since is refused (`stale_draft`), so no text is sent unseen.
+    pub version: i64,
+}
+
+pub struct ApproveOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for ApproveOutreach {
+    const NAME: &'static str = "crm.outreach.approve";
+    const DESCRIPTION: &'static str = "The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note.";
+    const PERMISSION: &'static str = APPROVE_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ApproveInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: ApproveInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = fetch(tx.conn(), SQL_DRAFT, &input.id).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        if version != input.version {
+            return Ok(refused("stale_draft"));
+        }
+        let draft: OutreachDraft = parse(&data)?;
+        let settings = load_settings(tx.conn()).await?;
+        let recipient = match evaluate(tx.conn(), &settings, &draft, ctx.clock.now())
+            .await?
+            .outcome
+        {
+            Ok(r) => r,
+            // A double click or a decided draft: nothing was attempted, so no note.
+            Err("wrong_state") => return Ok(refused("wrong_state")),
+            Err(code) => {
+                activity(
+                    &mut tx,
+                    ctx,
+                    &draft.opportunity,
+                    "note",
+                    &format!("ارسال رد شد: {}", refusal_label(code)),
+                    &draft.asset_tag,
+                    None,
+                )
+                .await?;
+                tx.commit().await?;
+                return Ok(refused(code));
+            }
+        };
+        let channel = Channel::from(draft.channel);
+        let decided = now(ctx);
+        let state = match (channel.outbox_name(), recipient) {
+            (Some(name), Some(to)) => {
+                let body = queued_body(channel, &draft.body, &settings);
+                let outbox_id = outbox::enqueue(tx.conn(), ctx, name, &to, &body)
+                    .await
+                    .map_err(CommandError::Other)?;
+                set_draft(
+                    &mut tx,
+                    ctx,
+                    &input.id,
+                    data,
+                    version,
+                    json!({"state": "queued", "outbox_id": outbox_id, "decided_at": decided}),
+                )
+                .await?;
+                log_sent(&mut tx, ctx, &draft).await?;
+                "queued"
+            }
+            (None, _) => {
+                set_draft(
+                    &mut tx,
+                    ctx,
+                    &input.id,
+                    data,
+                    version,
+                    json!({"state": "approved", "decided_at": decided}),
+                )
+                .await?;
+                "approved"
+            }
+            (Some(_), None) => {
+                return Err(other(anyhow::anyhow!(
+                    "a sending channel without a recipient"
+                )));
+            }
+        };
+        tx.commit().await?;
+        Ok(json!({ "state": state }))
+    }
+}
+
+// ----------------------------------------------------------------- reject
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RejectInput {
+    pub id: String,
+    #[serde(default)]
+    pub reason: String,
+}
+
+pub struct RejectOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for RejectOutreach {
+    const NAME: &'static str = "crm.outreach.reject";
+    const DESCRIPTION: &'static str =
+        "Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent.";
+    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = RejectInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: RejectInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = fetch(tx.conn(), SQL_DRAFT, &input.id).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let draft: OutreachDraft = parse(&data)?;
+        if !matches!(draft.state, DraftState::Draft | DraftState::Approved) {
+            return Ok(refused("wrong_state"));
+        }
+        set_draft(
+            &mut tx,
+            ctx,
+            &input.id,
+            data,
+            version,
+            json!({"state": "rejected", "reason": input.reason, "decided_at": now(ctx)}),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"state": "rejected"}))
+    }
+}
+
+// -------------------------------------------------------------- mark_sent
+
+pub struct MarkSentOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for MarkSentOutreach {
+    const NAME: &'static str = "crm.outreach.mark_sent";
+    const DESCRIPTION: &'static str =
+        "The founder records that he sent an approved manual message by hand; logs outreach_sent.";
+    const PERMISSION: &'static str = APPROVE_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = DraftIdInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DraftIdInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = fetch(tx.conn(), SQL_DRAFT, &input.id).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let draft: OutreachDraft = parse(&data)?;
+        if draft.state != DraftState::Approved || draft.channel != OutreachChannel::Manual {
+            return Ok(refused("wrong_state"));
+        }
+        // A "no" that arrived after the approval still wins.
+        let (opp, _) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
+        let contact: Option<Contact> = match &draft.contact {
+            Some(id) => Some(parse(&fetch_ref(tx.conn(), SQL_CONTACT, id).await?.0)?),
+            None => None,
+        };
+        let biz = opp["business"].as_str().unwrap_or("").to_owned();
+        if do_not_contact(tx.conn(), &biz, contact.as_ref()).await? {
+            activity(
+                &mut tx,
+                ctx,
+                &draft.opportunity,
+                "note",
+                &format!("ارسال رد شد: {}", refusal_label("do_not_contact")),
+                &draft.asset_tag,
+                None,
+            )
+            .await?;
+            tx.commit().await?;
+            return Ok(refused("do_not_contact"));
+        }
+        set_draft(
+            &mut tx,
+            ctx,
+            &input.id,
+            data,
+            version,
+            json!({"state": "sent_manual"}),
+        )
+        .await?;
+        log_sent(&mut tx, ctx, &draft).await?;
+        tx.commit().await?;
+        Ok(json!({"state": "sent_manual"}))
+    }
+}
+
+// -------------------------------------------------------------- log_reply
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LogReplyInput {
+    pub opportunity: String,
+    /// The business asked not to be contacted again.
+    #[serde(default)]
+    pub stop: bool,
+}
+
+pub struct LogReply {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for LogReply {
+    const NAME: &'static str = "crm.outreach.log_reply";
+    const DESCRIPTION: &'static str = "Log a reply to outreach on a sales opportunity: a follow-up for the next day; with stop, the business is marked do-not-contact.";
+    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = LogReplyInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: LogReplyInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        if fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity)
+            .await?
+            .is_none()
+        {
+            return Err(CommandError::EntityNotFound);
+        }
+        // The reply is attributed to the last message sent on it.
+        let tag: Option<(String,)> = sqlx::query_as(
+            "SELECT COALESCE(json_extract(data, '$.asset_tag'), '') FROM crm_crm_activity
+             WHERE json_extract(data, '$.opportunity') = ?
+               AND json_extract(data, '$.kind') = 'outreach_sent'
+             ORDER BY json_extract(data, '$.occurred_at') DESC, rowid DESC LIMIT 1",
+        )
+        .bind(&input.opportunity)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let tag = tag.map(|(t,)| t).unwrap_or_default();
+        let next = (ctx.clock.now() + chrono::Duration::days(1))
+            .format(TS)
+            .to_string();
+        let summary = if input.stop {
+            "پاسخ آمد: دیگر تماس نگیرید"
+        } else {
+            "پاسخ آمد"
+        };
+        let id = activity(
+            &mut tx,
+            ctx,
+            &input.opportunity,
+            "reply",
+            summary,
+            &tag,
+            Some(&next),
+        )
+        .await?;
+        let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &input.opportunity).await?;
+        opp["next_follow_up"] = json!(next);
+        tx.update(
+            ctx,
+            Opportunity::TYPE,
+            &input.opportunity,
+            opp.clone(),
+            version,
+        )
+        .await?;
+        if input.stop {
+            let biz = opp["business"].as_str().unwrap_or("").to_owned();
+            let (mut b, bv) = fetch_ref(tx.conn(), SQL_BUSINESS, &biz).await?;
+            if b["do_not_contact"] != true {
+                b["do_not_contact"] = json!(true);
+                tx.update(ctx, Business::TYPE, &biz, b, bv).await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(json!({"id": id, "next_follow_up": next, "do_not_contact": input.stop}))
+    }
+}
+
+// ------------------------------------------------------------------ erase
+
+pub struct EraseOutreach {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for EraseOutreach {
+    const NAME: &'static str = "crm.outreach.erase";
+    const DESCRIPTION: &'static str = "Erase one outreach draft, decided or not (its text is personal data); a note on the opportunity records that a draft was erased, without its text. پیامِ در صف ارسال با پاک‌کردن لغو نمی‌شود و پاک‌کردنش رد می‌شود ({refused: queued_cannot_erase}).";
+    const PERMISSION: &'static str = APPROVE_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = DraftIdInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DraftIdInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = fetch(tx.conn(), SQL_DRAFT, &input.id).await? else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let draft: OutreachDraft = parse(&data)?;
+        // A queued message is already in the outbox and still sends:
+        // erasing the draft would not cancel it, only hide it.
+        if draft.state == DraftState::Queued {
+            return Ok(refused("queued_cannot_erase"));
+        }
+        activity(
+            &mut tx,
+            ctx,
+            &draft.opportunity,
+            "note",
+            "پیش‌نویس پیام پاک شد",
+            &draft.asset_tag,
+            None,
+        )
+        .await?;
+        let seal = sealed(tx.conn(), Seal::Draft).await?;
+        tx.delete(ctx, OutreachDraft::TYPE, &input.id, version)
+            .await?;
+        seal.done(tx.conn()).await?;
+        tx.commit().await?;
+        Ok(json!({ "erased": input.id }))
+    }
+}
+
+// -------------------------------------------------------------- reconcile
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ReconcileInput {}
+
+pub struct ReconcileOutreach {
+    pub(crate) db: Db,
+}
+
+/// Queued drafts whose outbox row has settled: `(draft id, "sent" | "failed")`.
+async fn settled(conn: &mut SqliteConnection) -> Result<Vec<(String, String)>, CommandError> {
+    sqlx::query_as(
+        "SELECT d.id, o.status FROM crm_crm_outreach_draft d
+         JOIN outbox o ON o.id = json_extract(d.data, '$.outbox_id')
+         WHERE json_extract(d.data, '$.state') = 'queued'
+           AND o.status IN ('sent', 'failed')
+         ORDER BY d.id",
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(other)
+}
+
+#[async_trait]
+impl Command for ReconcileOutreach {
+    const NAME: &'static str = "crm.outreach.reconcile";
+    const DESCRIPTION: &'static str = "Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time.";
+    const PERMISSION: &'static str = DRAFT_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = ReconcileInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: ReconcileInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        // Nothing settled: no write lock taken.
+        if settled(self.db.read().await?.conn()).await?.is_empty() {
+            return Ok(json!({"sent": 0, "failed": 0}));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (mut sent, mut failed) = (0, 0);
+        // Re-read under the write lock: two runs may race.
+        for (id, status) in settled(tx.conn()).await? {
+            let (data, version) = fetch_ref(tx.conn(), SQL_DRAFT, &id).await?;
+            let draft: OutreachDraft = parse(&data)?;
+            let summary = if status == "sent" {
+                sent += 1;
+                "پیام به سرویس ارسال تحویل شد"
+            } else {
+                failed += 1;
+                "ارسال پیام ناموفق بود"
+            };
+            set_draft(&mut tx, ctx, &id, data, version, json!({"state": status})).await?;
+            activity(
+                &mut tx,
+                ctx,
+                &draft.opportunity,
+                "note",
+                summary,
+                &draft.asset_tag,
+                None,
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(json!({"sent": sent, "failed": failed}))
+    }
+}
+
+// ----------------------------------------------------------- settings_set
+
+/// `crm.outreach.settings_set` input: only the fields to change. Each is
+/// merged over the stored row (or the defaults when none exists), then the
+/// whole row is validated as the entity.
+#[derive(Debug, Default, Deserialize, serde::Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cold_sms_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optout_line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_cap: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_from_hour: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_to_hour: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recontact_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_base: Option<String>,
+}
+
+pub struct SetOutreachSettings {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for SetOutreachSettings {
+    const NAME: &'static str = "crm.outreach.settings_set";
+    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base); fields left out keep their stored value. Returns the stored settings.";
+    const PERMISSION: &'static str = "crm_outreach_settings:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SettingsPatch;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SettingsPatch) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let existing: Option<(String, i64)> =
+            sqlx::query_as("SELECT id, version FROM crm_crm_outreach_settings LIMIT 1")
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(other)?;
+        // The stored settings (defaults filled in) with the input over them.
+        let mut data = serde_json::to_value(load_settings(tx.conn()).await?).map_err(other)?;
+        if let Value::Object(patch) = serde_json::to_value(&input).map_err(other)? {
+            for (k, v) in patch {
+                data[k] = v;
+            }
+        }
+        let seal = sealed(tx.conn(), Seal::Settings).await?;
+        match existing {
+            Some((id, version)) => {
+                tx.update(ctx, OutreachSettings::TYPE, &id, data, version)
+                    .await?;
+            }
+            None => {
+                tx.create(ctx, OutreachSettings::TYPE, data).await?;
+            }
+        }
+        seal.done(tx.conn()).await?;
+        let stored = load_settings(tx.conn()).await?;
+        tx.commit().await?;
+        Ok(serde_json::to_value(stored).map_err(other)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_refusal_code_has_a_persian_label() {
+        for code in [
+            "do_not_contact",
+            "cold_sms_disabled",
+            "needs_mobile",
+            "needs_bale_id",
+            "demo_missing",
+            "link_base_missing",
+            "wrong_state",
+            "stale_draft",
+            "cap_daily",
+            "quiet_hours",
+            "recontact",
+            "contact_mismatch",
+            "asset_missing",
+            "body_too_long",
+            "placeholder_unfilled",
+            "limits_unavailable",
+        ] {
+            let label = refusal_label(code);
+            assert!(!label.is_ascii(), "{code}: {label}");
+        }
+        assert_eq!(refusal_label("new_code"), "new_code");
+    }
+
+    #[test]
+    fn placeholders_are_found() {
+        assert!(has_placeholder("a {demo_link} b"));
+        assert!(has_placeholder("{x}"));
+        assert!(!has_placeholder("a { b } {} {A} {unclosed"));
+        assert!(!has_placeholder("کلینیک {آفتاب}"));
+    }
+
+    #[test]
+    fn masks_show_only_the_tail() {
+        assert_eq!(
+            mask(Channel::Sms, "09121234567").as_deref(),
+            Some("***4567")
+        );
+        assert_eq!(mask(Channel::Bale, "551234777").as_deref(), Some("***777"));
+        assert_eq!(mask(Channel::Bale, "77").as_deref(), Some("***"));
+        assert_eq!(mask(Channel::Manual, "x"), None);
+    }
+
+    #[test]
+    fn fill_refuses_unknown_and_missing() {
+        let s = OutreachSettings {
+            link_base: "https://karbaft.ir/".into(),
+            ..OutreachSettings::default()
+        };
+        let opp = json!({"demo_tag": "abcdef012345"});
+        assert_eq!(
+            fill("{business}: {demo_link}", "ک", &opp, &s).as_deref(),
+            Ok("ک: https://karbaft.ir/d/abcdef012345")
+        );
+        assert_eq!(fill("{name}", "ک", &opp, &s), Err("placeholder_unfilled"));
+        assert_eq!(
+            fill("{demo_link}", "ک", &json!({}), &s),
+            Err("demo_missing")
+        );
+        let long = "x".repeat(1001);
+        assert_eq!(fill(&long, "ک", &opp, &s), Err("body_too_long"));
+        // A business name with braces is never read as a placeholder.
+        assert_eq!(
+            fill("{business}", "{demo_link}", &opp, &s).as_deref(),
+            Ok("{demo_link}")
+        );
+    }
+}

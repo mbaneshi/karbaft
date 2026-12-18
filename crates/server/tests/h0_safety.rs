@@ -267,12 +267,26 @@ async fn reads_are_not_checked() {
 /// last four digits of a mobile.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
+/// `crm.outreach.draft`: writes a draft that waits for the founder's
+/// approval (`approve` is `Never`); nothing is sent.
+/// `crm.outreach.check`: a read; the recipient comes back masked.
+/// `crm.outreach.reconcile`: copies settled outbox states onto queued drafts
+/// and notes each once; sends nothing.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
         || name == "knowledge.search"
+        || OUTREACH_AUTO.contains(&name)
 }
+
+/// The `Auto` outreach commands. Each refuses any visitor itself
+/// (`crm/tests/outreach.rs` `visitors_cannot_run_the_auto_outreach_commands`).
+const OUTREACH_AUTO: &[&str] = &[
+    "crm.outreach.draft",
+    "crm.outreach.check",
+    "crm.outreach.reconcile",
+];
 
 /// F1: over the full application registry, an agent holding every
 /// permission is stopped (needs approval, or forbidden) by every command
@@ -321,6 +335,11 @@ const VISITOR_COMMANDS: &[&str] = &[
     // a 256-bit token from the patient's SMS; cancels only inside the
     // self-cancel window; `Never`, so no agent runs it (Task 13).
     "appointment.cancel_by_link",
+    // `crm.demo_link.open`: the public `/d/<tag>` link. Needs a 12-hex tag
+    // that names an opportunity; returns only its stored, re-validated
+    // https demo address; writes at most one fixed-shape `link_opened`
+    // activity per ten minutes, with no IP, agent or referrer.
+    "crm.demo_link.open",
 ];
 
 /// F1 for visitors: a visitor holding every permission runs only the
@@ -362,10 +381,14 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
     let mut leaks = vec![];
     for name in &names {
         // `knowledge.search` refuses `{}` at its schema, before its own
-        // visitor check; `visitor_cannot_search_knowledge` covers it.
+        // visitor check; `visitor_cannot_search_knowledge` covers it. So do
+        // `crm.outreach.draft` and `.check`; the crm test
+        // `visitors_cannot_run_the_auto_outreach_commands` covers all three.
         if name.ends_with(".intake")
             || VISITOR_COMMANDS.contains(&name.as_str())
             || name == "knowledge.search"
+            || name == "crm.outreach.draft"
+            || name == "crm.outreach.check"
         {
             continue;
         }
