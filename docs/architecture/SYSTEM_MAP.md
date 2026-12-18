@@ -16,7 +16,7 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 
-## Commands (118)
+## Commands (119)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
