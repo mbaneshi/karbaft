@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
@@ -12,6 +13,8 @@ import * as mods from '$lib/api/modules';
 import type { ModuleInfo } from '$lib/types';
 import FollowUps from './FollowUps.svelte';
 import Funnel from './Funnel.svelte';
+import Pipeline from './+page.svelte';
+import { CRM } from './messages';
 import { menu } from './menu';
 import {
 	BUSINESS_COLUMNS,
@@ -210,6 +213,11 @@ describe('funnel', () => {
 		expect(f.won).toBe(1);
 	});
 
+	it('distinct_opportunities_ignore_empty_ids', () => {
+		const f = funnel([], [], [act('a1', 'outreach_sent', ''), act('a2', 'outreach_sent', ''), act('a3', 'outreach_sent', 'o1')]);
+		expect(f.outreach).toBe(1);
+	});
+
 	it('asset_stats_group_by_tag_and_sort', () => {
 		const stats = assetStats(
 			[
@@ -297,5 +305,60 @@ describe('Funnel card', () => {
 		const { container } = render(Funnel);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(container.querySelector('[data-testid="funnel"]')).toBeNull();
+	});
+});
+
+describe('demo from an opportunity (#415)', () => {
+	const page = (items: unknown[]) => ({ items, next: null, ref_titles: { b1: 'کلینیک الف' } });
+	function setup(opps: Record<string, unknown>[]) {
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
+		]);
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string) =>
+			t === 'crm_business'
+				? page([{ id: 'b1', version: 1, data: { name: 'کلینیک الف', city: 'شیراز' } }])
+				: page(opps.map((data, i) => ({ id: `o${i + 1}`, version: 1, data })))) as never);
+	}
+
+	it('shows «ساخت دمو» with the business prefilled, and no tracking link without a demo', async () => {
+		setup([{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: '', demo_tag: '' }]);
+		render(Pipeline);
+		const card = await screen.findByTestId('opportunity');
+		expect(card.querySelector('[data-testid="tracking-link"]')).toBeNull();
+		expect(screen.getByRole('button', { name: 'ساخت دمو' })).toBeInTheDocument();
+	});
+
+	it('shows the tracking link and a copy button when a demo is attached', async () => {
+		setup([{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }]);
+		render(Pipeline);
+		const row = await screen.findByTestId('tracking-link');
+		expect(row.textContent).toContain(`${window.location.origin}/d/a1b2c3d4e5f6`);
+		expect(screen.getByRole('button', { name: 'رونوشت پیوند' })).toBeInTheDocument();
+	});
+
+	it('shows no link row when only one of demo_url and demo_tag is set', async () => {
+		setup([
+			{ title: 'الف', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: '' },
+			{ title: 'ب', business: 'b1', stage: 'demo', demo_url: '', demo_tag: 'a1b2c3d4e5f6' }
+		]);
+		render(Pipeline);
+		await screen.findAllByTestId('opportunity');
+		expect(screen.queryByTestId('tracking-link')).toBeNull();
+	});
+
+	it('links «ساخت دمو» with the opportunity, business, city and pack, and hides it once a demo exists', async () => {
+		setup([
+			{ title: 'سایت', business: 'b1', stage: 'demo', demo_url: '', demo_tag: '' },
+			{ title: 'دارد', business: 'b1', stage: 'demo', demo_url: 'https://x.karbaft.ir', demo_tag: 'a1b2c3d4e5f6' }
+		]);
+		const goto = vi.mocked((await import('$app/navigation')).goto);
+		render(Pipeline);
+		const buttons = await screen.findAllByRole('button', { name: 'ساخت دمو' });
+		expect(buttons).toHaveLength(1);
+		await fireEvent.click(buttons[0]);
+		const url = new URL(String(goto.mock.calls.at(-1)?.[0]), 'http://x');
+		expect(url.pathname.endsWith('/fleet/requests')).toBe(true);
+		expect(Object.fromEntries(url.searchParams)).toEqual({ opp: 'o1', business: 'کلینیک الف', city: 'شیراز', pack: 'dental' });
+		expect(screen.getByTestId('tracking-link').textContent).toContain(CRM.linkCaveat);
 	});
 });

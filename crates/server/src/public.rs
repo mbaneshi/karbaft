@@ -37,6 +37,7 @@ pub fn public_router() -> Router<AppState> {
             post(forms::submit).layer(DefaultBodyLimit::max(forms::BODY_LIMIT)),
         )
         .merge(booking::routes())
+        .merge(crate::demo_link::routes())
         .route("/{slug}", get(page_by_slug))
         .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
 }

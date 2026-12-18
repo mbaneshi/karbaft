@@ -9,8 +9,8 @@
 //! export shows them. No automatic outreach of any kind lives here.
 
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder, Value, anyhow,
-    async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder, Value,
+    anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -266,6 +266,13 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "پیوند نمایش", "x-widget" = "text"))]
     pub demo_url: String,
+    /// The short tracking key of `/d/<tag>`; set by `crm.opportunity.attach_demo`.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = "^([a-f0-9]{12})?$"),
+        extend("x-label" = "برچسب پیوند نمایش", "x-widget" = "text", "x-hidden" = true)
+    )]
+    pub demo_tag: String,
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
     pub source_campaign: String,
@@ -291,6 +298,7 @@ impl Entity for Opportunity {
         "next_follow_up",
         "lost_reason",
         "demo_url",
+        "demo_tag",
         "source_campaign",
         "notes",
     ];
@@ -444,6 +452,10 @@ pub enum AssetStatus {
 /// The attribution key: every outgoing message, post and video references
 /// one `tag`, and activities and opportunities carry it back so a won deal
 /// can be traced to what brought it. The tag is unique (see `SETUP`).
+///
+/// Not yet safe to send from: `created_by`, a file reference and
+/// `do_not_contact` are required before any sender (S4) may use an asset,
+/// and none of them exists on this entity today.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["kind", "title", "tag", "channel", "status", "body"],
@@ -483,11 +495,219 @@ impl Entity for GrowthAsset {
     const AUDIT_VALUES: &'static [&'static str] = &["kind", "title", "tag", "channel", "status"];
 }
 
+/// A demo address a visitor may be sent to: `https://`, a host with at least
+/// two labels, no userinfo, no whitespace, at most 300 characters.
+pub fn valid_demo_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if url.len() > 300
+        || !url.is_ascii()
+        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') || authority.contains('\\') {
+        return false;
+    }
+    let host = authority.split(':').next().unwrap_or("");
+    let labels: Vec<&str> = host.split('.').collect();
+    labels.len() >= 2
+        && labels
+            .iter()
+            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AttachDemoInput {
+    pub opportunity: String,
+    pub demo_url: String,
+}
+
+/// Stores the demo address on an opportunity with a short tracking tag
+/// (kept when the address changes) and notes it as a `demo` activity.
+pub struct AttachDemo {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for AttachDemo {
+    const NAME: &'static str = "crm.opportunity.attach_demo";
+    const DESCRIPTION: &'static str = "Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = AttachDemoInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: AttachDemoInput) -> Result<Value, CommandError> {
+        if !valid_demo_url(&input.demo_url) {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "format",
+                "demo_url must be an https:// address".to_owned(),
+            )));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let found: Option<(String, i64)> =
+            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                .bind(&input.opportunity)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?;
+        let Some((data, version)) = found else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let mut tag = data["demo_tag"].as_str().unwrap_or("").to_owned();
+        if tag.is_empty() {
+            // The tag is the only secret behind the public `/d/<tag>` link.
+            // The head of a UUIDv7 is a timestamp and a counter, so only the
+            // last 6 hex chars (24 bits of rand_b) of each of two independent
+            // ids are used: 2 x 24 = 48 random bits in 12 hex characters.
+            let tail = |id: String| {
+                let id = id.replace('-', "");
+                id[id.len().saturating_sub(6)..].to_ascii_lowercase()
+            };
+            tag = format!("{}{}", tail(ctx.ids.new_id()), tail(ctx.ids.new_id()));
+        }
+        data["demo_url"] = json!(input.demo_url);
+        data["demo_tag"] = json!(tag);
+        tx.update(ctx, Opportunity::TYPE, &input.opportunity, data, version)
+            .await?;
+        tx.create(
+            ctx,
+            Activity::TYPE,
+            json!({"opportunity": input.opportunity, "kind": "demo",
+                   "occurred_at": ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+                   "summary": "پیوند دمو ثبت شد"}),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"tag": tag, "link_path": format!("/d/{tag}")}))
+    }
+}
+
+/// Whether `tag` has the shape `attach_demo` mints: 12 lowercase hex.
+fn valid_demo_tag(tag: &str) -> bool {
+    tag.len() == 12 && tag.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenDemoLinkInput {
+    pub tag: String,
+    /// False for a preview (`HEAD`, a link-preview agent): resolve only.
+    pub record: bool,
+}
+
+/// A repeat open of the same link inside this window adds no activity.
+const OPEN_DEBOUNCE_MINUTES: i64 = 10;
+
+/// `link_opened` rows of one opportunity newer than `cutoff`.
+async fn recent_opens(
+    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+    opportunity: &str,
+    cutoff: &str,
+) -> Result<i64, CommandError> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_activity
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND json_extract(data, '$.kind') = 'link_opened'
+           AND json_extract(data, '$.occurred_at') > ?",
+    )
+    .bind(opportunity)
+    .bind(cutoff)
+    .fetch_one(conn)
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(n)
+}
+
+/// The public `/d/<tag>` link: returns the stored demo address and, with
+/// `record`, notes one `link_opened` activity (none if the opportunity has
+/// one newer than ten minutes). The row holds no IP, agent or referrer.
+///
+/// A visitor holds only `crm:demo_open`, not `crm_activity:write`, but
+/// entity writes inside a command's transaction are not checked against the
+/// actor's permissions (the same as `appointment.hold`). The command itself
+/// is the gate: it writes exactly one fixed-shape activity on an opportunity
+/// the tag names, and nothing else, so no system actor is needed.
+/// A malformed or unknown tag, an empty `demo_url` and a stored `demo_url`
+/// that fails [`valid_demo_url`] (the generic entity update does not run it)
+/// are all `NotFound`, and nothing is written.
+pub struct OpenDemoLink {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for OpenDemoLink {
+    const NAME: &'static str = "crm.demo_link.open";
+    const DESCRIPTION: &'static str = "Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity.";
+    const PERMISSION: &'static str = "crm:demo_open";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    const VISITOR: bool = true;
+    type Input = OpenDemoLinkInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OpenDemoLinkInput) -> Result<Value, CommandError> {
+        if !valid_demo_tag(&input.tag) {
+            return Err(CommandError::EntityNotFound);
+        }
+        // Resolve and debounce on a read snapshot: an unknown tag, a
+        // preview and a repeat open never take the site-wide write lock.
+        let now = ctx.clock.now();
+        let fmt = "%Y-%m-%dT%H:%M:%S%.3fZ";
+        let cutoff = (now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES))
+            .format(fmt)
+            .to_string();
+        let (id, url, recent) = {
+            let mut read = self.db.read().await?;
+            let found: Option<(String, String)> = sqlx::query_as(
+                "SELECT id, data FROM crm_crm_opportunity
+                 WHERE json_extract(data, '$.demo_tag') = ?
+                   AND json_extract(data, '$.demo_tag') != ''",
+            )
+            .bind(&input.tag)
+            .fetch_optional(read.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+            let Some((id, data)) = found else {
+                return Err(CommandError::EntityNotFound);
+            };
+            let data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+            let url = data["demo_url"].as_str().unwrap_or("");
+            if !valid_demo_url(url) {
+                return Err(CommandError::EntityNotFound);
+            }
+            let recent = recent_opens(read.conn(), &id, &cutoff).await?;
+            (id, url.to_owned(), recent)
+        };
+        if input.record && recent == 0 {
+            let mut tx = self.db.write(Self::NAME).await?;
+            // Re-check under the write lock: two opens may race.
+            if recent_opens(tx.conn(), &id, &cutoff).await? == 0 {
+                tx.create(
+                    ctx,
+                    Activity::TYPE,
+                    json!({"opportunity": id, "kind": "link_opened",
+                           "occurred_at": now.format(fmt).to_string(),
+                           "summary": "پیوند دمو باز شد"}),
+                )
+                .await?;
+                tx.commit().await?;
+            }
+        }
+        Ok(json!({"demo_url": url}))
+    }
+}
+
 /// Unique fields. The store reports a violation of an index named
 /// `<table>_<field>_uq` as `<field>.taken` on that field.
 const SETUP: &str = "
     CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_growth_asset_tag_uq
-        ON crm_crm_growth_asset (json_extract(data, '$.tag'));";
+        ON crm_crm_growth_asset (json_extract(data, '$.tag'));
+    CREATE UNIQUE INDEX IF NOT EXISTS crm_crm_opportunity_demo_tag_uq
+        ON crm_crm_opportunity (json_extract(data, '$.demo_tag'))
+        WHERE json_extract(data, '$.demo_tag') != '';";
 
 pub struct Crm;
 
@@ -503,6 +723,8 @@ impl Module for Crm {
         m.entity::<GrowthAsset>();
         m.setup(SETUP);
         m.command_with(|db| LogActivity { db });
+        m.command_with(|db| AttachDemo { db });
+        m.command_with(|db| OpenDemoLink { db });
     }
 }
 
