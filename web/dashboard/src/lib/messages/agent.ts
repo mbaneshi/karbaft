@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { AGENT as EN_AGENT, AGENT_EXAMPLES as EN_AGENT_EXAMPLES, useExampleLabel as EN_useExampleLabel } from './en/agent';
+
 /** Copy for the agent chat panel and changeset cards. */
-export const AGENT = {
+export const AGENT = bilingual({
 	nav: 'دستیار',
 	intro: 'به زبان ساده بگویید چه می‌خواهید. دستیار تغییرها را پیشنهاد می‌دهد و تا شما تأیید نکنید چیزی منتشر نمی‌شود.',
 	send: 'ارسال',
@@ -31,14 +34,14 @@ export const AGENT = {
 	yes: 'بله',
 	no: 'خیر',
 	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند'
-} as const;
+} as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */
-export const AGENT_EXAMPLES = [
+export const AGENT_EXAMPLES = bilingual([
 	'یک صفحهٔ «دربارهٔ ما» با معرفی کوتاه کسب‌وکار بساز.',
 	'عنوان صفحهٔ اصلی را گرم‌تر و کوتاه‌تر کن.',
 	'سه پرسش متداول دربارهٔ ساعت کاری و شیوهٔ تماس پیشنهاد بده.'
-];
+], EN_AGENT_EXAMPLES);
 
 /** The accessible name of an example button. */
-export const useExampleLabel = (t: string) => `نوشتن این درخواست: ${t}`;
+export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel);
