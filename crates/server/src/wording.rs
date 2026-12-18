@@ -25,6 +25,12 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "العودة إلى الصفحة الرئيسية",
             "Back to the home page",
         ),
+        "blog_title" => ("وبلاگ", "المدونة", "Blog"),
+        "no_posts" => (
+            "هنوز نوشته‌ای منتشر نشده است.",
+            "لم تُنشر أي مقالات بعد.",
+            "No posts have been published yet.",
+        ),
         "form_name" => ("نام", "الاسم", "Name"),
         "form_phone" => ("تلفن", "الهاتف", "Phone"),
         "form_message" => ("پیام", "الرسالة", "Message"),
