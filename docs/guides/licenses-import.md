@@ -29,7 +29,7 @@ How the licence catalogue gets from rah-andaz's database into a KarBaft site, an
 
 ## Things to know
 
-- **`karb data import` runs only commands that end in `.import`.** That is why derive rides on the import's last line. The separate command `licenses.derive` (owner only, never run by an agent) does the same and is reachable through the HTTP API, not through `karb data`.
+- **`karb data import` runs only commands that end in `.import`.** That is why derive rides on the import's last line. The separate command `licenses.derive` (owner only, never run by an agent) does the same and is reachable as `POST /v1/commands/licenses.derive` with the owner's session, not through `karb data`.
 - **Always finish an import with a derive.** A partial re-import (a few licences, no `derive` line) replaces those licences and clears their `family_id`; until derive runs again they are in no family and the base kit may be stale. Re-export everything, or end your file with a line `{"licenses": [], "derive": true}`.
 - **Older exports still import.** A stage 1 file has none of the new fields and no derive line: it loads as before and the derived tables stay empty.
 - **Nothing is rewritten.** Text is stored byte for byte; an empty value is stored as missing.
@@ -49,4 +49,4 @@ Result on 2026-12-18 (debug build, laptop): base kit 9 of 9, families 1,931 with
 
 ## Reading it back
 
-`licenses::items(read, id)` (a plain read function, no command) returns a licence's items with these fields. The journeys module uses it for the base-kit stage, the by-authority checks and "N other licences share these requirements".
+The derived facts are plain tables for now. A read function that returns a licence's items with the new fields (authority, gateway, mode, base-kit flag, family size) is the next step of the plan (Task 4); the journeys module will use it for the base-kit stage, the by-authority checks and "N other licences share these requirements".
