@@ -1,0 +1,15 @@
+[package]
+name = "karb-module-journeys"
+edition.workspace = true
+license = "Apache-2.0"
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[dependencies]
+karb-core = { path = "../../core" }
+
+[dev-dependencies]
+karb-core = { path = "../../core", features = ["testkit"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }

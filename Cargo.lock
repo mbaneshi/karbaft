@@ -1505,6 +1505,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-journeys"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-knowledge"
 version = "0.1.0"
 dependencies = [
@@ -1558,6 +1566,7 @@ dependencies = [
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",
+ "karb-module-journeys",
  "karb-module-knowledge",
  "karb-module-leads",
  "karb-module-licenses",

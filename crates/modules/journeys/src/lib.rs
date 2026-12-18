@@ -1,0 +1,21 @@
+//! Journeys: data-driven guided paths from a starting point to a goal (spec
+//! `docs/superpowers/specs/2026-12-17-journeys-design.md`, plan
+//! `docs/superpowers/plans/2026-12-18-journeys-implementation.md`).
+//!
+//! The roadmap builder is a pure function over plain structs; sources (the
+//! licences catalogue first) are thin adapters. Nothing is dropped, reworded
+//! or hidden: an item for another applicant is only marked.
+//!
+//! Uses the engine only through `karb_core::sdk` (the boundary test enforces
+//! it).
+
+use karb_core::sdk::{Module, ModuleBuilder};
+
+pub struct Journeys;
+
+impl Module for Journeys {
+    fn manifest(&self) -> &'static str {
+        include_str!("../module.toml")
+    }
+    fn register(&self, _m: &mut ModuleBuilder) {}
+}
