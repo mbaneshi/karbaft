@@ -12,10 +12,12 @@
 mod definitions;
 mod engine;
 mod model;
+mod source_licenses;
 
 pub use definitions::LICENSES;
 pub use engine::build;
 pub use model::{AudienceRule, Definition, Facts, Item, MarkedItem, Roadmap, Stage, StageDef};
+pub use source_licenses::{LicenseHeader, from_license};
 
 use karb_core::sdk::{Module, ModuleBuilder};
 

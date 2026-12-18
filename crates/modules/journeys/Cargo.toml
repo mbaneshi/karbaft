@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 karb-core = { path = "../../core" }
+karb-module-licenses = { path = "../licenses" }
 
 [dev-dependencies]
 karb-core = { path = "../../core", features = ["testkit"] }

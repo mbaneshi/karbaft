@@ -8,9 +8,11 @@
 //! enforces it).
 
 mod import;
+mod items;
 mod pages;
 
 pub use import::{Import, ImportInput, ItemIn, LicenseIn};
+pub use items::{LicenseItem, LicenseItems, items};
 pub use pages::{PAGE_SIZE, addresses, detail_page, list_page};
 
 use karb_core::sdk::{Module, ModuleBuilder};
