@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Exports the licence catalogue of rah-andaz to JSONL for `karb data import`.
 
-Usage: export-licenses.py <rah-andaz.sqlite> <out.jsonl> [--batch 200]
+Usage: export-licenses.py <rah-andaz.sqlite> <out.jsonl> [--batch 200] [--oracle <oracle.json>]
 
 Each output line is one `licenses.import` input: {"licenses": [...]}. The
 source is opened read-only and only the licence tables are read. Standard
 library only.
+
+v2 adds, per item, `gateway`, `mode` and `answered_by` and, per licence,
+`receiver_types` (a blank one is null). `--oracle` also writes rah-andaz's own
+derived values (families, base kit, authorities, applicant flags) as JSON, to
+check KarBaft's derivation against; it is not imported.
 """
 import argparse
 import json
@@ -31,7 +36,8 @@ def joined(value, unit):
 
 def items_of(db, license_id):
     rows = db.execute(
-        "SELECT kind, seq, label_fa, description_fa, amount FROM license_items"
+        "SELECT kind, seq, label_fa, description_fa, amount, gateway, mode, answer_reference"
+        " FROM license_items"
         " WHERE license_id = ? ORDER BY kind, seq",
         (license_id,),
     )
@@ -42,8 +48,11 @@ def items_of(db, license_id):
             "label": label,
             "description": clean(description),
             "amount": clean(amount),
+            "gateway": clean(gateway),
+            "mode": clean(mode),
+            "answered_by": clean(answer),
         }
-        for kind, seq, label, description, amount in rows
+        for kind, seq, label, description, amount, gateway, mode, answer in rows
     ]
 
 
@@ -52,12 +61,14 @@ def licenses(db):
         "SELECT t.id, t.code, t.title_fa, t.official_title_fa, t.org1_name, f.sector,"
         " t.introduction_fa, t.guide_message_fa, t.receive_method,"
         " t.issue_duration, t.issue_duration_unit, t.validity, t.validity_unit,"
-        " t.source_url, COALESCE(t.detail_retrieved_at, t.catalog_retrieved_at)"
+        " t.source_url, COALESCE(t.detail_retrieved_at, t.catalog_retrieved_at),"
+        " t.receiver_types"
         " FROM license_types t JOIN license_facts f ON f.license_id = t.id"
         " ORDER BY t.id"
     ).fetchall()
     for (id_, code, title, official, issuer, sector, intro, guide, receive,
-         duration, duration_unit, validity, validity_unit, url, retrieved) in rows:
+         duration, duration_unit, validity, validity_unit, url, retrieved,
+         receiver_types) in rows:
         yield {
             "id": str(id_),
             "code": clean(code),
@@ -72,8 +83,30 @@ def licenses(db):
             "validity": joined(validity, validity_unit),
             "source_url": url,
             "retrieved_at": retrieved,
+            "receiver_types": clean(receiver_types),
             "items": items_of(db, id_),
         }
+
+
+def oracle(db):
+    """rah-andaz's own derived values, for parity checks (not imported)."""
+    families = {}
+    applicant = {}
+    for id_, family, person, company, foreign in db.execute(
+        "SELECT license_id, family_id, for_person, for_company, for_foreign"
+        " FROM license_facts ORDER BY license_id"
+    ):
+        applicant[str(id_)] = [person, company, foreign]
+        if family:
+            families.setdefault(family, []).append(str(id_))
+    return {
+        "families": sorted(sorted(members) for members in families.values()),
+        "base_kit": sorted(r[0] for r in db.execute(
+            "SELECT label_fa FROM license_checks WHERE is_base_kit = 1")),
+        "authorities": sorted(r[0] for r in db.execute(
+            "SELECT name_fa FROM license_authorities")),
+        "applicant": applicant,
+    }
 
 
 def main(argv=None):
@@ -81,6 +114,7 @@ def main(argv=None):
     parser.add_argument("source")
     parser.add_argument("out")
     parser.add_argument("--batch", type=int, default=200)
+    parser.add_argument("--oracle", help="also write rah-andaz's derived values here (JSON)")
     args = parser.parse_args(argv)
     if args.batch < 1:
         parser.error("--batch must be at least 1")
@@ -102,6 +136,9 @@ def main(argv=None):
             if len(batch) == args.batch:
                 flush()
         flush()
+    if args.oracle:
+        with open(args.oracle, "w", encoding="utf-8") as f:
+            json.dump(oracle(db), f, ensure_ascii=False)
     db.close()
     print(f"{total} licences in {lines} lines", file=sys.stderr)
 
