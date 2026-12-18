@@ -172,7 +172,7 @@ async fn submit(
     if def.is_some_and(|d| d.intake_fields.iter().any(|f| f == "page")) {
         data.insert("page".to_owned(), json!(path.trim_start_matches('/')));
     }
-    match forms::run_intake(state, target, data.into()).await {
+    match forms::run_intake(state, target, data.into(), None).await {
         Intake::Created => sent(),
         Intake::Fields(errors) => {
             let form = FormState {

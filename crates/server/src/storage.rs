@@ -85,6 +85,8 @@ pub struct Files {
     member_uploads: RwLock<Arc<RateLimiter>>,
     /// Members with an upload under way.
     member_busy: Arc<Mutex<HashSet<String>>>,
+    /// How long an upload body may stall, and take in all.
+    upload_timeouts: RwLock<UploadTimeouts>,
     pool: SqlitePool,
     prices: Option<PriceList>,
 }
@@ -103,6 +105,38 @@ impl Files {
         };
         let blob = self.storage.blob().clone();
         Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
+    }
+
+    /// Replaces the upload body timeouts (tests use short ones).
+    pub fn set_upload_timeouts(&self, idle: Duration, total: Duration) {
+        *self.upload_timeouts.write().expect("not poisoned") = UploadTimeouts { idle, total };
+    }
+
+    /// Reads an upload body of at most `max` bytes, giving up when it
+    /// stalls or drags on past [`UploadTimeouts`].
+    pub async fn read_upload_body(&self, body: Body, max: u64) -> Result<Vec<u8>, BodyError> {
+        use futures_util::StreamExt;
+        let t = *self.upload_timeouts.read().expect("not poisoned");
+        let read = async {
+            let mut stream = body.into_data_stream();
+            let mut out = Vec::new();
+            loop {
+                match tokio::time::timeout(t.idle, stream.next()).await {
+                    Err(_) => return Err(BodyError::TimedOut),
+                    Ok(None) => return Ok(out),
+                    Ok(Some(Err(_))) => return Err(BodyError::Interrupted),
+                    Ok(Some(Ok(chunk))) => {
+                        if (out.len() + chunk.len()) as u64 > max {
+                            return Err(BodyError::TooLarge);
+                        }
+                        out.extend_from_slice(&chunk);
+                    }
+                }
+            }
+        };
+        tokio::time::timeout(t.total, read)
+            .await
+            .unwrap_or(Err(BodyError::TimedOut))
     }
 
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
@@ -129,6 +163,35 @@ impl Files {
             subject: subject.to_owned(),
         })
     }
+}
+
+/// How long a `small` upload body may take. A slow client holds a
+/// connection, and a member's one upload slot, for as long as the server
+/// waits for it, so both bounds are on.
+#[derive(Debug, Clone, Copy)]
+pub struct UploadTimeouts {
+    /// No byte for this long ends the upload.
+    pub idle: Duration,
+    /// The whole body must have arrived by then, however it trickles.
+    pub total: Duration,
+}
+
+impl Default for UploadTimeouts {
+    /// 10 MiB in 2 minutes is about 90 KiB/s: slow links still finish.
+    fn default() -> Self {
+        UploadTimeouts {
+            idle: Duration::from_secs(20),
+            total: Duration::from_secs(120),
+        }
+    }
+}
+
+/// Why an upload body was not read.
+#[derive(Debug)]
+pub enum BodyError {
+    TooLarge,
+    TimedOut,
+    Interrupted,
 }
 
 /// Frees the member's turn when dropped.
@@ -226,6 +289,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         subjects: RwLock::new(Arc::new(NoEndUsers)),
         member_uploads: RwLock::new(member_uploads(0)),
         member_busy: Default::default(),
+        upload_timeouts: RwLock::new(UploadTimeouts::default()),
         pool,
         prices,
     })
@@ -256,6 +320,19 @@ pub fn spawn_sweep(state: &AppState) {
             }
         }
     });
+}
+
+/// The problem an unreadable upload body answers with.
+pub fn body_problem(e: BodyError, max: u64) -> Problem {
+    match e {
+        BodyError::TooLarge => problem(StorageError::TooLarge { max }),
+        BodyError::TimedOut => Problem::new(
+            StatusCode::REQUEST_TIMEOUT,
+            "storage.upload_timeout",
+            "the upload took too long; try again on a better connection",
+        ),
+        BodyError::Interrupted => problem(StorageError::Invalid("upload interrupted".into())),
+    }
 }
 
 /// The problem a storage error answers with.

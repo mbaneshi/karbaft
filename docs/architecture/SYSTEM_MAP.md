@@ -16,7 +16,7 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 
-## Commands (102)
+## Commands (118)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -46,6 +46,15 @@
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
+| `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
+| `crm.outreach.check` | `crm_outreach_draft:write` | auto | Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version. |
+| `crm.outreach.draft` | `crm_outreach_draft:write` | auto | Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}. |
+| `crm.outreach.erase` | `crm_outreach:approve` | never | Erase one outreach draft, decided or not (its text is personal data); a note on the opportunity records that a draft was erased, without its text. پیامِ در صف ارسال با پاک‌کردن لغو نمی‌شود و پاک‌کردنش رد می‌شود ({refused: queued_cannot_erase}). |
+| `crm.outreach.log_reply` | `crm_outreach_draft:write` | ask | Log a reply to outreach on a sales opportunity: a follow-up for the next day; with stop, the business is marked do-not-contact. |
+| `crm.outreach.mark_sent` | `crm_outreach:approve` | never | The founder records that he sent an approved manual message by hand; logs outreach_sent. |
+| `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |
+| `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
+| `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base); fields left out keep their stored value. Returns the stored settings. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
 | `crm_activity.update` | `crm_activity:write` | ask | Update a crm_activity (فعالیت); optimistic lock by version. |
@@ -62,6 +71,12 @@
 | `crm_opportunity.create` | `crm_opportunity:write` | ask | Create a crm_opportunity (فرصت فروش); returns its id and version. |
 | `crm_opportunity.delete` | `crm_opportunity:write` | ask | Delete a crm_opportunity (فرصت فروش); optimistic lock by version, needs approval for agents. |
 | `crm_opportunity.update` | `crm_opportunity:write` | ask | Update a crm_opportunity (فرصت فروش); optimistic lock by version. |
+| `crm_outreach_draft.create` | `crm_outreach_draft:write` | ask | Create a crm_outreach_draft (پیش‌نویس پیام); returns its id and version. |
+| `crm_outreach_draft.delete` | `crm_outreach_draft:write` | ask | Delete a crm_outreach_draft (پیش‌نویس پیام); optimistic lock by version, needs approval for agents. |
+| `crm_outreach_draft.update` | `crm_outreach_draft:write` | ask | Update a crm_outreach_draft (پیش‌نویس پیام); optimistic lock by version. |
+| `crm_outreach_settings.create` | `crm_outreach_settings:write` | ask | Create a crm_outreach_settings (تنظیمات ارسال پیام); returns its id and version. |
+| `crm_outreach_settings.delete` | `crm_outreach_settings:write` | ask | Delete a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version, needs approval for agents. |
+| `crm_outreach_settings.update` | `crm_outreach_settings:write` | ask | Update a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version. |
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
@@ -85,6 +100,7 @@
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
+| `licenses.derive` | `licenses:manage` | never | Recompute the base kit (checks most licences ask for) and the licence families (licences with the same requirements) from the stored catalogue. Run it after an import. |
 | `licenses.import` | `licenses:manage` | never | Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id. |
 | `location.create` | `location:write` | ask | Create a location (شعبه); returns its id and version. |
 | `location.delete` | `location:write` | ask | Delete a location (شعبه); optimistic lock by version, needs approval for agents. |
