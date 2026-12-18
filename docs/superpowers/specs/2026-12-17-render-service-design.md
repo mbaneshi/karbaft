@@ -21,10 +21,11 @@ The repo already chose where context lives. FD-49 puts content work inside each 
 | Layout against Chrome, all 12 slides | Positions and line breaks match. 0.2 to 0.3% of pixels differ beyond a 10% colour tolerance on every slide, and a diff image of the worst one (slide 1) shows only glyph-edge anti-aliasing |
 | Repeatability | Slide 7 rendered three times gave byte-identical PNGs, and the same checksum as the earlier run |
 | Warnings | None, on all 12 slides |
-| Symbol glyph | The cover's swipe arrow `←` differs: Chrome used a system fallback font (long thin arrow), takumi used Vazirmatn's own glyph (short chevron). Symbols outside the font are not portable across renderers, so templates draw them as SVG |
+| In-process crate (`takumi` 2.23.2, release build, scratch program outside the repo) | All 12 slides in one process in 85 ms (the first 14 ms, the rest 4 to 8 ms), 33 MB peak memory for the whole process. 11 of the 12 PNGs are byte-identical to the command-line tool's output (the twelfth differs only by the arrow, below), and three re-runs of slide 7 gave identical bytes |
+| Symbol glyph | The cover's swipe arrow `←` is **not in the vendored Vazirmatn**. The command-line tool drew it with a built-in fallback font; the in-process crate, with only Vazirmatn registered, drew nothing at all. takumi's own `uncovered_characters` reports exactly that character on the cover and nothing on the other slides. (An earlier version of this note wrongly said takumi drew the arrow with Vazirmatn.) Templates draw symbols as SVG, and slot text is checked with `uncovered_characters` before rendering |
 | Binary | 17.5 MB CLI |
 
-**Not verified:** gradients and shadows (none used); the in-process crate API (only the CLI was run, and only its output files were compared); which core version the CLI embeds; any machine other than one Mac; speed and memory over many renders (one run each). The research note's warning about fast version churn still stands.
+**Not verified:** gradients and shadows (none used); long-running behaviour of the in-process crate (12 renders in one process were measured, not thousands); any machine other than one Mac; memory growth over many renders. The research note's warning about fast version churn still stands.
 
 ## Goals
 
@@ -98,6 +99,7 @@ The site's own engine (FD-49) reads that business's data, applies a **prompt pac
 - The 12 trial slides match the Chrome renders within a stated pixel tolerance, checked by a script (the spike reached 0.2 to 0.3% of pixels differing beyond a 10% colour tolerance, by a hand-run ImageMagick `compare`).
 - Peak memory and time are measured and recorded in `docs/metrics.md`.
 - A slot containing HTML, a URL or a 10 MB string is refused or escaped, never fetched or crashed on.
+- Slot text is checked with takumi's `uncovered_characters` before rendering: a character that no registered font draws (like `←` in Vazirmatn) is refused or replaced, never rendered as a blank or a box.
 - The conformance run covers Persian digits, ZWNJ, a Latin run and a long title.
 
 ## Related
