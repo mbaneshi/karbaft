@@ -246,6 +246,11 @@ jobs:
             web/dashboard/test-results/
             web/dashboard/playwright-report/
           retention-days: 14
+      - name: give the workspace back to the runner user
+        # These jobs run in a root container; on a self-hosted runner the files they leave
+        # behind would block the next checkout (Permission denied). Harmless on GitHub's runners.
+        if: always()
+        run: chown -R --reference=/__w/_temp "$GITHUB_WORKSPACE" || true
 
   # Public-site conformance (FD-27, "two brands, one page"): the real binary
   # from the rust (binary) job serves the home page under three brands; screenshots
@@ -293,3 +298,8 @@ jobs:
             web/dashboard/test-results-site/
             web/dashboard/playwright-site-report/
           retention-days: 14
+      - name: give the workspace back to the runner user
+        # These jobs run in a root container; on a self-hosted runner the files they leave
+        # behind would block the next checkout (Permission denied). Harmless on GitHub's runners.
+        if: always()
+        run: chown -R --reference=/__w/_temp "$GITHUB_WORKSPACE" || true
