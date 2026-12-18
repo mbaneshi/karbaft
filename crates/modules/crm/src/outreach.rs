@@ -505,7 +505,8 @@ async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), C
         Some(t) => t
             .parse::<DateTime<Utc>>()
             .map(|at| at <= now)
-            .unwrap_or(true),
+            // A value we cannot read may be a date the founder set: leave it.
+            .unwrap_or(false),
     };
     if open && due_or_empty {
         let days = i64::from(load_settings(tx.conn()).await?.recontact_days.max(1));
