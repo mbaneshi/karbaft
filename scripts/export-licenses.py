@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exports the licence catalogue of rah-andaz to JSONL for `karb data import`.
 
-Usage: export-licenses.py <rah-andaz.sqlite> <out.jsonl> [--batch 200] [--oracle <oracle.json>]
+Usage: export-licenses.py <rah-andaz.sqlite> <out.jsonl> [--batch 200] [--oracle <oracle.json>] [--no-derive]
 
 Each output line is one `licenses.import` input: {"licenses": [...]}. The
 source is opened read-only and only the licence tables are read. Standard
@@ -10,7 +10,10 @@ library only.
 v2 adds, per item, `gateway`, `mode` and `answered_by` and, per licence,
 `receiver_types` (a blank one is null). `--oracle` also writes rah-andaz's own
 derived values (families, base kit, authorities, applicant flags) as JSON, to
-check KarBaft's derivation against; it is not imported.
+check KarBaft's derivation against; it is not imported. The last line also
+carries `"derive": true`, so the import recomputes the base kit and families
+once, after everything is loaded (`karb data import` runs only `*.import`
+commands); `--no-derive` leaves it out.
 """
 import argparse
 import json
@@ -114,6 +117,7 @@ def main(argv=None):
     parser.add_argument("source")
     parser.add_argument("out")
     parser.add_argument("--batch", type=int, default=200)
+    parser.add_argument("--no-derive", action="store_true", help="do not ask the last line to derive")
     parser.add_argument("--oracle", help="also write rah-andaz's derived values here (JSON)")
     args = parser.parse_args(argv)
     if args.batch < 1:
@@ -122,20 +126,31 @@ def main(argv=None):
     db = sqlite3.connect(uri, uri=True)
     total = lines = 0
     batch = []
+    pending = None  # the finished batch not yet written: the last one gets `derive`
     with open(args.out, "w", encoding="utf-8") as out:
-        def flush():
-            nonlocal lines, batch
-            if batch:
-                out.write(json.dumps({"licenses": batch}, ensure_ascii=False) + "\n")
-                lines += 1
-                batch = []
+        def write(licences, last):
+            nonlocal lines
+            record = {"licenses": licences}
+            if last and not args.no_derive:
+                record["derive"] = True
+            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+            lines += 1
+
+        def hand_over():
+            nonlocal batch, pending
+            if pending is not None:
+                write(pending, False)
+            pending, batch = batch, []
 
         for lic in licenses(db):
             batch.append(lic)
             total += 1
             if len(batch) == args.batch:
-                flush()
-        flush()
+                hand_over()
+        if batch:
+            hand_over()
+        if pending is not None:
+            write(pending, True)
     if args.oracle:
         with open(args.oracle, "w", encoding="utf-8") as f:
             json.dump(oracle(db), f, ensure_ascii=False)

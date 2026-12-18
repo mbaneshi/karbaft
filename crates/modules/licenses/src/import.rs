@@ -87,6 +87,11 @@ pub struct LicenseIn {
 #[serde(deny_unknown_fields)]
 pub struct ImportInput {
     pub licenses: Vec<LicenseIn>,
+    /// Recompute the base kit and the families after this batch, in the same
+    /// transaction. Set it on the last batch of a bulk load: `karb data import`
+    /// runs only `*.import` commands, so this is how an operator derives.
+    #[serde(default)]
+    pub derive: bool,
 }
 
 pub struct Import {
@@ -258,17 +263,30 @@ impl Command for Import {
                 .map_err(failed)?;
             }
         }
+        let derived = if input.derive {
+            Some(crate::derive_cmd::run(&mut tx).await?)
+        } else {
+            None
+        };
         tx.audit(
             ctx,
             Audit {
                 entity_type: "licenses_license",
                 entity_id: "batch",
                 event: "licenses_license.imported",
-                changed: &["licenses"],
+                changed: if derived.is_some() {
+                    &["licenses", "checks", "families"]
+                } else {
+                    &["licenses"]
+                },
             },
         )
         .await?;
         tx.commit().await?;
-        Ok(serde_json::json!({"imported": input.licenses.len()}))
+        let mut out = serde_json::json!({"imported": input.licenses.len()});
+        if let Some(d) = derived {
+            out["derived"] = d;
+        }
+        Ok(out)
     }
 }
