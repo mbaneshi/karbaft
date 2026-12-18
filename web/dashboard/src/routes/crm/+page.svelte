@@ -10,6 +10,8 @@
 	import { trackingLink } from '../fleet/requests/form';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import ActivityDialog from './ActivityDialog.svelte';
+	import DraftDialog from './DraftDialog.svelte';
+	import ReplyDialog from './ReplyDialog.svelte';
 	import { crmInfo, enumLabels, listAll, siteTz } from './data';
 	import { byStage, isOverdue, STAGES, type Stage } from './logic';
 	import { CRM } from './messages';
@@ -33,6 +35,10 @@
 	let lostReason = $state('');
 	let activityFor = $state<{ id: string; title: string } | null>(null);
 	let activityOpen = $state(false);
+	let replyFor = $state<{ id: string; title: string } | null>(null);
+	let replyOpen = $state(false);
+	let draftFor = $state<{ id: string; title: string; business: string } | null>(null);
+	let draftOpen = $state(false);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -203,6 +209,22 @@
 									activityOpen = true;
 								}}>{CRM.logActivity}</Button
 							>
+							<Button
+								variant="quiet"
+								icon="pencil"
+								onclick={() => {
+									replyFor = { id: o.id, title };
+									replyOpen = true;
+								}}>{CRM.replyAction}</Button
+							>
+							<Button
+								variant="quiet"
+								icon="plus"
+								onclick={() => {
+									draftFor = { id: o.id, title, business: typeof o.data.business === 'string' ? o.data.business : '' };
+									draftOpen = true;
+								}}>{CRM.draftAction}</Button
+							>
 						</li>
 					{/each}
 				</ul>
@@ -232,6 +254,23 @@
 			attempt++;
 		}}
 	/>
+{/if}
+
+{#if replyFor}
+	<ReplyDialog
+		bind:open={replyOpen}
+		opportunity={replyFor}
+		ondone={(stopped) => {
+			toasts.show(stopped ? CRM.replyStopped : CRM.replyLogged, 'success');
+			attempt++;
+		}}
+	/>
+{/if}
+
+{#if draftFor}
+	{#key draftFor.id}
+		<DraftDialog bind:open={draftOpen} opportunity={draftFor} ondone={() => toasts.show(CRM.drafted, 'success')} />
+	{/key}
 {/if}
 
 <style>
