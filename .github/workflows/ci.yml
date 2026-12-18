@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels its older run. Runs on dev are
+# never cancelled: the release script waits for CI on the exact dev tip.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Was one `check` job running everything in a row (~19 min, #249). Now the
 # work runs as parallel jobs, and `check` (the required status) only collects
 # their results. A pull request that changes nothing but docs skips them all.
@@ -47,10 +53,13 @@ jobs:
           echo "code=$code" >>"$GITHUB_OUTPUT"
           echo "code checks needed: $code"
 
+  # Heavy jobs run on the repository variable CI_RUNNER (a label of our own runner,
+  # docs/ci-runner.md) when it is set, and on GitHub's ubuntu-latest when it is not.
+  # A pull request from a fork never reaches our runner. Unset the variable to go back.
   web:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -72,16 +81,17 @@ jobs:
       - name: dashboard test
         run: pnpm -C web/dashboard test
 
-  # The four feature sets, side by side, each with its own cache.
+  # lint, test and binary used to be one 17-minute job (`default`); they run side by side now.
+  # Then the other feature sets (without-leads, release, cad), each with its own cache.
   rust:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     name: rust (${{ matrix.set }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        set: [default, without-leads, release, cad]
+        set: [lint, test, binary, without-leads, release, cad]
     steps:
       - uses: actions/checkout@v4
 
@@ -101,25 +111,27 @@ jobs:
 
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
+      # lint, test and binary share one cache (only `test` saves it, so they do not race).
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.set }}
+          shared-key: ${{ contains(fromJSON('["lint","test","binary"]'), matrix.set) && 'default' || matrix.set }}
+          save-if: ${{ matrix.set != 'lint' && matrix.set != 'binary' }}
 
       - name: fmt
-        if: matrix.set == 'default'
+        if: matrix.set == 'lint'
         run: cargo fmt --all --check
       - name: clippy
-        if: matrix.set == 'default'
+        if: matrix.set == 'lint'
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: test
-        if: matrix.set == 'default'
+        if: matrix.set == 'test'
         run: cargo test --workspace --locked
       # The default-feature binary, for the site-e2e job.
       - name: build karb binary
-        if: matrix.set == 'default'
+        if: matrix.set == 'binary'
         run: cargo build -p karb-server --locked
       - name: upload karb binary
-        if: matrix.set == 'default'
+        if: matrix.set == 'binary'
         uses: actions/upload-artifact@v4
         with:
           name: karb-debug
@@ -204,7 +216,7 @@ jobs:
   dashboard-e2e:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
@@ -236,7 +248,7 @@ jobs:
           retention-days: 14
 
   # Public-site conformance (FD-27, "two brands, one page"): the real binary
-  # from the rust (default) job serves the home page under three brands; screenshots
+  # from the rust (binary) job serves the home page under three brands; screenshots
   # at 360/1280 px in light and dark with motion none and full, axe, the
   # accessibility tree and a keyboard walk through the lead form identical
   # across brands, and the draft → preview → publish flow. Offline, in the
@@ -245,7 +257,7 @@ jobs:
   site-e2e:
     needs: [changes, rust]
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host

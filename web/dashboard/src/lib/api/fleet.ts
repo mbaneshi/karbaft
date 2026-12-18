@@ -40,6 +40,8 @@ export interface HostRow {
 export interface FleetStatus {
 	stale_after_secs: number;
 	hosts: HostRow[];
+	/** The domain new sites get (`<site>.<zone>`); `null` until the operator sets it. */
+	zone: string | null;
 }
 
 export const fleetStatus = () => request<FleetStatus>('GET', '/v1/fleet/status');

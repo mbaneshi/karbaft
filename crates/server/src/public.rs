@@ -31,11 +31,13 @@ pub fn public_router() -> Router<AppState> {
         .route("/static/{*path}", get(static_file))
         .route("/robots.txt", get(crate::seo::robots))
         .route("/sitemap.xml", get(crate::seo::sitemap))
+        .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
             post(forms::submit).layer(DefaultBodyLimit::max(forms::BODY_LIMIT)),
         )
         .merge(booking::routes())
+        .merge(crate::demo_link::routes())
         .route("/{slug}", get(page_by_slug))
         .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
 }

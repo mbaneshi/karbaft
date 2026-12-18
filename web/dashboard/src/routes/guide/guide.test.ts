@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const params = vi.hoisted(() => ({ id: 'website' }));
 vi.mock('$app/state', () => ({ page: { params } }));
 
-import { LESSONS } from '$lib/lessons';
+import { LESSONS, lessonById } from '$lib/lessons';
+import { UI } from '$lib/messages/ui';
 import { GUIDE } from '$lib/messages/guide';
+import Blocks from '$lib/widgets/Blocks.svelte';
+import LessonHint from '$lib/widgets/LessonHint.svelte';
 import Index from './+page.svelte';
 import One from './[id]/+page.svelte';
 
@@ -33,5 +36,37 @@ describe('guide', () => {
 		render(One);
 		expect(screen.getByText('این درس پیدا نشد')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: GUIDE.back }).getAttribute('href')).toMatch(/\/guide$/);
+	});
+
+	it('the page-editor lessons exist with Persian text (#457)', () => {
+		const ids = ['ladder', 'bands', 'blocks', 'history', 'moduleBlocks'] as const;
+		for (const id of ids) {
+			const l = lessonById(id);
+			expect(l, id).toBeDefined();
+			for (const t of [l!.title, l!.short, l!.answer, l!.comparison, ...l!.steps]) {
+				expect(t.trim(), id).not.toBe('');
+				expect(t, id).toMatch(/[\u0600-\u06FF]/);
+			}
+			expect(LESSONS.filter((x) => x.id === id)).toHaveLength(1);
+		}
+	});
+
+	it('the band lesson names the five backgrounds the editor shows', () => {
+		const text = JSON.stringify(lessonById('bands'));
+		for (const w of [UI.bandNone, UI.bandLight, UI.bandMuted, UI.bandBrand, UI.bandInverse]) expect(text).toContain(w);
+	});
+
+	it('the block lesson names the editor groups and blocks, and the page editor links to the lessons', () => {
+		const text = JSON.stringify(lessonById('blocks'));
+		for (const w of ['معرفی', 'محتوا', 'تصویر', 'اعتماد', 'تماس و اقدام', 'بنر بالای صفحه', 'کارت‌ها', 'گالری', 'خدمات و تعرفه‌ها', 'کارکنان', 'نظر مراجعان', 'پرسش‌های متداول', 'ساعت کاری', 'نشانی و تماس', 'دکمه‌های اقدام', 'قبل و بعد', 'آخرین نوشته‌ها', 'فرم', 'نوبت آنلاین', 'سربرگ سایت', 'پانویس سایت']) expect(text).toContain(w);
+		const { container } = render(Blocks, { id: 'doc', label: 'محتوا', field: { 'x-widget': 'blocks' } as never, value: { sections: [{ blocks: [] }] } });
+		const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
+		for (const id of ['ladder', 'bands', 'blocks']) expect(hrefs.some((h) => h.endsWith(`/guide/${id}`)), id).toBe(true);
+		for (const h of hrefs) expect(lessonById(h.split('/guide/')[1]), h).toBeDefined();
+	});
+
+	it('a hint for an unknown lesson draws nothing', () => {
+		const { container } = render(LessonHint, { id: 'nope' as never });
+		expect(container.querySelector('a')).toBeNull();
 	});
 });

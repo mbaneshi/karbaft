@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { attachDemo } from '$lib/api/crm';
 	import { fleetStatus, listSiteRequests, requestSite, siteAction, type SiteRequest } from '$lib/api/fleet';
 	import {
 		Badge,
@@ -17,7 +19,7 @@
 	} from '$lib/components';
 	import { fieldMessage, problemMessage } from '$lib/messages';
 	import { REQUESTS, stateTone } from '$lib/messages/fleet';
-	import { CITIES, PACKS, checkSite, latinOnly, normalMobile, suggestSite } from './form';
+	import { CITIES, PACKS, checkSite, demoUrl, latinOnly, normalMobile, prefillFromQuery, suggestSite } from './form';
 
 	type Row = { id: string; version: number; data: SiteRequest };
 
@@ -28,15 +30,21 @@
 	let loadError = $state('');
 	/** The operator typed a site name: stop suggesting one from the business name. */
 	let siteEdited = $state(false);
-	let cityQuery = $state('');
+	// «ساخت دمو» from an opportunity: the form starts filled, read once at init so the
+	// city combobox mounts with its value (it reads it only at mount).
+	const prefill = prefillFromQuery(page.url.searchParams);
+	let cityQuery = $state(prefill.city);
 
 	let site = $state('');
-	let pack = $state('professional');
-	let businessName = $state('');
-	let city = $state('');
+	let pack = $state(prefill.pack);
+	let businessName = $state(prefill.business);
+	let city = $state(prefill.city);
 	let phone = $state('');
 	let hostId = $state('');
 	let consent = $state(false);
+	/** The opportunity this demo is for (`?opp=`); the operator still types his own mobile and ticks consent. */
+	let opp = $state<string | null>(prefill.opp);
+	let zone = $state<string | null>(null);
 	let errors = $state<Record<string, string>>({});
 	let formError = $state('');
 	let saving = $state(false);
@@ -47,6 +55,7 @@
 		try {
 			const [list, status] = await Promise.all([listSiteRequests(), fleetStatus()]);
 			rows = list.items;
+			zone = status.zone ?? null;
 			hosts = status.hosts.map((h) => h.host_id);
 			taken = [
 				...list.items.filter((r) => r.data.state !== 'failed').map((r) => r.data.site),
@@ -107,8 +116,9 @@
 		}
 		saving = true;
 		try {
+			const requested = site.trim();
 			await requestSite({
-				site: site.trim(),
+				site: requested,
 				pack: pack.trim(),
 				business_name: businessName.trim(),
 				city: city.trim(),
@@ -117,6 +127,18 @@
 				host_id: hostId
 			});
 			toasts.show(REQUESTS.created, 'success');
+			// Only after the request exists: a failed request attaches nothing.
+			const url = opp ? demoUrl(requested, zone) : null;
+			if (opp && !url) formError = REQUESTS.noZone;
+			else if (opp && url) {
+				try {
+					await attachDemo(opp, url);
+					toasts.show(REQUESTS.attached, 'success');
+				} catch {
+					formError = REQUESTS.attachFailed;
+				}
+			}
+			opp = null;
 			site = businessName = city = phone = cityQuery = '';
 			siteEdited = false;
 			consent = false;
@@ -214,6 +236,7 @@
 				required
 			/>
 		</div>
+		{#if opp}<p class="note" data-testid="from-opportunity">{REQUESTS.fromOpportunity}</p>{/if}
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
 		{#if formError || errors.form}<p class="error" role="alert">{formError || errors.form}</p>{/if}
@@ -302,6 +325,11 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 		gap: var(--space-gap-stack);
+	}
+	.note {
+		margin: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.error {
 		margin: 0;
