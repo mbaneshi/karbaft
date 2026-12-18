@@ -882,6 +882,7 @@ async fn the_missing_template_is_a_valid_import_file() {
 
 // --- slice 2c: the lead form in the visitor's language, foreign numbers ---
 
+#[cfg(feature = "leads")]
 fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -892,6 +893,7 @@ fn urlenc(s: &str) -> String {
 }
 
 /// POSTs the form of block `c1` on page `contact`; returns status, location, body.
+#[cfg(feature = "leads")]
 async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
     let peer: std::net::SocketAddr = "203.0.113.7:40000".parse().unwrap();
     let body = fields
@@ -922,6 +924,7 @@ async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option
 }
 
 /// A `contact` page with a lead form, translated and published in English.
+#[cfg(feature = "leads")]
 async fn english_contact_page(app: &Router, state: &AppState, cookie: &str) {
     create_page(
         app,
@@ -935,6 +938,7 @@ async fn english_contact_page(app: &Router, state: &AppState, cookie: &str) {
     translate(state, ("page", &id), json!({"title": "Contact"}), true).await;
 }
 
+#[cfg(feature = "leads")]
 async fn leads(state: &AppState) -> Vec<Value> {
     let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM leads_lead")
         .fetch_all(&state.pool)
