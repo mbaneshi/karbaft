@@ -158,6 +158,10 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     // Test-only: fleet's tests boot a site with CRM enabled beside it (PR #206).
     // The fleet crate itself does not use CRM code.
     ("fleet", "crm"),
+    // The roadmap builder needs a licence's items; the engine takes plain structs,
+    // so a second source is a new adapter, not a change here. No kernel route exists
+    // for a page loader to read another module's data (plan Task 0, step 2).
+    ("journeys", "licenses"),
 ];
 
 #[test]
