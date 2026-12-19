@@ -113,9 +113,11 @@ impl Command for PulseRun {
         follow_ups(&mut tx, ctx, &settings, now, &mut out).await?;
         referrals(&mut tx, ctx, &settings, now, &mut out).await?;
         stale(&mut tx, ctx, &settings, now, &mut out).await?;
-        // A tick that kept no write commits nothing: dropped, it rolls back
-        // only the rows its savepoints already took back (whose seal writes
-        // would otherwise trip the kernel's no-unlogged-change check).
+        // A tick that kept no write is dropped, not committed: there is
+        // nothing to keep. Committing it would trip the kernel's
+        // no-unlogged-change check (K1) when a rolled-back row had inserted
+        // a seal but its create was refused, since `total_changes()` still
+        // counts that insert and no event was counted.
         if out.drafted + out.referrals_drafted + out.stale_marked + out.stale_cleared > 0 {
             tx.commit().await?;
             tracing::info!(
@@ -126,6 +128,11 @@ impl Command for PulseRun {
                 stale_cleared = out.stale_cleared,
                 "crm pulse"
             );
+        }
+        // The one signal that a row needs a person (#566): counts only, and
+        // never for the ordinary skip codes.
+        if let Some(n) = out.skipped.get(UNREADABLE).copied().filter(|n| *n > 0) {
+            tracing::warn!(unreadable_row = n, "crm pulse skipped unreadable rows");
         }
         Ok(out)
     }
@@ -335,6 +342,9 @@ async fn savepoint(tx: &mut Tx) -> Result<(), CommandError> {
 /// Closes the row's savepoint: kept when the row went through, rolled back
 /// when it was skipped, so a skipped row leaves nothing. A failure returns
 /// at once: the caller drops the `Tx`, which rolls back the whole tick.
+/// A rolled-back create still leaves its in-memory `Tx` `emitted` entry (a
+/// bus event after commit); nothing in production subscribes, and dropping
+/// it would need a kernel change.
 async fn settle(tx: &mut Tx, row: Result<(), RowErr>) -> Result<Result<(), String>, CommandError> {
     match row {
         Ok(()) => {
@@ -636,19 +646,24 @@ mod tests {
         assert!(!REFERRAL_REASON.starts_with(FOLLOWUP_REASON));
     }
 
-    /// The pulse's log line carries counts only.
-    #[test]
-    fn the_log_line_is_counts_only() {
+    /// The field names of the first `macro` call in this file's code.
+    fn log_fields(macro_: &str) -> Vec<String> {
         let src = include_str!("pulse.rs");
-        let start = src.find("tracing::info!(").unwrap();
-        let block = &src[start..start + src[start..].find(");").unwrap()];
-        let fields: Vec<&str> = block
-            .lines()
-            .skip(1)
-            .filter_map(|l| l.trim().split_once(" = ").map(|(k, _)| k))
-            .collect();
+        let code = &src[..src.find("#[cfg(test)]").unwrap()];
+        let start = code.find(macro_).unwrap() + macro_.len();
+        let block = &code[start..start + code[start..].find(");").unwrap()];
+        block
+            .split(',')
+            .filter_map(|part| part.trim().split_once(" = ").map(|(k, _)| k.to_owned()))
+            .collect()
+    }
+
+    /// The pulse's log lines carry counts only: the info line after a tick
+    /// that wrote, and the warn line for unreadable rows (#566).
+    #[test]
+    fn the_log_lines_are_counts_only() {
         assert_eq!(
-            fields,
+            log_fields("tracing::info!("),
             [
                 "drafted",
                 "referrals_drafted",
@@ -657,7 +672,14 @@ mod tests {
                 "stale_cleared"
             ]
         );
+        assert_eq!(log_fields("tracing::warn!("), ["unreadable_row"]);
+        let src = include_str!("pulse.rs");
         let code = &src[..src.find("#[cfg(test)]").unwrap()];
-        assert_eq!(code.matches("tracing::").count(), 1, "one log line only");
+        assert_eq!(code.matches("tracing::").count(), 2, "two log lines only");
+        assert_eq!(code.matches("tracing::warn!(").count(), 1);
+        // The warn is gated on `unreadable_row` alone, not on any skip.
+        let warn = code.find("tracing::warn!(").unwrap();
+        let gate = &code[code[..warn].rfind("if ").unwrap()..warn];
+        assert!(gate.contains("out.skipped.get(UNREADABLE)"), "{gate}");
     }
 }

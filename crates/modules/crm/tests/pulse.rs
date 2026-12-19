@@ -1621,3 +1621,69 @@ async fn a_database_failure_still_fails_the_tick_and_writes_nothing() {
         version
     );
 }
+
+#[tokio::test]
+async fn a_database_failure_inside_a_row_savepoint_fails_the_tick() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    let (_, opp2) = second_due(&s, "کلینیک ماه").await;
+    // Due after the fixture's, so the fixture's row is drafted first.
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity
+         SET data = json_set(data, '$.next_follow_up', '2026-12-31T10:00:00.000Z') WHERE id = ?",
+        &opp2,
+    )
+    .await;
+    // A database error on the second row's draft insert, after its seal was
+    // written: inside the open savepoint, not a row the schema refuses.
+    let trigger = format!(
+        "CREATE TRIGGER test_boom BEFORE INSERT ON crm_crm_outreach_draft
+         WHEN json_extract(NEW.data, '$.opportunity') = '{opp2}'
+         BEGIN SELECT RAISE(ABORT, 'boom'); END"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(trigger))
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let version = s.get("crm_opportunity", &f.opp).await.unwrap()["version"].clone();
+    let err = s
+        .run_at(&system(), "crm.pulse.run", json!({}), utc(LATER))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "internal", "{err}");
+    // The row drafted earlier in the same tick is gone with it.
+    assert!(followups(&s).await.is_empty());
+    assert_eq!(
+        s.get("crm_opportunity", &f.opp).await.unwrap()["version"],
+        version
+    );
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
+}
+
+#[tokio::test]
+async fn a_refused_draft_create_on_an_otherwise_empty_tick_commits_nothing() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    // A tag too short for a draft (min 3), stored past the settings form:
+    // the draft create is refused by the schema after its seal is written.
+    for sql in [
+        "UPDATE crm_crm_outreach_settings SET data = json_set(data, '$.followup_asset_tag', 'x')",
+        "UPDATE crm_crm_growth_asset SET data = json_set(data, '$.tag', 'x')
+         WHERE json_extract(data, '$.tag') = 'followup-1'",
+    ] {
+        sqlx::query(sql).execute(s.pool()).await.unwrap();
+    }
+    let bad = untouched(&s, &f.opp).await;
+    let events = count(&s, "SELECT COUNT(*) FROM event_log").await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    assert_eq!(out["stale_marked"], 0, "{out}");
+    bad.check(&s).await;
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM event_log").await, events);
+}
