@@ -26,6 +26,21 @@ pub trait SmsProvider: Send + Sync {
     fn id(&self) -> &'static str;
     /// Returns the provider's message id. `to` is a normalized `09xxxxxxxxx`.
     async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError>;
+    /// Delivers a one-time verification `code`. A provider with an approved
+    /// OTP-template route (Kavenegar `verify/lookup`; Melli Payamak patterns
+    /// later) SHOULD use it and send `code` alone: the template's wording
+    /// lives in the provider's panel, not in our code. `fallback_text`
+    /// carries the same code as a plain message and is what the default
+    /// sends, i.e. whenever no template is configured. Same errors as `send`.
+    async fn send_code(
+        &self,
+        to: &str,
+        code: &str,
+        fallback_text: &str,
+    ) -> Result<String, CapabilityError> {
+        let _ = code;
+        self.send(to, fallback_text).await
+    }
 }
 
 /// Tries providers in order with failover.
@@ -47,10 +62,34 @@ impl SmsSender {
     /// Normalizes first. `Unavailable`, `Quota` and `Auth` fall through to the
     /// next provider; `InvalidRecipient` stops; the first Ok id wins.
     pub async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
+        self.deliver(to, None, text).await
+    }
+
+    /// Like [`SmsSender::send`], for a one-time code: each provider may use
+    /// its template route for `code` and fall back to `text`.
+    pub async fn send_code(
+        &self,
+        to: &str,
+        code: &str,
+        text: &str,
+    ) -> Result<String, CapabilityError> {
+        self.deliver(to, Some(code), text).await
+    }
+
+    async fn deliver(
+        &self,
+        to: &str,
+        code: Option<&str>,
+        text: &str,
+    ) -> Result<String, CapabilityError> {
         let to = normalize_ir_mobile(to).ok_or(CapabilityError::InvalidRecipient)?;
         let mut last = CapabilityError::Unavailable("no sms provider configured".into());
         for p in &self.providers {
-            match p.send(&to, text).await {
+            let r = match code {
+                Some(c) => p.send_code(&to, c, text).await,
+                None => p.send(&to, text).await,
+            };
+            match r {
                 Ok(id) => return Ok(id),
                 Err(CapabilityError::InvalidRecipient) => {
                     return Err(CapabilityError::InvalidRecipient);
@@ -71,6 +110,8 @@ impl SmsSender {
 #[derive(Default)]
 pub struct FakeSms {
     pub sent: Mutex<Vec<(String, String)>>,
+    /// The `(to, code)` of each message that came in through `send_code`.
+    pub codes: Mutex<Vec<(String, String)>>,
     n: AtomicUsize,
 }
 
@@ -78,6 +119,15 @@ pub struct FakeSms {
 impl SmsProvider for FakeSms {
     fn id(&self) -> &'static str {
         "fake"
+    }
+
+    async fn send_code(&self, to: &str, code: &str, text: &str) -> Result<String, CapabilityError> {
+        let id = self.send(to, text).await?;
+        self.codes
+            .lock()
+            .expect("fake sms lock")
+            .push((to.to_owned(), code.to_owned()));
+        Ok(id)
     }
 
     async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
@@ -132,6 +182,27 @@ mod tests {
         async fn send(&self, _: &str, _: &str) -> Result<String, CapabilityError> {
             Err(CapabilityError::Quota)
         }
+    }
+
+    #[tokio::test]
+    async fn send_code_defaults_to_plain_text_and_fails_over_alike() {
+        // `Down` has no `send_code` of its own: its default calls `send`.
+        let fake = Arc::new(FakeSms::default());
+        let s = SmsSender::new(vec![Arc::new(Down), fake.clone()]);
+        s.send_code("+989121234567", "123456", "code 123456")
+            .await
+            .unwrap();
+        assert_eq!(
+            *fake.sent.lock().unwrap(),
+            vec![("09121234567".to_owned(), "code 123456".to_owned())]
+        );
+        assert_eq!(fake.codes.lock().unwrap().len(), 1);
+        let e = s.send_code("12", "1", "t").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::InvalidRecipient));
+        let rej = SmsSender::new(vec![Arc::new(Rejects), fake.clone()]);
+        let e = rej.send_code("09121234567", "1", "t").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::InvalidRecipient));
+        assert_eq!(fake.codes.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]

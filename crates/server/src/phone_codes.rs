@@ -122,7 +122,7 @@ pub fn deliver(state: &AppState, r: Requested, purpose: Purpose) {
         let pc = &state.phone_codes;
         let mut channels: Vec<&str> = Vec::new();
         if pc.sms.configured() {
-            match pc.sms.send(&r.phone, &text).await {
+            match pc.sms.send_code(&r.phone, &r.code, &text).await {
                 Ok(_) => channels.push("sms"),
                 // The kind only: a provider message could echo the text.
                 Err(e) => tracing::warn!(error = kind(&e), "sign-in code sms failed"),

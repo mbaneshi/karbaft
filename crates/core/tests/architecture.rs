@@ -87,7 +87,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// provider's `[melli_payamak]` and `[zarinpal]` sections have to be declared
 /// here even though the adapters live in `crates/providers`. Together they add
 /// about 80 lines; core is about 26,975 with both.
-const CORE_LINE_BUDGET: usize = 27_000;
+/// Raised to 27,100 by `SmsProvider::send_code` and `[[sms]] template` for
+/// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
+const CORE_LINE_BUDGET: usize = 27_100;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

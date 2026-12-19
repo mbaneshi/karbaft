@@ -198,14 +198,18 @@ pub fn capabilities_and_gates(
             )?));
             continue;
         }
-        caps = caps.with_sms(Arc::new(Kavenegar::new(
+        let mut kv = Kavenegar::new(
             key,
             s.api_base
                 .clone()
                 .unwrap_or_else(Kavenegar::default_api_base),
             s.sender.clone(),
             Some(timeout),
-        )?));
+        )?;
+        if let Some(t) = &s.template {
+            kv = kv.with_template(t.clone());
+        }
+        caps = caps.with_sms(Arc::new(kv));
     }
     for a in &config.ai {
         caps = caps.with_ai(Arc::new(OpenAiCompat::new(
@@ -812,6 +816,7 @@ mod tests {
             user: None,
             daily_cap: None,
             cooldown_secs: None,
+            template: Some("houshkar".into()),
             timeout_secs: 10,
         }];
         let caps = capabilities(&c).unwrap();
@@ -853,6 +858,7 @@ mod tests {
             user: None,
             daily_cap: None,
             cooldown_secs: None,
+            template: None,
             timeout_secs: 10,
         };
         let mut melli = kavenegar.clone();
