@@ -1,0 +1,36 @@
+export const LOGIN = {
+	title: 'Sign in',
+	intro: 'Sign in to the dashboard to manage your site.',
+	codeTab: 'SMS code',
+	passwordTab: 'Password',
+	tabsLabel: 'Sign-in method',
+	phone: 'Mobile number',
+	phoneHint: 'e.g. 09121234567',
+	badPhone: 'That mobile number is not valid. Enter an Iranian mobile number, e.g. 09121234567.',
+	sendCode: 'Send code',
+	codeSent: 'If this number has an account, a sign-in code was sent by SMS (and on Bale, if you linked it).',
+	code: 'Sign-in code',
+	codeHint: '6 digits; valid for 5 minutes.',
+	resend: 'Send again',
+	resendIn: (s: string) => `Send again (${s} s)`,
+	otherNumber: 'Another number',
+	passwordNeeded: 'This account also needs its password to sign in.',
+	wrongCode: (left: number) => `That code is not right. You can try ${left} more time${left === 1 ? '' : 's'}.`,
+	wrongPassword: (left: number) =>
+		`That password is not right. You can try ${left} more time${left === 1 ? '' : 's'}.`,
+	username: 'Username',
+	password: 'Password',
+	submit: 'Sign in'
+};
+
+export const PROBLEMS: Record<string, string> = {
+	'auth.invalid_phone': LOGIN.badPhone,
+	'auth.code_invalid': 'This code is no longer valid. Get a new one.',
+	'auth.code_wrong': 'That code is not right.',
+	'auth.code_burnt': 'The code was entered wrongly too many times and is void. Get a new one.',
+	'auth.too_many_codes': 'Too many codes were requested for this number. Try again shortly, or sign in with a password.',
+	'auth.code_unavailable': 'This site cannot send codes right now. Sign in with a password.',
+	'auth.password_required': LOGIN.passwordNeeded,
+	'auth.password_wrong': 'That password is not right.',
+	'auth.phone_taken': 'This number is registered to another user.'
+};

@@ -2,7 +2,7 @@
 	import { changePassword, me, requestPhoneCode, revokeSessions, verifyPhone } from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { botLinks, issueLinkCode, revokeBotLink, type BotLink, type LinkCode } from '$lib/api/bot';
-	import { Button, Ltr, PageHeader, TextField } from '$lib/components';
+	import { Button, LanguageSwitch, Ltr, PageHeader, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { ACCOUNT } from '$lib/messages/account';
@@ -184,6 +184,7 @@
 </script>
 
 <PageHeader title={ACCOUNT.title} />
+<LanguageSwitch />
 
 <div class="panels">
 	<section class="card" aria-labelledby="account-password">
