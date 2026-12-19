@@ -4,6 +4,8 @@
  * Spec: business/2026-12-10-crm-v1.md; CSV contract fixed by lead-scout (#155).
  */
 
+import { CRM } from './messages';
+
 /** The import header, exactly (lead-scout's `CSV_COLUMNS`). */
 export const CSV_COLUMNS = [
 	'name',
@@ -175,7 +177,7 @@ export function classify(rows: CsvRow[], existing: BusinessKeys[]): Verdict[] {
 		if (!r.name) return { kind: 'invalid', reason: 'no_name' };
 		const k = keysOf(r, r.name);
 		const prior = seen.slice();
-		seen.push({ ...k, label: `${r.name} (ردیف ${i + 1})` });
+		seen.push({ ...k, label: `${r.name} (${CRM.colRow} ${i + 1})` });
 		if (k.source_ref) {
 			const same = prior.find((p) => p.source_ref === k.source_ref);
 			if (same) return { kind: 'certain', of: same.label };
