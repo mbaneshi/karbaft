@@ -16,7 +16,8 @@ vi.mock('$lib/api/crm', () => ({
 	reconcileOutreach: vi.fn(),
 	setOutreachSettings: vi.fn(),
 	logReply: vi.fn(),
-	draftOutreach: vi.fn()
+	draftOutreach: vi.fn(),
+	markWon: vi.fn()
 }));
 
 import { Problem } from '$lib/api';
@@ -28,7 +29,7 @@ import type { ModuleInfo } from '$lib/types';
 import { CRM } from '../messages';
 import { menu } from '../menu';
 import Pipeline from '../+page.svelte';
-import { channelLabel, newestFirst, refusalMessage, settingsPatch, DEFAULT_SETTINGS, stateLabel, visibleInQueue } from './logic';
+import { isReferral, isFollowUp, settingsError, channelLabel, newestFirst, refusalMessage, settingsPatch, DEFAULT_SETTINGS, stateLabel, visibleInQueue } from './logic';
 import Queue from './+page.svelte';
 
 const CODES = [
@@ -545,5 +546,127 @@ describe('opportunity card actions', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		const b = await open(1);
 		expect(b.names).toEqual([CRM.choose, 'مهندس']);
+	});
+});
+
+describe('referral badge and settings (#415)', () => {
+	it('isReferral matches exactly the marker prefix and never a follow-up', () => {
+		expect(isReferral('درخواست معرفی')).toBe(true);
+		expect(isReferral('درخواست معرفی: دلیل رد')).toBe(true);
+		expect(isReferral('پیگیری خودکار')).toBe(false);
+		expect(isFollowUp('درخواست معرفی')).toBe(false);
+		expect(isReferral(undefined)).toBe(false);
+	});
+
+	it('the badge shows on exactly the referral draft and never beside the follow-up badge', async () => {
+		setup([draft('d1', { reason: 'درخواست معرفی' }), draft('d2', { reason: 'پیگیری خودکار' }), draft('d3', { reason: 'چیز دیگر' })]);
+		vi.mocked(crm.checkOutreach).mockImplementation(checkBy());
+		render(Queue);
+		const rows = await screen.findAllByTestId('draft');
+		const withBadge = rows.filter((r) => r.textContent?.includes(CRM.referralBadge));
+		expect(withBadge).toHaveLength(1);
+		expect(withBadge[0].textContent).toContain('متن d1');
+		expect(withBadge[0].textContent).not.toContain(CRM.followupBadge);
+	});
+
+	it('validates the referral days range and tag client-side', () => {
+		expect(settingsError({ ...DEFAULT_SETTINGS, referral_after_days: 0 })).toBe(CRM.settingsBadNumber(CRM.referralAfterDays, 1, 365));
+		expect(settingsError({ ...DEFAULT_SETTINGS, referral_after_days: 366 })).toBe(CRM.settingsBadNumber(CRM.referralAfterDays, 1, 365));
+		expect(settingsError({ ...DEFAULT_SETTINGS, referral_asset_tag: 'Bad Tag' })).toBe(CRM.settingsBadReferralTag);
+		expect(settingsError({ ...DEFAULT_SETTINGS, referral_asset_tag: 'ask-1', referral_after_days: 45 })).toBeNull();
+	});
+
+	it('the form patches only the changed referral fields', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, referral_asset_tag: 'ask-1', referral_after_days: 45 });
+		render(Queue);
+		await screen.findByText(CRM.queueEmpty);
+		await fireEvent.click(screen.getByText(CRM.settingsTitle));
+		await fireEvent.input(screen.getByLabelText(CRM.referralAfterDays), { target: { value: '0' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadNumber(CRM.referralAfterDays, 1, 365));
+		expect(crm.setOutreachSettings).not.toHaveBeenCalled();
+		await fireEvent.input(screen.getByLabelText(CRM.referralAfterDays), { target: { value: '45' } });
+		await fireEvent.input(screen.getByLabelText(CRM.referralTag), { target: { value: 'ask-1' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		await waitFor(() => expect(crm.setOutreachSettings).toHaveBeenCalledWith({ referral_asset_tag: 'ask-1', referral_after_days: 45 }));
+	});
+
+	it('shows a referral_days_range refusal and keeps the form', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ refused: 'referral_days_range' });
+		render(Queue);
+		await screen.findByText(CRM.queueEmpty);
+		await fireEvent.click(screen.getByText(CRM.settingsTitle));
+		await fireEvent.input(screen.getByLabelText(CRM.referralAfterDays), { target: { value: '5' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.refusals.referral_days_range);
+		expect((screen.getByLabelText(CRM.referralAfterDays) as HTMLInputElement).value).toBe('5');
+	});
+
+	it('has Persian copy for every new refusal code', () => {
+		for (const c of ['already_closed', 'value_negative', 'referral_days_range', 'referral_tag_shape']) {
+			expect(CRM.refusals[c]).toBeTruthy();
+		}
+	});
+});
+
+describe('close a deal by hand (#415)', () => {
+	const opps = (stage: string, extra: D = {}) => [{ id: 'o1', version: 2, data: { title: 'سایت', stage, estimated_value_rial: 5000000, ...extra } }];
+	function board(stages: string[]) {
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
+		]);
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string) =>
+			t === 'crm_opportunity'
+				? page(stages.map((st, i) => ({ id: `o${i + 1}`, version: 2, data: { title: `فرصت ${i + 1}`, stage: st } })))
+				: page([])) as never);
+	}
+
+	it('shows «قرارداد بستیم» only on open opportunities, not won, lost or onboarding', async () => {
+		board(['proposal', 'won', 'lost', 'onboarding', 'discovered']);
+		render(Pipeline);
+		await screen.findAllByTestId('opportunity');
+		expect(screen.getAllByRole('button', { name: CRM.closeDeal })).toHaveLength(2);
+	});
+
+	it('converts toman to rials, asks to confirm, and reloads on success', async () => {
+		board(['proposal']);
+		vi.mocked(crm.markWon).mockResolvedValue({ stage: 'won', won_at: '2026-12-20T00:00:00Z' });
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		expect(screen.getByText(CRM.closeDealConfirm)).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '۲۵۰٬۰۰۰' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+		await waitFor(() => expect(crm.markWon).toHaveBeenCalledWith('o1', 2500000));
+	});
+
+	it('sends no amount when the field is empty', async () => {
+		board(['proposal']);
+		vi.mocked(crm.markWon).mockResolvedValue({ stage: 'won', won_at: 'x' });
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+		await waitFor(() => expect(crm.markWon).toHaveBeenCalledWith('o1', undefined));
+	});
+
+	it('refuses a bad amount client-side without calling the server', async () => {
+		board(['proposal']);
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '-5' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.closeDealBadAmount);
+		expect(crm.markWon).not.toHaveBeenCalled();
+	});
+
+	it('shows the already_closed copy and does not reload the board', async () => {
+		board(['proposal']);
+		vi.mocked(crm.markWon).mockResolvedValue({ refused: 'already_closed' });
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.already_closed);
+		expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(1);
 	});
 });

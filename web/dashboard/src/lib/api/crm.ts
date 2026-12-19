@@ -37,5 +37,18 @@ export type OutreachSettings = {
 	followup_asset_tag: string;
 	max_followups: number;
 	stale_days: number;
+	referral_asset_tag: string;
+	referral_after_days: number;
 };
 export const setOutreachSettings = (patch: Partial<OutreachSettings>) => runCommand<Record<string, unknown>>('crm.outreach.settings_set', patch);
+
+/**
+ * `crm.opportunity.mark_won`: closes an open deal by hand. `value_rial` is
+ * optional and in rials. A refusal (`already_closed`, `value_negative`) is a
+ * normal result, not an error; an unknown id is an error.
+ */
+export const markWon = (opportunity: string, valueRial?: number) =>
+	runCommand<Refusable<{ stage: 'won'; won_at: string }>>('crm.opportunity.mark_won', {
+		opportunity,
+		...(valueRial === undefined ? {} : { value_rial: valueRial })
+	});

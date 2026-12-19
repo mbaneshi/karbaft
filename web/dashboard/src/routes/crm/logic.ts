@@ -4,6 +4,8 @@
  * Spec: business/2026-12-10-crm-v1.md; CSV contract fixed by lead-scout (#155).
  */
 
+import { parseNumber } from '$lib/components/digits';
+
 /** The import header, exactly (lead-scout's `CSV_COLUMNS`). */
 export const CSV_COLUMNS = [
 	'name',
@@ -355,4 +357,19 @@ export function assetStats(activities: Row[], assets: Row[]): AssetStat[] {
 		else s.opened++;
 	}
 	return [...by.values()].sort((x, y) => y.replies - x.replies || y.sent - x.sent || x.tag.localeCompare(y.tag));
+}
+
+/** Stages where a deal can still be closed by hand: not won, lost or onboarding. */
+export const canCloseDeal = (stage: string): boolean => !['won', 'lost', 'onboarding'].includes(stage);
+
+/**
+ * The «قرارداد بستیم» amount: toman as typed (any digit script) to rials
+ * (ADR 0003). Empty means no amount (`undefined`); a negative, fractional or
+ * unreadable value is `null`.
+ */
+export function tomanToRial(text: string): number | undefined | null {
+	if (!text.trim()) return undefined;
+	const n = parseNumber(text);
+	if (n === null || n < 0 || !Number.isInteger(n)) return null;
+	return n * 10;
 }

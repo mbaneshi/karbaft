@@ -20,6 +20,15 @@ export const visibleInQueue = (state: string): boolean => VISIBLE.includes(state
 export const FOLLOWUP_REASON = 'پیگیری خودکار';
 export const isFollowUp = (reason: unknown): boolean => typeof reason === 'string' && reason.startsWith(FOLLOWUP_REASON);
 
+/**
+ * The marker the pulse puts at the start of a referral-ask draft's `reason`.
+ * Twin of `REFERRAL_REASON` in crates/modules/crm/src/pulse.rs; keep them equal.
+ * A rejection keeps it as a prefix («درخواست معرفی: <reason>»). A draft is
+ * never both a follow-up and a referral: the two markers differ at the start.
+ */
+export const REFERRAL_REASON = 'درخواست معرفی';
+export const isReferral = (reason: unknown): boolean => typeof reason === 'string' && reason.startsWith(REFERRAL_REASON);
+
 /** Same shape the server accepts: empty, or 3 to 40 of a-z, 0-9, '-' and not starting with '-'. */
 export const followupTagOk = (t: string): boolean => t === '' || /^[a-z0-9][a-z0-9-]{2,39}$/.test(t);
 
@@ -42,7 +51,9 @@ export const DEFAULT_SETTINGS: OutreachSettings = {
 	pulse_enabled: false,
 	followup_asset_tag: '',
 	max_followups: 2,
-	stale_days: 30
+	stale_days: 30,
+	referral_asset_tag: '',
+	referral_after_days: 30
 };
 
 /** Only the fields that changed; numbers are compared as numbers. */
@@ -65,7 +76,8 @@ const RANGES: [keyof OutreachSettings, string, number, number][] = [
 	['quiet_to_hour', CRM.quietTo, 0, 23],
 	['recontact_days', CRM.recontactDays, 0, 365],
 	['max_followups', CRM.maxFollowups, 0, 10],
-	['stale_days', CRM.staleDays, 1, 365]
+	['stale_days', CRM.staleDays, 1, 365],
+	['referral_after_days', CRM.referralAfterDays, 1, 365]
 ];
 
 /** A Persian error for the first invalid field, or null. A cleared number is invalid. */
@@ -82,6 +94,7 @@ export function settingsError(s: OutreachSettings): string | null {
 	if (link && !link.startsWith('https://')) return CRM.settingsBadLink;
 	const ftag = s.followup_asset_tag.trim();
 	if (!followupTagOk(ftag)) return CRM.settingsBadFollowupTag;
+	if (!followupTagOk(s.referral_asset_tag.trim())) return CRM.settingsBadReferralTag;
 	if (s.pulse_enabled && !ftag) return CRM.pulseNeedsTag;
 	if (s.cold_sms_enabled && !s.optout_line.trim()) return CRM.coldSmsNeedsLine;
 	return null;
