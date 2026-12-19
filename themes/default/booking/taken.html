@@ -1,3 +1,3 @@
 {% extends "base.html" %}
-{% block title %}این زمان گرفته شد · {{ site.name }}{% endblock %}
-{% block main %}<main class="centered" data-code="slot.taken"><div><h1>این زمان همین حالا گرفته شد</h1><p>کس دیگری زودتر این ساعت را گرفت یا دیگر قابل رزرو نیست. انتخاب‌های شما مانده است؛ ساعت دیگری را بزنید.</p><p><a class="btn" href="{{ back }}">انتخاب ساعت دیگر</a></p></div></main>{% endblock %}
+{% block title %}{{ t("bk_taken_t") }} · {{ site.name }}{% endblock %}
+{% block main %}<main class="centered" data-code="slot.taken"><div><h1>{{ t("bk_taken_h") }}</h1><p>{{ t("bk_taken_p") }}</p><p><a class="btn" href="{{ back }}">{{ t("bk_other_time") }}</a></p></div></main>{% endblock %}
