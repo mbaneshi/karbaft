@@ -90,3 +90,27 @@ fn apps_table_defaults_empty_and_parses() {
     assert_eq!(c.apps.len(), 1);
     assert_eq!(c.apps["cad"], Path::new("/x"));
 }
+
+#[test]
+fn mellipayamak_sms_entries_parse_and_reject_bad_input() {
+    let load = |extra: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        Config::load(&write(dir.path(), extra))
+    };
+    const MP: &str = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k/mp\"\n\
+                      user = \"u\"\nsender = \"5000100\"\n";
+    let c = load(MP).unwrap();
+    let m = &c.sms[0];
+    assert_eq!(m.provider, "mellipayamak");
+    assert_eq!(m.user.as_deref(), Some("u"));
+    assert_eq!(m.sender.as_deref(), Some("5000100"));
+    assert_eq!(m.timeout_secs, 10);
+    assert!(load(&format!("{MP}timeout_secs = 4\n")).is_ok());
+    // a login is required; smsgate-only knobs are refused
+    let no_user = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k\"\nsender = \"1\"\n";
+    assert!(load(no_user).is_err());
+    assert!(load(&format!("{MP}daily_cap = 5\n")).is_err());
+    assert!(load(&format!("{MP}cooldown_secs = 5\n")).is_err());
+    // kavenegar still refuses `user`
+    assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\nuser = \"u\"\n").is_err());
+}

@@ -1481,6 +1481,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1501,6 +1502,16 @@ dependencies = [
  "karb-module-crm",
  "schemars",
  "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "karb-module-journeys"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-module-licenses",
  "serde_json",
  "tokio",
 ]
@@ -1559,6 +1570,7 @@ dependencies = [
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",
+ "karb-module-journeys",
  "karb-module-knowledge",
  "karb-module-leads",
  "karb-module-licenses",
@@ -1586,6 +1598,20 @@ dependencies = [
 
 [[package]]
 name = "karb-provider-kavenegar"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "karb-provider-mellipayamak"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -1645,6 +1671,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-zarinpal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-zibal"
 version = "0.1.0"
 dependencies = [
@@ -1682,9 +1722,11 @@ dependencies = [
  "karb-modules",
  "karb-provider-bale",
  "karb-provider-kavenegar",
+ "karb-provider-mellipayamak",
  "karb-provider-openai-compat",
  "karb-provider-s3",
  "karb-provider-smsgate",
+ "karb-provider-zarinpal",
  "karb-provider-zibal",
  "mime_guess",
  "minijinja",
