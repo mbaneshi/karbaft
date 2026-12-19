@@ -55,10 +55,10 @@ ArvanCloud publishes a hosted MCP server and an API; both can create and change 
 5. Brand-specific features, each named against its brand (section 1, item 5).
 6. Foreign adapters (payment, messaging) when aiautobiz's first contract needs them.
 
-## 9. Open questions for the founder
+## 9. Questions for the founder (all three answered 2026-12-19)
 1. ~~Does `ger` run a database product today?~~ **Answered by the founder, 2026-12-19:** nothing runs on `ger` at the moment, and every database we have is SQLite (one per site). `ger`'s power, disk and setup can be adjusted if a brand needs it. So the foreign lane starts clean: one SQLite per site, no second database product.
-2. One control-room instance with a brand dimension, or one instance per brand? (default: one instance per brand, matching "completely separate"; revisit if operating three becomes heavy.)
-3. For each site in section 6: own domain or subdomain, and which brand.
+2. ~~One control-room instance or one per brand?~~ **Decided by the founder, 2026-12-19: one instance per brand.** Complete separation, no new kernel work, and the foreign lane stays free of Iranian data. If operating several becomes heavy, add a read-only summary page that reads from each instance.
+3. ~~Domain for each site, and its brand.~~ **Decided by the founder, 2026-12-19:** sites that already own a domain (rah-andaz, farzanica, mbaneshi.ir, dideeno and similar) move to **their own domain**, by hand until #196 exists. Clinics and new demos start on a **subdomain** for preview, and take their own domain after the contract. Temporary previews do not matter for the brand column; the brand of each site is filled in when it is ported.
 
 ## 10. Not decided here
 The data model of a "brand" in the control room, provider-account issuance per brand, the foreign messaging relay (own RFC), backup destinations for the foreign lane, and any pricing. Those need their own documents.
