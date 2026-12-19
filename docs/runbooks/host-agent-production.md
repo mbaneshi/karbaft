@@ -827,7 +827,15 @@ the dashboard if it should go now.
 - **Customer self-serve** (#195 later steps): no public sign-up, no visitor
   request form, no free subdomain on request. Every request still waits for
   the founder's «تأیید» (FD-44, §10.4).
-- **Moving a site to its own domain** (#196): a ticket handled by a person.
+- **Moving a site to its own domain** (#196, #579): not an agent verb (hand-made
+  sites are refused there on purpose). A person runs
+  `sudo karb-ctl set-host <site> <host>` on the host; it changes the inventory,
+  `base_url` and the Traefik routes, redirects the old host permanently
+  (`--drop-old` to skip that) and rolls back by itself if the restart,
+  readiness or smoke fails. The DNS part stays manual: create `A` records for
+  `<host>` and `www.<host>` pointing to the host's public IPv4 (the command
+  prints them); Let's Encrypt HTTP-01 works once the names resolve there. To
+  undo a finished move run `set-host <site> <old-host>`.
 - **DNS automation** (G10) and the **silence alert** (G5).
 - **Other verbs:** `upgrade`, `backup`, `restart` stay off (RFC §7); there is
   never a remove, delete, shell or data-read verb.
