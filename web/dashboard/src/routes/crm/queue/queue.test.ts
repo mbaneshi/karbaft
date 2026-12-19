@@ -669,4 +669,70 @@ describe('close a deal by hand (#415)', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.already_closed);
 		expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(1);
 	});
+
+	it('stays open and keeps the typed amount after a refusal', async () => {
+		board(['proposal']);
+		vi.mocked(crm.markWon).mockResolvedValue({ refused: 'value_negative' });
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '۱۵۰۰' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.value_negative);
+		expect(screen.getByRole('button', { name: CRM.closeDealSubmit })).toBeInTheDocument();
+		expect((screen.getByLabelText(CRM.closeDealAmount) as HTMLInputElement).value).toBe('۱۵۰۰');
+	});
+
+	it('a second Enter while saving does not call markWon twice', async () => {
+		board(['proposal']);
+		let finish: (v: { stage: string; won_at: string }) => void = () => {};
+		vi.mocked(crm.markWon).mockReturnValue(new Promise((r) => (finish = r)) as never);
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		const form = document.getElementById('crm-close') as HTMLFormElement;
+		await fireEvent.submit(form);
+		await fireEvent.submit(form);
+		expect(crm.markWon).toHaveBeenCalledTimes(1);
+		finish({ stage: 'won', won_at: 'x' });
+		await waitFor(() => expect(screen.queryByRole('button', { name: CRM.closeDealSubmit })).toBeNull());
+		expect(crm.markWon).toHaveBeenCalledTimes(1);
+	});
+
+	it('reopening after Cancel shows a clean dialog', async () => {
+		board(['proposal']);
+		vi.mocked(crm.markWon).mockResolvedValue({ refused: 'already_closed' });
+		render(Pipeline);
+		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '۲۰۰' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.already_closed);
+		await fireEvent.click(screen.getByRole('button', { name: CRM.cancel }));
+		await waitFor(() => expect(screen.queryByRole('button', { name: CRM.closeDealSubmit })).toBeNull());
+		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDeal }));
+		expect((await screen.findByLabelText(CRM.closeDealAmount) as HTMLInputElement).value).toBe('');
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('the already_closed copy names won, lost and onboarding', () => {
+		for (const stage of ['قرارداد بسته', 'از دست رفته', 'راه‌اندازی']) {
+			expect(CRM.refusals.already_closed).toContain(stage);
+		}
+	});
+});
+
+describe('referral tag refusal copy (#415)', () => {
+	it('the client check and the server refusal share one string', () => {
+		expect(CRM.refusals.referral_tag_shape).toBe(CRM.settingsBadReferralTag);
+	});
+
+	it('shows the referral_tag_shape refusal from the server', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ refused: 'referral_tag_shape' });
+		render(Queue);
+		await screen.findByText(CRM.queueEmpty);
+		await fireEvent.click(screen.getByText(CRM.settingsTitle));
+		await fireEvent.input(screen.getByLabelText(CRM.referralTag), { target: { value: 'ask-1' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.refusals.referral_tag_shape);
+		expect((screen.getByLabelText(CRM.referralTag) as HTMLInputElement).value).toBe('ask-1');
+	});
 });

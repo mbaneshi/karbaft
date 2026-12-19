@@ -1,6 +1,10 @@
 import { faDigits } from '$lib/components/digits';
 
 /** Copy for the CRM screens (plain words, Persian digits through `faDigits`). */
+/** One string for the client check and the server's `referral_tag_shape` refusal. */
+const REFERRAL_TAG_SHAPE =
+	'برچسب پیام درخواست معرفی باید خالی باشد یا ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.';
+
 export const CRM = {
 	pipeline: 'خط فروش',
 	pipelineIntro: 'هر فرصت فروش در ستون مرحله‌اش. با تغییر مرحله، تغییر در تاریخچه ثبت می‌شود.',
@@ -158,7 +162,7 @@ export const CRM = {
 	referralTag: 'برچسب پیام درخواست معرفی',
 	referralTagHint: 'خالی یعنی درخواست معرفی خاموش است.',
 	referralAfterDays: 'روز پس از بستن قرارداد تا درخواست معرفی',
-	settingsBadReferralTag: 'برچسب پیام درخواست معرفی باید خالی باشد یا ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.',
+	settingsBadReferralTag: REFERRAL_TAG_SHAPE,
 	closeDeal: 'قرارداد بستیم',
 	closeDealTitle: (t: string) => `قرارداد «${t}» بسته شد؟`,
 	closeDealAmount: 'مبلغ قرارداد (تومان)',
@@ -201,10 +205,10 @@ export const CRM = {
 		placeholder_unfilled: 'در متن جای‌خالیِ پرنشده مانده است. متن پیام را اصلاح کنید یا پیش‌نویس را رد کنید.',
 		max_followups_range: 'حداکثر تعداد پیگیری باید بین ۰ و ۱۰ باشد.',
 		stale_days_range: 'تعداد روز بی‌حرکتی باید بین ۱ و ۳۶۵ باشد.',
-		already_closed: 'این فرصت دیگر باز نیست (برنده یا از دست رفته)؛ صفحه را دوباره باز کنید.',
+		already_closed: 'این فرصت دیگر باز نیست (قرارداد بسته شده، از دست رفته یا در راه‌اندازی)؛ صفحه را دوباره باز کنید.',
 		value_negative: 'مبلغ قرارداد نمی‌تواند منفی باشد.',
 		referral_days_range: 'تعداد روز تا درخواست معرفی باید بین ۱ و ۳۶۵ باشد.',
-		referral_tag_shape: 'برچسب پیام درخواست معرفی باید خالی باشد یا ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.',
+		referral_tag_shape: REFERRAL_TAG_SHAPE,
 		followup_tag_shape: 'برچسب پیام پیگیری باید ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.',
 		limits_unavailable: 'سقف‌ها و ساعت سکوت را نتوانستیم بسنجیم، پس چیزی فرستاده نمی‌شود. کمی بعد دوباره امتحان کنید.'
 	} as Record<string, string>,

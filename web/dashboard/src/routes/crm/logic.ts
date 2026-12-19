@@ -362,14 +362,21 @@ export function assetStats(activities: Row[], assets: Row[]): AssetStat[] {
 /** Stages where a deal can still be closed by hand: not won, lost or onboarding. */
 export const canCloseDeal = (stage: string): boolean => !['won', 'lost', 'onboarding'].includes(stage);
 
+/** The largest contract amount accepted, in rials. */
+export const MAX_RIAL = 9e15;
+
 /**
  * The «قرارداد بستیم» amount: toman as typed (any digit script) to rials
- * (ADR 0003). Empty means no amount (`undefined`); a negative, fractional or
- * unreadable value is `null`.
+ * (ADR 0003). Empty means no amount (`undefined`); a negative, fractional,
+ * unreadable or absurdly large (over [`MAX_RIAL`]) value is `null`.
  */
 export function tomanToRial(text: string): number | undefined | null {
 	if (!text.trim()) return undefined;
 	const n = parseNumber(text);
 	if (n === null || n < 0 || !Number.isInteger(n)) return null;
-	return n * 10;
+	const rial = n * 10;
+	// A typo of many digits, not a deal: past the cap, or past what a
+	// double holds exactly, it would be stored wrong.
+	if (!Number.isSafeInteger(rial) || rial > MAX_RIAL) return null;
+	return rial;
 }

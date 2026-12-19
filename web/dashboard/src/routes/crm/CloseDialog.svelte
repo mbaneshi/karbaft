@@ -22,8 +22,19 @@
 	let busy = $state(false);
 	let failure = $state('');
 
+	// Each opening starts clean: Cancel, Escape or a close after a refusal
+	// leaves nothing typed or shown for the next time.
+	$effect.pre(() => {
+		if (!open) {
+			amount = '';
+			failure = '';
+		}
+	});
+
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
+		// Enter while a save is in flight: one call only.
+		if (busy) return;
 		failure = '';
 		const rial = tomanToRial(amount);
 		if (rial === null) {
