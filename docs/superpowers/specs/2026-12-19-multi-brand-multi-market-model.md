@@ -51,12 +51,12 @@ ArvanCloud publishes a hosted MCP server and an API; both can create and change 
 1. **Start with houshkar** while karbaft.ir's trust mark is being fixed: its trust mark is ready, so it is the first brand to carry plans, terms and a payment gateway. Its legal blanks (seller name, address, phone, VAT status, city) come from the founder.
 2. **Domains per brand and per site** (#196 first slice): a zone per brand, then custom domains with an ownership check.
 3. **Per-site connections**: the settings a site owner or the founder uses for domain, bot, SMS and payment.
-4. **Install on `ger`** for aiautobiz with the foreign lane's S1 (founder's own go for every step on `ger`).
+4. **Install on `ger`** for aiautobiz with the foreign lane's S1. `ger` is empty today, so it is a clean install; its size can be adjusted as needed. Founder's own go for every step on `ger`.
 5. Brand-specific features, each named against its brand (section 1, item 5).
 6. Foreign adapters (payment, messaging) when aiautobiz's first contract needs them.
 
 ## 9. Open questions for the founder
-1. Does `ger` run a database product today that we replace with `karb`, or is it only an application database we leave alone until aiautobiz is installed? (default: leave it alone until step 4.)
+1. ~~Does `ger` run a database product today?~~ **Answered by the founder, 2026-12-19:** nothing runs on `ger` at the moment, and every database we have is SQLite (one per site). `ger`'s power, disk and setup can be adjusted if a brand needs it. So the foreign lane starts clean: one SQLite per site, no second database product.
 2. One control-room instance with a brand dimension, or one instance per brand? (default: one instance per brand, matching "completely separate"; revisit if operating three becomes heavy.)
 3. For each site in section 6: own domain or subdomain, and which brand.
 
