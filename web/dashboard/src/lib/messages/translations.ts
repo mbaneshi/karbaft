@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { TRANSLATIONS as EN_TRANSLATIONS } from './en/translations';
+
 /** Copy for the translations screen (language layer, slice 2b). */
-export const TRANSLATIONS = {
+export const TRANSLATIONS = bilingual({
 	nav: 'ترجمه‌ها',
 	title: 'ترجمهٔ سایت',
 	intro:
@@ -11,6 +14,7 @@ export const TRANSLATIONS = {
 	siteName: 'نام و شعار سایت',
 	chrome: 'منو و پایین صفحه',
 	page: (title: string) => `صفحه: ${title}`,
+	post: (title: string) => `نوشته: ${title}`,
 	progress: (done: number, total: number) => `${done.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} ترجمه شده`,
 	base: 'متن فارسی',
 	translation: 'ترجمه',
@@ -25,7 +29,7 @@ export const TRANSLATIONS = {
 		title: 'عنوان',
 		block: (id: string, prop: string) => `بلوک «${id}» — ${prop}`,
 		item: (id: string, list: string, prop: string) => `بلوک «${id}» — ${list}، ${prop}`,
-		other: (p: string) => p
+		other: (p: string) => (p === 'body' ? 'متن' : p)
 	},
 	empty: 'این بخش متنی برای ترجمه ندارد.',
 	errors: {
@@ -35,4 +39,4 @@ export const TRANSLATIONS = {
 		'translation.invalid': 'متن ترجمه با این بخش از صفحه جور نیست (مثلاً بلندتر از حد مجاز است).',
 		'translation.unknown_field': 'این بخش دیگر وجود ندارد. صفحه را دوباره باز کنید.'
 	} as Record<string, string>
-};
+}, EN_TRANSLATIONS);

@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { PATTERNS as EN_PATTERNS } from './en/patterns';
+
 /** Copy for the catalog patterns (list → detail, entity form; issue #89, FD-27). */
-export const PATTERNS = {
+export const PATTERNS = bilingual({
 	search: 'جست‌وجو',
 	searchIn: (plural: string) => `جست‌وجو در ${plural}`,
 	create: (label: string) => `افزودن ${label}`,
@@ -28,4 +31,4 @@ export const PATTERNS = {
 	rial: 'ریال',
 	fixErrors: 'چند مورد را باید اصلاح کنید.',
 	readOnly: 'فقط خواندنی'
-};
+}, EN_PATTERNS);

@@ -7,7 +7,7 @@ bale,Bale,capability+source,messenger,both,drv_bale,yes,"lead alerts (S1); aiaut
 telegram,Telegram,capability,messenger,out,,yes,booking owner alerts,rejected,queue,Rejected by FD-17a: foreign provider and filtered in Iran; owner alerts stay on Bale
 eitaa,Eitaa,capability+source,messenger,both,,unverified,,parked,queue,
 zibal,Zibal,capability,payment,both,drv_zibal,yes,"houshkar, booking, sport, demo; filetransfer and webcad need it",planned,degrade,request → redirect → callback → server-side verify; verify is idempotent per intent
-zarinpal,Zarinpal,capability,payment,both,drv_zibal,yes,,parked,degrade,Second payment provider for failover
+zarinpal,Zarinpal,capability,payment,both,drv_zibal,yes,,built,degrade,"karb-provider-zarinpal (#517): per-site choice instead of Zibal ([zarinpal] in site.toml; one payment provider per site); amount kept in the adapter, unVerified list after a restart; not yet tested against the real gateway"
 sepal,Sepal,capability,payment,both,drv_zibal,unverified,,parked,degrade,
 arvan_s3,Arvan Object Storage,capability,blob,out,,yes,"filetransfer; webcad projects; post images",planned,local,S3-compatible; presigned multipart; local disk is the onprem adapter
 local_disk,Local disk,capability,blob,out,,own,every onprem site,planned,local,Uploads go through the app; no presigning
