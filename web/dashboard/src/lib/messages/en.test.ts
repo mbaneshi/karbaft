@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 const twins = import.meta.glob<string>('./en/*.ts', { query: '?raw', import: 'default', eager: true });
-const sources = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], {
+// A twin's Persian file is a message file here, a route's `messages.ts`, or `wallet.ts`.
+const sources = import.meta.glob<string>(['./*.ts', '!./*.test.ts', '../../routes/**/messages.ts', '../wallet.ts'], {
 	query: '?raw',
 	import: 'default',
 	eager: true
@@ -14,7 +15,8 @@ describe('English message twins', () => {
 			expect(text.match(/[؀-ۿ]/g) ?? []).toEqual([]);
 		});
 		it(`${base}: the Persian file imports its twin`, () => {
-			expect(sources[`./${base}.ts`]).toContain(`from './en/${base}'`);
+			const importers = Object.values(sources).filter((t) => new RegExp(`from '(\\./|\\$lib/messages/|\\./messages/)en/${base}'`).test(t));
+			expect(importers.length).toBeGreaterThan(0);
 		});
 	}
 });

@@ -1,13 +1,16 @@
+import { bilingual } from '$lib/i18n';
+import { WALLET as EN_WALLET } from './messages/en/wallet';
+import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from './walletLimits';
+
 /** The smallest and largest top-up the server accepts, in rial. */
-export const MIN_TOPUP_RIAL = 10_000;
-export const MAX_TOPUP_RIAL = 500_000_000;
+export { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL };
 
 /** Leaves the dashboard for the payment gateway (a full page load). */
 export function goToGateway(url: string) {
 	window.location.assign(url);
 }
 
-export const WALLET = {
+export const WALLET = bilingual({
 	nav: 'کیف پول',
 	title: 'کیف پول',
 	topupTitle: 'افزایش اعتبار',
@@ -23,4 +26,4 @@ export const WALLET = {
 		pending: 'نتیجه‌ی پرداخت هنوز روشن نیست؛ چند دقیقه‌ی دیگر خودکار بررسی می‌شود.',
 		unknown: 'این پرداخت شناخته نشد.'
 	} as Record<string, string>
-};
+}, EN_WALLET);

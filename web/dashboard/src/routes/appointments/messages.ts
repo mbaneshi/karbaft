@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { APPT as EN_APPT, SWITCHES as EN_SWITCHES } from '$lib/messages/en/appointments';
+
 /** Copy for the appointment screens (plain words, Persian digits through `faDigits`). */
-export const APPT = {
+export const APPT = bilingual({
 	title: 'نوبت‌ها',
 	intro: 'نوبت‌های یک روز، به تفکیک پزشک. وضعیت هر نوبت را با دکمه‌های زیرش عوض کنید.',
 	off: 'بخش نوبت‌دهی برای این سایت روشن نیست.',
@@ -57,10 +60,10 @@ export const APPT = {
 	moved: (code: string) => `نوبت جابه‌جا شد. کد پیگیری تازه ${code}`,
 	movedPlain: 'نوبت جابه‌جا شد.',
 	noSms: 'کد پیامکی روشن است ولی هیچ سرویس پیامکی برای این سایت تنظیم نشده؛ بیماران نمی‌توانند آنلاین نوبت بگیرند. کد پیامکی را خاموش کنید یا پیامک را راه بیندازید.'
-};
+}, EN_APPT);
 
 /** Copy for the switches page. */
-export const SWITCHES = {
+export const SWITCHES = bilingual({
 	title: 'تنظیمات نوبت‌دهی',
 	intro: 'هر خانهٔ خالی، پیش‌فرض خودش را دارد. هر خدمت و هر پزشک هم می‌تواند بعضی را برای خودش عوض کند.',
 	back: 'نوبت‌ها',
@@ -73,4 +76,4 @@ export const SWITCHES = {
 	on: 'روشن',
 	off_: 'خاموش',
 	sameAsDuration: 'برابر مدت خدمت'
-};
+}, EN_SWITCHES);
