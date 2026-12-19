@@ -217,19 +217,19 @@ impl EntityDef {
 
     /// Replaces each present, non-null phone field with its canonical form,
     /// or records a `phone` error for it.
-    fn normalize_phones(&self, data: &mut Value, errors: &mut FieldErrors) {
+    fn normalize_phones(&self, data: &mut Value, errors: &mut FieldErrors, foreign: bool) {
         let Some(obj) = data.as_object_mut() else {
             return;
         };
         for f in &self.phone_fields {
             let Some(v) = obj.get_mut(f) else { continue };
             let Some(s) = v.as_str() else { continue };
-            match crate::types::phone::normalize_ir_mobile(s) {
+            match crate::types::phone::normalize_phone(s, foreign) {
                 Some(n) => *v = Value::String(n),
                 None => errors.insert(
                     format!("/data/{f}"),
                     crate::types::PHONE.to_owned(),
-                    "not an Iranian mobile number".to_owned(),
+                    "not a phone number this site accepts".to_owned(),
                 ),
             }
         }
@@ -242,10 +242,15 @@ impl EntityDef {
     /// Normalizes strings, validates against the schema and returns the
     /// canonical (typed round-trip) form; errors are keyed by pointer
     /// relative to the command input (`/data/...`).
-    pub(crate) fn validate(&self, data: Value, lang: Lang) -> Result<Value, CommandError> {
+    pub(crate) fn validate(
+        &self,
+        data: Value,
+        lang: Lang,
+        foreign_phones: bool,
+    ) -> Result<Value, CommandError> {
         let mut data = normalize_strings(data, lang);
         let mut errors = FieldErrors::default();
-        self.normalize_phones(&mut data, &mut errors);
+        self.normalize_phones(&mut data, &mut errors, foreign_phones);
         // `insert` keeps the first error per pointer, so a phone error wins.
         for (pointer, code, message) in schema_errors(&self.validator, &data) {
             errors.insert(format!("/data{pointer}"), code, message);
@@ -798,7 +803,8 @@ pub(crate) async fn create_in(
 ) -> Result<(String, i64), CommandError> {
     let base = crate::settings::base_lang_in(tx).await?;
     let lang = ctx.lang.unwrap_or(base);
-    let data = def.validate(data, lang)?;
+    let foreign = crate::settings::foreign_phones_in(tx).await?;
+    let data = def.validate(data, lang, foreign)?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
@@ -855,7 +861,8 @@ pub(crate) async fn update_in(
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
-    let data = def.validate(data, lang)?;
+    let foreign = crate::settings::foreign_phones_in(tx).await?;
+    let data = def.validate(data, lang, foreign)?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;

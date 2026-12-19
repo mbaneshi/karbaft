@@ -7,3 +7,31 @@ import { runCommand } from './commands';
  */
 export const attachDemo = (opportunity: string, demoUrl: string) =>
 	runCommand<{ tag: string; link_path: string }>('crm.opportunity.attach_demo', { opportunity, demo_url: demoUrl });
+
+export type OutreachCheck = { ok: boolean; code?: string; recipient_masked: string | null; channel: string; version: number; body: string };
+/** A refusal is a normal result of approve, draft and mark_sent, not an error. */
+export type Refusable<T> = T | { refused: string };
+
+/** `crm.outreach.check`: read only; the version it returns goes into `approve`. */
+export const checkOutreach = (id: string) => runCommand<OutreachCheck>('crm.outreach.check', { id });
+export const approveOutreach = (id: string, version: number) =>
+	runCommand<Refusable<{ state: string }>>('crm.outreach.approve', { id, version });
+export const rejectOutreach = (id: string, reason: string) => runCommand<Refusable<{ state: string }>>('crm.outreach.reject', { id, reason });
+export const markSentOutreach = (id: string) => runCommand<Refusable<{ state: string }>>('crm.outreach.mark_sent', { id });
+export const logReply = (opportunity: string, stop: boolean) =>
+	runCommand<{ id: string; next_follow_up: string; do_not_contact: boolean }>('crm.outreach.log_reply', { opportunity, stop });
+/** Call once when the queue opens: turns queued drafts into sent or failed. */
+export const reconcileOutreach = () => runCommand<{ sent: number; failed: number }>('crm.outreach.reconcile', {});
+export const draftOutreach = (input: { opportunity: string; asset_tag: string; channel: string; contact?: string }) =>
+	runCommand<Refusable<{ id: string }>>('crm.outreach.draft', input);
+export type OutreachSettings = {
+	cold_sms_enabled: boolean;
+	optout_line: string;
+	daily_cap: number;
+	quiet_from_hour: number;
+	quiet_to_hour: number;
+	timezone: string;
+	recontact_days: number;
+	link_base: string;
+};
+export const setOutreachSettings = (patch: Partial<OutreachSettings>) => runCommand<Record<string, unknown>>('crm.outreach.settings_set', patch);

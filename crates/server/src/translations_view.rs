@@ -96,6 +96,14 @@ pub async fn missing(
     for (id, slug) in pages {
         targets.push(("page".to_owned(), id, format!("page:{slug}")));
     }
+    let posts: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, json_extract(data, '$.slug') FROM site_post ORDER BY created_at, id",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for (id, slug) in posts {
+        targets.push(("post".to_owned(), id, format!("post:{slug}")));
+    }
     let mut out = vec![];
     for (ty, id, name) in targets {
         let v = view(&mut conn, &ty, &id, lang).await?;
