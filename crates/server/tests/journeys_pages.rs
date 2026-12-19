@@ -73,7 +73,12 @@ async fn site(import: bool) -> (axum::Router, tempfile::TempDir) {
 #[tokio::test]
 async fn a_site_without_data_has_no_journey_pages() {
     let (app, _d) = site(false).await;
-    for uri in ["/assessment", "/assessment?l=42", "/roadmap", "/roadmap?l=42"] {
+    for uri in [
+        "/assessment",
+        "/assessment?l=42",
+        "/roadmap",
+        "/roadmap?l=42",
+    ] {
         assert_eq!(get(&app, uri).await.0, StatusCode::NOT_FOUND, "{uri}");
     }
 }
@@ -101,7 +106,10 @@ async fn the_roadmap_page_is_noindex_and_the_assessment_is_not() {
     let (status, assessment) = get(&app, "/assessment?l=42").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!assessment.contains("noindex"));
-    assert!(assessment.contains("/roadmap?l=42&amp;who=person"), "{assessment}");
+    assert!(
+        assessment.contains("/roadmap?l=42&amp;who=person"),
+        "{assessment}"
+    );
 }
 
 #[tokio::test]
