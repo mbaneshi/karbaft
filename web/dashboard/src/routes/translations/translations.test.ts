@@ -22,6 +22,17 @@ function setup(enabled: string[]) {
 }
 
 describe('translations screen', () => {
+	it('lists the posts as targets too', async () => {
+		vi.mocked(settings.getSettings).mockResolvedValue({ value: { base: 'fa', enabled: ['en'] }, version: 1 });
+		vi.mocked(entities.listEntities).mockImplementation(async (type: string) => ({
+			items: type === 'post' ? [{ id: 'p1', version: 1, data: { title: 'نخستین', slug: 'first' } }] : [],
+			next: null
+		}));
+		vi.mocked(api.translationView).mockResolvedValue({ published: false, fields: [] });
+		render(Page);
+		await waitFor(() => expect(screen.getByRole('button', { name: T.post('نخستین') })).toBeInTheDocument());
+	});
+
 	it('says so when no second language is on', async () => {
 		setup([]);
 		render(Page);

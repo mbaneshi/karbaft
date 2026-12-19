@@ -14,7 +14,8 @@ use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::BTreeMap;
 
-/// One row: `target` is `page:<slug>`, `settings:site` or `settings:chrome`.
+/// One row: `target` is `page:<slug>`, `post:<slug>`, `settings:site` or
+/// `settings:chrome`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Row {
@@ -47,8 +48,22 @@ async fn resolve(conn: &mut SqliteConnection, target: &str) -> anyhow::Result<(S
                 id.with_context(|| format!("no page with slug `{slug}`"))?,
             ))
         }
+        Some(("post", slug)) => {
+            let id: Option<String> = sqlx::query_scalar(
+                "SELECT id FROM site_post WHERE json_extract(data, '$.slug') = ?",
+            )
+            .bind(slug)
+            .fetch_optional(&mut *conn)
+            .await?;
+            Ok((
+                "post".into(),
+                id.with_context(|| format!("no post with slug `{slug}`"))?,
+            ))
+        }
         Some(("settings", g @ ("site" | "chrome"))) => Ok(("settings".into(), g.into())),
-        _ => bail!("unknown target `{target}` (use page:<slug>, settings:site or settings:chrome)"),
+        _ => bail!(
+            "unknown target `{target}` (use page:<slug>, post:<slug>, settings:site or settings:chrome)"
+        ),
     }
 }
 

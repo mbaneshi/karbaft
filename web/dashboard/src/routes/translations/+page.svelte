@@ -36,6 +36,7 @@
 			languages = ((s.value.enabled as string[] | undefined) ?? []).filter((l) => l === 'ar' || l === 'en');
 			lang = languages[0] ?? '';
 			const pages = await listEntities('page', { limit: 100 });
+			const posts = await listEntities('post', { limit: 100 });
 			targets = [
 				{ key: 'site', type: 'settings', id: 'site', label: T.siteName },
 				{ key: 'chrome', type: 'settings', id: 'chrome', label: T.chrome },
@@ -44,6 +45,12 @@
 					type: 'page',
 					id: p.id,
 					label: T.page(String(p.data.title ?? p.data.slug ?? ''))
+				})),
+				...posts.items.map((p) => ({
+					key: `post:${p.id}`,
+					type: 'post',
+					id: p.id,
+					label: T.post(String(p.data.title ?? p.data.slug ?? ''))
 				}))
 			];
 			target = targets[0];

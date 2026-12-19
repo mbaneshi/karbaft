@@ -37,7 +37,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::settings::languages::Languages;
 use crate::settings::site::SiteSettings;
 use crate::site::translatable::{self, Merged};
-use crate::site::{ChromeSettings, page::Page};
+use crate::site::{ChromeSettings, Post, page::Page};
 use crate::text::{Lang, normalize_on_save_in};
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -88,6 +88,7 @@ async fn load(
 ) -> Result<Value, CommandError> {
     let (sql, default) = match (target_type, target_id) {
         ("page", _) => ("SELECT data FROM site_page WHERE id = ?", None),
+        ("post", _) => ("SELECT data FROM site_post WHERE id = ?", None),
         ("settings", "site") => (
             r#"SELECT value FROM settings WHERE "group" = ?"#,
             serde_json::to_value(SiteSettings::default()).ok(),
@@ -100,7 +101,7 @@ async fn load(
             return Err(bad(
                 "/target_type",
                 "translation.target",
-                "translate a `page`, or `settings` `site` / `chrome`".into(),
+                "translate a `page`, a `post`, or `settings` `site` / `chrome`".into(),
             ));
         }
     };
@@ -119,6 +120,7 @@ async fn load(
 fn fields_of(target_type: &str, target_id: &str, v: &Value) -> Fields {
     match (target_type, target_id) {
         ("page", _) => translatable::page_fields(v),
+        ("post", _) => translatable::post_fields(v),
         ("settings", "site") => translatable::site_fields(v),
         _ => translatable::chrome_fields(v),
     }
@@ -141,6 +143,7 @@ fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<
     let mut shown = src.clone();
     match (target_type, target_id) {
         ("page", _) => translatable::apply_page(&mut shown, m),
+        ("post", _) => translatable::apply_post(&mut shown, m),
         ("settings", "site") => translatable::apply_site(&mut shown, m),
         _ => translatable::apply_chrome(&mut shown, m),
     }
@@ -149,6 +152,11 @@ fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<
             ("page", _) => Page::check(v)
                 .into_iter()
                 .map(|(p, c)| format!("{p} ({c})"))
+                .collect(),
+            ("post", _) => Post::check(v)
+                .into_iter()
+                .map(|(p, c)| format!("{p} ({c})"))
+                .chain(schema_problems::<Post>(v))
                 .collect(),
             ("settings", "site") => schema_problems::<SiteSettings>(v),
             _ => schema_problems::<ChromeSettings>(v),

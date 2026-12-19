@@ -1,7 +1,10 @@
 import { faDigits } from '$lib/components/digits';
 
+import { bilingual, LOCALE, resolve } from '$lib/i18n';
+import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from './en/fleet';
+
 /** Copy for the customer-sites page (#190): what each host's agent last reported. */
-export const FLEET = {
+export const FLEET = bilingual({
 	nav: 'سایت‌های مشتری',
 	title: 'سایت‌های مشتری',
 	intro: 'هر سرور میزبان سایت‌های مشتری‌ها یک عامل دارد که وضعیت را گزارش می‌دهد. این‌جا آخرین گزارش هر سرور را می‌بینید.',
@@ -54,17 +57,22 @@ export const FLEET = {
 			} as Record<string, string>
 		)[kind] ?? null;
 	}
-};
+}, EN_FLEET);
 
 /** "۵ دقیقه پیش" style age for a number of seconds. */
+const AGE = bilingual(
+	{ now: 'هم‌اکنون', minutes: (n: number) => `${faDigits(n)} دقیقه پیش`, hours: (n: number) => `${faDigits(n)} ساعت پیش`, days: (n: number) => `${faDigits(n)} روز پیش` },
+	{ now: 'just now', minutes: (n: number) => `${n} minutes ago`, hours: (n: number) => `${n} hours ago`, days: (n: number) => `${n} days ago` }
+);
+
 export function ageText(secs: number): string {
 	const s = Math.max(0, Math.floor(secs));
-	if (s < 60) return 'هم‌اکنون';
+	if (s < 60) return AGE.now;
 	const m = Math.floor(s / 60);
-	if (m < 60) return `${faDigits(m)} دقیقه پیش`;
+	if (m < 60) return AGE.minutes(m);
 	const h = Math.floor(m / 60);
-	if (h < 48) return `${faDigits(h)} ساعت پیش`;
-	return `${faDigits(Math.floor(h / 24))} روز پیش`;
+	if (h < 48) return AGE.hours(h);
+	return AGE.days(Math.floor(h / 24));
 }
 
 /** The leading kind of an `error` text (`http 502`, `auth`, ...), dropping any appended note. */
@@ -79,12 +87,13 @@ const MIB = 1024 ** 2;
 /** Free disk in Persian digits; `null` (the agent could not read it) is unknown. A real 0 is a full disk. */
 export function diskText(bytes: number | null): string {
 	if (bytes === null) return FLEET.diskUnknown;
-	const [n, unit] = bytes >= GIB ? [bytes / GIB, 'گیگابایت'] : [bytes / MIB, 'مگابایت'];
-	return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n)} ${unit}`;
+	const units = bilingual({ gib: 'گیگابایت', mib: 'مگابایت' }, { gib: 'GB', mib: 'MB' });
+	const [n, unit] = bytes >= GIB ? [bytes / GIB, units.gib] : [bytes / MIB, units.mib];
+	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 
 /** Copy for «ساخت دمو» (#194, #201): site requests, the founder's accept, suspend and resume. */
-export const REQUESTS = {
+export const REQUESTS = bilingual({
 	nav: 'ساخت دمو',
 	title: 'ساخت دمو',
 	intro:
@@ -153,7 +162,7 @@ export const REQUESTS = {
 		phone: 'شمارهٔ موبایل به شکل ۰۹xxxxxxxxx باشد.',
 		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.'
 	} as Record<string, string>
-};
+}, EN_REQUESTS);
 
 /** The badge tone of a request state. */
 export function stateTone(state: string): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {

@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { SETTINGS as EN_SETTINGS } from './en/settings';
+
 /** Copy for the settings screens and the schema form (#107). */
-export const SETTINGS = {
+export const SETTINGS = bilingual({
 	save: 'ذخیره',
 	saved: 'ذخیره شد',
 	fixErrors: 'چند خانه نیاز به اصلاح دارد؛ پیام زیر هر خانه را ببینید.',
@@ -72,4 +75,4 @@ export const SETTINGS = {
 		failed: 'کد اتصال گرفته نشد. دوباره امتحان کنید.',
 		unlinkHint: 'پس از قطع اتصال، با «ذخیره» تغییر ثبت می‌شود.'
 	}
-} as const;
+} as const, EN_SETTINGS);

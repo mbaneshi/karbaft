@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% block title %}وبلاگ · {{ site.name }}{% endblock %}
+{% block title %}{{ t("blog_title") }} · {{ site.name }}{% endblock %}
 {% block content %}
-<h1>وبلاگ</h1>
-{% if posts %}<ul class="post-list">{% for p in posts %}<li><a href="/blog/{{ p.slug }}">{{ p.title }}</a></li>{% endfor %}</ul>
-{% else %}<p>هنوز نوشته‌ای منتشر نشده است.</p>{% endif %}
+{%- set bp = "" if site.home|default("/") == "/" else site.home -%}
+<h1>{{ t("blog_title") }}</h1>
+{% if posts %}<ul class="post-list">{% for p in posts %}<li><a href="{{ (bp ~ "/blog/" ~ p.slug)|safe_url }}">{{ p.title }}</a></li>{% endfor %}</ul>
+{% else %}<p>{{ t("no_posts") }}</p>{% endif %}
 {% endblock %}

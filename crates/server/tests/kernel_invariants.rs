@@ -955,6 +955,28 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Erases a draft (sealed delete) and notes the erase on `k1-opp`.
         "crm.outreach.erase" => json!({"id": outreach_draft(w, "bale").await}),
         "crm.outreach.settings_set" => json!({"daily_cap": 5}),
+        // A manual message sent on `k1-opp` whose follow-up is past due:
+        // the pulse drafts the follow-up and moves the date.
+        "crm.pulse.run" => {
+            let id = outreach_draft(w, "manual").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
+            run_owner(w, "crm.outreach.mark_sent", json!({"id": id})).await;
+            sqlx::query(
+                "UPDATE crm_crm_opportunity
+                 SET data = json_set(data, '$.next_follow_up', '2020-01-01T00:00:00.000Z')
+                 WHERE id = 'k1-opp'",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            run_owner(
+                w,
+                "crm.outreach.settings_set",
+                json!({"pulse_enabled": true, "followup_asset_tag": "k1-msg"}),
+            )
+            .await;
+            json!({})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,

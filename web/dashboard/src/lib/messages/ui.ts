@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { UI as EN_UI, REVISION_EVENTS as EN_REVISION_EVENTS, timeIn as enTimeIn } from './en/ui';
+
 /** Copy for the generic entity pages. */
-export const UI = {
+export const UI = bilingual({
 	search: 'جستجو',
 	new: 'جدید',
 	title: 'عنوان',
@@ -66,14 +69,17 @@ export const UI = {
 	revisions: 'تاریخچه',
 	restore: 'بازگردانی',
 	restoredNotice: 'این نسخه بازگردانده شد، اما هنوز ذخیره نشده است.'
-} as const;
+} as const, EN_UI);
 
 /** Revision event verbs (`created` / `updated` / `deleted`) as Persian labels. */
-export const REVISION_EVENTS: Record<string, string> = {
-	created: 'ایجاد',
-	updated: 'ویرایش',
-	deleted: 'حذف'
-};
+export const REVISION_EVENTS: Record<string, string> = bilingual<Record<string, string>>(
+	{
+		created: 'ایجاد',
+		updated: 'ویرایش',
+		deleted: 'حذف'
+	},
+	EN_REVISION_EVENTS
+);
 
 /** The date-time field's hint for a site outside Iran's timezone. */
-export const timeIn = (tz: string) => `به وقت ${tz}`;
+export const timeIn = bilingual((tz: string) => `به وقت ${tz}`, enTimeIn);

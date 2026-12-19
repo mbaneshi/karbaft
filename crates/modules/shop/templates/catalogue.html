@@ -1,7 +1,8 @@
 {#- The store's catalogue (module shop, ADR 0026). `data`: categories, products, next, current. A site overrides it with theme/shop/catalogue.html. -#}
 {% extends "base.html" %}
-{% block title %}{% if data.current %}{{ data.current.name }} · {% endif %}محصولات · {{ site.name }}{% endblock %}
+{% block title %}{% if data.current %}{{ data.current.name }} · {% endif %}{{ t("shop.products") }} · {{ site.name }}{% endblock %}
 {% block content %}
+{%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 <style>
 .shop-crumbs { margin: 0 0 var(--space-gap-inline); font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .shop-cats { margin-block-end: var(--space-gap-section); }
@@ -11,18 +12,18 @@
 .product-card h2 { margin: var(--space-gap-inline) 0 0; font-size: var(--font-size-lg); }
 .product-card p { margin: 0; }
 </style>
-<nav class="shop-crumbs" aria-label="مسیر"><a href="/products">محصولات</a>{% if data.current %} / <span aria-current="page">{{ data.current.name }}</span>{% endif %}</nav>
-<h1>{% if data.current %}{{ data.current.name }}{% else %}محصولات{% endif %}</h1>
-{% if data.categories %}<ul class="buttons plain-list shop-cats" aria-label="دسته‌ها">
-<li><a class="btn btn-quiet" href="/products"{% if not data.current %} aria-current="page"{% endif %}>همه</a></li>
-{% for c in data.categories %}<li><a class="btn btn-quiet" href="/products?category={{ c.slug }}"{% if data.current and data.current.slug == c.slug %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
+<nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a>{% if data.current %} / <span aria-current="page">{{ data.current.name }}</span>{% endif %}</nav>
+<h1>{% if data.current %}{{ data.current.name }}{% else %}{{ t("shop.products") }}{% endif %}</h1>
+{% if data.categories %}<ul class="buttons plain-list shop-cats" aria-label="{{ t("shop.categories") }}">
+<li><a class="btn btn-quiet" href="{{ (bp ~ "/products")|safe_url }}"{% if not data.current %} aria-current="page"{% endif %}>{{ t("shop.all") }}</a></li>
+{% for c in data.categories %}<li><a class="btn btn-quiet" href="{{ (bp ~ "/products?category=" ~ c.slug)|safe_url }}"{% if data.current and data.current.slug == c.slug %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
 {% endfor %}</ul>{% endif %}
-{% if not data.products %}<p class="notice" role="note">{{ icon("info") }}<span>هنوز کالایی اینجا نیست.</span></p>
+{% if not data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.none") }}</span></p>
 {% else %}<ul class="cards plain-list">{% for p in data.products %}
-<li class="card product-card"><a href="/products/{{ p.slug }}">{% if p.photo %}<img class="media" src="/media/{{ p.photo }}?w=640" alt="" loading="lazy">{% endif %}<h2>{{ p.name }}</h2></a>
-<p class="price">{% if p.price_rial > 0 %}{{ p.price_rial|toman }}{% else %}تماس بگیرید{% endif %}</p>
-{% if not p.in_stock %}<p class="muted">ناموجود</p>{% endif %}</li>
+<li class="card product-card"><a href="{{ (bp ~ "/products/" ~ p.slug)|safe_url }}">{% if p.photo %}<img class="media" src="/media/{{ p.photo }}?w=640" alt="" loading="lazy">{% endif %}<h2>{{ p.name }}</h2></a>
+<p class="price">{% if p.price_rial > 0 %}{{ p.price_rial|toman }}{% else %}{{ t("shop.call") }}{% endif %}</p>
+{% if not p.in_stock %}<p class="muted">{{ t("shop.out") }}</p>{% endif %}</li>
 {% endfor %}</ul>
-{% if data.next %}<p><a class="btn btn-quiet" href="/products?{% if data.current %}category={{ data.current.slug }}&amp;{% endif %}after={{ data.next }}">کالاهای بیشتر</a></p>{% endif %}
+{% if data.next %}<p><a class="btn btn-quiet" href="{{ (bp ~ "/products?" ~ ("category=" ~ data.current.slug ~ "&" if data.current else "") ~ "after=" ~ data.next)|safe_url }}">{{ t("shop.more") }}</a></p>{% endif %}
 {% endif %}
 {% endblock %}

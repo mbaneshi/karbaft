@@ -39,6 +39,13 @@ trust_proxy = true
 # merchant = "REPLACE-ME"             # SECRET: keep this file out of git and mode 0600
 # timeout_secs = 20                   # optional, default 20
 
+# ZarinPal instead of Zibal (a site has ONE payment provider: set one section).
+# The callback carries `Authority`; amounts stay in rial (currency IRR is sent).
+# [zarinpal]
+# merchant = "REPLACE-ME"             # SECRET: the 36-character MerchantID; file mode 0600
+# api_base = "https://sandbox.zarinpal.com/"  # optional: sandbox; default is the live host
+# timeout_secs = 20                   # optional, default 20
+
 # Chat link: a signed-in user gets a one-time code `<prefix>-<6 digits>` and
 # redeems it in an external chat client, which then chats as that user's agent.
 # [bot]

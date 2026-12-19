@@ -1,3 +1,6 @@
+import { bilingual } from '$lib/i18n';
+import { ENTITIES as EN_ENTITIES } from './en/entities';
+
 /** Copy for the entity screens: pages, posts, FAQ and every module entity (issue #108). */
 
 /** «صفحه» → «صفحه‌ای», «پرسش» → «پرسشی»: the indefinite form after «هنوز … نساخته‌اید». */
@@ -12,7 +15,7 @@ export function linked(label: string): string {
 	return /ه$/.test(label) ? `${label}ٔ` : label;
 }
 
-export const ENTITIES = {
+export const ENTITIES = bilingual({
 	openFull: 'باز کردن کامل',
 	unsaved: 'تغییرات ذخیره نشده‌اند.',
 	keepEditing: 'ادامهٔ ویرایش',
@@ -57,4 +60,4 @@ export const ENTITIES = {
 	agentFor: 'دستیار برای',
 	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' } as Record<string, string>,
 	notFound: 'این بخش پیدا نشد.'
-};
+}, EN_ENTITIES);

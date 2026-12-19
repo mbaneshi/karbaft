@@ -1,4 +1,7 @@
-export const PAGE_PREVIEW = {
+import { bilingual } from '$lib/i18n';
+import { PAGE_PREVIEW as EN_PAGE_PREVIEW, movedTo as EN_movedTo } from './en/pagePreview';
+
+export const PAGE_PREVIEW = bilingual({
 	title: 'پیش‌نمایش صفحه',
 	width: 'عرض پیش‌نمایش',
 	phone: 'گوشی',
@@ -6,7 +9,7 @@ export const PAGE_PREVIEW = {
 	loading: 'در حال کشیدن صفحه…',
 	failed: 'پیش‌نمایش در دسترس نیست؛ ویرایش شما همچنان بالا می‌ماند.',
 	open: 'پیش‌نمایش'
-} as const;
+} as const, EN_PAGE_PREVIEW);
 
 /** Said to screen readers after a block moves. */
-export const movedTo = (name: string, n: string) => `«${name}» به جای ${n} رفت.`;
+export const movedTo = bilingual((name: string, n: string) => `«${name}» به جای ${n} رفت.`, EN_movedTo);

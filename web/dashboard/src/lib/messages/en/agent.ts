@@ -1,0 +1,41 @@
+export const AGENT = {
+	nav: 'Assistant',
+	intro: 'Say in plain words what you want. The assistant proposes changes, and nothing is published until you approve.',
+	send: 'Send',
+	thinking: 'The assistant is writing a reply…',
+	message: 'Your message',
+	messageHint: 'Enter sends; Shift+Enter starts a new line.',
+	conversation: 'Conversation',
+	you: 'You',
+	assistant: 'Assistant reply',
+	newConversation: 'New conversation',
+	emptyTitle: 'What would you like from the assistant?',
+	emptyText: 'Try one of these or write your own request.',
+	preview: 'Preview',
+	approve: 'Approve and publish',
+	reject: 'Reject',
+	before: 'Before',
+	after: 'After',
+	added: 'Added',
+	published: 'Published',
+	rejected: 'Rejected',
+	viewPage: 'View page',
+	pending: 'Pending suggestions',
+	pendingIntro: 'Review the changes before they are published, then approve or reject them.',
+	proposed: 'Awaiting approval',
+	stale: 'Out of date',
+	fieldTitle: 'Title',
+	fieldSlug: 'Address',
+	fieldPublished: 'Published',
+	yes: 'Yes',
+	no: 'No',
+	otherOps: 'Other actions with no preview'
+};
+
+export const AGENT_EXAMPLES = [
+	'Create an "About us" page with a short introduction to the business.',
+	'Make the home page title warmer and shorter.',
+	'Suggest three frequently asked questions about opening hours and how to get in touch.'
+];
+
+export const useExampleLabel = (t: string) => `Write this request: ${t}`;

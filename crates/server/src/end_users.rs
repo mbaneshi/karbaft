@@ -529,7 +529,7 @@ async fn send_code(
         "کد ورود شما به {site}: {}\nاین کد را به کسی ندهید.",
         issued.code
     );
-    if let Err(e) = eu.sms.send(&issued.phone, &text).await {
+    if let Err(e) = eu.sms.send_code(&issued.phone, &issued.code, &text).await {
         // Never the number or the text in the log.
         let kind = match e {
             CapabilityError::InvalidRecipient => "invalid recipient",

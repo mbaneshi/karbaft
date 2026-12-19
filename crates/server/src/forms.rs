@@ -231,13 +231,8 @@ fn ip_key(ip: IpAddr) -> String {
     }
 }
 
-/// Persian copy for the validation codes a lead form can produce (mirrors
-/// the dashboard's `fieldMessage`).
-pub(crate) fn field_message(code: &str) -> &'static str {
-    field_message_in(Lang::Fa, code)
-}
-
-/// [`field_message`] in the visitor's language.
+/// Copy for the validation codes a lead form can produce, in the visitor's
+/// language (Persian mirrors the dashboard's `fieldMessage`).
 pub(crate) fn field_message_in(lang: Lang, code: &str) -> &'static str {
     t(
         lang,
@@ -396,6 +391,27 @@ pub(crate) async fn run_intake(
             | CommandError::ModuleUnknown,
         ) => Intake::Answer(closed(state).await),
         Err(e) => Intake::Answer(server_error(state, "form intake", &e)),
+    }
+}
+
+/// The page again with a form's errors, in `lang` (Persian: the page itself).
+pub(crate) async fn render_in_lang(
+    state: &AppState,
+    page: &Page,
+    form: &FormState,
+    lang: Lang,
+) -> Response {
+    if lang == Lang::Fa {
+        return render_page(state, page, form, false, None).await;
+    }
+    match language::for_lang_of(state, lang, language::Subject::Page(Some(&page.slug))).await {
+        Some(pl) => {
+            let shown = language::translated_page(state, lang, &page.slug)
+                .await
+                .unwrap_or_else(|| page.clone());
+            render_page_in(state, &shown, form, false, None, None, &pl).await
+        }
+        None => render_page(state, page, form, false, None).await,
     }
 }
 

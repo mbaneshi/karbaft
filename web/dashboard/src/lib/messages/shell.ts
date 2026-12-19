@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { EN as EN_SHELL } from './en/shell';
+
 /** Copy for the dashboard frame (menu, account actions). */
-export const SHELL = {
+export const SHELL = bilingual({
 	menu: 'منوی اصلی',
 	signOut: 'خروج',
 	/** The desktop sidebar's icon-only rail toggle (polish note 66). */
@@ -21,4 +24,4 @@ export const SHELL = {
 		control: 'کارگاه کاربافت',
 		system: 'تنظیمات و ابزار'
 	}
-} as const;
+} as const, EN_SHELL);

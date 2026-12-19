@@ -3,7 +3,7 @@
 	import { base } from '$app/paths';
 	import { login, requestCode, verifyCode } from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, Tabs, TextField } from '$lib/components';
+	import { Button, LanguageSwitch, Tabs, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { LOGIN } from '$lib/messages/login';
@@ -118,6 +118,7 @@
 <main id="main" class="login">
 	<section class="card" aria-labelledby="login-title">
 		<h1 id="login-title">{LOGIN.title}</h1>
+		<LanguageSwitch />
 		<p class="intro">{LOGIN.intro}</p>
 		<Tabs items={tabs} bind:value={tab} label={LOGIN.tabsLabel}>
 			{#snippet panel(which)}

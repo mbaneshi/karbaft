@@ -90,3 +90,63 @@ fn apps_table_defaults_empty_and_parses() {
     assert_eq!(c.apps.len(), 1);
     assert_eq!(c.apps["cad"], Path::new("/x"));
 }
+
+#[test]
+fn mellipayamak_sms_entries_parse_and_reject_bad_input() {
+    let load = |extra: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        Config::load(&write(dir.path(), extra))
+    };
+    const MP: &str = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k/mp\"\n\
+                      user = \"u\"\nsender = \"5000100\"\n";
+    let c = load(MP).unwrap();
+    let m = &c.sms[0];
+    assert_eq!(m.provider, "mellipayamak");
+    assert_eq!(m.user.as_deref(), Some("u"));
+    assert_eq!(m.sender.as_deref(), Some("5000100"));
+    assert_eq!(m.timeout_secs, 10);
+    assert!(load(&format!("{MP}timeout_secs = 4\n")).is_ok());
+    // a login is required; smsgate-only knobs are refused
+    let no_user = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k\"\nsender = \"1\"\n";
+    assert!(load(no_user).is_err());
+    assert!(load(&format!("{MP}daily_cap = 5\n")).is_err());
+    assert!(load(&format!("{MP}cooldown_secs = 5\n")).is_err());
+    // kavenegar still refuses `user`
+    assert!(load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\nuser = \"u\"\n").is_err());
+}
+
+#[test]
+fn sms_template_is_kavenegar_only_and_validated() {
+    let load = |extra: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        Config::load(&write(dir.path(), extra))
+    };
+    let kv = |t: &str| format!("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k\"\n{t}\n");
+    let c = load(&kv("template = \"houshkar\"")).unwrap();
+    assert_eq!(c.sms[0].template.as_deref(), Some("houshkar"));
+    assert!(load(&kv("template = \"a-bC9\"")).is_ok());
+    assert!(load(&kv("")).unwrap().sms[0].template.is_none());
+    const GATE: &str = "[[sms]]\nprovider = \"smsgate\"\nkey_file = \"/k\"\n\
+                        api_base = \"http://10.0.0.2:8080\"\nuser = \"u\"\n";
+    const MP: &str = "[[sms]]\nprovider = \"mellipayamak\"\nkey_file = \"/k\"\n\
+                      user = \"u\"\nsender = \"5000100\"\n";
+    let long = "x".repeat(65);
+    for (case, text) in [
+        ("smsgate", format!("{GATE}template = \"SECRETTPL\"\n")),
+        ("mellipayamak", format!("{MP}template = \"SECRETTPL\"\n")),
+        ("empty", kv("template = \"\"")),
+        ("space", kv("template = \"SECRET TPL\"")),
+        ("slash", kv("template = \"SECRET/TPL\"")),
+        ("underscore", kv("template = \"SECRET_TPL\"")),
+        ("persian", kv("template = \"قالبSECRET\"")),
+        ("long", kv(&format!("template = \"{long}\""))),
+        ("type", kv("template = 5")),
+    ] {
+        let err = match load(&text) {
+            Err(e) => format!("{e:#} {e:?}"),
+            Ok(_) => panic!("{case} should be refused"),
+        };
+        assert!(!err.contains("SECRET"), "{case}: {err}");
+        assert!(!err.contains(&long), "{case}: {err}");
+    }
+}

@@ -12,6 +12,17 @@ export const channelLabel = (channel: string): string => CRM.channels[channel] ?
 const VISIBLE = ['draft', 'approved', 'queued', 'failed'];
 export const visibleInQueue = (state: string): boolean => VISIBLE.includes(state);
 
+/**
+ * The marker the pulse puts at the start of a follow-up draft's `reason`.
+ * Twin of the constant in crates/modules/crm/src/pulse.rs; keep them equal.
+ * A rejection keeps it as a prefix («پیگیری خودکار: <reason>»).
+ */
+export const FOLLOWUP_REASON = 'پیگیری خودکار';
+export const isFollowUp = (reason: unknown): boolean => typeof reason === 'string' && reason.startsWith(FOLLOWUP_REASON);
+
+/** Same shape the server accepts: empty, or 3 to 40 of a-z, 0-9, '-' and not starting with '-'. */
+export const followupTagOk = (t: string): boolean => t === '' || /^[a-z0-9][a-z0-9-]{2,39}$/.test(t);
+
 /** Still needs the founder's hand: a draft to approve, or a manual send to record. */
 export const waitsForFounder = (state: string): boolean => state === 'draft' || state === 'approved';
 
@@ -27,7 +38,11 @@ export const DEFAULT_SETTINGS: OutreachSettings = {
 	quiet_to_hour: 9,
 	timezone: 'Asia/Tehran',
 	recontact_days: 14,
-	link_base: ''
+	link_base: '',
+	pulse_enabled: false,
+	followup_asset_tag: '',
+	max_followups: 2,
+	stale_days: 30
 };
 
 /** Only the fields that changed; numbers are compared as numbers. */
@@ -48,7 +63,9 @@ const RANGES: [keyof OutreachSettings, string, number, number][] = [
 	['daily_cap', CRM.dailyCap, 1, 1000],
 	['quiet_from_hour', CRM.quietFrom, 0, 23],
 	['quiet_to_hour', CRM.quietTo, 0, 23],
-	['recontact_days', CRM.recontactDays, 0, 365]
+	['recontact_days', CRM.recontactDays, 0, 365],
+	['max_followups', CRM.maxFollowups, 0, 10],
+	['stale_days', CRM.staleDays, 1, 365]
 ];
 
 /** A Persian error for the first invalid field, or null. A cleared number is invalid. */
@@ -63,6 +80,9 @@ export function settingsError(s: OutreachSettings): string | null {
 	if (s.optout_line.length > 200) return CRM.settingsLongLine;
 	const link = s.link_base.trim();
 	if (link && !link.startsWith('https://')) return CRM.settingsBadLink;
+	const ftag = s.followup_asset_tag.trim();
+	if (!followupTagOk(ftag)) return CRM.settingsBadFollowupTag;
+	if (s.pulse_enabled && !ftag) return CRM.pulseNeedsTag;
 	if (s.cold_sms_enabled && !s.optout_line.trim()) return CRM.coldSmsNeedsLine;
 	return null;
 }

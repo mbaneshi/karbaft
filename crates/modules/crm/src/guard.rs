@@ -15,6 +15,20 @@
 //! write left the seal unconsumed, and a rolled-back transaction takes the
 //! seal with it.
 //!
+//! A follow-up draft (its `reason` starts with
+//! [`FOLLOWUP_REASON`](crate::pulse::FOLLOWUP_REASON)) is what the pulse's
+//! `max_followups` counts, so the generic commands cannot lower the count:
+//! they cannot create a draft carrying the marker, change the `reason` of a
+//! follow-up (its body stays editable) or delete one. Only the pulse
+//! (sealed create) and `crm.outreach.reject` (sealed update) write the
+//! marker; `crm.outreach.erase` (sealed delete) still removes one. Nor can
+//! they move a follow-up to another opportunity, which would lower the first
+//! one's count: its opportunity is pinned in `crm_outreach_followup_opportunity`
+//! when it is written (and by the boot backfill, which only adds pins and never
+//! moves one). A follow-up with no pin is not edited (fail closed) until boot
+//! fills it. Its contact and channel are not pinned: they do not change any
+//! opportunity's count.
+//!
 //! What a draft was before an update is kept in a module-owned side table
 //! (`crm_outreach_draft_guard`), because an update hook sees only the new
 //! data. A draft with no guard row counts as decided (fail closed); boot
@@ -37,7 +51,24 @@ pub const SETUP: &str = "
                AND json_extract(data, '$.outbox_id') IS NULL
                AND json_extract(data, '$.decided_at') IS NULL
         FROM crm_crm_outreach_draft WHERE true
-        ON CONFLICT(id) DO UPDATE SET undecided = undecided AND excluded.undecided;";
+        ON CONFLICT(id) DO UPDATE SET undecided = undecided AND excluded.undecided;
+    CREATE TABLE IF NOT EXISTS crm_outreach_followup (
+        id TEXT PRIMARY KEY,
+        reason TEXT NOT NULL
+    );
+    INSERT INTO crm_outreach_followup (id, reason)
+        SELECT id, json_extract(data, '$.reason') FROM crm_crm_outreach_draft
+        WHERE instr(COALESCE(json_extract(data, '$.reason'), ''), 'پیگیری خودکار') = 1
+        ON CONFLICT(id) DO UPDATE SET reason = excluded.reason;
+    CREATE TABLE IF NOT EXISTS crm_outreach_followup_opportunity (
+        id TEXT PRIMARY KEY,
+        opportunity TEXT NOT NULL
+    );
+    INSERT INTO crm_outreach_followup_opportunity (id, opportunity)
+        SELECT id, json_extract(data, '$.opportunity') FROM crm_crm_outreach_draft
+        WHERE instr(COALESCE(json_extract(data, '$.reason'), ''), 'پیگیری خودکار') = 1
+          AND json_extract(data, '$.opportunity') IS NOT NULL
+        ON CONFLICT(id) DO NOTHING;";
 
 /// What a seal lets through.
 #[derive(Clone, Copy)]
@@ -128,16 +159,80 @@ async fn remember(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow
     Ok(())
 }
 
+fn marked(data: &Value) -> Option<&str> {
+    data["reason"]
+        .as_str()
+        .filter(|r| r.starts_with(crate::pulse::FOLLOWUP_REASON))
+}
+
+/// The stored reason of a follow-up draft; `None` for any other draft.
+async fn followup_reason(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<String>> {
+    Ok(
+        sqlx::query_as::<_, (String,)>("SELECT reason FROM crm_outreach_followup WHERE id = ?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?
+            .map(|(r,)| r),
+    )
+}
+
+async fn remember_followup(
+    conn: &mut SqliteConnection,
+    id: &str,
+    data: &Value,
+) -> anyhow::Result<()> {
+    if let Some(reason) = marked(data) {
+        sqlx::query(
+            "INSERT INTO crm_outreach_followup (id, reason) VALUES (?, ?)
+             ON CONFLICT(id) DO UPDATE SET reason = excluded.reason",
+        )
+        .bind(id)
+        .bind(reason)
+        .execute(&mut *conn)
+        .await?;
+        if let Some(opportunity) = data["opportunity"].as_str() {
+            sqlx::query(
+                "INSERT INTO crm_outreach_followup_opportunity (id, opportunity) VALUES (?, ?)
+                 ON CONFLICT(id) DO NOTHING",
+            )
+            .bind(id)
+            .bind(opportunity)
+            .execute(conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The pinned opportunity of a follow-up draft, if it has one.
+async fn followup_opportunity(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> anyhow::Result<Option<String>> {
+    Ok(sqlx::query_as::<_, (String,)>(
+        "SELECT opportunity FROM crm_outreach_followup_opportunity WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .map(|(o,)| o))
+}
+
 pub(crate) async fn draft_created(
     conn: &mut SqliteConnection,
     id: &str,
     data: &Value,
 ) -> anyhow::Result<()> {
-    if !consume(conn, Seal::Draft).await? && !undecided(data) {
+    let sealed = consume(conn, Seal::Draft).await?;
+    if !sealed && !undecided(data) {
         anyhow::bail!(
             "outreach guard: a draft is created only undecided (state draft, no outbox_id, no decided_at)"
         );
     }
+    if !sealed && marked(data).is_some() {
+        anyhow::bail!("outreach guard: only the pulse writes a follow-up draft");
+    }
+    remember_followup(conn, id, data).await?;
     remember(conn, id, data).await
 }
 
@@ -146,22 +241,45 @@ pub(crate) async fn draft_updated(
     id: &str,
     data: &Value,
 ) -> anyhow::Result<()> {
-    if !consume(conn, Seal::Draft).await? && !(was_undecided(conn, id).await? && undecided(data)) {
+    let sealed = consume(conn, Seal::Draft).await?;
+    if !sealed && !(was_undecided(conn, id).await? && undecided(data)) {
         anyhow::bail!(
             "outreach guard: only the outreach commands decide a draft, and a decided draft is not edited"
         );
     }
+    if !sealed {
+        let stored = followup_reason(conn, id).await?;
+        let given = data["reason"].as_str().unwrap_or("");
+        let changed = stored.as_deref().is_some_and(|r| r != given);
+        if changed || (stored.is_none() && marked(data).is_some()) {
+            anyhow::bail!("outreach guard: the reason of a follow-up draft is kept");
+        }
+        if stored.is_some() {
+            let pinned = followup_opportunity(conn, id).await?;
+            if pinned.as_deref() != Some(data["opportunity"].as_str().unwrap_or("")) {
+                anyhow::bail!("outreach guard: the opportunity of a follow-up draft is kept");
+            }
+        }
+    }
+    remember_followup(conn, id, data).await?;
     remember(conn, id, data).await
 }
 
 pub(crate) async fn draft_deleted(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
-    if !consume(conn, Seal::Draft).await? && !was_undecided(conn, id).await? {
+    let sealed = consume(conn, Seal::Draft).await?;
+    if !sealed && !was_undecided(conn, id).await? {
         anyhow::bail!("outreach guard: a decided draft is kept");
     }
-    sqlx::query("DELETE FROM crm_outreach_draft_guard WHERE id = ?")
-        .bind(id)
-        .execute(conn)
-        .await?;
+    if !sealed && followup_reason(conn, id).await?.is_some() {
+        anyhow::bail!("outreach guard: a follow-up draft is kept");
+    }
+    for sql in [
+        "DELETE FROM crm_outreach_draft_guard WHERE id = ?",
+        "DELETE FROM crm_outreach_followup WHERE id = ?",
+        "DELETE FROM crm_outreach_followup_opportunity WHERE id = ?",
+    ] {
+        sqlx::query(sql).bind(id).execute(&mut *conn).await?;
+    }
     Ok(())
 }
 
@@ -172,4 +290,13 @@ pub(crate) async fn settings_written(conn: &mut SqliteConnection) -> anyhow::Res
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_backfill_uses_the_follow_up_marker() {
+        let marker = format!("'{}'", crate::pulse::FOLLOWUP_REASON);
+        assert!(super::SETUP.contains(&marker));
+    }
 }

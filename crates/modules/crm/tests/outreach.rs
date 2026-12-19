@@ -914,6 +914,72 @@ async fn settings_set_upserts_and_validates() {
     assert_eq!(err.code(), "validation.failed");
 }
 
+#[tokio::test]
+async fn settings_default_pulse_off() {
+    let s = site().await;
+    let out = s
+        .run("crm.outreach.settings_set", json!({"daily_cap": 5}))
+        .await
+        .unwrap();
+    assert_eq!(out["pulse_enabled"], false);
+    assert_eq!(out["followup_asset_tag"], "");
+    assert_eq!(out["max_followups"], 2);
+    assert_eq!(out["stale_days"], 30);
+}
+
+#[tokio::test]
+async fn settings_set_takes_the_pulse_fields() {
+    let s = site().await;
+    let out = s
+        .run(
+            "crm.outreach.settings_set",
+            json!({"pulse_enabled": true, "followup_asset_tag": "follow-up-1", "max_followups": 4, "stale_days": 45}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["pulse_enabled"], true);
+    assert_eq!(out["followup_asset_tag"], "follow-up-1");
+    assert_eq!(out["max_followups"], 4);
+    assert_eq!(out["stale_days"], 45);
+    // A partial patch keeps them; the bounds are inclusive.
+    let out = s
+        .run(
+            "crm.outreach.settings_set",
+            json!({"max_followups": 0, "stale_days": 365, "followup_asset_tag": ""}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["pulse_enabled"], true);
+    assert_eq!(out["max_followups"], 0);
+    assert_eq!(out["stale_days"], 365);
+    assert_eq!(out["followup_asset_tag"], "");
+}
+
+#[tokio::test]
+async fn settings_set_refuses_bad_pulse_values() {
+    let s = site().await;
+    for (patch, code) in [
+        (json!({"max_followups": 11}), "max_followups_range"),
+        (json!({"stale_days": 0}), "stale_days_range"),
+        (json!({"stale_days": 366}), "stale_days_range"),
+        (json!({"followup_asset_tag": "ab"}), "followup_tag_shape"),
+        (
+            json!({"followup_asset_tag": "Bad Tag"}),
+            "followup_tag_shape",
+        ),
+        (json!({"followup_asset_tag": "-abc"}), "followup_tag_shape"),
+        (
+            json!({"followup_asset_tag": "a".repeat(41)}),
+            "followup_tag_shape",
+        ),
+    ] {
+        let out = s.run("crm.outreach.settings_set", patch).await.unwrap();
+        assert_eq!(out["refused"], code);
+    }
+    // Nothing was stored by a refusal.
+    assert!(s.list("crm_outreach_settings").await.is_empty());
+}
+
 /// Runs `check`, then `approve`, on the same draft and returns both codes.
 async fn check_then_approve(s: &Site, id: &str) -> (Value, Value) {
     let check = run_day(s, "crm.outreach.check", json!({"id": id}))
@@ -1453,4 +1519,132 @@ async fn approve_and_mark_sent_need_their_own_permission() {
     s.run_at(&approver, "crm.outreach.mark_sent", json!({"id": id}), now)
         .await
         .unwrap();
+}
+
+/// Approves and marks a manual draft sent at `at`.
+async fn send_manual(s: &Site, f: &Fx, at: &str) {
+    let id = draft(s, f, "manual", None).await;
+    approve(s, &id).await;
+    s.run_at(
+        s.owner(),
+        "crm.outreach.mark_sent",
+        json!({"id": id}),
+        utc(at),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn first_send_schedules_the_follow_up() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    patch(&s, "crm_opportunity", &f.opp, json!({"stage": "qualified"})).await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(opp["data"]["stage"], "contacted");
+    assert_eq!(opp["data"]["next_follow_up"], "2026-12-31T10:00:00.000Z");
+}
+
+#[tokio::test]
+async fn send_keeps_a_future_follow_up_the_founder_set() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    let far = "2027-03-01T00:00:00.000Z";
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"stage": "qualified", "next_follow_up": far}),
+    )
+    .await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(opp["data"]["stage"], "contacted");
+    assert_eq!(opp["data"]["next_follow_up"], far);
+}
+
+#[tokio::test]
+async fn send_does_not_schedule_on_a_won_opportunity() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    // Open with an empty date this would be scheduled; only the stage guard stops it.
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"stage": "won", "next_follow_up": ""}),
+    )
+    .await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(opp["data"]["stage"], "won");
+    assert!(opp["data"]["next_follow_up"].is_null() || opp["data"]["next_follow_up"] == "");
+}
+
+async fn follow_up_after(s: &Site, f: &Fx) -> Value {
+    s.get("crm_opportunity", &f.opp).await.unwrap()["data"]["next_follow_up"].clone()
+}
+
+#[tokio::test]
+async fn send_schedules_when_the_follow_up_is_empty_or_past() {
+    for before in [json!(""), json!("2026-12-01T00:00:00.000Z")] {
+        let s = site().await;
+        let f = fx(&s).await;
+        settings(&s, json!({"recontact_days": 14})).await;
+        patch(
+            &s,
+            "crm_opportunity",
+            &f.opp,
+            json!({"stage": "meeting", "next_follow_up": before}),
+        )
+        .await;
+        send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+        assert_eq!(follow_up_after(&s, &f).await, "2026-12-31T10:00:00.000Z");
+        let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+        assert_eq!(opp["data"]["stage"], "meeting");
+    }
+}
+
+#[tokio::test]
+async fn send_clamps_recontact_zero_to_one_day() {
+    let s = site().await;
+    let f = fx(&s).await; // fx sets recontact_days 0
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    assert_eq!(follow_up_after(&s, &f).await, "2026-12-18T10:00:00.000Z");
+}
+
+#[tokio::test]
+async fn send_leaves_an_unparseable_follow_up_alone() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"stage": "qualified", "next_follow_up": "2027-03-01"}),
+    )
+    .await;
+    send_manual(&s, &f, "2026-12-17T10:00:00Z").await;
+    assert_eq!(follow_up_after(&s, &f).await, "2027-03-01");
+    let opp = s.get("crm_opportunity", &f.opp).await.unwrap();
+    assert_eq!(
+        opp["data"]["stage"], "contacted",
+        "the stage move still happens"
+    );
+}
+
+#[tokio::test]
+async fn queued_send_schedules_the_follow_up_at_approve() {
+    let s = site().await;
+    let f = fx(&s).await;
+    settings(&s, json!({"recontact_days": 14})).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
+    // approve runs at DAYTIME (2026-12-17T09:00:00Z)
+    assert_eq!(follow_up_after(&s, &f).await, "2026-12-31T09:00:00.000Z");
 }

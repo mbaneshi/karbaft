@@ -124,6 +124,20 @@ pub fn page_fields(page: &Value) -> Fields {
     out
 }
 
+/// A post's title and Markdown body.
+pub fn post_fields(post: &Value) -> Fields {
+    ["title", "body"]
+        .iter()
+        .filter_map(|k| text(&post[*k]).map(|t| ((*k).to_owned(), t.to_owned())))
+        .collect()
+}
+
+pub fn apply_post(post: &mut Value, m: &Merged) {
+    for k in ["title", "body"] {
+        set(post, k, m, k);
+    }
+}
+
 /// Header button, footer note, then menu and footer-link labels keyed by
 /// their link, so reordering the menu keeps each label with its link.
 pub fn chrome_fields(chrome: &Value) -> Fields {

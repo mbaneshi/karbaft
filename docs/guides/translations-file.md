@@ -23,7 +23,7 @@ A JSON array of rows:
 ]
 ```
 
-- `target`: `page:<slug>`, `settings:site` or `settings:chrome`.
+- `target`: `page:<slug>`, `post:<slug>`, `settings:site` or `settings:chrome`.
 - `lang`: `ar` or `en`. It must already be in the site's `languages` setting (`enabled`).
 - `published`: show this language's version to visitors. Left out, the stored value stays
   (a new translation is a draft). Every translatable field of the target must be filled
@@ -42,6 +42,7 @@ A JSON array of rows:
 | `title` | the page's title |
 | `block:<id>/<prop>` | a block prop (the visible text of every built-in block: `hero` has `title`, `subtitle`, `cta_label`, `image_alt`; `text` has `markdown`; and so on; never links, image sources or phone numbers) |
 | `block:<id>/<list>/<prop>#<hash>` | a prop of one item in a list (`items`, `rows`, `buttons`). `<hash>` identifies the item by its Persian text, so reordering the items keeps each translation with its text; if the Persian text is edited, the translation is dropped and the field is missing again. Get these paths from `karb translations missing` rather than writing them by hand |
+| `title`, `body` | a post (`post:<slug>`): its title and Markdown body |
 | `name`, `tagline` | the site (`settings:site`) |
 | `header_cta_label`, `footer_note` | the chrome (`settings:chrome`) |
 | `menu:<href>/label`, `footer_link:<href>/label` | a menu or footer link label, keyed by its link |

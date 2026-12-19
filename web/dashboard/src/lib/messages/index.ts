@@ -5,11 +5,13 @@
  * its own problem codes; they are merged here without editing this file.
  */
 import type { Problem } from '$lib/api';
+import { bilingual } from '$lib/i18n';
+import * as en from './en/index';
 
 export { rial } from './format';
 
 /** Persian copy for API problem codes. The server's English `detail` is for developers only. */
-const BASE_PROBLEMS: Record<string, string> = {
+const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>({
 	'auth.unauthenticated': 'لطفاً دوباره وارد شوید.',
 	'auth.invalid_credentials': 'نام کاربری یا رمز عبور درست نیست.',
 	'auth.wrong_password': 'رمز عبور فعلی درست نیست.',
@@ -37,7 +39,7 @@ const BASE_PROBLEMS: Record<string, string> = {
 	'request.malformed': 'درخواست نامعتبر است.',
 	rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
 	internal: 'خطای سرور. دوباره امتحان کنید.'
-};
+}, en.BASE_PROBLEMS);
 
 /** Every `PROBLEMS` export of a sibling feature file, merged over the base table. */
 const featureModules = import.meta.glob<{ PROBLEMS?: Record<string, string> }>(
@@ -50,14 +52,14 @@ const PROBLEMS: Record<string, string> = Object.assign(
 	...Object.values(featureModules).map((m) => m.PROBLEMS ?? {})
 );
 
-const PROBLEM_FALLBACK = 'خطایی رخ داد. دوباره امتحان کنید.';
+const PROBLEM_FALLBACK = bilingual('خطایی رخ داد. دوباره امتحان کنید.', en.PROBLEM_FALLBACK);
 
 export function problemMessage(p: Problem): string {
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
 }
 
 /** Persian copy for the JSON-Schema keyword that failed (`error_codes` values). */
-const FIELDS: Record<string, string> = {
+const FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	maxLength: 'بلندتر از حد مجاز است.',
 	pattern: 'قالب درست نیست.',
 	type: 'نوع مقدار درست نیست.',
@@ -77,12 +79,15 @@ const FIELDS: Record<string, string> = {
 	'block.unknown': 'این نوع بلوک شناخته نیست.',
 	'block.duplicate_id': 'شناسه‌ی این بلوک تکراری است.',
 	'block.variant': 'این چیدمان برای این بلوک وجود ندارد.'
-};
+}, en.FIELDS);
 
-const FIELD_FALLBACK = 'مقدار درست نیست.';
+const FIELD_FALLBACK = bilingual('مقدار درست نیست.', en.FIELD_FALLBACK);
+
+const MIN_EMPTY = bilingual('این خانه نباید خالی باشد.', en.MIN_LENGTH_EMPTY);
+const MIN_SHORT = bilingual('کوتاه‌تر از حد مجاز است.', en.MIN_LENGTH_SHORT);
 
 /** `limit` is the schema's minLength, when the caller knows it. */
 export function fieldMessage(keyword: string, limit?: number): string {
-	if (keyword === 'minLength') return limit === 1 ? 'این خانه نباید خالی باشد.' : 'کوتاه‌تر از حد مجاز است.';
+	if (keyword === 'minLength') return limit === 1 ? MIN_EMPTY : MIN_SHORT;
 	return FIELDS[keyword] ?? FIELD_FALLBACK;
 }

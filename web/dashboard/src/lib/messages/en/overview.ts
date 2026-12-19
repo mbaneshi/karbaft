@@ -1,0 +1,60 @@
+export const OVERVIEW = {
+	title: 'Overview',
+	intro: 'Site status, connected services, wallet and visits at a glance.',
+	statusHeading: 'Status',
+	servicesHeading: 'Connected services',
+	activityHeading: 'Wallet and visits',
+	ownerOnly: 'Only the site owner can see the site status and services.',
+
+	health: 'Site health',
+	levels: {
+		healthy: 'Healthy',
+		degraded: 'Needs a look',
+		critical: 'Serious problem'
+	},
+	checks: {
+		write_probe: 'The database is not writing anything',
+		migrations: 'A database update did not finish',
+		audit: 'The event log has not been checked',
+		tasks: 'A background task keeps failing'
+	},
+	outboxFailed: 'Failed sends in the last 24 hours',
+	outboxStuck: 'Message sending is behind',
+	backupOverdue: 'The daily backup was not made',
+
+	version: 'Version',
+	build: 'Build ',
+	backup: 'Last backup',
+	noBackup: 'Not recorded yet',
+	backupLate: 'Late',
+	migration: 'Last database update',
+	migrationNumber: (n: string) => `Number ${n}`,
+	migrationPending: 'Waiting to run',
+	noMigration: 'None',
+
+	ai: 'AI',
+	sms: 'SMS',
+	bale: 'Bale',
+	payments: 'Payment gateway',
+	connected: 'Connected',
+	notConfigured: 'Not set up',
+	testMode: 'Test mode',
+	ownBot: "The site's own bot",
+	linked: 'Your account is linked to the bot',
+	notLinked: 'Your account is not linked',
+	aiHint: 'The assistant and AI writing',
+	smsHint: 'Customer sign-in codes',
+	baleHint: 'Lead alerts and chat with the assistant',
+	paymentsHint: 'Wallet top-ups and sales',
+
+	balance: 'Wallet balance',
+	free: 'The wallet is not active; services are free.',
+	monthSpend: "This month's spend",
+	since: (day: string) => `since ${day}`,
+	visitsToday: "Today's visitors",
+	failed: 'Failed sends',
+	failedNone: 'Everything was sent',
+	failedSome: 'Open to send again',
+	week: 'Visitors in the last seven days',
+	allVisits: 'All visit statistics'
+};

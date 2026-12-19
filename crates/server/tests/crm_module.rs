@@ -399,3 +399,51 @@ async fn retention_sweep_erases_contacts_of_idle_businesses() {
     assert_eq!(event, "crm_contact.purged");
     assert!(after.is_none_or(|a| !a.contains("0912")));
 }
+
+/// The server timer runs `crm.pulse.run` as the system with `crm:system`; the
+/// pulse is off by default, so the run reports `ran: false`. An agent (even
+/// holding every permission) and a visitor are both refused.
+#[tokio::test]
+async fn crm_pulse_runs_as_system_and_an_agent_is_refused() {
+    use karb_core::{
+        auth::{Actor, ActorKind},
+        ctx::Ctx,
+    };
+    let (_app, state, _d) = setup().await;
+
+    let system = Ctx::system(Actor {
+        perms: vec!["crm:system".into()],
+        ..Actor::system()
+    });
+    let out = state
+        .commands
+        .run(&system, "crm.pulse.run", json!({}))
+        .await
+        .expect("the system actor runs the pulse");
+    assert_eq!(out["ran"], json!(false), "the pulse is off by default");
+
+    let agent = Ctx::system(Actor {
+        sub: "agent".into(),
+        username: "agent".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    });
+    assert!(
+        state
+            .commands
+            .run(&agent, "crm.pulse.run", json!({}))
+            .await
+            .is_err(),
+        "an agent must not run the pulse"
+    );
+
+    let visitor = Ctx::system(Actor::visitor(vec![]));
+    assert!(
+        state
+            .commands
+            .run(&visitor, "crm.pulse.run", json!({}))
+            .await
+            .is_err(),
+        "a visitor must not run the pulse"
+    );
+}

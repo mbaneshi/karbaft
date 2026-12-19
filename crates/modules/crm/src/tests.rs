@@ -266,8 +266,17 @@ fn settings_defaults_match_ruling_seven() {
     );
     assert_eq!(d.timezone, "Asia/Tehran");
     assert!(!d.cold_sms_enabled && d.optout_line.is_empty() && d.link_base.is_empty());
+    assert!(!d.pulse_enabled && d.followup_asset_tag.is_empty());
+    assert_eq!((d.max_followups, d.stale_days), (2, 30));
     let from_empty: OutreachSettings = serde_json::from_value(json!({})).unwrap();
     assert_eq!(from_empty, d);
+}
+
+#[test]
+fn opportunity_stale_defaults_false_and_is_hidden() {
+    let o: Opportunity = serde_json::from_value(json!({"business": "b", "title": "t"})).unwrap();
+    assert!(!o.stale);
+    assert!(Opportunity::AUDIT_VALUES.contains(&"stale"));
 }
 
 #[test]

@@ -1,0 +1,17 @@
+{#- Which kind of applicant (module journeys, ADR 0026). `data`: the licence and `choices`. No script: each choice is a link and the address keeps the answer. A site overrides it with theme/journeys/assessment.html. -#}
+{% extends "base.html" %}
+{% block title %}{{ data.title }} · مسیر دریافت · {{ site.name }}{% endblock %}
+{% block content %}
+<article class="block">
+<h1>{{ data.title }}</h1>
+<p class="muted">{{ data.sector }}{% if data.issuer %} · {{ data.issuer }}{% endif %}</p>
+<section>
+<h2>شما کدام‌یک هستید؟</h2>
+<p>مدارک و شرایطی که به شما مربوط نیست حذف نمی‌شود؛ فقط نشان‌دار می‌شود.</p>
+<ul class="actions">
+{% for c in data.choices %}<li><a class="btn" href="{{ c.href|safe_url }}">{{ c.label }}</a></li>
+{% endfor %}</ul>
+<p><a href="{{ data.plain_href|safe_url }}">نمایش همه، بدون پاسخ</a></p>
+</section>
+</article>
+{% endblock %}

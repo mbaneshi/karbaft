@@ -224,8 +224,14 @@ async fn overview(
                 linked,
             },
             payments: Payments {
-                configured: config.zibal.is_some(),
-                test_mode: config.zibal.as_ref().is_some_and(|z| z.merchant == "zibal"),
+                configured: config.zibal.is_some() || config.zarinpal.is_some(),
+                test_mode: config.zibal.as_ref().is_some_and(|z| z.merchant == "zibal")
+                    || config.zarinpal.as_ref().is_some_and(|z| {
+                        z.api_base
+                            .as_ref()
+                            .and_then(|u| u.host_str())
+                            .is_some_and(|h| h.starts_with("sandbox."))
+                    }),
             },
         },
         outbox: Outbox {

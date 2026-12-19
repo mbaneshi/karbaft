@@ -18,6 +18,7 @@ export { default as Icon } from './Icon.svelte';
 export { default as JalaliCalendar } from './JalaliCalendar.svelte';
 export { default as Link } from './Link.svelte';
 export { default as Ltr } from './Ltr.svelte';
+export { default as LanguageSwitch } from './LanguageSwitch.svelte';
 export { default as NumberField } from './NumberField.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Sheet } from './Sheet.svelte';

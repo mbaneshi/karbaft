@@ -33,5 +33,9 @@ export type OutreachSettings = {
 	timezone: string;
 	recontact_days: number;
 	link_base: string;
+	pulse_enabled: boolean;
+	followup_asset_tag: string;
+	max_followups: number;
+	stale_days: number;
 };
 export const setOutreachSettings = (patch: Partial<OutreachSettings>) => runCommand<Record<string, unknown>>('crm.outreach.settings_set', patch);

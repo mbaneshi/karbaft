@@ -85,6 +85,14 @@ async fn lookup(
     if key != KEY {
         return reply(StatusCode::FORBIDDEN, 403, "apikey نامعتبر", json!(null));
     }
+    if q.get("template").map(String::as_str) == Some("nocredit") {
+        return reply(
+            StatusCode::BAD_REQUEST,
+            418,
+            "اعتبار کافی نیست",
+            json!(null),
+        );
+    }
     if q.get("template").map(String::as_str) != Some("otp") {
         return reply(StatusCode::BAD_REQUEST, 424, "قالب یافت نشد", json!(null));
     }
@@ -176,8 +184,22 @@ async fn template_sends_tokens() {
             .unwrap(),
         "str-77"
     );
+    // 424: template missing or not approved is a configuration fault.
     let e = k
         .send_template("09121234567", "nope", &["1"])
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
+    assert_no_key(&e);
+    // 418: no credit.
+    let e = k
+        .send_template("09121234567", "nocredit", &["1"])
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CapabilityError::Quota), "{e:?}");
+    // 428 (unexpected token set) stays a per-message error.
+    let e = k
+        .send_template("09121234567", "otp", &["zz"])
         .await
         .unwrap_err();
     assert!(matches!(e, CapabilityError::Other(_)), "{e:?}");
@@ -191,6 +213,55 @@ async fn template_sends_tokens() {
         .await
         .unwrap_err();
     assert!(matches!(e, CapabilityError::InvalidRecipient), "{e:?}");
+}
+
+#[tokio::test]
+async fn send_code_uses_the_template_route_and_only_the_code() {
+    // The fake's lookup route accepts only template `otp` with token `123456`;
+    // its send route would assert a `message`, so a wrong route fails loudly.
+    let k = client().await.with_template("otp");
+    let id = k
+        .send_code("09121234567", "123456", "کد ورود: 123456 secret-text")
+        .await
+        .unwrap();
+    assert_eq!(id, "8792343");
+    // Bad tokens are refused before any request (the fake would answer 428).
+    for bad in [
+        "",
+        "12 34",
+        "12-34",
+        "12_34",
+        "12\n34",
+        "12.34",
+        "کد12",
+        &"1".repeat(101),
+    ] {
+        let e = k.send_code("09121234567", bad, "t").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Other(_)), "{bad}: {e:?}");
+        assert_no_key(&e);
+    }
+    // Wrong key: Auth, and nothing leaks.
+    let wrong = Kavenegar::new("OTHER-KEY", fake().await, None, None)
+        .unwrap()
+        .with_template("otp");
+    let e = wrong
+        .send_code("09121234567", "123456", "t")
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
+    assert_no_key(&e);
+    assert!(!format!("{k:?}").contains(KEY));
+}
+
+#[tokio::test]
+async fn send_code_without_a_template_is_a_plain_send() {
+    // `send` asserts a `message` field and no query string; success proves
+    // the plain route was used, with the sender line as before.
+    let k = client().await;
+    assert_eq!(
+        k.send_code("09121234567", "123456", "hello").await.unwrap(),
+        "8792343"
+    );
 }
 
 #[tokio::test]

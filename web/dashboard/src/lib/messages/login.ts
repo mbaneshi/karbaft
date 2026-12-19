@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { LOGIN as EN_LOGIN, PROBLEMS as EN_PROBLEMS } from './en/login';
+
 /** Copy for the sign-in screen. */
-export const LOGIN = {
+export const LOGIN = bilingual({
 	title: 'ورود',
 	intro: 'برای مدیریت سایت وارد پیشخوان شوید.',
 	codeTab: 'کد پیامکی',
@@ -22,9 +25,9 @@ export const LOGIN = {
 	username: 'نام کاربری',
 	password: 'رمز عبور',
 	submit: 'ورود'
-};
+}, EN_LOGIN);
 
-export const PROBLEMS: Record<string, string> = {
+export const PROBLEMS: Record<string, string> = bilingual<Record<string, string>>({
 	'auth.invalid_phone': LOGIN.badPhone,
 	'auth.code_invalid': 'این کد دیگر معتبر نیست. یک کد تازه بگیرید.',
 	'auth.code_wrong': 'کد درست نیست.',
@@ -34,4 +37,4 @@ export const PROBLEMS: Record<string, string> = {
 	'auth.password_required': LOGIN.passwordNeeded,
 	'auth.password_wrong': 'رمز عبور درست نیست.',
 	'auth.phone_taken': 'این شماره برای کاربر دیگری ثبت شده است.'
-};
+}, EN_PROBLEMS);

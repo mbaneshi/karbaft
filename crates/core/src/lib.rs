@@ -40,3 +40,4 @@ pub mod translation;
 pub mod types;
 pub(crate) mod validate;
 pub mod wallet;
+pub mod wording;

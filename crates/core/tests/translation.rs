@@ -274,3 +274,80 @@ async fn leaving_published_out_keeps_it() {
             .unwrap();
     assert_eq!(published, 1);
 }
+
+async fn make_post(t: &T, title: &str) -> String {
+    let out = t
+        .commands
+        .run(
+            &t.ctx,
+            "post.create",
+            json!({"data": {"slug": "first", "title": title, "body": "متن **نوشته**",
+                   "published": true, "published_at": "2026-12-01T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
+async fn set_post(t: &T, id: &str, fields: Value, published: bool) -> Result<Value, CommandError> {
+    t.commands
+        .run(
+            &t.ctx,
+            "translation.set",
+            json!({"target_type": "post", "target_id": id, "lang": "en",
+                   "fields": fields, "published": published}),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn a_post_is_translated_by_title_and_body() {
+    let t = setup(r#"["en"]"#).await;
+    let id = make_post(&t, "نخستین نوشته").await;
+    // Title only: a draft is fine, publishing is not.
+    set_post(&t, &id, json!({"title": "First post"}), false)
+        .await
+        .unwrap();
+    let e = set_post(&t, &id, json!({}), true).await.unwrap_err();
+    assert_eq!(
+        invalid(e),
+        ("/published".to_owned(), "translation.incomplete".to_owned())
+    );
+    set_post(&t, &id, json!({"body": "Text with **bold**"}), true)
+        .await
+        .unwrap();
+    // A path that is not a field of a post is refused.
+    let e = set_post(&t, &id, json!({"block:h1/title": "x"}), false)
+        .await
+        .unwrap_err();
+    assert_eq!(invalid(e).0, "/fields");
+}
+
+#[tokio::test]
+async fn a_post_title_must_fit_the_post() {
+    let t = setup(r#"["en"]"#).await;
+    let id = make_post(&t, "نوشته").await;
+    let e = set_post(&t, &id, json!({"title": "x".repeat(201)}), false)
+        .await
+        .unwrap_err();
+    assert_eq!(invalid(e).0, "/fields");
+}
+
+#[tokio::test]
+async fn deleting_a_post_deletes_its_translations() {
+    let t = setup(r#"["en"]"#).await;
+    let id = make_post(&t, "نوشته").await;
+    set_post(&t, &id, json!({"title": "Post"}), false)
+        .await
+        .unwrap();
+    t.commands
+        .run(&t.ctx, "post.delete", json!({"id": id, "version": 1}))
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM translation WHERE target_id = ?")
+        .bind(&id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}

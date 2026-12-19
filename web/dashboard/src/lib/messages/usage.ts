@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { USAGE as EN_USAGE, PROBLEMS as EN_PROBLEMS } from './en/usage';
+
 /** Copy for the Usage (wallet) page. */
-export const USAGE = {
+export const USAGE = bilingual({
 	nav: 'گزارش مصرف',
 	title: 'گزارش مصرف',
 	freeMode: 'کیف پول هنوز فعال نشده است؛ مصرف ثبت می‌شود اما هزینه‌ای کم نمی‌شود.',
@@ -58,10 +61,10 @@ export const USAGE = {
 		sms: 'پیامک',
 		storage: 'فضای ذخیره‌سازی'
 	} as Record<string, string>
-};
+}, EN_USAGE);
 
 /** Problem codes of the wallet feature, merged into `problemMessage` by the index. */
-export const PROBLEMS: Record<string, string> = {
+export const PROBLEMS: Record<string, string> = bilingual({
 	'wallet.insufficient_funds': 'اعتبار کیف پول برای این کار کافی نیست. ابتدا کیف پول را شارژ کنید.',
 	'payment.unavailable': 'درگاه پرداخت فعلاً در دسترس نیست. کمی بعد دوباره امتحان کنید.',
-};
+}, EN_PROBLEMS);

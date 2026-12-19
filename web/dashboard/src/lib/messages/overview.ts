@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { OVERVIEW as EN_OVERVIEW } from './en/overview';
+
 /** Copy for the dashboard home, the site overview (polish note 65). */
-export const OVERVIEW = {
+export const OVERVIEW = bilingual({
 	title: 'نمای کلی',
 	intro: 'وضعیت سایت، سرویس‌های وصل، کیف پول و بازدیدها در یک نگاه.',
 	statusHeading: 'وضعیت',
@@ -59,4 +62,4 @@ export const OVERVIEW = {
 	failedSome: 'برای ارسال دوباره باز کنید',
 	week: 'بازدیدکنندگان هفت روز اخیر',
 	allVisits: 'همهٔ آمار بازدید'
-};
+}, EN_OVERVIEW);

@@ -25,6 +25,7 @@ describe('translation helpers', () => {
 		expect(pathLabel('block:f1/items/question#abc', T.fields)).toBe(T.fields.item('f1', 'items', 'question'));
 		expect(pathLabel('block:h1/subtitle', T.fields)).toBe(T.fields.block('h1', 'subtitle'));
 		expect(pathLabel('menu:/about/label', T.fields)).toBe('menu:/about/label');
+		expect(pathLabel('body', T.fields)).toBe('متن');
 	});
 	it('writes English left to right and Arabic right to left', () => {
 		expect([dirOf('en'), dirOf('ar')]).toEqual(['ltr', 'rtl']);

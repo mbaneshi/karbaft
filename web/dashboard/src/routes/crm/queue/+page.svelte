@@ -17,7 +17,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { crmInfo, listAll } from '../data';
 	import { CRM } from '../messages';
-	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsError, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
+	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsError, isFollowUp, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
 
 	/**
 	 * The outreach approval queue. Nothing here sends by itself: a draft is
@@ -211,6 +211,7 @@
 		e.preventDefault();
 		settingsFailure = '';
 		form.link_base = form.link_base.trim();
+		form.followup_asset_tag = form.followup_asset_tag.trim();
 		const invalid = settingsError(form);
 		if (invalid) {
 			settingsFailure = invalid;
@@ -225,6 +226,11 @@
 		try {
 			// What the server stored is the new baseline, never the local form.
 			const stored = await setOutreachSettings(patch);
+			// A refusal is a normal result, not an error: nothing was stored.
+			if (typeof stored.refused === 'string') {
+				settingsFailure = refusalMessage(stored.refused);
+				return;
+			}
 			saved = { ...DEFAULT_SETTINGS, ...(stored as Partial<OutreachSettings>) };
 			form = { ...saved };
 			toasts.show(CRM.settingsSaved, 'success');
@@ -255,6 +261,7 @@
 		<li class="card" data-testid={waitsForFounder(state) ? 'draft' : 'in-flight'}>
 			<div class="head">
 				<Badge tone={state === 'failed' ? 'danger' : 'neutral'}>{stateLabel(state)}</Badge>
+				{#if isFollowUp(r.data.reason)}<Badge tone="info">{CRM.followupBadge}</Badge>{/if}
 				<span class="sub">{channelLabel(String(r.data.channel))}</span>
 				<code dir="ltr" class="tag">{String(r.data.asset_tag ?? '')}</code>
 				{#if r.updated_at}<span class="sub">{jalali(r.updated_at)}</span>{/if}
@@ -316,6 +323,11 @@
 			<TextField id="out-tz" label={CRM.timezone} bind:value={form.timezone} dir="ltr" />
 			<NumberField id="out-recontact" label={CRM.recontactDays} min={0} max={365} bind:value={form.recontact_days as number | null} />
 			<TextField id="out-optout" label={CRM.optoutLine} bind:value={form.optout_line} />
+			<Checkbox id="out-pulse" label={CRM.pulseEnabled} bind:checked={form.pulse_enabled} />
+			<p class="warning">{CRM.pulseHint}</p>
+			<TextField id="out-followup-tag" label={CRM.followupTag} bind:value={form.followup_asset_tag} dir="ltr" />
+			<NumberField id="out-max-followups" label={CRM.maxFollowups} min={0} max={10} bind:value={form.max_followups as number | null} />
+			<NumberField id="out-stale-days" label={CRM.staleDays} min={1} max={365} bind:value={form.stale_days as number | null} />
 			<Checkbox id="out-cold" label={CRM.coldSms} bind:checked={form.cold_sms_enabled} />
 			<p class="warning">{CRM.coldSmsWarning}</p>
 			{#if settingsFailure}<p class="reason" role="alert" data-testid="settings-error">{settingsFailure}</p>{/if}

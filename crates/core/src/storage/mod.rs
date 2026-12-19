@@ -861,7 +861,9 @@ impl Storage {
 
     // ---- listing, download, delete ----------------------------------------
 
-    /// Newest first; `before` is the last id of the previous page.
+    /// Newest first; `before` is the last id of the previous page. Returns at
+    /// most 201 rows: a 200-row page plus the one extra a caller fetches to
+    /// learn whether another page exists.
     pub async fn list(
         &self,
         scope: Scope<'_>,
@@ -884,7 +886,7 @@ impl Storage {
         .bind(subject)
         .bind(kind.map(Kind::as_str))
         .bind(before)
-        .bind(i64::from(limit.clamp(1, 200)))
+        .bind(i64::from(limit.clamp(1, 201)))
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.iter().map(view).collect())

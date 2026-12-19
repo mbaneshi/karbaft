@@ -252,6 +252,11 @@ async fn start(
     caller.require(&state, "storage:write")?;
     caller.unrestricted()?;
     let subject_id = caller.subject_for(b.subject_id.as_deref())?;
+    let now = karb_core::clock::Clock::now(state.clock.as_ref());
+    state
+        .files
+        .check_site_cap(state.config.storage.site_cap_bytes, b.size_bytes, now)
+        .await?;
     let plan = state
         .files
         .storage
@@ -346,6 +351,9 @@ async fn small(
     if caller.limits.is_some() && !state.files.member_may_upload(&subject, now) {
         return Err(Problem::rate_limited());
     }
+    let cap = state.config.storage.site_cap_bytes;
+    // Full already: refused before the body is read.
+    state.files.check_site_cap(cap, 1, now).await?;
     let max = state.files.storage.limits().max_small_bytes;
     // A stalled or dripping client is cut off; `turn` drops with the error.
     let bytes = state
@@ -353,6 +361,10 @@ async fn small(
         .read_upload_body(body, max)
         .await
         .map_err(|e| body_problem(e, max))?;
+    state
+        .files
+        .check_site_cap(cap, bytes.len() as u64, now)
+        .await?;
     if caller.limits.is_some() && bytes.is_empty() {
         return Err(problem(StorageError::Invalid("empty file".into())));
     }

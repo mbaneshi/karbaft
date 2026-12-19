@@ -44,10 +44,8 @@ impl Renderer {
             }
         }
         // Money is whole rials (ADR 0003); pages show toman in Persian digits.
-        env.add_filter("toman", |rial: i64| crate::plans::toman(rial));
-        env.add_filter("fa_digits", |v: Value| {
-            crate::plans::fa_digits(&v.to_string())
-        });
+        env.add_filter("toman", toman_filter);
+        env.add_filter("fa_digits", fa_digits_filter);
         env.add_filter("markdown", markdown_filter);
         env.add_filter("safe_url", safe_url_filter);
         env.add_function("icon", icon_function);
@@ -273,6 +271,44 @@ mod jalali_tests {
 
 /// `t("key")`: the theme's fixed wording in the page's language (`site.lang`;
 /// Persian when a template has none).
+/// The page's language code (`fa` when the context has none).
+fn page_lang(state: &minijinja::State) -> String {
+    state
+        .lookup("site")
+        .and_then(|s| s.get_attr("lang").ok())
+        .map(|v| v.to_string())
+        .filter(|l| !l.is_empty() && l != "undefined")
+        .unwrap_or_else(|| "fa".to_owned())
+}
+
+/// `{{ rial|toman }}`: Persian digits and «تومان» on Persian pages, Latin
+/// digits with commas and `Toman` on the others.
+fn toman_filter(state: &minijinja::State, rial: i64) -> String {
+    match page_lang(state).as_str() {
+        "fa" => crate::plans::toman(rial),
+        lang => {
+            let n = (rial / 10).to_string();
+            let mut out = String::new();
+            for (i, c) in n.chars().enumerate() {
+                if i > 0 && (n.len() - i).is_multiple_of(3) {
+                    out.push(',');
+                }
+                out.push(c);
+            }
+            format!("{out} {}", if lang == "ar" { "تومان" } else { "Toman" })
+        }
+    }
+}
+
+/// `{{ v|fa_digits }}`: Persian digits on Persian pages, unchanged elsewhere.
+fn fa_digits_filter(state: &minijinja::State, v: Value) -> String {
+    if page_lang(state) == "fa" {
+        crate::plans::fa_digits(&v.to_string())
+    } else {
+        v.to_string()
+    }
+}
+
 fn wording_function(state: &minijinja::State, key: &str) -> String {
     let code = state
         .lookup("site")

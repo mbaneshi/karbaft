@@ -172,6 +172,46 @@ describe('pipeline and follow-ups', () => {
 		vi.useRealTimers();
 	});
 
+	const withDrafts = (drafts: unknown[]) => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(now);
+		vi.mocked(mods.modules).mockResolvedValue([
+			{
+				id: 'crm',
+				enabled: true,
+				entities: [
+					{ type: 'crm_opportunity', schema: { properties: {} } },
+					{ type: 'crm_outreach_draft', schema: { properties: {} } }
+				]
+			} as unknown as ModuleInfo
+		]);
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string) => ({
+			items:
+				t === 'crm_outreach_draft'
+					? drafts
+					: [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'demo', stale: true, next_follow_up: '2026-12-09T06:00:00.000Z' } }],
+			next: null,
+			ref_titles: {}
+		})) as never);
+	};
+
+	it('the follow-ups card marks a stale opportunity', async () => {
+		withDrafts([]);
+		render(FollowUps);
+		await screen.findByTestId('followups');
+		expect(screen.getByText(CRM.staleBadge)).toBeInTheDocument();
+		expect(screen.queryByText(CRM.hasOpenDraft)).toBeNull();
+		vi.useRealTimers();
+	});
+
+	it('a due opportunity with an open draft links to the queue', async () => {
+		withDrafts([{ id: 'd1', version: 1, data: { opportunity: 'o1', state: 'draft' } }]);
+		render(FollowUps);
+		const link = await screen.findByRole('link', { name: CRM.hasOpenDraft });
+		expect(link.getAttribute('href')).toContain('/crm/queue');
+		vi.useRealTimers();
+	});
+
 	it('shows nothing when the CRM is off', async () => {
 		vi.mocked(mods.modules).mockResolvedValue([]);
 		const { container } = render(FollowUps);

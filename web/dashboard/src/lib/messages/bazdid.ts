@@ -1,7 +1,10 @@
+import { bilingual } from '$lib/i18n';
+import { BAZDID as EN_BAZDID, PROBLEMS as EN_PROBLEMS } from './en/bazdid';
+
 /** Copy for Bazdid, the visitor dashboard (W2-C2, issue #88). */
 import type { ClickKind, SourceKind } from '$lib/api/bazdid';
 
-export const BAZDID = {
+export const BAZDID = bilingual({
 	nav: 'آمار بازدید',
 	title: 'آمار بازدید',
 	description: 'بازدیدکنندگان سایت، بدون کوکی و بدون ذخیرهٔ نشانی یا مشخصات مرورگر.',
@@ -143,7 +146,7 @@ export const BAZDID = {
 	livePaused: 'تازه‌سازی تا بازگشت به این تب متوقف است.',
 	liveNone: 'در ۵ دقیقهٔ گذشته بازدیدکننده‌ای دیده نشده است.',
 	liveWhy: 'بازدیدکنندگانی که «ردیابی نکن» را روشن کرده‌اند در این فهرست نمی‌آیند.'
-};
+}, EN_BAZDID);
 
 /** Problem codes the Bazdid API can answer with; field errors (bad range) use the generic text. */
-export const PROBLEMS: Record<string, string> = {};
+export const PROBLEMS: Record<string, string> = bilingual({}, EN_PROBLEMS);

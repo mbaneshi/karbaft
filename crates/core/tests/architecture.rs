@@ -80,7 +80,16 @@ fn core_sources() -> Vec<PathBuf> {
 /// fields when a second language is on (`types::phone`, one flag read in the
 /// entity save, `settings::foreign_phones_in`) and in the redactor, which must
 /// mask them before any AI call. Core is 26,8xx lines with it.
-const CORE_LINE_BUDGET: usize = 26_850;
+/// Raised to 26,900 by slice 3 (`core-change`): a post as a translation
+/// target (`translation` load, fields and checks; `site::translatable`).
+/// Raised to 27,000 by two payment and SMS provider config sections
+/// (`core-change`, #505 and #543): `Config` denies unknown keys, so a
+/// provider's `[melli_payamak]` and `[zarinpal]` sections have to be declared
+/// here even though the adapters live in `crates/providers`. Together they add
+/// about 80 lines; core is about 26,975 with both.
+/// Raised to 27,100 by `SmsProvider::send_code` and `[[sms]] template` for
+/// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
+const CORE_LINE_BUDGET: usize = 27_100;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
@@ -151,6 +160,10 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     // Test-only: fleet's tests boot a site with CRM enabled beside it (PR #206).
     // The fleet crate itself does not use CRM code.
     ("fleet", "crm"),
+    // The roadmap builder needs a licence's items; the engine takes plain structs,
+    // so a second source is a new adapter, not a change here. No kernel route exists
+    // for a page loader to read another module's data (plan Task 0, step 2).
+    ("journeys", "licenses"),
 ];
 
 #[test]

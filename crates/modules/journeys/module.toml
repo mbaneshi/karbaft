@@ -1,0 +1,6 @@
+id = "journeys"
+version = "0.1.0"
+label = "سفرها"
+kernel = ">=0.0.1"
+requires = []
+provides = ["journeys"]

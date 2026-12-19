@@ -1,7 +1,10 @@
+import { bilingual } from '$lib/i18n';
+import { DAFTAR as EN_DAFTAR, TABLES as EN_TABLES, PROBLEMS as EN_PROBLEMS } from './en/daftar';
+
 /** Copy for Daftar, the data dashboard (issue #89; spec 2026-12-08 Part 4). */
 import { faDigits } from '$lib/components/digits';
 
-export const DAFTAR = {
+export const DAFTAR = bilingual({
 	nav: 'داده‌های سایت',
 	title: 'داده‌های سایت',
 	intro: 'همهٔ داده‌های این سایت، جدول به جدول. دادهٔ شخصی پوشیده است و نمایش یا خروجی آن ثبت می‌شود.',
@@ -51,14 +54,14 @@ export const DAFTAR = {
 	},
 	forbidden: 'دسترسی ندارید',
 	forbiddenText: 'این بخش فقط برای کسی است که اجازه‌اش را دارد.'
-};
+}, EN_DAFTAR);
 
 /**
  * Persian names and one-line descriptions of the engine's own tables
  * (entity tables take their name from the entity). The table name stays
  * visible as a secondary, left-to-right label.
  */
-export const TABLES: Record<string, { title: string; text: string }> = {
+export const TABLES: Record<string, { title: string; text: string }> = bilingual({
 	_sqlx_migrations: { title: 'نسخه‌های پایگاه داده', text: 'تغییرهای ساختار پایگاه داده که روی این سایت اجرا شده‌اند.' },
 	users: { title: 'کاربران', text: 'حساب‌های ورود به پیشخوان.' },
 	sessions: { title: 'نشست‌های ورود', text: 'دستگاه‌هایی که الان وارد پیشخوان هستند.' },
@@ -102,7 +105,7 @@ export const TABLES: Record<string, { title: string; text: string }> = {
 	bot_turn: { title: 'نوبت‌های گفت‌وگوی بله', text: 'پیام‌های رسیده از بله و پاسخ دستیار به هر کدام.' },
 	chat_link: { title: 'حساب‌های وصل‌شدهٔ بله', text: 'حساب‌های بله که به پیشخوان وصل شده‌اند.' },
 	chat_link_code: { title: 'کدهای وصل کردن بله', text: 'کدهای یک‌بارمصرف برای وصل کردن حساب بله.' }
-};
+}, EN_TABLES);
 
 /**
  * Tables shown with the business data although they are not entities:
@@ -116,11 +119,11 @@ export function tableTitle(t: { name: string; label: string | null }): string | 
 }
 
 /** Persian copy for Daftar's problem codes (merged by `problemMessage`). */
-export const PROBLEMS: Record<string, string> = {
+export const PROBLEMS: Record<string, string> = bilingual({
 	'data.table_not_found': 'این جدول پیدا نشد.',
 	'data.row_not_found': 'این ردیف پیدا نشد؛ شاید حذف شده باشد.',
 	'data.forbidden': 'اجازهٔ دیدن این داده را ندارید.',
 	'data.query_rejected': 'فقط یک پرس‌وجوی خواندنی (SELECT، WITH یا EXPLAIN) پذیرفته می‌شود.',
 	'data.query_timeout': 'پرس‌وجو بیش از ۲ ثانیه طول کشید و متوقف شد. آن را محدودتر کنید.',
 	'data.query_failed': 'پرس‌وجو اجرا نشد. نام جدول‌ها و ستون‌ها را بررسی کنید.'
-};
+}, EN_PROBLEMS);
