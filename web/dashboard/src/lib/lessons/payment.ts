@@ -1,6 +1,8 @@
+import { bilingual } from '../i18n';
+import * as EN_LESSONS from '../messages/en/lessons';
 import type { Lesson } from './types';
 
-export const payment: Lesson = {
+export const payment: Lesson = bilingual<Lesson>({
 	id: 'payment',
 	title: 'پرداخت آنلاین چطور کار می‌کند؟',
 	short: 'پرداخت',
@@ -25,4 +27,4 @@ export const payment: Lesson = {
 		{ term: 'کیف پول', meaning: 'اعتباری که از پیش می‌گذارید و هزینهٔ کارهای سایت از آن کم می‌شود.' }
 	],
 	screen: { href: '/wallet', label: 'کیف پول' }
-};
+}, EN_LESSONS.payment);
