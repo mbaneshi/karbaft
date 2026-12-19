@@ -972,6 +972,67 @@ impl Command for AttachDemo {
     }
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct MarkWonInput {
+    pub opportunity: String,
+    /// Whole rials; absent when the amount is not known yet.
+    #[serde(default)]
+    pub value_rial: Option<i64>,
+}
+
+/// Closes a deal by hand: stage `won`, the close time and amount stored, the
+/// follow-up machinery cleared, one fixed-text note logged. One transaction.
+pub struct MarkWon {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for MarkWon {
+    const NAME: &'static str = "crm.opportunity.mark_won";
+    const DESCRIPTION: &'static str = "Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = MarkWonInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: MarkWonInput) -> Result<Value, CommandError> {
+        if input.value_rial.is_some_and(|v| v < 0) {
+            return Ok(json!({"refused": "value_negative"}));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let found: Option<(String, i64)> =
+            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                .bind(&input.opportunity)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?;
+        let Some((data, version)) = found else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        if matches!(data["stage"].as_str(), Some("won" | "lost" | "onboarding")) {
+            return Ok(json!({"refused": "already_closed"}));
+        }
+        let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        data["stage"] = json!("won");
+        data["won_at"] = json!(now);
+        data["won_value_rial"] = json!(input.value_rial);
+        data["next_follow_up"] = Value::Null;
+        data["stale"] = json!(false);
+        tx.update(ctx, Opportunity::TYPE, &input.opportunity, data, version)
+            .await?;
+        tx.create(
+            ctx,
+            Activity::TYPE,
+            json!({"opportunity": input.opportunity, "kind": "note",
+                   "occurred_at": now, "summary": "قرارداد بسته شد"}),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"stage": "won", "won_at": now}))
+    }
+}
+
 /// Whether `tag` has the shape `attach_demo` mints: 12 lowercase hex.
 fn valid_demo_tag(tag: &str) -> bool {
     tag.len() == 12 && tag.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -1114,6 +1175,7 @@ impl Module for Crm {
         m.setup(guard::SETUP);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
+        m.command_with(|db| MarkWon { db });
         m.command_with(|db| OpenDemoLink { db });
         m.command_with(|db| outreach::DraftOutreach { db });
         m.command_with(|db| outreach::CheckOutreach { db });

@@ -17,7 +17,7 @@
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 | `journeys` | سفرها | 0.1.0 |  | journeys |
 
-## Commands (119)
+## Commands (120)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -47,6 +47,7 @@
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
+| `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up. |
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
 | `crm.outreach.check` | `crm_outreach_draft:write` | auto | Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version. |
 | `crm.outreach.draft` | `crm_outreach_draft:write` | auto | Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}. |

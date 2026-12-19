@@ -901,6 +901,11 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "demo_url": "https://amir.karbaft.ir"})
         }
+        // Closes `k1-opp` as won and notes the close.
+        "crm.opportunity.mark_won" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
+        }
         // An opportunity with a demo attached; opening its link notes `link_opened`.
         "crm.demo_link.open" => {
             crm_parents(w).await;
