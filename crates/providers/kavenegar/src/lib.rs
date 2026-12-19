@@ -17,6 +17,7 @@ pub struct Kavenegar {
     key: String,
     api_base: url::Url,
     sender: Option<String>,
+    template: Option<String>,
     client: reqwest::Client,
 }
 
@@ -26,6 +27,7 @@ impl std::fmt::Debug for Kavenegar {
             .field("key", &"[redacted]")
             .field("api_base", &self.api_base.as_str())
             .field("sender", &self.sender)
+            .field("template", &self.template)
             .finish()
     }
 }
@@ -56,8 +58,15 @@ impl Kavenegar {
             key,
             api_base,
             sender,
+            template: None,
             client,
         })
+    }
+
+    /// Sends one-time codes (`send_code`) through this approved template.
+    pub fn with_template(mut self, template: impl Into<String>) -> Kavenegar {
+        self.template = Some(template.into());
+        self
     }
 
     /// `{api_base}/v1/{key}/{method}`. Never log or return this URL.
@@ -133,7 +142,9 @@ impl Kavenegar {
     fn map_status(&self, status: u16, note: &str) -> CapabilityError {
         let msg = self.scrub(&format!("kavenegar: status {status} {note}"));
         match status {
-            401 | 403 => CapabilityError::Auth,
+            // 424: template missing or not approved; 426: the account lacks the
+            // advanced service. Both are configuration faults, not one message's.
+            401 | 403 | 424 | 426 => CapabilityError::Auth,
             418 => CapabilityError::Quota,
             411 => CapabilityError::InvalidRecipient,
             s if StatusCode::from_u16(s).is_ok_and(|c| c.is_server_error()) => {
@@ -176,5 +187,18 @@ impl SmsProvider for Kavenegar {
             params.push(("sender", s));
         }
         self.call("sms/send.json", &params).await
+    }
+
+    async fn send_code(&self, to: &str, code: &str, text: &str) -> Result<String, CapabilityError> {
+        let Some(template) = &self.template else {
+            return self.send(to, text).await;
+        };
+        // Kavenegar tokens: letters or digits only, at most 100 (error 431 otherwise).
+        if code.is_empty() || code.len() > 100 || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(CapabilityError::Other(anyhow::anyhow!(
+                "kavenegar: the code is not a valid template token"
+            )));
+        }
+        self.send_template(to, template, &[code]).await
     }
 }

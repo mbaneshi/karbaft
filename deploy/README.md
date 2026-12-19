@@ -235,6 +235,7 @@ key_file = "smsgate.key"     # /etc/karb/<site>.d/smsgate.key: the gateway passw
 [[sms]]
 provider = "kavenegar"
 key_file = "kavenegar.key"
+# template = "houshkar"      # approved template for one-time codes (verify/lookup); needs no sender line
 ```
 
 Store the password the same way as any provider key (`install -m 600

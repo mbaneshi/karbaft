@@ -881,7 +881,7 @@ pub async fn hold(
             return closed(&state).await;
         };
         let text = code_text(&site_name(&state).await, code);
-        if let Err(e) = state.end_users.sms.send(&phone, &text).await {
+        if let Err(e) = state.end_users.sms.send_code(&phone, code, &text).await {
             // Never the number, the code or the text in the log.
             let kind = match e {
                 CapabilityError::InvalidRecipient => "invalid_recipient",

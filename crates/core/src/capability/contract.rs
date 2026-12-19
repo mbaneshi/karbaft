@@ -22,6 +22,17 @@ pub async fn sms_contract(make: impl Fn() -> Arc<dyn SmsProvider>) {
         .await
         .expect("valid number must send");
     assert!(!msg_id.is_empty(), "message id must be non-empty");
+
+    // One-time codes: same recipient rules, and an id on success.
+    match p.send_code("12345", "123456", "code 123456").await {
+        Err(CapabilityError::InvalidRecipient) => {}
+        other => panic!("send_code to a bad number must give InvalidRecipient, got {other:?}"),
+    }
+    let code_id = p
+        .send_code("09121234567", "123456", "code 123456")
+        .await
+        .expect("valid number must take a code");
+    assert!(!code_id.is_empty(), "message id must be non-empty");
 }
 
 /// Chat id `"0"` never exists, so it must give `InvalidRecipient`;

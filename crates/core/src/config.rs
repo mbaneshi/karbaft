@@ -644,6 +644,11 @@ pub struct SmsConfig {
     pub daily_cap: Option<u32>,
     /// smsgate only: seconds the phone is skipped after a failure (default 600).
     pub cooldown_secs: Option<u64>,
+    /// The provider's approved OTP template, for one-time codes: a name for
+    /// kavenegar (`verify/lookup`; needs no sender line); reserved for
+    /// mellipayamak's pattern id later. Refused for providers without a
+    /// template route today (smsgate, mellipayamak).
+    pub template: Option<String>,
     /// Default 10 for kavenegar, 2 for smsgate.
     pub timeout_secs: u64,
 }
@@ -652,7 +657,7 @@ impl<'de> Deserialize<'de> for SmsConfig {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<SmsConfig, D::Error> {
         use serde::de::Error;
         const KEYS: &str = "`provider`, `key_file`, `api_base`, `sender`, `user`, \
-                            `daily_cap`, `cooldown_secs` or `timeout_secs`";
+                            `daily_cap`, `cooldown_secs`, `template` or `timeout_secs`";
         let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
             return Err(D::Error::custom("[[sms]] entry must be a table"));
         };
@@ -666,6 +671,7 @@ impl<'de> Deserialize<'de> for SmsConfig {
                     | "user"
                     | "daily_cap"
                     | "cooldown_secs"
+                    | "template"
                     | "timeout_secs"
             )
         }) {
@@ -720,6 +726,15 @@ impl<'de> Deserialize<'de> for SmsConfig {
             only(k, gate, "`smsgate`")?;
         }
         only("sender", !gate, "`kavenegar` or `mellipayamak`")?;
+        only("template", provider == "kavenegar", "`kavenegar`")?;
+        let template = string("template")?;
+        if template.as_deref().is_some_and(|s| {
+            s.len() > 64 || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        }) {
+            return Err(D::Error::custom(
+                "[[sms]] template must be 1 to 64 letters, digits or `-`",
+            ));
+        }
         let key_file =
             string("key_file")?.ok_or_else(|| D::Error::custom("[[sms]] key_file is missing"))?;
         let api_base = string("api_base")?
@@ -750,6 +765,7 @@ impl<'de> Deserialize<'de> for SmsConfig {
             user,
             daily_cap,
             cooldown_secs: int("cooldown_secs", 0)?,
+            template,
             timeout_secs: int("timeout_secs", 1)?.unwrap_or(if gate { 2 } else { 10 }),
         })
     }
@@ -765,6 +781,7 @@ impl std::fmt::Debug for SmsConfig {
             .field("user", &self.user)
             .field("daily_cap", &self.daily_cap)
             .field("cooldown_secs", &self.cooldown_secs)
+            .field("template", &self.template)
             .field("timeout_secs", &self.timeout_secs)
             .finish()
     }

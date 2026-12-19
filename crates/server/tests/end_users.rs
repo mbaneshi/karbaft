@@ -33,6 +33,8 @@ const PHONE: &str = "09121234567";
 #[derive(Default)]
 struct Sms {
     sent: Mutex<Vec<(String, String)>>,
+    /// `(to, code)` of messages that came in through `send_code`.
+    codes: Mutex<Vec<(String, String)>>,
     down: AtomicBool,
 }
 
@@ -48,6 +50,14 @@ impl SmsProvider for Sms {
         let mut s = self.sent.lock().unwrap();
         s.push((to.to_owned(), text.to_owned()));
         Ok(format!("m{}", s.len()))
+    }
+    async fn send_code(&self, to: &str, code: &str, text: &str) -> Result<String, CapabilityError> {
+        let id = self.send(to, text).await?;
+        self.codes
+            .lock()
+            .unwrap()
+            .push((to.to_owned(), code.to_owned()));
+        Ok(id)
     }
 }
 
@@ -279,6 +289,11 @@ async fn a_code_by_sms_signs_in_and_names_the_subject() {
         assert_eq!(sent[0].0, PHONE);
     }
     assert_eq!(last_code(&t).len(), 6);
+    // The code went out through the one-time-code route, with the same text.
+    assert_eq!(
+        *t.sms.codes.lock().unwrap(),
+        vec![(PHONE.to_owned(), last_code(&t))]
+    );
     let r = verify(&t, "198.51.100.1", PHONE, &last_code(&t)).await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
     let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
