@@ -41,9 +41,11 @@ karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-provider-bale = { path = "../providers/bale" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
+karb-provider-mellipayamak = { path = "../providers/mellipayamak" }
 karb-provider-s3 = { path = "../providers/s3" }
 karb-provider-smsgate = { path = "../providers/smsgate" }
 karb-provider-openai-compat = { path = "../providers/openai_compat" }
+karb-provider-zarinpal = { path = "../providers/zarinpal" }
 karb-provider-zibal = { path = "../providers/zibal" }
 futures-util = { version = "0.3.34", default-features = false }
 hmac = "0.13.0"
