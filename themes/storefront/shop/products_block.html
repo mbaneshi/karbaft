@@ -1,0 +1,8 @@
+{#@site-data#}
+<section class="shop-block shop-block-{{ block.variant }}">
+{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if block.data.products %}<ul class="cards plain-list product-grid">{% for p in block.data.products %}
+<li class="card product-card"><a href="/products/{{ p.slug }}"><img class="media product-img" src="{{ d.photos.base }}{{ p.slug }}.{{ d.photos.ext[p.slug]|default(d.photos.default_ext) }}" alt="{{ p.name }}" loading="lazy"><h3>{{ p.name }}</h3></a>
+{% if p.price_rial > 0 %}<p class="price">{{ p.price_rial|toman }}</p>{% endif %}</li>
+{% endfor %}</ul>{% endif %}
+</section>

@@ -1,0 +1,18 @@
+name = "storefront"
+version = "0.1.0"
+description = "Full-bleed hero with video, sticky header, three-column footer, tiered shop catalogue and product pages."
+engine = ">=0.18.10"          # built against this engine's default templates
+modules = ["shop", "leads"]   # blocks and pages it styles
+inject = "css/look.css"       # appended after the engine's own style block (then the site's css/tokens.css)
+
+[site_overlay]                # what a site must/may provide
+required = ["site/data.html"] # contact, copy, photo map, hero video (the generic package ships a stub)
+optional = ["css/tokens.css", "static/"]
+
+[tokens]                      # CSS variables a site sets in css/tokens.css
+ink = "text and headings"
+navy = "header, hero and footer ground"
+orange = "buttons and hover"
+orange-strong = "button hover; text-safe accent"
+paper = "page background"
+water = "secondary accent"

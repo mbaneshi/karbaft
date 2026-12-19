@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{#@site-data#}{% if data.current %}{{ data.current.name }} · {% endif %}{{ d.strings.en.shop_label }} · {{ site.name }}{% endblock %}
+{% block content %}
+{#@site-data#}
+<nav class="shop-crumbs" aria-label="Breadcrumb"><a href="/products">{{ d.strings.en.shop_label }}</a>{% if data.current %} / <span aria-current="page">{{ data.current.name }}</span>{% endif %}</nav>
+<h1>{% if data.current %}{{ data.current.name }}{% else %}{{ d.strings.en.catalogue_title }}{% endif %}</h1>
+{% if data.categories %}<ul class="buttons plain-list shop-cats" aria-label="Categories">
+<li><a class="btn btn-quiet" href="/products"{% if not data.current %} aria-current="page"{% endif %}>All</a></li>
+{% for c in data.categories %}<li><a class="btn btn-quiet" href="/products?category={{ c.slug }}"{% if data.current and data.current.slug == c.slug %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
+{% endfor %}</ul>{% endif %}
+{% if not data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{{ d.strings.en.empty }}</span></p>
+{% else %}<ul class="cards plain-list product-grid">{% for p in data.products %}
+<li class="card product-card"><a href="/products/{{ p.slug }}"><img class="media product-img" src="{{ d.photos.base }}{{ p.slug }}.{{ d.photos.ext[p.slug]|default(d.photos.default_ext) }}" alt="{{ p.name }}" loading="lazy"><h2>{{ p.name }}</h2></a>
+{% if p.price_rial > 0 %}<p class="price">{{ p.price_rial|toman }}</p>{% endif %}
+{% if not p.in_stock %}<p class="muted">Out of stock</p>{% endif %}</li>
+{% endfor %}</ul>
+{% if data.next %}<p class="more"><a class="btn btn-quiet" href="/products?{% if data.current %}category={{ data.current.slug }}&amp;{% endif %}after={{ data.next }}">{{ d.strings.en.more }}</a></p>{% endif %}
+{% endif %}
+{% endblock %}
