@@ -28,6 +28,7 @@ pub fn public_router() -> Router<AppState> {
         .route("/", get(home))
         .route("/blog", get(blog))
         .route("/blog/{slug}", get(blog_post))
+        .route("/{lang}/blog", get(lang_blog).fallback(fallback))
         .route("/static/{*path}", get(static_file))
         .route("/robots.txt", get(crate::seo::robots))
         .route("/sitemap.xml", get(crate::seo::sitemap))
@@ -40,6 +41,10 @@ pub fn public_router() -> Router<AppState> {
         .merge(crate::demo_link::routes())
         .route("/{slug}", get(page_by_slug))
         .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
+        .route(
+            "/{lang}/blog/{slug}",
+            get(lang_blog_post).fallback(fallback),
+        )
 }
 
 /// Every request no route matched (#214). Without it such a request got the
@@ -204,7 +209,12 @@ pub(crate) async fn base_ctx_in(
             })
             .collect()
     };
-    let has_posts = has_published_post(state).await;
+    let has_posts = if pl.prefix.is_empty() {
+        has_published_post(state).await
+    } else {
+        language::has_translated_post(state, pl.lang).await
+    };
+    let blog_href = format!("{}/blog", pl.prefix);
     let chrome = match &pl.chrome {
         Some(c) => c.clone(),
         None => chrome(state).await,
@@ -229,8 +239,14 @@ pub(crate) async fn base_ctx_in(
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
         ..site_info
     };
-    let (header, footer) =
-        render_chrome(state, &chrome, &site_info, &nav_pages, has_posts, pl.lang);
+    let (header, footer) = render_chrome(
+        state,
+        &chrome,
+        &site_info,
+        &nav_pages,
+        (has_posts, &blog_href),
+        pl.lang,
+    );
     let site = context! {
         nav_pages => nav_pages,
         has_posts => has_posts,
@@ -274,9 +290,10 @@ async fn chrome(state: &AppState) -> ChromeSettings {
 fn menu_items(
     chrome: &ChromeSettings,
     nav_pages: &[Value],
-    has_posts: bool,
+    blog: (bool, &str),
     lang: karb_core::text::Lang,
 ) -> Vec<Value> {
+    let (has_posts, blog_href) = blog;
     if !chrome.menu.is_empty() {
         return chrome
             .menu
@@ -296,7 +313,7 @@ fn menu_items(
         })
         .chain(
             has_posts
-                .then(|| context! { label => crate::wording::t(lang, "blog"), href => "/blog" }),
+                .then(|| context! { label => crate::wording::t(lang, "blog"), href => blog_href }),
         )
         .collect()
 }
@@ -331,10 +348,10 @@ fn render_chrome(
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
-    has_posts: bool,
+    blog: (bool, &str),
     lang: karb_core::text::Lang,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages, has_posts, lang);
+    let menu = menu_items(chrome, nav_pages, blog, lang);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu
@@ -497,6 +514,7 @@ async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, se
 }
 
 /// Renders one block; any problem skips the block (never a 500).
+#[allow(clippy::too_many_arguments)]
 fn render_block(
     state: &AppState,
     page: &Page,
@@ -505,6 +523,7 @@ fn render_block(
     posts: &Value,
     bookings: &BTreeMap<String, Value>,
     module_data: &BTreeMap<String, serde_json::Value>,
+    site: &Value,
 ) -> Option<String> {
     let def = karb_core::site::builtin_blocks()
         .iter()
@@ -538,6 +557,8 @@ fn render_block(
     let ctx = context! {
         block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => module_data.get(&block.id).map(|v| Value::from(Serde(v))).unwrap_or(Value::UNDEFINED) },
         page => context! { slug => &page.slug, title => &page.title },
+        // The wording function `t()` reads the language from `site`.
+        site => site.clone(),
         posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
@@ -604,7 +625,7 @@ pub(crate) async fn render_page_drafts(
 }
 
 /// [`render_page_drafts`] in a given language.
-async fn render_page_in(
+pub(crate) async fn render_page_in(
     state: &AppState,
     page: &Page,
     form: &FormState,
@@ -620,7 +641,12 @@ async fn render_page_in(
         .flat_map(|s| &s.blocks)
         .any(|b| b.type_ == "posts");
     let posts = if wants_posts {
-        match published_posts(state).await {
+        let found = if pl.prefix.is_empty() {
+            published_posts(state).await
+        } else {
+            Ok(language::translated_posts(state, pl.lang).await)
+        };
+        match found {
             Ok(p) => Value::from(Serde(&p)),
             Err(e) => {
                 tracing::warn!(error = %e, "posts for a posts block failed to load");
@@ -634,11 +660,17 @@ async fn render_page_in(
     let mut bookings = BTreeMap::new();
     for b in page.doc.sections.iter().flat_map(|s| &s.blocks) {
         if b.type_ == "booking" {
-            let view = booking::block_view(state, page, b, &form.booking).await;
+            let view =
+                booking::with_lang(pl.lang, booking::block_view(state, page, b, &form.booking))
+                    .await;
             bookings.insert(b.id.clone(), view);
         }
     }
     let module_data = module_block_data(state, page).await;
+    let block_site = context! {
+        lang => pl.lang.as_str(),
+        home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
+    };
     let sections: Vec<Value> = page
         .doc
         .sections
@@ -647,7 +679,18 @@ async fn render_page_in(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &posts, &bookings, &module_data))
+                .filter_map(|b| {
+                    render_block(
+                        state,
+                        page,
+                        b,
+                        form,
+                        &posts,
+                        &bookings,
+                        &module_data,
+                        &block_site,
+                    )
+                })
                 .map(Value::from_safe_string)
                 .collect();
             context! {
@@ -815,14 +858,18 @@ async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
         })
         .filter(|p| p.published)
         .collect();
-    // Newest first; missing or malformed dates last, then by slug.
+    sort_newest(&mut posts);
+    Ok(posts)
+}
+
+/// Newest first; missing or malformed dates last, then by slug.
+pub(crate) fn sort_newest(posts: &mut [Post]) {
     posts.sort_by(|a, b| match (date_key(a), date_key(b)) {
         (Some(x), Some(y)) => y.cmp(x).then_with(|| a.slug.cmp(&b.slug)),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => a.slug.cmp(&b.slug),
     });
-    Ok(posts)
 }
 
 async fn blog(State(state): State<AppState>, visit: Visit) -> Response {
@@ -835,7 +882,8 @@ async fn blog_inner(state: &AppState) -> Response {
         Ok(p) => p,
         Err(e) => return server_error(&state, "blog lookup", &e),
     };
-    let (site, theme) = base_ctx(&state).await;
+    let pl = language::for_base_of(&state, language::Subject::Blog).await;
+    let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
     match state.renderer.render(
         "blog.html",
         context! { site, theme, posts => Value::from(Serde(&posts)) },
@@ -862,13 +910,81 @@ async fn blog_post_inner(state: &AppState, slug: String) -> Response {
     let Some(post) = posts.into_iter().find(|p| p.slug == slug) else {
         return not_found(&state).await;
     };
-    let (site, theme) = base_ctx(&state).await;
+    let pl = language::for_base_of(&state, language::Subject::Post(&slug)).await;
+    let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
     match state.renderer.render(
         "post.html",
         context! { site, theme, post => Value::from(Serde(&post)) },
     ) {
         Ok(html) => ok_html(html),
         Err(e) => server_error(&state, "post.html", &e),
+    }
+}
+
+/// `/{lang}/blog`: the translated posts of a second language.
+async fn lang_blog(
+    State(state): State<AppState>,
+    Path(code): Path<String>,
+    visit: Visit,
+    method: Method,
+    uri: Uri,
+) -> Response {
+    let Some(lang) = language::parse(&code) else {
+        return fallback(State(state), method, uri).await;
+    };
+    let res = lang_blog_inner(&state, lang, None).await;
+    counted(&state, &visit, res)
+}
+
+/// `/{lang}/blog/{slug}`: one translated post.
+async fn lang_blog_post(
+    State(state): State<AppState>,
+    Path((code, slug)): Path<(String, String)>,
+    visit: Visit,
+    method: Method,
+    uri: Uri,
+) -> Response {
+    let Some(lang) = language::parse(&code) else {
+        return fallback(State(state), method, uri).await;
+    };
+    let res = lang_blog_inner(&state, lang, Some(&slug)).await;
+    counted(&state, &visit, res)
+}
+
+async fn lang_blog_inner(
+    state: &AppState,
+    lang: karb_core::text::Lang,
+    slug: Option<&str>,
+) -> Response {
+    let subject = match slug {
+        Some(s) => language::Subject::Post(s),
+        None => language::Subject::Blog,
+    };
+    let Some(pl) = language::for_lang_of(state, lang, subject).await else {
+        if language::retired(state, lang).await {
+            let to = slug.map_or("/blog".to_owned(), |s| format!("/blog/{s}"));
+            return (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, to)]).into_response();
+        }
+        return not_found(state).await;
+    };
+    let posts = language::translated_posts(state, lang).await;
+    let (site, theme) = base_ctx_in(state, None, None, &pl).await;
+    let (template, ctx) = match slug {
+        None => (
+            "blog.html",
+            context! { site, theme, posts => Value::from(Serde(&posts)) },
+        ),
+        Some(s) => match posts.into_iter().find(|p| p.slug == s) {
+            Some(post) => (
+                "post.html",
+                context! { site, theme, post => Value::from(Serde(&post)) },
+            ),
+            None => return not_found_in(state, &pl.without_head()).await,
+        },
+    };
+    match state.renderer.render(template, ctx) {
+        Ok(html) => ok_html(html),
+        Err(e) => server_error(state, template, &e),
     }
 }
 

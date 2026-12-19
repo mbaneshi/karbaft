@@ -9,6 +9,7 @@ use axum::{
     extract::ConnectInfo,
     http::{Request, StatusCode, header, request::Parts},
 };
+use futures_util::StreamExt;
 use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user,
@@ -18,6 +19,7 @@ use karb_core::{
     module::{Capabilities, Module},
     sdk::{AppMount, ModuleBuilder},
     site::SiteModule,
+    storage::StorageConfig,
 };
 use karb_server::app::{AppState, build_app_with};
 use karb_server::storage::{MemberLimits, SubjectResolver};
@@ -682,8 +684,18 @@ async fn site_with(
     apps: &[&str],
     app_dir: fn(&std::path::Path) -> std::path::PathBuf,
 ) -> Site {
+    site_with_storage(modules, apps, app_dir, StorageConfig::default()).await
+}
+
+async fn site_with_storage(
+    modules: Vec<Box<dyn Module>>,
+    apps: &[&str],
+    app_dir: fn(&std::path::Path) -> std::path::PathBuf,
+    storage: StorageConfig,
+) -> Site {
     let dir = tempfile::tempdir().unwrap();
     let config = Config {
+        storage,
         end_users: Some(EndUsersConfig::default()),
         apps: apps
             .iter()
@@ -1136,6 +1148,71 @@ async fn an_abandoned_body_frees_the_members_turn() {
     put_ok(&site.app, &alice, "after", b"a").await;
 }
 
+/// A body that trickles: one byte now, then nothing for a long while.
+fn trickling_body() -> Body {
+    let stream = futures_util::stream::once(async { Ok::<_, std::io::Error>(vec![b'x']) }).chain(
+        futures_util::stream::once(async {
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            Ok(vec![b'y'])
+        }),
+    );
+    Body::from_stream(stream)
+}
+
+/// A client that stalls mid-body is cut off with a 408, and its turn is
+/// free again at once.
+#[tokio::test]
+async fn a_stalled_upload_body_times_out_and_frees_the_turn() {
+    let site = member_site(&["tool"]).await;
+    site.state.files.set_upload_timeouts(
+        std::time::Duration::from_millis(100),
+        std::time::Duration::from_secs(5),
+    );
+    let alice = sign_in(&site, ALICE).await;
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        site.app
+            .clone()
+            .oneshot(slow_upload(&alice, trickling_body())),
+    )
+    .await
+    .expect("the server gave up on the stalled body")
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::REQUEST_TIMEOUT);
+    let body = r.into_body().collect().await.unwrap().to_bytes();
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v["code"], "storage.upload_timeout", "{v}");
+    assert_nothing_kept(&site).await;
+    put_ok(&site.app, &alice, "after", b"a").await;
+}
+
+/// A body that keeps sending, but too slowly to finish, hits the total
+/// deadline.
+#[tokio::test]
+async fn a_dripping_upload_body_hits_the_total_deadline() {
+    let site = member_site(&["tool"]).await;
+    site.state.files.set_upload_timeouts(
+        std::time::Duration::from_secs(5),
+        std::time::Duration::from_millis(300),
+    );
+    let alice = sign_in(&site, ALICE).await;
+    let drip = futures_util::stream::unfold(0u8, |n| async move {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        Some((Ok::<_, std::io::Error>(vec![n]), n.wrapping_add(1)))
+    });
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        site.app
+            .clone()
+            .oneshot(slow_upload(&alice, Body::from_stream(drip))),
+    )
+    .await
+    .expect("the server gave up on the dripping body")
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::REQUEST_TIMEOUT);
+    put_ok(&site.app, &alice, "after", b"a").await;
+}
+
 /// A member whose account is gone by the time the bytes are stored.
 struct Ghost;
 
@@ -1336,4 +1413,223 @@ async fn a_member_uploads_at_most_120_times_an_hour() {
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(r.json()["code"], "rate_limited");
     put_ok(&site.app, &bob, "mine", b"b").await;
+}
+
+/// A password made at run time, so no fixed credential sits in the test source.
+fn runtime_pw() -> String {
+    format!(
+        "pw-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )
+}
+
+/// `next` is present exactly when more rows exist, at every limit, including
+/// the 200 cap (the handler asks the store for `limit + 1` rows).
+#[tokio::test]
+async fn list_next_cursor_is_present_iff_more_rows_exist() {
+    let (app, state, cookie, _dir) = setup().await;
+    let auth = [("cookie", cookie.as_str())];
+    let admin = create_user(&state.pool, "lister", &runtime_pw(), "admin")
+        .await
+        .unwrap();
+    let ctx = Ctx::system(admin);
+    for i in 0..201 {
+        state
+            .files
+            .storage
+            .put_small(
+                &ctx,
+                "site",
+                karb_core::storage::Kind::File,
+                &format!("f{i}.txt"),
+                "text/plain",
+                b"x".to_vec(),
+            )
+            .await
+            .unwrap();
+    }
+    // (limit, items returned, next expected)
+    for (limit, items, has_next) in [
+        (1, 1, true),
+        (199, 199, true),
+        (200, 200, true),
+        (201, 200, true),
+        (5000, 200, true),
+    ] {
+        let r = api(
+            &app,
+            "GET",
+            &format!("/v1/storage/files?limit={limit}"),
+            &auth,
+            None,
+        )
+        .await;
+        let j = r.json();
+        assert_eq!(j["items"].as_array().unwrap().len(), items, "limit={limit}");
+        assert_eq!(!j["next"].is_null(), has_next, "limit={limit}");
+        if has_next {
+            assert_eq!(j["next"], j["items"][items - 1]["id"], "limit={limit}");
+        }
+    }
+    // Walking the pages by cursor reaches every row exactly once.
+    let mut seen = 0;
+    let mut before = None::<String>;
+    loop {
+        let r = api(
+            &app,
+            "GET",
+            &match &before {
+                Some(b) => format!("/v1/storage/files?limit=200&before={b}"),
+                None => "/v1/storage/files?limit=200".to_owned(),
+            },
+            &auth,
+            None,
+        )
+        .await;
+        let j = r.json();
+        seen += j["items"].as_array().unwrap().len();
+        match j["next"].as_str() {
+            Some(n) => before = Some(n.to_owned()),
+            None => break,
+        }
+    }
+    assert_eq!(seen, 201);
+    // Exactly 200 rows left: no cursor at limit 200.
+    let r = api(&app, "GET", "/v1/storage/files?limit=200", &auth, None).await;
+    let r = api(
+        &app,
+        "GET",
+        &format!(
+            "/v1/storage/files?limit=200&before={}",
+            r.json()["items"][0]["id"].as_str().unwrap()
+        ),
+        &auth,
+        None,
+    )
+    .await;
+    let j = r.json();
+    assert_eq!(j["items"].as_array().unwrap().len(), 200);
+    assert!(j["next"].is_null());
+}
+
+// ---- the site-wide storage cap ---------------------------------------------
+
+async fn capped_site(cap: u64) -> Site {
+    site_with_storage(
+        vec![Box::new(SiteModule), Box::new(Tool)],
+        &["tool"],
+        |d| d.join("app"),
+        StorageConfig {
+            site_cap_bytes: cap,
+            ..StorageConfig::default()
+        },
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_site_cap_refuses_uploads_over_it_and_accepts_just_under() {
+    let site = capped_site(100).await;
+    let alice = sign_in(&site, ALICE).await;
+    let bob = sign_in(&site, BOB).await;
+    put_ok(&site.app, &alice, "a", &[b'a'; 60]).await;
+    // 60 + 41 > 100, and it is the site's cap, not Bob's quota.
+    let r = put(&site.app, &bob, "filename=b", &[b'b'; 41]).await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE, "{}", r.json());
+    assert_eq!(r.json()["code"], "storage.site_full");
+    assert_eq!(count(&site, LIVE).await, 1);
+    // Exactly to the cap is fine.
+    put_ok(&site.app, &bob, "b", &[b'b'; 40]).await;
+    let r = put(&site.app, &alice, "filename=c", b"c").await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE);
+}
+
+#[tokio::test]
+async fn deleting_frees_room_under_the_site_cap() {
+    let site = capped_site(100).await;
+    let alice = sign_in(&site, ALICE).await;
+    let id = put_ok(&site.app, &alice, "a", &[b'a'; 100]).await;
+    let r = put(&site.app, &alice, "filename=b", b"b").await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE);
+    // The cap does not stop reads or deletes.
+    let r = get(
+        &site.app,
+        &alice,
+        &format!("/v1/storage/files/{id}/download"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = get(&site.app, &alice, "/v1/storage/files").await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = api(
+        &site.app,
+        "DELETE",
+        &format!("/v1/storage/files/{id}"),
+        &[("cookie", alice.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    put_ok(&site.app, &alice, "b", &[b'b'; 100]).await;
+}
+
+#[tokio::test]
+async fn the_site_cap_counts_every_kind_and_the_multipart_path() {
+    let png = png().await;
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        storage: StorageConfig {
+            site_cap_bytes: png.len() as u64 + 400,
+            ..StorageConfig::default()
+        },
+        ..Config::minimal(dir.path())
+    };
+    let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], Capabilities::default())
+        .await
+        .unwrap();
+    let pw = runtime_pw();
+    create_user(&state.pool, "owner", &pw, "admin")
+        .await
+        .unwrap();
+    let cookie = login_as(&app, &pw).await;
+    let auth = [("cookie", cookie.as_str()), ("content-type", "text/plain")];
+    let r = send(
+        &app,
+        "POST",
+        "/v1/storage/small?filename=a.png&kind=media",
+        &[("cookie", cookie.as_str()), ("content-type", "image/png")],
+        png.clone(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let r = send(
+        &app,
+        "POST",
+        "/v1/storage/small?filename=b",
+        &auth,
+        vec![b'b'; 401],
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE, "{}", r.json());
+    let r = api(
+        &app,
+        "POST",
+        "/v1/storage/uploads",
+        &[("cookie", cookie.as_str())],
+        Some(json!({"filename": "big", "content_type": "text/plain", "size_bytes": 401})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::INSUFFICIENT_STORAGE, "{}", r.json());
+    let r = api(
+        &app,
+        "POST",
+        "/v1/storage/uploads",
+        &[("cookie", cookie.as_str())],
+        Some(json!({"filename": "ok", "content_type": "text/plain", "size_bytes": 400})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
 }

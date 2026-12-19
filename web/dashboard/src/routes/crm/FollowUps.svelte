@@ -4,7 +4,7 @@
 	import { jalali } from '$lib/jalali';
 	import type { EntityRow } from '$lib/types';
 	import { crmInfo, listAll, siteTz } from './data';
-	import { dueFollowUps, isOverdue } from './logic';
+	import { dueFollowUps, isOverdue, openDraftOpportunities } from './logic';
 	import { CRM } from './messages';
 
 	/**
@@ -16,6 +16,8 @@
 	let due = $state<EntityRow[] | null>(null);
 	let titles = $state<Record<string, string>>({});
 	let tz = $state('Asia/Tehran');
+	/** Opportunities that already have a draft waiting in the queue. */
+	let drafted = $state<Set<string>>(new Set());
 	const now = new Date();
 
 	$effect(() => {
@@ -27,6 +29,14 @@
 				const res = await listAll('crm_opportunity');
 				if (!res.items.length) return;
 				titles = res.refTitles;
+				if (info.crm_outreach_draft) {
+					try {
+						const d = await listAll('crm_outreach_draft');
+						drafted = openDraftOpportunities(d.items);
+					} catch {
+						drafted = new Set();
+					}
+				}
 				due = dueFollowUps(res.items, now, tz);
 			} catch {
 				due = null;
@@ -50,6 +60,8 @@
 							<span class="sub">{titles[o.data.business]}</span>
 						{/if}
 						<span class="sub">{jalali(at)}</span>
+						{#if o.data.stale === true}<Badge tone="warning">{CRM.staleBadge}</Badge>{/if}
+						{#if drafted.has(o.id)}<a class="sub" href="{base}/crm/queue">{CRM.hasOpenDraft}</a>{/if}
 						<Badge tone={isOverdue(at, now, tz) ? 'warning' : 'info'}>{isOverdue(at, now, tz) ? CRM.overdue : CRM.today}</Badge>
 					</li>
 				{/each}

@@ -29,6 +29,9 @@ A site whose product is structured, cited knowledge rather than pages and leads.
 ## UI system: the five-year feature list (2026-12-14)
 Foundation, modern UX, creativity, AI generation and ownership features for the UI system, each tagged exists / in a spec / new: [`docs/ui-five-year-features.md`](docs/ui-five-year-features.md). Parked: notes only, nothing approved. **Returns when** the founder picks 3–5 of them for a design spec.
 
+## A meta description for each page (2026-12-18)
+The default theme (#452) writes the site tagline into a `description` block, so every page of a site carries the same description: on karbaft.ir the homepage and the dental page share the same five words. A page cannot set its own, because there is no field for it; a template can override the block, but not per page. Idea: a short optional summary on pages (and posts) that fills the block, with the tagline as the fallback. The content engine draft (FD-49, #362) adds SEO fields to posts but not to pages. Parked: it is not needed until search results matter for many pages, and a new page field is probably a kernel change that needs the founder's `core-change` label (not checked). **Returns when** the SEO and blog lane is worked or the founder asks for it.
+
 ## Left the parking lot (built; checked 2026-12-14)
 - Lead retention purge job (parked 2026-12-06): built as `retention::sweep`, daily (`crates/core/src/retention.rs`, H0-4).
 - Shared platform Bale bot across sites (parked 2026-12-06): built as the shared hub `karb-hub` (FD-30, #125).

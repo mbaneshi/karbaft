@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}لغو نوبت · {{ site.name }}{% endblock %}
-{% block main %}<main class="centered" data-code="booking.cancel.{{ status }}"><div>{% if just_cancelled %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}نوبت لغو شد</p>{% else %}<h1>{{ status_label }}</h1>{% endif %}
-<ul class="price-list">{% if service %}<li><span>خدمت</span><strong>{{ service }}</strong></li>{% endif %}{% if day %}<li><span>روز</span><strong>{{ day }}</strong></li>{% endif %}{% if time %}<li><span>ساعت</span><strong>{{ time }}</strong></li>{% endif %}<li><span>کد پیگیری</span><strong><bdi dir="ltr">{{ tracking_code }}</bdi></strong></li></ul>
-{% if cancellable %}<form method="post" action="{{ action }}"><p>اگر نمی‌توانید بیایید، نوبت را لغو کنید تا وقت برای دیگران آزاد شود.</p><button type="submit" class="btn">لغو نوبت</button></form>
-{% elif not just_cancelled and status != "cancelled" %}<p class="note muted">لغو آنلاین این نوبت دیگر ممکن نیست؛ لطفاً تماس بگیرید{% if phone %}: <a href="tel:{{ phone|replace(" ", "")|replace("-", "") }}"><bdi dir="ltr">{{ phone }}</bdi></a>{% endif %}.</p>{% endif %}</div></main>{% endblock %}
+{% block title %}{{ t("bk_cancel_t") }} · {{ site.name }}{% endblock %}
+{% block main %}<main class="centered" data-code="booking.cancel.{{ status }}"><div>{% if just_cancelled %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("bk_cancelled_now") }}</p>{% else %}<h1>{{ status_label }}</h1>{% endif %}
+<ul class="price-list">{% if service %}<li><span>{{ t("bk_service") }}</span><strong>{{ service }}</strong></li>{% endif %}{% if day %}<li><span>{{ t("bk_day") }}</span><strong>{{ day }}</strong></li>{% endif %}{% if time %}<li><span>{{ t("bk_time") }}</span><strong>{{ time }}</strong></li>{% endif %}<li><span>{{ t("bk_tracking") }}</span><strong><bdi dir="ltr">{{ tracking_code }}</bdi></strong></li></ul>
+{% if cancellable %}<form method="post" action="{{ action }}"><p>{{ t("bk_cancel_ask") }}</p><button type="submit" class="btn">{{ t("bk_cancel_t") }}</button></form>
+{% elif not just_cancelled and status != "cancelled" %}<p class="note muted">{{ t("bk_cancel_no") }}{% if phone %}: <a href="tel:{{ phone|replace(" ", "")|replace("-", "") }}"><bdi dir="ltr">{{ phone }}</bdi></a>{% endif %}.</p>{% endif %}</div></main>{% endblock %}

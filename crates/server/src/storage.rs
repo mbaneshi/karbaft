@@ -85,6 +85,8 @@ pub struct Files {
     member_uploads: RwLock<Arc<RateLimiter>>,
     /// Members with an upload under way.
     member_busy: Arc<Mutex<HashSet<String>>>,
+    /// How long an upload body may stall, and take in all.
+    upload_timeouts: RwLock<UploadTimeouts>,
     pool: SqlitePool,
     prices: Option<PriceList>,
 }
@@ -103,6 +105,83 @@ impl Files {
         };
         let blob = self.storage.blob().clone();
         Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
+    }
+
+    /// Bytes the site holds: ready files plus the declared size of recent
+    /// unfinished uploads, over every subject and kind. One scan of
+    /// `storage_object`, only when an upload is attempted.
+    pub async fn site_used(&self, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+        let since = karb_core::clock::to_db(
+            now - chrono::Duration::hours(karb_core::storage::UPLOAD_HOURS),
+        );
+        let used: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes
+                                      WHEN state = 'uploading' AND created_at > ? THEN declared_bytes
+                                 END), 0)
+             FROM storage_object WHERE state IN ('ready', 'uploading')",
+        )
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(used.max(0) as u64)
+    }
+
+    /// Refuses with 507 when `incoming` more bytes would pass
+    /// `[storage] site_cap_bytes` (0 = no cap). Concurrent uploads can
+    /// overshoot by at most what they carry at once.
+    pub async fn check_site_cap(
+        &self,
+        cap: u64,
+        incoming: u64,
+        now: DateTime<Utc>,
+    ) -> Result<(), Problem> {
+        if cap == 0 {
+            return Ok(());
+        }
+        let used = self
+            .site_used(now)
+            .await
+            .map_err(|e| Problem::internal(&e.into()))?;
+        if used.saturating_add(incoming) > cap {
+            return Err(Problem::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "storage.site_full",
+                "this site has no room for more files; free some space or ask the owner",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Replaces the upload body timeouts (tests use short ones).
+    pub fn set_upload_timeouts(&self, idle: Duration, total: Duration) {
+        *self.upload_timeouts.write().expect("not poisoned") = UploadTimeouts { idle, total };
+    }
+
+    /// Reads an upload body of at most `max` bytes, giving up when it
+    /// stalls or drags on past [`UploadTimeouts`].
+    pub async fn read_upload_body(&self, body: Body, max: u64) -> Result<Vec<u8>, BodyError> {
+        use futures_util::StreamExt;
+        let t = *self.upload_timeouts.read().expect("not poisoned");
+        let read = async {
+            let mut stream = body.into_data_stream();
+            let mut out = Vec::new();
+            loop {
+                match tokio::time::timeout(t.idle, stream.next()).await {
+                    Err(_) => return Err(BodyError::TimedOut),
+                    Ok(None) => return Ok(out),
+                    Ok(Some(Err(_))) => return Err(BodyError::Interrupted),
+                    Ok(Some(Ok(chunk))) => {
+                        if (out.len() + chunk.len()) as u64 > max {
+                            return Err(BodyError::TooLarge);
+                        }
+                        out.extend_from_slice(&chunk);
+                    }
+                }
+            }
+        };
+        tokio::time::timeout(t.total, read)
+            .await
+            .unwrap_or(Err(BodyError::TimedOut))
     }
 
     /// Plugs in the end-user resolver (the sign-in capability, or a test stub).
@@ -129,6 +208,35 @@ impl Files {
             subject: subject.to_owned(),
         })
     }
+}
+
+/// How long a `small` upload body may take. A slow client holds a
+/// connection, and a member's one upload slot, for as long as the server
+/// waits for it, so both bounds are on.
+#[derive(Debug, Clone, Copy)]
+pub struct UploadTimeouts {
+    /// No byte for this long ends the upload.
+    pub idle: Duration,
+    /// The whole body must have arrived by then, however it trickles.
+    pub total: Duration,
+}
+
+impl Default for UploadTimeouts {
+    /// 10 MiB in 2 minutes is about 90 KiB/s: slow links still finish.
+    fn default() -> Self {
+        UploadTimeouts {
+            idle: Duration::from_secs(20),
+            total: Duration::from_secs(120),
+        }
+    }
+}
+
+/// Why an upload body was not read.
+#[derive(Debug)]
+pub enum BodyError {
+    TooLarge,
+    TimedOut,
+    Interrupted,
 }
 
 /// Frees the member's turn when dropped.
@@ -226,6 +334,7 @@ pub fn build(config: &Config, pool: SqlitePool) -> anyhow::Result<Files> {
         subjects: RwLock::new(Arc::new(NoEndUsers)),
         member_uploads: RwLock::new(member_uploads(0)),
         member_busy: Default::default(),
+        upload_timeouts: RwLock::new(UploadTimeouts::default()),
         pool,
         prices,
     })
@@ -256,6 +365,19 @@ pub fn spawn_sweep(state: &AppState) {
             }
         }
     });
+}
+
+/// The problem an unreadable upload body answers with.
+pub fn body_problem(e: BodyError, max: u64) -> Problem {
+    match e {
+        BodyError::TooLarge => problem(StorageError::TooLarge { max }),
+        BodyError::TimedOut => Problem::new(
+            StatusCode::REQUEST_TIMEOUT,
+            "storage.upload_timeout",
+            "the upload took too long; try again on a better connection",
+        ),
+        BodyError::Interrupted => problem(StorageError::Invalid("upload interrupted".into())),
+    }
 }
 
 /// The problem a storage error answers with.
