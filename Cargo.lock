@@ -1475,6 +1475,7 @@ name = "karb-module-crm"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "karb-core",
  "schemars",
  "serde",
@@ -1598,6 +1599,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-mellipayamak"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-openai-compat"
 version = "0.1.0"
 dependencies = [
@@ -1644,6 +1659,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-zarinpal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-zibal"
 version = "0.1.0"
 dependencies = [
@@ -1681,9 +1710,11 @@ dependencies = [
  "karb-modules",
  "karb-provider-bale",
  "karb-provider-kavenegar",
+ "karb-provider-mellipayamak",
  "karb-provider-openai-compat",
  "karb-provider-s3",
  "karb-provider-smsgate",
+ "karb-provider-zarinpal",
  "karb-provider-zibal",
  "mime_guess",
  "minijinja",

@@ -133,6 +133,19 @@ pub async fn base_lang_in(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
         .unwrap_or_default())
 }
 
+/// Whether the site has a second language switched on: phone fields then
+/// also take an international number (ADR 0028, slice 2c).
+pub async fn foreign_phones_in(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        .and_then(|v| v.get("enabled")?.as_array().map(|a| !a.is_empty()))
+        .unwrap_or(false))
+}
+
 #[derive(Clone)]
 pub struct SettingsStore {
     pool: SqlitePool,
