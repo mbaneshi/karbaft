@@ -10,10 +10,11 @@
 	import { trackingLink } from '../fleet/requests/form';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import ActivityDialog from './ActivityDialog.svelte';
+	import CloseDialog from './CloseDialog.svelte';
 	import DraftDialog from './DraftDialog.svelte';
 	import ReplyDialog from './ReplyDialog.svelte';
 	import { crmInfo, enumLabels, listAll, siteTz } from './data';
-	import { byStage, isOverdue, STAGES, type Stage } from './logic';
+	import { byStage, canCloseDeal, isOverdue, STAGES, type Stage } from './logic';
 	import { CRM } from './messages';
 
 	/**
@@ -37,6 +38,8 @@
 	let activityOpen = $state(false);
 	let replyFor = $state<{ id: string; title: string } | null>(null);
 	let replyOpen = $state(false);
+	let closeFor = $state<{ id: string; title: string } | null>(null);
+	let closeOpen = $state(false);
 	let draftFor = $state<{ id: string; title: string; business: string } | null>(null);
 	let draftOpen = $state(false);
 
@@ -217,6 +220,16 @@
 									replyOpen = true;
 								}}>{CRM.replyAction}</Button
 							>
+							{#if canCloseDeal(stage)}
+								<Button
+									variant="quiet"
+									icon="check"
+									onclick={() => {
+										closeFor = { id: o.id, title };
+										closeOpen = true;
+									}}>{CRM.closeDeal}</Button
+								>
+							{/if}
 							<Button
 								variant="quiet"
 								icon="plus"
@@ -265,6 +278,19 @@
 			attempt++;
 		}}
 	/>
+{/if}
+
+{#if closeFor}
+	{#key closeFor.id}
+		<CloseDialog
+			bind:open={closeOpen}
+			opportunity={closeFor}
+			ondone={() => {
+				toasts.show(CRM.closed(closeFor?.title ?? ''), 'success');
+				attempt++;
+			}}
+		/>
+	{/key}
 {/if}
 
 {#if draftFor}

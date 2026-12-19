@@ -248,7 +248,7 @@ pub enum Stage {
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
+    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -304,6 +304,21 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(extend("x-label" = "بی‌حرکت", "x-hidden" = true))]
     pub stale: bool,
+    /// When the deal was closed; set by `crm.opportunity.mark_won`.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تاریخ بستن قرارداد", "x-widget" = "datetime", "x-hidden" = true))]
+    pub won_at: Option<String>,
+    /// Whole rials (ADR 0003).
+    #[serde(default)]
+    #[schemars(
+        range(min = 0),
+        extend("x-label" = "ارزش قرارداد (ریال)", "x-show-when" = {"stage": "won"})
+    )]
+    pub won_value_rial: Option<i64>,
+    /// Set by the pulse in the same transaction as the referral draft; never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "درخواست معرفی", "x-widget" = "datetime", "x-hidden" = true))]
+    pub referral_asked_at: Option<String>,
 }
 
 impl Entity for Opportunity {
@@ -323,6 +338,9 @@ impl Entity for Opportunity {
         "source_campaign",
         "notes",
         "stale",
+        "won_at",
+        "won_value_rial",
+        "referral_asked_at",
     ];
 
     /// A lost opportunity says why.
@@ -654,7 +672,8 @@ pub enum OutreachKey {
     "x-order" = [
         "key", "cold_sms_enabled", "optout_line", "daily_cap", "quiet_from_hour",
         "quiet_to_hour", "timezone", "recontact_days", "link_base", "pulse_enabled",
-        "followup_asset_tag", "max_followups", "stale_days"
+        "followup_asset_tag", "max_followups", "stale_days",
+        "referral_asset_tag", "referral_after_days"
     ],
     "x-icon" = "settings",
     "x-section" = "audience",
@@ -704,6 +723,19 @@ pub struct OutreachSettings {
     #[serde(default = "default_stale_days")]
     #[schemars(range(min = 1, max = 365), extend("x-label" = "روز تا بی‌حرکت", "x-hint" = "فرصت باز بدون فعالیت پس از این تعداد روز بی‌حرکت علامت می‌خورد."))]
     pub stale_days: u32,
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = "^([a-z0-9][a-z0-9-]{2,39})?$"),
+        extend("x-label" = "برچسب پیام درخواست معرفی", "x-widget" = "text", "x-hint" = "برچسب یک پیام آمادهٔ بانک پیام‌ها؛ خالی: درخواست معرفی پیش‌نویس نمی‌شود.")
+    )]
+    pub referral_asset_tag: String,
+    #[serde(default = "default_referral_after_days")]
+    #[schemars(range(min = 1, max = 365), extend("x-label" = "روز تا درخواست معرفی", "x-hint" = "پس از این تعداد روز از بستن قرارداد، پیش‌نویس درخواست معرفی ساخته می‌شود."))]
+    pub referral_after_days: u32,
+}
+
+fn default_referral_after_days() -> u32 {
+    30
 }
 
 fn default_max_followups() -> u32 {
@@ -744,6 +776,8 @@ impl Default for OutreachSettings {
             followup_asset_tag: String::new(),
             max_followups: default_max_followups(),
             stale_days: default_stale_days(),
+            referral_asset_tag: String::new(),
+            referral_after_days: default_referral_after_days(),
         }
     }
 }
@@ -767,6 +801,8 @@ impl Entity for OutreachSettings {
         "followup_asset_tag",
         "max_followups",
         "stale_days",
+        "referral_asset_tag",
+        "referral_after_days",
     ];
 
     /// A real time zone name, distinct quiet-hour ends (equal would mean
@@ -936,6 +972,67 @@ impl Command for AttachDemo {
     }
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct MarkWonInput {
+    pub opportunity: String,
+    /// Whole rials; absent when the amount is not known yet.
+    #[serde(default)]
+    pub value_rial: Option<i64>,
+}
+
+/// Closes a deal by hand: stage `won`, the close time and amount stored, the
+/// follow-up machinery cleared, one fixed-text note logged. One transaction.
+pub struct MarkWon {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for MarkWon {
+    const NAME: &'static str = "crm.opportunity.mark_won";
+    const DESCRIPTION: &'static str = "Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = MarkWonInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: MarkWonInput) -> Result<Value, CommandError> {
+        if input.value_rial.is_some_and(|v| v < 0) {
+            return Ok(json!({"refused": "value_negative"}));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let found: Option<(String, i64)> =
+            sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
+                .bind(&input.opportunity)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(anyhow::Error::from)?;
+        let Some((data, version)) = found else {
+            return Err(CommandError::EntityNotFound);
+        };
+        let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        if matches!(data["stage"].as_str(), Some("won" | "lost" | "onboarding")) {
+            return Ok(json!({"refused": "already_closed"}));
+        }
+        let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        data["stage"] = json!("won");
+        data["won_at"] = json!(now);
+        data["won_value_rial"] = json!(input.value_rial);
+        data["next_follow_up"] = Value::Null;
+        data["stale"] = json!(false);
+        tx.update(ctx, Opportunity::TYPE, &input.opportunity, data, version)
+            .await?;
+        tx.create(
+            ctx,
+            Activity::TYPE,
+            json!({"opportunity": input.opportunity, "kind": "note",
+                   "occurred_at": now, "summary": "قرارداد بسته شد"}),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"stage": "won", "won_at": now}))
+    }
+}
+
 /// Whether `tag` has the shape `attach_demo` mints: 12 lowercase hex.
 fn valid_demo_tag(tag: &str) -> bool {
     tag.len() == 12 && tag.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -1078,6 +1175,7 @@ impl Module for Crm {
         m.setup(guard::SETUP);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
+        m.command_with(|db| MarkWon { db });
         m.command_with(|db| OpenDemoLink { db });
         m.command_with(|db| outreach::DraftOutreach { db });
         m.command_with(|db| outreach::CheckOutreach { db });
@@ -1102,7 +1200,7 @@ pub use guard::SETUP as GUARD_SETUP;
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
-pub use pulse::FOLLOWUP_REASON;
+pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]
 mod tests;

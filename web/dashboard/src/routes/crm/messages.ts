@@ -3,6 +3,10 @@ import { bilingual } from '$lib/i18n';
 import { CRM as EN_CRM } from '$lib/messages/en/crm';
 
 /** Copy for the CRM screens (plain words, Persian digits through `faDigits`). */
+/** One string for the client check and the server's `referral_tag_shape` refusal. */
+const REFERRAL_TAG_SHAPE =
+	'برچسب پیام درخواست معرفی باید خالی باشد یا ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.';
+
 export const CRM = bilingual({
 	pipeline: 'خط فروش',
 	pipelineIntro: 'هر فرصت فروش در ستون مرحله‌اش. با تغییر مرحله، تغییر در تاریخچه ثبت می‌شود.',
@@ -156,6 +160,19 @@ export const CRM = bilingual({
 	maxFollowups: 'حداکثر تعداد پیگیری',
 	staleDays: 'روز تا بی‌حرکت شدن فرصت',
 	followupBadge: 'پیگیری',
+	referralBadge: 'درخواست معرفی',
+	referralTag: 'برچسب پیام درخواست معرفی',
+	referralTagHint: 'خالی یعنی درخواست معرفی خاموش است.',
+	referralAfterDays: 'روز پس از بستن قرارداد تا درخواست معرفی',
+	settingsBadReferralTag: REFERRAL_TAG_SHAPE,
+	closeDeal: 'قرارداد بستیم',
+	closeDealTitle: (t: string) => `قرارداد «${t}» بسته شد؟`,
+	closeDealAmount: 'مبلغ قرارداد (تومان)',
+	closeDealHint: 'اختیاری. اگر ننویسید، ارزش تخمینی فرصت می‌ماند.',
+	closeDealConfirm: 'این فرصت «برنده» ثبت می‌شود و با این دکمه برگشت‌پذیر نیست. مطمئنید؟',
+	closeDealBadAmount: 'مبلغ را به‌صورت عدد صحیح و بدون منفی بنویسید.',
+	closeDealSubmit: 'بله، قرارداد بسته شد',
+	closed: (title: string) => `«${title}» برنده ثبت شد.`,
 	staleBadge: 'بی‌حرکت',
 	hasOpenDraft: 'پیش‌نویس در صف تأیید',
 	settingsBadFollowupTag: 'برچسب پیام پیگیری باید ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.',
@@ -190,6 +207,10 @@ export const CRM = bilingual({
 		placeholder_unfilled: 'در متن جای‌خالیِ پرنشده مانده است. متن پیام را اصلاح کنید یا پیش‌نویس را رد کنید.',
 		max_followups_range: 'حداکثر تعداد پیگیری باید بین ۰ و ۱۰ باشد.',
 		stale_days_range: 'تعداد روز بی‌حرکتی باید بین ۱ و ۳۶۵ باشد.',
+		already_closed: 'این فرصت دیگر باز نیست (قرارداد بسته شده، از دست رفته یا در راه‌اندازی)؛ صفحه را دوباره باز کنید.',
+		value_negative: 'مبلغ قرارداد نمی‌تواند منفی باشد.',
+		referral_days_range: 'تعداد روز تا درخواست معرفی باید بین ۱ و ۳۶۵ باشد.',
+		referral_tag_shape: REFERRAL_TAG_SHAPE,
 		followup_tag_shape: 'برچسب پیام پیگیری باید ۳ تا ۴۰ نویسهٔ انگلیسی کوچک، عدد یا خط تیره باشد و با خط تیره شروع نشود.',
 		limits_unavailable: 'سقف‌ها و ساعت سکوت را نتوانستیم بسنجیم، پس چیزی فرستاده نمی‌شود. کمی بعد دوباره امتحان کنید.'
 	} as Record<string, string>,

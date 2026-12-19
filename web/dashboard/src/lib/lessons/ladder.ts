@@ -1,6 +1,8 @@
+import { bilingual } from '../i18n';
+import * as EN_LESSONS from '../messages/en/lessons';
 import type { Lesson } from './types';
 
-export const ladder: Lesson = {
+export const ladder: Lesson = bilingual<Lesson>({
 	id: 'ladder',
 	title: 'صفحه، بخش، بلوک و چیدمان یعنی چه؟',
 	short: 'بخش و بلوک',
@@ -21,4 +23,4 @@ export const ladder: Lesson = {
 		{ term: 'چیدمان', meaning: 'شکل نمایش یک بلوک؛ مثلاً بنر می‌تواند وسط‌چین باشد یا با عکس در یک طرف.' }
 	],
 	screen: { href: '/e/page', label: 'صفحه‌ها' }
-};
+}, EN_LESSONS.ladder);
