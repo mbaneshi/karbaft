@@ -17,7 +17,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { crmInfo, listAll } from '../data';
 	import { CRM } from '../messages';
-	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsError, isFollowUp, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
+	import { channelLabel, DEFAULT_SETTINGS, newestFirst, refusalMessage, settingsError, isFollowUp, isReferral, settingsPatch, stateLabel, visibleInQueue, waitsForFounder } from './logic';
 
 	/**
 	 * The outreach approval queue. Nothing here sends by itself: a draft is
@@ -212,6 +212,7 @@
 		settingsFailure = '';
 		form.link_base = form.link_base.trim();
 		form.followup_asset_tag = form.followup_asset_tag.trim();
+		form.referral_asset_tag = form.referral_asset_tag.trim();
 		const invalid = settingsError(form);
 		if (invalid) {
 			settingsFailure = invalid;
@@ -262,6 +263,7 @@
 			<div class="head">
 				<Badge tone={state === 'failed' ? 'danger' : 'neutral'}>{stateLabel(state)}</Badge>
 				{#if isFollowUp(r.data.reason)}<Badge tone="info">{CRM.followupBadge}</Badge>{/if}
+				{#if isReferral(r.data.reason)}<Badge tone="info">{CRM.referralBadge}</Badge>{/if}
 				<span class="sub">{channelLabel(String(r.data.channel))}</span>
 				<code dir="ltr" class="tag">{String(r.data.asset_tag ?? '')}</code>
 				{#if r.updated_at}<span class="sub">{jalali(r.updated_at)}</span>{/if}
@@ -328,6 +330,8 @@
 			<TextField id="out-followup-tag" label={CRM.followupTag} bind:value={form.followup_asset_tag} dir="ltr" />
 			<NumberField id="out-max-followups" label={CRM.maxFollowups} min={0} max={10} bind:value={form.max_followups as number | null} />
 			<NumberField id="out-stale-days" label={CRM.staleDays} min={1} max={365} bind:value={form.stale_days as number | null} />
+			<TextField id="out-referral-tag" label={CRM.referralTag} hint={CRM.referralTagHint} bind:value={form.referral_asset_tag} dir="ltr" />
+			<NumberField id="out-referral-days" label={CRM.referralAfterDays} min={1} max={365} bind:value={form.referral_after_days as number | null} />
 			<Checkbox id="out-cold" label={CRM.coldSms} bind:checked={form.cold_sms_enabled} />
 			<p class="warning">{CRM.coldSmsWarning}</p>
 			{#if settingsFailure}<p class="reason" role="alert" data-testid="settings-error">{settingsFailure}</p>{/if}

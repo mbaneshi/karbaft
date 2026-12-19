@@ -474,8 +474,8 @@ fn spawn_appointments_due(state: &AppState) {
 
 const CRM_PULSE_EVERY: Duration = Duration::from_secs(10 * 60);
 
-/// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups are
-/// drafted and stale opportunities flagged (the command itself checks that
+/// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups and
+/// referral asks are drafted and stale opportunities flagged (the command itself checks that
 /// the owner switched the pulse on). A build or site without the CRM module
 /// skips quietly; a failure is retried next tick, a panic restarts the task.
 /// The log line carries counts only, never names, numbers or bodies.
@@ -508,9 +508,14 @@ fn spawn_crm_pulse(state: &AppState) {
                 {
                     Ok(out) => {
                         let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        if n("drafted") + n("stale_marked") + n("stale_cleared") > 0 {
+                        let total = n("drafted")
+                            + n("referrals_drafted")
+                            + n("stale_marked")
+                            + n("stale_cleared");
+                        if total > 0 {
                             tracing::info!(
                                 drafted = n("drafted"),
+                                referrals_drafted = n("referrals_drafted"),
                                 stale_marked = n("stale_marked"),
                                 stale_cleared = n("stale_cleared"),
                                 "crm pulse run"

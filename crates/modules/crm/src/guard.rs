@@ -29,6 +29,17 @@
 //! fills it. Its contact and channel are not pinned: they do not change any
 //! opportunity's count.
 //!
+//! A referral ask (S6; its `reason` starts with
+//! [`REFERRAL_REASON`](crate::pulse::REFERRAL_REASON)) is a pulse draft too,
+//! so it gets the same treatment through the same side tables (they hold
+//! every *marked* draft, not only follow-ups): the generic commands cannot
+//! create one, turn a draft into one, change its reason, move it or delete
+//! it. It is never counted toward `max_followups` (that count reads the
+//! follow-up marker only); one ask per opportunity is held by the referral
+//! draft itself, which this guard keeps from being deleted, retagged or
+//! moved (the pulse refuses with `already_asked` when one exists, in any
+//! state). The opportunity's `referral_asked_at` is only a fast filter.
+//!
 //! What a draft was before an update is kept in a module-owned side table
 //! (`crm_outreach_draft_guard`), because an update hook sees only the new
 //! data. A draft with no guard row counts as decided (fail closed); boot
@@ -59,6 +70,7 @@ pub const SETUP: &str = "
     INSERT INTO crm_outreach_followup (id, reason)
         SELECT id, json_extract(data, '$.reason') FROM crm_crm_outreach_draft
         WHERE instr(COALESCE(json_extract(data, '$.reason'), ''), 'پیگیری خودکار') = 1
+           OR instr(COALESCE(json_extract(data, '$.reason'), ''), 'درخواست معرفی') = 1
         ON CONFLICT(id) DO UPDATE SET reason = excluded.reason;
     CREATE TABLE IF NOT EXISTS crm_outreach_followup_opportunity (
         id TEXT PRIMARY KEY,
@@ -66,7 +78,8 @@ pub const SETUP: &str = "
     );
     INSERT INTO crm_outreach_followup_opportunity (id, opportunity)
         SELECT id, json_extract(data, '$.opportunity') FROM crm_crm_outreach_draft
-        WHERE instr(COALESCE(json_extract(data, '$.reason'), ''), 'پیگیری خودکار') = 1
+        WHERE (instr(COALESCE(json_extract(data, '$.reason'), ''), 'پیگیری خودکار') = 1
+               OR instr(COALESCE(json_extract(data, '$.reason'), ''), 'درخواست معرفی') = 1)
           AND json_extract(data, '$.opportunity') IS NOT NULL
         ON CONFLICT(id) DO NOTHING;";
 
@@ -159,13 +172,14 @@ async fn remember(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow
     Ok(())
 }
 
+/// The reason of a draft only the pulse writes (a follow-up or a referral ask).
 fn marked(data: &Value) -> Option<&str> {
     data["reason"]
         .as_str()
-        .filter(|r| r.starts_with(crate::pulse::FOLLOWUP_REASON))
+        .filter(|r| crate::pulse::MARKERS.iter().any(|m| r.starts_with(m)))
 }
 
-/// The stored reason of a follow-up draft; `None` for any other draft.
+/// The stored reason of a marked draft; `None` for any other draft.
 async fn followup_reason(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<String>> {
     Ok(
         sqlx::query_as::<_, (String,)>("SELECT reason FROM crm_outreach_followup WHERE id = ?")
@@ -230,7 +244,7 @@ pub(crate) async fn draft_created(
         );
     }
     if !sealed && marked(data).is_some() {
-        anyhow::bail!("outreach guard: only the pulse writes a follow-up draft");
+        anyhow::bail!("outreach guard: only the pulse writes a follow-up or referral draft");
     }
     remember_followup(conn, id, data).await?;
     remember(conn, id, data).await
@@ -295,8 +309,9 @@ pub(crate) async fn settings_written(conn: &mut SqliteConnection) -> anyhow::Res
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_backfill_uses_the_follow_up_marker() {
-        let marker = format!("'{}'", crate::pulse::FOLLOWUP_REASON);
-        assert!(super::SETUP.contains(&marker));
+    fn the_backfill_uses_the_markers() {
+        for m in crate::pulse::MARKERS {
+            assert_eq!(super::SETUP.matches(&format!("'{m}'")).count(), 2, "{m}");
+        }
     }
 }

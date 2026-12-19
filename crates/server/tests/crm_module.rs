@@ -447,3 +447,39 @@ async fn crm_pulse_runs_as_system_and_an_agent_is_refused() {
         "a visitor must not run the pulse"
     );
 }
+
+/// `crm.opportunity.mark_won` is `Ask`: an agent needs approval and a visitor
+/// is refused, whatever permissions they hold.
+#[tokio::test]
+async fn crm_mark_won_needs_approval_for_an_agent_and_refuses_a_visitor() {
+    use karb_core::{
+        auth::{Actor, ActorKind},
+        command::CommandError,
+        ctx::Ctx,
+    };
+    let (_app, state, _d) = setup().await;
+    let input = json!({"opportunity": "nope"});
+
+    let agent = Ctx::system(Actor {
+        sub: "agent".into(),
+        username: "agent".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    });
+    assert!(matches!(
+        state
+            .commands
+            .run(&agent, "crm.opportunity.mark_won", input.clone())
+            .await,
+        Err(CommandError::NeedsApproval)
+    ));
+
+    let visitor = Ctx::system(Actor::visitor(vec![]));
+    assert!(matches!(
+        state
+            .commands
+            .run(&visitor, "crm.opportunity.mark_won", input)
+            .await,
+        Err(CommandError::Forbidden { .. })
+    ));
+}

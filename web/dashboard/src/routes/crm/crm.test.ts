@@ -30,7 +30,8 @@ import {
 	funnel,
 	keysOf,
 	readImport,
-	summarize
+	summarize,
+	tomanToRial
 } from './logic';
 
 const header = CSV_COLUMNS.join(',');
@@ -400,5 +401,26 @@ describe('demo from an opportunity (#415)', () => {
 		expect(url.pathname.endsWith('/fleet/requests')).toBe(true);
 		expect(Object.fromEntries(url.searchParams)).toEqual({ opp: 'o1', business: 'کلینیک الف', city: 'شیراز', pack: 'dental' });
 		expect(screen.getByTestId('tracking-link').textContent).toContain(CRM.linkCaveat);
+	});
+});
+
+describe('tomanToRial (#415)', () => {
+	it.each([
+		['', undefined],
+		['   ', undefined],
+		['0', 0],
+		['1500', 15000],
+		['۲٬۵۰۰٬۰۰۰', 25000000],
+		['2.5', null],
+		['-5', null],
+		['abc', null],
+		['999999999999999999', null],
+		['900000000000001', null]
+	])('%j -> %j', (text, want) => {
+		expect(tomanToRial(text)).toBe(want);
+	});
+
+	it('accepts the largest amount under the cap', () => {
+		expect(tomanToRial('900000000000000')).toBe(9e15);
 	});
 });
