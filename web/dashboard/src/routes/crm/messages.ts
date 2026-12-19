@@ -1,7 +1,9 @@
 import { faDigits } from '$lib/components/digits';
+import { bilingual } from '$lib/i18n';
+import { CRM as EN_CRM } from '$lib/messages/en/crm';
 
 /** Copy for the CRM screens (plain words, Persian digits through `faDigits`). */
-export const CRM = {
+export const CRM = bilingual({
 	pipeline: 'خط فروش',
 	pipelineIntro: 'هر فرصت فروش در ستون مرحله‌اش. با تغییر مرحله، تغییر در تاریخچه ثبت می‌شود.',
 	importTitle: 'ورود کسب‌وکارها از فایل',
@@ -192,4 +194,4 @@ export const CRM = {
 		limits_unavailable: 'سقف‌ها و ساعت سکوت را نتوانستیم بسنجیم، پس چیزی فرستاده نمی‌شود. کمی بعد دوباره امتحان کنید.'
 	} as Record<string, string>,
 	refusalUnknown: (code: string) => `پیام فرستاده نشد و دلیلش را نمی‌شناسیم (کد: \u200E${code}\u200E). پیش‌نویس را دوباره بررسی کنید.`
-};
+}, EN_CRM);
