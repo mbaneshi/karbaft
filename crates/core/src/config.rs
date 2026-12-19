@@ -37,6 +37,10 @@ pub struct Config {
     /// payments capability, and top-up is refused.
     #[serde(default)]
     pub zibal: Option<ZibalConfig>,
+    /// `[zarinpal]`: ZarinPal as the payment gateway instead of Zibal. A site
+    /// has ONE payment provider: setting both is a startup error.
+    #[serde(default)]
+    pub zarinpal: Option<ZarinpalConfig>,
     /// `[wallet]`: operator settings for the prepaid wallet (#59).
     #[serde(default)]
     pub wallet: Option<WalletConfig>,
@@ -408,6 +412,74 @@ impl std::fmt::Debug for ZibalConfig {
     }
 }
 
+/// `[zarinpal]`. Hand-deserialized like `BaleConfig`: no error quotes a value,
+/// so the merchant id cannot leak through a config error.
+#[derive(Clone)]
+pub struct ZarinpalConfig {
+    /// Secret: never logged or shown. Fake ids work on the sandbox api_base.
+    pub merchant: String,
+    /// Default `https://payment.zarinpal.com/ (sandbox: https://sandbox.zarinpal.com/)`.
+    pub api_base: Option<url::Url>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for ZarinpalConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<ZarinpalConfig, D::Error> {
+        use serde::de::Error;
+        let toml::Value::Table(t) = toml::Value::deserialize(d)? else {
+            return Err(D::Error::custom("[zarinpal] must be a table"));
+        };
+        if let Some(k) = t
+            .keys()
+            .find(|k| !matches!(k.as_str(), "merchant" | "api_base" | "timeout_secs"))
+        {
+            let k: String = k.chars().take(32).collect();
+            return Err(D::Error::custom(format!(
+                "unknown key `{k}` in [zarinpal]; expected `merchant`, `api_base` or `timeout_secs`"
+            )));
+        }
+        let merchant = match t.get("merchant") {
+            Some(toml::Value::String(s)) if !s.trim().is_empty() => s.clone(),
+            Some(toml::Value::String(_)) => {
+                return Err(D::Error::custom("[zarinpal] merchant is empty"));
+            }
+            Some(_) => return Err(D::Error::custom("[zarinpal] merchant must be a string")),
+            None => return Err(D::Error::custom("[zarinpal] merchant is missing")),
+        };
+        let api_base = match t.get("api_base") {
+            None => None,
+            Some(toml::Value::String(s)) => Some(url::Url::parse(s).map_err(|e| {
+                D::Error::custom(format!("[zarinpal] api_base is not a valid url: {e}"))
+            })?),
+            Some(_) => return Err(D::Error::custom("[zarinpal] api_base must be a string")),
+        };
+        let timeout_secs = match t.get("timeout_secs") {
+            None => 20,
+            Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[zarinpal] timeout_secs must be a positive integer",
+                ));
+            }
+        };
+        Ok(ZarinpalConfig {
+            merchant,
+            api_base,
+            timeout_secs,
+        })
+    }
+}
+
+impl std::fmt::Debug for ZarinpalConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ZarinpalConfig")
+            .field("merchant", &"[redacted]")
+            .field("api_base", &self.api_base.as_ref().map(|u| u.as_str()))
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
+}
+
 /// `[wallet]` in the site config file. Owned by the operator (`[operator]`),
 /// never editable from the dashboard.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -554,7 +626,8 @@ impl std::fmt::Debug for AiConfig {
 /// Hand-deserialized so no error quotes a value.
 #[derive(Clone)]
 pub struct SmsConfig {
-    /// `"kavenegar"` or `"smsgate"` (a phone running SMSGate's local server).
+    /// `"kavenegar"`, `"mellipayamak"` or `"smsgate"` (a phone running
+    /// SMSGate's local server).
     pub provider: String,
     /// File holding the provider secret. A bare file name is a per-site
     /// key file (see [`resolve_key_file`]); `Config::load` stores the
@@ -562,9 +635,10 @@ pub struct SmsConfig {
     pub key_file: PathBuf,
     /// Required for smsgate (the phone's address, e.g. `http://<ip>:8080`).
     pub api_base: Option<url::Url>,
-    /// Kavenegar's sender line number; absent: the account default.
+    /// Sender line number. Kavenegar: absent means the account default;
+    /// mellipayamak: the private line, required.
     pub sender: Option<String>,
-    /// smsgate only, required: the Basic-auth user.
+    /// Required for smsgate (the Basic-auth user) and mellipayamak (the panel login).
     pub user: Option<String>,
     /// smsgate only: messages per day (provider default 20).
     pub daily_cap: Option<u32>,
@@ -622,28 +696,30 @@ impl<'de> Deserialize<'de> for SmsConfig {
         };
         let provider =
             string("provider")?.ok_or_else(|| D::Error::custom("[[sms]] provider is missing"))?;
-        let gate = match provider.as_str() {
-            "kavenegar" => false,
-            "smsgate" => true,
+        let (gate, melli) = match provider.as_str() {
+            "kavenegar" => (false, false),
+            "smsgate" => (true, false),
+            "mellipayamak" => (false, true),
             _ => {
                 return Err(D::Error::custom(
-                    "[[sms]] provider is not supported; expected `kavenegar` or `smsgate`",
+                    "[[sms]] provider is not supported; expected `kavenegar`, `smsgate` or \
+                     `mellipayamak`",
                 ));
             }
         };
-        let only = |key: &str, for_gate: bool| -> Result<(), D::Error> {
-            if t.contains_key(key) && gate != for_gate {
+        let only = |key: &str, ok: bool, names: &str| -> Result<(), D::Error> {
+            if t.contains_key(key) && !ok {
                 return Err(D::Error::custom(format!(
-                    "[[sms]] {key} applies only to provider `{}`",
-                    if for_gate { "smsgate" } else { "kavenegar" }
+                    "[[sms]] {key} applies only to provider {names}"
                 )));
             }
             Ok(())
         };
-        for k in ["user", "daily_cap", "cooldown_secs"] {
-            only(k, true)?;
+        only("user", gate || melli, "`smsgate` or `mellipayamak`")?;
+        for k in ["daily_cap", "cooldown_secs"] {
+            only(k, gate, "`smsgate`")?;
         }
-        only("sender", false)?;
+        only("sender", !gate, "`kavenegar` or `mellipayamak`")?;
         let key_file =
             string("key_file")?.ok_or_else(|| D::Error::custom("[[sms]] key_file is missing"))?;
         let api_base = string("api_base")?
@@ -654,6 +730,11 @@ impl<'de> Deserialize<'de> for SmsConfig {
         if gate && (api_base.is_none() || user.is_none()) {
             return Err(D::Error::custom(
                 "[[sms]] provider `smsgate` needs `api_base` and `user`",
+            ));
+        }
+        if melli && user.is_none() {
+            return Err(D::Error::custom(
+                "[[sms]] provider `mellipayamak` needs `user`",
             ));
         }
         let daily_cap = int("daily_cap", 1)?

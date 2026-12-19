@@ -53,6 +53,32 @@ Registering a runner needs a GitHub token, so it is a founder step.
 5. Switch on: `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`.
 6. Switch off: `gh variable delete CI_RUNNER --repo mbaneshi/karbaft`.
 
+## Three runners on `ubu` (one job at a time per runner)
+
+One runner runs one job at a time, so the seven parallel `rust` jobs would queue behind each
+other. `ubu` has 8 CPUs: run three runners side by side, each in its own folder, with the same
+label. Repeat for `runner-2` and `runner-3`, with a fresh token from the "New self-hosted runner"
+page each time (a token is good for one hour):
+
+```bash
+sudo -iu karbci
+mkdir runner-2 && cd runner-2
+# the download commands from the GitHub page, then:
+./config.sh --url https://github.com/mbaneshi/karbaft --token <TOKEN> \
+  --name ubu-karb-ci-2 --labels karb-ci --unattended --replace
+exit
+sudo bash -c 'cd /home/karbci/runner-2 && ./svc.sh install karbci && ./svc.sh start'
+```
+
+Each runner keeps its own work folder and build cache (about 20 GB each): check `df -h /` first.
+
+### The fault of 2026-12-18 (fixed in CI)
+
+`dashboard-e2e` and `site-e2e` run in a root container. The files they left in the runner's work
+folder (`.git`, `node_modules`, `.svelte-kit`) belonged to root, so the next job's checkout failed
+with `Permission denied`. Both jobs now end with a step that gives the workspace back to the runner
+user. If it ever happens again: `sudo rm -rf /home/karbci/actions-runner/_work/karbaft`.
+
 ## Trial
 
 Turn it on, push one branch, and compare the `rust` job times with the table in the PR that

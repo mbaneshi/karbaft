@@ -10,6 +10,25 @@ use serde::Deserialize;
 
 const KINDS: [&str; 4] = ["condition", "document", "inquiry", "cost"];
 
+/// The longest v2 text field (characters).
+const MAX_META_CHARS: usize = 200;
+
+/// A blank text is the same as a missing one.
+fn present(v: &Option<String>) -> Option<&str> {
+    v.as_deref().filter(|s| !s.trim().is_empty())
+}
+
+/// The three applicant flags from the source's receiver types, by plain
+/// substring (they equal rah-andaz's own flags on its catalogue). An unknown
+/// text sets none.
+fn applicant_flags(receiver_types: &str) -> (bool, bool, bool) {
+    (
+        receiver_types.contains("اشخاص حقیقی"),
+        receiver_types.contains("اشخاص حقوقی"),
+        receiver_types.contains("اتباع خارجی"),
+    )
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ItemIn {
@@ -21,6 +40,15 @@ pub struct ItemIn {
     pub description: Option<String>,
     #[serde(default)]
     pub amount: Option<String>,
+    /// Inquiries only: the gateway that answers, e.g. «درگاه ملی مجوزها».
+    #[serde(default)]
+    pub gateway: Option<String>,
+    /// Inquiries only: «برخط» (online) or «غیر برخط» (offline), as the source writes it.
+    #[serde(default)]
+    pub mode: Option<String>,
+    /// Inquiries only: the authority that answers.
+    #[serde(default)]
+    pub answered_by: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -48,6 +76,9 @@ pub struct LicenseIn {
     pub validity: Option<String>,
     pub source_url: String,
     pub retrieved_at: String,
+    /// Who may apply, as the source writes it (a comma-separated list).
+    #[serde(default)]
+    pub receiver_types: Option<String>,
     #[serde(default)]
     pub items: Vec<ItemIn>,
 }
@@ -56,6 +87,11 @@ pub struct LicenseIn {
 #[serde(deny_unknown_fields)]
 pub struct ImportInput {
     pub licenses: Vec<LicenseIn>,
+    /// Recompute the base kit and the families after this batch, in the same
+    /// transaction. Set it on the last batch of a bulk load: `karb data import`
+    /// runs only `*.import` commands, so this is how an operator derives.
+    #[serde(default)]
+    pub derive: bool,
 }
 
 pub struct Import {
@@ -80,6 +116,12 @@ fn check(input: &ImportInput) -> Result<(), CommandError> {
                 "id must be letters, digits, _ or - and not reserved",
             ));
         }
+        if too_long(&l.receiver_types) {
+            return Err(invalid(
+                format!("/licenses/{i}/receiver_types"),
+                "at most 200 characters",
+            ));
+        }
         for (j, it) in l.items.iter().enumerate() {
             if !KINDS.contains(&it.kind.as_str()) {
                 return Err(invalid(
@@ -87,9 +129,26 @@ fn check(input: &ImportInput) -> Result<(), CommandError> {
                     "kind must be condition, document, inquiry or cost",
                 ));
             }
+            for (name, v) in [
+                ("gateway", &it.gateway),
+                ("mode", &it.mode),
+                ("answered_by", &it.answered_by),
+            ] {
+                if too_long(v) {
+                    return Err(invalid(
+                        format!("/licenses/{i}/items/{j}/{name}"),
+                        "at most 200 characters",
+                    ));
+                }
+            }
         }
     }
     Ok(())
+}
+
+fn too_long(v: &Option<String>) -> bool {
+    v.as_deref()
+        .is_some_and(|s| s.chars().count() > MAX_META_CHARS)
 }
 
 fn failed(e: sqlx::Error) -> CommandError {
@@ -110,11 +169,19 @@ impl Command for Import {
         let mut tx = self.db.write(Self::NAME).await?;
         for l in &input.licenses {
             let conn = tx.conn();
-            sqlx::query("DELETE FROM licenses_item WHERE license_id = ?")
-                .bind(&l.id)
-                .execute(&mut *conn)
-                .await
-                .map_err(failed)?;
+            // A replaced licence loses its v2 rows too, family included: it is
+            // in no family until `licenses.derive` runs again.
+            for delete in [
+                "DELETE FROM licenses_item WHERE license_id = ?",
+                "DELETE FROM licenses_item_meta WHERE license_id = ?",
+                "DELETE FROM licenses_license_meta WHERE license_id = ?",
+            ] {
+                sqlx::query(delete)
+                    .bind(&l.id)
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(failed)?;
+            }
             sqlx::query(
                 "INSERT INTO licenses_license (id, code, title, official_title, issuer, sector,
                     introduction, guide, receive_method, issue_duration, validity, source_url,
@@ -157,19 +224,69 @@ impl Command for Import {
                 .execute(&mut *conn)
                 .await
                 .map_err(failed)?;
+                let (gateway, mode, by) = (
+                    present(&it.gateway),
+                    present(&it.mode),
+                    present(&it.answered_by),
+                );
+                if gateway.is_some() || mode.is_some() || by.is_some() {
+                    sqlx::query(
+                        "INSERT INTO licenses_item_meta
+                            (license_id, kind, seq, gateway, mode, answered_by)
+                         VALUES (?, ?, ?, ?, ?, ?)",
+                    )
+                    .bind(&l.id)
+                    .bind(&it.kind)
+                    .bind(it.seq)
+                    .bind(gateway)
+                    .bind(mode)
+                    .bind(by)
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(failed)?;
+                }
+            }
+            if let Some(receivers) = present(&l.receiver_types) {
+                let (person, company, foreign) = applicant_flags(receivers);
+                sqlx::query(
+                    "INSERT INTO licenses_license_meta
+                        (license_id, receiver_types, for_person, for_company, for_foreign)
+                     VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(&l.id)
+                .bind(receivers)
+                .bind(person)
+                .bind(company)
+                .bind(foreign)
+                .execute(&mut *conn)
+                .await
+                .map_err(failed)?;
             }
         }
+        let derived = if input.derive {
+            Some(crate::derive_cmd::run(&mut tx).await?)
+        } else {
+            None
+        };
         tx.audit(
             ctx,
             Audit {
                 entity_type: "licenses_license",
                 entity_id: "batch",
                 event: "licenses_license.imported",
-                changed: &["licenses"],
+                changed: if derived.is_some() {
+                    &["licenses", "checks", "families"]
+                } else {
+                    &["licenses"]
+                },
             },
         )
         .await?;
         tx.commit().await?;
-        Ok(serde_json::json!({"imported": input.licenses.len()}))
+        let mut out = serde_json::json!({"imported": input.licenses.len()});
+        if let Some(d) = derived {
+            out["derived"] = d;
+        }
+        Ok(out)
     }
 }

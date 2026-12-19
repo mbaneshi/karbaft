@@ -2,7 +2,7 @@
 //! Placeholders (`[PHONE_1]`, `[EMAIL_1]`, `[CARD_1]`) are stable within one
 //! `Redactor`, and `restore` puts the originals back.
 
-use crate::types::phone::normalize_ir_mobile;
+use crate::types::phone::{normalize_international, normalize_ir_mobile};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -157,7 +157,8 @@ impl Redactor {
                 k = e + 1;
                 continue;
             }
-            // Phone: longest run of joined tokens (up to 14 digits) that normalizes.
+            // Phone: longest run of joined tokens (up to 15 digits) that normalizes
+            // as an Iranian mobile or an international number.
             let first = toks[k].0;
             let open = first > 0 && chars[first - 1] == '(' && !taken[first - 1];
             let mut paren = false;
@@ -172,17 +173,29 @@ impl Redactor {
                         break;
                     }
                 }
-                digits += ndig(toks[j]);
-                if digits > 14 {
+                // A token that opens with `+` starts the next number.
+                if j > k && chars[toks[j].0] == '+' {
                     break;
                 }
-                if digits >= 10 {
+                digits += ndig(toks[j]);
+                if digits > 15 {
+                    break;
+                }
+                if digits >= 8 {
                     let canon: String = chars[first..toks[j].1]
                         .iter()
                         .filter_map(|&c| digit_val(c))
                         .map(|d| char::from(b'0' + d))
                         .collect();
-                    if let Some(n) = normalize_ir_mobile(&canon) {
+                    // An international number needs its `+` or `00`.
+                    let plus = if chars[first] == '+' { "+" } else { "" };
+                    let found = if digits >= 10 {
+                        normalize_ir_mobile(&canon)
+                    } else {
+                        None
+                    }
+                    .or_else(|| normalize_international(&format!("{plus}{canon}")));
+                    if let Some(n) = found {
                         best = Some((j, n));
                     }
                 }
@@ -340,5 +353,52 @@ mod tests {
     #[test]
     fn digits_inside_email_are_not_a_phone() {
         assert_eq!(Redactor::default().redact("09123456789@x.ir"), "[EMAIL_1]");
+    }
+
+    #[test]
+    fn redact_international_numbers() {
+        for (i, o) in [
+            ("call +44 20 7946 0958 today", "call [PHONE_1] today"),
+            ("0044 20 7946 0958", "[PHONE_1]"),
+            ("+971-50-123-4567.", "[PHONE_1]."),
+            ("+۴۴ ۲۰ ۷۹۴۶ ۰۹۵۸", "[PHONE_1]"),
+            ("(+1) 415 555 0100", "[PHONE_1]"),
+        ] {
+            let mut r = Redactor::default();
+            let red = r.redact(i);
+            assert_eq!(red, o, "{i}");
+            assert!(!red.contains("7946") && !red.contains("4567"), "{red}");
+        }
+        // Two spellings of one number share a placeholder; restore round-trips.
+        let mut r = Redactor::default();
+        let x = "+44 20 7946 0958 or 0044 20 7946 0958 and +49 30 1234 5678";
+        let red = r.redact(x);
+        assert_eq!(red, "[PHONE_1] or [PHONE_1] and [PHONE_2]");
+        assert_eq!(
+            r.restore(&red),
+            "+44 20 7946 0958 or +44 20 7946 0958 and +49 30 1234 5678"
+        );
+    }
+
+    #[test]
+    fn international_numbers_do_not_catch_prices_years_or_short_ids() {
+        for s in [
+            "قیمت 1500000000 ریال",
+            "order 12345678 shipped",
+            "year 2026 and 1405",
+            "+5 items, +12 more",
+            "SKU 0012-34",
+        ] {
+            assert_eq!(Redactor::default().redact(s), s, "{s}");
+        }
+    }
+
+    #[test]
+    fn an_iranian_number_with_plus_98_is_still_the_iranian_one() {
+        let mut r = Redactor::default();
+        assert_eq!(
+            r.redact("+98 912 345 6789 و 09123456789"),
+            "[PHONE_1] و [PHONE_1]"
+        );
     }
 }
