@@ -1200,7 +1200,7 @@ pub use guard::SETUP as GUARD_SETUP;
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
-pub use pulse::FOLLOWUP_REASON;
+pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]
 mod tests;
