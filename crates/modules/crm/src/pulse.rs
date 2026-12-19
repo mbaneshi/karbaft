@@ -19,10 +19,16 @@
 //! that keeps each opportunity to one ask (skip `already_asked`). Referral asks share the tick's
 //! [`BATCH`] with follow-ups and do not count toward `max_followups`; an
 //! empty `referral_asset_tag` turns them off.
+//!
+//! One bad row does not stop the tick (#566): a row whose opportunity,
+//! business, contact or last outreach is gone or cannot be read, or whose
+//! write-back the schema refuses, is skipped as `unreadable_row` and the
+//! rest still run. Each row's writes sit in a savepoint, so a row skipped
+//! halfway (a draft made, then its stamp refused) leaves nothing behind. A
+//! database error still fails, and rolls back, the whole tick.
 
 use crate::outreach::{
-    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, TS, create_draft, fetch, fetch_ref, no_visitors,
-    other, parse, usable_asset,
+    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, TS, create_draft, no_visitors, other, usable_asset,
 };
 use crate::{
     Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings, load_settings,
@@ -71,7 +77,8 @@ pub struct PulseOut {
     pub drafted: u32,
     /// Referral asks written by this tick (one per won deal, ever).
     pub referrals_drafted: u32,
-    /// Due opportunities not drafted, by reason.
+    /// Due opportunities not drafted, and rows the stale pass could not
+    /// write back (`unreadable_row`), by reason.
     pub skipped: BTreeMap<String, u32>,
     pub stale_marked: u32,
     pub stale_cleared: u32,
@@ -106,8 +113,11 @@ impl Command for PulseRun {
         follow_ups(&mut tx, ctx, &settings, now, &mut out).await?;
         referrals(&mut tx, ctx, &settings, now, &mut out).await?;
         stale(&mut tx, ctx, &settings, now, &mut out).await?;
-        tx.commit().await?;
+        // A tick that kept no write commits nothing: dropped, it rolls back
+        // only the rows its savepoints already took back (whose seal writes
+        // would otherwise trip the kernel's no-unlogged-change check).
         if out.drafted + out.referrals_drafted + out.stale_marked + out.stale_cleared > 0 {
+            tx.commit().await?;
             tracing::info!(
                 drafted = out.drafted,
                 referrals_drafted = out.referrals_drafted,
@@ -154,14 +164,10 @@ async fn follow_ups(
         if out.drafted >= BATCH {
             break;
         }
-        match draft_one(tx, ctx, settings, &id, Kind::FollowUp).await? {
-            Ok(()) => {
-                let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &id).await?;
-                let days = i64::from(settings.recontact_days.max(1));
-                opp["next_follow_up"] = json!((now + Duration::days(days)).format(TS).to_string());
-                tx.update(ctx, Opportunity::TYPE, &id, opp, version).await?;
-                out.drafted += 1;
-            }
+        savepoint(tx).await?;
+        let row = follow_up_row(tx, ctx, settings, now, &id).await;
+        match settle(tx, row).await? {
+            Ok(()) => out.drafted += 1,
             Err(code) => skip(out, &code),
         }
     }
@@ -209,16 +215,143 @@ async fn referrals(
         if out.drafted + out.referrals_drafted >= BATCH {
             break;
         }
-        match draft_one(tx, ctx, settings, &id, Kind::Referral).await? {
-            Ok(()) => {
-                let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &id).await?;
-                opp["referral_asked_at"] = json!(now.format(TS).to_string());
-                tx.update(ctx, Opportunity::TYPE, &id, opp, version).await?;
-                out.referrals_drafted += 1;
-            }
+        savepoint(tx).await?;
+        let row = referral_row(tx, ctx, settings, now, &id).await;
+        match settle(tx, row).await? {
+            Ok(()) => out.referrals_drafted += 1,
             Err(code) => skip(out, &code),
         }
     }
+    Ok(())
+}
+
+/// One due follow-up: the draft, then `next_follow_up` moved
+/// `recontact_days` (at least one day) past the tick.
+async fn follow_up_row(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    settings: &OutreachSettings,
+    now: DateTime<Utc>,
+    id: &str,
+) -> Result<(), RowErr> {
+    draft_one(tx, ctx, settings, id, Kind::FollowUp).await?;
+    let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
+    let days = i64::from(settings.recontact_days.max(1));
+    opp["next_follow_up"] = json!((now + Duration::days(days)).format(TS).to_string());
+    tx.update(ctx, Opportunity::TYPE, id, opp, version)
+        .await
+        .map_err(refused_write)?;
+    Ok(())
+}
+
+/// One due referral ask: the draft, then `referral_asked_at` stamped.
+async fn referral_row(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    settings: &OutreachSettings,
+    now: DateTime<Utc>,
+    id: &str,
+) -> Result<(), RowErr> {
+    draft_one(tx, ctx, settings, id, Kind::Referral).await?;
+    let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
+    opp["referral_asked_at"] = json!(now.format(TS).to_string());
+    tx.update(ctx, Opportunity::TYPE, id, opp, version)
+        .await
+        .map_err(refused_write)?;
+    Ok(())
+}
+
+/// The skip code of a row the pulse cannot read or write back.
+const UNREADABLE: &str = "unreadable_row";
+
+/// Why one row is not done: a skip code (the tick goes on), or a failure
+/// that fails the whole tick (a database error).
+enum RowErr {
+    Skip(String),
+    Fail(CommandError),
+}
+
+impl From<CommandError> for RowErr {
+    fn from(e: CommandError) -> Self {
+        RowErr::Fail(e)
+    }
+}
+
+fn unreadable<E>(_: E) -> RowErr {
+    RowErr::Skip(UNREADABLE.to_owned())
+}
+
+/// A write the row itself made impossible (the schema or a reference
+/// refuses it, the row is gone) skips the row; anything else fails the tick.
+fn refused_write(e: CommandError) -> RowErr {
+    match e {
+        CommandError::Invalid(_)
+        | CommandError::EntityNotFound
+        | CommandError::EntityReferenced { .. } => unreadable(()),
+        e => RowErr::Fail(e),
+    }
+}
+
+/// One row's `(data, version)` by id, `None` when it is gone. Stored data
+/// that is not JSON is `unreadable_row`; a database error fails the tick.
+async fn row_opt(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    id: &str,
+) -> Result<Option<(serde_json::Value, i64)>, RowErr> {
+    let found: Option<(String, i64)> = sqlx::query_as(sql)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(other)?;
+    match found {
+        Some((data, version)) => Ok(Some((
+            serde_json::from_str(&data).map_err(unreadable)?,
+            version,
+        ))),
+        None => Ok(None),
+    }
+}
+
+/// [`row_opt`] for a row that should be there: gone is `unreadable_row`.
+async fn row(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    id: &str,
+) -> Result<(serde_json::Value, i64), RowErr> {
+    row_opt(conn, sql, id).await?.ok_or_else(|| unreadable(()))
+}
+
+/// Stored data as `T`, else `unreadable_row`.
+fn read<T: serde::de::DeserializeOwned>(data: &serde_json::Value) -> Result<T, RowErr> {
+    serde_json::from_value(data.clone()).map_err(unreadable)
+}
+
+/// Opens the savepoint that holds one row's writes; [`settle`] closes it.
+async fn savepoint(tx: &mut Tx) -> Result<(), CommandError> {
+    exec(tx, "SAVEPOINT crm_pulse_row").await
+}
+
+/// Closes the row's savepoint: kept when the row went through, rolled back
+/// when it was skipped, so a skipped row leaves nothing. A failure returns
+/// at once: the caller drops the `Tx`, which rolls back the whole tick.
+async fn settle(tx: &mut Tx, row: Result<(), RowErr>) -> Result<Result<(), String>, CommandError> {
+    match row {
+        Ok(()) => {
+            exec(tx, "RELEASE crm_pulse_row").await?;
+            Ok(Ok(()))
+        }
+        Err(RowErr::Skip(code)) => {
+            exec(tx, "ROLLBACK TO crm_pulse_row").await?;
+            exec(tx, "RELEASE crm_pulse_row").await?;
+            Ok(Err(code))
+        }
+        Err(RowErr::Fail(e)) => Err(e),
+    }
+}
+
+async fn exec(tx: &mut Tx, sql: &'static str) -> Result<(), CommandError> {
+    sqlx::query(sql).execute(tx.conn()).await.map_err(other)?;
     Ok(())
 }
 
@@ -261,8 +394,8 @@ async fn draft_one(
     settings: &OutreachSettings,
     id: &str,
     kind: Kind,
-) -> Result<Result<(), String>, CommandError> {
-    let no = |code: &str| Ok(Err(code.to_owned()));
+) -> Result<(), RowErr> {
+    let no = |code: &str| Err(RowErr::Skip(code.to_owned()));
     // One ask per opportunity. `referral_asked_at` is only a fast filter: a
     // generic edit or a revision restore can empty it. The referral draft
     // itself (any state; reject keeps the marker first) cannot be deleted,
@@ -282,9 +415,9 @@ async fn draft_one(
             return no("already_asked");
         }
     }
-    let (opp, _) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, id).await?;
+    let (opp, _) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let biz_id = opp["business"].as_str().unwrap_or("");
-    let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;
+    let business: Business = read(&row(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;
     if business.do_not_contact {
         return no("dnc");
     }
@@ -306,7 +439,7 @@ async fn draft_one(
     let Some((latest,)) = latest else {
         return no("no_prior_outreach");
     };
-    let latest: OutreachDraft = parse(&serde_json::from_str(&latest).map_err(other)?)?;
+    let latest: OutreachDraft = read(&serde_json::from_str(&latest).map_err(unreadable)?)?;
     // Rejected follow-ups count too (reject keeps the marker first): the
     // cap is on nagging, not on sends. Referral asks are not counted, and a
     // referral ask is not held to it.
@@ -326,8 +459,8 @@ async fn draft_one(
         }
     }
     let contact: Option<Contact> = match &latest.contact {
-        Some(cid) => match fetch(tx.conn(), SQL_CONTACT, cid).await? {
-            Some((c, _)) => Some(parse(&c)?),
+        Some(cid) => match row_opt(tx.conn(), SQL_CONTACT, cid).await? {
+            Some((c, _)) => Some(read(&c)?),
             None => return no("contact_missing"),
         },
         None => None,
@@ -355,10 +488,12 @@ async fn draft_one(
     if let Err(code) = Channel::from(latest.channel).recipient_for(contact.as_ref()) {
         return no(code);
     }
-    let made = create_draft(tx, ctx, id, tag, latest.channel, latest.contact, reason).await?;
+    let made = create_draft(tx, ctx, id, tag, latest.channel, latest.contact, reason)
+        .await
+        .map_err(refused_write)?;
     match made["refused"].as_str() {
         Some(code) => no(code),
-        None => Ok(Ok(())),
+        None => Ok(()),
     }
 }
 
@@ -400,7 +535,10 @@ async fn stale(
     .await
     .map_err(other)?;
     for (id, data, version, created_at) in rows {
-        let mut opp: serde_json::Value = serde_json::from_str(&data).map_err(other)?;
+        let Ok(mut opp) = serde_json::from_str::<serde_json::Value>(&data) else {
+            skip(out, UNREADABLE);
+            continue;
+        };
         let open = OPEN.contains(&opp["stage"].as_str().unwrap_or("discovered"));
         let want = open
             && !open_draft(tx.conn(), &id).await?
@@ -411,7 +549,16 @@ async fn stale(
             continue;
         }
         opp["stale"] = json!(want);
-        tx.update(ctx, Opportunity::TYPE, &id, opp, version).await?;
+        savepoint(tx).await?;
+        let written = tx
+            .update(ctx, Opportunity::TYPE, &id, opp, version)
+            .await
+            .map(drop)
+            .map_err(refused_write);
+        if let Err(code) = settle(tx, written).await? {
+            skip(out, &code);
+            continue;
+        }
         if want {
             out.stale_marked += 1;
         } else {
