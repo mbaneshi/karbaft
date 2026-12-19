@@ -1,0 +1,27 @@
+import type { StepKey } from '$lib/api/onboarding';
+
+export const ONBOARDING = {
+	title: 'Getting started with your site',
+	progress: (n: string, total: string) => `${n} of ${total} done`,
+	steps: {
+		name: 'Write the site name and tagline',
+		contact: 'Put contact details on the site (the "Address and contact" section, with a phone or address)',
+		logo: 'Add your logo',
+		privacy: 'Read the privacy text and publish it',
+		bale: 'Link the Bale chat so requests reach you',
+		phone: 'Add your mobile number so you can sign in with an SMS code instead of a password',
+		first_post: 'Publish your first blog post'
+	} as Record<StepKey, string>,
+	guide: 'Plain-language guide',
+	doIt: 'Do it',
+	skip: "I don't need this",
+	later: 'Later',
+	finished: 'All getting-started steps are done. Your site is ready.',
+	sample: 'Sample; check it',
+	review: 'Review and edit',
+	keep: 'Keep as is',
+	keepPrivacy: 'I read it; keep as is',
+	keepFailed: 'It was not saved; try again.',
+	closed: 'Done',
+	open: 'Not done'
+};
