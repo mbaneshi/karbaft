@@ -1,0 +1,19 @@
+{#- cards, with one theme convention: an item body may end in "||label|href", which renders as a link under the text
+    (the engine's card has no link field yet). Plain bodies render exactly as in the default theme. -#}
+{%- macro item_body(item) -%}
+{%- if item.body -%}
+{%- set parts = item.body|split("||") -%}
+<p>{{ parts[0] }}</p>
+{%- if parts|length > 1 -%}{%- set lh = parts[1]|split("|") -%}{%- if lh|length > 1 %}<a class="card-link" href="{{ lh[1]|trim|safe_url }}"{% if "://" in lh[1] %} rel="noopener"{% endif %}>{{ lh[0]|trim }}</a>{% endif -%}{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+{%- if block.variant == "list" -%}
+<div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ol class="cards cards-list">{% for item in block.props["items"] %}<li class="card"><h3>{{ item.title }}</h3>{{ item_body(item) }}</li>{% endfor %}</ol></div>
+{%- elif block.variant == "strip" -%}
+<div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ul class="cards-strip">{% for item in block.props["items"] %}<li><strong>{{ item.title }}</strong>{% if item.body %}<span>{{ item.body }}</span>{% endif %}</li>{% endfor %}</ul></div>
+{%- else -%}
+<div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<div class="cards">{% for item in block.props["items"] %}<div class="card"><h3>{{ item.title }}</h3>{{ item_body(item) }}</div>{% endfor %}</div></div>
+{%- endif %}

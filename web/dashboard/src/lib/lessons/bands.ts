@@ -1,6 +1,8 @@
+import { bilingual } from '../i18n';
+import * as EN_LESSONS from '../messages/en/lessons';
 import type { Lesson } from './types';
 
-export const bands: Lesson = {
+export const bands: Lesson = bilingual<Lesson>({
 	id: 'bands',
 	title: 'رنگ زمینهٔ بخش را چطور انتخاب کنم؟',
 	short: 'رنگ زمینه',
@@ -22,4 +24,4 @@ export const bands: Lesson = {
 		{ term: 'معکوس', meaning: 'زمینه‌ای برعکسِ بقیهٔ صفحه، برای بخشی که باید دیده شود؛ نوشته‌اش در هر حال خوانا می‌ماند.' }
 	],
 	screen: { href: '/e/page', label: 'صفحه‌ها' }
-};
+}, EN_LESSONS.bands);

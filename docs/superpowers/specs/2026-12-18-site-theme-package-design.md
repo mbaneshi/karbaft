@@ -110,3 +110,37 @@ The founder may widen "exact" to every page or narrow it to these. Default: thes
 | Builder | a worker, assigned by the founder | builds one step per pull request |
 | Single merger | the release-agent session | merges, tags, and tests the first foreign build on the foreign host |
 | Live site owner | the session that owns the client's live site (this author) | supplies the live pages for comparison and the export; never merges here |
+
+## 12. Status, 2026-12-20: the package layout and a core limit
+
+Built and checked locally; nothing is on a host. This section records what exists and what it showed.
+
+### 12.1 Layout: a generic package plus one overlay per site
+
+| Part | Where | Holds |
+|---|---|---|
+| Generic package `storefront` | `themes/storefront/` (this repository) | templates (`blocks/`, `shop/`, `blog.html`), `css/look.css` with neutral default tokens, `theme.toml` (name, version, engine range, token list), a stub `site/data.html`, `tools/build.py` |
+| Site overlay (private, one per site) | outside this repository | `site/data.html` (contact, copy per language, photo map, hero video), `css/tokens.css`, `static/`, `pack/`, `leakcheck.txt` |
+| Build | `themes/storefront/tools/build.py` | composes package + overlay into `active/` (a ready `themes/active`), `pack/`, `MANIFEST.json` (sha256 per file) and a `.tar.gz` |
+
+The build fails if the generic package contains any term from the overlay's `leakcheck.txt`, or if the engine's `base.html` no longer has the one injection point (`</style>` before `theme.look`). It builds from the engine's own default `base.html`, so the package carries no copy of it.
+
+### 12.2 Evidence it is reusable
+
+A second, throwaway site (different colours, copy, contact data, one product) was built on the same package and served locally: home, catalogue and product pages return 200 with no server errors and no text from the first site. The first site's pages are unchanged by the split (same HTML apart from renamed classes and the token order) and the pixel check gives identical numbers before and after.
+
+### 12.3 Core limit found (T3)
+
+The renderer registers only template names the embedded default theme already has (`load_templates` in `crates/server/src/render.rs`). A theme therefore cannot ship its own partial or data template. The build works around it by inlining the overlay's `{% set d = {…} %}` where each template carries the marker `{#@site-data#}`. The hook already named in T3, "an override may add templates that a page or a module names", would let the package `import` the file instead; the package source would not change. This is a core change and needs the founder's `core-change` label on its own pull request.
+
+### 12.4 Pixel check (§6) on the first site, EN and AR, 375/768/1280 px
+
+0 of 36 pass at 0.5%. Home and About are 70 to 87% different (the live pages are 1,000 to 1,500 px taller or shorter: web font, spacing, extra sections). The legal pages are 14 to 23% different with near-equal heights. Next work, parked: a web font served from the site, spacing, then a re-run. The tool is `tools/pixel-check/`.
+
+### 12.5 Not covered by the package (each needs core or module work)
+
+A second hero button, links inside cards, Arabic for shop pages and blog posts, Safari range requests for the hero video, `/en/...` URL compatibility (T4), script accounting for tags and the consent banner (T2).
+
+### 12.6 Not yet built: install by API or MCP
+
+Today a theme is installed by copying `active/` into `<data_dir>/themes/active` and applying the pack with `karb pack apply` (or `karb-ctl pack-apply`). An "install theme" command (archive in, manifest verified, files written, previous version kept for rollback) is a later core step, after a second site has used the package. `crates/server/src/api/commands.rs` is the seed of the command list; the MCP server is planned (ADR 0016) and not built.

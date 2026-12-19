@@ -1,0 +1,22 @@
+{
+ "live": "https://example.com",
+ "local": "http://localhost:18391",
+ "threshold": 0.5,
+ "pages": [
+  {
+   "name": "home-en",
+   "live": "/en",
+   "local": "/"
+  },
+  {
+   "name": "about-en",
+   "live": "/en/about",
+   "local": "/about"
+  },
+  {
+   "name": "home-ar",
+   "live": "/ar",
+   "local": "/ar"
+  }
+ ]
+}
