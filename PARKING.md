@@ -38,3 +38,9 @@ The default theme (#452) writes the site tagline into a `description` block, so 
 - Server-side Jalali dates on the blog listing (parked 2026-12-06): built as the `jalali` template filter (`crates/server/src/render.rs`).
 - Owner chat with the agent over Bale (parked 2026-12-07): built as `POST /v1/bot/chat` through the hub (#127).
 - Provider gateway with metering and caps (parked 2026-12-07): built as in-engine instead of a control plane: the prepaid wallet (FD-20) and `karb-engine`'s gateway and budgets.
+
+## Continuous market-intelligence engine (2026-12-18, FD-54)
+Scheduled and event-driven intelligence agents that monitor competitors, prices, markets, regulation and technology, detect changes, verify them and propose updates to prices, content and the roadmap. They are approved for **planning only**: specs `docs/business/2026-12-18-market-intelligence-strategy.md` and `…-intelligence-workflow-spec.md`, registries in `data/business/intelligence/`, epic #534 (market intelligence). Parked: monitoring, schedulers, crawlers and runtime agents are future engineering under FD-42 (AI last), and would widen the engine's durable runs, budgets and approvals (ADR 0025) rather than add a system. Foreign web fetching needs FD-21's terms (optional, metered, Iranian fallback). **Returns when** the AI stage of FD-42 starts and the manual intelligence reports have proved which watches repeat.
+
+## Pricing engine, quotes and billing (2026-12-18, FD-53)
+A price-book store, a calculator and quote generator, signed entitlements, subscriptions and renewals, run metering, and a foreign payment adapter. Planning only: `docs/business/2026-12-18-pricing-standard.md` §15, epics #521 (tiers and commercial pages) and #524 (pricing standard). **Returns when** the first prices are approved and #200 (feature gates and tiers) is scheduled.

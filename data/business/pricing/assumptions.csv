@@ -1,0 +1,6 @@
+"id","input","value","unit","label","source","owner","needed_by","notes"
+"asm:server-price-v","Monthly price of the ArvanCloud VPS hosting customer sites","","IRR per month","unknown","ArvanCloud bill","founder","#526","2 vCPU, 3.8 GB RAM, 23 GB disk (measured spec)"
+"asm:sites-per-server","Sites per server for planning","20","sites","assumed","2026-12-10 pricing proposal §1","—","#526","about 29 is the theoretical ceiling at 1 GB reserve; CPU under load not measured"
+"asm:ai-cost-per-message","AvalAI cost per assistant message (gpt-4o-mini)","45","toman","measured","wallet ledger (2026-12-10 pricing proposal §1)","—","#527","range 37.5–80"
+"asm:setup-hours-dental-basic","Human hours to set up a dental basic site","","hours","unknown","—","founder","#530","the real cost per the pricing proposal"
+"asm:ram-per-site","Resident memory per site in production","32","MB","measured","product-strengths 2026-12-18 (production build with leads); the 16–17 MB figure of 2026-12-07 was a build without leads","—","#526","the binary is 43.7 MB; re-measure per feature set"

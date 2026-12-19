@@ -1,0 +1,2 @@
+"id","target_id","section","what","agent","owner","frequency_days","trigger_events","materiality_threshold","last_checked","next_check","status","failures","method","notes"
+"mon:iso-3166","src:iso-3166","code list","country codes added, changed or withdrawn","agent:intel.country","atlas maintainer","365","ISO announces a change","","","","proposed","0","manual","example row; a change affects geo: ids in the atlas and content plan"

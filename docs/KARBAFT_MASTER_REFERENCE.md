@@ -132,7 +132,7 @@ Bale front door example: founder sends text/voice/business-card photo → assist
 
 ## 11. Geography and localization
 
-**P —** Geography packs are independent of industry packs. Support language/RTL, typography, calendar, time zone, currency/precision, address/phone formats, tax, invoicing, privacy, consent, payment, messaging, hosting and local support. Legal policies need jurisdiction-specific verification and effective dates; localization alone does not establish compliance. Store canonical instants and money with explicit currency; localize display. Iran first; international expansion is deferred until the initial offer is validated.
+**P —** Geography packs are independent of industry packs. Support language/RTL, typography, calendar, time zone, currency/precision, address/phone formats, tax, invoicing, privacy, consent, payment, messaging, hosting and local support. Legal policies need jurisdiction-specific verification and effective dates; localization alone does not establish compliance. Store canonical instants and money with explicit currency; localize display. Iran first; international expansion is deferred until the initial offer is validated. **Amended 2026-12-18 (FD-52):** architecture, opportunity research, content, SEO and the language roadmap are global-first, and localisation is language-independent. Iran stays the initial *commercial validation* market, not a geographic limit. Commercial, infrastructure, integration and regulatory readiness are decided per market, on evidence. Global planning does not imply availability anywhere.
 
 ## 12. Rust extensibility and reference systems
 
@@ -178,7 +178,7 @@ Proposed targets discussed: 95% core reuse, 80% configuration without coding, 90
 
 ## 15. Roadmap and scope gates
 
-**Now:** dental demo, Karbaft internal dashboard, leads/CRM, content/marketing, safe deployment, payment/licensing, founder-led sales. **Next, after evidence:** improve reusable metadata, module contracts, capability registry, knowledge and controlled agent tools. **Later:** durable generic workflow, goals engine, broader industry packs, public SDK, dynamic extensions, geography expansion. No comprehensive ERP, clinical records, social automation, broad refactoring or standalone SDK product in the initial scope.
+**Now:** dental demo, Karbaft internal dashboard, leads/CRM, content/marketing, safe deployment, payment/licensing, founder-led sales. **Next, after evidence:** improve reusable metadata, module contracts, capability registry, knowledge and controlled agent tools. **Later:** durable generic workflow, goals engine, broader industry packs, public SDK, dynamic extensions, geography expansion (planned globally since FD-52; executed per market). No comprehensive ERP, clinical records, social automation, broad refactoring or standalone SDK product in the initial scope.
 
 For each new request: identify customer outcome → map to existing capability → configure first → extend a domain module if needed → change kernel only for a demonstrated cross-domain invariant → add regression tests → measure outcome. Record alternatives and reasons. Do not equate a conceptual crate list with a development backlog.
 
