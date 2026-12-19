@@ -194,6 +194,12 @@ impl ModuleBuilder {
         self.templates.extend_from_slice(templates);
     }
 
+    /// Wording for the module's public pages, `key → [fa, ar, en]`, keys
+    /// `<module id>.<name>`; read by the theme's `t()`.
+    pub fn wording(&mut self, entries: crate::wording::Entries) {
+        crate::wording::register(entries);
+    }
+
     /// Addresses for the sitemap while the module is enabled.
     pub fn sitemap(&mut self, f: Sitemap) {
         self.sitemaps.push(f);

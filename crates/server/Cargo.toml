@@ -12,7 +12,7 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments", "shop", "licenses"]
+default = ["leads", "appointments", "shop", "licenses", "journeys"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships `leads` without `shop`.
 leads = ["karb-modules/leads"]
@@ -22,6 +22,8 @@ appointments = ["karb-modules/appointments"]
 shop = ["karb-modules/shop"]
 # The licences module: a public reference catalogue of licence types, no visitor input.
 licenses = ["karb-modules/licenses"]
+# The journeys module: staged roadmaps from catalogue items. Off in production builds until the founder says so.
+journeys = ["karb-modules/journeys"]
 # A browser drawing editor mounted at `/cad/` (ADR 0027). Off unless a build asks for it.
 cad = ["karb-modules/cad"]
 
@@ -39,9 +41,11 @@ karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-provider-bale = { path = "../providers/bale" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
+karb-provider-mellipayamak = { path = "../providers/mellipayamak" }
 karb-provider-s3 = { path = "../providers/s3" }
 karb-provider-smsgate = { path = "../providers/smsgate" }
 karb-provider-openai-compat = { path = "../providers/openai_compat" }
+karb-provider-zarinpal = { path = "../providers/zarinpal" }
 karb-provider-zibal = { path = "../providers/zibal" }
 futures-util = { version = "0.3.34", default-features = false }
 hmac = "0.13.0"
