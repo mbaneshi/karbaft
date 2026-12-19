@@ -14,8 +14,9 @@
 //! S6: a won deal (stage `won` or `onboarding`) gets one referral ask
 //! `referral_after_days` after it closed (`won_at`, else the row's
 //! `updated_at`), from the referral asset, on the same inherited channel and
-//! contact. `referral_asked_at` is set in the same transaction as the draft,
-//! so each opportunity is asked once. Referral asks share the tick's
+//! contact. `referral_asked_at` is set in the same transaction as the draft
+//! as a fast filter; the referral draft itself (any state) is the record
+//! that keeps each opportunity to one ask (skip `already_asked`). Referral asks share the tick's
 //! [`BATCH`] with follow-ups and do not count toward `max_followups`; an
 //! empty `referral_asset_tag` turns them off.
 
@@ -262,6 +263,25 @@ async fn draft_one(
     kind: Kind,
 ) -> Result<Result<(), String>, CommandError> {
     let no = |code: &str| Ok(Err(code.to_owned()));
+    // One ask per opportunity. `referral_asked_at` is only a fast filter: a
+    // generic edit or a revision restore can empty it. The referral draft
+    // itself (any state; reject keeps the marker first) cannot be deleted,
+    // moved or retagged by a generic write, so it is the record.
+    if kind == Kind::Referral {
+        let (asked,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM crm_crm_outreach_draft
+             WHERE json_extract(data, '$.opportunity') = ?
+               AND instr(json_extract(data, '$.reason'), ?) = 1",
+        )
+        .bind(id)
+        .bind(REFERRAL_REASON)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        if asked > 0 {
+            return no("already_asked");
+        }
+    }
     let (opp, _) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let biz_id = opp["business"].as_str().unwrap_or("");
     let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;

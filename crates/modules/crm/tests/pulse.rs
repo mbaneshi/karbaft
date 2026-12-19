@@ -1175,3 +1175,188 @@ async fn batch_of_twenty_is_shared_by_follow_ups_and_referrals() {
     assert_eq!(out["referrals_drafted"], 1, "{out}");
     assert_eq!(referrals(&s).await.len(), 6);
 }
+
+/// The generic update with `fields` over the stored data, not unwrapped.
+async fn try_patch(s: &Site, type_: &str, id: &str, fields: Value) -> Result<Value, CommandError> {
+    let row = s.get(type_, id).await.unwrap();
+    let mut data = row["data"].clone();
+    for (k, v) in fields.as_object().unwrap() {
+        data[k] = v.clone();
+    }
+    s.run(
+        &format!("{type_}.update"),
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await
+}
+
+fn refused_by_the_guard(r: Result<Value, CommandError>) {
+    match r {
+        Err(CommandError::Other(e)) => {
+            assert!(e.to_string().contains("outreach"), "{e}");
+        }
+        other => panic!("expected the outreach guard to refuse, got {other:?}"),
+    }
+}
+
+/// The id of the one pulse referral draft.
+async fn referral_id(s: &Site) -> String {
+    s.list("crm_outreach_draft")
+        .await
+        .into_iter()
+        .find(|d| {
+            d["data"]["reason"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with(REFERRAL_REASON)
+        })
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Decides the open referral (reject) so no open draft hides the check
+/// under test.
+async fn reject_referral(s: &Site) {
+    let id = referral_id(s).await;
+    s.run("crm.outreach.reject", json!({"id": id, "reason": "بعداً"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn clearing_referral_asked_at_by_a_generic_edit_does_not_ask_again() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    let before_ask = s.get("crm_opportunity", &f.opp).await.unwrap()["data"].clone();
+    assert_eq!(pulse(&s, WON_31).await["referrals_drafted"], 1);
+    // Still open: a cleared stamp meets the open draft first, nothing new.
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"referral_asked_at": ""}),
+    )
+    .await;
+    let out = pulse(&s, WON_31).await;
+    assert_eq!(out["referrals_drafted"], 0, "{out}");
+    assert_eq!(referrals(&s).await.len(), 1);
+    // Decided, then the stamp cleared again by a generic edit.
+    reject_referral(&s).await;
+    patch(
+        &s,
+        "crm_opportunity",
+        &f.opp,
+        json!({"referral_asked_at": null}),
+    )
+    .await;
+    assert!(opp_field(&s, &f.opp, "referral_asked_at").await.is_null());
+    let out = pulse(&s, "2027-03-01T09:00:00Z").await;
+    assert_eq!(out["referrals_drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"already_asked": 1}), "{out}");
+    assert_eq!(referrals(&s).await.len(), 1);
+    // A revision restore: the whole pre-ask data written back.
+    let row = s.get("crm_opportunity", &f.opp).await.unwrap();
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": f.opp, "data": before_ask, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let out = pulse(&s, "2027-03-02T09:00:00Z").await;
+    assert_eq!(out["referrals_drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"already_asked": 1}), "{out}");
+    assert_eq!(referrals(&s).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_rejected_referral_still_counts_as_asked() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    assert_eq!(pulse(&s, WON_31).await["referrals_drafted"], 1);
+    reject_referral(&s).await;
+    let r = referrals(&s).await;
+    assert_eq!(r[0]["state"], "rejected");
+    assert_eq!(r[0]["reason"], format!("{REFERRAL_REASON}: بعداً"));
+    // Empty the stamp behind the kernel's back too: the draft is the record.
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET data = json_remove(data, '$.referral_asked_at') WHERE id = ?",
+    )
+    .bind(&f.opp)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let out = pulse(&s, "2027-03-01T09:00:00Z").await;
+    assert_eq!(out["referrals_drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"already_asked": 1}), "{out}");
+    assert_eq!(referrals(&s).await.len(), 1);
+}
+
+#[tokio::test]
+async fn generic_delete_of_a_pulse_referral_is_refused() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    assert_eq!(pulse(&s, WON_31).await["referrals_drafted"], 1);
+    let id = referral_id(&s).await;
+    let v = s.get("crm_outreach_draft", &id).await.unwrap()["version"].clone();
+    refused_by_the_guard(
+        s.run("crm_outreach_draft.delete", json!({"id": id, "version": v}))
+            .await,
+    );
+    assert!(s.get("crm_outreach_draft", &id).await.is_some());
+}
+
+#[tokio::test]
+async fn generic_update_cannot_move_a_referral_to_another_opportunity() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    assert_eq!(pulse(&s, WON_31).await["referrals_drafted"], 1);
+    let id = referral_id(&s).await;
+    let other = s
+        .create(
+            "crm_opportunity",
+            json!({"business": f.biz, "title": "فروشگاه"}),
+        )
+        .await
+        .unwrap();
+    let before = s.get("crm_outreach_draft", &id).await.unwrap()["data"].clone();
+    refused_by_the_guard(
+        try_patch(&s, "crm_outreach_draft", &id, json!({"opportunity": other})).await,
+    );
+    refused_by_the_guard(
+        try_patch(
+            &s,
+            "crm_outreach_draft",
+            &id,
+            json!({"opportunity": other, "body": "متن تازه"}),
+        )
+        .await,
+    );
+    assert_eq!(
+        s.get("crm_outreach_draft", &id).await.unwrap()["data"],
+        before
+    );
+}
+
+#[tokio::test]
+async fn pulse_off_with_a_referral_due_drafts_nothing() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    settings(&s, json!({"pulse_enabled": false})).await;
+    let out = pulse(&s, WON_31).await;
+    assert_eq!(out["ran"], false, "{out}");
+    assert_eq!(out["referrals_drafted"], 0, "{out}");
+    assert!(referrals(&s).await.is_empty());
+    assert!(opp_field(&s, &f.opp, "referral_asked_at").await.is_null());
+}

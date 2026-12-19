@@ -1136,7 +1136,7 @@ pub struct SetOutreachSettings {
 #[async_trait]
 impl Command for SetOutreachSettings {
     const NAME: &'static str = "crm.outreach.settings_set";
-    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse); fields left out keep their stored value. Returns the stored settings.";
+    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings.";
     const PERMISSION: &'static str = "crm_outreach_settings:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SettingsPatch;
