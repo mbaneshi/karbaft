@@ -35,8 +35,10 @@
 //! every *marked* draft, not only follow-ups): the generic commands cannot
 //! create one, turn a draft into one, change its reason, move it or delete
 //! it. It is never counted toward `max_followups` (that count reads the
-//! follow-up marker only); one ask per opportunity is held by the
-//! opportunity's `referral_asked_at`, not by this guard.
+//! follow-up marker only); one ask per opportunity is held by the referral
+//! draft itself, which this guard keeps from being deleted, retagged or
+//! moved (the pulse refuses with `already_asked` when one exists, in any
+//! state). The opportunity's `referral_asked_at` is only a fast filter.
 //!
 //! What a draft was before an update is kept in a module-owned side table
 //! (`crm_outreach_draft_guard`), because an update hook sees only the new
