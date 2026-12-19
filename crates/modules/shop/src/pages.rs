@@ -11,7 +11,52 @@ use karb_core::sdk::{
     Value, json, sqlx,
 };
 
+/// The shop pages' fixed wording, `[fa, ar, en]` (ADR 0028, slice 4).
+const WORDING: &[(&str, [&str; 3])] = &[
+    ("shop.products", ["محصولات", "المنتجات", "Products"]),
+    ("shop.path", ["مسیر", "المسار", "Breadcrumb"]),
+    ("shop.categories", ["دسته‌ها", "الفئات", "Categories"]),
+    ("shop.all", ["همه", "الكل", "All"]),
+    (
+        "shop.none",
+        [
+            "هنوز کالایی اینجا نیست.",
+            "لا توجد منتجات هنا بعد.",
+            "No products here yet.",
+        ],
+    ),
+    ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
+    ("shop.out", ["ناموجود", "غير متوفر", "Out of stock"]),
+    (
+        "shop.more",
+        ["کالاهای بیشتر", "المزيد من المنتجات", "More products"],
+    ),
+    ("shop.code", ["کد کالا", "رمز المنتج", "Product code"]),
+    ("shop.has", ["دارد", "نعم", "Yes"]),
+    ("shop.hasnt", ["ندارد", "لا", "No"]),
+    (
+        "shop.request",
+        ["درخواست خرید", "طلب شراء", "Request to buy"],
+    ),
+    (
+        "shop.thanks",
+        [
+            "درخواست شما رسید؛ به‌زودی تماس می‌گیریم.",
+            "وصلنا طلبك، وسنتواصل معك قريبًا.",
+            "Thank you, we received your request and will be in touch soon.",
+        ],
+    ),
+    ("shop.name", ["نام", "الاسم", "Name"]),
+    ("shop.phone", ["تلفن", "الهاتف", "Phone"]),
+    ("shop.message", ["پیام", "الرسالة", "Message"]),
+    (
+        "shop.send",
+        ["فرستادن درخواست", "إرسال الطلب", "Send request"],
+    ),
+];
+
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    m.wording(WORDING);
     m.public_page(PublicPage {
         path: "/products",
         load: catalogue_page,

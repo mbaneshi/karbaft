@@ -258,3 +258,54 @@ async fn only_the_owner_can_derive() {
     let bad = s.run("licenses.derive", json!({"extra": 1})).await;
     assert!(matches!(bad, Err(CommandError::Invalid(_))), "{bad:?}");
 }
+
+// ---- derive on the last import line (the operator path: `karb data import`
+// only runs `*.import` commands, so `licenses.derive` is not reachable there) ----
+
+fn four(derive: bool) -> Value {
+    let mut batch = json!({"licenses": [
+        licence("1", Some("راهنما"), json!([q("الف", "سازمان")])),
+        licence("2", Some("راهنما"), json!([q("الف", "سازمان")])),
+        licence("3", None, json!([q("ب", "سازمان")])),
+        licence("4", Some("راهنما"), json!([])),
+    ]});
+    if derive {
+        batch["derive"] = json!(true);
+    }
+    batch
+}
+
+#[tokio::test]
+async fn the_import_can_derive_on_its_last_batch() {
+    let s = Site::new(vec![Box::new(Licenses)]).await;
+    let out = s.run("licenses.import", four(true)).await.unwrap();
+    assert_eq!(out["imported"], 4);
+    assert_eq!(out["derived"]["families"], 2, "{out}");
+    let (checks, fams, meta) = dump(&s).await;
+    assert_eq!(checks.len(), 2);
+    assert_eq!(fams.len(), 2);
+    assert_eq!(
+        meta.iter().find(|m| m.0 == "2").unwrap().1.as_deref(),
+        Some("1")
+    );
+}
+
+#[tokio::test]
+async fn an_import_without_the_flag_does_not_derive() {
+    let s = Site::new(vec![Box::new(Licenses)]).await;
+    let out = s.run("licenses.import", four(false)).await.unwrap();
+    assert!(out.get("derived").is_none(), "{out}");
+    let (checks, fams, meta) = dump(&s).await;
+    assert!(checks.is_empty() && fams.is_empty());
+    assert!(meta.iter().all(|m| m.1.is_none()));
+}
+
+#[tokio::test]
+async fn deriving_in_the_import_equals_deriving_after_it() {
+    let a = Site::new(vec![Box::new(Licenses)]).await;
+    a.run("licenses.import", four(true)).await.unwrap();
+    let b = Site::new(vec![Box::new(Licenses)]).await;
+    b.run("licenses.import", four(false)).await.unwrap();
+    b.run("licenses.derive", json!({})).await.unwrap();
+    assert_eq!(dump(&a).await, dump(&b).await);
+}

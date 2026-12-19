@@ -107,6 +107,51 @@ impl Files {
         Storage::new(self.pool.clone(), blob, limits, self.prices.clone())
     }
 
+    /// Bytes the site holds: ready files plus the declared size of recent
+    /// unfinished uploads, over every subject and kind. One scan of
+    /// `storage_object`, only when an upload is attempted.
+    pub async fn site_used(&self, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+        let since = karb_core::clock::to_db(
+            now - chrono::Duration::hours(karb_core::storage::UPLOAD_HOURS),
+        );
+        let used: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(CASE WHEN state = 'ready' THEN size_bytes
+                                      WHEN state = 'uploading' AND created_at > ? THEN declared_bytes
+                                 END), 0)
+             FROM storage_object WHERE state IN ('ready', 'uploading')",
+        )
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(used.max(0) as u64)
+    }
+
+    /// Refuses with 507 when `incoming` more bytes would pass
+    /// `[storage] site_cap_bytes` (0 = no cap). Concurrent uploads can
+    /// overshoot by at most what they carry at once.
+    pub async fn check_site_cap(
+        &self,
+        cap: u64,
+        incoming: u64,
+        now: DateTime<Utc>,
+    ) -> Result<(), Problem> {
+        if cap == 0 {
+            return Ok(());
+        }
+        let used = self
+            .site_used(now)
+            .await
+            .map_err(|e| Problem::internal(&e.into()))?;
+        if used.saturating_add(incoming) > cap {
+            return Err(Problem::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "storage.site_full",
+                "this site has no room for more files; free some space or ask the owner",
+            ));
+        }
+        Ok(())
+    }
+
     /// Replaces the upload body timeouts (tests use short ones).
     pub fn set_upload_timeouts(&self, idle: Duration, total: Duration) {
         *self.upload_timeouts.write().expect("not poisoned") = UploadTimeouts { idle, total };

@@ -33,8 +33,10 @@ use karb_core::{
 use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
 use karb_provider_kavenegar::Kavenegar;
+use karb_provider_mellipayamak::MelliPayamak;
 use karb_provider_openai_compat::OpenAiCompat;
 use karb_provider_smsgate::{Limits, SmsGate};
+use karb_provider_zarinpal::Zarinpal;
 use karb_provider_zibal::Zibal;
 use sqlx::SqlitePool;
 use std::sync::Arc;
@@ -182,6 +184,20 @@ pub fn capabilities_and_gates(
             caps = caps.with_sms(gate);
             continue;
         }
+        if s.provider == "mellipayamak" {
+            caps = caps.with_sms(Arc::new(MelliPayamak::new(
+                s.user.clone().context("[[sms]] mellipayamak needs user")?,
+                key,
+                s.sender
+                    .clone()
+                    .context("[[sms]] mellipayamak needs sender (a private line)")?,
+                s.api_base
+                    .clone()
+                    .unwrap_or_else(MelliPayamak::default_api_base),
+                Some(timeout),
+            )?));
+            continue;
+        }
         caps = caps.with_sms(Arc::new(Kavenegar::new(
             key,
             s.api_base
@@ -198,6 +214,19 @@ pub fn capabilities_and_gates(
             a.token.clone(),
             a.model.clone(),
             Duration::from_secs(a.timeout_secs),
+        )?));
+    }
+    anyhow::ensure!(
+        config.zibal.is_none() || config.zarinpal.is_none(),
+        "[zibal] and [zarinpal] are both set: a site has one payment provider"
+    );
+    if let Some(z) = &config.zarinpal {
+        caps = caps.with_payments(Arc::new(Zarinpal::new(
+            z.merchant.clone(),
+            z.api_base
+                .clone()
+                .unwrap_or_else(karb_provider_zarinpal::default_api_base),
+            Duration::from_secs(z.timeout_secs),
         )?));
     }
     if let Some(z) = &config.zibal {
@@ -809,6 +838,47 @@ mod tests {
     }
 
     #[test]
+    fn mellipayamak_joins_failover_in_config_order() {
+        use karb_core::config::SmsConfig;
+        let dir = tempfile::tempdir().unwrap();
+        let kv = dir.path().join("kv.key");
+        let mp = dir.path().join("mp.key");
+        std::fs::write(&kv, "SECRETKEY\n").unwrap();
+        std::fs::write(&mp, "SECRETPASS\n").unwrap();
+        let kavenegar = SmsConfig {
+            provider: "kavenegar".into(),
+            key_file: kv,
+            api_base: None,
+            sender: None,
+            user: None,
+            daily_cap: None,
+            cooldown_secs: None,
+            timeout_secs: 10,
+        };
+        let mut melli = kavenegar.clone();
+        melli.provider = "mellipayamak".into();
+        melli.key_file = mp;
+        melli.user = Some("u".into());
+        melli.sender = Some("5000100".into());
+        let mut c = config(None);
+        c.sms = vec![kavenegar.clone(), melli.clone()];
+        let caps = capabilities(&c).unwrap();
+        assert!(!format!("{caps:?}").contains("SECRET"));
+        assert!(format!("{caps:?}").contains("[\"kavenegar\", \"mellipayamak\"]"));
+        c.sms = vec![melli.clone(), kavenegar];
+        let caps = capabilities(&c).unwrap();
+        assert!(format!("{caps:?}").contains("[\"mellipayamak\", \"kavenegar\"]"));
+        // a private line and a login are both required
+        melli.sender = None;
+        c.sms = vec![melli.clone()];
+        assert!(capabilities(&c).is_err());
+        melli.sender = Some("5000100".into());
+        melli.user = None;
+        c.sms = vec![melli];
+        assert!(capabilities(&c).is_err());
+    }
+
+    #[test]
     fn bale_config_gives_the_messenger_capability() {
         assert!(!capabilities(&config(None)).unwrap().has("messenger"));
         let caps = capabilities(&config(Some(BaleConfig {
@@ -818,6 +888,25 @@ mod tests {
         .unwrap();
         assert!(caps.has("messenger"));
         assert!(!format!("{caps:?}").contains("SECRET"));
+    }
+
+    #[test]
+    fn zarinpal_config_gives_the_payments_capability_and_excludes_zibal() {
+        let mut c = config(None);
+        c.zarinpal = Some(karb_core::config::ZarinpalConfig {
+            merchant: "m-SECRET".into(),
+            api_base: None,
+            timeout_secs: 5,
+        });
+        let caps = capabilities(&c).unwrap();
+        assert_eq!(caps.payments().unwrap().id(), "zarinpal");
+        assert!(!format!("{caps:?}").contains("SECRET"));
+        c.zibal = Some(karb_core::config::ZibalConfig {
+            merchant: "m".into(),
+            api_base: None,
+            timeout_secs: 5,
+        });
+        assert!(capabilities(&c).is_err());
     }
 
     #[test]

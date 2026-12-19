@@ -1,4 +1,5 @@
-//! The Iranian mobile number: the only phone format the platform stores.
+//! Phone numbers: the Iranian mobile, and (on a site with a second language)
+//! an international number.
 
 /// `+98912…`, `0098912…`, `912…`, `0912…` (Persian/Arabic digits ok) to `0912xxxxxxx`.
 pub fn normalize_ir_mobile(s: &str) -> Option<String> {
@@ -25,6 +26,37 @@ pub fn normalize_ir_mobile(s: &str) -> Option<String> {
         &d
     };
     (rest.len() == 10 && rest.starts_with('9')).then(|| format!("0{rest}"))
+}
+
+/// An international number (`+` or `00`, then country code and number),
+/// as `+<digits>`: 8 to 15 digits in all, the country code not starting with
+/// 0. Spaces, `-` and non-breaking spaces are ignored; Persian and Arabic
+/// digits are read. Parentheses and anything else are refused.
+pub fn normalize_international(s: &str) -> Option<String> {
+    let mut d = String::new();
+    let mut plus = false;
+    for (i, c) in s.trim().chars().enumerate() {
+        match c {
+            '۰'..='۹' => d.push(char::from(b'0' + (c as u32 - '۰' as u32) as u8)),
+            '٠'..='٩' => d.push(char::from(b'0' + (c as u32 - '٠' as u32) as u8)),
+            '0'..='9' => d.push(c),
+            '+' if i == 0 => plus = true,
+            ' ' | '-' | '\u{a0}' => {}
+            _ => return None,
+        }
+    }
+    let digits = if plus {
+        d.as_str()
+    } else {
+        d.strip_prefix("00")?
+    };
+    ((8..=15).contains(&digits.len()) && !digits.starts_with('0')).then(|| format!("+{digits}"))
+}
+
+/// The number as stored: an Iranian mobile as `0912xxxxxxx`, else (only when
+/// `allow_foreign`) an international number as `+<digits>`.
+pub fn normalize_phone(s: &str, allow_foreign: bool) -> Option<String> {
+    normalize_ir_mobile(s).or_else(|| allow_foreign.then(|| normalize_international(s)).flatten())
 }
 
 #[cfg(test)]
