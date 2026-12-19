@@ -266,6 +266,13 @@ export function dueFollowUps<T extends OppRow>(opps: T[], now: Date, tz: string)
 		.sort((a, b) => String(a.data.next_follow_up).localeCompare(String(b.data.next_follow_up)));
 }
 
+/** Ids of opportunities that have a draft still waiting for approval. */
+export function openDraftOpportunities(drafts: { data: Record<string, unknown> }[]): Set<string> {
+	const out = new Set<string>();
+	for (const d of drafts) if (d.data.state === 'draft' && typeof d.data.opportunity === 'string') out.add(d.data.opportunity);
+	return out;
+}
+
 /** Whether a follow-up day is before today (overdue) rather than today. */
 export function isOverdue(at: string, now: Date, tz: string): boolean {
 	return dayIn(new Date(at), tz) < dayIn(now, tz);
