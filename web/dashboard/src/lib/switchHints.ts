@@ -1,9 +1,9 @@
 /** Switch defaults and the hints a service or provider form shows under an empty override. */
 import { faDigits } from '$lib/components/digits';
+import { LOCALE, resolve } from '$lib/i18n';
 import { KIT } from '$lib/messages/kit';
+import { SWITCHES } from '../routes/appointments/messages';
 import type { FieldSchema, ObjectSchema } from '$lib/types';
-
-const SITE_DEFAULT = 'پیش‌فرض سایت';
 
 export type Settings = Record<string, unknown>;
 
@@ -35,7 +35,7 @@ export const ENGINE_DEFAULTS: Settings = {
 export function showValue(v: unknown, field?: FieldSchema): string {
 	if (typeof v === 'boolean') return v ? KIT.on : KIT.off;
 	if (typeof v === 'number') return faDigits(v);
-	if (Array.isArray(v)) return v.length ? v.map((x) => showValue(x, field?.items)).join('، ') : '—';
+	if (Array.isArray(v)) return v.length ? v.map((x) => showValue(x, field?.items)).join(resolve(LOCALE, '، ', ', ')) : '—';
 	if (typeof v === 'string') {
 		const i = field?.enum?.indexOf(v) ?? -1;
 		return (i >= 0 && field?.['x-labels']?.[i]) || v;
@@ -50,10 +50,10 @@ export function showValue(v: unknown, field?: FieldSchema): string {
  */
 export function siteDefaultHint(field: string, settings: Settings, schema?: ObjectSchema): string | undefined {
 	const f = schema?.properties?.[field];
-	if (field === 'start_step_min') return `${SITE_DEFAULT}: ${'برابر مدت خدمت'}`;
+	if (field === 'start_step_min') return `${SWITCHES.siteDefault}: ${SWITCHES.sameAsDuration}`;
 	const v = settings[field] ?? ENGINE_DEFAULTS[field];
 	if (v === undefined || v === null) return undefined;
-	return `${SITE_DEFAULT}: ${showValue(v, f)}`;
+	return `${SWITCHES.siteDefault}: ${showValue(v, f)}`;
 }
 
 /** A service or provider schema whose switch fields carry the inherited-value hint. */
