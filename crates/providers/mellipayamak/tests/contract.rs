@@ -48,6 +48,14 @@ async fn send(RawQuery(query): RawQuery, Form(q): Form<HashMap<String, String>>)
         "09120000017" => value("17"),
         "09120000500" => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         "09120000502" => (StatusCode::BAD_GATEWAY, "bad gateway").into_response(),
+        "09120000097" => Json(json!({
+            "Value": "", "RetStatus": 0, "StrRetStatus": "UserNameAndPasswordFailed"
+        }))
+        .into_response(),
+        "09120000096" => Json(json!({
+            "Value": "", "RetStatus": 0, "StrRetStatus": "SomethingElse"
+        }))
+        .into_response(),
         "09120000099" => "2373636358668479".into_response(), // bare number
         "09120000098" => "<html>oops</html>".into_response(),
         _ => value("18"),
@@ -107,6 +115,17 @@ async fn auth_codes() {
     let wrong = MelliPayamak::new("u", "WRONG", "5000100", fake().await, None).unwrap();
     let e = wrong.send("09121234567", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Auth), "{e:?}");
+}
+
+#[tokio::test]
+async fn failed_login_status_string_is_auth() {
+    // `Value` is empty; only RetStatus 0 + StrRetStatus says the login failed.
+    assert!(matches!(code("09120000097").await, CapabilityError::Auth));
+    // any other status string with an empty value stays an unreadable reply
+    assert!(matches!(
+        code("09120000096").await,
+        CapabilityError::Other(_)
+    ));
 }
 
 #[tokio::test]
