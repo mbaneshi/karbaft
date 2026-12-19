@@ -468,6 +468,63 @@ fn spawn_appointments_due(state: &AppState) {
     });
 }
 
+const CRM_PULSE_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups are
+/// drafted and stale opportunities flagged (the command itself checks that
+/// the owner switched the pulse on). A build or site without the CRM module
+/// skips quietly; a failure is retried next tick, a panic restarts the task.
+/// The log line carries counts only, never names, numbers or bodies.
+fn spawn_crm_pulse(state: &AppState) {
+    let (commands, clock, ids) = (
+        state.commands.clone(),
+        state.clock.clone(),
+        state.ids.clone(),
+    );
+    supervise_on(&state.tasks, "crm-pulse", move || {
+        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
+        async move {
+            let mut tick = tokio::time::interval(CRM_PULSE_EVERY);
+            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let ctx = Ctx {
+                    lang: None,
+                    actor: Actor {
+                        perms: vec!["crm:system".into()],
+                        ..Actor::system()
+                    },
+                    clock: clock.clone(),
+                    ids: ids.clone(),
+                    cause: None,
+                };
+                match commands
+                    .run(&ctx, "crm.pulse.run", serde_json::json!({}))
+                    .await
+                {
+                    Ok(out) => {
+                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
+                        if n("drafted") + n("stale_marked") + n("stale_cleared") > 0 {
+                            tracing::info!(
+                                drafted = n("drafted"),
+                                stale_marked = n("stale_marked"),
+                                stale_cleared = n("stale_cleared"),
+                                "crm pulse run"
+                            );
+                        }
+                    }
+                    Err(
+                        CommandError::NotFound(_)
+                        | CommandError::ModuleDisabled
+                        | CommandError::ModuleUnknown,
+                    ) => {}
+                    Err(e) => tracing::warn!(error = %e, "crm pulse run failed; will retry"),
+                }
+            }
+        }
+    });
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -519,6 +576,7 @@ pub async fn build_app_with(
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
     spawn_appointments_due(&state);
+    spawn_crm_pulse(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(

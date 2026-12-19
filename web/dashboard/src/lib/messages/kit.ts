@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { KIT as EN_KIT } from './en/kit';
+
 /** Copy for the dashboard kit and frame (W1-B). */
-export const KIT = {
+export const KIT = bilingual({
 	home: 'پیشخوان',
 	skipToContent: 'رفتن به محتوای صفحه',
 	openMenu: 'باز کردن منو',
@@ -37,4 +40,4 @@ export const KIT = {
 	rangeTo: 'تا',
 	required: 'الزامی',
 	footer: 'ساخته‌شده با karb، نرم‌افزار آزاد'
-} as const;
+} as const, EN_KIT);

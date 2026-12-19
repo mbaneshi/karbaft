@@ -1,0 +1,26 @@
+export const OUTBOX = {
+	nav: 'Failed sends',
+	title: 'Failed sends',
+	intro:
+		'SMS the site sends to its users (such as sign-in codes) and Bale messages it sends to you land here if they did not arrive after several tries. "Send again" sends the same message again. Message text is not shown, to protect privacy.',
+	total: (n: number) => `${n} failed send${n === 1 ? '' : 's'}`,
+	empty: 'All SMS and Bale messages arrived.',
+	emptyText: 'If a message does not arrive after several tries, it will show up here.',
+	channel: 'Channel',
+	recipient: 'Recipient',
+	created: 'Logged at',
+	failed: 'Last attempt',
+	attempts: 'Attempts',
+	error: 'Error details',
+	retry: 'Send again',
+	retried: 'The message was put back in the send queue.',
+	expired: 'The message text was erased under the retention policy, so it cannot be sent again.',
+	channels: {
+		bale: 'Bale'
+	}
+};
+
+export const OUTBOX_RETRY_ERRORS = {
+	'outbox.not_failed': 'This message is no longer failed.',
+	'outbox.body_removed': 'The message text was erased under the retention policy, so it cannot be sent again.'
+};
