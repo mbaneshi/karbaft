@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { END_USERS as EN_END_USERS, PROBLEMS as EN_PROBLEMS } from './en/end-users';
+
 /** Copy for the end-users screen (#91). */
-export const END_USERS = {
+export const END_USERS = bilingual({
 	nav: 'کاربران سایت',
 	title: 'کاربران سایت',
 	intro:
@@ -44,6 +47,6 @@ export const END_USERS = {
 	eraseConfirm: 'پاک شود',
 	cancel: 'انصراف',
 	erased: 'حساب پاک شد.'
-};
+}, EN_END_USERS);
 
-export const PROBLEMS: Record<string, string> = {};
+export const PROBLEMS: Record<string, string> = bilingual({}, EN_PROBLEMS);

@@ -179,7 +179,16 @@ impl SmsProvider for MelliPayamak {
         let body = resp.text().await.map_err(|e| self.transport(e))?;
         // The REST call answers JSON `{"Value": "...", "RetStatus": 1, ...}`;
         // accept a bare number too (the classic call).
-        let value = match serde_json::from_str::<Value>(&body) {
+        let parsed = serde_json::from_str::<Value>(&body);
+        // A failed login answers `{"Value":"","RetStatus":0,
+        // "StrRetStatus":"UserNameAndPasswordFailed"}`: no code in `Value`.
+        if let Ok(Value::Object(o)) = &parsed
+            && o.get("RetStatus").and_then(Value::as_u64) == Some(0)
+            && o.get("StrRetStatus").and_then(Value::as_str) == Some("UserNameAndPasswordFailed")
+        {
+            return Err(CapabilityError::Auth);
+        }
+        let value = match parsed {
             Ok(Value::Object(o)) => match o.get("Value") {
                 Some(Value::String(s)) => s.clone(),
                 Some(Value::Number(n)) => n.to_string(),

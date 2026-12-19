@@ -1,12 +1,15 @@
 import type { StepKey } from '$lib/api/onboarding';
 import { LESSONS } from '$lib/lessons';
 
+import { bilingual } from '$lib/i18n';
+import { ONBOARDING as EN_ONBOARDING } from './en/onboarding';
+
 /** «الف، ب و ج» from the lessons' short names, in the guide's order. */
 const shorts = LESSONS.map((l) => l.short);
 const guideList = `${shorts.slice(0, -1).join('، ')} و ${shorts[shorts.length - 1]}`;
 
 /** Copy for the owner's first-run checklist (#202). */
-export const ONBOARDING = {
+export const ONBOARDING = bilingual({
 	title: 'شروع کار با سایت شما',
 	progress: (n: string, total: string) => `${n} از ${total} انجام شد`,
 	steps: {
@@ -33,4 +36,4 @@ export const ONBOARDING = {
 	/** Read out for a closed step; the tick alone would be colour and shape only. */
 	closed: 'انجام شده',
 	open: 'انجام نشده'
-};
+}, EN_ONBOARDING);

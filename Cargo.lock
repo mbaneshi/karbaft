@@ -1481,6 +1481,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1501,6 +1502,16 @@ dependencies = [
  "karb-module-crm",
  "schemars",
  "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "karb-module-journeys"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "karb-module-licenses",
  "serde_json",
  "tokio",
 ]
@@ -1559,6 +1570,7 @@ dependencies = [
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",
+ "karb-module-journeys",
  "karb-module-knowledge",
  "karb-module-leads",
  "karb-module-licenses",

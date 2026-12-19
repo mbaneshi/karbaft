@@ -1,7 +1,10 @@
-export const COMMANDS = {
+import { bilingual } from '$lib/i18n';
+import { COMMANDS as EN_COMMANDS } from './en/commands';
+
+export const COMMANDS = bilingual({
 	open: 'رفتن به صفحه',
 	hint: 'رفتن به صفحه (Ctrl+K)',
 	placeholder: 'کجا بروم؟ مثلاً «وبلاگ»',
 	results: 'صفحه‌ها',
 	none: 'صفحه‌ای پیدا نشد.'
-} as const;
+} as const, EN_COMMANDS);
