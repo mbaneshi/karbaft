@@ -200,26 +200,12 @@ main section{margin:0}
 .site-nav .mode-switch{display:none}
 /* v12: plain pages (About and similar): title, narrow reading column, lead paragraph */
 main>h1{font-size:1.875rem;line-height:2.25rem;letter-spacing:-.025em;margin:0 0 2.5rem;max-width:64rem;margin-inline:auto;padding-inline:1.25rem}
-main section:not(.band)>.block.prose{padding-block:0 5rem;font-size:1.125rem;line-height:1.625}
-main section:not(.band) .prose>*{max-width:46rem}
-main section:not(.band) .prose p{margin:0 0 1.5rem;color:rgba(20,32,46,.8)}
-main section:not(.band) .prose p:first-child{font-size:1.5rem;line-height:2.0625rem;color:var(--ink)}
 /* v13: eyebrow labels, statement, two-column card list on plain pages */
 main .prose h4{font-size:.75rem;line-height:1rem;letter-spacing:.18em;text-transform:uppercase;font-weight:700;color:var(--orange-strong);margin:0 0 .75rem}
-main section:not(.band) .prose h3{font-size:1.5rem;line-height:2rem;font-weight:800;letter-spacing:-.025em;color:var(--navy);margin:0 0 2.5rem}
-main section:not(.band) .prose h4~p{margin:0 0 2.5rem}
 .cards-list{list-style:none;margin:2rem 0 0;padding:0}
 @media(min-width:48rem){.cards-list{grid-template-columns:repeat(2,1fr)}}
 /* v14 */
-main section:not(.band)>.block.prose{padding-bottom:2.5rem}
-main section:not(.band) .prose h3{font-size:1.875rem;line-height:2.25rem}
-main section:not(.band) .prose h4~p{font-size:1rem;line-height:1.5;color:rgba(20,32,46,.7)}
 main section:not(.band) .card{background:#fbfaf6;border:1px solid rgba(0,0,0,.06);border-radius:1rem;padding:1.5rem}
 main section:not(.band) .card h3{font-size:1rem;line-height:1.5rem;font-weight:700;letter-spacing:0;color:var(--ink);margin:0}
 main section:not(.band) .card p{font-size:.8125rem;line-height:1.25rem;color:rgba(20,32,46,.65);margin:.5rem 0 0}
 /* v15: the page title is part of the content on plain pages */
-main section:not(.band)>.block.prose{padding-top:3rem}
-main section:not(.band) .prose h1{font-size:1.875rem;line-height:2.25rem;letter-spacing:-.025em;margin:0 0 2.5rem;max-width:none}
-main section:not(.band) .prose>h1+p{font-size:1.5rem;line-height:2.0625rem;color:var(--ink)}
-main section:not(.band) .prose>p:first-child{font-size:1.125rem;line-height:1.625;color:rgba(20,32,46,.8)}
-main section:not(.band) .prose>h1+p,main section:not(.band) .prose>p:first-child:last-child{font-size:1.5rem;line-height:2.0625rem;color:var(--ink)}
