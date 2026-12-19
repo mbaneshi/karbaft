@@ -39,7 +39,8 @@ for p in act.rglob("*.html"):
     if "{#@site-data#}" in s: p.write_text(s.replace("{#@site-data#}", data))
 
 # 3. base.html = engine default + look.css + site tokens
-css = (pkg / "css/look.css").read_text() + "\n" + ((site / "css/tokens.css").read_text() if (site / "css/tokens.css").exists() else "")
+site_css = sorted((site / "css").glob("*.css"), key=lambda f: (f.name != "tokens.css", f.name)) if (site / "css").exists() else []
+css = (pkg / "css/look.css").read_text() + "\n" + "\n".join(f.read_text() for f in site_css)
 base = (eng / "base.html").read_text()
 marker = "</style>\n{%- if theme.look %}"
 if base.count(marker) != 1: sys.exit("engine base.html changed: injection marker not found exactly once")
