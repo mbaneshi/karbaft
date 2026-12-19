@@ -1,6 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import * as EN_LESSONS from '$lib/messages/en/lessons';
 import type { Lesson } from './types';
 
-export const moduleBlocks: Lesson = {
+export const moduleBlocks: Lesson = bilingual<Lesson>({
 	id: 'moduleBlocks',
 	title: 'چرا یک بلوک در سایت من نیست؟',
 	short: 'بلوک‌های افزونه',
@@ -18,4 +20,4 @@ export const moduleBlocks: Lesson = {
 		{ term: 'ماژول', meaning: 'یک بستهٔ کار آماده، مثل فروشگاه یا نوبت‌دهی، که می‌تواند بلوک تازه هم بیاورد.' },
 		{ term: 'بلوک ماژول', meaning: 'بلوکی که فقط با روشن‌بودن ماژولش دیده می‌شود.' }
 	]
-};
+}, EN_LESSONS.moduleBlocks);

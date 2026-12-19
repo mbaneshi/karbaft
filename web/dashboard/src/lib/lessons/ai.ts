@@ -1,6 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import * as EN_LESSONS from '$lib/messages/en/lessons';
 import type { Lesson } from './types';
 
-export const ai: Lesson = {
+export const ai: Lesson = bilingual<Lesson>({
 	id: 'ai',
 	title: 'دستیار هوشمند چطور کار می‌کند؟',
 	short: 'دستیار',
@@ -30,4 +32,4 @@ export const ai: Lesson = {
 		{ term: 'پیشنهاد', meaning: 'تغییری که دستیار در سایت می‌خواهد بدهد و منتظر تأیید شماست.' }
 	],
 	screen: { href: '/settings/brain', label: 'اطلاعات کسب‌وکار' }
-};
+}, EN_LESSONS.ai);

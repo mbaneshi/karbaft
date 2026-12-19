@@ -1,6 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import * as EN_LESSONS from '$lib/messages/en/lessons';
 import type { Lesson } from './types';
 
-export const sms: Lesson = {
+export const sms: Lesson = bilingual<Lesson>({
 	id: 'sms',
 	title: 'پیامک چطور کار می‌کند؟',
 	short: 'پیامک',
@@ -26,4 +28,4 @@ export const sms: Lesson = {
 		{ term: 'کد ورود', meaning: 'چند رقمی که با پیامک می‌آید تا معلوم شود گوشی مال خود مشتری است.' }
 	],
 	screen: { href: '/settings/notify', label: 'اعلان‌ها' }
-};
+}, EN_LESSONS.sms);

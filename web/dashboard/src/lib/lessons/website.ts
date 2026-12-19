@@ -1,6 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import * as EN_LESSONS from '$lib/messages/en/lessons';
 import type { Lesson } from './types';
 
-export const website: Lesson = {
+export const website: Lesson = bilingual<Lesson>({
 	id: 'website',
 	title: 'سایت چطور کار می‌کند؟',
 	short: 'سایت',
@@ -20,4 +22,4 @@ export const website: Lesson = {
 		{ term: 'مرورگر', meaning: 'برنامه‌ای که بازدیدکننده با آن سایت را باز می‌کند.' }
 	],
 	screen: { href: '/settings/site', label: 'تنظیمات سایت' }
-};
+}, EN_LESSONS.website);
