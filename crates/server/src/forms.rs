@@ -4,7 +4,9 @@
 //! logging of what the visitor typed (lead data is personal data).
 
 use crate::app::AppState;
-use crate::public::{FormState, base_ctx, load_page, render_page, server_error};
+use crate::language::{self, PageLang};
+use crate::public::{FormState, base_ctx, load_page, render_page, render_page_in, server_error};
+use crate::wording::t;
 use axum::{
     Form,
     extract::{ConnectInfo, FromRequestParts, Path, State},
@@ -12,10 +14,12 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use chrono::{DateTime, Duration, Utc};
+use karb_core::site::Page;
 use karb_core::{
     auth::Actor,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
+    text::Lang,
 };
 use minijinja::context;
 use serde_json::json;
@@ -27,8 +31,8 @@ use std::sync::Mutex;
 /// Request bodies above this are refused with 413 before any work.
 pub const BODY_LIMIT: usize = 16 * 1024;
 
+#[cfg(test)]
 const PHONE_ERROR: &str = "شمارهٔ موبایل درست نیست.";
-const CONSENT_ERROR: &str = "برای ثبت درخواست، این گزینه را تیک بزنید.";
 
 /// Per-key sliding-window limit, kept in memory. Memory is bounded: expired
 /// keys are pruned periodically and whenever the map is full; when it is
@@ -227,25 +231,28 @@ fn ip_key(ip: IpAddr) -> String {
     }
 }
 
-/// Persian copy for the validation codes a lead form can produce (mirrors
-/// the dashboard's `fieldMessage`).
-pub(crate) fn field_message(code: &str) -> &'static str {
-    match code {
-        "required" => "این خانه لازم است.",
-        "minLength" => "این خانه نباید خالی باشد.",
-        "maxLength" => "بلندتر از حد مجاز است.",
-        "phone" => PHONE_ERROR,
-        _ => "مقدار درست نیست.",
-    }
+/// Copy for the validation codes a lead form can produce, in the visitor's
+/// language (Persian mirrors the dashboard's `fieldMessage`).
+pub(crate) fn field_message_in(lang: Lang, code: &str) -> &'static str {
+    t(
+        lang,
+        match code {
+            "required" => "err_required",
+            "minLength" => "err_min",
+            "maxLength" => "err_max",
+            "phone" => "err_phone",
+            _ => "err_value",
+        },
+    )
 }
 
-/// `/data/<field>...` codes to `{ field: Persian message }`.
-fn field_errors(e: &FieldErrors) -> BTreeMap<String, String> {
+/// `/data/<field>...` codes to `{ field: message }`.
+fn field_errors(e: &FieldErrors, lang: Lang) -> BTreeMap<String, String> {
     e.codes
         .iter()
         .filter_map(|(pointer, code)| {
             let field = pointer.strip_prefix("/data/")?.split('/').next()?;
-            Some((field.to_owned(), field_message(code).to_owned()))
+            Some((field.to_owned(), field_message_in(lang, code).to_owned()))
         })
         .collect()
 }
@@ -281,11 +288,12 @@ pub(crate) async fn closed(state: &AppState) -> Response {
 /// Back to the page (`/` for `home`), scrolled to the form's thank-you note.
 /// `Page::check` keeps block ids to `[a-z0-9-]`, so the fragment needs no
 /// encoding.
-fn sent(state: &AppState, slug: &str, block_id: &str) -> Response {
-    let path = if slug == "home" {
-        "/".to_owned()
-    } else {
-        format!("/{slug}")
+fn sent(state: &AppState, slug: &str, block_id: &str, lang: Option<Lang>) -> Response {
+    let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
+    let path = match (slug, prefix.as_str()) {
+        ("home", "") => "/".to_owned(),
+        ("home", p) => p.to_owned(),
+        (slug, p) => format!("{p}/{slug}"),
     };
     match HeaderValue::try_from(format!("{path}?sent=1#{block_id}")) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
@@ -343,13 +351,18 @@ pub(crate) enum Intake {
 /// Runs `<target>.intake` with `data` as an anonymous visitor holding only
 /// the intake permissions of enabled modules (the core normalizes the
 /// phone: `x-type: phone`).
-pub(crate) async fn run_intake(state: &AppState, target: &str, data: serde_json::Value) -> Intake {
+pub(crate) async fn run_intake(
+    state: &AppState,
+    target: &str,
+    data: serde_json::Value,
+    lang: Option<Lang>,
+) -> Intake {
     let perms = state.modules.intake_perms();
     if !perms.iter().any(|p| *p == format!("{target}:intake")) {
         return Intake::Answer(closed(state).await);
     }
     let ctx = Ctx {
-        lang: None,
+        lang,
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -363,7 +376,7 @@ pub(crate) async fn run_intake(state: &AppState, target: &str, data: serde_json:
     {
         Ok(_) => Intake::Created,
         Err(CommandError::Invalid(e)) => {
-            let errors = field_errors(&e);
+            let errors = field_errors(&e, lang.unwrap_or_default());
             if errors.is_empty() {
                 // Codes only: messages may quote what the visitor typed.
                 tracing::warn!(target_type = %target, codes = ?e.codes, "form intake rejected at the root");
@@ -378,6 +391,40 @@ pub(crate) async fn run_intake(state: &AppState, target: &str, data: serde_json:
             | CommandError::ModuleUnknown,
         ) => Intake::Answer(closed(state).await),
         Err(e) => Intake::Answer(server_error(state, "form intake", &e)),
+    }
+}
+
+/// The page again with a form's errors, in `lang` (Persian: the page itself).
+pub(crate) async fn render_in_lang(
+    state: &AppState,
+    page: &Page,
+    form: &FormState,
+    lang: Lang,
+) -> Response {
+    if lang == Lang::Fa {
+        return render_page(state, page, form, false, None).await;
+    }
+    match language::for_lang_of(state, lang, language::Subject::Page(Some(&page.slug))).await {
+        Some(pl) => {
+            let shown = language::translated_page(state, lang, &page.slug)
+                .await
+                .unwrap_or_else(|| page.clone());
+            render_page_in(state, &shown, form, false, None, None, &pl).await
+        }
+        None => render_page(state, page, form, false, None).await,
+    }
+}
+
+/// The page again with the form's errors, in the language it was sent from.
+async fn render_form_page(
+    state: &AppState,
+    page: &Page,
+    form: &FormState,
+    pl: Option<&PageLang>,
+) -> Response {
+    match pl {
+        Some(pl) => render_page_in(state, page, form, false, None, None, pl).await,
+        None => render_page(state, page, form, false, None).await,
     }
 }
 
@@ -425,9 +472,33 @@ pub async fn submit(
             .unwrap_or_default()
     };
 
+    // The language of the page the form was on, when it is a second language
+    // that is ready (a value for any other is ignored: the base language).
+    let wanted: Option<Lang> =
+        serde_json::from_value(serde_json::Value::String(field("lang"))).ok();
+    let (lang, shown, pl) = match wanted.filter(|l| *l != Lang::Fa) {
+        Some(l) => match language::for_lang(&state, l, Some(&page.slug)).await {
+            Some(pl) => {
+                let shown = language::translated_page(&state, l, &page.slug)
+                    .await
+                    .unwrap_or_else(|| page.clone());
+                (Some(l), shown, Some(pl))
+            }
+            None => (None, page.clone(), None),
+        },
+        None => (None, page.clone(), None),
+    };
+    let form_of = |errors, values| FormState {
+        sent: false,
+        block_id: Some(block_id.clone()),
+        errors,
+        values,
+        ..Default::default()
+    };
+
     // 2. Honeypot: pretend it worked.
     if !field("website").is_empty() {
-        return sent(&state, &page.slug, &block_id);
+        return sent(&state, &page.slug, &block_id, lang);
     }
 
     // 3. Per-IP limit; every submission past the honeypot counts.
@@ -438,18 +509,14 @@ pub async fn submit(
     // Only the target's intake fields are read; `page` comes from the URL.
     let consent = asks_consent && !field("consent").is_empty();
     let mut values = intake_values(&state, &target, &fields);
-    let rerender = |errors: BTreeMap<String, String>, values: BTreeMap<String, String>| FormState {
-        sent: false,
-        block_id: Some(block_id.clone()),
-        errors,
-        values,
-        ..Default::default()
-    };
-
     // 4. A form that asks for consent is not sent without it.
     if asks_consent && !consent {
-        let errors = BTreeMap::from([("consent".to_owned(), CONSENT_ERROR.to_owned())]);
-        return render_page(&state, &page, &rerender(errors, values), false, None).await;
+        let errors = BTreeMap::from([(
+            "consent".to_owned(),
+            t(lang.unwrap_or_default(), "err_consent").to_owned(),
+        )]);
+        let form = form_of(errors, values);
+        return render_form_page(&state, &shown, &form, pl.as_ref()).await;
     }
 
     // 5. Intake as an anonymous visitor.
@@ -460,11 +527,12 @@ pub async fn submit(
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
     }
-    match run_intake(&state, &target, data.into()).await {
+    match run_intake(&state, &target, data.into(), lang).await {
         // 6. POST/redirect/GET.
-        Intake::Created => sent(&state, &page.slug, &block_id),
+        Intake::Created => sent(&state, &page.slug, &block_id, lang),
         Intake::Fields(errors) => {
-            render_page(&state, &page, &rerender(errors, values), false, None).await
+            let form = form_of(errors, values);
+            render_form_page(&state, &shown, &form, pl.as_ref()).await
         }
         Intake::Answer(res) => res,
     }
@@ -562,7 +630,7 @@ mod tests {
         e.insert("/data/name".into(), "minLength".into(), "x".into());
         e.insert("/data/phone".into(), "phone".into(), "x".into());
         e.insert("/data/message".into(), "maxLength".into(), "x".into());
-        let m = field_errors(&e);
+        let m = field_errors(&e, Lang::Fa);
         assert_eq!(m["name"], "این خانه نباید خالی باشد.");
         assert_eq!(m["phone"], PHONE_ERROR);
         assert_eq!(m["message"], "بلندتر از حد مجاز است.");

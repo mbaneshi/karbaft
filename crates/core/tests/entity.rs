@@ -543,6 +543,97 @@ fn phone_normalizer_cases() {
     }
 }
 
+#[test]
+fn international_numbers_normalize_to_plus_digits() {
+    use karb_core::types::phone::{normalize_international, normalize_phone};
+    for (i, o) in [
+        ("+44 20 7946 0958", Some("+442079460958")),
+        ("0044 20 7946 0958", Some("+442079460958")),
+        ("+971-50-123-4567", Some("+971501234567")),
+        ("+۴۴ ۲۰ ۷۹۴۶ ۰۹۵۸", Some("+442079460958")),
+        ("+1 (415) 555 0100", None), // parentheses are not accepted
+        ("442079460958", None),      // no + or 00: not clearly international
+        ("+0442079460958", None),    // a country code does not start with 0
+        ("+4420", None),             // too short
+        ("+1234567890123456", None), // more than 15 digits
+        ("+44 20 79x4 6095", None),
+        ("0912", None),
+    ] {
+        assert_eq!(normalize_international(i).as_deref(), o, "{i}");
+    }
+    // Iranian numbers keep their local form, even when spelled with +98.
+    assert_eq!(
+        normalize_phone("+98 912 345 6789", true).as_deref(),
+        Some("09123456789")
+    );
+    assert_eq!(
+        normalize_phone("09123456789", false).as_deref(),
+        Some("09123456789")
+    );
+    assert_eq!(normalize_phone("+44 20 7946 0958", false), None);
+    assert_eq!(
+        normalize_phone("+44 20 7946 0958", true).as_deref(),
+        Some("+442079460958")
+    );
+}
+
+async fn contact_create(t: &T, phone: &str) -> Result<Value, CommandError> {
+    t.commands
+        .run(
+            &t.admin,
+            "contact.create",
+            json!({"data": {"title": "x", "phone": phone}}),
+        )
+        .await
+}
+
+async fn enable_languages(t: &T, enabled: &str) {
+    sqlx::query(
+        r#"INSERT OR REPLACE INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('languages', ?, 1, 'test', '2026-12-17T00:00:00.000Z')"#,
+    )
+    .bind(format!(r#"{{"base":"fa","enabled":{enabled}}}"#))
+    .execute(&t.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_foreign_number_needs_a_second_language_on_the_site() {
+    let mut t = setup().await;
+    let def = with::<Contact>(&mut t).await;
+    // Persian-only: today's rule, unchanged.
+    assert!(matches!(
+        contact_create(&t, "+44 20 7946 0958").await,
+        Err(CommandError::Invalid(_))
+    ));
+    enable_languages(&t, r#"["en"]"#).await;
+    let out = contact_create(&t, "+44 20 7946 0958").await.unwrap();
+    let id = out["id"].as_str().unwrap();
+    let row = t.store.get(&def, id).await.unwrap().unwrap();
+    assert_eq!(row["data"]["phone"], "+442079460958");
+    // Iranian numbers are still stored the Iranian way.
+    let out = contact_create(&t, "+98 912 345 6789").await.unwrap();
+    let row = t
+        .store
+        .get(&def, out["id"].as_str().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["data"]["phone"], "09123456789");
+    // Rubbish is still refused.
+    assert!(matches!(
+        contact_create(&t, "+44 20").await,
+        Err(CommandError::Invalid(_))
+    ));
+    // Switching the language off again takes the rule back.
+    enable_languages(&t, "[]").await;
+    assert!(matches!(
+        contact_create(&t, "+44 20 7946 0958").await,
+        Err(CommandError::Invalid(_))
+    ));
+}
+
 // --- H0-3: changed-field names, never values ---
 
 #[tokio::test]

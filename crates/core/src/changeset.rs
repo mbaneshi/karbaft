@@ -540,7 +540,7 @@ impl Changesets {
     /// Validates a page the way the entity store would on save and returns
     /// the canonical form that would be stored.
     fn canonical(def: &EntityDef, op: usize, data: Value, lang: Lang) -> Result<Page, Fail> {
-        let data = def.validate(data, lang).map_err(|e| match e {
+        let data = def.validate(data, lang, false).map_err(|e| match e {
             CommandError::Invalid(errors) => at(op, errors),
             other => Fail::Other(anyhow!(other)),
         })?;
