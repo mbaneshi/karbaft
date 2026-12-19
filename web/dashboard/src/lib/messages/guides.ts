@@ -1,3 +1,6 @@
+import { bilingual } from '$lib/i18n';
+import { GUIDES as EN_GUIDES, GUIDE_UI as EN_GUIDE_UI } from './en/guides';
+
 /**
  * What each screen is for, in the owner's words (founder asked, 2026-12-17). Keyed by the
  * dashboard address; change the wording here, nothing else.
@@ -8,7 +11,7 @@ export interface ScreenGuideText {
 	steps: [string, string, string];
 }
 
-export const GUIDES: Record<string, ScreenGuideText> = {
+export const GUIDES: Record<string, ScreenGuideText> = bilingual({
 	'/': { why: 'نمای کلی امروز کارتان.', example: 'مثلاً دو درخواست تازه رسیده و یک پیامک ناموفق مانده است.', steps: ['کارت‌های هشدار را ببینید', 'روی هر مورد بزنید', 'کار را همان‌جا تمام کنید'] },
 	'/guide': { why: 'آموزش کوتاه هر کار، داخل همین سایت.', example: 'مثلاً «چطور اولین مطلب را بنویسم».', steps: ['موضوع را انتخاب کنید', 'درس کوتاه را بخوانید', 'همان کار را انجام دهید'] },
 	'/e/page': { why: 'صفحه‌های ثابت سایت، مثل «دربارهٔ ما».', example: 'کلینیک: صفحهٔ «خدمات ایمپلنت».', steps: ['صفحهٔ تازه بسازید', 'متن و بخش‌ها را بنویسید', 'منتشر کنید'] },
@@ -58,8 +61,8 @@ export const GUIDES: Record<string, ScreenGuideText> = {
 	'/settings/chrome': { why: 'منوی بالا و پایین سایت.', example: 'افزودن «تماس» به منو.', steps: ['پیوند را اضافه کنید', 'ترتیب را بچینید', 'ذخیره کنید'] },
 	'/settings/brain': { why: 'آنچه دستیار دربارهٔ کسب‌وکارتان می‌داند.', example: 'خدمات، ساعت کاری و لحن.', steps: ['اطلاعات را کامل کنید', 'ذخیره کنید', 'از دستیار امتحان کنید'] },
 	'/settings/notify': { why: 'خبر درخواست‌ها به کجا برسد.', example: 'پیام در بله برای هر سرنخ.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
-};
+}, EN_GUIDES);
 
 export const guideFor = (path: string): ScreenGuideText | null => GUIDES[path] ?? null;
 
-export const GUIDE_UI = { what: 'این صفحه چیست؟', gotIt: 'فهمیدم', example: 'نمونه:' } as const;
+export const GUIDE_UI = bilingual({ what: 'این صفحه چیست؟', gotIt: 'فهمیدم', example: 'نمونه:' } as const, EN_GUIDE_UI);

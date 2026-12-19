@@ -1,5 +1,8 @@
+import { bilingual } from '$lib/i18n';
+import { KIT_DATA as EN_KIT_DATA } from './en/kit-data';
+
 /** Copy for the dashboard kit's data components (W2-B2, issue #87). */
-export const KIT_DATA = {
+export const KIT_DATA = bilingual({
 	// table
 	selectRow: (label: string) => `انتخاب ردیف ${label}`,
 	selectPage: 'انتخاب همهٔ ردیف‌های این صفحه',
@@ -85,4 +88,4 @@ export const KIT_DATA = {
 	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' },
 	noHistory: 'این ردیف هنوز تاریخچه‌ای ندارد.',
 	historyOf: 'تاریخچهٔ ردیف'
-} as const;
+} as const, EN_KIT_DATA);
