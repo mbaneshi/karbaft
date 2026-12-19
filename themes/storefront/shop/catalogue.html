@@ -9,10 +9,9 @@
 {% for c in data.categories %}<li><a class="btn btn-quiet" href="/products?category={{ c.slug }}"{% if data.current and data.current.slug == c.slug %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
 {% endfor %}</ul>{% endif %}
 {% if not data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{{ d.strings.en.empty }}</span></p>
-{% else %}<ul class="cards plain-list product-grid">{% for p in data.products %}
-<li class="card product-card"><a href="/products/{{ p.slug }}"><img class="media product-img" src="{{ d.photos.base }}{{ p.slug }}.{{ d.photos.ext[p.slug]|default(d.photos.default_ext) }}" alt="{{ p.name }}" loading="lazy"><h2>{{ p.name }}</h2></a>
-{% if p.price_rial > 0 %}<p class="price">{{ p.price_rial|toman }}</p>{% endif %}
-{% if not p.in_stock %}<p class="muted">Out of stock</p>{% endif %}</li>
+{% else %}<ul class="board-grid">{% for p in data.products %}
+{%- set sp = d.specs[p.slug] if p.slug in d.specs else none -%}
+<li><a class="board-card" href="/products/{{ p.slug }}"><span class="board-img"><img src="{{ d.photos.base }}{{ p.slug }}.{{ d.photos.ext[p.slug]|default(d.photos.default_ext) }}" alt="{{ p.name }}" loading="lazy"></span><span class="board-body"><span class="board-name">{{ p.name }}</span>{% if sp %}<span class="board-meta">{{ sp.brand }}{% if sp.series %}<span> · {{ sp.series }}</span>{% endif %}</span><span class="board-spec">{% if sp.dims %}<b>{{ sp.dims }}</b>{% endif %}{% if sp.payload %}<span>Max payload {{ sp.payload }} kg</span>{% endif %}</span>{% endif %}{% if p.price_rial > 0 %}<span class="price">{{ p.price_rial|toman }}</span>{% endif %}{% if not p.in_stock %}<span class="muted">Out of stock</span>{% endif %}</span></a></li>
 {% endfor %}</ul>
 {% if data.next %}<p class="more"><a class="btn btn-quiet" href="/products?{% if data.current %}category={{ data.current.slug }}&amp;{% endif %}after={{ data.next }}">{{ d.strings.en.more }}</a></p>{% endif %}
 {% endif %}
