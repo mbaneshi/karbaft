@@ -980,6 +980,62 @@ async fn settings_set_refuses_bad_pulse_values() {
     assert!(s.list("crm_outreach_settings").await.is_empty());
 }
 
+#[tokio::test]
+async fn settings_set_refuses_referral_days_out_of_range() {
+    let s = site().await;
+    for days in [0, 366] {
+        let out = s
+            .run(
+                "crm.outreach.settings_set",
+                json!({"referral_after_days": days}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out["refused"], "referral_days_range");
+    }
+    for days in [1, 365] {
+        let out = s
+            .run(
+                "crm.outreach.settings_set",
+                json!({"referral_after_days": days}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out["referral_after_days"], days);
+    }
+}
+
+#[tokio::test]
+async fn settings_set_refuses_a_bad_referral_tag() {
+    let s = site().await;
+    for tag in ["ab", "Bad Tag", "-abc"] {
+        let out = s
+            .run(
+                "crm.outreach.settings_set",
+                json!({"referral_asset_tag": tag}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out["refused"], "referral_tag_shape");
+    }
+    let out = s
+        .run(
+            "crm.outreach.settings_set",
+            json!({"referral_asset_tag": "referral-1"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["referral_asset_tag"], "referral-1");
+    let out = s
+        .run(
+            "crm.outreach.settings_set",
+            json!({"referral_asset_tag": ""}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["referral_asset_tag"], "");
+}
+
 /// Runs `check`, then `approve`, on the same draft and returns both codes.
 async fn check_then_approve(s: &Site, id: &str) -> (Value, Value) {
     let check = run_day(s, "crm.outreach.check", json!({"id": id}))

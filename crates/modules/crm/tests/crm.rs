@@ -818,3 +818,147 @@ async fn link_base_must_be_https() {
         .await
         .unwrap();
 }
+
+// ---- S6: crm.opportunity.mark_won ----
+
+async fn set_stage(s: &Site, opp: &str, stage: &str) {
+    let row = s.get("crm_opportunity", opp).await.unwrap();
+    let mut data = row["data"].clone();
+    data["stage"] = json!(stage);
+    if stage == "lost" {
+        data["lost_reason"] = json!("قیمت");
+    }
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": opp, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn mark_won_closes_an_open_opportunity() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    let mut data = row["data"].clone();
+    data["stage"] = json!("proposal");
+    data["next_follow_up"] = json!("2026-12-30T05:30:00.000Z");
+    data["stale"] = json!(true);
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": opp, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let before = s.get("crm_opportunity", &opp).await.unwrap();
+    let now = chrono::DateTime::parse_from_rfc3339("2026-12-20T08:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let out = s
+        .run_at(
+            s.owner(),
+            "crm.opportunity.mark_won",
+            json!({"opportunity": opp, "value_rial": 120_000_000}),
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["stage"], "won");
+    let won_at = out["won_at"].as_str().unwrap();
+    assert!(won_at.starts_with("2026-12-20T08:00:00"), "{won_at}");
+    assert!(won_at.ends_with('Z'), "{won_at}");
+    let after = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(after["version"], before["version"].as_i64().unwrap() + 1);
+    assert_eq!(after["data"]["stage"], "won");
+    assert_eq!(after["data"]["won_at"], won_at);
+    assert_eq!(after["data"]["won_value_rial"], 120_000_000);
+    assert!(after["data"]["next_follow_up"].is_null());
+    assert_eq!(after["data"]["stale"], false);
+    let acts = s.list("crm_activity").await;
+    assert_eq!(acts.len(), 1);
+    assert_eq!(acts[0]["data"]["kind"], "note");
+    assert_eq!(acts[0]["data"]["summary"], "قرارداد بسته شد");
+    assert_eq!(acts[0]["data"]["opportunity"], opp);
+}
+
+#[tokio::test]
+async fn mark_won_without_an_amount_is_accepted() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let out = s
+        .run("crm.opportunity.mark_won", json!({"opportunity": opp}))
+        .await
+        .unwrap();
+    assert_eq!(out["stage"], "won");
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert!(row["data"]["won_value_rial"].is_null());
+    assert!(row["data"]["won_at"].is_string());
+}
+
+#[tokio::test]
+async fn mark_won_refuses_closed_stages_and_writes_nothing() {
+    for stage in ["won", "lost", "onboarding"] {
+        let s = site().await;
+        let biz = business(&s, 1).await;
+        let opp = opportunity(&s, &biz).await;
+        set_stage(&s, &opp, stage).await;
+        let before = s.get("crm_opportunity", &opp).await.unwrap();
+        let out = s
+            .run("crm.opportunity.mark_won", json!({"opportunity": opp}))
+            .await
+            .unwrap();
+        assert_eq!(out, json!({"refused": "already_closed"}), "{stage}");
+        let after = s.get("crm_opportunity", &opp).await.unwrap();
+        assert_eq!(after, before, "{stage}");
+        assert!(s.list("crm_activity").await.is_empty(), "{stage}");
+    }
+}
+
+#[tokio::test]
+async fn mark_won_refuses_a_negative_amount() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let before = s.get("crm_opportunity", &opp).await.unwrap();
+    let out = s
+        .run(
+            "crm.opportunity.mark_won",
+            json!({"opportunity": opp, "value_rial": -1}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out, json!({"refused": "value_negative"}));
+    assert_eq!(s.get("crm_opportunity", &opp).await.unwrap(), before);
+    assert!(s.list("crm_activity").await.is_empty());
+}
+
+#[tokio::test]
+async fn mark_won_unknown_opportunity_is_not_found() {
+    let s = site().await;
+    assert!(matches!(
+        s.run("crm.opportunity.mark_won", json!({"opportunity": "nope"}))
+            .await,
+        Err(CommandError::EntityNotFound)
+    ));
+}
+
+#[tokio::test]
+async fn mark_won_needs_approval_for_an_agent_and_refuses_a_visitor() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let input = json!({"opportunity": opp});
+    assert!(matches!(
+        s.run_as(&s.agent(), "crm.opportunity.mark_won", input.clone())
+            .await,
+        Err(CommandError::NeedsApproval)
+    ));
+    assert!(matches!(
+        s.run_as(&s.visitor(), "crm.opportunity.mark_won", input)
+            .await,
+        Err(CommandError::Forbidden { .. })
+    ));
+}

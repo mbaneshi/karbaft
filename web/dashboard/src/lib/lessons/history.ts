@@ -1,6 +1,8 @@
+import { bilingual } from '../i18n';
+import * as EN_LESSONS from '../messages/en/lessons';
 import type { Lesson } from './types';
 
-export const history: Lesson = {
+export const history: Lesson = bilingual<Lesson>({
 	id: 'history',
 	title: 'پیش‌نمایش، تاریخچه و منتشرکردن صفحه',
 	short: 'پیش‌نمایش و انتشار',
@@ -21,4 +23,4 @@ export const history: Lesson = {
 		{ term: 'پیش‌نویس', meaning: 'صفحه‌ای که ذخیره شده ولی هنوز منتشر نشده است.' }
 	],
 	screen: { href: '/e/page', label: 'صفحه‌ها' }
-};
+}, EN_LESSONS.history);

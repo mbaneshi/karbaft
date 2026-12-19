@@ -1,0 +1,8 @@
+{#@site-data#}
+<section class="shop-block shop-block-{{ block.variant }}">
+{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if block.data.products %}<ul class="board-grid">{% for p in block.data.products %}
+{%- set sp = d.specs[p.slug] if p.slug in d.specs else none -%}
+<li><a class="board-card" href="/products/{{ p.slug }}"><span class="board-img"><img src="{{ d.photos.base }}{{ p.slug }}.{{ d.photos.ext[p.slug]|default(d.photos.default_ext) }}" alt="{{ p.name }}" loading="lazy"></span><span class="board-body"><span class="board-name">{{ p.name }}</span>{% if sp %}<span class="board-meta">{{ sp.brand }}{% if sp.series %}<span> · {{ sp.series }}</span>{% endif %}</span><span class="board-spec">{% if sp.dims %}<b>{{ sp.dims }}</b>{% endif %}{% if sp.payload %}<span>Max payload {{ sp.payload }} kg</span>{% endif %}</span>{% endif %}{% if p.price_rial > 0 %}<span class="price">{{ p.price_rial|toman }}</span>{% endif %}{% if not p.in_stock %}<span class="muted">Out of stock</span>{% endif %}</span></a></li>
+{% endfor %}</ul>{% endif %}
+</section>

@@ -156,6 +156,19 @@ export const CRM = {
 	hasOpenDraft: 'Draft in the approval queue',
 	settingsBadFollowupTag: 'The follow-up message tag must be 3 to 40 lowercase English letters, digits or hyphens, and must not start with a hyphen.',
 	pulseNeedsTag: 'To switch automatic follow-up on, a follow-up message tag is required.',
+	referralBadge: 'Referral ask',
+	referralTag: 'Referral message tag',
+	referralTagHint: 'Empty means the referral ask is switched off.',
+	referralAfterDays: 'Days after closing a deal until the referral ask',
+	settingsBadReferralTag: 'The referral message tag must be empty or 3 to 40 lowercase English letters, digits or hyphens, and must not start with a hyphen.',
+	closeDeal: 'Deal closed',
+	closeDealTitle: (t: string) => `Was the deal "${t}" closed?`,
+	closeDealAmount: 'Deal amount (toman)',
+	closeDealHint: 'Optional. If you leave it empty, the estimated value stays.',
+	closeDealConfirm: 'This opportunity will be recorded as "won", and this button cannot undo it. Are you sure?',
+	closeDealBadAmount: 'Write the amount as a whole number, not negative.',
+	closeDealSubmit: 'Yes, the deal is closed',
+	closed: (title: string) => `"${title}" was recorded as won.`,
 
 	channels: { manual: 'Manual', bale: 'Bale', sms: 'SMS' } as Record<string, string>,
 	states: {
@@ -187,6 +200,10 @@ export const CRM = {
 		max_followups_range: 'The maximum number of follow-ups must be between 0 and 10.',
 		stale_days_range: 'The number of idle days must be between 1 and 365.',
 		followup_tag_shape: 'The follow-up message tag must be 3 to 40 lowercase English letters, digits or hyphens, and must not start with a hyphen.',
+		already_closed: 'This opportunity is no longer open (the deal is won, lost or in onboarding); reopen the page.',
+		value_negative: 'The deal amount cannot be negative.',
+		referral_days_range: 'The number of days until the referral ask must be between 1 and 365.',
+		referral_tag_shape: 'The referral message tag must be empty or 3 to 40 lowercase English letters, digits or hyphens, and must not start with a hyphen.',
 		limits_unavailable: 'We could not check the limits and quiet hours, so nothing is sent. Try again in a moment.'
 	} as Record<string, string>,
 	refusalUnknown: (code: string) => `The message was not sent and we do not recognise the reason (code: ‎${code}‎). Check the draft again.`

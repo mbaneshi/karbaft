@@ -1113,6 +1113,10 @@ pub struct SettingsPatch {
     pub max_followups: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referral_asset_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referral_after_days: Option<u32>,
 }
 
 /// A follow-up tag is empty (no follow-up) or the `growth_asset.tag` shape.
@@ -1132,7 +1136,7 @@ pub struct SetOutreachSettings {
 #[async_trait]
 impl Command for SetOutreachSettings {
     const NAME: &'static str = "crm.outreach.settings_set";
-    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse); fields left out keep their stored value. Returns the stored settings.";
+    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings.";
     const PERMISSION: &'static str = "crm_outreach_settings:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SettingsPatch;
@@ -1151,6 +1155,19 @@ impl Command for SetOutreachSettings {
             .is_some_and(|t| !followup_tag_ok(t))
         {
             return Ok(refused("followup_tag_shape"));
+        }
+        if input
+            .referral_after_days
+            .is_some_and(|n| !(1..=365).contains(&n))
+        {
+            return Ok(refused("referral_days_range"));
+        }
+        if input
+            .referral_asset_tag
+            .as_deref()
+            .is_some_and(|t| !followup_tag_ok(t))
+        {
+            return Ok(refused("referral_tag_shape"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let existing: Option<(String, i64)> =
