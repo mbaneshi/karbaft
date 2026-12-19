@@ -222,6 +222,32 @@ fn do_not_contact_defaults_false_on_old_rows() {
 }
 
 #[test]
+fn settings_default_has_referrals_off() {
+    let d = OutreachSettings::default();
+    assert!(d.referral_asset_tag.is_empty());
+    assert_eq!(d.referral_after_days, 30);
+    let from_empty: OutreachSettings = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(from_empty, d);
+    assert!(OutreachSettings::AUDIT_VALUES.contains(&"referral_after_days"));
+}
+
+#[test]
+fn opportunity_old_rows_still_parse_without_the_new_fields() {
+    let o: Opportunity = serde_json::from_value(json!({"business": "b", "title": "t"})).unwrap();
+    assert_eq!(o.won_at, None);
+    assert_eq!(o.won_value_rial, None);
+    assert_eq!(o.referral_asked_at, None);
+    let s = schema_of::<Opportunity>();
+    assert_eq!(s["properties"]["referral_asked_at"]["x-hidden"], true);
+    assert_eq!(s["properties"]["won_at"]["x-hidden"], true);
+    assert_eq!(
+        s["properties"]["won_value_rial"]["x-label"],
+        "ارزش قرارداد (ریال)"
+    );
+    assert!(Opportunity::AUDIT_VALUES.contains(&"won_value_rial"));
+}
+
+#[test]
 fn outreach_draft_body_is_masked_in_audit() {
     assert!(!OutreachDraft::AUDIT_VALUES.contains(&"body"));
     // The reason is free text the founder types: masked too.

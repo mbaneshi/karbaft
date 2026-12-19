@@ -1113,6 +1113,10 @@ pub struct SettingsPatch {
     pub max_followups: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referral_asset_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referral_after_days: Option<u32>,
 }
 
 /// A follow-up tag is empty (no follow-up) or the `growth_asset.tag` shape.
@@ -1151,6 +1155,19 @@ impl Command for SetOutreachSettings {
             .is_some_and(|t| !followup_tag_ok(t))
         {
             return Ok(refused("followup_tag_shape"));
+        }
+        if input
+            .referral_after_days
+            .is_some_and(|n| !(1..=365).contains(&n))
+        {
+            return Ok(refused("referral_days_range"));
+        }
+        if input
+            .referral_asset_tag
+            .as_deref()
+            .is_some_and(|t| !followup_tag_ok(t))
+        {
+            return Ok(refused("referral_tag_shape"));
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let existing: Option<(String, i64)> =
