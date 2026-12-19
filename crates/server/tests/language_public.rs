@@ -882,7 +882,7 @@ async fn the_missing_template_is_a_valid_import_file() {
 
 // --- slice 2c: the lead form in the visitor's language, foreign numbers ---
 
-#[cfg(feature = "leads")]
+#[cfg(any(feature = "leads", feature = "shop"))]
 fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -895,6 +895,15 @@ fn urlenc(s: &str) -> String {
 /// POSTs the form of block `c1` on page `contact`; returns status, location, body.
 #[cfg(feature = "leads")]
 async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option<String>, String) {
+    post_to(app, "/f/contact/c1", fields).await
+}
+
+#[cfg(any(feature = "leads", feature = "shop"))]
+async fn post_to(
+    app: &Router,
+    uri: &str,
+    fields: &[(&str, &str)],
+) -> (StatusCode, Option<String>, String) {
     let peer: std::net::SocketAddr = "203.0.113.7:40000".parse().unwrap();
     let body = fields
         .iter()
@@ -906,7 +915,7 @@ async fn post_form(app: &Router, fields: &[(&str, &str)]) -> (StatusCode, Option
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/f/contact/c1")
+                .uri(uri)
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                 .extension(axum::extract::ConnectInfo(peer))
                 .body(Body::from(body))
@@ -1257,4 +1266,110 @@ async fn missing_and_import_cover_posts() {
             .await
             .is_err()
     );
+}
+
+// --- slice 4: shop pages in the visitor's language ---
+
+/// One category and one product (Persian records) on an English-ready site.
+#[cfg(feature = "shop")]
+async fn english_shop(state: &AppState) -> String {
+    enable_english(state).await;
+    let cat = run(
+        state,
+        "shop_category.create",
+        json!({"data": {"name": "گوشی", "slug": "phones", "position": 1,
+            "attributes": [], "published": true}}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let product = |name: &str, slug: &str, price: i64| {
+        json!({"data": {"name": name, "slug": slug, "code": slug.to_uppercase(),
+            "category": cat, "price_rial": price, "in_stock": true, "photos": [],
+            "description": "توضیح", "attributes": [], "published": true}})
+    };
+    let id = run(
+        state,
+        "shop_product.create",
+        product("گلکسی", "galaxy", 150_000_000),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(
+        state,
+        "shop_product.create",
+        product("بدون قیمت", "nopirce", 0),
+    )
+    .await;
+    id
+}
+
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn the_english_catalogue_speaks_english() {
+    let (app, state, _c, _d) = persian_site().await;
+    english_shop(&state).await;
+    let (status, en) = get(&app, "/en/products").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains(r#"<html lang="en" dir="ltr">"#), "{en}");
+    assert!(en.contains("<h1>Products</h1>"), "{en}");
+    assert!(
+        en.contains(r#"href="/en/products/galaxy""#),
+        "links keep the language: {en}"
+    );
+    assert!(
+        en.contains("15,000,000 Toman"),
+        "price in the page's language: {en}"
+    );
+    assert!(en.contains("Contact us"), "{en}");
+    assert!(!en.contains("محصولات<"), "no Persian heading left");
+    // The Persian catalogue is unchanged.
+    let (_, fa) = get(&app, "/products").await;
+    assert!(fa.contains("<h1>محصولات</h1>") && fa.contains("تماس بگیرید") && fa.contains("تومان"));
+    // A language that is not ready has no shop pages.
+    assert_eq!(get(&app, "/ar/products").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn an_english_request_to_buy_is_saved_with_its_language() {
+    let (app, state, _c, _d) = persian_site().await;
+    let product = english_shop(&state).await;
+    let (status, page) = get(&app, "/en/products/galaxy").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains(r#"action="/en/products/galaxy""#), "{page}");
+    assert!(page.contains("Request to buy"), "{page}");
+    let (status, location, body) = post_to(
+        &app,
+        "/en/products/galaxy",
+        &[
+            ("name", "Ada"),
+            ("phone", "+44 20 7946 0958"),
+            ("product", &product),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(location.as_deref(), Some("/en/products/galaxy?sent=1"));
+    let lang: Option<String> = sqlx::query_scalar(
+        "SELECT lang FROM record_language WHERE target_id IN (SELECT id FROM shop_shop_request)",
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(lang.as_deref(), Some("en"));
+    let (_, thanks) = get(&app, "/en/products/galaxy?sent=1").await;
+    assert!(thanks.contains("we received your request"), "{thanks}");
+    // A bad number is refused in English, on the English address.
+    let (status, _, body) = post_to(
+        &app,
+        "/en/products/galaxy",
+        &[("name", "Ada"), ("phone", "+44 20"), ("product", &product)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("valid phone number") && body.contains(r#"<html lang="en" dir="ltr">"#));
 }

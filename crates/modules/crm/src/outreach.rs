@@ -23,7 +23,7 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
+pub(crate) const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 /// `OutreachDraft.body`'s schema maximum.
 const MAX_BODY_CHARS: usize = 1000;
 
@@ -32,16 +32,17 @@ const DRAFT_PERMISSION: &str = "crm_outreach_draft:write";
 /// who write and reject drafts cannot send.
 const APPROVE_PERMISSION: &str = "crm_outreach:approve";
 
-const SQL_OPPORTUNITY: &str = "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";
-const SQL_BUSINESS: &str = "SELECT data, version FROM crm_crm_business WHERE id = ?";
-const SQL_CONTACT: &str = "SELECT data, version FROM crm_crm_contact WHERE id = ?";
+pub(crate) const SQL_OPPORTUNITY: &str =
+    "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";
+pub(crate) const SQL_BUSINESS: &str = "SELECT data, version FROM crm_crm_business WHERE id = ?";
+pub(crate) const SQL_CONTACT: &str = "SELECT data, version FROM crm_crm_contact WHERE id = ?";
 const SQL_DRAFT: &str = "SELECT data, version FROM crm_crm_outreach_draft WHERE id = ?";
 
 fn now(ctx: &Ctx) -> String {
     ctx.clock.now().format(TS).to_string()
 }
 
-fn other(e: impl Into<anyhow::Error>) -> CommandError {
+pub(crate) fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
 
@@ -51,7 +52,7 @@ fn refused(code: &str) -> Value {
 
 /// `Auto` lets a visitor through the autonomy gate; outreach is the
 /// business's own, so these commands fail closed for any visitor.
-fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
+pub(crate) fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
     if ctx.actor.kind == ActorKind::Visitor {
         return Err(CommandError::Forbidden {
             reason: format!("visitors may not run {name}"),
@@ -61,7 +62,7 @@ fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
 }
 
 /// One row's `(data, version)` by id.
-async fn fetch(
+pub(crate) async fn fetch(
     conn: &mut SqliteConnection,
     sql: &'static str,
     id: &str,
@@ -78,7 +79,7 @@ async fn fetch(
 }
 
 /// A row that an `x-ref` guarantees; its absence is an internal error.
-async fn fetch_ref(
+pub(crate) async fn fetch_ref(
     conn: &mut SqliteConnection,
     sql: &'static str,
     id: &str,
@@ -88,13 +89,13 @@ async fn fetch_ref(
         .ok_or_else(|| other(anyhow::anyhow!("a referenced crm row is missing")))
 }
 
-fn parse<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, CommandError> {
+pub(crate) fn parse<T: serde::de::DeserializeOwned>(data: &Value) -> Result<T, CommandError> {
     serde_json::from_value(data.clone()).map_err(other)
 }
 
 /// The text of the `growth_asset` tagged `tag` when it is a `message` that is
 /// `approved` or `published`; `None` otherwise.
-async fn usable_asset(
+pub(crate) async fn usable_asset(
     conn: &mut SqliteConnection,
     tag: &str,
 ) -> Result<Option<String>, CommandError> {
@@ -488,8 +489,32 @@ async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), C
     )
     .await?;
     let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
+    let mut changed = false;
     if matches!(opp["stage"].as_str(), Some("discovered" | "qualified")) {
         opp["stage"] = json!("contacted");
+        changed = true;
+    }
+    // An open opportunity with no future follow-up gets its first one; a
+    // future date the founder set is kept.
+    let open = matches!(
+        opp["stage"].as_str(),
+        Some("discovered" | "qualified" | "contacted" | "meeting" | "demo" | "proposal")
+    );
+    let now = ctx.clock.now();
+    let due_or_empty = match opp["next_follow_up"].as_str().filter(|t| !t.is_empty()) {
+        None => true,
+        Some(t) => t
+            .parse::<DateTime<Utc>>()
+            .map(|at| at <= now)
+            // A value we cannot read may be a date the founder set: leave it.
+            .unwrap_or(false),
+    };
+    if open && due_or_empty {
+        let days = i64::from(load_settings(tx.conn()).await?.recontact_days.max(1));
+        opp["next_follow_up"] = json!((now + Duration::days(days)).format(TS).to_string());
+        changed = true;
+    }
+    if changed {
         tx.update(ctx, Opportunity::TYPE, &draft.opportunity, opp, version)
             .await?;
     }
@@ -543,38 +568,71 @@ impl Command for DraftOutreach {
     async fn execute(&self, ctx: &Ctx, input: DraftInput) -> Result<Value, CommandError> {
         no_visitors(ctx, Self::NAME)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity).await? else {
+        let out = create_draft(
+            &mut tx,
+            ctx,
+            &input.opportunity,
+            &input.asset_tag,
+            input.channel,
+            input.contact,
+            "",
+        )
+        .await?;
+        // A refusal wrote nothing: the transaction is dropped, not committed.
+        if out.get("refused").is_none() {
+            tx.commit().await?;
+        }
+        Ok(out)
+    }
+}
+
+/// Creates one undecided draft on `opportunity` from the asset tagged
+/// `asset_tag` ({business} and {demo_link} filled in), on the caller's write
+/// transaction; `reason` is stored when not empty (the pulse marks its
+/// follow-ups with it). Returns `{id}` or `{refused: code}`; a refusal writes
+/// nothing. The caller commits.
+pub(crate) async fn create_draft(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    opportunity: &str,
+    asset_tag: &str,
+    channel: OutreachChannel,
+    contact: Option<String>,
+    reason: &str,
+) -> Result<Value, CommandError> {
+    let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity).await? else {
+        return Err(CommandError::EntityNotFound);
+    };
+    let biz_id = opp["business"].as_str().unwrap_or("").to_owned();
+    if let Some(contact) = &contact {
+        let Some((c, _)) = fetch(tx.conn(), SQL_CONTACT, contact).await? else {
             return Err(CommandError::EntityNotFound);
         };
-        let biz_id = opp["business"].as_str().unwrap_or("").to_owned();
-        if let Some(contact) = &input.contact {
-            let Some((c, _)) = fetch(tx.conn(), SQL_CONTACT, contact).await? else {
-                return Err(CommandError::EntityNotFound);
-            };
-            if c["business"].as_str() != Some(biz_id.as_str()) {
-                return Ok(refused("contact_mismatch"));
-            }
+        if c["business"].as_str() != Some(biz_id.as_str()) {
+            return Ok(refused("contact_mismatch"));
         }
-        let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
-        let settings = load_settings(tx.conn()).await?;
-        let Some(template) = usable_asset(tx.conn(), &input.asset_tag).await? else {
-            return Ok(refused("asset_missing"));
-        };
-        let body = match fill(&template, &business.name, &opp, &settings) {
-            Ok(b) => b,
-            Err(code) => return Ok(refused(code)),
-        };
-        let mut data = json!({"opportunity": input.opportunity, "asset_tag": input.asset_tag,
-                              "channel": input.channel, "body": body, "state": "draft"});
-        if let Some(c) = input.contact {
-            data["contact"] = json!(c);
-        }
-        let seal = sealed(tx.conn(), Seal::Draft).await?;
-        let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
-        seal.done(tx.conn()).await?;
-        tx.commit().await?;
-        Ok(json!({ "id": id }))
     }
+    let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
+    let settings = load_settings(tx.conn()).await?;
+    let Some(template) = usable_asset(tx.conn(), asset_tag).await? else {
+        return Ok(refused("asset_missing"));
+    };
+    let body = match fill(&template, &business.name, &opp, &settings) {
+        Ok(b) => b,
+        Err(code) => return Ok(refused(code)),
+    };
+    let mut data = json!({"opportunity": opportunity, "asset_tag": asset_tag,
+                          "channel": channel, "body": body, "state": "draft"});
+    if let Some(c) = contact {
+        data["contact"] = json!(c);
+    }
+    if !reason.is_empty() {
+        data["reason"] = json!(reason);
+    }
+    let seal = sealed(tx.conn(), Seal::Draft).await?;
+    let (id, _) = tx.create(ctx, OutreachDraft::TYPE, data).await?;
+    seal.done(tx.conn()).await?;
+    Ok(json!({ "id": id }))
 }
 
 // ------------------------------------------------------------------ check
@@ -750,13 +808,14 @@ impl Command for RejectOutreach {
         if !matches!(draft.state, DraftState::Draft | DraftState::Approved) {
             return Ok(refused("wrong_state"));
         }
+        let reason = crate::pulse::keep_followup_marker(&draft.reason, input.reason);
         set_draft(
             &mut tx,
             ctx,
             &input.id,
             data,
             version,
-            json!({"state": "rejected", "reason": input.reason, "decided_at": now(ctx)}),
+            json!({"state": "rejected", "reason": reason, "decided_at": now(ctx)}),
         )
         .await?;
         tx.commit().await?;
@@ -1046,6 +1105,24 @@ pub struct SettingsPatch {
     pub recontact_days: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_base: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pulse_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub followup_asset_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_followups: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_days: Option<u32>,
+}
+
+/// A follow-up tag is empty (no follow-up) or the `growth_asset.tag` shape.
+fn followup_tag_ok(tag: &str) -> bool {
+    tag.is_empty()
+        || ((3..=40).contains(&tag.len())
+            && !tag.starts_with('-')
+            && tag
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
 }
 
 pub struct SetOutreachSettings {
@@ -1055,13 +1132,26 @@ pub struct SetOutreachSettings {
 #[async_trait]
 impl Command for SetOutreachSettings {
     const NAME: &'static str = "crm.outreach.settings_set";
-    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base); fields left out keep their stored value. Returns the stored settings.";
+    const DESCRIPTION: &'static str = "The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse); fields left out keep their stored value. Returns the stored settings.";
     const PERMISSION: &'static str = "crm_outreach_settings:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SettingsPatch;
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: SettingsPatch) -> Result<Value, CommandError> {
+        if input.max_followups.is_some_and(|n| n > 10) {
+            return Ok(refused("max_followups_range"));
+        }
+        if input.stale_days.is_some_and(|n| !(1..=365).contains(&n)) {
+            return Ok(refused("stale_days_range"));
+        }
+        if input
+            .followup_asset_tag
+            .as_deref()
+            .is_some_and(|t| !followup_tag_ok(t))
+        {
+            return Ok(refused("followup_tag_shape"));
+        }
         let mut tx = self.db.write(Self::NAME).await?;
         let existing: Option<(String, i64)> =
             sqlx::query_as("SELECT id, version FROM crm_crm_outreach_settings LIMIT 1")

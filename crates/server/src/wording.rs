@@ -31,6 +31,227 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "لم تُنشر أي مقالات بعد.",
             "No posts have been published yet.",
         ),
+        "bk_closed_t" => (
+            "نوبت‌دهی در دسترس نیست",
+            "الحجز غير متاح",
+            "Booking is not available",
+        ),
+        "bk_closed_m" => (
+            "این بخش نوبت‌دهی بسته شده یا وجود ندارد.",
+            "قسم الحجز هذا مغلق أو غير موجود.",
+            "This booking section is closed or does not exist.",
+        ),
+        "bk_unknown_t" => (
+            "این نوبت پیدا نشد",
+            "لم يُعثر على هذا الموعد",
+            "Appointment not found",
+        ),
+        "bk_unknown_m" => (
+            "نشانی درست نیست یا این نوبت دیگر وجود ندارد.",
+            "العنوان غير صحيح أو لم يعد الموعد موجودًا.",
+            "The address is wrong or the appointment no longer exists.",
+        ),
+        "bk_many_t" => ("تلاش‌ها زیاد بود", "محاولات كثيرة", "Too many attempts"),
+        "bk_many_m" => (
+            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+            "محاولات كثيرة؛ أعد المحاولة بعد دقائق.",
+            "Too many attempts; try again in a few minutes.",
+        ),
+        "bk_smsmany_t" => ("پیامک‌ها زیاد بود", "رسائل كثيرة", "Too many messages"),
+        "bk_smsmany_m" => (
+            "پیامک‌های کد زیاد فرستاده شده؛ کمی بعد دوباره امتحان کنید.",
+            "أُرسلت رسائل رموز كثيرة؛ أعد المحاولة بعد قليل.",
+            "Too many code messages were sent; try again shortly.",
+        ),
+        "bk_cap_t" => (
+            "نوبت‌های این شماره به سقف رسیده",
+            "بلغ هذا الرقم الحد الأقصى من المواعيد",
+            "This number has reached its limit of appointments",
+        ),
+        "bk_cap_m" => (
+            "این شماره از قبل نوبت آینده دارد؛ برای نوبت دیگر با ما تماس بگیرید.",
+            "لهذا الرقم موعد قادم بالفعل؛ اتصل بنا لحجز موعد آخر.",
+            "This number already has an upcoming appointment; contact us for another.",
+        ),
+        "bk_smsfail_t" => (
+            "پیامک فرستاده نشد",
+            "تعذر إرسال الرسالة",
+            "The message could not be sent",
+        ),
+        "bk_smsfail_m" => (
+            "ارسال پیامک ناموفق بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+            "فشل إرسال الرسالة؛ أعد المحاولة بعد دقائق.",
+            "Sending the text message failed; try again in a few minutes.",
+        ),
+        "bk_wrongmany_m" => (
+            "کدهای نادرست زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+            "رموز خاطئة كثيرة؛ أعد المحاولة بعد دقائق.",
+            "Too many wrong codes; try again in a few minutes.",
+        ),
+        "bk_wrongcode" => (
+            "کد درست نیست؛ {n} بار دیگر می‌توانید امتحان کنید.",
+            "الرمز غير صحيح؛ يمكنك المحاولة {n} مرات أخرى.",
+            "That code is not right; you can try {n} more times.",
+        ),
+        "bk_link_t" => (
+            "این پیوند معتبر نیست",
+            "هذا الرابط غير صالح",
+            "This link is not valid",
+        ),
+        "bk_link_m" => (
+            "این پیوند معتبر نیست یا پیش‌تر به کار رفته است.",
+            "هذا الرابط غير صالح أو سبق استخدامه.",
+            "This link is not valid or has already been used.",
+        ),
+        "bk_any_soonest" => (
+            "هر کدام (زودترین وقت)",
+            "أي واحد (أقرب وقت)",
+            "Any (earliest time)",
+        ),
+        "bk_any" => ("هر کدام", "أي واحد", "Any"),
+        "bk_who" => (
+            "نوبت با چه کسی باشد؟",
+            "مع من تريد الموعد؟",
+            "Who should the appointment be with?",
+        ),
+        "bk_sms" => (
+            "کد تأیید نوبت شما در {site}: {code}",
+            "رمز تأكيد موعدك في {site}: {code}",
+            "Your appointment confirmation code at {site}: {code}",
+        ),
+        "bk_st_booked" => (
+            "نوبت شما رزرو شد",
+            "تم حجز موعدك",
+            "Your appointment is booked",
+        ),
+        "bk_st_confirmed" => (
+            "نوبت شما تأیید شد",
+            "تم تأكيد موعدك",
+            "Your appointment is confirmed",
+        ),
+        "bk_st_pending" => (
+            "درخواست نوبت ثبت شد؛ پس از تأیید خبر می‌دهیم",
+            "سُجّل طلب الموعد؛ سنخبرك بعد التأكيد",
+            "Your request is recorded; we will tell you once it is confirmed",
+        ),
+        "bk_st_attended" => (
+            "این نوبت انجام شد",
+            "تم هذا الموعد",
+            "This appointment took place",
+        ),
+        "bk_st_cancelled" => (
+            "این نوبت لغو شد",
+            "أُلغي هذا الموعد",
+            "This appointment was cancelled",
+        ),
+        "bk_st_gone" => (
+            "این نوبت دیگر برقرار نیست",
+            "لم يعد هذا الموعد قائمًا",
+            "This appointment no longer stands",
+        ),
+        "bk_none" => (
+            "فعلاً نوبت آزادی نیست؛ لطفاً با ما تماس بگیرید.",
+            "لا توجد مواعيد متاحة حاليًا؛ يرجى الاتصال بنا.",
+            "There are no free appointments right now; please contact us.",
+        ),
+        "bk_off" => (
+            "نوبت‌دهی آنلاین فعلاً در دسترس نیست.",
+            "الحجز عبر الإنترنت غير متاح حاليًا.",
+            "Online booking is not available right now.",
+        ),
+        "bk_off_call" => (
+            "نوبت‌دهی آنلاین فعلاً در دسترس نیست؛ لطفاً تماس بگیرید.",
+            "الحجز عبر الإنترنت غير متاح حاليًا؛ يرجى الاتصال بنا.",
+            "Online booking is not available right now; please call us.",
+        ),
+        "bk_pick_service" => ("خدمت را انتخاب کنید:", "اختر الخدمة:", "Choose a service:"),
+        "bk_service" => ("خدمت", "الخدمة", "Service"),
+        "bk_with" => ("با", "مع", "With"),
+        "bk_day" => ("روز", "اليوم", "Day"),
+        "bk_time" => ("ساعت", "الساعة", "Time"),
+        "bk_change" => ("تغییر", "تغيير", "Change"),
+        "bk_pick_day" => ("روز را انتخاب کنید:", "اختر اليوم:", "Choose a day:"),
+        "bk_book" => ("گرفتن نوبت", "احجز موعدًا", "Book"),
+        "bk_pick_time" => ("ساعت را بزنید.", "اضغط على الساعة.", "tap a time."),
+        "bk_full_name" => ("نام و نام خانوادگی", "الاسم الكامل", "Full name"),
+        "bk_mobile" => ("موبایل", "الجوال", "Mobile"),
+        "bk_day_full" => (
+            "این روز وقت آزاد ندارد؛ روز دیگری را انتخاب کنید.",
+            "لا توجد مواعيد في هذا اليوم؛ اختر يومًا آخر.",
+            "This day has no free time; pick another day.",
+        ),
+        "bk_earlier" => ("روزهای قبل", "الأيام السابقة", "Earlier days"),
+        "bk_later" => ("روزهای بعد", "الأيام التالية", "Later days"),
+        "bk_back" => ("بازگشت", "رجوع", "Back"),
+        "bk_back_home" => (
+            "بازگشت به صفحهٔ اصلی",
+            "العودة إلى الصفحة الرئيسية",
+            "Back to the home page",
+        ),
+        "bk_tracking" => ("کد پیگیری", "رمز المتابعة", "Tracking code"),
+        "bk_track_note" => (
+            "کد پیگیری را نگه دارید؛ برای پیگیری یا تغییر نوبت آن را به ما بگویید.",
+            "احتفظ برمز المتابعة؛ أخبرنا به لمتابعة موعدك أو تغييره.",
+            "Keep the tracking code; tell us when you follow up or change the appointment.",
+        ),
+        "bk_your_appt" => ("نوبت شما", "موعدك", "Your appointment"),
+        "bk_cancel_t" => ("لغو نوبت", "إلغاء الموعد", "Cancel appointment"),
+        "bk_cancelled_now" => (
+            "نوبت لغو شد",
+            "أُلغي الموعد",
+            "The appointment was cancelled",
+        ),
+        "bk_cancel_ask" => (
+            "اگر نمی‌توانید بیایید، نوبت را لغو کنید تا وقت برای دیگران آزاد شود.",
+            "إن لم تستطع الحضور، ألغِ الموعد ليتاح الوقت لغيرك.",
+            "If you cannot come, cancel so the time is free for others.",
+        ),
+        "bk_cancel_no" => (
+            "لغو آنلاین این نوبت دیگر ممکن نیست؛ لطفاً تماس بگیرید",
+            "لم يعد الإلغاء عبر الإنترنت ممكنًا؛ يرجى الاتصال بنا",
+            "Cancelling this appointment online is no longer possible; please call us",
+        ),
+        "bk_code_title" => ("کد تأیید", "رمز التأكيد", "Confirmation code"),
+        "bk_code_h" => (
+            "کد تأیید را وارد کنید",
+            "أدخل رمز التأكيد",
+            "Enter the confirmation code",
+        ),
+        "bk_code_p" => (
+            "کد ۶ رقمی‌ای را که با پیامک فرستادیم وارد کنید. این وقت چند دقیقه برای شما نگه داشته می‌شود.",
+            "أدخل الرمز المكوّن من 6 أرقام الذي أرسلناه بالرسالة. نحجز لك هذا الوقت لبضع دقائق.",
+            "Enter the 6-digit code we sent by text message. We hold this time for you for a few minutes.",
+        ),
+        "bk_code_label" => ("کد تأیید", "رمز التأكيد", "Confirmation code"),
+        "bk_confirm" => ("تأیید نوبت", "تأكيد الموعد", "Confirm appointment"),
+        "bk_expired_t" => ("مهلت تمام شد", "انتهت المهلة", "Time ran out"),
+        "bk_expired_h" => (
+            "مهلت نگه‌داشتن این وقت تمام شد",
+            "انتهت مهلة حجز هذا الوقت",
+            "The hold on this time has run out",
+        ),
+        "bk_expired_p" => (
+            "این وقت آزاد شد. اگر هنوز می‌خواهید، دوباره روز و ساعت را انتخاب کنید.",
+            "أُتيح هذا الوقت. إن كنت ما زلت تريده، اختر اليوم والساعة من جديد.",
+            "This time was released. If you still want it, choose the day and time again.",
+        ),
+        "bk_again" => ("انتخاب دوباره", "اختر من جديد", "Choose again"),
+        "bk_taken_t" => (
+            "این زمان گرفته شد",
+            "هذا الوقت محجوز",
+            "This time was taken",
+        ),
+        "bk_taken_h" => (
+            "این زمان همین حالا گرفته شد",
+            "حُجز هذا الوقت للتو",
+            "This time was just taken",
+        ),
+        "bk_taken_p" => (
+            "کس دیگری زودتر این ساعت را گرفت یا دیگر قابل رزرو نیست. انتخاب‌های شما مانده است؛ ساعت دیگری را بزنید.",
+            "حجزه شخص آخر قبلك أو لم يعد متاحًا. اختياراتك محفوظة؛ اضغط على ساعة أخرى.",
+            "Someone else took it first, or it can no longer be booked. Your choices are kept; tap another time.",
+        ),
+        "bk_other_time" => ("انتخاب ساعت دیگر", "اختر ساعة أخرى", "Choose another time"),
         "form_name" => ("نام", "الاسم", "Name"),
         "form_phone" => ("تلفن", "الهاتف", "Phone"),
         "form_message" => ("پیام", "الرسالة", "Message"),
@@ -80,7 +301,17 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "ضع علامة في هذا المربع لإرسال طلبك.",
             "Please tick this box to send your request.",
         ),
-        _ => return "??",
+        _ => {
+            return karb_core::wording::text(
+                key,
+                match lang {
+                    Lang::Fa => 0,
+                    Lang::Ar => 1,
+                    Lang::En => 2,
+                },
+            )
+            .unwrap_or("??");
+        }
     };
     match lang {
         Lang::Fa => fa,

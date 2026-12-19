@@ -329,6 +329,50 @@ describe('the approval queue page', () => {
 	});
 });
 
+describe('follow-up pulse in the queue', () => {
+	it('queue shows a follow-up badge for a pulse draft', async () => {
+		setup([draft('d1', { reason: 'پیگیری خودکار' }), draft('d2', { reason: 'چیز دیگر' })]);
+		vi.mocked(crm.checkOutreach).mockImplementation(checkBy());
+		render(Queue);
+		const rows = await screen.findAllByTestId('draft');
+		const withBadge = rows.filter((r) => r.textContent?.includes(CRM.followupBadge));
+		expect(withBadge).toHaveLength(1);
+		expect(withBadge[0].textContent).toContain('متن d1');
+	});
+
+	it('settings form saves the pulse fields and refuses a bad max', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, pulse_enabled: true, followup_asset_tag: 'follow-1', max_followups: 3, stale_days: 20 });
+		render(Queue);
+		await screen.findByText(CRM.queueEmpty);
+		await fireEvent.click(screen.getByText(CRM.settingsTitle));
+		await fireEvent.input(screen.getByLabelText(CRM.maxFollowups), { target: { value: '11' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadNumber(CRM.maxFollowups, 0, 10));
+		expect(crm.setOutreachSettings).not.toHaveBeenCalled();
+		await fireEvent.input(screen.getByLabelText(CRM.maxFollowups), { target: { value: '3' } });
+		await fireEvent.input(screen.getByLabelText(CRM.staleDays), { target: { value: '20' } });
+		await fireEvent.input(screen.getByLabelText(CRM.followupTag), { target: { value: 'follow-1' } });
+		await fireEvent.click(screen.getByLabelText(new RegExp(CRM.pulseEnabled)));
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		await waitFor(() =>
+			expect(crm.setOutreachSettings).toHaveBeenCalledWith({ pulse_enabled: true, followup_asset_tag: 'follow-1', max_followups: 3, stale_days: 20 })
+		);
+	});
+
+	it('shows a server refusal returned as a normal result and keeps the form', async () => {
+		setup([], [row('s1', { ...DEFAULT_SETTINGS })]);
+		vi.mocked(crm.setOutreachSettings).mockResolvedValue({ refused: 'stale_days_range' });
+		render(Queue);
+		await screen.findByText(CRM.queueEmpty);
+		await fireEvent.click(screen.getByText(CRM.settingsTitle));
+		await fireEvent.input(screen.getByLabelText(CRM.staleDays), { target: { value: '5' } });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
+		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.refusals.stale_days_range);
+		expect((screen.getByLabelText(CRM.staleDays) as HTMLInputElement).value).toBe('5');
+	});
+});
+
 describe('outreach settings in the queue', () => {
 	const open = async () => {
 		render(Queue);

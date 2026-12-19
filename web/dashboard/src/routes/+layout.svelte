@@ -12,6 +12,7 @@
 	import { schema } from '$lib/api/settings';
 	import { siteInfo } from '$lib/api/site';
 	import { BitsConfig } from 'bits-ui';
+	import { applyLocale, DIR } from '$lib/i18n';
 	import AppShell from '$lib/components/frame/AppShell.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
@@ -87,12 +88,14 @@
 		ready = false;
 		await goto(`${base}/login`);
 	}
+
+applyLocale();
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
 
-<!-- Bits UI defaults floating content to dir="ltr"; the dashboard is RTL. -->
-<BitsConfig dir="rtl">
+<!-- Bits UI defaults floating content to dir="ltr"; the dashboard follows the chosen language. -->
+<BitsConfig dir={DIR}>
 	{#if onLogin}
 		{@render children()}
 	{:else if loadError}
