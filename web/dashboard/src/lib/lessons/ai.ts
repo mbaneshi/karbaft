@@ -1,5 +1,5 @@
-import { bilingual } from '$lib/i18n';
-import * as EN_LESSONS from '$lib/messages/en/lessons';
+import { bilingual } from '../i18n';
+import * as EN_LESSONS from '../messages/en/lessons';
 import type { Lesson } from './types';
 
 export const ai: Lesson = bilingual<Lesson>({

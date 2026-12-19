@@ -17,7 +17,7 @@ describe('English message twins', () => {
 			expect(text.match(/[؀-ۿ]/g) ?? []).toEqual([]);
 		});
 		it(`${base}: the Persian file imports its twin`, () => {
-			const importers = Object.values(sources).filter((t) => new RegExp(`from '(\\./|\\$lib/messages/|\\./messages/)en/${base}'`).test(t));
+			const importers = Object.values(sources).filter((t) => new RegExp(`from '(\\./|\\$lib/messages/|\\./messages/|\\.\\./messages/)en/${base}'`).test(t));
 			expect(importers.length).toBeGreaterThan(0);
 		});
 	}
