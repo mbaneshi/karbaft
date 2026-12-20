@@ -556,6 +556,8 @@ test('page editor: add a block from the visual picker; page blocks only', async 
 	await mock(page);
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
+	// The conversation is the first way in; the block editor is under «فرم».
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
 	await expect(dialog.getByText('عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.')).toBeVisible();
@@ -609,4 +611,35 @@ test('entity list: each row has an edit button that opens it', async ({ page, ex
 	await expect(page.getByText('برای ویرایش روی هر ردیف')).toHaveCount(0);
 	await page.getByRole('button', { name: 'ویرایش «دفتر تازهٔ ما در شیراز»' }).click();
 	await expect(page).toHaveURL(/\/admin\/e\/post\/new-office$/);
+});
+
+test('page editor: a turn about this page shows its proposal in the preview frame, with approve and reject there', async ({ page, external }) => {
+	void external;
+	await mock(page, { 'GET /v1/changesets/cs1': { ...CHANGESET, changes: [{ ...CHANGESET.changes[0], page_id: 'about' }] } });
+	let sent: Record<string, unknown> = {};
+	await page.route('**/v1/agent/chat', (route) => {
+		sent = route.request().postDataJSON();
+		return route.fulfill({ json: API['POST /v1/agent/chat'] });
+	});
+	await page.route('**/v1/changesets/cs1/preview/about', (route) =>
+		route.fulfill({
+			contentType: 'text/html',
+			body: '<!doctype html><html lang="fa" dir="rtl"><body style="font-family:sans-serif;margin:1.5rem"><h1>ما را بشناسید</h1><p>پیشنهاد دستیار برای این صفحه.</p></body></html>'
+		})
+	);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	const ways = page.getByRole('group', { name: 'شیوهٔ ویرایش' });
+	await expect(ways.getByRole('button', { name: 'گفت‌وگو' })).toHaveAttribute('aria-pressed', 'true');
+	const box = page.getByRole('textbox', { name: 'پیام شما' });
+	await box.fill('عنوان این صفحه را گرم‌تر کن');
+	await box.press('Enter');
+	await expect.poll(() => sent.context).toEqual({ type: 'page', id: 'about' });
+	await expect(page.getByRole('heading', { name: 'پیشنهاد دستیار' })).toBeVisible();
+	await page.frameLocator('iframe[data-preview-mode]').getByRole('heading', { name: 'ما را بشناسید' }).waitFor();
+	await expect(page.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'رد', exact: true })).toBeVisible();
+	await expect(page).toHaveScreenshot('page-editor-proposal-1280-light.png', { fullPage: true });
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

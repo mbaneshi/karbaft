@@ -1448,6 +1448,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-aliases"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "percent-encoding",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "karb-module-appointments"
 version = "0.1.0"
 dependencies = [
@@ -1593,6 +1606,7 @@ name = "karb-modules"
 version = "0.1.0"
 dependencies = [
  "karb-core",
+ "karb-module-aliases",
  "karb-module-appointments",
  "karb-module-cad",
  "karb-module-crm",
