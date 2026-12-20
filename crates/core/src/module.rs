@@ -454,6 +454,9 @@ impl ModuleRegistry {
             for b in &builder.blocks {
                 crate::site::blocks::check_module_block(&manifest.id, b, &builder.templates)?;
             }
+            for def in &builder.entities {
+                crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
+            }
             for sql in &builder.setup {
                 crate::reserved::check_module_ddl(&manifest.id, sql)
                     .map_err(|e| anyhow::anyhow!(e))?;
@@ -783,13 +786,12 @@ impl ModuleRegistry {
                         "label": m.manifest.label,
                         "enabled": enabled,
                         "reason": reason,
-                        "entities": m.entities.iter().map(|d| json!({
-                            "type": d.type_,
-                            "label": d.label,
-                            "label_plural": d.label_plural,
-                            "title_field": d.title_field,
-                            "schema": d.schema,
-                        })).collect::<Vec<_>>(),
+                        "entities": m.entities.iter().map(|d| {
+                            let mut e = d.definition().to_json();
+                            e["label_plural"] = json!(d.label_plural);
+                            e["title_field"] = json!(d.title_field);
+                            e
+                        }).collect::<Vec<_>>(),
                         "settings": m.settings,
                     })
                 })

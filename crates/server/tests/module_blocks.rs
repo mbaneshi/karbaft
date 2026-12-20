@@ -88,6 +88,7 @@ impl Module for Mod {
                 schema: json!({"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false}),
                 variants,
                 slot: Slot::Page,
+                version: 1,
             },
             group_label: "گروه",
             fixture: json!({"text": "x"}),
