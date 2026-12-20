@@ -460,7 +460,8 @@ impl ModuleRegistry {
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
             for b in &builder.blocks {
-                crate::site::blocks::check_module_block(&manifest.id, b, &builder.templates)?;
+                let (templates, sources) = (&builder.templates, &builder.sources);
+                crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
             }
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;

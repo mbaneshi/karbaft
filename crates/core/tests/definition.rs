@@ -238,7 +238,6 @@ fn slider_block() -> ModuleBlock {
         },
         group_label: "یادداشت‌ها",
         fixture: json!({"text": "سلام"}),
-        load: None,
     }
 }
 

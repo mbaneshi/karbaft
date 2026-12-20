@@ -16,6 +16,7 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::settings::site::SiteSettings;
+use karb_core::site::source;
 use karb_core::site::{
     Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
     theme::ThemeSettings,
@@ -526,19 +527,22 @@ async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, se
         .blocks()
         .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
     let mut read = None;
-    for (block, (_, module, load)) in mine {
+    for (block, (def, module)) in mine {
         if !state.modules.is_enabled(&module) {
             continue;
         }
-        let Some(load) = load else {
-            out.insert(block.id.clone(), serde_json::Value::Null);
+        let reads = def.data.reads.as_ref();
+        let Some(bind) = source::binding_of(&block.props, block.bind.as_ref(), reads) else {
+            if reads.is_none() {
+                out.insert(block.id.clone(), serde_json::Value::Null);
+            }
             continue;
         };
         if read.is_none() {
             read = karb_core::sdk::Read::begin(&state.read_pool).await.ok();
         }
         let Some(read) = read.as_mut() else { continue };
-        match tokio::time::timeout(MODULE_BLOCK_LOAD, load(read, &block.props)).await {
+        match tokio::time::timeout(MODULE_BLOCK_LOAD, source::read(read, &bind, None)).await {
             Ok(Ok(v)) => {
                 out.insert(block.id.clone(), v);
             }

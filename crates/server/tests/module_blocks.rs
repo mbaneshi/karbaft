@@ -15,8 +15,8 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     sdk::{
-        BlockData, BlockDef, ModuleBlock, ModuleBuilder, PageError, PageFuture, Read, Slot, Value,
-        Variant, json, sqlx,
+        BlockData, BlockDef, BlockRead, Entity, ModuleBlock, ModuleBuilder, PageError, PageFuture,
+        Read, Slot, SourceDecl, SourceQuery, Value, Variant, json, sqlx,
     },
     site::SiteModule,
 };
@@ -30,18 +30,43 @@ struct Mod {
     fail: bool,
 }
 
-fn answer<'a>(read: &'a mut Read, _props: &'a Value) -> PageFuture<'a> {
+fn answer<'a>(read: &'a mut Read, _q: &'a SourceQuery) -> PageFuture<'a> {
     Box::pin(async move {
         let n: i64 = sqlx::query_scalar("SELECT 41 + 1")
             .fetch_one(read.conn())
             .await
             .map_err(|e| PageError::Failed(e.into()))?;
-        Ok(json!({"n": n}))
+        Ok(json!([{"n": n}]))
     })
 }
 
-fn broken<'a>(_read: &'a mut Read, _props: &'a Value) -> PageFuture<'a> {
+fn broken<'a>(_read: &'a mut Read, _q: &'a SourceQuery) -> PageFuture<'a> {
     Box::pin(async { Err(PageError::Failed(anyhow::anyhow!("boom"))) })
+}
+
+/// The record each test module's source reads: one public text field.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Fact {
+    text: String,
+}
+
+impl Entity for Fact {
+    const TYPE: &'static str = "mbs_fact";
+    const LABEL: &'static str = "نکته";
+    const LABEL_PLURAL: &'static str = "نکته‌ها";
+    const TITLE_FIELD: &'static str = "text";
+}
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct BadFact {
+    text: String,
+}
+
+impl Entity for BadFact {
+    const TYPE: &'static str = "mbe_fact";
+    const LABEL: &'static str = "نکته";
+    const LABEL_PLURAL: &'static str = "نکته‌ها";
+    const TITLE_FIELD: &'static str = "text";
 }
 
 const VARIANTS_OK: &[Variant] = &[Variant {
@@ -72,11 +97,23 @@ impl Module for Mod {
         )
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        let (type_, variants, tpl) = if self.fail {
-            ("mbe_note", VARIANTS_BAD, "mbe/note.html")
+        let (type_, variants, tpl, source) = if self.fail {
+            m.entity::<BadFact>();
+            ("mbe_note", VARIANTS_BAD, "mbe/note.html", "mbe.answer")
         } else {
-            ("mbs_note", VARIANTS_OK, "mbs/note.html")
+            m.entity::<Fact>();
+            ("mbs_note", VARIANTS_OK, "mbs/note.html", "mbs.answer")
         };
+        m.source(SourceDecl {
+            name: source,
+            record: if self.fail { "mbe_fact" } else { "mbs_fact" },
+            label: "پاسخ",
+            key: "items",
+            fields: &["n"],
+            filters: &[],
+            max_limit: 1,
+            read: if self.fail { broken } else { answer },
+        });
         m.block(ModuleBlock {
             def: BlockDef {
                 type_,
@@ -89,15 +126,21 @@ impl Module for Mod {
                 variants,
                 slot: Slot::Page,
                 version: 1,
-                data: BlockData::NONE,
+                data: BlockData {
+                    reads: Some(BlockRead {
+                        source,
+                        limit_prop: None,
+                        default_limit: 1,
+                        where_props: &[],
+                    }),
+                },
             },
             group_label: "گروه",
             fixture: json!({"text": "x"}),
-            load: Some(if self.fail { broken } else { answer }),
         });
         m.templates(&[(
             tpl,
-            "<p class=\"note\">{{ block.props.text }}|{{ block.data.n }}</p>",
+            "<p class=\"note\">{{ block.props.text }}|{{ block.data.items[0].n }}</p>",
         )]);
     }
 }

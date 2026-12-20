@@ -14,7 +14,6 @@ use karb_core::site::Page;
 use karb_core::site::source::{
     self, Bind, BlockRead, MAX_ITEMS, SourceDecl, SourceQuery, bind_errors, binding_of,
 };
-use karb_core::text::Lang;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -259,7 +258,7 @@ async fn read_with(bind: &Bind) -> Result<Value, karb_core::sdk::PageError> {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let mut r = Read::begin(&pool).await.unwrap();
-    source::read(&mut r, bind, Lang::Fa).await
+    source::read(&mut r, bind, None).await
 }
 
 fn bind(from: &str, limit: Option<u32>) -> Bind {

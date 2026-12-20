@@ -13,8 +13,6 @@
 
 use super::source::BlockRead;
 use crate::definition::{Definition, Kind, Translatable, VariantInfo, translatable};
-use crate::module_db::Read;
-use crate::public_page::PageFuture;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -144,11 +142,6 @@ impl BlockDef {
     }
 }
 
-/// Reads the data a module's block shows, from the block's props, on the
-/// same read-only snapshot as a public page. The template gets the result
-/// as `block.data`.
-pub type BlockLoader = for<'a> fn(&'a mut Read, &'a Value) -> PageFuture<'a>;
-
 /// A page section a module offers (see `docs/superpowers/specs/2026-12-17-module-sections-design.md`).
 /// `def.type_` starts with `<module id>_` and `def.group` is the module id.
 pub struct ModuleBlock {
@@ -157,7 +150,6 @@ pub struct ModuleBlock {
     pub group_label: &'static str,
     /// Sample props, valid against the schema.
     pub fixture: Value,
-    pub load: Option<BlockLoader>,
 }
 
 struct ModuleEntry {
@@ -166,7 +158,6 @@ struct ModuleEntry {
     group_label: &'static str,
     fixture: Value,
     validator: jsonschema::Validator,
-    load: Option<BlockLoader>,
     /// What the catalogue shows, for telling a re-declaration from a clash.
     signature: String,
 }
@@ -180,10 +171,12 @@ fn describe_entry(def: &BlockDef, fixture: &Value) -> Value {
 }
 
 /// The boot checks on one declared block; the error names module and block.
+/// A block that reads names a source its own module declares (`sources`).
 pub(crate) fn check_module_block(
     module: &str,
     b: &ModuleBlock,
     templates: &[(&str, &str)],
+    sources: &[super::source::SourceDecl],
 ) -> anyhow::Result<()> {
     let t = b.def.type_;
     let ident = t
@@ -217,6 +210,13 @@ pub(crate) fn check_module_block(
         anyhow::anyhow!("module {module}: block {t}: the schema does not compile: {e}")
     })?;
     crate::definition::ensure_schema(module, t, &b.def.schema)?;
+    if let Some(r) = b.def.data.reads {
+        anyhow::ensure!(
+            sources.iter().any(|s| s.name == r.source),
+            "module {module}: block {t} reads {}, which module {module} does not declare",
+            r.source
+        );
+    }
     let errors = crate::validate::schema_errors(&v, &b.fixture);
     anyhow::ensure!(
         errors.is_empty(),
@@ -245,7 +245,6 @@ pub(crate) fn register_module_block(module: &str, b: ModuleBlock) -> anyhow::Res
         group_label: b.group_label,
         fixture: b.fixture,
         validator,
-        load: b.load,
         signature,
     });
     Ok(())
@@ -274,13 +273,13 @@ pub fn module_block_groups() -> Vec<Value> {
     out
 }
 
-/// A module block by type: its definition, the module it belongs to and its loader.
-pub fn module_block(type_: &str) -> Option<(&'static BlockDef, String, Option<BlockLoader>)> {
+/// A module block by type: its definition and the module it belongs to.
+pub fn module_block(type_: &str) -> Option<(&'static BlockDef, String)> {
     let table = MODULE_BLOCKS.read().expect("block lock");
     table
         .iter()
         .find(|e| e.def.type_ == type_)
-        .map(|e| (e.def, e.module.clone(), e.load))
+        .map(|e| (e.def, e.module.clone()))
 }
 
 /// What a block type reads (built in or from a module); `None` for a type

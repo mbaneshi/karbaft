@@ -19,12 +19,13 @@ use std::sync::RwLock;
 
 /// What a read gets: the binding's filters (declared names only, literal
 /// values that filter), the limit (already clamped to 1..=max_limit) and
-/// the page's language.
+/// the page's language: `None` for the site's base language, else the
+/// second language the page is shown in.
 #[derive(Debug, Clone)]
 pub struct SourceQuery {
     pub filters: BTreeMap<String, Value>,
     pub limit: u32,
-    pub lang: Lang,
+    pub lang: Option<Lang>,
 }
 
 /// Returns a JSON array of objects (records).
@@ -279,7 +280,7 @@ pub fn binding_of(props: &Value, own: Option<&Value>, reads: Option<&BlockRead>)
 /// item that is not an object is dropped) and the list cut to the limit.
 /// Returns `{ <key>: [items] }`. An unknown source is `NotFound`; a read
 /// that returns anything but a list is `Failed`.
-pub async fn read(r: &mut Read, bind: &Bind, lang: Lang) -> Result<Value, PageError> {
+pub async fn read(r: &mut Read, bind: &Bind, lang: Option<Lang>) -> Result<Value, PageError> {
     let (_, decl) = source(&bind.from).ok_or(PageError::NotFound)?;
     let limit = bind
         .limit

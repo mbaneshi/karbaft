@@ -465,7 +465,7 @@ Edits of the shop's tests, each because the loader they called is gone (keep eve
 - `an_unknown_category_or_bad_props_show_nothing`: the unknown category stays `NotFound`; "bad props" becomes `bind_errors` on `{"limit": "many"}` giving `bind.shape` (props are no longer read by the source).
 - `the_section_is_declared_and_checked_at_boot`: the extra-props case becomes "an undeclared filter never reaches the read" (`where {"colour": "red"}` is `bind.where` at save and is dropped by `read`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/module_blocks.rs
@@ -480,10 +480,10 @@ Edits of the shop's tests, each because the loader they called is gone (keep eve
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test module_blocks --test source && cargo test -p karb-module-shop --test block`. Expected: does not compile (`ModuleBuilder::source` not found).
-- [ ] **Step 3: Implement.** The server's `module_block_data` still calls the removed loader: in this task change it only enough to compile, by reading module blocks through `source::binding_of` and `source::read` (Task 5 finishes the renderer); its output must stay the same.
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-core --test module_blocks --test source --test definition --test sdk_boundary && cargo test -p karb-module-shop && cargo test -p karb-server --test binding_snapshots --test module_pages --test page_snapshots --test page_catalogue`. Expected: all pass; `bound_blocks.txt` unchanged. (`crates/server/tests/module_blocks.rs` still uses the loader: it is moved in Task 5 and may fail to compile until then; run it in Task 5.)
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test module_blocks --test source && cargo test -p karb-module-shop --test block`. Expected: does not compile (`ModuleBuilder::source` not found).
+- [x] **Step 3: Implement.** The server's `module_block_data` still calls the removed loader: in this task change it only enough to compile, by reading module blocks through `source::binding_of` and `source::read` (Task 5 finishes the renderer); its output must stay the same.
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-core --test module_blocks --test source --test definition --test sdk_boundary && cargo test -p karb-module-shop && cargo test -p karb-server --test binding_snapshots --test module_pages --test page_snapshots --test page_catalogue`. Expected: all pass; `bound_blocks.txt` unchanged. (`crates/server/tests/module_blocks.rs` still uses the loader: it is moved in Task 5 and may fail to compile until then; run it in Task 5.)
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(module): modules declare public sources; the shop's product grid reads one; BlockLoader goes (#670)"
