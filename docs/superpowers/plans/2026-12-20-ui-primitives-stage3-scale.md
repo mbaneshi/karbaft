@@ -862,8 +862,8 @@ test('extreme scales: no horizontal scroll at 360 px, axe clean, no foreign requ
 });
 ```
 
-- [ ] **Step 1:** Write it; it runs in CI's `site-e2e` job. Run it locally only under the Docker lock and only if asked.
-- [ ] **Step 2: Commit**
+- [x] **Step 1:** Write it; it runs in CI's `site-e2e` job. Run it locally only under the Docker lock and only if asked.
+- [x] **Step 2: Commit**
 
 ```bash
 git add web/dashboard/e2e-site && git commit -m "test(site-e2e): a site at the extreme scale values still fits a phone (#670)"
