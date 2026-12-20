@@ -33,7 +33,7 @@ Written for the first option. Each can change before its task starts.
 | # | Question | Options |
 |---|---|---|
 | S2-1 | How changesets and CRM drafts reach the inbox | **(a)** through an inbox source that lists the store's own rows and names its own approve and reject commands. (b) a second proposal row per item (needs a human-only command to run through a proposal, which the store refuses) |
-| S2-2 | The engine's `engine.approval.decide` and `engine.approval.list` | **(a)** removed; `proposal.decide` and the inbox replace them. (b) kept one release as aliases |
+| S2-2 | The engine's `engine.approval.decide` and `engine.approval.list` | (a) removed; `proposal.decide` and the inbox replace them. **(b)** kept as thin aliases over the kernel store, with their permission `engine:approve`, deciding and listing only proposals of origin `engine`. Changed to (b) on 2026-12-21 during the build: ADR 0022 says a shipped name is not removed quickly, and a role granting only `engine:approve` must keep working |
 | S2-3 | Rows left in `engine_approval` | **(a)** not copied: no production code creates a run, so none can be pending; the table stays in place, unread. (b) copied at boot |
 | S2-4 | The notice that something waits | **(a)** one Bale message at most once in 24 hours, with the count only; no SMS. (b) SMS too. (c) no notice |
 | S2-5 | Text kept after a decision | **(a)** summary, input and result are blanked 30 days after the proposal is settled; the hash, the status and who decided stay. (b) kept for good, as the engine does today |
@@ -49,7 +49,7 @@ Written for the first option. Each can change before its task starts.
 - **No role changes.** The new permissions (`proposal:read`, `proposal:decide`) reach the owner through the owner's wildcard. No role preset is edited; a staff role gets them only on the founder's word.
 - **Migrations are frozen.** A new file in `crates/core/migrations` with the next free number, and its line in `FROZEN.sha256`; no existing migration is edited.
 - **Kernel line limit (F20).** `CORE_LINE_BUDGET` in `crates/core/tests/architecture.rs` is set to the line count measured on the finished, rebased branch. The pull request states the number.
-- **Both build shapes pass:** default features, and `--no-default-features --features leads` (production; CRM is absent there). A test that needs CRM is gated on its feature.
+- **Both build shapes pass:** default features, and `--no-default-features --features leads` (production). The CRM module is compiled into every build; appointments, shop and the other optional modules are not in the production shape. A test that needs an optional module is gated on that module's feature.
 - **One server process per database.** The decision lock is in-process, as today.
 - **Persian first.** Every dashboard string has its Persian text and its English twin; dates go through the dashboard's existing Jalali helpers.
 - **No new dependency** in any crate or in the dashboard.
@@ -424,10 +424,10 @@ and in `crates/core/tests/module.rs`: `a_module_declares_an_inbox_source`, `a_di
 #[tokio::test] async fn a_signed_out_caller_gets_401()
 #[tokio::test] async fn the_owner_sees_a_proposal_and_a_changeset()
 #[tokio::test] async fn deciding_through_the_commands_route_empties_the_inbox()
-#[cfg(feature = "crm")] #[tokio::test] async fn a_crm_draft_is_listed_over_http()
+#[tokio::test] async fn a_crm_draft_is_listed_over_http()
 ```
 
-Use the feature name the server crate gates CRM on, as `crates/server/tests/jobs.rs` does after stage 1.
+The CRM module is in every build and needs no feature gate; enable it for the test site the way `crates/server/tests/crm_module.rs` does.
 
 - [ ] **Step 2: Run.** `cargo test -p karb-server --test inbox_api`. Expected: FAIL (404).
 - [ ] **Step 3: Implement** the route file after the pattern of `crates/server/src/api/changesets.rs:22-56` and add it to `GROUPS` in `api/mod.rs`.
