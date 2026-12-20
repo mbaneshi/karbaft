@@ -133,11 +133,11 @@ Why two: 3a touches the derivation every page is drawn with, the theme schema, t
 
 No code changes. The base is `feat/ui-change` with `feat/site-typefaces` merged in.
 
-- [ ] **Step 1: The worktree.** `git fetch origin`; create `.worktrees/ui-stage3-scale` on a new branch `feat/ui-scale` from `origin/feat/ui-change`; copy `.sid-identity` and `.envrc` from the repo root, run `direnv allow .`, append `ui-stage3-scale<TAB>feat/ui-scale` to `~/.local/share/karbaft-ops/lanes.tsv`.
-- [ ] **Step 2: Merge #669.** `git merge --no-ff origin/feat/site-typefaces -m "Merge feat/site-typefaces (#669) into the stage 3 base (#670)"`. The typefaces branch starts from an older `dev` (`da684210`, before #664), so expect a conflict in `crates/core/tests/architecture.rs` (both raised `CORE_LINE_BUDGET`) and possibly in `themes/default/base.html` (#664's `.card-link` rules and #669's font lines are in different hunks). Resolve: keep both comment lines; set the limit to `feat/ui-change`'s limit + 34 (what #669 added: 27,100 to 27,134), and add a comment line "Raised by 34 for three more Persian typefaces (#669), merged into the UI stage 3 base." Keep both sides of any template hunk.
-- [ ] **Step 3: Confirm the base.** Run: `cargo test -p karb-core --test architecture --test settings_form --test theme_look --lib theme && cargo test -p karb-server --test page_snapshots --test language_public --test looks --test theme_preview`. Expected: all pass without `UPDATE_GOLDEN`. #669 touched no golden file, so the stage 2 snapshots (taken without it) must still pass; if any does not, stop and report it to the founder's session: it is a fault of the base, not this stage, and no stage 3 snapshot may be taken on a red base.
-- [ ] **Step 4: Record the numbers.** Write down `find crates/core/src -name '*.rs' | xargs cat | wc -l` and the limit; they go in the 3a pull request. If PR #662 (each industry pack gets its own look) has reached `feat/ui-change` by now, note it: its pack changes are then inside `packs.txt` on this base.
-- [ ] **Step 5: Push the base** (`git push -u origin feat/ui-scale`) so the merge is on record before any stage 3 commit.
+- [x] **Step 1: The worktree.** `git fetch origin`; create `.worktrees/ui-stage3-scale` on a new branch `feat/ui-scale` from `origin/feat/ui-change`; copy `.sid-identity` and `.envrc` from the repo root, run `direnv allow .`, append `ui-stage3-scale<TAB>feat/ui-scale` to `~/.local/share/karbaft-ops/lanes.tsv`.
+- [x] **Step 2: Merge #669.** `git merge --no-ff origin/feat/site-typefaces -m "Merge feat/site-typefaces (#669) into the stage 3 base (#670)"`. The typefaces branch starts from an older `dev` (`da684210`, before #664), so expect a conflict in `crates/core/tests/architecture.rs` (both raised `CORE_LINE_BUDGET`) and possibly in `themes/default/base.html` (#664's `.card-link` rules and #669's font lines are in different hunks). Resolve: keep both comment lines; set the limit to `feat/ui-change`'s limit + 34 (what #669 added: 27,100 to 27,134), and add a comment line "Raised by 34 for three more Persian typefaces (#669), merged into the UI stage 3 base." Keep both sides of any template hunk.
+- [x] **Step 3: Confirm the base.** Run: `cargo test -p karb-core --test architecture --test settings_form --test theme_look --lib theme && cargo test -p karb-server --test page_snapshots --test language_public --test looks --test theme_preview`. Expected: all pass without `UPDATE_GOLDEN`. #669 touched no golden file, so the stage 2 snapshots (taken without it) must still pass; if any does not, stop and report it to the founder's session: it is a fault of the base, not this stage, and no stage 3 snapshot may be taken on a red base.
+- [x] **Step 4: Record the numbers.** Write down `find crates/core/src -name '*.rs' | xargs cat | wc -l` and the limit; they go in the 3a pull request. If PR #662 (each industry pack gets its own look) has reached `feat/ui-change` by now, note it: its pack changes are then inside `packs.txt` on this base.
+- [x] **Step 5: Push the base** (`git push -u origin feat/ui-scale`) so the merge is on record before any stage 3 commit.
 
 ### Task 1: Freeze what sites look like today
 
@@ -150,7 +150,7 @@ No code changes. Snapshots on the unchanged base, so every later task is judged 
 **Interfaces:**
 - Consumes: `karb_core::site::theme::{ThemeSettings, BrandPreset}`, `karb_core::theme::{TypePair, Roundness, Density, Motion}` (the enums as they are on the base; the struct literals below use whatever field types the base has, `TypePairChoice` and friends included), `karb_core::entity::EntityDef::of::<Page>("site")` (as stage 2's `a_stored_section_id_is_allowed_by_the_page_schema` reads the page schema), `karb_core::settings::Registry`, the `golden` and `sha256_hex` helpers of `crates/server/tests/page_snapshots.rs:86-104` and its `demo_site`, `get` and `admin_cookie` helpers (copy them; do not share them), the `set_look` pattern of `crates/server/tests/looks.rs:72-84` (a `settings.update` of the theme group).
 
-- [ ] **Step 1: Write the core snapshots** in `crates/core/tests/theme_scale.rs`
+- [x] **Step 1: Write the core snapshots** in `crates/core/tests/theme_scale.rs`
 
 ```rust
 /// Golden helper: crates/core/tests/fixtures/<file>, written with UPDATE_GOLDEN=1,
@@ -173,7 +173,7 @@ fn the_page_and_theme_schemas_are_unchanged() {
 }
 ```
 
-- [ ] **Step 2: Write the server snapshots** in `crates/server/tests/scale_snapshots.rs`. The file starts with `#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]` as `page_snapshots.rs` does.
+- [x] **Step 2: Write the server snapshots** in `crates/server/tests/scale_snapshots.rs`. The file starts with `#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]` as `page_snapshots.rs` does.
 
 ```rust
 /// A demo site with one published page `every-block` built exactly as
@@ -206,8 +206,8 @@ fn the_storefront_injection_marker_is_kept() {
 }
 ```
 
-- [ ] **Step 3: Generate on the unchanged base, twice.** Run `UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale && UPDATE_GOLDEN=1 cargo test -p karb-server --test scale_snapshots`, then the same without `UPDATE_GOLDEN`. Expected: the second run passes. If a body differs between runs (a clock in a booking block), use the `UNSTABLE` rule of the stage 2 plan's Task 1 and name the line in the pull request. Open `looks.txt` and check it has 11 distinct hashes, and `type_pairs.txt` 6 distinct hashes per address; two equal hashes mean the setting did not reach the page.
-- [ ] **Step 4: Commit (the snapshots alone)**
+- [x] **Step 3: Generate on the unchanged base, twice.** Run `UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale && UPDATE_GOLDEN=1 cargo test -p karb-server --test scale_snapshots`, then the same without `UPDATE_GOLDEN`. Expected: the second run passes. If a body differs between runs (a clock in a booking block), use the `UNSTABLE` rule of the stage 2 plan's Task 1 and name the line in the pull request. Open `looks.txt` and check it has 11 distinct hashes, and `type_pairs.txt` 6 distinct hashes per address; two equal hashes mean the setting did not reach the page.
+- [x] **Step 4: Commit (the snapshots alone)**
 
 ```bash
 git add crates/core/tests crates/server/tests crates/core/tests/architecture.rs
