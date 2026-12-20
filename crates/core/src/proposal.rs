@@ -4,6 +4,7 @@
 //! names, ids and hashes only, never the input or the summary.
 
 use crate::clock::{Clock, to_db};
+use crate::command::Commands;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use chrono::Duration;
@@ -12,7 +13,11 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Row as _, SqlitePool};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+mod decide;
+
+pub use decide::{ApproveGuard, DECIDED, EXPIRED, refused};
 
 /// The default wait for a decision.
 pub const DEFAULT_TTL_HOURS: i64 = 24;
@@ -142,6 +147,17 @@ pub struct Proposals {
     clock: Arc<dyn Clock>,
     /// Per-origin caps, shared by every clone.
     caps: Arc<Mutex<HashMap<String, u32>>>,
+    /// The registry approved commands run through, late-bound and weak,
+    /// shared by every clone.
+    commands: Arc<OnceLock<Weak<Commands>>>,
+    /// Serializes decisions in this process, so no approved command runs
+    /// twice. In-process only: the design assumes one server process per
+    /// database. With two processes on one database, each has its own lock,
+    /// so two simultaneous approvals of the same row could both pass the
+    /// "effect applied" check and both run the same approved command.
+    decide_lock: Arc<tokio::sync::Mutex<()>>,
+    /// What an origin's proposals must pass before they are approved.
+    guards: Arc<Mutex<HashMap<String, Arc<dyn ApproveGuard>>>>,
 }
 
 impl Proposals {
@@ -150,6 +166,9 @@ impl Proposals {
             pool,
             clock,
             caps: Arc::new(Mutex::new(HashMap::new())),
+            commands: Arc::new(OnceLock::new()),
+            decide_lock: Arc::new(tokio::sync::Mutex::new(())),
+            guards: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
