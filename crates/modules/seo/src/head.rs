@@ -97,6 +97,7 @@ fn abs(origin: &str, path: &str) -> String {
 }
 
 fn image_url(origin: &str, id: &str) -> String {
+    let id = id.strip_prefix("/media/").unwrap_or(id);
     format!("{origin}/media/{id}?w=1200")
 }
 
@@ -240,7 +241,11 @@ pub fn apply(html: &str, f: &Facts) -> String {
     {
         let img = format!(
             "<img src=\"/media/{}?w=240\" alt=\"\" height=\"60\">",
-            escape(&s.seal_image)
+            escape(
+                s.seal_image
+                    .strip_prefix("/media/")
+                    .unwrap_or(&s.seal_image)
+            )
         );
         let seal = if s.seal_link.is_empty() {
             format!("<div class=\"trust-seal\">{img}</div>\n")
@@ -435,6 +440,10 @@ mod tests {
         assert_eq!(v["@type"], "Organization");
         assert_eq!(v["telephone"], "021");
         assert_eq!(v["logo"], "https://shop.example/media/L1?w=1200");
+        assert_eq!(
+            image_url("https://shop.example", "/media/L1"),
+            "https://shop.example/media/L1?w=1200"
+        );
         assert_eq!(v["sameAs"][0], "https://instagram.com/shop");
 
         let mut p = facts("/blog/hello");

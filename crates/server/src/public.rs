@@ -16,8 +16,8 @@ use axum::{
 };
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::{
-    Band, Block, ChromeSettings, Page, PageDoc, Post, Section, Spacing, block_def,
-    chrome::SlotBlock, props_valid, theme::ThemeSettings,
+    Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
+    theme::ThemeSettings,
 };
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
@@ -67,6 +67,10 @@ pub(crate) async fn fallback(State(state): State<AppState>, method: Method, uri:
     });
     if reserved || !matches!(method, Method::GET | Method::HEAD) {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    // An alias serves its content at the old address, before any redirect.
+    if let Some(served) = alias_served(&state, &uri).await {
+        return served;
     }
     // The owner's list of old addresses comes before the trailing-slash
     // rule: a rule for `/old/` is answered as written, in one hop.
@@ -126,8 +130,31 @@ pub(crate) async fn old_address_or(state: &AppState, uri: &Uri, res: Response) -
     if res.status() != StatusCode::NOT_FOUND {
         return res;
     }
+    if let Some(served) = alias_served(state, uri).await {
+        return served;
+    }
     let verdict = old_address(state, uri).await;
     answered(res, verdict)
+}
+
+/// An alias (NC-19, #449): the old address answers 200 with the content of
+/// the page or post it names, never a redirect. Runs only on a 404, so a
+/// live address always wins; a missing or unpublished target stays a 404.
+async fn alias_served(state: &AppState, uri: &Uri) -> Option<Response> {
+    if !state.modules.is_enabled("aliases") {
+        return None;
+    }
+    let res = match karb_modules::alias_target(&state.read_pool, uri.path()).await? {
+        karb_modules::AliasTarget::Page(slug) => match load_page(state, &slug).await {
+            Ok(Some(page)) => {
+                let form = FormState::default();
+                render_page(state, &page, &form, false, None).await
+            }
+            _ => return None,
+        },
+        karb_modules::AliasTarget::Post(slug) => blog_post_inner(state, slug).await,
+    };
+    (res.status() == StatusCode::OK).then_some(res)
 }
 
 /// The same address without its trailing slashes, or `None` when there is
@@ -370,17 +397,17 @@ fn menu_items(
 
 /// Renders one chrome slot; `None` (the theme's built-in fallback) when the
 /// block cannot render.
-fn render_slot(state: &AppState, slot: &SlotBlock, extra: Value) -> Option<Value> {
-    let def = block_def(slot.type_)?;
-    if props_valid(slot.type_, &slot.props) != Some(true) {
+fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
+    let def = block_def(&slot.type_)?;
+    if props_valid(&slot.type_, &slot.props) != Some(true) {
         tracing::warn!(slot = slot.type_, "chrome props invalid; built-in fallback");
         return None;
     }
     let variant = def
-        .variant(Some(&slot.variant))
+        .variant(slot.variant.as_deref())
         .or_else(|| def.variant(None))?;
     let ctx = context! {
-        block => context! { type => slot.type_, variant => variant.id, props => Value::from(Serde(&slot.props)) },
+        block => context! { type => slot.type_.as_str(), variant => variant.id, props => Value::from(Serde(&slot.props)) },
         ..extra
     };
     match state.renderer.render(variant.template, ctx) {
@@ -458,7 +485,7 @@ pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
         };
     rows.iter()
         .filter_map(|(data,)| serde_json::from_str::<serde_json::Value>(data).ok())
-        .filter_map(|v| lenient_page(&v))
+        .filter_map(|v| Page::lenient(&v))
         .filter(|p| p.published && p.slug != "home" && p.slug != "privacy")
         .map(|p| context! { slug => p.slug, title => p.title })
         .collect()
@@ -472,7 +499,7 @@ pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Op
             .await?;
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
-    Ok(lenient_page(&v).filter(|p| p.published))
+    Ok(Page::lenient(&v).filter(|p| p.published))
 }
 
 /// A stored page by id, published or not (the changeset preview of a
@@ -484,42 +511,7 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
         .await?;
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
-    Ok(lenient_page(&v))
-}
-
-/// Builds a `Page` block by block: a malformed block is skipped with a
-/// warning instead of failing the whole page.
-pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
-    let slug = v["slug"].as_str()?.to_owned();
-    let title = v["title"].as_str().unwrap_or("").to_owned();
-    let published = v["published"].as_bool().unwrap_or(false);
-    let sections = v["doc"]["sections"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|s| Section {
-            band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
-            spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
-            blocks: s["blocks"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|b| match serde_json::from_value::<Block>(b.clone()) {
-                    Ok(b) => Some(b),
-                    Err(e) => {
-                        tracing::warn!(page = %slug, error = %e, "malformed block; skipped");
-                        None
-                    }
-                })
-                .collect(),
-        })
-        .collect();
-    Some(Page {
-        slug,
-        title,
-        doc: PageDoc { sections },
-        published,
-    })
+    Ok(Page::lenient(&v))
 }
 
 /// How long a module's block loader may take before the block is skipped.
@@ -531,9 +523,7 @@ async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, se
     let mut out = BTreeMap::new();
     let mine = page
         .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
+        .blocks()
         .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
     let mut read = None;
     for (block, (_, module, load)) in mine {
@@ -684,12 +674,7 @@ pub(crate) async fn render_page_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> Response {
-    let wants_posts = page
-        .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .any(|b| b.type_ == "posts");
+    let wants_posts = page.doc.blocks().any(|b| b.type_ == "posts");
     let posts = if wants_posts {
         let found = if pl.prefix.is_empty() {
             published_posts(state).await
@@ -708,7 +693,7 @@ pub(crate) async fn render_page_in(
     };
     // Each booking block reads the free times for the visitor's choices.
     let mut bookings = BTreeMap::new();
-    for b in page.doc.sections.iter().flat_map(|s| &s.blocks) {
+    for b in page.doc.blocks() {
         if b.type_ == "booking" {
             let view =
                 booking::with_lang(pl.lang, booking::block_view(state, page, b, &form.booking))
@@ -746,6 +731,7 @@ pub(crate) async fn render_page_in(
             context! {
                 band => s.band.map(Band::name),
                 spacing => s.spacing.map(Spacing::name),
+                anchor => &s.anchor,
                 blocks => blocks,
             }
         })
