@@ -78,6 +78,9 @@ pub struct Section {
     pub band: Option<Band>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<Spacing>,
+    /// A link target for `/page#anchor`, a slug (`[a-z0-9-]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<String>,
     pub blocks: Vec<Block>,
 }
 
@@ -87,6 +90,7 @@ impl Section {
         Section {
             band: None,
             spacing: None,
+            anchor: None,
             blocks,
         }
     }
@@ -157,6 +161,11 @@ impl Entity for Page {
         let mut seen = HashSet::new();
         let sections = data["doc"]["sections"].as_array().into_iter().flatten();
         for (i, section) in sections.enumerate() {
+            if let Some(a) = section["anchor"].as_str()
+                && !slug_ok(a)
+            {
+                out.push((format!("/doc/sections/{i}/anchor"), "slug".to_owned()));
+            }
             for (j, block) in section["blocks"]
                 .as_array()
                 .into_iter()
