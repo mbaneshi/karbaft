@@ -142,9 +142,9 @@ describe('entity list', () => {
 		vi.mocked(api.listEntities).mockResolvedValue({ items: [], next: null });
 		render(ListPage);
 		expect(await screen.findByText('هنوز یادداشتی نساخته‌اید')).toBeInTheDocument();
-		const buttons = screen.getAllByRole('button', { name: 'یادداشت تازه' });
-		expect(buttons).toHaveLength(2);
-		await fireEvent.click(buttons[1]);
+		// the header keeps «… تازه»; the empty list's one button invites the first one (#177)
+		expect(screen.getByRole('button', { name: 'یادداشت تازه' })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'اولین یادداشت را اضافه کنید' }));
 		expect(goto).toHaveBeenCalledWith('/e/note/new');
 	});
 
