@@ -16,12 +16,17 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 | `journeys` | سفرها | 0.1.0 |  | journeys |
+| `seo` | سئو | 0.1.0 |  | seo |
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
+| `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (123)
+## Commands (135)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
+| `alias.create` | `alias:write` | ask | Create a alias (نشانی قدیمی); returns its id and version. |
+| `alias.delete` | `alias:write` | ask | Delete a alias (نشانی قدیمی); optimistic lock by version, needs approval for agents. |
+| `alias.update` | `alias:write` | ask | Update a alias (نشانی قدیمی); optimistic lock by version. |
 | `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
 | `appointment.cancel_by_link` | `appointment:visit` | never | The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent. |
 | `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |
@@ -125,6 +130,15 @@
 | `resource_unit.create` | `resource_unit:write` | ask | Create a resource_unit (منبع); returns its id and version. |
 | `resource_unit.delete` | `resource_unit:write` | ask | Delete a resource_unit (منبع); optimistic lock by version, needs approval for agents. |
 | `resource_unit.update` | `resource_unit:write` | ask | Update a resource_unit (منبع); optimistic lock by version. |
+| `seo_meta.create` | `seo_meta:write` | ask | Create a seo_meta (سئوی نشانی); returns its id and version. |
+| `seo_meta.delete` | `seo_meta:write` | ask | Delete a seo_meta (سئوی نشانی); optimistic lock by version, needs approval for agents. |
+| `seo_meta.update` | `seo_meta:write` | ask | Update a seo_meta (سئوی نشانی); optimistic lock by version. |
+| `seo_site.create` | `seo_site:write` | ask | Create a seo_site (سازمان و نماد اعتماد); returns its id and version. |
+| `seo_site.delete` | `seo_site:write` | ask | Delete a seo_site (سازمان و نماد اعتماد); optimistic lock by version, needs approval for agents. |
+| `seo_site.update` | `seo_site:write` | ask | Update a seo_site (سازمان و نماد اعتماد); optimistic lock by version. |
+| `seo_tag.create` | `seo_tag:write` | ask | Create a seo_tag (برچسب تأیید); returns its id and version. |
+| `seo_tag.delete` | `seo_tag:write` | ask | Delete a seo_tag (برچسب تأیید); optimistic lock by version, needs approval for agents. |
+| `seo_tag.update` | `seo_tag:write` | ask | Update a seo_tag (برچسب تأیید); optimistic lock by version. |
 | `service.create` | `service:write` | ask | Create a service (خدمت); returns its id and version. |
 | `service.delete` | `service:write` | ask | Delete a service (خدمت); optimistic lock by version, needs approval for agents. |
 | `service.update` | `service:write` | ask | Update a service (خدمت); optimistic lock by version. |
