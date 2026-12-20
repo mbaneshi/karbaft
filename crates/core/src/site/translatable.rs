@@ -2,6 +2,7 @@
 //! translated, and the merge of a translation over the base text.
 
 use super::blocks::block_translatable;
+use super::node::{doc_blocks, doc_blocks_mut};
 use crate::translation::{Translation, source_hash};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -26,12 +27,9 @@ fn item_text(v: &Value) -> Option<&str> {
 /// block with no `x-translatable` field): publishing such a page would show part of
 /// it in the base language.
 pub fn untranslatable_blocks(page: &Value) -> Vec<String> {
-    let blocks = page["doc"]["sections"]
-        .as_array()
+    doc_blocks(&page["doc"])
         .into_iter()
-        .flatten()
-        .flat_map(|s| s["blocks"].as_array().into_iter().flatten());
-    blocks
+        .map(|(_, b)| b)
         .filter(|b| {
             b["type"]
                 .as_str()
@@ -55,27 +53,12 @@ fn text(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.is_empty())
 }
 
-fn blocks_mut(page: &mut Value) -> impl Iterator<Item = &mut Value> {
-    page.get_mut("doc")
-        .and_then(|d| d.get_mut("sections"))
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.get_mut("blocks").and_then(Value::as_array_mut))
-        .flatten()
-}
-
 pub fn page_fields(page: &Value) -> Fields {
     let mut out = Fields::new();
     if let Some(t) = text(&page["title"]) {
         out.push(("title".into(), t.into()));
     }
-    let blocks = page["doc"]["sections"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|s| s["blocks"].as_array().into_iter().flatten());
-    for b in blocks {
+    for (_, b) in doc_blocks(&page["doc"]) {
         let (Some(id), Some(ty)) = (b["id"].as_str(), b["type"].as_str()) else {
             continue;
         };
@@ -173,7 +156,8 @@ fn set(v: &mut Value, key: &str, m: &Merged, path: &str) {
 
 pub fn apply_page(page: &mut Value, m: &Merged) {
     set(page, "title", m, "title");
-    for b in blocks_mut(page) {
+    let blocks = page.get_mut("doc").map(doc_blocks_mut);
+    for b in blocks.into_iter().flatten() {
         let id = b
             .get("id")
             .and_then(Value::as_str)

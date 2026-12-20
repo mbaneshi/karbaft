@@ -442,9 +442,7 @@ pub async fn submit(
     };
     let block = page
         .doc
-        .sections
-        .iter()
-        .flat_map(|s| s.blocks.iter())
+        .blocks()
         .find(|b| b.id == block_id && b.type_ == "form");
     let target = block
         .and_then(|b| b.props["target"].as_str())
