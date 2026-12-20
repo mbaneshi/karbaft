@@ -1,6 +1,6 @@
 {
   "about": "The contract between the kernel's apply (crates/core/tests/page_change.rs) and the dashboard's diff (web/dashboard/src/lib/pageOps.test.ts). Each case's ops are what diffDoc emits for before -> after (both with section ids filled) and what apply turns before into after with. Section ids absent in a doc are derived (section-<position>). UI primitives stage 2b, #670.",
-  "kinds": ["add", "remove", "move", "set", "style", "variant"],
+  "kinds": ["add", "remove", "move", "set", "style", "variant", "bind"],
   "ids": [
     {
       "name": "no sections",
@@ -419,6 +419,43 @@
       "ops": [
         { "op": "style", "id": "section-1", "style": { "width": null } }
       ]
+    },
+    {
+      "name": "bind a posts block",
+      "before": { "sections": [
+        { "blocks": [ { "id": "news", "type": "posts", "props": { "count": 3 } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "news", "type": "posts", "props": { "count": 3 }, "bind": { "from": "site.posts", "limit": 2 } } ] }
+      ] },
+      "ops": [
+        { "op": "bind", "id": "news", "bind": { "from": "site.posts", "limit": 2 } }
+      ]
+    },
+    {
+      "name": "clear a binding",
+      "before": { "sections": [
+        { "blocks": [ { "id": "news", "type": "posts", "props": { "count": 3 }, "bind": { "from": "site.posts", "limit": 2 } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "news", "type": "posts", "props": { "count": 3 } } ] }
+      ] },
+      "ops": [
+        { "op": "bind", "id": "news", "bind": null }
+      ]
+    },
+    {
+      "name": "add a bound block",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "news", "type": "posts", "props": { "count": 3 }, "bind": { "from": "site.posts", "limit": 2 } }
+        ] }
+      ] },
+      "ops": [ { "op": "add", "parent": "section-1", "after": "t1", "node": { "id": "news", "type": "posts", "props": { "count": 3 }, "bind": { "from": "site.posts", "limit": 2 } } } ]
     }
   ]
 }

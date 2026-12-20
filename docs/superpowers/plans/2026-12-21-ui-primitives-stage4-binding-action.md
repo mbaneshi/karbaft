@@ -393,7 +393,7 @@ Edits of earlier tests, each because this stage changes the rule it pinned:
 - `crates/core/tests/page_change.rs: the_errors_name_the_op`: the `add` of a text node with `bind` stays `node.bind` (a text block does not read).
 - `crates/core/tests/page_change.rs: every_shared_case_applies`: at its start, register a stand-in `site.posts` (owner `site`, record `post`, the fields and limits of Task 5's declaration, a read that returns `[]`) with `source::register`, so the end check knows the source; the server registers the real one.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/node.rs
@@ -422,11 +422,11 @@ Edits of earlier tests, each because this stage changes the rule it pinned:
 
 Add to `crates/core/tests/fixtures/page_ops.json`: `"bind"` at the end of `kinds`, and three cases: "bind a posts block" (`[{op: "bind", id: "news", bind: {from: "site.posts", limit: 2}}]`), "clear a binding" (`bind: null`), "add a bound block" (an `add` whose node carries `bind`).
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test node --test page_change --test definition --test source`. Expected: does not compile (`BlockData` not found).
-- [ ] **Step 3: Implement.** Add `data: BlockData::NONE` to every `BlockDef {` literal the compiler names.
-- [ ] **Step 4: Refresh `schemas.json` on purpose.** `cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged` fails; regenerate with `UPDATE_GOLDEN=1` for that test only and read the diff: only the `Block` definition's `bind`, `ChangeOp`'s `bind` variant if it is in the page schema, the posts entry's `reads` and the `x-sources` keyword, all in the `page` half; the `theme` half must not move. Commit it in this task.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test node --test page_change --test definition --test source --test site --test site_edit --test changeset --test translatable --test theme_scale --test module_blocks && cargo test -p karb-server --test page_snapshots --test language_public --test binding_snapshots --test demo_packs --test kernel_invariants`. Expected: all pass; every golden unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test node --test page_change --test definition --test source`. Expected: does not compile (`BlockData` not found).
+- [x] **Step 3: Implement.** Add `data: BlockData::NONE` to every `BlockDef {` literal the compiler names.
+- [x] **Step 4: Refresh `schemas.json` on purpose.** `cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged` fails; regenerate with `UPDATE_GOLDEN=1` for that test only and read the diff: only the `Block` definition's `bind`, `ChangeOp`'s `bind` variant if it is in the page schema, the posts entry's `reads` and the `x-sources` keyword, all in the `page` half; the `theme` half must not move. Commit it in this task.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test node --test page_change --test definition --test source --test site --test site_edit --test changeset --test translatable --test theme_scale --test module_blocks && cargo test -p karb-server --test page_snapshots --test language_public --test binding_snapshots --test demo_packs --test kernel_invariants`. Expected: all pass; every golden unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): a block that reads may carry a binding, checked at save; the catalogue says what each block reads (#670)"

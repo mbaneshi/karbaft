@@ -3,7 +3,7 @@
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
-    BlockDef, ModuleBlock, PageError, PageFuture, Read, Slot, Value, Variant, json,
+    BlockData, BlockDef, ModuleBlock, PageError, PageFuture, Read, Slot, Value, Variant, json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -74,6 +74,7 @@ pub fn products_section() -> ModuleBlock {
             variants: VARIANTS,
             slot: Slot::Page,
             version: 1,
+            data: BlockData::NONE,
         },
         group_label: "فروشگاه",
         fixture: json!({"limit": 6}),

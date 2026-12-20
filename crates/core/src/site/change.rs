@@ -4,6 +4,7 @@
 //! editor and the assistant both edit a page through it
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
+use super::blocks::reads_of;
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
 use super::page::{Block, Page, PageDoc};
 use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
@@ -48,10 +49,16 @@ pub enum ChangeOp {
         #[serde(default)]
         variant: Option<String>,
     },
+    /// Replaces what a block that reads shows; `None` (null) clears it.
+    Bind {
+        id: String,
+        #[serde(default)]
+        bind: Option<Value>,
+    },
 }
 
 /// The kinds, in this order; the shared case file lists the same.
-pub const KINDS: [&str; 6] = ["add", "remove", "move", "set", "style", "variant"];
+pub const KINDS: [&str; 7] = ["add", "remove", "move", "set", "style", "variant", "bind"];
 
 pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     let mut e = FieldErrors::default();
@@ -79,7 +86,8 @@ fn merge(into: &Value, patch: &Map<String, Value>) -> Value {
 }
 
 /// A new node and everything inside it: ids well formed and free, nesting
-/// accepted, no `bind` or `on`, style only where allowed, props objects.
+/// accepted, `bind` only on a block that reads, no `on`, style only where
+/// allowed, props objects.
 fn check_new(
     tree: &Node,
     parent: &str,
@@ -101,8 +109,8 @@ fn check_new(
             ("node.id", "/id", "an id is [a-z0-9-], 1 to 40 characters")
         } else if tree.find(&n.id).is_some() || !seen.insert(n.id.as_str()) {
             ("node.taken", "/id", "this id is already used on the page")
-        } else if n.bind.is_some() {
-            ("node.bind", "", "bind waits for map stage 4")
+        } else if n.bind.is_some() && reads_of(&n.type_).is_none() {
+            ("node.bind", "", "only a block that reads may bind")
         } else if n.on.is_some() {
             ("node.on", "", "on waits for map stage 4")
         } else if !fits(n) {
@@ -301,6 +309,17 @@ fn apply_one(
             }
             tree.at_mut(&path).expect("path").variant = variant.clone();
         }
+        ChangeOp::Bind { id, bind } => {
+            let (path, n) = found(tree, id, at, "id")?;
+            if reads_of(&n.type_).is_none() {
+                return Err(one(
+                    &format!("{at}/bind"),
+                    "node.bind",
+                    "only a block that reads may bind",
+                ));
+            }
+            tree.at_mut(&path).expect("path").bind = bind.clone().filter(|b| !b.is_null());
+        }
     }
     Ok(())
 }
@@ -438,6 +457,7 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
         block.props.clone(),
     );
     leaf.style = block.style;
+    leaf.bind = block.bind.clone();
     section.children = vec![leaf];
     let op = ChangeOp::Add {
         parent: node::ROOT_ID.to_owned(),
@@ -559,7 +579,7 @@ struct AddBlock(Store);
 #[async_trait]
 impl Command for PageChange {
     const NAME: &'static str = "page.change";
-    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant), applied in order and checked once; optimistic lock by version.";
+    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind), applied in order and checked once; optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = PageChangeInput;

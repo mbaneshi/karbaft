@@ -15,8 +15,8 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     sdk::{
-        BlockDef, ModuleBlock, ModuleBuilder, PageError, PageFuture, Read, Slot, Value, Variant,
-        json, sqlx,
+        BlockData, BlockDef, ModuleBlock, ModuleBuilder, PageError, PageFuture, Read, Slot, Value,
+        Variant, json, sqlx,
     },
     site::SiteModule,
 };
@@ -89,6 +89,7 @@ impl Module for Mod {
                 variants,
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             group_label: "گروه",
             fixture: json!({"text": "x"}),

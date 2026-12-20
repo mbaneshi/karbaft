@@ -108,8 +108,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// names steps (UI primitives stage 3b, `core-change`, #670): about 624 lines
 /// (28,576 before, 29,200 after).
 /// Binding (UI primitives stage 4a, `core-change`, #670) raises it by what
-/// each of its commits adds: public sources, +332.
-const CORE_LINE_BUDGET: usize = 29_537;
+/// each of its commits adds: public sources, +332; bind on a block, +130.
+const CORE_LINE_BUDGET: usize = 29_667;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

@@ -19,6 +19,9 @@
       },
       "Block": {
         "properties": {
+          "bind": {
+            "description": "What the block reads instead of its Definition's default (map stage\n4). Stored as given; checked by `Page::check`; absent on every page\nsaved before this stage."
+          },
           "id": {
             "description": "Short (`[a-z0-9-]`, 1..=40), unique within the page; form submissions\nrefer to it.",
             "maxLength": 40,
@@ -1970,6 +1973,12 @@
             "icon": "article",
             "kind": "block",
             "label": "آخرین نوشته‌ها",
+            "reads": {
+              "default_limit": 3,
+              "limit_prop": "count",
+              "source": "site.posts",
+              "where_props": []
+            },
             "region": "page",
             "schema": {
               "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2147,6 +2156,7 @@
           }
         ],
         "x-label": "محتوا",
+        "x-sources": [],
         "x-style": {
           "block": {
             "additionalProperties": false,

@@ -5,7 +5,7 @@ use karb_core::command::Commands;
 use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant, json};
+use karb_core::sdk::{BlockData, BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant, json};
 use karb_core::settings::Registry;
 use karb_core::site::{block_errors, module_block_catalogue};
 use std::sync::Arc;
@@ -82,6 +82,7 @@ fn note(
             }])),
             slot: Slot::Page,
             version: 1,
+            data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",
         fixture: json!({"text": "سلام"}),

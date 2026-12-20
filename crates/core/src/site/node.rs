@@ -4,7 +4,7 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{Slot, builtin_blocks, module_block};
+use super::blocks::{Slot, builtin_blocks, module_block, reads_of};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{Screen, SpaceStep, WidthStep};
@@ -35,7 +35,8 @@ pub struct Node {
     pub props: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
-    /// Map stage 4. Refused until then (`node.bind`).
+    /// What a block that reads shows (map stage 4); refused on any other
+    /// node (`node.bind`). Its content is checked by `Page::check`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bind: Option<Value>,
     /// Map stage 4. Refused until then (`node.on`).
@@ -320,8 +321,12 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     if !page_accepts(parent, &n.type_) {
         return Err(refused("node.parent", &n.id, "not accepted by its parent"));
     }
-    if n.bind.is_some() {
-        return Err(refused("node.bind", &n.id, "bind waits for map stage 4"));
+    if n.bind.is_some() && reads_of(&n.type_).is_none() {
+        return Err(refused(
+            "node.bind",
+            &n.id,
+            "only a block that reads may bind",
+        ));
     }
     if n.on.is_some() {
         return Err(refused("node.on", &n.id, "on waits for map stage 4"));
@@ -364,6 +369,7 @@ impl PageDoc {
                 .map(|b| {
                     let mut leaf = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
                     leaf.style = b.style.filter(|s| *s != Style::default());
+                    leaf.bind = b.bind.clone();
                     leaf
                 })
                 .collect();
@@ -415,6 +421,7 @@ impl PageDoc {
                     variant: b.variant.clone(),
                     props: b.props.clone(),
                     style: b.style.filter(|s| *s != Style::default()),
+                    bind: b.bind.clone(),
                 });
             }
             let style = s.style.unwrap_or_default();
@@ -440,6 +447,17 @@ impl PageDoc {
         }
         Ok(doc)
     }
+}
+
+/// A node's pointer under a stored page's `doc`: a section, then a block,
+/// then (map stage 5) children.
+pub fn doc_pointer(path: &[usize]) -> String {
+    let step = |(depth, i): (usize, &usize)| match depth {
+        0 => format!("/sections/{i}"),
+        1 => format!("/blocks/{i}"),
+        _ => format!("/children/{i}"),
+    };
+    path.iter().enumerate().map(step).collect()
 }
 
 /// Every block of a stored page's `doc` value, in order, with its pointer

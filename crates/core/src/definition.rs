@@ -64,6 +64,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
     "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
     "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
+    "x-sources", Field, Array, "the public sources a block may read (added by the kernel)";
     "x-timezone", Field, String, "the site's timezone (added by the server)";
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
 ];
@@ -273,6 +274,10 @@ pub struct Definition {
     /// Named holes of a composition (map stage 5). Always empty in this stage.
     pub slots: Vec<String>,
     pub fixtures: Vec<Value>,
+    /// `{source, limit_prop, default_limit, where_props}` of a block that
+    /// reads (map stage 4); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reads: Option<Value>,
 }
 
 impl Definition {

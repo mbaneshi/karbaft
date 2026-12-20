@@ -11,6 +11,7 @@
 //! performance or security fixes. Variants are never removed while a page
 //! may use one; `deprecated` hides one from the catalogue instead.
 
+use super::source::BlockRead;
 use crate::definition::{Definition, Kind, Translatable, VariantInfo, translatable};
 use crate::module_db::Read;
 use crate::public_page::PageFuture;
@@ -66,6 +67,19 @@ pub struct BlockDef {
     pub slot: Slot,
     /// The version of this type's Definition.
     pub version: u32,
+    /// What the block reads beside its props.
+    pub data: BlockData,
+}
+
+/// What a block reads beside its props (map stage 4).
+#[derive(Debug, Clone, Copy)]
+pub struct BlockData {
+    /// The source it reads and how its props make the default binding.
+    pub reads: Option<BlockRead>,
+}
+
+impl BlockData {
+    pub const NONE: BlockData = BlockData { reads: None };
 }
 
 impl Slot {
@@ -117,6 +131,10 @@ impl BlockDef {
                 .collect(),
             slots: Vec::new(),
             fixtures: vec![fixture.clone()],
+            reads: self.data.reads.map(|r| {
+                json!({"source": r.source, "limit_prop": r.limit_prop,
+                       "default_limit": r.default_limit, "where_props": r.where_props})
+            }),
         }
     }
 
@@ -263,6 +281,15 @@ pub fn module_block(type_: &str) -> Option<(&'static BlockDef, String, Option<Bl
         .iter()
         .find(|e| e.def.type_ == type_)
         .map(|e| (e.def, e.module.clone(), e.load))
+}
+
+/// What a block type reads (built in or from a module); `None` for a type
+/// that reads nothing and for an unknown type.
+pub fn reads_of(type_: &str) -> Option<BlockRead> {
+    match all_blocks().iter().find(|b| b.type_ == type_) {
+        Some(b) => b.data.reads,
+        None => module_block(type_)?.0.data.reads,
+    }
 }
 
 /// The translatable fields of a block type, built in or from a module;
@@ -726,6 +753,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "text",
@@ -741,6 +769,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "cards",
@@ -757,6 +786,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "image_text",
@@ -772,6 +802,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "image",
@@ -787,6 +818,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "gallery",
@@ -802,6 +834,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "services",
@@ -817,6 +850,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "team",
@@ -832,6 +866,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "testimonials",
@@ -847,6 +882,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "faq",
@@ -862,6 +898,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "hours",
@@ -877,6 +914,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "contact",
@@ -892,6 +930,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "actions",
@@ -907,6 +946,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "before_after",
@@ -922,6 +962,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "posts",
@@ -937,6 +978,14 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData {
+                    reads: Some(BlockRead {
+                        source: "site.posts",
+                        limit_prop: Some("count"),
+                        default_limit: 3,
+                        where_props: &[],
+                    }),
+                },
             },
             BlockDef {
                 type_: "form",
@@ -952,6 +1001,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "booking",
@@ -966,6 +1016,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "header",
@@ -981,6 +1032,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Header,
                 version: 1,
+                data: BlockData::NONE,
             },
             BlockDef {
                 type_: "footer",
@@ -996,6 +1048,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Footer,
                 version: 1,
+                data: BlockData::NONE,
             },
         ]
     })

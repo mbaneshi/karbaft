@@ -5,6 +5,8 @@
 //! source's read returns. No value from a visitor reaches a source: a
 //! binding's filters and limit are what the owner saved.
 
+use super::blocks::reads_of;
+use super::node::{Node, doc_pointer};
 use crate::entity::EntityDef;
 use crate::module_db::Read;
 use crate::public_page::{PageError, PageFuture};
@@ -313,4 +315,31 @@ pub async fn read(r: &mut Read, bind: &Bind, lang: Lang) -> Result<Value, PageEr
         .take(limit as usize)
         .collect();
     Ok(json!({ decl.key: items }))
+}
+
+/// The bindings of a page tree, at every depth, with whole-page pointers:
+/// each reading block's own `bind` ([`bind_errors`]); a node that does
+/// not read carries no `bind` (`node.bind`); at most [`MAX_BOUND`] blocks
+/// read (`("/doc", "bind.count")`).
+pub fn check_binds(root: &Node) -> Vec<(String, String)> {
+    let mut out = vec![];
+    let mut reading = 0;
+    for (path, n) in root.walk() {
+        let at = format!("/doc{}", doc_pointer(&path));
+        let Some(reads) = reads_of(&n.type_) else {
+            if n.bind.is_some() {
+                out.push((format!("{at}/bind"), "node.bind".to_owned()));
+            }
+            continue;
+        };
+        reading += 1;
+        if let Some(b) = &n.bind {
+            let errors = bind_errors(&json!({ "bind": b }), &reads);
+            out.extend(errors.into_iter().map(|(p, c)| (format!("{at}{p}"), c)));
+        }
+    }
+    if reading > MAX_BOUND {
+        out.push(("/doc".to_owned(), "bind.count".to_owned()));
+    }
+    out
 }

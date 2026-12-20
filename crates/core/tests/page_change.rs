@@ -3,8 +3,10 @@
 //! `docs/superpowers/plans/2026-12-20-ui-primitives-stage2-node-change.md`).
 
 use karb_core::command::FieldErrors;
+use karb_core::sdk::{PageFuture, Read};
 use karb_core::site::change::{ChangeOp, KINDS, PageFields, apply, apply_tree};
 use karb_core::site::node::{self, Node, ROOT_ID};
+use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::site::{Page, PageDoc};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -42,12 +44,35 @@ fn home() -> Page {
     ]}))
 }
 
+/// A stand-in for the server's `site.posts` (same name, record, fields and
+/// limits; a read that returns nothing), so the end check knows the source.
+fn stand_in_posts() {
+    fn nothing<'a>(_: &'a mut Read, _: &'a SourceQuery) -> PageFuture<'a> {
+        Box::pin(async { Ok(json!([])) })
+    }
+    source::register(
+        "site",
+        SourceDecl {
+            name: "site.posts",
+            record: "post",
+            label: "نوشته‌های وبلاگ",
+            key: "posts",
+            fields: &["slug", "title", "body", "published_at"],
+            filters: &[],
+            max_limit: 12,
+            read: nothing,
+        },
+    )
+    .unwrap();
+}
+
 fn err(p: &Page, v: Value) -> Vec<(String, String)> {
     codes(apply(p, &ops(v), None).unwrap_err())
 }
 
 #[test]
 fn every_shared_case_applies() {
+    stand_in_posts();
     let f = fixture();
     let cases = f["cases"].as_array().unwrap();
     assert!(cases.len() >= 19, "{} cases", cases.len());
@@ -558,5 +583,52 @@ fn style_ops_set_and_clear_steps() {
             json!([{"op": "style", "id": "t1", "style": {"hide_below": "desktop", "hide_from": "small"}}])
         ),
         one("/doc/sections/1/blocks/0/style/hide_from", "style.value")
+    );
+}
+
+// ---- UI primitives stage 4a: bind ----
+
+#[test]
+fn bind_ops_set_and_clear() {
+    stand_in_posts();
+    let p = page(&json!({"sections": [
+        {"blocks": [{"id": "news", "type": "posts", "props": {}}]}
+    ]}));
+    let bound = apply(
+        &p,
+        &ops(json!([{"op": "bind", "id": "news", "bind": {"from": "site.posts", "limit": 2}}])),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        bound.doc.sections[0].blocks[0].bind,
+        Some(json!({"from": "site.posts", "limit": 2}))
+    );
+    let cleared = apply(
+        &bound,
+        &ops(json!([{"op": "bind", "id": "news", "bind": null}])),
+        None,
+    )
+    .unwrap();
+    assert_eq!(cleared.doc.sections[0].blocks[0].bind, None);
+    // A node that does not read, the root and a section cannot bind.
+    let h = home();
+    for id in ["hero", "", "section-1"] {
+        assert_eq!(
+            err(
+                &h,
+                json!([{"op": "bind", "id": id, "bind": {"from": "site.posts"}}])
+            ),
+            one("/ops/0/bind", "node.bind"),
+            "{id}"
+        );
+    }
+    // What the binding says is checked once, at the end.
+    assert_eq!(
+        err(
+            &p,
+            json!([{"op": "bind", "id": "news", "bind": {"from": "site.posts", "limit": 13}}])
+        ),
+        one("/doc/sections/0/blocks/0/bind/limit", "bind.limit")
     );
 }

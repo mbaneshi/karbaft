@@ -10,6 +10,7 @@ use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{ModuleBuilder, PageFuture, Read, json};
 use karb_core::settings::Registry;
+use karb_core::site::Page;
 use karb_core::site::source::{
     self, Bind, BlockRead, MAX_ITEMS, SourceDecl, SourceQuery, bind_errors, binding_of,
 };
@@ -436,4 +437,76 @@ fn bind_errors_name_the_field() {
     assert_eq!(errors(json!({"from": "t7.list", "limit": 5})), vec![]);
     assert_eq!(bind_errors(&json!({}), &READS), vec![]);
     assert_eq!(bind_errors(&json!({"bind": null}), &READS), vec![]);
+}
+
+// ---- the check at save ----
+
+fn stand_in_posts() {
+    source::register(
+        "site",
+        SourceDecl {
+            name: "site.posts",
+            record: "post",
+            label: "نوشته‌های وبلاگ",
+            key: "posts",
+            fields: &["slug", "title", "body", "published_at"],
+            filters: &[],
+            max_limit: 12,
+            read: nothing,
+        },
+    )
+    .unwrap();
+}
+
+fn page_with(blocks: Vec<Value>) -> Value {
+    let sections: Vec<Value> = blocks.into_iter().map(|b| json!({"blocks": [b]})).collect();
+    json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": sections}})
+}
+
+fn posts(id: &str, bind: Option<Value>) -> Value {
+    let mut b = json!({"id": id, "type": "posts", "props": {}});
+    if let Some(bind) = bind {
+        b["bind"] = bind;
+    }
+    b
+}
+
+#[test]
+fn limits_are_checked_at_save() {
+    stand_in_posts();
+    let one = |p: &str, c: &str| vec![(p.to_owned(), c.to_owned())];
+    let bound = posts("n0", Some(json!({"from": "site.posts", "limit": 13})));
+    assert_eq!(
+        Page::check(&page_with(vec![bound])),
+        one("/doc/sections/0/blocks/0/bind/limit", "bind.limit")
+    );
+    let bound = posts("n0", Some(json!({"from": "site.posts", "limit": 12})));
+    assert_eq!(Page::check(&page_with(vec![bound])), vec![]);
+    let many = |n: usize| (0..n).map(|i| posts(&format!("n{i}"), None)).collect();
+    assert_eq!(Page::check(&page_with(many(9))), one("/doc", "bind.count"));
+    assert_eq!(Page::check(&page_with(many(8))), vec![]);
+}
+
+#[test]
+fn a_block_that_does_not_read_cannot_bind() {
+    stand_in_posts();
+    let text = json!({"id": "t1", "type": "text", "props": {"markdown": "x"},
+                      "bind": {"from": "site.posts"}});
+    assert_eq!(
+        Page::check(&page_with(vec![text])),
+        vec![(
+            "/doc/sections/0/blocks/0/bind".to_owned(),
+            "node.bind".to_owned()
+        )]
+    );
+    // A posts block may read only the source its Definition names.
+    source::register("t8", decl("t8.other", "post")).unwrap();
+    let other = posts("n0", Some(json!({"from": "t8.other"})));
+    assert_eq!(
+        Page::check(&page_with(vec![other])),
+        vec![(
+            "/doc/sections/0/blocks/0/bind/from".to_owned(),
+            "bind.source".to_owned()
+        )]
+    );
 }
