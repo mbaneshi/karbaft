@@ -6,7 +6,7 @@ use crate::app::AppState;
 use crate::public::server_error;
 use axum::{
     extract::State,
-    http::header,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use std::fmt::Write;
@@ -25,7 +25,20 @@ pub async fn sitemap(State(state): State<AppState>) -> Response {
             let mut xml = String::from(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
             );
+            let hidden = if state.modules.is_enabled("seo") {
+                karb_modules::seo_noindex(&state.read_pool).await
+            } else {
+                Vec::new()
+            };
             for (loc, lastmod) in entries {
+                if hidden.iter().any(|k| {
+                    let path = loc
+                        .strip_prefix(state.config.base_url.as_str().trim_end_matches('/'))
+                        .unwrap_or(&loc);
+                    karb_module_seo_key(path).as_deref() == Some(k.as_str())
+                }) {
+                    continue;
+                }
                 let _ = writeln!(
                     xml,
                     "<url><loc>{}</loc><lastmod>{}</lastmod></url>",
@@ -121,6 +134,15 @@ async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
     Ok(out)
 }
 
+/// The matching key of a path (`/` is home), as the seo module keys rows.
+fn karb_module_seo_key(path: &str) -> Option<String> {
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    if path.is_empty() || path == "/" {
+        return Some("/".to_owned());
+    }
+    karb_modules::address_key(path)
+}
+
 pub(crate) fn url(state: &AppState, path: &str) -> String {
     state
         .config
@@ -141,4 +163,79 @@ fn escape(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&apos;")
+}
+
+/// Adds the owner's SEO to a public HTML page on its way out (NC-15, #439).
+/// Only a 200 `text/html` answer to a GET on a public address is touched;
+/// the API, dashboard, media and static files pass untouched.
+pub async fn inject_head(
+    State(state): State<AppState>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let path = req.uri().path().to_owned();
+    let is_get = req.method() == axum::http::Method::GET;
+    let res = next.run(req).await;
+    let reserved = ["/v1", "/admin", "/static", "/media", "/f"]
+        .iter()
+        .any(|p| {
+            path == *p
+                || path
+                    .strip_prefix(p)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        });
+    let is_html = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    if !is_get
+        || reserved
+        || res.status() != axum::http::StatusCode::OK
+        || !is_html
+        || res
+            .headers()
+            .contains_key(header::HeaderName::from_static("x-robots-tag"))
+        || !state.modules.is_enabled("seo")
+    {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 4 * 1024 * 1024).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let Ok(html) = String::from_utf8(bytes.to_vec()) else {
+        parts.headers.remove(header::CONTENT_LENGTH);
+        return Response::from_parts(parts, axum::body::Body::from(bytes));
+    };
+    let post = post_dates(&state, &path).await;
+    let origin = state
+        .config
+        .base_url
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned();
+    let html = karb_modules::seo_inject(&state.read_pool, &origin, &path, post, html).await;
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, axum::body::Body::from(html))
+}
+
+/// A blog post's published and modified dates (`YYYY-MM-DD`), for Article.
+async fn post_dates(state: &AppState, path: &str) -> Option<(String, String)> {
+    let slug = path.strip_prefix("/blog/")?.trim_end_matches('/');
+    if slug.is_empty() || slug.contains('/') {
+        return None;
+    }
+    let (data, created, updated): (String, String, String) = sqlx::query_as(
+        "SELECT data, created_at, updated_at FROM site_post WHERE json_extract(data, '$.slug') = ?",
+    )
+    .bind(slug)
+    .fetch_optional(&state.read_pool)
+    .await
+    .ok()??;
+    let published = serde_json::from_str::<serde_json::Value>(&data)
+        .ok()
+        .and_then(|v| v["published_at"].as_str().map(str::to_owned))
+        .unwrap_or(created);
+    Some((day(&published), day(&updated)))
 }
