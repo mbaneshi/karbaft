@@ -1,10 +1,14 @@
-//! What public pages look like before UI stage 2 (Node, #670), frozen.
+//! What public pages look like, frozen: first taken before UI stage 2
+//! (Node, #670), on the unchanged code.
 //!
-//! Taken on the unchanged code: every built-in block in every variant with
-//! every band and spacing, every page of every pack, and every pack page's
-//! translatable paths. A later change that moves code must leave all three
-//! byte for byte the same. Never refresh these files to make a test pass:
-//! a diff is a bug in the change. (`UPDATE_GOLDEN=1` wrote them once.)
+//! Every built-in block in every variant with every band and spacing, every
+//! page of every pack, and every pack page's translatable paths. A change
+//! that only moves code must leave all three byte for byte the same: for
+//! such a change a diff is a bug, so never refresh these files to make a
+//! test pass. A change that alters what public pages render on purpose (a
+//! template, the markdown renderer, a pack) refreshes them with
+//! `UPDATE_GOLDEN=1 cargo test -p karb-server --test page_snapshots` and
+//! says so in its pull request.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use axum::{
@@ -93,7 +97,12 @@ fn golden(file: &str, body: &str) {
     }
     let want = std::fs::read_to_string(&path)
         .unwrap_or_else(|_| panic!("missing {path}; run with UPDATE_GOLDEN=1"));
-    assert_eq!(body, want, "{file} changed; this stage must not change it");
+    assert_eq!(
+        body, want,
+        "{file} changed. If this change alters rendered public pages on purpose, refresh it with \
+         `UPDATE_GOLDEN=1 cargo test -p karb-server --test page_snapshots` and say so in the pull \
+         request; if it only moves code, this is a regression"
+    );
 }
 
 fn sha256_hex(s: &str) -> String {
