@@ -50,6 +50,18 @@ const TAGS: &[&str] = &[
     "none",
 ];
 
+/// Elements dropped together with everything inside them: the TeX source
+/// carried by `<annotation>`, scripts and styles.
+const DROP_CONTENT: &[&str] = &[
+    "annotation",
+    "annotation-xml",
+    "script",
+    "style",
+    "title",
+    "desc",
+    "foreignobject",
+];
+
 /// Presentation attributes with plain values.
 const ATTRS: &[&str] = &[
     "display",
@@ -211,7 +223,21 @@ pub(crate) fn sanitize(src: &str) -> Option<String> {
             if let Some((tag, used)) = read_tag(rest) {
                 i += used;
                 let Some(name) = TAGS.iter().find(|t| **t == tag.name) else {
-                    continue; // not allowed: dropped, its text stays text
+                    // Not allowed: the tag is dropped and its text stays text,
+                    // except for elements whose content is not for reading.
+                    if !tag.close && !tag.self_closing && DROP_CONTENT.contains(&tag.name.as_str())
+                    {
+                        let closer = format!("</{}", tag.name);
+                        let lower = src[i..].to_ascii_lowercase();
+                        match lower.find(&closer) {
+                            Some(at) => {
+                                let after = i + at;
+                                i = src[after..].find('>').map_or(src.len(), |e| after + e + 1);
+                            }
+                            None => i = src.len(),
+                        }
+                    }
+                    continue;
                 };
                 if tag.close {
                     if let Some(pos) = stack.iter().rposition(|t| t == name) {
@@ -257,7 +283,9 @@ pub(crate) fn sanitize(src: &str) -> Option<String> {
             }
         }
         // Text up to the next `<` (or this lone `<`).
-        let next = rest[1..].find('<').map_or(rest.len(), |n| n + 1);
+        // Past the first character (which may be several bytes), to the next `<`.
+        let first = rest.chars().next().map_or(1, char::len_utf8);
+        let next = rest[first..].find('<').map_or(rest.len(), |n| n + first);
         if seen_root && !stack.is_empty() {
             esc(&decode(&rest[..next]), &mut out);
         }
@@ -334,6 +362,38 @@ mod tests {
             let h = sanitize(evil).unwrap_or_default();
             assert_safe(&h, evil);
         }
+    }
+
+    #[test]
+    fn semantics_and_the_tex_annotation_are_unwrapped() {
+        let h = sanitize("<math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mn>100</mn><mi>%</mi></mrow><annotation encoding=\"application/x-tex\">100\\%</annotation></semantics></math>").unwrap();
+        assert_eq!(
+            h,
+            "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\"><mrow><mn>100</mn><mi>%</mi></mrow></math>"
+        );
+        // Dropped content never comes back as text.
+        let h = sanitize("<math><mi>x</mi><annotation-xml><script>evil()</script></annotation-xml><mi>y</mi></math>").unwrap();
+        assert!(
+            !h.contains("evil") && h.contains("<mi>x</mi>") && h.contains("<mi>y</mi>"),
+            "{h}"
+        );
+        assert_safe(&h, "annotation-xml");
+        // An unclosed annotation swallows the rest, never leaks it.
+        let h = sanitize("<math><mi>x</mi><annotation>tail").unwrap();
+        assert!(!h.contains("tail"), "{h}");
+    }
+
+    #[test]
+    fn non_ascii_text_in_a_formula_is_kept_not_a_panic() {
+        let h =
+            sanitize("<math><mi>x</mi><mo>×</mo><mi>٣ب</mi><mtext>سلام 😀</mtext></math>").unwrap();
+        assert!(
+            h.contains("<mo>×</mo>") && h.contains("<mi>٣ب</mi>") && h.contains("سلام 😀"),
+            "{h}"
+        );
+        assert_safe(&h, "unicode");
+        // Text that starts right after a dropped tag, and at the very start.
+        assert!(sanitize("<math><x>é</x>é</math>").is_some());
     }
 
     #[test]
@@ -436,6 +496,14 @@ mod tests {
             ";",
             "<mi a='b'>",
             "<mrow/>",
+            "×",
+            "é",
+            "😀",
+            "س",
+            "\u{200c}",
+            "&#x1F600;",
+            "&#xD800;",
+            "&#0;",
         ];
         let mut seed: u64 = 0x9E3779B97F4A7C15;
         for _ in 0..4000 {
