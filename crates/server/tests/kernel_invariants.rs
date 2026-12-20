@@ -529,6 +529,8 @@ fn sample(type_: &str, n: u32) -> Value {
             "in_stock": true, "photos": [], "attributes": [], "published": true}),
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
+        "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
+            "kind": "moved"}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
