@@ -24,7 +24,7 @@ Needs come from the Taban hub's checklist (`karbaft-port-site-checklist-2026-12-
 | Bot protection | honeypot, per-IP limiter, per-phone limit shared with sign-in, wrong-code limit (the original also used proof of work) | **exists, different** (no proof of work; the SMS code is the stronger gate) |
 | Reception: day list, book for a caller, move, change status | receptionist commands in `staff.rs`; dashboard route `appointments` | **exists** (screen parity to be checked in a browser) |
 | Confirmation page with a tracking code | `/b/<page>/<block>/done/<booking>` shows tracking code, status, service, day, time | **exists, thinner** (see G1) |
-| Printable **ticket** per booking (clinic name, address, phone, patient name, Jalali date and time, doctor) at `/booking/ticket/<ref>` | none; the done page has no provider, clinic contact or print layout | **gap G1** |
+| Printable **ticket** per booking (clinic name, address, phone, patient name, Jalali date and time, doctor) at `/booking/ticket/<ref>` | none; the done page has no provider, clinic contact or print layout | **gap G1, built in #672** |
 | Alert the owner when **open slots run short** (Bale) | none; `run_due` only expires holds and sends reminders | **gap G2** |
 | Official **holidays** closed automatically | a closed range must be entered by hand per day | **gap G3** |
 | Doctor sees only their own bookings; reception sees all | no per-provider scoping; no link from a staff user to a provider | **roles design, stages 1 and 2** |
@@ -36,8 +36,8 @@ Needs come from the Taban hub's checklist (`karbaft-port-site-checklist-2026-12-
 
 ## 3. The gaps, each a small PR
 
-### G1. Booking ticket (module + server, no kernel)
-A page per booking, reachable by the tracking code that the patient already receives, with the clinic name, address and phone, the service, the provider, the Jalali day and time, the status and a print layout (`@media print`: one page, no chrome). Patient name and phone are **personal data (K6)**: the ticket shows the **first name only** (or none) by default, never the phone; a per-site switch can show the full name for the printed copy that reception hands over, behind staff sign-in only. The tracking code is already a bearer secret, so the public page stays free of anything else personal. Size S. Tests: the page for a valid code, a wrong code (404 the same as unknown), no phone anywhere in the HTML, print stylesheet present.
+### G1. Booking ticket (module + server, no kernel): built, #672
+A page per booking, reachable from the confirmation page, with the clinic name and address, the service, the provider, the Jalali day and time, the status, the tracking code and a print layout (`@media print`: one page, no chrome). Like the confirmation page it shows **no patient name or mobile (K6)**: the module's rule is that a public, shareable page carries neither. A ticket with the patient's name is the **reception's printout from the dashboard** (signed-in staff only), a later small addition. Size S.
 
 ### G2. "Open slots are running short" alert (module job + existing owner alert)
 `appointment.run_due` gains a check: per provider (or the whole location), count free slots over the next N days (default 7); when the count drops below a threshold (default 6), send **one** owner alert per day through the existing owner-alert path (Bale first, SMS fallback), saying who and how many. A switch per site (default off), threshold and horizon in `booking_settings`. Size S to M. Tests: alert fires once at the threshold, not again that day, not when switched off, not for an inactive provider.
@@ -63,7 +63,7 @@ A list of closed dates for a year (Iranian official holidays, entered as Jalali 
 - **Q2. Old bookings.** (a) Leave history in the old system, read-only, until it is retired, and start Karbaft with future bookings only (default). (b) Import past bookings from an operator export; personal data, retention and consent rules apply and need the operator's explicit go.
 - **Q3. Wizard look.** (a) Server-rendered steps with Jalali date buttons, styled to the clinic's colours (default). (b) Add a small calendar-grid enhancement later.
 - **Q4. Holidays.** Who supplies and refreshes the yearly list: the operator (default) or a Karbaft-maintained file in the pack.
-- **Q5. Ticket privacy.** First name only on the public ticket (default) or full name.
+- **Q5. Ticket privacy.** No name on the public ticket, as built (default); reception prints a named copy from the dashboard later. Or show a first name publicly (not recommended: the link is shareable).
 
 ## 7. Out of scope here
 
