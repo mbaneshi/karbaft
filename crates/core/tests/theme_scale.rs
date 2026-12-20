@@ -663,3 +663,19 @@ fn a_face_choice_replaces_the_pairs_face() {
     bad["heading_face"] = json!("comic-sans");
     assert!(serde_json::from_value::<ThemeSettings>(bad).is_err());
 }
+
+#[test]
+fn a_step_or_face_left_to_the_platform_is_stored_absent() {
+    let mut v = serde_json::to_value(ThemeSettings::default()).unwrap();
+    v["heading_face"] = json!(null);
+    v["body_face"] = json!("estedad");
+    v["scales"] = json!({"space": {"m": null, "l": 1.5}, "radius": {"card": null}, "type": {}});
+    let up = ThemeSettings::upgrade_value(v);
+    assert!(up.get("heading_face").is_none());
+    assert_eq!(up["body_face"], "estedad");
+    assert_eq!(up["scales"], json!({"space": {"l": 1.5}}));
+    let mut v = serde_json::to_value(ThemeSettings::default()).unwrap();
+    v["scales"] = json!({"space": {"m": null}});
+    let up = ThemeSettings::upgrade_value(v);
+    assert_eq!(up, serde_json::to_value(ThemeSettings::default()).unwrap());
+}

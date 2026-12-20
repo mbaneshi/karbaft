@@ -2591,23 +2591,32 @@
               "base": {
                 "maximum": 600.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 600 ms",
-                "x-label": "base"
+                "x-label": "حرکت معمولی"
               },
               "distance": {
                 "maximum": 8.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 8 px",
-                "x-label": "distance"
+                "x-label": "دامنهٔ حرکت"
               },
               "fast": {
                 "maximum": 400.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 400 ms",
-                "x-label": "fast"
+                "x-label": "حرکت تند"
               }
             },
             "type": "object",
@@ -2624,16 +2633,22 @@
               "card": {
                 "maximum": 3.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 3 rem",
-                "x-label": "card"
+                "x-label": "کادرها"
               },
               "control": {
                 "maximum": 2.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 2 rem",
-                "x-label": "control"
+                "x-label": "دکمه‌ها و خانه‌های فرم"
               }
             },
             "type": "object",
@@ -2649,23 +2664,32 @@
               "desktop": {
                 "maximum": 80.0,
                 "minimum": 40.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "40 تا 80 rem",
-                "x-label": "desktop"
+                "x-label": "رایانه"
               },
               "small": {
                 "maximum": 26.0,
                 "minimum": 18.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "18 تا 26 rem",
-                "x-label": "small"
+                "x-label": "گوشی کوچک"
               },
               "tablet": {
                 "maximum": 56.0,
                 "minimum": 30.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "30 تا 56 rem",
-                "x-label": "tablet"
+                "x-label": "تبلت"
               }
             },
             "type": "object",
@@ -2682,58 +2706,82 @@
               "2xl": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "2xl"
+                "x-label": "بسیار بسیار زیاد"
               },
               "2xs": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "2xs"
+                "x-label": "بسیار بسیار کم"
               },
               "3xl": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "3xl"
+                "x-label": "بیشترین"
               },
               "l": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "l"
+                "x-label": "زیاد"
               },
               "m": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "m"
+                "x-label": "معمولی"
               },
               "s": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "s"
+                "x-label": "کم"
               },
               "xl": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "xl"
+                "x-label": "بسیار زیاد"
               },
               "xs": {
                 "maximum": 6.0,
                 "minimum": 0.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0 تا 6 rem",
-                "x-label": "xs"
+                "x-label": "بسیار کم"
               }
             },
             "type": "object",
@@ -2755,38 +2803,53 @@
               "display": {
                 "maximum": 6.0,
                 "minimum": 2.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "2 تا 6 rem",
-                "x-label": "display"
+                "x-label": "بزرگ‌ترین عنوان"
               },
               "heading_weight": {
                 "maximum": 900.0,
                 "minimum": 300.0,
                 "multipleOf": 100.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "300 تا 900",
-                "x-label": "heading_weight"
+                "x-label": "ضخامت عنوان‌ها"
               },
               "lg": {
                 "maximum": 2.0,
                 "minimum": 1.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "1 تا 2 rem",
-                "x-label": "lg"
+                "x-label": "نوشتهٔ درشت"
               },
               "sm": {
                 "maximum": 1.0,
                 "minimum": 0.75,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "0.75 تا 1 rem",
-                "x-label": "sm"
+                "x-label": "نوشتهٔ کوچک"
               },
               "xl": {
                 "maximum": 3.0,
                 "minimum": 1.125,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "1.125 تا 3 rem",
-                "x-label": "xl"
+                "x-label": "عنوان‌های میانی"
               }
             },
             "type": "object",
@@ -2805,16 +2868,22 @@
               "narrow": {
                 "maximum": 56.0,
                 "minimum": 24.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "24 تا 56 rem",
-                "x-label": "narrow"
+                "x-label": "متن‌های خواندنی"
               },
               "page": {
                 "maximum": 90.0,
                 "minimum": 40.0,
-                "type": "number",
+                "type": [
+                  "number",
+                  "null"
+                ],
                 "x-hint": "40 تا 90 rem",
-                "x-label": "page"
+                "x-label": "کل صفحه"
               }
             },
             "type": "object",

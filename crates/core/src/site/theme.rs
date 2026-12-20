@@ -408,6 +408,22 @@ impl ThemeSettings {
                 tracing::warn!(keys = ?gone, "theme keys from a later version ignored");
             }
         }
+        // The form sends every field: a face or a step left to the platform
+        // is null. Absent means the same, so it is stored absent.
+        if let Value::Object(o) = &mut v {
+            o.retain(|k, x| !(x.is_null() && ["heading_face", "body_face"].contains(&k.as_str())));
+            if let Some(Value::Object(scales)) = o.get_mut("scales") {
+                for steps in scales.values_mut().filter_map(Value::as_object_mut) {
+                    steps.retain(|_, x| !x.is_null());
+                }
+                scales.retain(|_, f| f.as_object().is_none_or(|s| !s.is_empty()));
+            }
+            if o.get("scales")
+                .is_some_and(|s| s.as_object().is_some_and(|s| s.is_empty()))
+            {
+                o.remove("scales");
+            }
+        }
         let Value::Object(o) = &v else { return v };
         let v1 = !o.contains_key("preset")
             && (o.contains_key("radius") || o.contains_key("scale"))

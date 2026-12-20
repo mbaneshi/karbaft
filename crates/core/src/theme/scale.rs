@@ -196,6 +196,7 @@ pub struct Family {
 #[serde(deny_unknown_fields)]
 pub struct Range {
     pub id: String,
+    pub label: String,
     pub min: f64,
     pub max: f64,
     #[serde(default)]
@@ -236,15 +237,17 @@ impl From<ScaleValues> for BTreeMap<String, BTreeMap<String, f64>> {
 }
 
 /// The JSON Schema of [`ScaleValues`], from `v1.ranges`: families of
-/// optional numbers with their range, nothing else, in form order. Persian
-/// labels on the families; each step's hint is its range and unit.
+/// optional numbers with their range, nothing else, in form order; `null`
+/// is a step left to the platform (dropped on read, see
+/// `ThemeSettings::upgrade_value`). Persian labels; a step's hint is its
+/// range and unit.
 pub fn values_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     use serde_json::{Map, json};
     let step = |r: &Range| {
         let unit = r.unit.as_deref().unwrap_or("");
         let hint = format!("{} تا {} {unit}", r.min, r.max);
-        let mut s = json!({"type": "number", "minimum": r.min, "maximum": r.max,
-            "x-label": r.id, "x-hint": hint.trim_end()});
+        let mut s = json!({"type": ["number", "null"], "minimum": r.min, "maximum": r.max,
+            "x-label": r.label, "x-hint": hint.trim_end()});
         if let Some(m) = r.step {
             s["multipleOf"] = json!(m);
         }
