@@ -13,7 +13,9 @@ use chrono::Duration;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
-use karb_core::proposal::{ApproveGuard, NewProposal, Proposal, ProposalError, Proposals, refused};
+use karb_core::proposal::{
+    ApproveGuard, DEFAULT_TTL_HOURS, NewProposal, Proposal, ProposalError, Proposals, refused,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -21,8 +23,6 @@ use sqlx::SqlitePool;
 
 /// The origin the engine files its proposals under.
 const ORIGIN: &str = "engine";
-/// The default wait for a decision; `budgets.approval_ttl_hours` overrides it.
-const DEFAULT_TTL_HOURS: i64 = 24;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApprovalError {
@@ -43,6 +43,7 @@ impl ApprovalStore {
         ApprovalStore {
             proposals,
             pool,
+            // The kernel's default wait; `budgets.approval_ttl_hours` overrides it.
             ttl: Duration::hours(DEFAULT_TTL_HOURS),
         }
     }

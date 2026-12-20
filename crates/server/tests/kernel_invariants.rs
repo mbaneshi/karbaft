@@ -1159,7 +1159,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // is settled by the effect key, not rolled back). The approve path is
         // covered by `crates/core/tests/proposal_decide.rs` and
         // `crates/server/tests/engine_approval.rs`. The row is written here
-        // because the table is infrastructure.
+        // because no command files a proposal: an origin calls the store.
         "proposal.decide" => {
             file_proposal(w, "k1", "k1-key").await;
             json!({"id": "k1-proposal", "approve": false})
