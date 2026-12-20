@@ -23,6 +23,9 @@ impl Proposals {
     /// `input` and `result` of rows settled more than [`BLANK_AFTER_DAYS`]
     /// ago, in one transaction under the decision lock (at most
     /// [`SWEEP_BATCH`] rows of each kind). A pending row is never blanked.
+    /// When a decision holds the lock, the pass does nothing and returns
+    /// `(0, 0)`, so a slow approved command never holds up the job that runs
+    /// it; the next pass takes what is due.
     /// Returns `(expired, blanked)`; a row that turned out to be applied
     /// already is settled as approved and not counted as expired. One event
     /// notes a blanking pass that changed rows: a count.
@@ -35,7 +38,9 @@ impl Proposals {
     }
 
     async fn sweep_batch(&self, ctx: &Ctx, batch: i64) -> anyhow::Result<(u64, u64)> {
-        let _one_at_a_time = self.decide_lock.lock().await;
+        let Ok(_one_at_a_time) = self.decide_lock.try_lock() else {
+            return Ok((0, 0));
+        };
         let now = to_db(self.clock.now());
         let cutoff = to_db(self.clock.now() - Duration::days(BLANK_AFTER_DAYS));
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;

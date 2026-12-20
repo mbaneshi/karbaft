@@ -19,3 +19,4 @@ CREATE TABLE proposal (
 );
 CREATE INDEX proposal_status ON proposal (status, created_at);
 CREATE UNIQUE INDEX proposal_pending_key ON proposal (origin, key, content_hash) WHERE status = 'pending';
+CREATE INDEX event_log_cause ON event_log (cause) WHERE cause IS NOT NULL;

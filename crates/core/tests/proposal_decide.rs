@@ -784,3 +784,109 @@ async fn approving_an_unknown_command_is_refused_and_can_be_rejected() {
     assert_eq!(out["status"], "rejected");
     assert_eq!(status_of(&t, &p.id).await, "rejected");
 }
+
+#[tokio::test]
+async fn expired_event_holds_no_content() {
+    let t = setup().await;
+    let p = filed(&t, "test.write", write_input()).await;
+    t.clock.advance(Duration::hours(24));
+    assert_eq!(
+        t.props.expire(&t.human, &p.id).await.unwrap(),
+        ProposalStatus::Expired
+    );
+    let after: String = sqlx::query_scalar(
+        "SELECT after FROM event_log WHERE event = 'proposal.expired' AND entity_id = ?",
+    )
+    .bind(&p.id)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    let v: Value = serde_json::from_str(&after).unwrap();
+    let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["command", "content_hash", "key", "origin", "status"]);
+    for marker in ["input-marker", "summary-marker"] {
+        assert!(!after.contains(marker), "{marker} in {after}");
+    }
+    assert_eq!(v["status"], "expired");
+}
+
+#[tokio::test]
+async fn a_sweep_during_a_decision_does_nothing_and_the_next_one_settles() {
+    let t = setup().await;
+    let p = filed(&t, "test.gated", json!({})).await;
+    let q = filed(&t, "test.write", write_input()).await;
+    let deciding = tokio::spawn({
+        let (props, human, id) = (t.props.clone(), t.human.clone(), p.id.clone());
+        async move { props.decide(&human, &id, true).await }
+    });
+    t.gate.entered.notified().await;
+    t.clock.advance(Duration::hours(24));
+    // The decision holds the lock: the pass skips, and changes nothing.
+    assert_eq!(t.props.sweep(&t.human).await.unwrap(), (0, 0));
+    assert_eq!(status_of(&t, &q.id).await, "pending");
+    assert_eq!(count(&t, "proposal.expired").await, 0);
+    t.gate.release.notify_one();
+    assert_eq!(deciding.await.unwrap().unwrap()["status"], "approved");
+    // The next pass takes what is due.
+    assert_eq!(t.props.sweep(&t.human).await.unwrap(), (1, 0));
+    assert_eq!(status_of(&t, &q.id).await, "expired");
+    assert_eq!(status_of(&t, &p.id).await, "approved");
+}
+
+#[tokio::test]
+async fn a_proposal_is_not_settled_by_its_own_events() {
+    let t = setup().await;
+    // A proposer whose own cause is the effect key: the proposal's own
+    // events carry that cause, and must not count as the effect.
+    let n = t.counter.fetch_add(1, Ordering::SeqCst);
+    let effect = format!("test:effect:{n}");
+    let under_effect = Ctx {
+        cause: Some(effect.clone()),
+        ..t.human.clone()
+    };
+    let file = |key: &'static str| {
+        let (props, ctx, effect) = (t.props.clone(), under_effect.clone(), effect.clone());
+        async move {
+            props
+                .propose(
+                    &ctx,
+                    NewProposal {
+                        origin: "engine",
+                        key,
+                        command: "test.write",
+                        input: &write_input(),
+                        summary: "summary-marker",
+                        provenance: Provenance::Untrusted,
+                        effect_key: Some(&effect),
+                        ttl: None,
+                    },
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let expiring = file("self-1").await;
+    let proposed_under_effect: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_log WHERE event = 'proposal.proposed' AND cause = ?",
+    )
+    .bind(&effect)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(proposed_under_effect, 1);
+    t.clock.advance(Duration::hours(24));
+    assert_eq!(
+        t.props.expire(&t.human, &expiring).await.unwrap(),
+        ProposalStatus::Expired
+    );
+    assert_eq!(status_of(&t, &expiring).await, "expired");
+    assert_eq!(count(&t, "proposal.decided").await, 0);
+
+    // Approved, its command runs; it is not settled without running.
+    let approving = file("self-2").await;
+    let out = t.props.decide(&t.human, &approving, true).await.unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_ne!(out["result"], Value::Null);
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+}

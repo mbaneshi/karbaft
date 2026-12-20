@@ -4,7 +4,7 @@
 //! names, ids and hashes only, never the input or the summary.
 
 use crate::clock::{Clock, to_db};
-use crate::command::Commands;
+use crate::command::{Command as _, Commands};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::inbox::{Call, InboxItem, InboxSource};
@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 mod decide;
 mod sweep;
 
-pub use decide::{ApproveGuard, DECIDED, EXPIRED, refused};
+pub use decide::{ApproveGuard, EXPIRED, refused};
 pub use sweep::{BLANK_AFTER_DAYS, SWEEP_BATCH};
 
 /// The default wait for a decision.
@@ -383,28 +383,45 @@ impl InboxSource for Proposals {
         if !ctx.actor.can("proposal:read") {
             return Ok(Vec::new());
         }
-        let decide = |id: &str, approve: bool| Call {
-            command: "proposal.decide".to_owned(),
-            input: json!({"id": id, "approve": approve}),
+        // Calls only for a reader who may decide.
+        let may_decide = ctx.actor.can(decide::DecideProposal::PERMISSION);
+        let decide = |id: &str, approve: bool| {
+            may_decide.then(|| Call {
+                command: decide::DecideProposal::NAME.to_owned(),
+                input: json!({"id": id, "approve": approve}),
+            })
+        };
+        // The input only for a reader the registry would let run the command
+        // themselves; an unbound registry or an unknown command shows none.
+        let registry = self.registry().ok();
+        let may_see = |command: &str| {
+            registry
+                .as_ref()
+                .is_some_and(|r| r.authorize(ctx, command).is_ok())
         };
         Ok(self
             .pending(None)
             .await?
             .into_iter()
             .take(limit as usize)
-            .map(|p| InboxItem {
-                source: "proposal",
-                approve: Some(decide(&p.id, true)),
-                reject: Some(decide(&p.id, false)),
-                detail: json!({
-                    "command": p.command, "origin": p.origin,
-                    "provenance": p.provenance, "input": p.input,
-                }),
-                id: p.id,
-                summary: p.summary,
-                created_at: p.created_at,
-                expires_at: Some(p.expires_at),
-                href: "/inbox",
+            .map(|p| {
+                let mut detail = json!({
+                    "command": p.command, "origin": p.origin, "provenance": p.provenance,
+                });
+                if may_see(&p.command) {
+                    detail["input"] = p.input;
+                }
+                InboxItem {
+                    source: "proposal",
+                    approve: decide(&p.id, true),
+                    reject: decide(&p.id, false),
+                    detail,
+                    id: p.id,
+                    summary: p.summary,
+                    created_at: p.created_at,
+                    expires_at: Some(p.expires_at),
+                    href: "/inbox",
+                }
             })
             .collect())
     }

@@ -202,6 +202,7 @@ async fn proposals_and_changesets_are_listed_together_oldest_first() {
     assert_eq!(first.detail["command"], "page.create");
     assert_eq!(first.detail["origin"], "engine");
     assert_eq!(first.detail["provenance"], "internal");
+    assert_eq!(first.detail["input"], json!({"n": 1}));
     let cs = &view.items[1];
     assert_eq!(cs.href, "/agent");
     assert!(cs.expires_at.is_none());
@@ -516,4 +517,115 @@ async fn the_notice_goes_by_bale_only_even_when_an_sms_number_is_set() {
     let sent = outbox(&t).await;
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].0, "bale");
+}
+
+/// The permission the registry asks of `command`.
+fn permission_of(t: &T, command: &str) -> String {
+    t.commands
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == command)
+        .unwrap()["permission"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_reader_without_the_decide_permission_gets_no_calls() {
+    let t = setup().await;
+    propose(&t, 1).await;
+    propose_changeset(&t, "c1").await;
+    let inbox = inbox(&t);
+    let readers = ctx_for(
+        &t,
+        actor(&["proposal:read", "changeset:read"], ActorKind::Human),
+    );
+    let view = inbox.waiting(&readers).await;
+    assert_eq!(view.items.len(), 2);
+    for item in &view.items {
+        assert!(item.approve.is_none() && item.reject.is_none(), "{item:?}");
+    }
+    let deciders = ctx_for(
+        &t,
+        actor(
+            &[
+                "proposal:read",
+                "proposal:decide",
+                "changeset:read",
+                "changeset:approve",
+            ],
+            ActorKind::Human,
+        ),
+    );
+    let view = inbox.waiting(&deciders).await;
+    assert_eq!(view.items.len(), 2);
+    for item in &view.items {
+        assert!(item.approve.is_some() && item.reject.is_some(), "{item:?}");
+    }
+}
+
+#[tokio::test]
+async fn only_a_person_reads_the_inbox() {
+    let t = setup().await;
+    propose(&t, 1).await;
+    propose_changeset(&t, "c1").await;
+    let inbox = inbox(&t);
+    for kind in [ActorKind::Agent, ActorKind::System, ActorKind::Visitor] {
+        let view = inbox.waiting(&ctx_for(&t, actor(&["*:*"], kind))).await;
+        assert!(view.items.is_empty(), "{kind:?} read the inbox");
+        assert!(view.failed.is_empty());
+    }
+    let view = inbox
+        .waiting(&ctx_for(&t, actor(&["*:*"], ActorKind::Human)))
+        .await;
+    assert_eq!(view.items.len(), 2);
+}
+
+#[tokio::test]
+async fn the_input_is_shown_only_to_a_reader_who_may_run_the_command() {
+    let t = setup().await;
+    propose(&t, 1).await;
+    let without = ctx_for(&t, actor(&["proposal:read"], ActorKind::Human));
+    let item = t.props.waiting(&without, 10).await.unwrap().remove(0);
+    assert!(item.detail.get("input").is_none(), "{}", item.detail);
+    assert_eq!(item.detail["command"], "page.create");
+    assert_eq!(item.detail["origin"], "engine");
+    assert_eq!(item.detail["provenance"], "internal");
+    let create = permission_of(&t, "page.create");
+    let with = ctx_for(
+        &t,
+        actor(&["proposal:read", create.as_str()], ActorKind::Human),
+    );
+    let item = t.props.waiting(&with, 10).await.unwrap().remove(0);
+    assert_eq!(item.detail["input"], json!({"n": 1}));
+    // A store bound to no registry cannot tell, so it leaves the input out.
+    let unbound = Proposals::new(t.pool.clone(), t.clock.clone());
+    let item = unbound.waiting(&with, 10).await.unwrap().remove(0);
+    assert!(item.detail.get("input").is_none(), "{}", item.detail);
+    // A command the registry does not know: the input is left out too.
+    let everyone = ctx_for(&t, actor(&["*:*"], ActorKind::Human));
+    tick(&t);
+    let unknown = t
+        .props
+        .propose(
+            &everyone,
+            NewProposal {
+                origin: "engine",
+                key: "unknown",
+                command: "nope.unknown",
+                input: &json!({"n": 2}),
+                summary: "unknown",
+                provenance: Provenance::Internal,
+                effect_key: None,
+                ttl: None,
+            },
+        )
+        .await
+        .unwrap();
+    let items = t.props.waiting(&everyone, 10).await.unwrap();
+    let item = items.iter().find(|i| i.id == unknown).unwrap();
+    assert!(item.detail.get("input").is_none(), "{}", item.detail);
 }

@@ -1130,9 +1130,11 @@ impl InboxSource for Changesets {
         if !ctx.actor.can("changeset:read") {
             return Ok(Vec::new());
         }
+        // The rows first, then one connection for the previews: never two at once.
+        let proposed = self.oldest_proposed(limit).await?;
         let mut conn = self.pool.acquire().await?;
         let mut out = Vec::new();
-        for stored in self.oldest_proposed(limit).await? {
+        for stored in proposed {
             let id = stored.id.clone();
             // One unreadable changeset is still listed, without its preview;
             // the log names its id only.
@@ -1145,18 +1147,19 @@ impl InboxSource for Changesets {
             };
             out.push(v);
         }
+        // Each call only for a reader who holds its command's permission.
+        let call = |command: &str, permission: &str, id: &str| {
+            ctx.actor.can(permission).then(|| Call {
+                command: command.to_owned(),
+                input: json!({"id": id}),
+            })
+        };
         Ok(out
             .into_iter()
             .map(|v| InboxItem {
                 source: "changeset",
-                approve: Some(Call {
-                    command: "changeset.approve".to_owned(),
-                    input: json!({"id": v.id}),
-                }),
-                reject: Some(Call {
-                    command: "changeset.reject".to_owned(),
-                    input: json!({"id": v.id}),
-                }),
+                approve: call(Approve::NAME, Approve::PERMISSION, &v.id),
+                reject: call(Reject::NAME, Reject::PERMISSION, &v.id),
                 detail: json!({
                     "stale": v.stale,
                     "pages": v.changes.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>(),

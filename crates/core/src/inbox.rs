@@ -3,6 +3,7 @@
 //! [`InboxSource`]; the [`Inbox`] merges them, oldest first. It decides
 //! nothing: every item carries the command that approves or rejects it.
 
+use crate::auth::ActorKind;
 use crate::clock::to_db;
 use crate::command::{Autonomy, Command, CommandError, Commands};
 use crate::ctx::Ctx;
@@ -85,10 +86,14 @@ impl Inbox {
 
     /// Merged by `created_at`, oldest first (ties keep source order), at
     /// most [`INBOX_LIMIT`]. A source that fails is named in `failed` and
-    /// logged by name only: its error may hold content.
+    /// logged by name only: its error may hold content. Only a person reads
+    /// the inbox: any other actor gets an empty view, whatever it holds.
     pub async fn waiting(&self, ctx: &Ctx) -> InboxView {
         let mut items = Vec::new();
         let mut failed = Vec::new();
+        if ctx.actor.kind != ActorKind::Human {
+            return InboxView { items, failed };
+        }
         for s in &self.sources {
             match s.waiting(ctx, INBOX_LIMIT).await {
                 Ok(mut got) => items.append(&mut got),

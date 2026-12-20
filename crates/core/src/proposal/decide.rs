@@ -39,6 +39,12 @@ struct Deciding {
     effect_key: String,
 }
 
+/// Who ran the command under an effect key: the actor of its first event.
+/// The store's own events (`entity_type = 'proposal'`) are not the effect,
+/// whatever cause they were written under. `event_log_cause` serves it.
+const RAN_BY: &str = "SELECT actor FROM event_log
+     WHERE cause = ? AND entity_type != 'proposal' ORDER BY seq LIMIT 1";
+
 /// How a settling is logged: the decide command for a decision, none for an expiry.
 const DECIDE_COMMAND: Option<&str> = Some(DecideProposal::NAME);
 
@@ -120,7 +126,7 @@ impl Proposals {
         self.mark(ctx, &row, "approved", Some(&result)).await
     }
 
-    fn registry(&self) -> anyhow::Result<Arc<Commands>> {
+    pub(super) fn registry(&self) -> anyhow::Result<Arc<Commands>> {
         let bound: &Weak<Commands> = self
             .commands
             .get()
@@ -241,11 +247,10 @@ impl Proposals {
     ) -> anyhow::Result<bool> {
         // Every event under one effect key comes from one command run, so
         // they share an actor; the first is taken.
-        let ran_by: Option<Option<String>> =
-            sqlx::query_scalar("SELECT actor FROM event_log WHERE cause = ? ORDER BY seq LIMIT 1")
-                .bind(s.effect_key)
-                .fetch_optional(&mut *conn)
-                .await?;
+        let ran_by: Option<Option<String>> = sqlx::query_scalar(RAN_BY)
+            .bind(s.effect_key)
+            .fetch_optional(&mut *conn)
+            .await?;
         let Some(ran_by) = ran_by else {
             return Ok(false);
         };
@@ -481,7 +486,7 @@ pub struct DecideInput {
     pub approve: bool,
 }
 
-struct DecideProposal(Proposals);
+pub(super) struct DecideProposal(Proposals);
 
 #[async_trait]
 impl Command for DecideProposal {
@@ -494,5 +499,33 @@ impl Command for DecideProposal {
 
     async fn execute(&self, ctx: &Ctx, input: DecideInput) -> Result<Value, CommandError> {
         self.0.decide(ctx, &input.id, input.approve).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RAN_BY;
+
+    #[tokio::test]
+    async fn the_settle_query_uses_the_cause_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::db::open(dir.path()).await.unwrap();
+        let rows: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {RAN_BY}")))
+                .bind("k")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let detail: Vec<&str> = rows.iter().map(|r| r.3.as_str()).collect();
+        assert!(
+            detail
+                .iter()
+                .any(|d| d.contains("USING INDEX event_log_cause")),
+            "{detail:?}"
+        );
+        assert!(
+            !detail.iter().any(|d| d.contains("TEMP B-TREE")),
+            "{detail:?}"
+        );
     }
 }
