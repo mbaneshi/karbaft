@@ -144,19 +144,38 @@ impl Proposals {
 
     /// `expire`, for a caller that already holds the decision lock.
     async fn expire_due(&self, ctx: &Ctx, id: &str) -> anyhow::Result<ProposalStatus> {
-        let now = to_db(self.clock.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let settled = self.expire_in(&mut tx, ctx, id).await?;
+        tx.commit().await?;
+        match settled {
+            Some(status) => Ok(status),
+            None => self.status(id).await,
+        }
+    }
+
+    /// Settles the proposal `id` on a transaction the caller owns, when it is
+    /// pending and past its expiry: `Some(Approved)` when its effect already
+    /// happened, `Some(Expired)` otherwise; `None` when it is not due and
+    /// nothing was written. Takes no lock and does not commit: the caller
+    /// holds the decision lock, and commits. It reads only NOT NULL columns
+    /// and parses no stored JSON, so a row cannot fail it on its own.
+    pub(super) async fn expire_in(
+        &self,
+        conn: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+    ) -> anyhow::Result<Option<ProposalStatus>> {
+        let now = to_db(self.clock.now());
         let due = sqlx::query(
             "SELECT id, origin, key, command, content_hash, effect_key FROM proposal
              WHERE id = ? AND status = 'pending' AND expires_at <= ?",
         )
         .bind(id)
         .bind(&now)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await?;
         let Some(due) = due else {
-            tx.commit().await?;
-            return self.status(id).await;
+            return Ok(None);
         };
         let (origin, key, command, hash, effect_key): (String, String, String, String, String) = (
             due.try_get("origin")?,
@@ -167,7 +186,7 @@ impl Proposals {
         );
         let applied = self
             .settle_if_applied(
-                &mut tx,
+                &mut *conn,
                 ctx,
                 Settling {
                     id,
@@ -181,15 +200,14 @@ impl Proposals {
             )
             .await?;
         if applied {
-            tx.commit().await?;
-            return Ok(ProposalStatus::Approved);
+            return Ok(Some(ProposalStatus::Approved));
         }
         sqlx::query("UPDATE proposal SET status = 'expired' WHERE id = ?")
             .bind(id)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         eventlog::append(
-            &mut tx,
+            conn,
             ctx,
             None,
             NewEvent {
@@ -205,8 +223,7 @@ impl Proposals {
             },
         )
         .await?;
-        tx.commit().await?;
-        Ok(ProposalStatus::Expired)
+        Ok(Some(ProposalStatus::Expired))
     }
 
     /// Settles a pending proposal as `approved`, with a null result, when its

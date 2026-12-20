@@ -162,7 +162,9 @@ impl Command for Notice {
             .await
             .map_err(anyhow::Error::from)?;
         let recent: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM event_log WHERE event = 'inbox.noticed' AND at >= ? LIMIT 1",
+            "SELECT 1 FROM event_log
+             WHERE entity_type = 'inbox' AND entity_id = 'notice' AND event = 'inbox.noticed'
+               AND at >= ? LIMIT 1",
         )
         .bind(&since)
         .fetch_optional(&mut *tx)

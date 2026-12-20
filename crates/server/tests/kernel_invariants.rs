@@ -811,19 +811,43 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
-        // One proposal past its expiry. A sweep that also blanked old text
-        // would write a second event in a second transaction, which the
-        // atomicity probe cannot allow; both paths are covered in
-        // `crates/core/tests/proposal.rs`.
+        // Two proposals past their expiry and one settled row older than 30
+        // days that still holds text: the pass writes three events in one
+        // transaction.
         "proposal.sweep" => {
+            let past = karb_core::clock::to_db(w.state.clock.now() - chrono::Duration::hours(1));
+            let old = karb_core::clock::to_db(w.state.clock.now() - chrono::Duration::days(31));
             file_proposal(w, "k1", "k1-key").await;
             sqlx::query("UPDATE proposal SET expires_at = ? WHERE id = 'k1-proposal'")
-                .bind(karb_core::clock::to_db(
-                    w.state.clock.now() - chrono::Duration::hours(1),
-                ))
+                .bind(&past)
                 .execute(&w.state.pool)
                 .await
                 .unwrap();
+            sqlx::query(
+                "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                                       provenance, effect_key, proposed_by, created_at, expires_at)
+                 SELECT 'k1-proposal-2', origin, 'k1-key-2', command, input, 'k1-hash-2', summary,
+                        provenance, 'k1:effect-2', proposed_by, created_at, ?
+                 FROM proposal WHERE id = 'k1-proposal'",
+            )
+            .bind(&past)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                                       provenance, effect_key, proposed_by, status, result,
+                                       created_at, expires_at, decided_at, decided_by)
+                 SELECT 'k1-proposal-old', origin, 'k1-key-old', command, input, 'k1-hash-old',
+                        summary, provenance, 'k1:effect-old', proposed_by, 'rejected', 'null',
+                        created_at, ?, ?, 'owner-1'
+                 FROM proposal WHERE id = 'k1-proposal'",
+            )
+            .bind(&old)
+            .bind(&old)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
             json!({})
         }
         // One item waits and the owner's chat is linked: a notice is queued.

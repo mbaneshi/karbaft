@@ -426,3 +426,63 @@ async fn sweep_never_blanks_a_pending_proposal() {
     assert_eq!(row.0, "pending");
     assert!(row.1.is_some() && row.2.is_some());
 }
+
+#[tokio::test]
+async fn sweep_settles_and_blanks_in_one_transaction() {
+    let t = setup().await;
+    let a = t
+        .props
+        .propose(&t.ctx, new("engine", "a", &json!({"n": 1})))
+        .await
+        .unwrap();
+    let b = t
+        .props
+        .propose(&t.ctx, new("engine", "b", &json!({"n": 2})))
+        .await
+        .unwrap();
+    let old = t
+        .props
+        .propose(&t.ctx, new("engine", "o", &json!({"n": 3})))
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE proposal SET status='rejected', result='null', decided_at='2026-11-01T00:00:00.000Z',
+                decided_by='u1' WHERE id = ?",
+    )
+    .bind(&old)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    *t.clock.0.lock().unwrap() = Utc.with_ymd_and_hms(2026, 12, 21, 9, 0, 1).unwrap();
+    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    // The pass would write three events (two expiries, one blanking); the
+    // second insert of it fails.
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "CREATE TRIGGER boom BEFORE INSERT ON event_log
+         WHEN (SELECT COUNT(*) FROM event_log) >= {} BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        before + 1
+    )))
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    assert!(t.props.sweep(&t.ctx).await.is_err());
+    for id in [&a, &b] {
+        assert_eq!(status_row(&t, id).await.0, "pending");
+    }
+    assert!(status_row(&t, &old).await.2.is_some());
+    let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+    sqlx::query("DROP TRIGGER boom")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(t.props.sweep(&t.ctx).await.unwrap(), (2, 1));
+    let row = status_row(&t, &old).await;
+    assert_eq!((row.1, row.2, row.3), (None, None, None));
+}

@@ -499,3 +499,21 @@ async fn the_notice_text_has_only_the_count() {
     assert_eq!(sent[0].0, "bale");
     assert_eq!(sent[0].2, "۳ مورد در صندوق تأیید منتظر تصمیم شماست.");
 }
+
+#[tokio::test]
+async fn the_notice_goes_by_bale_only_even_when_an_sms_number_is_set() {
+    let t = setup().await;
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('notify', '{"bale_chat_id":"chat-1","sms_phone":"09121234567"}', 1, 'system',
+                   '2026-01-01T00:00:00.000Z')"#,
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    propose(&t, 1).await;
+    assert_eq!(notice(&t).await["noticed"], 1);
+    let sent = outbox(&t).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "bale");
+}
