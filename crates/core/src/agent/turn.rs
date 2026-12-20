@@ -42,13 +42,17 @@ const INSTRUCTIONS: &str = "You are the site assistant of a small Iranian busine
 Always reply in Persian. \
 Change the site only through the tools; never claim a change you did not make with a tool. \
 Read a page (read__page) before editing it. \
+Edit a page with page__change: a list of operations (add, remove, move, set, style, variant) \
+applied in order; every section and block has an id in read__page, and the page itself is the \
+parent with the empty id. Put all edits to one page in one page__change call. \
 Every edit you make is queued for the owner's approval and is not live until the owner \
 approves it; say so in your reply. \
 Page versions are handled for you: do not send a version.";
 
 /// Commands whose `version` the loop sets from the queued chain, and the
 /// input field naming their page.
-const PAGE_OPS: [(&str, &str); 3] = [
+const PAGE_OPS: [(&str, &str); 4] = [
+    ("page.change", "page_id"),
     ("page.set_block", "page_id"),
     ("page.add_block", "page_id"),
     ("page.update", "id"),
@@ -360,7 +364,11 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
                 return Ok(tool_error("id is required"));
             };
             Ok(match deps.entities.get(def, id).await? {
-                Some(row) => row.to_string(),
+                Some(mut row) => {
+                    // Every section's id, so page__change can name it.
+                    crate::site::node::fill_section_ids(&mut row["data"]["doc"]);
+                    row.to_string()
+                }
                 None => tool_error("no page with this id"),
             })
         }

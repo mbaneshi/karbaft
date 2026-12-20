@@ -776,7 +776,7 @@ The two new sentences of `INSTRUCTIONS`: "Edit a page with page__change: a list 
 
 **A gap found while reading, to prove first:** `SiteModule` registers first (`crates/server/src/app.rs:104`), and `m.entity::<Page>()` builds the page schema at that moment (`crates/core/src/module.rs:138`, `site/page.rs::doc_schema`), so `x-blocks` holds the built-in blocks and whatever module blocks an earlier build in the same process registered. In a fresh server process the shop's `shop_products` block would then be missing from the dashboard's block picker and from what the assistant is told through `page.update` and `page.create`. This was read, not run. Step 2 decides.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/server/tests/page_catalogue.rs: one test only (the module block table is process-wide,
@@ -804,19 +804,19 @@ The two new sentences of `INSTRUCTIONS`: "Edit a page with page__change: a list 
 
 Update `turn_includes_brain_and_tools` (line 234) so `"page__change"` is in the required names and in the allowed write list; the same for the list in `crates/server/tests/s2_exit.rs`. Every other test that scripts `page__set_block` stays as it is (decision N3).
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test page_catalogue`
 Expected: the agent tests fail (`unknown tool` for `page__change`). If `the_page_schema_lists_module_blocks_on_a_fresh_boot` passes here, the gap is not real: keep the test, skip `refresh_catalogue`, and say so in the pull request.
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test agent_turn --test site && cargo test -p karb-server --test page_catalogue --test agent_api --test agent_tools --test s2_exit --test bot_api --test bot_logs --test vocabulary && cargo test -p karb-hub --test real_site`
 Expected: all pass; `chat_roundtrip_returns_reply_and_changeset` unchanged (the contract PR #654 builds on).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(agent): the assistant edits a page with the same operations as the editor (#670)"

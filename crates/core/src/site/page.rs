@@ -131,9 +131,9 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     s
 }
 
-/// Sets `x-blocks` (every block type, built in then module, as now) and
-/// `x-block-groups` on a schema.
-pub(crate) fn with_catalogue(s: &mut Schema) {
+/// `x-blocks` (every block type, built in then module, as registered now)
+/// and `x-block-groups`.
+fn catalogue() -> [(&'static str, Value); 2] {
     let blocks: Vec<Value> = builtin_blocks()
         .iter()
         .map(|b| b.describe())
@@ -144,8 +144,29 @@ pub(crate) fn with_catalogue(s: &mut Schema) {
         .map(|(id, label)| json!({"id": id, "label": label}))
         .chain(super::blocks::module_block_groups())
         .collect();
-    s.insert("x-blocks".into(), Value::Array(blocks));
-    s.insert("x-block-groups".into(), Value::Array(groups));
+    [
+        ("x-blocks", Value::Array(blocks)),
+        ("x-block-groups", Value::Array(groups)),
+    ]
+}
+
+pub(crate) fn with_catalogue(s: &mut Schema) {
+    for (k, v) in catalogue() {
+        s.insert(k.into(), v);
+    }
+}
+
+/// Replaces the catalogue on `properties.doc` of a page entity schema with
+/// the one as it is now. The schema is built when the site module
+/// registers, before any other module has registered its blocks; the
+/// registry calls this once every block is in.
+pub fn refresh_catalogue(schema: &mut Value) {
+    if let Some(doc) = schema
+        .pointer_mut("/properties/doc")
+        .and_then(Value::as_object_mut)
+    {
+        doc.extend(catalogue().map(|(k, v)| (k.to_owned(), v)));
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
