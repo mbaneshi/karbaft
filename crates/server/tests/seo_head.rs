@@ -349,3 +349,42 @@ async fn a_moved_sites_own_json_ld_and_home_canonical_are_served_as_given() {
         assert!(!s.is_success(), "{bad} must be refused");
     }
 }
+
+/// A directory pack may seed a share image: `media/<file>` in a seed row is
+/// uploaded and the SEO head then points at `/media/<id>`.
+#[tokio::test]
+async fn a_pack_seeds_the_share_image_of_an_address() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let pack_dir = tempfile::tempdir().unwrap();
+    let pack = json!({
+        "id": "s", "version": 1,
+        "modules": ["seo"],
+        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+        "pages": [{"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [
+            {"blocks": [{"id": "t", "type": "text", "props": {"markdown": "سلام"}}]}
+        ]}}],
+        "posts": [],
+        "seed": [{"type": "seo_meta", "key": "m", "data": {"address": "/", "title": "T", "image": "media/og.png"}}]
+    });
+    std::fs::write(pack_dir.path().join("pack.json"), pack.to_string()).unwrap();
+    std::fs::create_dir(pack_dir.path().join("media")).unwrap();
+    image::RgbImage::from_pixel(64, 32, image::Rgb([10, 120, 200]))
+        .save(pack_dir.path().join("media/og.png"))
+        .unwrap();
+    let p = karb_server::pack::load(pack_dir.path().to_str().unwrap()).unwrap();
+    karb_server::pack::apply(&state, &p, &karb_server::pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    let (status, _, html) = get(&app, "GET", "/").await;
+    assert_eq!(status, StatusCode::OK);
+    let og = html
+        .split("property=\"og:image\" content=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .unwrap_or_default();
+    assert!(
+        og.contains("/media/") && !og.contains("media/og.png"),
+        "{og}"
+    );
+}
