@@ -34,9 +34,16 @@ async fn waiting_as(s: &Site, actor: Actor, limit: u32) -> Vec<InboxItem> {
     source(s).waiting(&Ctx::system(actor), limit).await.unwrap()
 }
 
+/// Everything waiting, as a person who may read, reject and approve drafts.
 async fn waiting(s: &Site) -> Vec<InboxItem> {
-    waiting_as(s, person(&["crm_outreach_draft:read"]), 100).await
+    waiting_as(s, person(&DECIDER), 100).await
 }
+
+const DECIDER: [&str; 3] = [
+    "crm_outreach_draft:read",
+    "crm_outreach_draft:write",
+    "crm_outreach:approve",
+];
 
 /// An approved message asset and settings, so drafts can be made.
 async fn base(s: &Site) {
@@ -304,4 +311,21 @@ async fn a_draft_whose_data_cannot_be_read_is_skipped_and_the_rest_are_listed() 
     let items = waiting(&s).await;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].id, second);
+}
+
+#[tokio::test]
+async fn each_call_is_offered_only_with_its_own_permission() {
+    let s = site().await;
+    a_draft(&s).await;
+    let calls = |items: Vec<InboxItem>| {
+        let item = items.into_iter().next().expect("one draft is listed");
+        (item.approve.is_some(), item.reject.is_some())
+    };
+    let reader = person(&["crm_outreach_draft:read"]);
+    assert_eq!(calls(waiting_as(&s, reader, 100).await), (false, false));
+    let writer = person(&["crm_outreach_draft:read", "crm_outreach_draft:write"]);
+    assert_eq!(calls(waiting_as(&s, writer, 100).await), (false, true));
+    let approver = person(&["crm_outreach_draft:read", "crm_outreach:approve"]);
+    assert_eq!(calls(waiting_as(&s, approver, 100).await), (true, false));
+    assert_eq!(calls(waiting(&s).await), (true, true));
 }

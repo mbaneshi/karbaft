@@ -3,6 +3,7 @@
 //! there is one state and nothing is settled twice. A draft's body is
 //! personal data: it goes into the item's summary and nowhere else.
 
+use crate::outreach::{APPROVE_PERMISSION, DRAFT_PERMISSION};
 use karb_core::sdk::{
     Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json, sqlx,
 };
@@ -32,9 +33,14 @@ impl InboxSource for DraftsWaiting {
         .bind(i64::from(limit))
         .fetch_all(read.conn())
         .await?;
+        // Each call only for a reader who holds its command's permission: the
+        // CRM keeps sending apart from writing and rejecting drafts.
+        let may_approve = ctx.actor.can(APPROVE_PERMISSION);
+        let may_reject = ctx.actor.can(DRAFT_PERMISSION);
         let mut items = Vec::with_capacity(rows.len());
         for (id, data, version, created_at) in rows {
             // One unreadable row must not hide the rest; the log names the id only.
+            // The page can then be one short of `limit`, and `count` still includes the row.
             let Ok(data @ Value::Object(_)) = serde_json::from_str::<Value>(&data) else {
                 tracing::warn!(draft = %id, "crm draft could not be read for the inbox");
                 continue;
@@ -45,11 +51,11 @@ impl InboxSource for DraftsWaiting {
                 created_at,
                 expires_at: None,
                 href: "/crm/queue",
-                approve: Some(Call {
+                approve: may_approve.then(|| Call {
                     command: "crm.outreach.approve".to_owned(),
                     input: json!({"id": id, "version": version}),
                 }),
-                reject: Some(Call {
+                reject: may_reject.then(|| Call {
                     command: "crm.outreach.reject".to_owned(),
                     input: json!({"id": id, "reason": ""}),
                 }),
