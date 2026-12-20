@@ -1,3 +1,4 @@
+{#@site-data#}
 {#- cards, with one theme convention: an item body may end in "||label|href", which renders as a link under the text
     (the engine's card has no link field yet). Plain bodies render exactly as in the default theme. -#}
 {%- macro item_body(item) -%}
@@ -7,7 +8,11 @@
 {%- if parts|length > 1 -%}{%- set lh = parts[1]|split("|") -%}{%- if lh|length > 1 %}<a class="card-link" href="{{ lh[1]|trim|safe_url }}"{% if "://" in lh[1] %} rel="noopener"{% endif %}>{{ lh[0]|trim }}</a>{% endif -%}{%- endif -%}
 {%- endif -%}
 {%- endmacro -%}
-{%- if block.variant == "list" -%}
+{%- if block.id[:6] == "media-" -%}
+{#- media (a cards block whose id starts "media-", since the engine takes no custom variants): photo cards with option chips and one link. item.body = "opt1, opt2||label|href"; the photo comes from the site data map d.card_img[item.title]. -#}
+<div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+<ul class="cards-media">{% for item in block.props["items"] %}{%- set parts = (item.body or "")|split("||") -%}<li class="card-media">{% if d.card_img and item.title in d.card_img %}<span class="cm-img"><img src="{{ d.card_img[item.title] }}" alt="{{ item.title }}" loading="lazy"></span>{% endif %}<div class="cm-body"><h3>{{ item.title }}</h3>{% if parts[0]|trim %}<p class="cm-opts">{% for o in parts[0]|split(",") %}<span>{{ o|trim }}</span>{% endfor %}</p>{% endif %}{% if parts|length > 1 %}{%- set lh = parts[1]|split("|") -%}{% if lh|length > 1 %}<a class="cm-link" href="{{ lh[1]|trim|safe_url }}" rel="noopener">{{ lh[0]|trim }}</a>{% endif %}{% endif %}</div></li>{% endfor %}</ul></div>
+{%- elif block.variant == "list" -%}
 <div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 <ol class="cards cards-list">{% for item in block.props["items"] %}<li class="card"><h3>{{ item.title }}</h3>{{ item_body(item) }}</li>{% endfor %}</ol></div>
 {%- elif block.variant == "strip" -%}
