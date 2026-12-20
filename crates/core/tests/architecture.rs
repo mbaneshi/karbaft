@@ -89,11 +89,13 @@ fn core_sources() -> Vec<PathBuf> {
 /// about 80 lines; core is about 26,975 with both.
 /// Raised to 27,100 by `SmsProvider::send_code` and `[[sms]] template` for
 /// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
-/// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
+/// Raised to 27,441 by the Definition vocabulary and record (UI primitives
+/// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
+/// Raised by exactly 34 to 27,475 by three type pairs (`core-change`, #661):
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
-/// pairs are a theme choice and the derivation lives here. Core is 27,112.
-const CORE_LINE_BUDGET: usize = 27_134;
+/// pairs are a theme choice and the derivation lives here.
+const CORE_LINE_BUDGET: usize = 27_475;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

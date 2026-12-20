@@ -258,3 +258,47 @@ fn every_built_in_page_block_is_translatable() {
     let p = json!({"doc": {"sections": [{"blocks": [{"id": "m1", "type": "shop_grid", "props": {}}]}]}});
     assert_eq!(untranslatable_blocks(&p), ["m1"]);
 }
+
+/// `SPECS` of `site/translatable.rs` as it stood before UI primitives stage 1
+/// (#670), kept here as the contract the `x-translatable` marks must meet.
+type Lists = &'static [(&'static str, &'static [&'static str])];
+#[rustfmt::skip]
+const BEFORE: &[(&str, &[&str], Lists)] = &[
+    ("hero", &["title", "subtitle", "cta_label", "image_alt"], &[]),
+    ("text", &["markdown"], &[]),
+    ("cards", &["title"], &[("items", &["title", "body"])]),
+    ("form", &["title", "submit_label"], &[]),
+    ("booking", &["title", "submit_label"], &[]),
+    ("image_text", &["title", "markdown", "image_alt", "cta_label"], &[]),
+    ("image", &["image_alt", "caption"], &[]),
+    ("gallery", &["title"], &[("items", &["image_alt", "caption"])]),
+    ("services", &["title", "intro", "note"], &[("items", &["name", "description", "price"])]),
+    ("team", &["title"], &[("items", &["name", "role", "photo_alt", "bio"])]),
+    ("testimonials", &["title"], &[("items", &["quote", "name", "detail"])]),
+    ("faq", &["title"], &[("items", &["question", "answer"])]),
+    ("hours", &["title", "note"], &[("rows", &["days", "hours"])]),
+    ("contact", &["title", "address", "note"], &[]),
+    ("actions", &["title", "text"], &[("buttons", &["label"])]),
+    ("before_after", &["title"], &[("items", &["before_alt", "after_alt", "caption"])]),
+    ("posts", &["title"], &[]),
+];
+
+#[test]
+fn the_schema_marks_match_the_table_they_replace() {
+    use karb_core::definition::Translatable;
+    use karb_core::site::blocks::block_translatable;
+    let owned = |xs: &[&str]| xs.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    for (ty, props, lists) in BEFORE {
+        let want = Translatable {
+            props: owned(props),
+            lists: lists
+                .iter()
+                .map(|(l, items)| ((*l).to_owned(), owned(items)))
+                .collect(),
+        };
+        assert_eq!(block_translatable(ty), Some(want), "block {ty}");
+    }
+    for ty in ["header", "footer", "nope"] {
+        assert_eq!(block_translatable(ty), None, "{ty}");
+    }
+}

@@ -18,7 +18,7 @@ const SITES = brands as unknown as Record<string, Site>;
 const BRANDS = ['karbaft', 'law', 'light-accent'] as const;
 const origin = (id: string) => `http://127.0.0.1:${SITES[id].port}`;
 
-type Def = { type: string; variants: { id: string }[]; fixture: Record<string, unknown> };
+type Def = { type: string; variants: { id: string }[]; fixtures: Record<string, unknown>[] };
 
 /** Finds the page entity's block catalogue anywhere in the modules listing. */
 function findBlocks(v: unknown): Def[] | undefined {
@@ -42,7 +42,7 @@ async function ensureCatalogue(request: APIRequestContext, site: string) {
 	const sections = defs!.map((d, i) => ({
 		// Alternate bands so every block is also seen on a coloured band.
 		...(i % 3 === 1 ? { band: 'muted' } : i % 3 === 2 ? { band: 'brand' } : {}),
-		blocks: d.variants.map((v) => ({ id: `${d.type.replaceAll('_', '-')}-${v.id}`, type: d.type, variant: v.id, props: d.fixture }))
+		blocks: d.variants.map((v) => ({ id: `${d.type.replaceAll('_', '-')}-${v.id}`, type: d.type, variant: v.id, props: d.fixtures[0] }))
 	}));
 	const res = await request.post(`${site}/v1/entities/page`, {
 		data: { data: { slug: 'catalogue', title: 'بلوک‌ها', published: true, doc: { sections } } }
