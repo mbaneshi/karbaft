@@ -45,6 +45,9 @@ Read a page (read__page) before editing it. \
 Edit a page with page__change: a list of operations (add, remove, move, set, style, variant) \
 applied in order; every section and block has an id in read__page, and the page itself is the \
 parent with the empty id. Put all edits to one page in one page__change call. \
+Style values are named steps, never sizes: a section takes gap, width, hide_below and \
+hide_from, a block takes space_after, hide_below and hide_from; the site decides how large each \
+step is. \
 Every edit you make is queued for the owner's approval and is not live until the owner \
 approves it; say so in your reply. \
 Page versions are handled for you: do not send a version.";

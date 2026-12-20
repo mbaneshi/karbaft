@@ -1400,3 +1400,89 @@ async fn read_page_shows_every_section_id() {
         .unwrap();
     assert!(!data.contains("section-1"), "{data}");
 }
+
+// ---- UI primitives stage 3b: style by step name ----
+
+#[tokio::test]
+async fn the_assistant_can_set_a_section_gap() {
+    let t = setup(vec![]).await;
+    let change = json!({"page_id": t.page_id,
+        "ops": [{"op": "style", "id": "section-1", "style": {"gap": "l"}}]});
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": t.page_id}).to_string()),
+        call("page__change", &change.to_string()),
+        text("فاصلهٔ بلوک‌ها را بیشتر کردم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "بلوک‌ها از هم دورتر باشند")
+        .await
+        .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.ops.len(), 1);
+    assert_eq!(view.ops[0].command, "page.change");
+    assert_eq!(
+        view.changes[0].after.doc.sections[0].gap,
+        Some(karb_core::theme::scale::SpaceStep::L)
+    );
+}
+
+/// The variant of a tagged-enum schema whose `op` is `tag`, anywhere in `v`.
+fn op_variant<'a>(v: &'a Value, tag: &str) -> Option<&'a Value> {
+    let op = &v["properties"]["op"];
+    if op["const"] == tag || op["enum"] == json!([tag]) {
+        return Some(v);
+    }
+    match v {
+        Value::Object(o) => o.values().find_map(|x| op_variant(x, tag)),
+        Value::Array(a) => a.iter().find_map(|x| op_variant(x, tag)),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn the_style_schema_the_assistant_sees_lists_every_step() {
+    let t = setup(vec![text("سلام!")]).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    let change = seen[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "page__change")
+        .unwrap();
+    let style = op_variant(&change.parameters, "style").expect("the style op");
+    let gap: Vec<Value> = style["properties"]["style"]["properties"]["gap"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| !v.is_null())
+        .cloned()
+        .collect();
+    assert_eq!(
+        gap,
+        ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl"].map(|s| json!(s))
+    );
+    let keys = style["properties"]["style"]["properties"]
+        .as_object()
+        .unwrap();
+    for k in [
+        "surface",
+        "space_block",
+        "gap",
+        "width",
+        "space_after",
+        "hide_below",
+        "hide_from",
+    ] {
+        assert!(keys.contains_key(k), "{k}");
+    }
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("named steps, never sizes")
+    );
+}

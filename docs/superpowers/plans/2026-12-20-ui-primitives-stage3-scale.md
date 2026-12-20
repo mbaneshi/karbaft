@@ -781,7 +781,7 @@ git add crates themes && git commit -m "feat(site): the style a page uses is dra
 
 The sentence: "Style values are named steps, never sizes: a section takes gap, width, hide_below and hide_from, a block takes space_after, hide_below and hide_from; the site decides how large each step is." The operation schema already lists the keys and their steps (Task 9). The assistant never writes a raw value: there is none to write (`a_raw_value_in_a_style_is_refused`).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 // crates/core/tests/agent_turn.rs
@@ -794,8 +794,8 @@ The sentence: "Style values are named steps, never sizes: a section takes gap, w
 }
 ```
 
-- [ ] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test agent_api --test s2_exit`. Expected: all pass; `chat_roundtrip_returns_reply_and_changeset` unchanged.
-- [ ] **Step 3: Commit**
+- [x] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test agent_api --test s2_exit`. Expected: all pass; `chat_roundtrip_returns_reply_and_changeset` unchanged.
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates && git commit -m "feat(agent): the assistant styles a section or a block by step name (#670)"
