@@ -1,6 +1,6 @@
 # AI-native primitives: the program
 
-**Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 ("go"): the defaults P1 to P8 below stand, and stage 1 starts. **Issue:** #628 (AI infra 3). **Supersedes:** the "first real run" plan in PR #650, which solved one flow inside the engine and avoided the kernel.
+**Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 ("go"): the defaults P1 to P8 below stand, and stage 1 starts. **Revised the same evening** after a check of the whole backlog: read "Revision 1" at the end first; where it differs from the text above, the revision wins. **Issue:** #628 (AI infra 3). **Supersedes:** the "first real run" plan in PR #650, which solved one flow inside the engine and avoided the kernel.
 **Builds on:** `PRINCIPLES.md` (principles 1, 2, 3, 6, 8), `KERNEL.md`, `docs/PRIMITIVES.md` rows 10 to 12, `docs/superpowers/specs/2026-12-17-ai-native-business-os-design.md`, ADR 0005, 0006, 0016, 0020, 0025, and the research records of #626 and #627 (PRs #646 and #647).
 
 This is the map. Each stage below gets its own implementation plan, task by task, written when its turn comes. Stage 1's plan is `2026-12-20-primitives-stage1-jobs.md`.
@@ -189,3 +189,69 @@ The first option is the default the stage plans are written for.
 ## Not in this program
 
 The envelope and senses, memory, goals, content and the studio. A Persian case set for judging a model or a prompt (#626, question 4) should be built alongside, and is its own small task.
+
+## Revision 1: after the backlog check (2026-12-20)
+
+The founder asked for every open issue and future plan to be checked against this program before more is built, naming six areas: the studio, the lead engine, UI change, the file manager, business context, and changing the app from the UI. The check is `docs/research/2026-12-19-foundation-audit/2026-12-20-coverage-audit.md`.
+
+### What holds
+
+The seven primitives cover scheduled work, event triggers, one approval inbox, durable runs, who a non-human acts as, record reads, and one gate for text model calls. The early slices of the studio, UI change and app change need almost nothing from them and are not blocked by this program.
+
+### Three changes to the seven
+
+1. **Proposal carries a change, and can be previewed.** A proposal still pins one command and a hash of its input, but that input may be a list of ops applied as a whole, which is how a page change and a multi-record change (#179) fit. A command may offer a dry run; the proposal shows its result before a person decides. The op format is the one the page model RFC adopts from the studio ("a change is a list of ops, validated once at the end"), shared with the UI lane. The founder asked on 2026-12-20, as recorded in the conversation-first editor spec, for approval to be one primitive and not a view over three stores: so page changesets move onto proposals in a later stage, and stage 2 is designed for that from the start.
+2. **Read projection reads the record's definition.** The fields an agent may read are marked with an `x-agent` keyword in the record's schema, beside `x-label` and `x-permission`, not listed in a second Rust constant. The generated reads stay.
+3. **Jobs need lanes and progress before heavy work.** Stage 1 runs due jobs one after another. Rendering, file understanding and the outbox need jobs that run side by side and report progress. That comes with run-once jobs in stage 3.
+
+### Added to the program
+
+Foundation pieces the six areas need that none of the seven gives, most widely needed first.
+
+| Stage | Piece | Needed by | Design today |
+|---|---|---|---|
+| 7 | **Document:** a versioned record with history, pin and revert, changed by ops, one version per applied change | studio, UI change, app change, file manager, business context | none unified; the page model RFC has pinning, the studio spec asks the question |
+| 8 | **Envelope, first phases:** identity, origin, trust and a content hash on everything that enters, files first; one outbound door | lead engine, file manager, business context, studio | `2026-12-18-envelope-design.md` (draft) |
+| 9 | **Senses on the AI gate:** image, sound and document reading, with the rule that personal pictures and sound never go online; search by meaning | file manager, business context, lead engine, studio | AI-native spec part B, #359 |
+| 10 | **Skills as data, prompt packs, a Persian case set** to judge a model or a prompt | studio, lead engine, business context, app change | AI-native spec C1 and R, #389; the case set is a small task that should start now |
+| 11 | **Memory and goals:** facts with source, trust and expiry that the owner can correct; a goal with a measure | business context, lead engine, studio | one paragraph each (AI-native spec C2, #326) |
+| 12 | **Export, import and erase across derived data** | all | ADR 0017; no spec for the derived parts. Until this stage, every stage above states what it stores about a person and how it is erased |
+
+Stages 7 to 12 each get their own plan. Their order after stage 6 follows need: 7 and 8 first.
+
+### Built in other lanes, with a shared contract here
+
+- **Node, Change and Definition; binding and action; scale** (the UI lane: the page model RFC, PRs #645, #654, #659, #662). Shared with this program: Change is the input of a Proposal; Definition is where `x-agent` and the AI gate's sensitivity labels live.
+- **Render port and publisher port** (the content lane: #361, #623). They need job lanes (change 3) and nothing else from the seven.
+- **File seams** (routes, serve gate, upload gate, resumable storage: the file module, asset library and transfer specs).
+- **Governed self-extension** (#594, research only) and **streaming chat** (#634).
+
+### Decisions for the founder
+
+The first option is the default.
+
+| # | Question | Options |
+|---|---|---|
+| R1 | Approvals | **(a)** one primitive: proposals carry a change and a preview from stage 2, and page changesets move onto them in a later stage. (b) page changesets stay their own store for good (the earlier P3 default) |
+| R2 | Two file models | **(a)** an asset keeps its own id and a unique storage object id, as the asset library slice says; the envelope adds its id in its files phase; the file module's "asset id equals the storage object id" is retired. (b) one id for all three |
+| R3 | Several shapes called composition | **(a)** adopt the page model RFC's section 5.10: one node shape, the studio's change model, separate layout models for pages and for time; the studio conforms when it resumes. (b) keep three shapes |
+| R4 | Reads for agents | **(a)** generated per record type from `x-agent`. (b) two generic commands, `entity.list` and `entity.get`, with redaction (#387) |
+| R5 | Order | **(a)** an area whose next slice needs nothing from the seven goes ahead in its own lane now (content stills, the asset library's first slice, the page model's first stages); only its AI parts wait. (b) everything waits for stage 6 |
+| R6 | Kernel line limit | **(a)** one ledger of every lane's claim, kept in this file (below); later the alarm counts the primitive layer only. (b) each lane raises it alone |
+
+### Kernel line ledger
+
+Estimates, each replaced by the measured number when its pull request opens. The limit was 27,100 with 27,078 used before stage 1.
+
+| Claim | Lines | Source |
+|---|---|---|
+| Stage 1, jobs | +387 (measured) | this program |
+| Stages 2 to 6 | about +850, +500, +15, +100, then −1,300 | this program |
+| Page model, first stage | about +60 and −890 | the page model RFC |
+| UI primitives | about +910 and −250 | the UI primitives inventory |
+| Envelope, phase 0 | several hundred | the envelope design |
+| Stable names migration | about +150 to 200 | #545 |
+| File and transfer seams | not estimated | their specs |
+
+Nothing here is summed yet, because the lanes' estimates are not comparable. The first lane to open a kernel pull request after stage 1 should add its measured line to this table.
+
