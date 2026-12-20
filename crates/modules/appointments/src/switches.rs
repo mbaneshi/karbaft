@@ -123,7 +123,8 @@ pub struct ProviderSwitches {
         "min_notice_min", "horizon_days", "hold_min", "closed_weekdays", "self_cancel",
         "cancel_window_hours", "reminder", "reminder_hour", "owner_alert",
         "max_future_with_code", "max_future_without_code",
-        "provider_label", "provider_question"
+        "provider_label", "provider_question",
+        "low_slots_alert", "low_slots_threshold", "low_slots_days"
     ],
     "x-icon" = "settings",
     "x-section" = "booking",
@@ -191,6 +192,18 @@ pub struct BookingSettings {
     #[serde(default)]
     #[schemars(length(max = 120), extend("x-label" = "پرسش انتخاب", "x-widget" = "text", "x-hint" = "پرسشی که بازدیدکننده پیش از انتخاب می‌بیند؛ مثلاً «کدام سالن؟»."))]
     pub provider_question: Option<String>,
+    /// Alert the owner once a day when the free start times of the shortest
+    /// online service, over the next `low_slots_days`, fall below
+    /// `low_slots_threshold`. Off unless switched on.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "هشدار کم‌شدن نوبت خالی", "x-hint" = "روشن: اگر نوبت‌های خالیِ روزهای آینده از حد زیر کمتر شد، یک بار در روز به مالک خبر داده شود."))]
+    pub low_slots_alert: Option<bool>,
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 500), extend("x-label" = "حد هشدار (تعداد نوبت خالی)", "x-hint" = "پیش‌فرض ۶."))]
+    pub low_slots_threshold: Option<u32>,
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 30), extend("x-label" = "بازهٔ بررسی (روز)", "x-hint" = "چند روز آینده شمرده شود؛ پیش‌فرض ۷."))]
+    pub low_slots_days: Option<u32>,
 }
 
 /// Default for [`BookingSettings::provider_label`].

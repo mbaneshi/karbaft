@@ -14,7 +14,8 @@
 //! `](media/<file>)` inside a string, is uploaded as site media when the item
 //! that uses it is added, and rewritten to `/media/<id>`. Each file uploads
 //! once per apply; items already on the site are kept as they are, so a
-//! second apply uploads nothing. Missing files fail before any write.
+//! second apply uploads nothing. Seed rows may use `media/<file>` too (a
+//! share image, a logo): it becomes `/media/<id>`. Missing files fail before any write.
 //!
 //! **Vars.** `{{business_name}}` and `{{city}}` in any string of the pack are
 //! filled from [`PackVars`] before anything else, in one pass: a value is
@@ -938,6 +939,9 @@ pub async fn apply(
         }
         let mut data = row.data.clone();
         resolve_keys(&mut data, &ids, &row.key)?;
+        media
+            .resolve(state, &ctx, &mut data, dry_run, &mut out)
+            .await?;
         let (id, change) = match find_seeded(state, &def.table, &data).await? {
             Some(id) => {
                 if !dry_run {

@@ -1,0 +1,82 @@
+import type { CatalogEntry } from '../catalog';
+import Conversation from './Conversation.svelte';
+import { Problem } from '$lib/api';
+import { problemMessage } from '$lib/messages';
+import { PAGE_EXAMPLES } from '$lib/messages/pageConversation';
+
+/** Every code a turn or its history can answer with; the message is what the person reads. */
+const CODES = [
+	'agent.unavailable',
+	'agent.conversation_not_found',
+	'capability.missing',
+	'entity.not_found',
+	'auth.forbidden',
+	'auth.unauthenticated',
+	'validation.failed'
+];
+const errors = CODES.map((code) => ({ code, message: problemMessage(new Problem({ status: 400, title: '', detail: '', code })) }));
+
+const TALK = [
+	{ role: 'user', content: 'عنوان این صفحه را کوتاه‌تر و گرم‌تر کن.' },
+	{ role: 'assistant', content: 'پیشنهاد دادم عنوان «دربارهٔ ما» به «ما را بشناسید» تغییر کند. پیش‌نمایش را ببینید و اگر پسندیدید تأیید کنید.' }
+];
+
+export const entry: CatalogEntry = {
+	id: 'conversation',
+	kind: 'pattern',
+	surface: 'dashboard',
+	version: '1.0.0',
+	title: 'گفت‌وگو با دستیار',
+	summary:
+		'The conversation with the assistant: messages (the person on the start side, the assistant on the end side), example requests while it is empty, a "thinking" line while a turn runs, an error panel, and the message box (Enter sends, Shift+Enter is a new line). A turn that proposes a change hands its changeset id to the screen, which shows the proposal where it fits: the assistant screen as a card, the page editor in its preview frame. The conversation never approves anything itself.',
+	component: Conversation,
+	props: [
+		{ name: 'idPrefix', type: 'string', doc: "Default 'agent'. Element ids are `${idPrefix}-message` and `${idPrefix}-conversation`." },
+		{ name: 'label', type: 'string', doc: 'Accessible name of the conversation region. Default «گفت‌وگو»; unique when a screen shows several.' },
+		{ name: 'storageKey', type: 'string | null', doc: 'sessionStorage key for the conversation id, restored on load; null keeps nothing.' },
+		{ name: 'context', type: "{ type: 'page'; id: string } | null", doc: 'What the turns are about; the server checks it and tells the model.' },
+		{ name: 'examples', type: 'readonly string[]', doc: 'Requests offered while empty. Default: the assistant screen examples.' },
+		{ name: 'initial / error', type: 'ChatMessage[] / string', doc: 'Starting messages and error (fixtures).' },
+		{ name: 'variant', type: "'screen' | 'panel'", doc: 'screen grows with the page; panel scrolls inside 32rem.' },
+		{ name: 'busy / count', type: 'boolean / number (bindable)', doc: 'A turn is running; how many messages are visible.' },
+		{ name: 'onproposal', type: '(changesetId: string) => void | Promise<void>', doc: 'Called when a turn proposes a change.' },
+		{ name: 'startOver()', type: 'method', doc: 'Forgets the conversation and its stored id.' }
+	],
+	variants: ['screen', 'panel'],
+	slots: [],
+	reads: [
+		'--space-gap-stack',
+		'--space-gap-inline',
+		'--space-inset-card',
+		'--radius-card',
+		'--color-surface-raised',
+		'--color-surface-selected',
+		'--color-border-default',
+		'--color-border-strong',
+		'--color-text-muted',
+		'--font-size-sm',
+		'--font-size-lg'
+	],
+	data: {
+		shape: 'records',
+		fields: 'messages: { role: user | assistant, content }[] (tool messages never reach it; the server hides its context line)',
+		source: 'agent.ChatReply, GET /v1/agent/conversations/{id}'
+	},
+	operations: {
+		commands: [
+			{ name: 'POST /v1/agent/chat', input: "{ text, conversation_id?, context?: { type: 'page', id } }", output: '{ conversation_id, reply, changeset_id }' },
+			{ name: 'GET /v1/agent/conversations/{id}', input: '-', output: '{ messages: { role, content }[] }' }
+		],
+		errors
+	},
+	phone: 'One column; bubbles take up to 90 % of the width; the example buttons are full width and wrap; the send button keeps the touch size.',
+	motion: { none: 'Static.', full: 'Static; only the kit button spinner while a turn runs.' },
+	permissions: ['agent:chat', 'page:read (with a page context)'],
+	keyboard: 'Tab reaches each example (Enter fills the box and focuses it), then the message box and the send button. In the box Enter sends and Shift+Enter starts a new line.',
+	fixtures: [
+		{ id: 'empty', label: 'گفت‌وگوی خالی با نمونه‌ها', props: { idPrefix: 'cv-empty', label: 'گفت‌وگوی خالی' } },
+		{ id: 'page', label: 'گفت‌وگو دربارهٔ یک صفحه', props: { idPrefix: 'cv-page', label: 'گفت‌وگو دربارهٔ صفحه', variant: 'panel', examples: PAGE_EXAMPLES, initial: TALK } },
+		{ id: 'thinking', label: 'دستیار در حال نوشتن', props: { idPrefix: 'cv-busy', label: 'گفت‌وگو در حال پاسخ', initial: TALK.slice(0, 1), busy: true } },
+		{ id: 'error', label: 'دستیار در دسترس نیست', props: { idPrefix: 'cv-error', label: 'گفت‌وگو با خطا', initial: TALK.slice(0, 1), error: errors[0].message } }
+	]
+};
