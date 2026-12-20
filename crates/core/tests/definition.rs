@@ -1,8 +1,19 @@
 //! The `x-` vocabulary and the Definition record (UI primitives stage 1,
 //! `docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 1).
 
-use karb_core::definition::{KeywordError, VOCABULARY, check_schema, ensure_schema};
+use karb_core::command::Commands;
+use karb_core::db;
+use karb_core::definition::{KeywordError, VOCABULARY, WIDGETS, check_schema, ensure_schema};
+use karb_core::entity::Entity;
+use karb_core::module::{Capabilities, Module, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::sdk::{BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant};
+use karb_core::settings::Registry;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
     KeywordError {
@@ -131,4 +142,163 @@ fn ensure_schema_names_the_module_the_type_and_the_pointer() {
         assert!(e.contains(part), "{part} missing from: {e}");
     }
     assert!(ensure_schema("m1", "thing", &json!({"x-label": "ok"})).is_ok());
+}
+
+// --- every schema passes at boot ------------------------------------------
+
+struct M {
+    id: &'static str,
+    f: fn(&mut ModuleBuilder),
+}
+
+impl Module for M {
+    fn manifest(&self) -> &'static str {
+        Box::leak(
+            format!(
+                "id = \"{}\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\n",
+                self.id
+            )
+            .into_boxed_str(),
+        )
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        (self.f)(m)
+    }
+}
+
+async fn boot(modules: Vec<Box<dyn Module>>) -> anyhow::Result<ModuleRegistry> {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    ModuleRegistry::build(
+        modules,
+        pool,
+        &mut Registry::new(),
+        &mut commands,
+        &Capabilities::default(),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
+        karb_core::events::Bus::new(),
+    )
+    .await
+}
+
+fn module(id: &'static str, f: fn(&mut ModuleBuilder)) -> Box<dyn Module> {
+    Box::new(M { id, f })
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Bad {
+    #[schemars(extend("x-lable" = "عنوان"))]
+    title: String,
+}
+
+impl Entity for Bad {
+    const TYPE: &'static str = "bad_thing";
+    const LABEL: &'static str = "چیز";
+    const LABEL_PLURAL: &'static str = "چیزها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+#[tokio::test]
+async fn a_record_with_a_misspelt_keyword_stops_the_boot() {
+    let Err(e) = boot(vec![module("vb1", |m| m.entity::<Bad>())]).await else {
+        panic!("boot should fail");
+    };
+    let e = e.to_string();
+    for part in ["vb1", "bad_thing", "x-lable"] {
+        assert!(e.contains(part), "{part} missing from: {e}");
+    }
+}
+
+fn slider_block() -> ModuleBlock {
+    ModuleBlock {
+        def: BlockDef {
+            type_: "vb2_note",
+            label: "یادداشت",
+            hint: "یک متن کوتاه.",
+            icon: "article",
+            group: "vb2",
+            description: "A short note.",
+            schema: json!({
+                "type": "object",
+                "properties": {"text": {"type": "string", "x-widget": "slider"}}
+            }),
+            variants: Box::leak(Box::new([Variant {
+                id: "plain",
+                label: "ساده",
+                hint: "متن ساده.",
+                description: "Plain text.",
+                template: "vb2/n.html",
+                deprecated: false,
+            }])),
+            slot: Slot::Page,
+        },
+        group_label: "یادداشت‌ها",
+        fixture: json!({"text": "سلام"}),
+        load: None,
+    }
+}
+
+#[tokio::test]
+async fn a_block_with_an_unknown_widget_stops_the_boot() {
+    let Err(e) = boot(vec![module("vb2", |m| {
+        m.block(slider_block());
+        m.templates(&[("vb2/n.html", "x")]);
+    })])
+    .await
+    else {
+        panic!("boot should fail");
+    };
+    let e = e.to_string();
+    assert!(
+        e.contains("vb2_note") && e.contains("widget.unknown"),
+        "{e}"
+    );
+}
+
+#[test]
+fn every_built_in_block_passes_the_vocabulary() {
+    for b in karb_core::site::all_blocks() {
+        assert_eq!(check_schema(&b.schema), vec![], "block {}", b.type_);
+    }
+}
+
+fn dashboard_file(rel: &str) -> String {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../web/dashboard/src/lib")
+        .join(rel);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// The `'…'` quoted strings of `text`, in order.
+fn quoted(text: &str) -> Vec<&str> {
+    text.split('\'').skip(1).step_by(2).collect()
+}
+
+#[test]
+fn the_dashboard_names_no_keyword_the_kernel_does_not_know() {
+    let types = dashboard_file("types.ts");
+    let used: Vec<&str> = quoted(&types)
+        .into_iter()
+        .filter(|s| s.starts_with("x-"))
+        .collect();
+    assert!(!used.is_empty(), "types.ts names no keyword");
+    for k in used {
+        assert!(
+            VOCABULARY.iter().any(|v| v.name == k),
+            "{k} is not in VOCABULARY"
+        );
+    }
+}
+
+#[test]
+fn the_dashboard_widgets_are_the_kernel_widgets() {
+    let form = dashboard_file("SchemaForm.svelte");
+    let line = form
+        .lines()
+        .find(|l| l.contains("const WIDGETS"))
+        .expect("SchemaForm.svelte has const WIDGETS");
+    let inside = &line[line.find('[').unwrap()..line.rfind(']').unwrap()];
+    assert_eq!(quoted(inside), WIDGETS);
 }

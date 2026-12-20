@@ -175,6 +175,7 @@ pub(crate) fn check_module_block(
     let v = jsonschema::validator_for(&b.def.schema).map_err(|e| {
         anyhow::anyhow!("module {module}: block {t}: the schema does not compile: {e}")
     })?;
+    crate::definition::ensure_schema(module, t, &b.def.schema)?;
     let errors = crate::validate::schema_errors(&v, &b.fixture);
     anyhow::ensure!(
         errors.is_empty(),
