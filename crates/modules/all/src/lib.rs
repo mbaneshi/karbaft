@@ -20,7 +20,40 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_journeys::Journeys));
     #[cfg(feature = "cad")]
     modules.push(Box::new(karb_module_cad::Cad));
+    #[cfg(feature = "redirects")]
+    modules.push(Box::new(karb_module_redirects::Redirects));
     modules
+}
+
+/// What an old address gets (NC-14): `None` in a build without the
+/// `redirects` module, so the site answers 404 as before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OldAddress {
+    /// 301 to this (percent-encoded) address on the site.
+    Moved(String),
+    /// 410: removed on purpose.
+    Gone,
+}
+
+pub async fn old_address(
+    pool: &karb_core::sdk::sqlx::SqlitePool,
+    path: &str,
+) -> Option<OldAddress> {
+    #[cfg(feature = "redirects")]
+    {
+        use karb_module_redirects::Outcome;
+        karb_module_redirects::lookup(pool, path)
+            .await
+            .map(|o| match o {
+                Outcome::Moved(to) => OldAddress::Moved(to),
+                Outcome::Gone => OldAddress::Gone,
+            })
+    }
+    #[cfg(not(feature = "redirects"))]
+    {
+        let _ = (pool, path);
+        None
+    }
 }
 
 /// The service id a booking slot token names; `None` for a malformed token

@@ -68,6 +68,11 @@ pub(crate) async fn fallback(State(state): State<AppState>, method: Method, uri:
     if reserved || !matches!(method, Method::GET | Method::HEAD) {
         return StatusCode::NOT_FOUND.into_response();
     }
+    // The owner's list of old addresses comes before the trailing-slash
+    // rule: a rule for `/old/` is answered as written, in one hop.
+    if let Some(verdict) = old_address(&state, &uri).await {
+        return answered(not_found(&state).await, Some(verdict));
+    }
     if let Some(to) = without_trailing_slash(&uri)
         && let Ok(location) = HeaderValue::try_from(to)
     {
@@ -78,6 +83,51 @@ pub(crate) async fn fallback(State(state): State<AppState>, method: Method, uri:
             .into_response();
     }
     not_found(&state).await
+}
+
+/// What the owner's list of old addresses says about this request, if
+/// anything (NC-14, #438). Reads only.
+async fn old_address(state: &AppState, uri: &Uri) -> Option<karb_modules::OldAddress> {
+    if !state.modules.is_enabled("redirects") {
+        return None;
+    }
+    karb_modules::old_address(&state.read_pool, uri.path()).await
+}
+
+/// Turns a 404 `res` into the owner's answer: 301 to the new address, or 410
+/// with the same not-found page.
+fn answered(res: Response, verdict: Option<karb_modules::OldAddress>) -> Response {
+    match verdict {
+        Some(karb_modules::OldAddress::Moved(to)) => match HeaderValue::try_from(to) {
+            Ok(location) => (
+                StatusCode::MOVED_PERMANENTLY,
+                [(header::LOCATION, location)],
+            )
+                .into_response(),
+            Err(_) => res,
+        },
+        Some(karb_modules::OldAddress::Gone) => {
+            let (mut parts, body) = res.into_parts();
+            parts.status = StatusCode::GONE;
+            parts.headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=3600"),
+            );
+            Response::from_parts(parts, body)
+        }
+        None => res,
+    }
+}
+
+/// An old address: when a read ended in the site's 404, the redirect list may
+/// know it. Runs only on a 404, so a live page, a post or a module page
+/// always wins and a rule can never hide content.
+pub(crate) async fn old_address_or(state: &AppState, uri: &Uri, res: Response) -> Response {
+    if res.status() != StatusCode::NOT_FOUND {
+        return res;
+    }
+    let verdict = old_address(state, uri).await;
+    answered(res, verdict)
 }
 
 /// The same address without its trailing slashes, or `None` when there is
@@ -750,6 +800,7 @@ async fn page_by_slug(
     Path(slug): Path<String>,
     Query(q): Query<PageQuery>,
     visit: Visit,
+    uri: Uri,
 ) -> Response {
     if let Some(lang) = language::parse(&slug)
         && language::claims(&state, lang).await
@@ -765,6 +816,7 @@ async fn page_by_slug(
         Ok(None) => not_found(&state).await,
         Err(e) => server_error(&state, "page lookup", &e),
     };
+    let res = old_address_or(&state, &uri, res).await;
     counted(&state, &visit, res)
 }
 
@@ -782,6 +834,7 @@ async fn lang_page(
         return fallback(State(state), method, uri).await;
     };
     let res = lang_inner(&state, lang, &slug, q).await;
+    let res = old_address_or(&state, &uri, res).await;
     counted(&state, &visit, res)
 }
 
@@ -897,8 +950,11 @@ async fn blog_post(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     visit: Visit,
+    uri: Uri,
 ) -> Response {
-    counted(&state, &visit, blog_post_inner(&state, slug).await)
+    let res = blog_post_inner(&state, slug).await;
+    let res = old_address_or(&state, &uri, res).await;
+    counted(&state, &visit, res)
 }
 
 async fn blog_post_inner(state: &AppState, slug: String) -> Response {
@@ -948,6 +1004,7 @@ async fn lang_blog_post(
         return fallback(State(state), method, uri).await;
     };
     let res = lang_blog_inner(&state, lang, Some(&slug)).await;
+    let res = old_address_or(&state, &uri, res).await;
     counted(&state, &visit, res)
 }
 
