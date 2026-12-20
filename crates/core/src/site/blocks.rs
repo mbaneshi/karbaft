@@ -293,12 +293,20 @@ struct TextProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["title", "body"]))]
+#[schemars(extend("x-order" = ["title", "body", "href", "image_src", "image_alt", "marker"]))]
 struct CardItem {
     #[schemars(extend("x-label" = "عنوان"))]
     title: String,
     #[schemars(extend("x-label" = "توضیح", "x-widget" = "textarea"))]
     body: Option<String>,
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند کارت", "x-widget" = "link"))]
+    href: Option<String>,
+    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر", "x-widget" = "image"))]
+    image_src: Option<String>,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    image_alt: Option<String>,
+    #[schemars(length(max = 8), extend("x-label" = "نشانگر (مثلاً ۰۱)"))]
+    marker: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
