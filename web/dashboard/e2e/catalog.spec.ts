@@ -15,6 +15,7 @@ const ENTRIES = [
 	'empty-state',
 	'entity-form',
 	'error-panel',
+	'file-picker',
 	'history-diff',
 	'iran-map',
 	'json-view',

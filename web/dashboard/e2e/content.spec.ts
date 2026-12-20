@@ -490,6 +490,84 @@ test('keyboard: entity list → editor → save', async ({ page, external }) => 
 	await expect(page.getByText('ذخیره شد.')).toBeVisible();
 });
 
+test('Esc on the entity editor: a popover first, then cancel, asking when the form changed (#176)', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/e/post/tax-1405', 'light');
+	await settle(page);
+	const title = page.getByLabel('عنوان', { exact: false }).first();
+	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵');
+
+	// Esc in the open date picker closes only the picker.
+	await page.getByRole('button', { name: 'زمان انتشار' }).click();
+	await expect(page.getByRole('grid')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('grid')).toBeHidden();
+	// Esc in the open hour list closes only the list.
+	await page.getByRole('combobox', { name: 'ساعت' }).click();
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
+
+	// Changed: Esc asks; «ادامهٔ ویرایش» (and Esc in the question) keeps the text.
+	await title.focus();
+	await page.keyboard.press('End');
+	await page.keyboard.type(' (پیش‌نویس)');
+	await page.keyboard.press('Escape');
+	const ask = page.getByRole('dialog', { name: 'تغییرات ذخیره نشده‌اند' });
+	await expect(ask).toBeVisible();
+	await ask.getByRole('button', { name: 'ادامهٔ ویرایش' }).click();
+	await expect(ask).toBeHidden();
+	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵ (پیش‌نویس)');
+	await title.focus();
+	await page.keyboard.press('Escape');
+	await expect(ask).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(ask).toBeHidden();
+	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
+	await title.focus();
+	await page.keyboard.press('Escape');
+	await ask.getByRole('button', { name: 'بستن بدون ذخیره' }).click();
+	await expect(page).toHaveURL(/\/admin\/e\/post$/);
+});
+
+test('Esc on an unchanged new entity form goes straight back to the list (#176)', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/e/post/new', 'light');
+	await settle(page);
+	await page.getByLabel('عنوان', { exact: false }).first().focus();
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL(/\/admin\/e\/post$/);
+});
+
+/** The time selects of a `datetime` field look like every other kit select (#176). */
+for (const mode of MODES) {
+	test(`datetime selects: hover, open and waiting for a day, ${mode}`, async ({ page, external }) => {
+		void external;
+		await mock(page);
+		await page.setViewportSize({ width: 1280, height: 860 });
+		await open(page, '/e/post/tax-1405', mode);
+		await settle(page);
+		const field = page.locator('.datetime');
+		const hour = page.getByRole('combobox', { name: 'ساعت' });
+		await hour.hover();
+		await expect(field).toHaveScreenshot(`datetime-hover-1280-${mode}.png`);
+		await hour.click();
+		await expect(page.getByRole('listbox')).toBeVisible();
+		await expect(page).toHaveScreenshot(`datetime-open-1280-${mode}.png`);
+		await page.keyboard.press('Escape');
+
+		await open(page, '/e/post/new', mode);
+		await settle(page);
+		await expect(page.getByRole('combobox', { name: 'ساعت' })).toBeDisabled();
+		await expect(page.getByText('به وقت ایران. اول روز را انتخاب کنید، بعد ساعت را.')).toBeVisible();
+		await expect(page.locator('.datetime')).toHaveScreenshot(`datetime-empty-1280-${mode}.png`);
+	});
+}
+
 test('the last-changed column sorts on the server', async ({ page, external }) => {
 	void external;
 	await mock(page);
