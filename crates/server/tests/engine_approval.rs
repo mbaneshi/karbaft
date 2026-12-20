@@ -55,7 +55,7 @@ async fn world(tool: &str, input: Value) -> World {
     let owner = owner(&state);
     let runs = RunStore::new(state.pool.clone(), state.clock.clone());
     let journal = Journal::new(state.pool.clone(), state.clock.clone());
-    let approvals = ApprovalStore::new(state.pool.clone(), state.clock.clone(), 20);
+    let approvals = ApprovalStore::new(state.proposals.clone());
     runs.create(
         &owner,
         NewRun {
@@ -110,16 +110,12 @@ async fn world(tool: &str, input: Value) -> World {
 async fn decide(w: &World, by: &Ctx) -> Result<Value, CommandError> {
     w.state
         .commands
-        .run(
-            by,
-            "engine.approval.decide",
-            json!({"id": w.id, "approve": true}),
-        )
+        .run(by, "proposal.decide", json!({"id": w.id, "approve": true}))
         .await
 }
 
 async fn status(w: &World) -> String {
-    sqlx::query_scalar("SELECT status FROM engine_approval WHERE id = ?")
+    sqlx::query_scalar("SELECT status FROM proposal WHERE id = ?")
         .bind(&w.id)
         .fetch_one(&w.state.pool)
         .await
@@ -215,4 +211,16 @@ async fn approval_is_refused_while_agents_are_paused() {
     let out = decide(&w, &owner(&w.state)).await.unwrap();
     assert_eq!(out["status"], "approved");
     assert_eq!(events_of(&w, "faq_item").await, 1);
+}
+
+/// `proposal.decide` is `Never`: an agent is refused before anything runs,
+/// and the approval stays pending.
+#[tokio::test]
+async fn an_agent_actor_cannot_decide_through_the_registry() {
+    let w = world("faq_item.create", faq_input()).await;
+    let agent = ctx(&w.state, actor("agent-1", ActorKind::Agent, &["*:*"]));
+    let err = decide(&w, &agent).await.unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { .. }), "{err:?}");
+    assert_eq!(status(&w).await, "pending");
+    assert_eq!(events_of(&w, "faq_item").await, 0);
 }

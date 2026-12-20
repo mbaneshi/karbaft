@@ -17,7 +17,7 @@ pub mod runner;
 pub mod schema;
 
 pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
-pub use approval::{ApprovalError, ApprovalStore, PendingApproval, register_approval_commands};
+pub use approval::{ApprovalError, ApprovalStore, EngineGuard};
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
 pub use commands::register_engine_commands;
 pub use config::{

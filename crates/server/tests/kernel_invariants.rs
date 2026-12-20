@@ -1087,27 +1087,32 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"name": "k1.job", "on": true})
         }
-        // The agent engine's human commands.
-        // K1 exercises only the reject path here: approving runs another
-        // command (like `changeset.approve` does), which this fixture cannot
-        // set up. The approve path is covered by
-        // `crates/engine/tests/approval_exec.rs` and
-        // `crates/server/tests/engine_approval.rs`.
-        "engine.approval.decide" => {
+        // A pending proposal for a registered `Ask` command. K1 exercises
+        // only the reject path: an approval commits the approved command
+        // first and marks the row after, by design (a crash between the two
+        // is settled by the effect key, not rolled back). The approve path is
+        // covered by `crates/core/tests/proposal_decide.rs` and
+        // `crates/server/tests/engine_approval.rs`. The row is written here
+        // because the table is infrastructure.
+        "proposal.decide" => {
+            let input = json!({"data": sample("post", 1)});
             sqlx::query(
-                "INSERT INTO engine_approval (id, run_id, tool, input, content_hash, summary,
-                                              provenance, requested_at)
-                 VALUES ('k1-approval', 'k1-run', 'test.send', '{}', 'h', 'خلاصه',
-                         'untrusted', ?)",
+                "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                                       provenance, effect_key, proposed_by, created_at, expires_at)
+                 VALUES ('k1-proposal', 'k1', 'k1-key', 'post.create', ?, ?, 'خلاصه',
+                         'untrusted', 'k1:effect', 'agent-1', ?, ?)",
             )
+            .bind(input.to_string())
+            .bind(karb_core::proposal::content_hash("post.create", &input))
             .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .bind(karb_core::clock::to_db(
+                w.state.clock.now() + chrono::Duration::hours(1),
+            ))
             .execute(&w.state.pool)
             .await
             .unwrap();
-            json!({"id": "k1-approval", "approve": false})
+            json!({"id": "k1-proposal", "approve": false})
         }
-        // A read that logs only that it listed.
-        "engine.approval.list" => json!({}),
         "engine.pause_role" => json!({"role": "writer", "on": true}),
         "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
@@ -1461,8 +1466,6 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
-    // Read only; writes its audit event and nothing else.
-    "engine.approval.list",
     // Read only; writes its audit event and nothing else.
     "knowledge.search",
     // The shop's three reads exist only in a build with the `shop` feature

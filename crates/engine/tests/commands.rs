@@ -8,9 +8,7 @@ use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
-use karb_engine::{
-    ApprovalStore, BudgetGuard, Budgets, Control, FakeAlertSink, register_engine_commands, schema,
-};
+use karb_engine::{BudgetGuard, Budgets, Control, FakeAlertSink, register_engine_commands, schema};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -30,7 +28,6 @@ async fn setup() -> (SqlitePool, Commands, Ctx) {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     register_engine_commands(
         &mut commands,
-        ApprovalStore::new(pool.clone(), clock.clone(), 20),
         Control::new(pool.clone(), clock.clone()),
         BudgetGuard::new(
             pool.clone(),
@@ -68,8 +65,6 @@ async fn registers_every_engine_command() {
     assert_eq!(
         names(&commands.list()),
         [
-            "engine.approval.decide",
-            "engine.approval.list",
             "engine.budget.raise_today",
             "engine.hold_outbox",
             "engine.pause_agents",

@@ -9,14 +9,9 @@ use karb_core::clock::{Clock, to_db};
 use sqlx::Row;
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ApprovalStatus {
-    Pending,
-    Approved,
-    Rejected,
-    /// Nobody decided in time; the run is re-queued to fail the step.
-    Expired,
-}
+/// Pending, approved, rejected, or expired (nobody decided in time; the run
+/// is re-queued to fail the step).
+pub use karb_core::proposal::ProposalStatus as ApprovalStatus;
 
 /// Looks up an approval's decision. An unknown id should be an `Err`.
 /// The scheduler queues a run on any status but Pending (decided, or expired);

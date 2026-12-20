@@ -6,9 +6,7 @@ use karb_core::config::{AiConfig, Config};
 use karb_server::app::{AppState, build_app};
 use std::path::Path;
 
-const ENGINE_COMMANDS: [&str; 6] = [
-    "engine.approval.decide",
-    "engine.approval.list",
+const ENGINE_COMMANDS: [&str; 4] = [
     "engine.budget.raise_today",
     "engine.hold_outbox",
     "engine.pause_agents",
