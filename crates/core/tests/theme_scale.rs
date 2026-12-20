@@ -422,7 +422,7 @@ fn each_pair_loads_only_its_faces() {
         ),
     ];
     for (pair, preload, faces) in want {
-        let f = scale::fonts_for(pair);
+        let f = scale::fonts_for(pair, None, None);
         assert_eq!(f.preload, preload, "{pair:?}");
         let families: Vec<&str> = f.faces.iter().map(|d| d.family.as_str()).collect();
         assert_eq!(families, faces, "{pair:?}");
@@ -440,13 +440,226 @@ fn each_pair_loads_only_its_faces() {
 
 // ---- Task 7: a theme a later binary wrote ----
 
+// 3a stripped these keys on read so that 3b could be reverted to it
+// (`LATER_KEYS`). 3b reads them: the shim is empty and the keys survive
+// the upgrade (Task 8 empties `LATER_KEYS`, so this test changes with it).
 #[test]
 fn a_theme_from_a_later_binary_reads_without_its_new_keys() {
     let mut v = serde_json::to_value(ThemeSettings::default()).unwrap();
     v["scales"] = json!({"space": {"m": 1.125}});
     v["heading_face"] = json!("lalezar");
     v["body_face"] = json!("estedad");
-    assert!(serde_json::from_value::<ThemeSettings>(v.clone()).is_err());
+    assert!(karb_core::site::theme::LATER_KEYS.is_empty());
+    assert_eq!(ThemeSettings::upgrade_value(v.clone()), v);
     let t: ThemeSettings = serde_json::from_value(ThemeSettings::upgrade_value(v)).unwrap();
-    assert_eq!(t, ThemeSettings::default());
+    assert_ne!(t, ThemeSettings::default());
+    assert_eq!(t.heading_face.as_ref().map(|f| f.as_str()), Some("lalezar"));
+}
+
+// ---- Task 8 (3b): the site's own values ----
+
+fn with(v: serde_json::Value) -> ThemeSettings {
+    let mut t = serde_json::to_value(ThemeSettings::default()).unwrap();
+    for (k, x) in v.as_object().unwrap() {
+        t[k] = x.clone();
+    }
+    serde_json::from_value(t).unwrap()
+}
+
+#[test]
+fn an_empty_scales_object_changes_nothing() {
+    let d = ThemeSettings::default();
+    for empty in [json!({"scales": {}}), json!({"scales": {"space": {}}})] {
+        let t = with(empty);
+        assert_eq!(t, d);
+        assert_eq!(t.derive().unwrap().css(), d.derive().unwrap().css());
+    }
+    let v = serde_json::to_value(&d).unwrap();
+    for k in ["scales", "heading_face", "body_face"] {
+        assert!(v.get(k).is_none(), "{k}");
+    }
+}
+
+#[test]
+fn own_values_reach_the_css() {
+    let t = with(json!({"density": "comfortable",
+        "scales": {"space": {"2xl": 3}, "radius": {"card": 2}, "motion": {"base": 300}}}));
+    let css = t.derive().unwrap().css();
+    for want in [
+        "--space-inset-page:3rem;",
+        "--radius-card:2rem;",
+        "--motion-base:300ms;",
+    ] {
+        assert!(css.contains(want), "{want}");
+    }
+}
+
+#[test]
+fn a_site_value_beats_the_look() {
+    let t = with(json!({"look": "soft", "scales": {"radius": {"card": 0.5}}}));
+    assert_eq!(
+        t.look_css(),
+        r#"html[data-look="soft"]{--radius-card:0.5rem;--radius-control:999px}"#
+    );
+}
+
+fn order_errors(scales: serde_json::Value) -> Vec<(String, String)> {
+    let t = with(json!({ "scales": scales }));
+    scale::check_order(&t.input().unwrap())
+}
+
+#[test]
+fn out_of_order_steps_are_refused() {
+    assert_eq!(
+        order_errors(json!({"space": {"m": 2, "l": 1}})),
+        [("/scales/space/l".to_owned(), "scale.order".to_owned())]
+    );
+    assert_eq!(
+        order_errors(json!({"screen": {"tablet": 50, "desktop": 45}})),
+        [(
+            "/scales/screen/desktop".to_owned(),
+            "scale.order".to_owned()
+        )]
+    );
+    assert!(order_errors(json!({"space": {"m": 1.1}, "screen": {"tablet": 42}})).is_empty());
+    use karb_core::settings::SettingsGroup;
+    let e = with(json!({"scales": {"space": {"m": 2, "l": 1}}}))
+        .check()
+        .unwrap_err();
+    assert_eq!(
+        e.codes.get("/scales/space/l").map(String::as_str),
+        Some("scale.order")
+    );
+}
+
+#[tokio::test]
+async fn out_of_range_and_unknown_steps_are_refused_by_the_schema() {
+    use karb_core::settings::{Registry, SettingsError, SettingsStore};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let mut registry = Registry::new();
+    registry.register::<ThemeSettings>();
+    let store = SettingsStore::new(
+        pool,
+        std::sync::Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    let base = serde_json::to_value(ThemeSettings::default()).unwrap();
+    let check = |scales: serde_json::Value| {
+        let mut v = base.clone();
+        v["scales"] = scales;
+        store.check("theme", v, karb_core::text::Lang::Fa)
+    };
+    for (scales, at, code) in [
+        (json!({"space": {"m": 9}}), "/scales/space/m", "maximum"),
+        (json!({"screen": {"phone": 30}}), "/scales/screen", ""),
+        (json!({"type": {"md": 1.1}}), "/scales/type", ""),
+    ] {
+        match check(scales.clone()) {
+            Err(SettingsError::Invalid(e)) => {
+                let got = e.codes.get(at).unwrap_or_else(|| panic!("{scales}: {e:?}"));
+                if !code.is_empty() {
+                    assert_eq!(got, code, "{scales}");
+                }
+            }
+            other => panic!("{scales}: {other:?}"),
+        }
+    }
+    let ok = check(json!({"space": {"m": 1.125}, "type": {"heading_weight": 700}}));
+    assert!(ok.is_ok(), "{ok:?}");
+    let weight = check(json!({"type": {"heading_weight": 650}}));
+    assert!(weight.is_err(), "a weight is a multiple of 100");
+}
+
+#[test]
+fn the_body_size_is_not_a_site_value() {
+    let s = serde_json::to_value(schemars::schema_for!(ThemeSettings)).unwrap();
+    let type_ = &s["properties"]["scales"]["properties"]["type"];
+    assert!(type_["properties"]["sm"].is_object(), "{type_}");
+    assert!(type_["properties"].get("md").is_none());
+    assert_eq!(type_["additionalProperties"], json!(false));
+}
+
+#[test]
+fn scales_never_change_a_colour() {
+    let full = json!({
+        "space": {"2xs": 0.5, "xs": 0.75, "s": 1, "m": 1.5, "l": 2, "xl": 2.5, "2xl": 3, "3xl": 4},
+        "radius": {"control": 1, "card": 2},
+        "type": {"sm": 0.8, "lg": 1.5, "xl": 2, "display": 5, "heading_weight": 600},
+        "width": {"narrow": 30, "page": 70},
+        "screen": {"small": 20, "tablet": 36, "desktop": 60},
+        "motion": {"fast": 100, "base": 300, "distance": 4}
+    });
+    for preset in PRESETS {
+        let mut plain = ThemeSettings {
+            preset,
+            ..Default::default()
+        };
+        if preset == BrandPreset::Custom {
+            plain.primary = "#17323A".into();
+            plain.accent = "#006B70".into();
+        }
+        let mut v = serde_json::to_value(&plain).unwrap();
+        v["scales"] = full.clone();
+        let own: ThemeSettings = serde_json::from_value(v).unwrap();
+        let (a, b) = (plain.derive().unwrap(), own.derive().unwrap());
+        assert_eq!(a.modes, b.modes, "{}", preset.id());
+        assert_eq!(a.bands, b.bands, "{}", preset.id());
+        assert_eq!(a.checks, b.checks, "{}", preset.id());
+        assert_ne!(a.statics, b.statics);
+    }
+}
+
+#[test]
+fn reduced_motion_zeroes_own_motion() {
+    let t = with(json!({"scales": {"motion": {"base": 500}}}));
+    let css = t.derive().unwrap().css();
+    assert!(css.contains("--motion-base:500ms;"));
+    assert!(css.ends_with(
+        "@media (prefers-reduced-motion: reduce){:root{--motion-fast:0ms;--motion-base:0ms;--motion-distance:0px;}}\n"
+    ));
+}
+
+#[test]
+fn the_schema_passes_the_vocabulary() {
+    let s = serde_json::to_value(schemars::schema_for!(ThemeSettings)).unwrap();
+    let errors = karb_core::definition::check_schema(&s);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(s["properties"]["heading_face"]["x-label"], "فونت عنوان‌ها");
+    let order = s["x-order"].as_array().unwrap();
+    let tail: Vec<&str> = order[order.len() - 3..]
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(tail, ["heading_face", "body_face", "scales"]);
+}
+
+#[test]
+fn type_sizes_are_emitted_only_when_the_site_sets_them() {
+    let plain = ThemeSettings::default().derive().unwrap().css();
+    assert!(!plain.contains("--font-size-"));
+    let t = with(json!({"scales": {"type": {"lg": 1.5, "display": 4.5}}}));
+    let css = t.derive().unwrap().css();
+    assert!(css.contains("--font-size-lg:1.5rem;"));
+    assert!(!css.contains("--font-size-sm"));
+    assert_eq!(
+        t.scales().type_.steps.display.as_str(),
+        "clamp(2rem, 6vw, 4.5rem)"
+    );
+}
+
+#[test]
+fn a_face_choice_replaces_the_pairs_face() {
+    let t = with(json!({"heading_face": "lalezar", "body_face": "estedad"}));
+    let f = t.fonts();
+    assert_eq!(f.preload, ["lalezar.woff2", "estedad.woff2"]);
+    let families: Vec<&str> = f.faces.iter().map(|d| d.family.as_str()).collect();
+    assert_eq!(families, ["Vazirmatn", "Lalezar", "Estedad"]);
+    let statics = t.derive().unwrap().statics;
+    assert!(statics["font.heading"].starts_with("'Lalezar'"));
+    assert!(statics["font.body"].starts_with("'Estedad'"));
+    let v = serde_json::to_value(ThemeSettings::default()).unwrap();
+    let mut bad = v.clone();
+    bad["heading_face"] = json!("comic-sans");
+    assert!(serde_json::from_value::<ThemeSettings>(bad).is_err());
 }

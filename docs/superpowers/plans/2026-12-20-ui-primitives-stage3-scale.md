@@ -575,7 +575,7 @@ pub body_face: Option<FaceId>,
 
 `FaceId` is to faces what `LookId` is to looks (Task 4): a checked id with an inline `enum` and Persian `x-labels` (add a `label` to each face in the data). With a face set, `font.heading` or `font.body` take that face's stack and `fonts` loads it; with neither set, `fonts_for` is Task 6's. A site's own value beats the look's: `look_css` writes the site's value for a token the look sets, and `Scales::of` applies site values last. Type sizes `sm`, `lg`, `xl` are emitted in the derived `:root` (`font.size.*`, after the static `site.css`) only when they differ from `site.css`, so a site with none emits nothing new. `ThemeSettings::check` adds `check_order`'s errors before the derivation runs; the derivation's contrast verdict is unchanged because no value here is a colour. `x-order` gains `heading_face`, `body_face`, `scales` after `motion`. `AUDIT_VALUES` gains the three. `LATER_KEYS` becomes empty (keep the function, so the next stage has the pattern).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/theme_scale.rs
@@ -613,11 +613,11 @@ pub body_face: Option<FaceId>,
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale && cargo test -p karb-server --test node_style`. Expected: `ScaleValues` not found.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Refresh the dashboard fixture on purpose.** `cargo test -p karb-core --test settings_form` fails naming `settings.json`; regenerate it with `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`, then read the diff: only the theme group's `scales`, `heading_face`, `body_face`, its `x-order` and nothing else. In the same step refresh the theme half of `schemas.json` (`UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged`) and read its diff the same way: the `page` half must not move. Commit both in this task.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --test theme_look --test settings_form --test settings --test changeset_theme --lib && cargo test -p karb-server --test node_style --test scale_snapshots --test page_snapshots --test language_public --test theme_preview --test looks`. Expected: all pass; every snapshot of Task 1 unchanged (no stored site sets the new keys).
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale && cargo test -p karb-server --test node_style`. Expected: `ScaleValues` not found.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Refresh the dashboard fixture on purpose.** `cargo test -p karb-core --test settings_form` fails naming `settings.json`; regenerate it with `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`, then read the diff: only the theme group's `scales`, `heading_face`, `body_face`, its `x-order` and nothing else. In the same step refresh the theme half of `schemas.json` (`UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged`) and read its diff the same way: the `page` half must not move. Commit both in this task.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --test theme_look --test settings_form --test settings --test changeset_theme --lib && cargo test -p karb-server --test node_style --test scale_snapshots --test page_snapshots --test language_public --test theme_preview --test looks`. Expected: all pass; every snapshot of Task 1 unchanged (no stored site sets the new keys).
+- [x] **Step 6: Commit**
 
 ```bash
 git add design crates web/dashboard/e2e/fixtures && git commit -m "feat(theme): a site may set its own step values and its heading and body face (#670)"
