@@ -27,28 +27,7 @@ pub struct Block {
     pub props: Value,
 }
 
-/// A section's colour scheme: one of the band schemes the theme derives
-/// (`[data-band]`), so every band stays readable in both modes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[schemars(extend("x-labels" = ["روشن", "ملایم", "رنگ برند", "معکوس"]))]
-pub enum Band {
-    Light,
-    Muted,
-    Brand,
-    Inverse,
-}
-
-impl Band {
-    pub fn name(self) -> &'static str {
-        match self {
-            Band::Light => "light",
-            Band::Muted => "muted",
-            Band::Brand => "brand",
-            Band::Inverse => "inverse",
-        }
-    }
-}
+pub use crate::theme::Band;
 
 /// Vertical room around a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

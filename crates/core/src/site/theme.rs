@@ -10,7 +10,7 @@ use crate::command::FieldErrors;
 use crate::settings::SettingsGroup;
 use crate::theme::{
     self, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb, Roundness,
-    TypePair,
+    TypePair, scale,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -108,139 +108,83 @@ pub struct ThemeSettings {
         "x-label" = "سبک",
         "x-hint" = "حال‌وهوای سایت: گوشه‌ها، سایه‌ها، کادرها و نقش. رنگ‌ها همان رنگ‌های برند شما می‌مانند."
     ))]
-    pub look: LookChoice,
+    pub look: LookId,
     #[schemars(extend(
         "x-label" = "فونت",
         "x-hint" = "فونت عنوان‌ها و متن سایت."
     ))]
-    pub type_pair: TypePairChoice,
+    pub type_pair: TypePair,
     #[schemars(extend(
         "x-label" = "گردی گوشه‌ها",
         "x-hint" = "گوشهٔ دکمه‌ها و کادرها تیز باشد یا گرد."
     ))]
-    pub roundness: RoundnessChoice,
+    pub roundness: Roundness,
     #[schemars(extend(
         "x-label" = "فاصله‌ها",
         "x-hint" = "فاصلهٔ میان بخش‌ها و کادرهای صفحه: کم یا دلباز."
     ))]
-    pub density: DensityChoice,
+    pub density: Density,
     #[schemars(extend(
         "x-label" = "پویانمایی",
         "x-hint" = "جلوه‌های حرکتی کوچک، مثل نرم باز شدن منو و دکمه‌ها."
     ))]
-    pub motion: MotionChoice,
+    pub motion: Motion,
     /// The derivation this site is pinned to (a platform update that
     /// changes derivation never changes a published look by itself).
     #[schemars(range(min = 1), extend("x-label" = "نسخهٔ طراحی", "x-hidden" = true))]
     pub derivation_version: u32,
 }
 
-/// The settings-facing copies of the derivation's choice enums: inlined in
-/// the JSON Schema so the generic settings form shows a select, with one
-/// Persian label per value (`x-labels`, in `enum` order).
-macro_rules! choice {
-    ($name:ident, $inner:ty, $($variant:ident = $id:literal => $label:literal),+) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-        #[schemars(inline, extend("x-labels" = [$($label),+]))]
-        pub enum $name {
-            $(#[serde(rename = $id)] $variant,)+
-        }
-        impl From<$name> for $inner {
-            fn from(c: $name) -> $inner {
-                match c { $($name::$variant => <$inner>::$variant,)+ }
-            }
-        }
-        impl From<$inner> for $name {
-            fn from(c: $inner) -> $name {
-                match c { $(<$inner>::$variant => $name::$variant,)+ }
-            }
-        }
-    };
-}
+/// The look of the site (spec 2026-12-17-theme-engine-design.md): one of
+/// [`scale::looks`], stored as its id; an unknown id is refused when read.
+/// `classic` is how every site looked before looks existed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct LookId(String);
 
-/// The look of the site (spec 2026-12-17-theme-engine-design.md). `classic`
-/// is how every site looked before looks existed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[schemars(inline, extend("x-labels" = [
-    "کلاسیک", "نرم و مدرن", "مینیمال", "رسمی و ساده", "مجله‌ای", "بنتو",
-    "نئوبروتالیسم", "طبیعی و خاکی", "کاشی هفت‌رنگ", "گره‌چینی", "ارسی"
-]))]
-pub enum LookChoice {
-    #[default]
-    #[serde(rename = "classic")]
-    Classic,
-    #[serde(rename = "soft")]
-    Soft,
-    #[serde(rename = "minimal")]
-    Minimal,
-    #[serde(rename = "civic")]
-    Civic,
-    #[serde(rename = "editorial")]
-    Editorial,
-    #[serde(rename = "bento")]
-    Bento,
-    #[serde(rename = "neo")]
-    Neo,
-    #[serde(rename = "nature")]
-    Nature,
-    #[serde(rename = "haft-rang")]
-    HaftRang,
-    #[serde(rename = "girih")]
-    Girih,
-    #[serde(rename = "orosi")]
-    Orosi,
-}
-
-choice!(
-    TypePairChoice,
-    TypePair,
-    Vazirmatn = "vazirmatn" => "وزیرمتن",
-    VazirmatnDisplay = "vazirmatn-display" => "وزیرمتن با تیتر پررنگ",
-    VazirmatnSystem = "vazirmatn-system" => "وزیرمتن با فونت دستگاه",
-    Markazi = "markazi" => "مرکزی (نسخ، رسمی)",
-    Estedad = "estedad" => "استعداد (ساده و امروزی)",
-    LalezarVazirmatn = "lalezar-vazirmatn" => "تیتر لاله‌زار با متن وزیرمتن"
-);
-choice!(
-    RoundnessChoice,
-    Roundness,
-    Sharp = "sharp" => "تیز",
-    Soft = "soft" => "نرم",
-    Round = "round" => "گرد"
-);
-choice!(
-    DensityChoice,
-    Density,
-    Compact = "compact" => "جمع‌وجور",
-    Comfortable = "comfortable" => "راحت"
-);
-choice!(
-    MotionChoice,
-    Motion,
-    None = "none" => "بدون حرکت",
-    Subtle = "subtle" => "ملایم",
-    Expressive = "expressive" => "پرجنب‌وجوش"
-);
-
-// Defaults follow the derivation's (`#[default]` cannot sit in a macro arm).
-impl Default for TypePairChoice {
-    fn default() -> Self {
-        TypePair::default().into()
+impl LookId {
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
-impl Default for RoundnessChoice {
+
+impl Default for LookId {
     fn default() -> Self {
-        Roundness::default().into()
+        LookId("classic".into())
     }
 }
-impl Default for DensityChoice {
-    fn default() -> Self {
-        Density::default().into()
+
+impl TryFrom<String> for LookId {
+    type Error = String;
+    fn try_from(id: String) -> Result<LookId, String> {
+        match scale::look(&id) {
+            Some(_) => Ok(LookId(id)),
+            None => Err(format!("unknown look {id:?}")),
+        }
     }
 }
-impl Default for MotionChoice {
-    fn default() -> Self {
-        Motion::default().into()
+
+impl From<LookId> for String {
+    fn from(l: LookId) -> String {
+        l.0
+    }
+}
+
+/// Inlined, so the settings form shows a select: the ids in `looks.json`
+/// order, one Persian label each (`x-labels`).
+impl JsonSchema for LookId {
+    fn inline_schema() -> bool {
+        true
+    }
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LookId".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let (ids, labels): (Vec<&str>, Vec<&str>) = scale::looks()
+            .iter()
+            .map(|l| (l.id.as_str(), l.label.as_str()))
+            .unzip();
+        schemars::json_schema!({"type": "string", "enum": ids, "x-labels": labels})
     }
 }
 
@@ -250,11 +194,11 @@ impl Default for ThemeSettings {
             preset: BrandPreset::Orosi,
             primary: "#16235A".into(),
             accent: "#C8553D".into(),
-            look: LookChoice::default(),
-            type_pair: TypePairChoice::default(),
-            roundness: RoundnessChoice::default(),
-            density: DensityChoice::default(),
-            motion: MotionChoice::default(),
+            look: LookId::default(),
+            type_pair: TypePair::default(),
+            roundness: Roundness::default(),
+            density: Density::default(),
+            motion: Motion::default(),
             derivation_version: CURRENT_DERIVATION,
         }
     }
@@ -274,10 +218,10 @@ impl ThemeSettings {
         Some(Input {
             primary,
             accent,
-            type_pair: self.type_pair.into(),
-            roundness: self.roundness.into(),
-            density: self.density.into(),
-            motion: self.motion.into(),
+            type_pair: self.type_pair,
+            roundness: self.roundness,
+            density: self.density,
+            motion: self.motion,
             version: self.derivation_version,
         })
     }
@@ -315,7 +259,7 @@ impl ThemeSettings {
             "primary": o.get("primary").cloned().unwrap_or(json!(d.primary)),
             "accent": o.get("accent").cloned().unwrap_or(json!(d.accent)),
             "type_pair": d.type_pair,
-            "roundness": RoundnessChoice::from(Roundness::nearest(radius)),
+            "roundness": Roundness::nearest(radius),
             "density": d.density,
             "motion": d.motion,
             "derivation_version": 1,
@@ -410,12 +354,12 @@ mod tests {
         assert_eq!(v2.preset, BrandPreset::Custom);
         assert_eq!(v2.primary, "#17323A");
         assert_eq!(v2.accent, "#006B70");
-        assert_eq!(v2.roundness, RoundnessChoice::Soft);
+        assert_eq!(v2.roundness, Roundness::Soft);
         assert_eq!(v2.derivation_version, 1);
         for (r, want) in [
-            (0, RoundnessChoice::Sharp),
-            (16, RoundnessChoice::Soft),
-            (32, RoundnessChoice::Round),
+            (0, Roundness::Sharp),
+            (16, Roundness::Soft),
+            (32, Roundness::Round),
         ] {
             let v = json!({"primary": "#000000", "accent": "#ffffff", "radius": r, "scale": 1.0});
             let t: ThemeSettings = serde_json::from_value(ThemeSettings::upgrade_value(v)).unwrap();

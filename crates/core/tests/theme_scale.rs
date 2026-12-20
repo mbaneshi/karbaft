@@ -67,10 +67,10 @@ fn derived_css_is_unchanged_for_every_choice() {
                     for motion in MOTION {
                         let mut t = ThemeSettings {
                             preset,
-                            type_pair: pair.into(),
-                            roundness: roundness.into(),
-                            density: density.into(),
-                            motion: motion.into(),
+                            type_pair: pair,
+                            roundness,
+                            density,
+                            motion,
                             ..Default::default()
                         };
                         if preset == BrandPreset::Custom {

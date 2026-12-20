@@ -379,10 +379,10 @@ impl LookId { pub fn as_str(&self) -> &str; }
 
 `look_labels` follows `preset_labels` (`site/theme.rs:52-67`): the schema it writes must equal today's `look` property exactly (`{"type": "string", "enum": [...], "x-labels": [...]}` in today's key set; compare against `schemas.json`).
 
-- [ ] **Step 1: Run the guards first** and keep their output: `cargo test -p karb-core --test settings_form --test theme_scale --test theme_look`.
-- [ ] **Step 2: Implement.** `public.rs`'s `look => match Value::from(Serde(&theme.look)).as_str()` keeps working because `LookId` serializes to its id.
-- [ ] **Step 3: Run them and see them pass.** `cargo test -p karb-core --test settings_form --test theme_scale --test theme_look --test site --test node --test changeset_theme --lib && cargo test -p karb-server --test looks --test theme_preview --test scale_snapshots --test page_snapshots`. Expected: all pass, `web/dashboard/e2e/fixtures/settings.json` and `schemas.json` unchanged. If the fixture differs, the schema changed: fix the attributes; never refresh it in 3a.
-- [ ] **Step 4: Commit**
+- [x] **Step 1: Run the guards first** and keep their output: `cargo test -p karb-core --test settings_form --test theme_scale --test theme_look`.
+- [x] **Step 2: Implement.** `public.rs`'s `look => match Value::from(Serde(&theme.look)).as_str()` keeps working because `LookId` serializes to its id.
+- [x] **Step 3: Run them and see them pass.** `cargo test -p karb-core --test settings_form --test theme_scale --test theme_look --test site --test node --test changeset_theme --lib && cargo test -p karb-server --test looks --test theme_preview --test scale_snapshots --test page_snapshots`. Expected: all pass, `web/dashboard/e2e/fixtures/settings.json` and `schemas.json` unchanged. If the fixture differs, the schema changed: fix the attributes; never refresh it in 3a.
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates && git commit -m "refactor(theme): roundness, density, motion and type pair are presets over the scales; one Band, no enum copies (#670)"

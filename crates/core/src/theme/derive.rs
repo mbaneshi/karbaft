@@ -4,6 +4,8 @@
 use super::Input;
 use super::color::{Oklch, Rgb, contrast, shown};
 use super::scale::Scales;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -25,10 +27,16 @@ impl Mode {
     }
 }
 
-/// A section band's colour scheme: a complete, checked set of surface,
-/// text, accent and border roles that re-maps the semantic variables
-/// inside the band, so blocks never pick raw colours.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+// The derivation's view: a complete, checked set of surface, text, accent
+// and border roles that re-maps the semantic variables inside the band, so
+// blocks never pick raw colours. The doc comment below is the page schema's.
+/// A section's colour scheme: one of the band schemes the theme derives
+/// (`[data-band]`), so every band stays readable in both modes.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[schemars(extend("x-labels" = ["روشن", "ملایم", "رنگ برند", "معکوس"]))]
 pub enum Band {
     Light,
     Muted,
