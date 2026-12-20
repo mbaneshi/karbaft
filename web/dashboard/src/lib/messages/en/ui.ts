@@ -16,6 +16,8 @@ export const UI = {
 	pickBlockHint: 'Pick the block you want to add to this section.',
 	blockVariant: 'Layout',
 	sectionBand: 'Section background',
+	sectionStyle: 'Section look',
+	blockStyle: 'Block look',
 	bandNone: 'Same as page',
 	bandLight: 'Light',
 	bandMuted: 'Soft',

@@ -814,7 +814,7 @@ What each part does:
 - **The diff.** `diffDoc`'s style step: a section's `gap`, `width`, `hide_below`, `hide_from` compare like `band` (same key names in `style`); a block's `style` object compares key by key; a removed key is `null`.
 - **Messages.** `scale.order`: «ترتیب اندازه‌ها درست نیست: هر پله باید از پلهٔ پیش از خود بزرگ‌تر باشد.» / "The steps are out of order: each step must be larger than the one before it."
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // SchemaForm.test.ts
@@ -839,11 +839,11 @@ test('page editor: a section gap is sent as a style operation', async ({ page })
 test('theme: own sizes are a closed group that opens and keeps its values', async ({ page }) => { ... });
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `pnpm -C web/dashboard test -- SchemaForm entityPayload Blocks pageOps`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass.** `pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles && cargo test -p karb-core --test page_change`. Expected: all pass.
-- [ ] **Step 5: Screenshots.** The theme form (`settings-theme-*`, `settings-theme-custom-360-light`) and the page editor (`page-editor-*`) gain closed `<details>` rows, so their baselines change. CI's `dashboard-e2e` job regenerates nothing by itself: regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, then open every changed image and check that the only difference is the new closed rows; list them in the pull request. No `site-e2e` baseline may change.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `pnpm -C web/dashboard test -- SchemaForm entityPayload Blocks pageOps`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass.** `pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles && cargo test -p karb-core --test page_change`. Expected: all pass.
+- [x] **Step 5: Screenshots.** The theme form (`settings-theme-*`, `settings-theme-custom-360-light`) and the page editor (`page-editor-*`) gain closed `<details>` rows, so their baselines change. CI's `dashboard-e2e` job regenerates nothing by itself: regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, then open every changed image and check that the only difference is the new closed rows; list them in the pull request. No `site-e2e` baseline may change.
+- [x] **Step 6: Commit**
 
 ```bash
 git add web/dashboard && git commit -m "feat(dashboard): own sizes in the theme form; section and block style in the page editor (#670)"

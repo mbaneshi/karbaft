@@ -20,6 +20,8 @@ export const UI = bilingual({
 	pickBlockHint: 'بلوکی را که می‌خواهید به این بخش اضافه شود انتخاب کنید.',
 	blockVariant: 'چیدمان',
 	sectionBand: 'رنگ زمینه‌ی بخش',
+	sectionStyle: 'ظاهر بخش',
+	blockStyle: 'ظاهر بلوک',
 	bandNone: 'همرنگ صفحه',
 	bandLight: 'روشن',
 	bandMuted: 'ملایم',

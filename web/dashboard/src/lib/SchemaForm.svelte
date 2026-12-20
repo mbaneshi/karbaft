@@ -21,6 +21,7 @@
 	import Link from './widgets/Link.svelte';
 	import ImageFile from './widgets/ImageFile.svelte';
 	import Ref from './widgets/Ref.svelte';
+	import SchemaForm from './SchemaForm.svelte';
 	import { fillDefaults, isNullable } from './entityPayload';
 	import { under } from './pointers';
 	import { UI } from '$lib/messages/ui';
@@ -79,7 +80,8 @@
 		| 'blocks'
 		| 'items'
 		| 'image_file'
-		| 'ref';
+		| 'ref'
+		| 'group';
 	const WIDGETS: Widget[] = ['text', 'textarea', 'datetime', 'date', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
 	/** The field's JSON type without `null` (an optional field is `["boolean", "null"]`). */
 	const typeOf = (f: FieldSchema) => (Array.isArray(f.type) ? f.type.find((t) => t !== 'null') : f.type);
@@ -91,6 +93,7 @@
 		if (WIDGETS.includes(w as Widget)) return w as Widget;
 		if (w === undefined) {
 			const type = typeOf(field);
+			if (type === 'object' && field.properties) return 'group';
 			if (type === 'array' && field.items?.enum) return 'multi';
 			if (type === 'array' && itemSchemaOf(field)) return 'items';
 			if (field.enum) return 'select';
@@ -109,6 +112,15 @@
 		if (ref) return schema.$defs?.[ref];
 		return items as ObjectSchema;
 	}
+
+	/** Whether anything under `v` is set: a group shows open then. */
+	function holds(v: unknown): boolean {
+		if (v !== null && typeof v === 'object') return Object.values(v).some(holds);
+		return v !== null && v !== undefined && v !== '';
+	}
+	// A group is open at first only when it holds a value; after that the owner opens and closes it.
+	// svelte-ignore state_referenced_locally
+	const openAtFirst = Object.fromEntries(fields.map(([name]) => [name, holds(value[name])]));
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -140,6 +152,18 @@
 				errorCodes={under(errorCodes, `/${name}`)}
 				{error}
 			/>
+		{:else if widget === 'group'}
+			<details class="group" open={openAtFirst[name]} data-group={name}>
+				<summary>{label}</summary>
+				{#if field['x-hint']}<p class="hint">{field['x-hint']}</p>{/if}
+				<SchemaForm
+					bare
+					idPrefix="{id}-"
+					schema={field as ObjectSchema}
+					bind:value={value[name] as Record<string, unknown>}
+					errorCodes={under(errorCodes, `/${name}`)}
+				/>
+			</details>
 		{:else if widget === 'textarea'}
 			<Textarea {id} {label} {field} {error} bind:value={value[name] as string} />
 		{:else if widget === 'image'}
@@ -201,6 +225,26 @@
 	}
 	.reset {
 		margin-block-end: 0.25rem;
+	}
+	.group {
+		margin-block-end: var(--space-gap-stack);
+		padding-inline: var(--space-inset-card);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.group > summary {
+		min-block-size: var(--size-touch);
+		padding-block: 0.6rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.group[open] > summary {
+		margin-block-end: var(--space-gap-inline);
+	}
+	.hint {
+		margin: 0 0 var(--space-gap-inline);
+		font-size: var(--font-size-sm);
+		color: var(--color-text-muted);
 	}
 	.source {
 		margin: calc(-1 * var(--space-gap-stack) + 0.25rem) 0 var(--space-gap-stack);
