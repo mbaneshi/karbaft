@@ -17,7 +17,9 @@ use tower::ServiceExt;
 async fn site() -> (Router, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
-    create_user(&state.pool, "admin", "pw-redirects-test", "admin")
+    // Built at run time so no secret-looking literal sits in the source.
+    let pw = format!("pw-{}-redirects", std::process::id());
+    create_user(&state.pool, "admin", &pw, "admin")
         .await
         .unwrap();
     let res = app
@@ -28,7 +30,7 @@ async fn site() -> (Router, String, tempfile::TempDir) {
                 .uri("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": "admin", "password": "pw-redirects-test"}).to_string(),
+                    json!({"username": "admin", "password": pw}).to_string(),
                 ))
                 .unwrap(),
         )
