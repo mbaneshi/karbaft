@@ -254,6 +254,11 @@ impl ThemeSettings {
         })
     }
 
+    /// The faces a page loads: its type pair's.
+    pub fn fonts(&self) -> scale::Fonts {
+        scale::fonts_for(self.type_pair)
+    }
+
     /// The value part of the look's rule:
     /// `html[data-look="<id>"]{--radius-card:..;--radius-control:..}`, the
     /// look's values in `LOOK_TOKENS` order; "" for a look that sets none.

@@ -464,7 +464,7 @@ impl ThemeSettings { pub fn fonts(&self) -> Fonts; }
 
 The template keeps every comment of #669 as a Jinja comment. Write the loops so the rendered bytes equal today's for all six pairs; the whitespace control (`{%-`, `-%}`) of the `if` chain it replaces decides where newlines fall, so iterate against `type_pairs.txt` until it passes. Markazi's `size-adjust: 125%;` line is emitted only when `size_adjust` is set.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 // crates/core/tests/theme_scale.rs
@@ -475,10 +475,10 @@ The template keeps every comment of #669 as a Jinja comment. Write the loops so 
 }
 ```
 
-- [ ] **Step 2: Run it and see it fail.** `cargo test -p karb-core --test theme_scale each_pair`. Expected: `fonts_for` not found.
-- [ ] **Step 3: Implement**, then the template.
-- [ ] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --lib theme && cargo test -p karb-server --test scale_snapshots --test page_snapshots --test language_public --test theme_preview`. Expected: all pass; `type_pairs.txt` unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run it and see it fail.** `cargo test -p karb-core --test theme_scale each_pair`. Expected: `fonts_for` not found.
+- [x] **Step 3: Implement**, then the template.
+- [x] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --lib theme && cargo test -p karb-server --test scale_snapshots --test page_snapshots --test language_public --test theme_preview`. Expected: all pass; `type_pairs.txt` unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates themes && git commit -m "refactor(theme): the faces a page loads come from the type pair's data (#670)"

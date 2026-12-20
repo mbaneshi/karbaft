@@ -388,3 +388,52 @@ fn a_look_is_its_values_plus_a_motif() {
     }
     assert_eq!(ThemeSettings::default().look_css(), "");
 }
+
+// ---- Task 6: fonts from data ----
+
+#[test]
+fn each_pair_loads_only_its_faces() {
+    let want: [(TypePair, &[&str], &[&str]); 6] = [
+        (TypePair::Vazirmatn, &["vazirmatn.woff2"], &["Vazirmatn"]),
+        (
+            TypePair::VazirmatnDisplay,
+            &["vazirmatn.woff2"],
+            &["Vazirmatn"],
+        ),
+        (
+            TypePair::VazirmatnSystem,
+            &["vazirmatn.woff2"],
+            &["Vazirmatn"],
+        ),
+        (
+            TypePair::Markazi,
+            &["markazi-text.woff2"],
+            &["Vazirmatn", "Markazi Text"],
+        ),
+        (
+            TypePair::Estedad,
+            &["estedad.woff2"],
+            &["Vazirmatn", "Estedad"],
+        ),
+        (
+            TypePair::LalezarVazirmatn,
+            &["lalezar.woff2", "vazirmatn.woff2"],
+            &["Vazirmatn", "Lalezar"],
+        ),
+    ];
+    for (pair, preload, faces) in want {
+        let f = scale::fonts_for(pair);
+        assert_eq!(f.preload, preload, "{pair:?}");
+        let families: Vec<&str> = f.faces.iter().map(|d| d.family.as_str()).collect();
+        assert_eq!(families, faces, "{pair:?}");
+        for d in &f.faces {
+            let adjust = (d.family == "Markazi Text").then(|| "125%".to_owned());
+            assert_eq!(d.size_adjust, adjust, "{pair:?} {}", d.family);
+        }
+        let t = ThemeSettings {
+            type_pair: pair,
+            ..Default::default()
+        };
+        assert_eq!(t.fonts(), f);
+    }
+}

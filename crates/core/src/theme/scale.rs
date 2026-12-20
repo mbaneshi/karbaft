@@ -279,3 +279,46 @@ impl Scales {
         ])
     }
 }
+
+/// One `@font-face` a page declares.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FaceDecl {
+    pub family: String,
+    pub file: String,
+    pub weight: String,
+    pub size_adjust: Option<String>,
+}
+
+/// The faces a page loads.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Fonts {
+    /// Files to preload, in order (the pair's `preload`).
+    pub preload: Vec<String>,
+    /// `@font-face` blocks, in order: Vazirmatn always first (the fallback
+    /// face), then every other face the pair uses, heading before body, no
+    /// face twice, none without a file (`system`).
+    pub faces: Vec<FaceDecl>,
+}
+
+pub fn fonts_for(pair: TypePair) -> Fonts {
+    let p = self::pair(pair);
+    let file = |id: &String| face(id).and_then(|f| f.file.clone());
+    let mut ids: Vec<&str> = vec!["vazirmatn"];
+    for id in [&p.heading, &p.body] {
+        if !ids.contains(&id.as_str()) {
+            ids.push(id);
+        }
+    }
+    let faces = ids.into_iter().filter_map(face).filter_map(|f| {
+        Some(FaceDecl {
+            family: f.family.clone()?,
+            file: f.file.clone()?,
+            weight: f.weight.clone()?,
+            size_adjust: f.size_adjust.clone(),
+        })
+    });
+    Fonts {
+        preload: p.preload.iter().filter_map(file).collect(),
+        faces: faces.collect(),
+    }
+}

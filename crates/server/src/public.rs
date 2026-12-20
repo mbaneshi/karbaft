@@ -330,6 +330,7 @@ pub(crate) async fn base_ctx_in(
             },
         ),
         ("look_css", Value::from_safe_string(theme.look_css())),
+        ("fonts", Value::from(Serde(&theme.fonts()))),
         (
             "screen",
             context! { small => safe(&scales.screen.small), tablet => safe(&scales.screen.tablet), desktop => safe(&scales.screen.desktop) },
