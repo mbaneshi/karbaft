@@ -26,7 +26,7 @@ impl InboxSource for DraftsWaiting {
         let mut read = self.db.read().await?;
         let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
             "SELECT id, data, version, created_at FROM crm_crm_outreach_draft
-             WHERE json_extract(data, '$.state') = 'draft'
+             WHERE COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'
              ORDER BY created_at, id LIMIT ?",
         )
         .bind(i64::from(limit))
@@ -34,7 +34,11 @@ impl InboxSource for DraftsWaiting {
         .await?;
         let mut items = Vec::with_capacity(rows.len());
         for (id, data, version, created_at) in rows {
-            let data: Value = serde_json::from_str(&data)?;
+            // One unreadable row must not hide the rest; the log names the id only.
+            let Ok(data @ Value::Object(_)) = serde_json::from_str::<Value>(&data) else {
+                tracing::warn!(draft = %id, "crm draft could not be read for the inbox");
+                continue;
+            };
             items.push(InboxItem {
                 source: SOURCE,
                 summary: data["body"].as_str().unwrap_or_default().to_owned(),
@@ -64,7 +68,7 @@ impl InboxSource for DraftsWaiting {
         let mut read = self.db.read().await?;
         let n: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM crm_crm_outreach_draft
-             WHERE json_extract(data, '$.state') = 'draft'",
+             WHERE COALESCE(json_extract(data, '$.state'), 'draft') = 'draft'",
         )
         .fetch_one(read.conn())
         .await?;

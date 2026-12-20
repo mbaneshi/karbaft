@@ -2,7 +2,7 @@
 //! rows the CRM screen already shows and names the same two commands.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Actor, ActorKind, Ctx, InboxItem, InboxSource, json};
+use karb_core::sdk::{Actor, ActorKind, Ctx, InboxItem, InboxSource, json, sqlx};
 use karb_module_crm::Crm;
 use std::sync::Arc;
 
@@ -104,10 +104,63 @@ async fn state(s: &Site, id: &str) -> String {
         .to_owned()
 }
 
+/// A follow-up draft made by the pulse: a manual message sent on 12-17,
+/// follow-up due 14 days later, the pulse ticking a day after that.
+async fn pulse_draft(s: &Site) -> String {
+    base(s).await;
+    s.create(
+        "crm_growth_asset",
+        json!({"kind": "message", "title": "fu", "tag": "followup-1",
+               "status": "approved", "body": "{business}، یادآوری: {demo_link}"}),
+    )
+    .await
+    .unwrap();
+    s.run(
+        "crm.outreach.settings_set",
+        json!({"pulse_enabled": true, "recontact_days": 14, "followup_asset_tag": "followup-1"}),
+    )
+    .await
+    .unwrap();
+    let opp = opportunity(s, 1).await;
+    let first = draft(s, &opp, "manual").await;
+    let version = s.get("crm_outreach_draft", &first).await.unwrap()["version"].clone();
+    s.run_at(
+        s.owner(),
+        "crm.outreach.approve",
+        json!({"id": first, "version": version}),
+        DAYTIME.parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    s.run_at(
+        s.owner(),
+        "crm.outreach.mark_sent",
+        json!({"id": first}),
+        DAYTIME.parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    let system = Actor {
+        perms: vec!["crm:system".into()],
+        ..Actor::system()
+    };
+    let out = s
+        .run_at(
+            &system,
+            "crm.pulse.run",
+            json!({}),
+            "2027-01-01T09:00:00Z".parse().unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["drafted"], 1, "{out}");
+    waiting(s).await.remove(0).id
+}
+
 #[tokio::test]
 async fn a_pulse_draft_is_listed_with_its_approve_call() {
     let s = site().await;
-    let id = a_draft(&s).await;
+    let id = pulse_draft(&s).await;
     let row = s.get("crm_outreach_draft", &id).await.unwrap();
     let items = waiting(&s).await;
     assert_eq!(items.len(), 1);
@@ -123,9 +176,15 @@ async fn a_pulse_draft_is_listed_with_its_approve_call() {
     let reject = item.reject.as_ref().unwrap();
     assert_eq!(reject.command, "crm.outreach.reject");
     assert_eq!(reject.input, json!({"id": id, "reason": ""}));
-    assert_eq!(item.detail["channel"], row["data"]["channel"]);
-    assert_eq!(item.detail["asset_tag"], TAG);
+    assert_eq!(item.detail["channel"], "manual");
+    assert_eq!(item.detail["asset_tag"], "followup-1");
     assert_eq!(item.detail["reason"], row["data"]["reason"]);
+    assert!(
+        item.detail["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("پیگیری خودکار")
+    );
     assert_eq!(source(&s).count().await.unwrap(), 1);
 }
 
@@ -212,4 +271,37 @@ async fn the_oldest_drafts_are_returned_when_more_than_the_limit_wait() {
     assert_eq!(got_ids, vec![ids[0].as_str(), ids[1].as_str()]);
     assert!(got[0].created_at <= got[1].created_at);
     assert_eq!(source(&s).count().await.unwrap(), 4);
+}
+
+#[tokio::test]
+async fn a_draft_stored_without_a_state_is_listed() {
+    let s = site().await;
+    let id = a_draft(&s).await;
+    sqlx::query(
+        "UPDATE crm_crm_outreach_draft SET data = json_remove(data, '$.state') WHERE id = ?",
+    )
+    .bind(&id)
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let items = waiting(&s).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, id);
+    assert_eq!(source(&s).count().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_draft_whose_data_cannot_be_read_is_skipped_and_the_rest_are_listed() {
+    let s = site().await;
+    base(&s).await;
+    let first = draft(&s, &opportunity(&s, 1).await, "manual").await;
+    let second = draft(&s, &opportunity(&s, 2).await, "manual").await;
+    sqlx::query("UPDATE crm_crm_outreach_draft SET data = json_quote('broken') WHERE id = ?")
+        .bind(&first)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let items = waiting(&s).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, second);
 }
