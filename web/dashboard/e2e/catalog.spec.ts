@@ -15,6 +15,7 @@ const ENTRIES = [
 	'checkbox',
 	'combobox',
 	'command-bar',
+	'conversation',
 	'data-table',
 	'date-picker',
 	'date-range-picker',

@@ -1,6 +1,6 @@
 //! The agent over HTTP: its tools, the chat turn and conversation history.
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -52,6 +52,56 @@ fn require_chat(state: &AppState, user: &Actor) -> Result<(), Problem> {
 struct ChatIn {
     conversation_id: Option<String>,
     text: String,
+    /// What the person is looking at, so the turn knows which page "this
+    /// page" is (conversation-first editing, slice 1).
+    #[serde(default)]
+    context: Option<ChatContext>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum ChatContext {
+    Page { id: String },
+}
+
+/// Starts the one line the server puts before the person's text when a turn
+/// has a context. History hides it ([`shown_content`]); the model sees it.
+const CONTEXT_MARK: &str = "[context] ";
+
+/// The context line for a page the person may read: 404 `entity.not_found`
+/// when there is no such page, 403 without `page:read`.
+async fn context_line(
+    state: &AppState,
+    user: &Actor,
+    ctx: &ChatContext,
+) -> Result<String, Problem> {
+    match ctx {
+        ChatContext::Page { id } => {
+            match state.policy.check(user, "page:read") {
+                Decision::Allow => {}
+                Decision::Deny { .. } => return Err(Problem::forbidden()),
+            }
+            let page = load_page_by_id(state, id)
+                .await
+                .map_err(|e| Problem::internal(&e))?
+                .ok_or_else(Problem::entity_not_found)?;
+            let title = page.title.replace(['\n', '\r'], " ");
+            Ok(format!(
+                "{CONTEXT_MARK}The owner is editing the page with id \"{id}\" \
+                 (address /{}, title \"{title}\"). Unless they name another page, \
+                 \"this page\" means this one.",
+                page.slug
+            ))
+        }
+    }
+}
+
+/// A stored user message without the context line the server added.
+fn shown_content(content: &str) -> &str {
+    match content.strip_prefix(CONTEXT_MARK) {
+        Some(rest) => rest.split_once('\n').map_or("", |(_, text)| text),
+        None => content,
+    }
 }
 
 const MAX_TEXT: usize = 2000;
@@ -76,6 +126,10 @@ async fn chat(
             "text must be 1 to 2000 characters",
         ));
     }
+    let text = match &input.context {
+        Some(c) => format!("{}\n{}", context_line(&state, &user, c).await?, input.text),
+        None => input.text,
+    };
     let ctx = Ctx {
         lang: None,
         actor: Actor::agent_for(&user),
@@ -83,13 +137,7 @@ async fn chat(
         ids: state.ids.clone(),
         cause: None,
     };
-    let out = agent::run_turn(
-        &state.agent,
-        &ctx,
-        input.conversation_id.as_deref(),
-        &input.text,
-    )
-    .await?;
+    let out = agent::run_turn(&state.agent, &ctx, input.conversation_id.as_deref(), &text).await?;
     Ok(Json(json!({
         "conversation_id": out.conversation_id,
         "reply": out.reply,
@@ -112,7 +160,14 @@ async fn conversation(
     let messages: Vec<Value> = messages
         .into_iter()
         .filter(|m| m.role != karb_core::capability::Role::Tool)
-        .map(|m| json!({"role": m.role, "content": m.content}))
+        .map(|m| {
+            let content = if m.role == karb_core::capability::Role::User {
+                shown_content(&m.content)
+            } else {
+                &m.content
+            };
+            json!({"role": m.role, "content": content})
+        })
         .collect();
     Ok(Json(json!({ "messages": messages })))
 }
