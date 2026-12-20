@@ -309,3 +309,21 @@ async fn a_signed_in_user_without_the_permissions_sees_an_empty_inbox() {
     let view = inbox(&t, &viewer).await;
     assert_eq!(view, json!({"items": [], "failed": []}));
 }
+
+#[tokio::test]
+async fn the_inbox_response_is_not_cacheable() {
+    let t = setup().await;
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::get("/v1/inbox")
+                .header(header::COOKIE, &t.admin)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+}

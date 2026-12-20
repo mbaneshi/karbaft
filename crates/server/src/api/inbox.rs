@@ -3,8 +3,14 @@
 //! `POST /v1/commands/{name}` with an item's own `approve` or `reject` call.
 
 use crate::{api::auth::CurrentUser, app::AppState};
-use axum::{Json, Router, extract::State, routing::get};
-use karb_core::{ctx::Ctx, inbox::InboxView};
+use axum::{
+    Json, Router,
+    extract::State,
+    http::{HeaderValue, header},
+    response::IntoResponse,
+    routing::get,
+};
+use karb_core::ctx::Ctx;
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/inbox", get(list))
@@ -13,7 +19,7 @@ pub fn routes() -> Router<AppState> {
 /// `{items, failed}`. There is no permission check here: each source returns
 /// nothing to an actor that may not read it. No total is sent, because the
 /// kernel's count is not gated by permission.
-async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<InboxView> {
+async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> impl IntoResponse {
     let ctx = Ctx {
         lang: None,
         actor: user,
@@ -21,5 +27,9 @@ async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> 
         ids: state.ids.clone(),
         cause: None,
     };
-    Json(state.inbox.waiting(&ctx).await)
+    // Drafts and proposal inputs are personal data: never kept by a cache.
+    (
+        [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(state.inbox.waiting(&ctx).await),
+    )
 }
