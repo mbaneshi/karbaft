@@ -229,7 +229,7 @@ main section:not(.band) .card p{font-size:.8125rem;line-height:1.25rem;color:rgb
 .tf-footer .tf-foot-grid>div>p:last-child{margin-bottom:0}
 /* v18: board cards, shapes table, closing card */
 .board-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1.25rem;list-style:none;padding:0;margin:0}
-@media(min-width:48rem){.board-grid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:64rem){.board-grid{grid-template-columns:repeat(4,1fr)}}
 .board-grid li{margin:0}
 .board-card{display:flex;flex-direction:column;height:100%;overflow:hidden;border:1px solid rgba(0,0,0,.1);border-radius:1rem;background:rgba(255,255,255,.7);color:var(--ink);text-decoration:none;transition:transform .2s,border-color .2s,box-shadow .2s}
 .board-card:hover{transform:translateY(-2px);border-color:rgba(242,107,33,.6);box-shadow:0 20px 40px -20px rgba(27,42,74,.25)}
@@ -244,3 +244,6 @@ main section:not(.band) .card p{font-size:.8125rem;line-height:1.25rem;color:rgb
 .prose table{width:100%;border-collapse:collapse;font-size:.75rem;line-height:1rem;margin:2rem 0 0}
 .prose th{padding:.5rem 1rem .5rem 0;text-align:start;font-size:.75rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:rgba(20,32,46,.65);border-bottom:1px solid rgba(0,0,0,.1)}
 .prose td{padding:.75rem 1rem .75rem 0;vertical-align:top;border-bottom:1px solid rgba(0,0,0,.06);color:var(--ink)}
+
+/* v19 shapes table: hull dims on line 1, metric size on line 2 (markdown *em* in the cell) */
+.prose td em{display:block;font-style:normal;color:rgba(20,32,46,.6)}
