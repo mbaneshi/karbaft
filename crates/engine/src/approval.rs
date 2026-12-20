@@ -10,10 +10,13 @@ use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
 use async_trait::async_trait;
 use chrono::Duration;
-use karb_core::command::CommandError;
+use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
 use karb_core::proposal::{ApproveGuard, NewProposal, Proposal, ProposalError, Proposals, refused};
-use serde_json::Value;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 /// The origin the engine files its proposals under.
@@ -30,13 +33,16 @@ pub enum ApprovalError {
 #[derive(Clone)]
 pub struct ApprovalStore {
     proposals: Proposals,
+    /// Only for the list command's audit event.
+    pool: SqlitePool,
     ttl: Duration,
 }
 
 impl ApprovalStore {
-    pub fn new(proposals: Proposals) -> ApprovalStore {
+    pub fn new(proposals: Proposals, pool: SqlitePool) -> ApprovalStore {
         ApprovalStore {
             proposals,
+            pool,
             ttl: Duration::hours(DEFAULT_TTL_HOURS),
         }
     }
@@ -153,4 +159,133 @@ impl ApproveGuard for EngineGuard {
         }
         Ok(())
     }
+}
+
+/// An engine approval waiting for a decision, as `engine.approval.list`
+/// shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PendingApproval {
+    pub id: String,
+    pub run_id: String,
+    pub tool: String,
+    pub input: Value,
+    pub content_hash: String,
+    pub summary: String,
+    pub provenance: String,
+    pub requested_at: String,
+    pub step_no: Option<i64>,
+    pub expires_at: Option<String>,
+}
+
+impl From<Proposal> for PendingApproval {
+    fn from(p: Proposal) -> PendingApproval {
+        // The key is `<run id>:<step_no>`; split at the last colon.
+        let (run_id, step_no) = match p.key.rsplit_once(':') {
+            Some((run, step)) => (run.to_owned(), step.parse().ok()),
+            None => (p.key.clone(), None),
+        };
+        PendingApproval {
+            id: p.id,
+            run_id,
+            tool: p.command,
+            input: p.input,
+            content_hash: p.content_hash,
+            summary: p.summary,
+            provenance: p.provenance,
+            requested_at: p.created_at,
+            step_no,
+            expires_at: Some(p.expires_at),
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct DecideInput {
+    pub id: String,
+    pub approve: bool,
+}
+
+/// `engine.approval.decide`: an alias of `proposal.decide` for proposals the
+/// engine filed, so a role that holds only `engine:approve` keeps working.
+struct DecideApproval(ApprovalStore);
+
+#[async_trait]
+impl Command for DecideApproval {
+    const NAME: &'static str = "engine.approval.decide";
+    const DESCRIPTION: &'static str = "Approves or rejects a pending agent action.";
+    const PERMISSION: &'static str = "engine:approve";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = DecideInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DecideInput) -> Result<Value, CommandError> {
+        // Another origin's proposal, or none, is not found here: this
+        // permission does not reach the assistant's proposals.
+        let origin = self.0.proposals.origin(&input.id).await?;
+        if origin.as_deref() != Some(ORIGIN) {
+            return Err(CommandError::NotFound(format!("approval {}", input.id)));
+        }
+        self.0.proposals.decide(ctx, &input.id, input.approve).await
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct ListInput {}
+
+struct ListApprovals(ApprovalStore);
+
+#[async_trait]
+impl Command for ListApprovals {
+    const NAME: &'static str = "engine.approval.list";
+    const DESCRIPTION: &'static str =
+        "Lists pending agent actions awaiting approval, oldest first.";
+    const PERMISSION: &'static str = "engine:approve";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ListInput;
+    type Output = Vec<PendingApproval>;
+
+    /// Like `knowledge.search`, a read that logs that it read (K1: every
+    /// command is audited); the event holds only the count.
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        _input: ListInput,
+    ) -> Result<Vec<PendingApproval>, CommandError> {
+        let pending: Vec<PendingApproval> = self
+            .0
+            .proposals
+            .pending(Some(ORIGIN))
+            .await?
+            .into_iter()
+            .map(PendingApproval::from)
+            .collect();
+        let mut tx = self
+            .0
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "proposal",
+                entity_id: "pending",
+                event: "proposal.listed",
+                before: None,
+                after: Some(json!({"count": pending.len(), "origin": ORIGIN})),
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        Ok(pending)
+    }
+}
+
+/// Registers `engine.approval.decide` and `engine.approval.list`.
+pub fn register_approval_commands(commands: &mut Commands, store: ApprovalStore) {
+    commands.register(DecideApproval(store.clone()));
+    commands.register(ListApprovals(store));
 }

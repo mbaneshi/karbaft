@@ -1,6 +1,6 @@
 //! The engine's human-facing commands, registered in one place:
-//! control switches (`engine.pause_*`,
-//! `engine.hold_outbox`) and the daily cap raise (`engine.budget.raise_today`).
+//! approvals (`engine.approval.*`, aliases over the kernel's proposals),
+//! control switches (`engine.pause_*`, `engine.hold_outbox`) and the daily cap raise (`engine.budget.raise_today`).
 //! Every one is `Autonomy::Never`: no agent can call it.
 //!
 //! What phase A deliberately leaves out:
@@ -10,6 +10,7 @@
 //!   before an exchange rate is known) is booked at the flat
 //!   `estimate_per_call_usd`, which under-counts whenever the call cost more.
 
+use crate::approval::{ApprovalStore, register_approval_commands};
 use crate::budget::BudgetGuard;
 use crate::control::{Control, register_control_commands};
 use async_trait::async_trait;
@@ -23,7 +24,13 @@ use serde_json::{Value, json};
 const MAX_RAISE_USD: f64 = 1_000_000.0;
 
 /// Registers every `engine.*` command on the shared registry.
-pub fn register_engine_commands(commands: &mut Commands, control: Control, budgets: BudgetGuard) {
+pub fn register_engine_commands(
+    commands: &mut Commands,
+    approvals: ApprovalStore,
+    control: Control,
+    budgets: BudgetGuard,
+) {
+    register_approval_commands(commands, approvals);
     register_control_commands(commands, control);
     commands.register(RaiseToday(budgets));
 }

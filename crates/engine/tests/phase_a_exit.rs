@@ -300,7 +300,7 @@ async fn setup(cost: FlatCost) -> T {
         "engine",
         Arc::new(EngineGuard::new(pool.clone(), control.clone())),
     );
-    let approvals = ApprovalStore::new(proposals.clone());
+    let approvals = ApprovalStore::new(proposals.clone(), pool.clone());
     let budgets = BudgetGuard::new(
         pool.clone(),
         clock.clone(),

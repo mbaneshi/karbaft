@@ -7,7 +7,7 @@ use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
-use karb_engine::approval::{ApprovalError, ApprovalStore};
+use karb_engine::approval::{ApprovalError, ApprovalStore, register_approval_commands};
 use karb_engine::identity::{role_actor, tool_permissions};
 use karb_engine::policy::{GateDecision, RiskTier, check_against_registry, gate};
 use karb_engine::schema;
@@ -350,7 +350,7 @@ async fn setup(max_pending: u32) -> T {
     ));
     let ctx = Ctx {
         lang: None,
-        actor: human(&["engine:approve"]),
+        actor: human(&["engine:approve", "proposal:decide"]),
         clock: clock.clone(),
         ids: Arc::new(UuidV7),
         cause: None,
@@ -358,7 +358,7 @@ async fn setup(max_pending: u32) -> T {
     let proposals = Proposals::new(pool.clone(), clock);
     proposals.limit("engine", max_pending);
     T {
-        store: ApprovalStore::new(proposals.clone()),
+        store: ApprovalStore::new(proposals.clone(), pool.clone()),
         proposals,
         pool,
         ctx,
@@ -384,28 +384,33 @@ async fn agent_cannot_decide_approval() {
     let t = setup(20).await;
     let id = request(&t, &json!({"to": "a"})).await.unwrap();
     let agent_ctx = Ctx {
-        actor: Actor::agent_for(&human(&["engine:approve"])),
+        actor: Actor::agent_for(&human(&["engine:approve", "proposal:decide"])),
         ..t.ctx.clone()
     };
     let err = t.proposals.decide(&agent_ctx, &id, true).await.unwrap_err();
     assert!(matches!(err, CommandError::Forbidden { .. }));
     assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Pending);
 
-    // Also unreachable through the command pipeline: Autonomy::Never.
+    // Also unreachable through the command pipeline, by autonomy `Never`
+    // alone: the agent holds both decide permissions.
     let cmds = commands_of(&t);
-    let agent_ctx = Ctx {
-        actor: Actor::agent_for(&human(&["engine:approve"])),
-        ..t.ctx.clone()
-    };
-    let err = cmds
-        .run(
-            &agent_ctx,
-            "proposal.decide",
-            json!({"id": id, "approve": true}),
-        )
-        .await
-        .unwrap_err();
-    assert!(matches!(err, CommandError::Forbidden { .. }));
+    for name in ["proposal.decide", "engine.approval.decide"] {
+        let agent_ctx = Ctx {
+            actor: Actor::agent_for(&human(&["engine:approve", "proposal:decide"])),
+            ..t.ctx.clone()
+        };
+        let err = cmds
+            .run(&agent_ctx, name, json!({"id": id, "approve": true}))
+            .await
+            .unwrap_err();
+        match err {
+            CommandError::Forbidden { reason } => {
+                assert!(reason.contains("agents may not run"), "{name}: {reason}")
+            }
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    assert_eq!(t.store.status(&id).await.unwrap(), ApprovalStatus::Pending);
 }
 
 #[tokio::test]
@@ -490,6 +495,44 @@ async fn decide_flow_events_and_lookup() {
 }
 
 #[tokio::test]
+async fn list_command_returns_pending_oldest_first() {
+    let t = setup(20).await;
+    let a = request(&t, &json!({"n": 1})).await.unwrap();
+    let b = request(&t, &json!({"n": 2})).await.unwrap();
+    t.proposals.decide(&t.ctx, &a, false).await.unwrap();
+    let cmds = commands_of(&t);
+    let out = cmds
+        .run(&t.ctx, "engine.approval.list", json!({}))
+        .await
+        .unwrap();
+    let ids: Vec<&str> = out
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [b.as_str()]);
+    // The old shape: run and step come from the key.
+    assert_eq!(out[0]["run_id"], "r1");
+    assert_eq!(out[0]["step_no"], 1);
+    assert_eq!(out[0]["tool"], "send_email");
+    cmds.run(
+        &t.ctx,
+        "engine.approval.decide",
+        json!({"id": b, "approve": false}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(t.store.status(&b).await.unwrap(), ApprovalStatus::Rejected);
+    let audit: (String, Option<String>) =
+        sqlx::query_as("SELECT event, after FROM event_log WHERE event = 'proposal.listed'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert!(audit.1.unwrap().contains("\"count\":1"));
+}
+
+#[tokio::test]
 async fn same_pending_request_is_not_duplicated() {
     let t = setup(20).await;
     let input = json!({"to": "a"});
@@ -570,13 +613,18 @@ fn t0() -> chrono::DateTime<Utc> {
 fn store_at(t: &T, at: chrono::DateTime<Utc>) -> (Proposals, ApprovalStore) {
     let proposals = Proposals::new(t.pool.clone(), Arc::new(FixedClock(at)));
     proposals.limit("engine", 20);
-    (proposals.clone(), ApprovalStore::new(proposals))
+    (
+        proposals.clone(),
+        ApprovalStore::new(proposals, t.pool.clone()),
+    )
 }
 
-/// A registry holding `proposal.decide`, bound to the test's proposals.
+/// A registry holding `proposal.decide` and the engine's aliases, bound to
+/// the test's proposals.
 fn commands_of(t: &T) -> Arc<Commands> {
     let mut cmds = Commands::new(Arc::new(RolePolicy));
     t.proposals.register_commands(&mut cmds);
+    register_approval_commands(&mut cmds, t.store.clone());
     let cmds = Arc::new(cmds);
     t.proposals.bind(&cmds);
     cmds

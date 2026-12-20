@@ -89,7 +89,7 @@ fn human_actor() -> Actor {
     Actor {
         sub: "u1".into(),
         username: "founder".into(),
-        perms: vec!["engine:approve".into(), "test:write".into()],
+        perms: vec!["test:write".into()],
         kind: ActorKind::Human,
     }
 }
@@ -119,7 +119,7 @@ async fn setup() -> T {
         "engine",
         Arc::new(EngineGuard::new(pool.clone(), control.clone())),
     );
-    let store = ApprovalStore::new(proposals.clone());
+    let store = ApprovalStore::new(proposals.clone(), pool.clone());
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(TestWrite(pool.clone()));
     let commands = Arc::new(commands);
@@ -386,7 +386,7 @@ async fn reapproving_after_the_effect_happened_is_not_held_by_a_switch() {
 }
 
 #[tokio::test]
-async fn a_parked_run_resumes_with_the_result_of_the_approved_command() {
+async fn after_an_approval_the_adapter_reports_what_the_runner_reads() {
     let t = setup().await;
     let p = parked(&t, "test.write", write_input()).await;
     assert_eq!(

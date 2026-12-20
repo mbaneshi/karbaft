@@ -780,6 +780,28 @@ async fn proposal(w: &World) -> String {
         .unwrap()
 }
 
+/// A pending proposal `k1-proposal` of `origin` for `post.create`.
+async fn file_proposal(w: &World, origin: &str, key: &str) {
+    let input = json!({"data": sample("post", 1)});
+    sqlx::query(
+        "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                               provenance, effect_key, proposed_by, created_at, expires_at)
+         VALUES ('k1-proposal', ?, ?, 'post.create', ?, ?, 'خلاصه',
+                 'untrusted', 'k1:effect', 'agent-1', ?, ?)",
+    )
+    .bind(origin)
+    .bind(key)
+    .bind(input.to_string())
+    .bind(karb_core::proposal::content_hash("post.create", &input))
+    .bind(karb_core::clock::to_db(w.state.clock.now()))
+    .bind(karb_core::clock::to_db(
+        w.state.clock.now() + chrono::Duration::hours(1),
+    ))
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+}
+
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
@@ -1095,24 +1117,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         // `crates/server/tests/engine_approval.rs`. The row is written here
         // because the table is infrastructure.
         "proposal.decide" => {
-            let input = json!({"data": sample("post", 1)});
-            sqlx::query(
-                "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
-                                       provenance, effect_key, proposed_by, created_at, expires_at)
-                 VALUES ('k1-proposal', 'k1', 'k1-key', 'post.create', ?, ?, 'خلاصه',
-                         'untrusted', 'k1:effect', 'agent-1', ?, ?)",
-            )
-            .bind(input.to_string())
-            .bind(karb_core::proposal::content_hash("post.create", &input))
-            .bind(karb_core::clock::to_db(w.state.clock.now()))
-            .bind(karb_core::clock::to_db(
-                w.state.clock.now() + chrono::Duration::hours(1),
-            ))
-            .execute(&w.state.pool)
-            .await
-            .unwrap();
+            file_proposal(w, "k1", "k1-key").await;
             json!({"id": "k1-proposal", "approve": false})
         }
+        // The same, filed by the engine: the old command name still decides it.
+        "engine.approval.decide" => {
+            file_proposal(w, "engine", "k1-run:1").await;
+            json!({"id": "k1-proposal", "approve": false})
+        }
+        // A read that logs only that it listed.
+        "engine.approval.list" => json!({}),
         "engine.pause_role" => json!({"role": "writer", "on": true}),
         "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
@@ -1466,6 +1480,8 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // Read only; writes its audit event and nothing else.
+    "engine.approval.list",
     // Read only; writes its audit event and nothing else.
     "knowledge.search",
     // The shop's three reads exist only in a build with the `shop` feature

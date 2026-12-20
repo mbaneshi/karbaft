@@ -80,9 +80,9 @@ pub(crate) async fn engine_boot(
         Arc::new(EngineGuard::new(pool.clone(), control.clone())),
     );
     Ok(EngineBoot {
-        approvals: ApprovalStore::new(proposals.clone()).with_ttl(chrono::Duration::hours(
-            i64::from(budgets.approval_ttl_hours),
-        )),
+        approvals: ApprovalStore::new(proposals.clone(), pool.clone()).with_ttl(
+            chrono::Duration::hours(i64::from(budgets.approval_ttl_hours)),
+        ),
         control,
         budgets: BudgetGuard::new(pool.clone(), clock.clone(), budgets, sink.clone()),
         sink,

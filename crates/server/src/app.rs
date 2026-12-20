@@ -609,6 +609,7 @@ async fn build_parts(
         crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids, &proposals).await?;
     register_engine_commands(
         &mut commands,
+        engine.approvals.clone(),
         engine.control.clone(),
         engine.budgets.clone(),
     );

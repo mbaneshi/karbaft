@@ -308,6 +308,16 @@ impl Proposals {
         Ok(pinned == content_hash(command, input))
     }
 
+    /// The origin of a proposal in any status; `None` for an unknown id.
+    pub async fn origin(&self, id: &str) -> anyhow::Result<Option<String>> {
+        Ok(
+            sqlx::query_scalar("SELECT origin FROM proposal WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     /// What the approved command returned, when something is stored.
     pub async fn result(&self, id: &str) -> anyhow::Result<Option<Value>> {
         let row: Option<Option<String>> =

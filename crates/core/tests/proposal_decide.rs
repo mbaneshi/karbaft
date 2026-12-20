@@ -702,6 +702,34 @@ async fn an_agent_cannot_decide() {
     assert_eq!(count(&t, "test_thing.created").await, 0);
 }
 
+/// Nobody approves what they could not do themselves: the approved command
+/// runs under the approver's own permissions.
+#[tokio::test]
+async fn an_approver_without_the_commands_permission_cannot_approve() {
+    let t = setup().await;
+    let p = filed(&t, "test.write", write_input()).await;
+    let weak = Ctx {
+        actor: Actor {
+            perms: vec!["proposal:decide".into()],
+            ..human_actor()
+        },
+        ..t.human.clone()
+    };
+    let err = t.props.decide(&weak, &p.id, true).await.unwrap_err();
+    match &err {
+        CommandError::Forbidden { reason } => assert!(reason.contains("test:write"), "{reason}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(status_of(&t, &p.id).await, "pending");
+    assert_eq!(count(&t, "proposal.decided").await, 0);
+    assert_eq!(count(&t, "test_thing.created").await, 0);
+
+    // A human who holds it approves the same proposal.
+    let out = t.props.decide(&t.human, &p.id, true).await.unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(count(&t, "test_thing.created").await, 1);
+}
+
 #[tokio::test]
 async fn a_guard_refusal_keeps_the_proposal_pending_and_rejection_still_works() {
     let t = setup().await;
