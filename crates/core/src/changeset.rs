@@ -459,6 +459,19 @@ impl Changesets {
         Ok(out)
     }
 
+    /// Proposed changesets, oldest first, at most `limit`, as stored: no
+    /// preview is built, so reading costs nothing beyond the rows.
+    async fn oldest_proposed(&self, limit: u32) -> anyhow::Result<Vec<ChangesetView>> {
+        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM changeset WHERE status = 'proposed'
+             ORDER BY created_at ASC, id ASC LIMIT ?"
+        )))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(stored).collect()
+    }
+
     async fn view(
         &self,
         conn: &mut SqliteConnection,
@@ -1117,12 +1130,23 @@ impl InboxSource for Changesets {
         if !ctx.actor.can("changeset:read") {
             return Ok(Vec::new());
         }
-        // `list` is newest first; the inbox is oldest first.
-        let mut views = self.list(Some("proposed")).await?;
-        views.reverse();
-        Ok(views
+        let mut conn = self.pool.acquire().await?;
+        let mut out = Vec::new();
+        for stored in self.oldest_proposed(limit).await? {
+            let id = stored.id.clone();
+            // One unreadable changeset is still listed, without its preview;
+            // the log names its id only.
+            let v = match self.view(&mut conn, stored.clone()).await {
+                Ok(v) => v,
+                Err(_) => {
+                    tracing::warn!(changeset = %id, "changeset preview failed");
+                    stored
+                }
+            };
+            out.push(v);
+        }
+        Ok(out
             .into_iter()
-            .take(limit as usize)
             .map(|v| InboxItem {
                 source: "changeset",
                 approve: Some(Call {

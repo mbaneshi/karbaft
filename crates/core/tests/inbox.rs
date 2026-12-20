@@ -32,6 +32,7 @@ struct T {
     clock: Arc<ManualClock>,
     props: Proposals,
     changesets: Changesets,
+    pool: sqlx::SqlitePool,
     commands: Arc<Commands>,
     admin: Actor,
     page_id: String,
@@ -101,6 +102,7 @@ async fn setup() -> T {
     let mut t = T {
         _dir: dir,
         clock,
+        pool,
         props,
         changesets,
         commands,
@@ -219,6 +221,10 @@ async fn a_reader_sees_only_what_they_may_read() {
     let view = inbox.waiting(&reader).await;
     assert_eq!(view.items.len(), 1);
     assert_eq!(view.items[0].source, "changeset");
+    let proposals_only = ctx_for(&t, actor(&["proposal:read"], ActorKind::Human));
+    let view = inbox.waiting(&proposals_only).await;
+    assert_eq!(view.items.len(), 1);
+    assert_eq!(view.items[0].source, "proposal");
     let nobody = ctx_for(&t, actor(&[], ActorKind::Human));
     let view = inbox.waiting(&nobody).await;
     assert!(view.items.is_empty());
@@ -321,4 +327,64 @@ async fn a_stale_changeset_is_flagged() {
         .unwrap();
     let after = inbox(&t).waiting(&ctx).await;
     assert_eq!(after.items[0].detail["stale"], true);
+}
+
+#[tokio::test]
+async fn the_changeset_source_returns_the_oldest_when_more_than_the_limit_wait() {
+    let t = setup().await;
+    let mut ids = Vec::new();
+    for n in 0..5 {
+        ids.push(propose_changeset(&t, &format!("c{n}")).await);
+    }
+    let ctx = ctx_for(&t, t.admin.clone());
+    let items = t.changesets.waiting(&ctx, 3).await.unwrap();
+    let got: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(got, [&ids[0][..], &ids[1][..], &ids[2][..]]);
+    assert_eq!(t.changesets.count().await.unwrap(), 5);
+}
+
+#[tokio::test]
+async fn a_changeset_whose_preview_fails_is_still_listed() {
+    let t = setup().await;
+    let ctx = ctx_for(&t, t.admin.clone());
+    let about = json!({
+        "slug": "about", "title": "درباره", "published": true,
+        "doc": {"sections": [
+            {"blocks": [{"id": "hero", "type": "hero", "props": {"title": "x"}}]},
+        ]}
+    });
+    let out = t
+        .commands
+        .run(&ctx, "page.create", json!({"data": about}))
+        .await
+        .unwrap();
+    let about_id = out["id"].as_str().unwrap().to_owned();
+    let broken = propose_changeset(&t, "broken").await;
+    tick(&t);
+    let healthy = t
+        .changesets
+        .propose(
+            &ctx,
+            "healthy",
+            vec![Op {
+                command: "page.set_block".into(),
+                input: json!({"page_id": about_id, "version": 1, "block_id": "hero",
+                              "props": {"title": "y"}}),
+            }],
+            None,
+        )
+        .await
+        .unwrap();
+    // The first changeset's page now holds JSON the preview cannot read.
+    sqlx::query("UPDATE site_page SET data = '{\"slug\": 5}' WHERE id = ?")
+        .bind(&t.page_id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let view = inbox(&t).waiting(&ctx).await;
+    assert!(view.failed.is_empty(), "{:?}", view.failed);
+    let got: Vec<&str> = view.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(got, [broken.as_str(), healthy.as_str()]);
+    assert_eq!(view.items[0].detail, json!({"stale": false, "pages": []}));
+    assert_eq!(view.items[1].detail["pages"], json!(["about"]));
 }
