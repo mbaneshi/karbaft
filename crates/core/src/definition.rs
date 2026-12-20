@@ -1,0 +1,177 @@
+//! A Definition is the one checked description of a type: a page block or a
+//! record, its JSON Schema and the `x-` keywords that annotate it. Map:
+//! `docs/superpowers/plans/2026-12-20-ui-primitives.md` (primitive 1).
+
+use serde::Serialize;
+use serde_json::Value;
+
+/// Where a keyword may appear. Documentation for the table and its JSON
+/// export; stage 1 checks names, value types and values, not placement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum On {
+    Any,
+    Field,
+    Object,
+    Enum,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ValueKind {
+    String,
+    Bool,
+    Integer,
+    Strings,
+    Object,
+    Array,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Keyword {
+    pub name: &'static str,
+    pub on: On,
+    pub value: ValueKind,
+    /// One plain line.
+    pub meaning: &'static str,
+}
+
+macro_rules! keywords {
+    ($($name:literal, $on:ident, $value:ident, $meaning:literal;)+) => {
+        &[$(Keyword { name: $name, on: On::$on, value: ValueKind::$value, meaning: $meaning }),+]
+    };
+}
+
+/// Every `x-` keyword a schema served by Karb may carry. A keyword enters
+/// this table only together with the code that reads it.
+#[rustfmt::skip]
+pub const VOCABULARY: &[Keyword] = keywords![
+    "x-label", Any, String, "Persian label";
+    "x-widget", Field, String, "which form widget, one of WIDGETS";
+    "x-hint", Field, String, "one plain line under the field";
+    "x-order", Object, Strings, "the visible fields, in form order";
+    "x-labels", Enum, Strings, "Persian label per enum value, same order";
+    "x-ref", Field, String, "the id of a row of another record type";
+    "x-icon", Object, String, "the menu icon of a record's list";
+    "x-description", Object, String, "one plain Persian line on what a record holds";
+    "x-hidden", Field, Bool, "saved, never shown on the form";
+    "x-section", Object, String, "the menu section of a record";
+    "x-type", Field, String, "a semantic type the kernel normalizes, one of TYPES";
+    "x-menu", Object, Bool, "whether a record has a menu entry";
+    "x-menu-order", Object, Integer, "the place of a record in its menu section";
+    "x-menu-advanced", Object, Bool, "the menu entry sits under \"advanced\"";
+    "x-show-when", Field, Object, "shown only while other fields hold given values";
+    "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
+    "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
+    "x-timezone", Field, String, "the site's timezone (added by the server)";
+    "x-translatable", Field, Bool, "an owner's text that a translation may replace";
+];
+
+/// The values `x-widget` may name: the dashboard's `WIDGETS`
+/// (`web/dashboard/src/lib/SchemaForm.svelte`), in the same order.
+#[rustfmt::skip]
+pub const WIDGETS: &[&str] = &[
+    "text", "textarea", "datetime", "date", "image", "link", "color", "number",
+    "boolean", "select", "markdown", "bale_link", "blocks", "image_file",
+];
+
+/// The values `x-type` may name.
+pub const TYPES: &[&str] = &[crate::types::PHONE];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeywordError {
+    /// JSON pointer of the schema node that carries the keyword.
+    pub at: String,
+    pub keyword: String,
+    /// "keyword.unknown", "keyword.value", "widget.unknown" or "type.unknown".
+    pub code: &'static str,
+}
+
+impl std::fmt::Display for KeywordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {} at {}", self.code, self.keyword, self.at)
+    }
+}
+
+/// Every keyword problem in `schema`, in walk order. Empty means it passes.
+pub fn check_schema(schema: &Value) -> Vec<KeywordError> {
+    let mut out = Vec::new();
+    walk(schema, "", &mut out);
+    out
+}
+
+fn value_fits(kind: ValueKind, v: &Value) -> bool {
+    match kind {
+        ValueKind::String => v.is_string(),
+        ValueKind::Bool => v.is_boolean(),
+        ValueKind::Integer => v.is_i64(),
+        ValueKind::Strings => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
+        ValueKind::Object => v.is_object(),
+        ValueKind::Array => v.is_array(),
+    }
+}
+
+fn keyword_error(name: &str, v: &Value) -> Option<&'static str> {
+    let Some(k) = VOCABULARY.iter().find(|k| k.name == name) else {
+        return Some("keyword.unknown");
+    };
+    let named = |list: &[&str]| v.as_str().is_some_and(|s| list.contains(&s));
+    if !value_fits(k.value, v) {
+        Some("keyword.value")
+    } else if name == "x-widget" && !named(WIDGETS) {
+        Some("widget.unknown")
+    } else if name == "x-type" && !named(TYPES) {
+        Some("type.unknown")
+    } else {
+        None
+    }
+}
+
+fn walk(node: &Value, at: &str, out: &mut Vec<KeywordError>) {
+    let Some(o) = node.as_object() else { return };
+    for (key, v) in o {
+        if key.starts_with("x-") {
+            if let Some(code) = keyword_error(key, v) {
+                out.push(KeywordError {
+                    at: at.to_owned(),
+                    keyword: key.clone(),
+                    code,
+                });
+            }
+            continue;
+        }
+        let here = format!("{at}/{key}");
+        match key.as_str() {
+            "properties" | "$defs" | "definitions" | "patternProperties" => {
+                for (name, sub) in v.as_object().into_iter().flatten() {
+                    let name = name.replace('~', "~0").replace('/', "~1");
+                    walk(sub, &format!("{here}/{name}"), out);
+                }
+            }
+            "items" | "additionalProperties" | "not" | "if" | "then" | "else" | "contains" => {
+                walk(v, &here, out)
+            }
+            "anyOf" | "oneOf" | "allOf" | "prefixItems" => {
+                for (i, sub) in v.as_array().into_iter().flatten().enumerate() {
+                    walk(sub, &format!("{here}/{i}"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// [`check_schema`] as a boot error naming the module and the type.
+pub fn ensure_schema(module: &str, type_: &str, schema: &Value) -> anyhow::Result<()> {
+    let errors = check_schema(schema);
+    anyhow::ensure!(
+        errors.is_empty(),
+        "module {module}: {type_}: {}",
+        errors
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ")
+    );
+    Ok(())
+}
