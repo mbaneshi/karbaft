@@ -68,6 +68,8 @@ pub struct AppState {
     /// Queued agent writes awaiting a person's approval.
     pub changesets: Changesets,
     pub proposals: Proposals,
+    /// Everything waiting for a person: proposals, changesets and module sources.
+    pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
@@ -623,6 +625,12 @@ async fn build_parts(
         commands.clone(),
         modules.jobs(),
     )?);
+    // Two sources of the kernel's own, then whatever modules declare. A
+    // duplicate source name stops the boot with the kernel's message.
+    let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
+        vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
+    sources.extend(modules.inbox_sources());
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
     // An approved proposal runs its command through the registry too.
@@ -698,6 +706,7 @@ async fn build_parts(
         entities,
         changesets,
         proposals,
+        inbox,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
