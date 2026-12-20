@@ -500,6 +500,7 @@ pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
         .map(|s| Section {
             band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
             spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
+            anchor: s["anchor"].as_str().map(str::to_owned),
             blocks: s["blocks"]
                 .as_array()
                 .into_iter()
@@ -746,6 +747,7 @@ pub(crate) async fn render_page_in(
             context! {
                 band => s.band.map(Band::name),
                 spacing => s.spacing.map(Spacing::name),
+                anchor => &s.anchor,
                 blocks => blocks,
             }
         })
