@@ -1,0 +1,247 @@
+//! NC-14 (#438): old addresses answer 301 or 410 where the site would
+//! otherwise answer 404, and never hide a live page.
+
+#![cfg(feature = "redirects")]
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config};
+use karb_server::app::build_app;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+async fn site() -> (Router, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    // Built at run time so no secret-looking literal sits in the source.
+    let pw = format!("pw-{}-redirects", std::process::id());
+    create_user(&state.pool, "admin", &pw, "admin")
+        .await
+        .unwrap();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": "admin", "password": pw}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    (app, cookie, dir)
+}
+
+async fn post(app: &Router, cookie: &str, uri: &str, body: Value) -> (StatusCode, String) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+async fn rule(
+    app: &Router,
+    cookie: &str,
+    from: &str,
+    to: &str,
+    kind: &str,
+) -> (StatusCode, String) {
+    post(
+        app,
+        cookie,
+        "/v1/entities/redirects_rule",
+        json!({"data": {"from": from, "to": to, "kind": kind}}),
+    )
+    .await
+}
+
+async fn get(app: &Router, method: &str, uri: &str) -> (StatusCode, Option<String>, String) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        location,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+#[tokio::test]
+async fn prefix_rule_moves_get_and_head_but_not_post() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = rule(&app, &cookie, "/articles/*", "/blog/*", "moved").await;
+    assert!(s.is_success(), "{s} {b}");
+    for method in ["GET", "HEAD"] {
+        let (status, location, _) = get(&app, method, "/articles/foo").await;
+        assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "{method}");
+        assert_eq!(location.as_deref(), Some("/blog/foo"));
+    }
+    let (status, _, _) = get(&app, "POST", "/articles/foo").await;
+    assert_ne!(status, StatusCode::MOVED_PERMANENTLY);
+}
+
+#[tokio::test]
+async fn persian_address_matches_raw_and_escaped_and_a_bad_escape_is_refused_plainly() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = rule(&app, &cookie, "/مقاله-قدیمی", "/blog/new", "moved").await;
+    assert!(s.is_success(), "{s} {b}");
+    let (status, location, _) = get(
+        &app,
+        "GET",
+        "/%D9%85%D9%82%D8%A7%D9%84%D9%87-%D9%82%D8%AF%DB%8C%D9%85%DB%8C",
+    )
+    .await;
+    assert_eq!(status, StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(location.as_deref(), Some("/blog/new"));
+    // The framework answers 400 to a path that is not UTF-8 before any handler
+    // runs; either way it is a plain refusal, never a redirect or a crash.
+    let (status, location, _) = get(&app, "GET", "/%FF%FE").await;
+    assert!(
+        matches!(status, StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST),
+        "{status}"
+    );
+    assert!(location.is_none());
+}
+
+#[tokio::test]
+async fn nested_html_address_and_its_trailing_slash_land_in_one_hop() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = rule(
+        &app,
+        &cookie,
+        "/blog/n8n/ch01-mindset.html",
+        "/blog/n8n-ch01-mindset",
+        "moved",
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    for uri in [
+        "/blog/n8n/ch01-mindset.html",
+        "/blog/n8n/ch01-mindset.html/",
+    ] {
+        let (status, location, _) = get(&app, "GET", uri).await;
+        assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "{uri}");
+        assert_eq!(location.as_deref(), Some("/blog/n8n-ch01-mindset"), "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn gone_answers_410_with_the_not_found_page() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = rule(&app, &cookie, "/old-offer", "", "gone").await;
+    assert!(s.is_success(), "{s} {b}");
+    let (status, location, body) = get(&app, "GET", "/old-offer").await;
+    assert_eq!(status, StatusCode::GONE);
+    assert!(location.is_none());
+    assert!(body.contains("html"), "the site's own not-found page");
+}
+
+#[tokio::test]
+async fn a_live_page_always_wins_over_a_rule() {
+    let (app, cookie, _dir) = site().await;
+    let page = json!({"data": {"slug": "about", "title": "درباره", "published": true,
+        "doc": {"sections": [{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "درباره ما"}}]}]}}});
+    let (s, b) = post(&app, &cookie, "/v1/entities/page", page).await;
+    assert!(s.is_success(), "{s} {b}");
+    let (s, b) = rule(&app, &cookie, "/about", "/elsewhere", "moved").await;
+    assert!(s.is_success(), "{s} {b}");
+    let (status, _, _) = get(&app, "GET", "/about").await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn loops_and_off_site_targets_are_refused_at_save() {
+    let (app, cookie, _dir) = site().await;
+    assert!(
+        rule(&app, &cookie, "/a", "/b", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    let (status, _) = rule(&app, &cookie, "/b", "/a", "moved").await;
+    assert!(!status.is_success(), "a circle must be refused");
+    let (status, _) = rule(&app, &cookie, "/self", "/self", "moved").await;
+    assert!(!status.is_success(), "a rule to itself must be refused");
+    for to in [
+        "https://elsewhere.example/x",
+        "//evil.example",
+        "/a?x=1",
+        "/a#b",
+        "/a\\b",
+    ] {
+        let (status, _) = rule(&app, &cookie, "/c", to, "moved").await;
+        assert!(!status.is_success(), "{to} must be refused");
+    }
+    let (status, _) = rule(&app, &cookie, "/c", "/d", "gone").await;
+    assert!(!status.is_success(), "gone takes no target");
+}
+
+#[tokio::test]
+async fn a_chain_answers_with_the_final_address() {
+    let (app, cookie, _dir) = site().await;
+    assert!(
+        rule(&app, &cookie, "/a", "/b", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    assert!(
+        rule(&app, &cookie, "/b", "/c", "moved")
+            .await
+            .0
+            .is_success()
+    );
+    let (status, location, _) = get(&app, "GET", "/a").await;
+    assert_eq!(status, StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(location.as_deref(), Some("/c"));
+}
+
+#[tokio::test]
+async fn a_site_with_no_rules_answers_as_before() {
+    let (app, _cookie, _dir) = site().await;
+    let (status, _, _) = get(&app, "GET", "/nothing-here").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, location, _) = get(&app, "GET", "/about/").await;
+    assert_eq!(status, StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(location.as_deref(), Some("/about"));
+}

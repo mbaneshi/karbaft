@@ -16,8 +16,9 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 | `journeys` | سفرها | 0.1.0 |  | journeys |
+| `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 
-## Commands (120)
+## Commands (123)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -115,6 +116,9 @@
 | `provider_service.create` | `provider_service:write` | ask | Create a provider_service (خدمتِ پزشک); returns its id and version. |
 | `provider_service.delete` | `provider_service:write` | ask | Delete a provider_service (خدمتِ پزشک); optimistic lock by version, needs approval for agents. |
 | `provider_service.update` | `provider_service:write` | ask | Update a provider_service (خدمتِ پزشک); optimistic lock by version. |
+| `redirects_rule.create` | `redirects_rule:write` | ask | Create a redirects_rule (نشانی قدیمی); returns its id and version. |
+| `redirects_rule.delete` | `redirects_rule:write` | ask | Delete a redirects_rule (نشانی قدیمی); optimistic lock by version, needs approval for agents. |
+| `redirects_rule.update` | `redirects_rule:write` | ask | Update a redirects_rule (نشانی قدیمی); optimistic lock by version. |
 | `resource_pool.create` | `resource_pool:write` | ask | Create a resource_pool (گروه منابع); returns its id and version. |
 | `resource_pool.delete` | `resource_pool:write` | ask | Delete a resource_pool (گروه منابع); optimistic lock by version, needs approval for agents. |
 | `resource_pool.update` | `resource_pool:write` | ask | Update a resource_pool (گروه منابع); optimistic lock by version. |
