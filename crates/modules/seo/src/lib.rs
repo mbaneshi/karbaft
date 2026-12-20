@@ -23,6 +23,14 @@ fn media_id_ok(id: &str) -> bool {
     id.is_empty() || (id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
+/// A full address for a canonical: kept at render time only when it is on
+/// this site's own host (the origin is not known at save).
+fn full_url_ok(url: &str) -> bool {
+    (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.contains(['"', '<', '>', ' ', '\\'])
+        && !url.chars().any(char::is_control)
+}
+
 fn https_ok(url: &str) -> bool {
     url.is_empty()
         || (url.starts_with("https://")
@@ -40,10 +48,23 @@ pub enum Kind {
     None,
 }
 
+/// The owner's JSON-LD: an object, or a list of objects; `None` when it is
+/// not valid JSON of that shape. An empty text is no JSON-LD.
+pub fn jsonld_parse(text: &str) -> Option<Vec<Value>> {
+    let v: Value = serde_json::from_str(text.trim()).ok()?;
+    match v {
+        Value::Object(_) => Some(vec![v]),
+        Value::Array(items) if !items.is_empty() && items.iter().all(Value::is_object) => {
+            Some(items)
+        }
+        _ => None,
+    }
+}
+
 /// What the owner set for one address.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["address", "title", "description", "image", "noindex", "canonical", "kind"],
+    "x-order" = ["address", "title", "description", "image", "noindex", "canonical", "kind", "jsonld"],
     "x-icon" = "search",
     "x-description" = "عنوان، توضیح و تصویر اشتراک هر نشانی برای موتورهای جستجو و پیش‌نمایش پیوند."
 ))]
@@ -69,6 +90,15 @@ pub struct SeoMeta {
     #[serde(default)]
     #[schemars(extend("x-label" = "داده‌های ساختاریافته"))]
     pub kind: Kind,
+    /// JSON-LD exactly as it should be served (an object, or a list of
+    /// objects), for a site moved from another stack. When set it replaces
+    /// the generated JSON-LD of this address.
+    #[serde(default)]
+    #[schemars(
+        length(max = 20000),
+        extend("x-label" = "JSON-LD دلخواه", "x-widget" = "textarea")
+    )]
+    pub jsonld: String,
 }
 
 impl Entity for SeoMeta {
@@ -95,8 +125,11 @@ impl Entity for SeoMeta {
             e.push(("/image".to_owned(), "pattern".to_owned()));
         }
         let canonical = s("canonical");
-        if !canonical.is_empty() && !address::is_site_path(canonical) {
+        if !canonical.is_empty() && !address::is_site_path(canonical) && !full_url_ok(canonical) {
             e.push(("/canonical".to_owned(), "pattern".to_owned()));
+        }
+        if jsonld_parse(s("jsonld")).is_none() && !s("jsonld").trim().is_empty() {
+            e.push(("/jsonld".to_owned(), "pattern".to_owned()));
         }
         e
     }
@@ -311,6 +344,7 @@ async fn load(pool: &SqlitePool, req: &Request<'_>, key: String) -> Result<Facts
             image: m.image,
             noindex: m.noindex,
             canonical: m.canonical,
+            jsonld: jsonld_parse(&m.jsonld).unwrap_or_default(),
             kind: match m.kind {
                 Kind::Auto => String::new(),
                 Kind::Service => "service".into(),

@@ -15,6 +15,9 @@ pub struct Meta {
     pub canonical: String,
     /// `service` or `none`; empty = automatic.
     pub kind: String,
+    /// The owner's JSON-LD objects, served as they are; replaces the
+    /// generated ones.
+    pub jsonld: Vec<Value>,
 }
 
 /// The site-wide row (`seo_site`).
@@ -156,10 +159,19 @@ pub fn apply(html: &str, f: &Facts) -> String {
         head += "<meta name=\"robots\" content=\"noindex\">\n";
     }
     if defaults || meta.is_some() {
-        let target = meta
-            .filter(|m| !m.canonical.is_empty())
-            .map_or_else(|| f.path.clone(), |m| m.canonical.clone());
-        let url = abs(&f.origin, &target);
+        let url = match meta.map(|m| m.canonical.as_str()).filter(|c| !c.is_empty()) {
+            // A full address is kept exactly (a moved site's home canonical
+            // may have no trailing slash), but only on this site's own host.
+            Some(c) if c.starts_with("https://") || c.starts_with("http://") => {
+                if c == f.origin || c.starts_with(&format!("{}/", f.origin)) {
+                    c.to_owned()
+                } else {
+                    abs(&f.origin, &f.path)
+                }
+            }
+            Some(c) => abs(&f.origin, c),
+            None => abs(&f.origin, &f.path),
+        };
         if !out.contains("rel=\"canonical\"") {
             head += &format!("<link rel=\"canonical\" href=\"{}\">\n", escape(&url));
         }
@@ -203,7 +215,15 @@ pub fn apply(html: &str, f: &Facts) -> String {
             "summary"
         };
         head += &format!("<meta name=\"twitter:card\" content=\"{card}\">\n");
-        if let Some(ld) = json_ld(f, &title, &description, image.as_deref()) {
+        let own: Vec<Value> = meta.map(|m| m.jsonld.clone()).unwrap_or_default();
+        let lds = if own.is_empty() {
+            json_ld(f, &title, &description, image.as_deref())
+                .into_iter()
+                .collect()
+        } else {
+            own
+        };
+        for ld in lds {
             head += &format!(
                 "<script type=\"application/ld+json\">{}</script>\n",
                 json_script(&ld)
@@ -462,6 +482,43 @@ mod tests {
         assert_eq!(v["@type"], "Service");
         assert_eq!(v["provider"]["name"], "</script><b>x");
         assert_eq!(out.matches("</script>").count(), 1);
+    }
+
+    #[test]
+    fn the_owners_json_ld_replaces_the_generated_one_and_cannot_close_the_tag() {
+        let mut f = facts("/about");
+        f.site = Some(site());
+        f.meta = Some(Meta {
+            jsonld: vec![
+                json!({"@context": "https://schema.org", "@type": "Dentist", "name": "</script>x"}),
+                json!({"@type": "Person", "name": "ب"}),
+            ],
+            ..Meta::default()
+        });
+        let out = apply(PAGE, &f);
+        assert_eq!(out.matches("application/ld+json").count(), 2);
+        assert_eq!(
+            out.matches("</script>").count(),
+            2,
+            "only the two closing tags"
+        );
+        assert!(out.contains("\"@type\":\"Dentist\""));
+        assert!(!out.contains("Organization"));
+    }
+
+    #[test]
+    fn a_full_canonical_is_kept_exactly_on_the_own_host_only() {
+        let mut f = facts("/");
+        f.meta = Some(Meta {
+            canonical: "https://shop.example".into(),
+            ..Meta::default()
+        });
+        assert!(apply(PAGE, &f).contains("<link rel=\"canonical\" href=\"https://shop.example\">"));
+        f.meta = Some(Meta {
+            canonical: "https://elsewhere.example/x".into(),
+            ..Meta::default()
+        });
+        assert!(apply(PAGE, &f).contains("href=\"https://shop.example/\""));
     }
 
     #[test]

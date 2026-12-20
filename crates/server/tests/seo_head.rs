@@ -222,7 +222,7 @@ async fn bad_rows_are_refused_at_save() {
             &app,
             &cookie,
             "seo_meta",
-            json!({"address": "/b", "canonical": "https://elsewhere.example"})
+            json!({"address": "/b", "canonical": "javascript:alert(1)"})
         )
         .await
         .0
@@ -313,4 +313,37 @@ async fn the_api_and_not_found_pages_are_left_alone() {
     let (status, _, body) = get(&app, "GET", "/healthz").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!body.contains("og:title"));
+}
+
+#[tokio::test]
+async fn a_moved_sites_own_json_ld_and_home_canonical_are_served_as_given() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "home", "خانه").await;
+    let ld = r#"[{"@context":"https://schema.org","@type":"Dentist","name":"دکتر"},{"@type":"Person","name":"</script>x"}]"#;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_meta",
+        json!({"address": "/", "title": "دکتر — متخصص", "canonical": "http://localhost", "jsonld": ld}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/").await;
+    assert!(html.contains("<title>دکتر — متخصص</title>"));
+    assert!(html.contains("\"@type\":\"Dentist\""), "{html}");
+    assert!(html.contains("\"@type\":\"Person\""));
+    assert!(
+        !html.contains("\"name\":\"</script>"),
+        "cannot close the tag"
+    );
+    for bad in ["not json", "[]", "[1]", "\"text\""] {
+        let (s, _) = entity(
+            &app,
+            &cookie,
+            "seo_meta",
+            json!({"address": "/other", "jsonld": bad}),
+        )
+        .await;
+        assert!(!s.is_success(), "{bad} must be refused");
+    }
 }
