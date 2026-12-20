@@ -621,7 +621,7 @@ What each dashboard part does:
 - **The card.** `diff()` in `ChangesetCard.svelte` treats `bind` as one more row (label «داده‌ها», the JSON before and after), so an owner sees a binding before approving it.
 - **Messages.** Persian and English for the six codes, for example `bind.source`: «این منبع داده برای این بلوک وجود ندارد.» / "This data source does not exist for this block."
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/server/tests/binding_action.rs
@@ -646,11 +646,11 @@ it('a binding change is shown on the card', ...)
 test('page editor: a binding is sent as a bind operation', async ({ page }) => { /* body.ops == [{op:'bind', id, bind:{limit: 2}}] */ });
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action the_assistant && pnpm -C web/dashboard test -- pageOps Blocks ChangesetCard`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test agent_turn --test page_change && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
-- [ ] **Step 5: Screenshots.** Page-editor baselines whose fixture page holds a posts or `shop_products` block gain a closed row; regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, open every changed image, check that the only difference is the closed row, and list them in the pull request. No `site-e2e` baseline may change.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action the_assistant && pnpm -C web/dashboard test -- pageOps Blocks ChangesetCard`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test agent_turn --test page_change && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
+- [x] **Step 5: Screenshots.** Page-editor baselines whose fixture page holds a posts or `shop_products` block gain a closed row; regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, open every changed image, check that the only difference is the closed row, and list them in the pull request. No `site-e2e` baseline may change.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates web/dashboard && git commit -m "feat(dashboard): the owner and the assistant set a block's binding; the card shows it (#670)"

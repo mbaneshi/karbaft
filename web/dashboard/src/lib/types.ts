@@ -32,6 +32,8 @@ export interface FieldSchema {
 	'x-block-groups'?: { id: string; label: string }[];
 	/** On a `blocks` field: the style keys a section and a page block take, each a choice of steps. */
 	'x-style'?: { section: ObjectSchema; block: ObjectSchema };
+	/** On a `blocks` field: the public sources a block that reads may name (UI primitives stage 4a). */
+	'x-sources'?: SourceInfo[];
 	/** An object field's own fields: the form shows them as a group. */
 	properties?: Record<string, FieldSchema>;
 	/** On an object field: its fields in form order. */
@@ -58,6 +60,23 @@ export interface BlockDef {
 	hint?: string;
 	/** English, for the agent. */
 	description?: string;
+	/** What the block reads (UI primitives stage 4a): its source and how its props make the default. */
+	reads?: BlockReads;
+}
+
+/** A public source a block may read: its filters and its maximum. */
+export interface SourceInfo {
+	name: string;
+	label: string;
+	filters: string[];
+	max_limit: number;
+}
+
+export interface BlockReads {
+	source: string;
+	limit_prop: string | null;
+	default_limit: number;
+	where_props: [string, string][];
 }
 
 export interface ObjectSchema {

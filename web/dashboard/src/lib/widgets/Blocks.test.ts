@@ -288,3 +288,59 @@ describe('section and block style (UI primitives stage 3b)', () => {
 		expect(screen.getByRole('combobox', { name: /فاصلهٔ بالا و پایین/ })).toHaveTextContent('tight');
 	});
 });
+
+describe('data form (UI primitives stage 4a)', () => {
+	const xSources = [
+		{ name: 'shop.products', label: 'کالاهای فروشگاه', filters: ['category'], max_limit: 24 },
+		{ name: 'site.posts', label: 'نوشته‌های وبلاگ', filters: [], max_limit: 12 }
+	];
+	const products: BlockDef = {
+		type: 'shop_products',
+		label: 'کالاهای فروشگاه',
+		group: 'shop',
+		schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان بالای فهرست' } } },
+		reads: { source: 'shop.products', limit_prop: 'limit', default_limit: 6, where_props: [['category', 'category']] }
+	};
+	const bound = { ...field, 'x-blocks': [...field['x-blocks'], products], 'x-sources': xSources };
+
+	it('a reading block has a closed data form that writes bind', async () => {
+		const value = reactive({ sections: [{ blocks: [block('g-aaaaaaaa', 'shop_products', {})] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: bound, value: value as never });
+		const fold = screen.getByText(UI.bindData).closest('details')!;
+		expect(fold.open).toBe(false);
+		await fireEvent.click(screen.getByText(UI.bindData));
+		await fireEvent.input(screen.getByLabelText(UI.bindLimit), { target: { value: '2' } });
+		expect(value.sections[0].blocks[0].bind).toEqual({ from: 'shop.products', limit: 2 });
+		await fireEvent.input(screen.getByLabelText(/دسته/), { target: { value: 'phones' } });
+		expect(value.sections[0].blocks[0].bind).toEqual({ from: 'shop.products', where: { category: 'phones' }, limit: 2 });
+		await fireEvent.input(screen.getByLabelText(/دسته/), { target: { value: '' } });
+		await fireEvent.input(screen.getByLabelText(UI.bindLimit), { target: { value: '' } });
+		expect('bind' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('opening and closing the data form changes nothing', async () => {
+		const before = {
+			sections: [
+				{
+					blocks: [
+						{ ...block('g-aaaaaaaa', 'shop_products', { title: 'کالاها' }), bind: { from: 'shop.products' } },
+						{ ...block('g-bbbbbbbb', 'shop_products', { title: 'تازه‌ها' }), bind: { from: 'shop.products', limit: 3 } }
+					]
+				}
+			]
+		};
+		const value = reactive(structuredClone(before));
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: bound, value: value as never });
+		for (const summary of screen.getAllByText(UI.bindData)) {
+			await fireEvent.click(summary);
+			await fireEvent.click(summary);
+		}
+		expect(JSON.parse(JSON.stringify(value))).toEqual(before);
+	});
+
+	it('a block that does not read has no data form', () => {
+		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: bound, value: value as never });
+		expect(screen.queryByText(UI.bindData)).toBeNull();
+	});
+});

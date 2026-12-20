@@ -152,4 +152,21 @@ describe('ChangesetCard', () => {
 		const other = screen.getByTestId('other-ops');
 		expect(other.querySelectorAll('li')).toHaveLength(1);
 	});
+
+	it('a binding change is shown on the card', () => {
+		const grid = (bind?: Record<string, unknown>) => ({
+			slug: 'home',
+			title: 'خانه',
+			published: true,
+			doc: { sections: [{ blocks: [{ id: 'grid', type: 'shop_products', props: {}, ...(bind ? { bind } : {}) }] }] }
+		});
+		render(ChangesetCard, {
+			changeset: view({
+				changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: grid(), after: grid({ from: 'shop.products', limit: 2 }) }]
+			})
+		});
+		const row = screen.getByTestId('bind-grid');
+		expect(row).toHaveTextContent('داده‌ها');
+		expect(row).toHaveTextContent('{"from":"shop.products","limit":2}');
+	});
 });

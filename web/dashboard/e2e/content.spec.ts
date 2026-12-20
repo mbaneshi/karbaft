@@ -659,6 +659,60 @@ test('page editor: a section gap is sent as a style operation', async ({ page, e
 	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'section-1', style: { gap: 'm' } }] });
 });
 
+test('page editor: a binding is sent as a bind operation', async ({ page, external }) => {
+	void external;
+	// A page with the latest posts, and a catalogue that says the posts block reads `site.posts`.
+	const posts = {
+		type: 'posts',
+		label: 'آخرین نوشته‌ها',
+		hint: 'آخرین نوشته‌های وبلاگ سایت.',
+		icon: 'article',
+		group: 'content',
+		variants: [{ id: 'list', label: 'فهرست', hint: 'عنوان نوشته‌ها با تاریخ.', description: '' }],
+		reads: { source: 'site.posts', limit_prop: 'count', default_limit: 3, where_props: [] },
+		schema: { type: 'object', properties: { title: { type: ['string', 'null'], 'x-label': 'عنوان' } } }
+	};
+	const doc = PAGE_SCHEMA.properties.doc;
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: {
+			...PAGE_SCHEMA.properties,
+			doc: {
+				...doc,
+				'x-blocks': [...doc['x-blocks'], posts],
+				'x-sources': [{ name: 'site.posts', label: 'نوشته‌های وبلاگ', filters: [], max_limit: 12 }]
+			}
+		}
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	const about = structuredClone(ABOUT);
+	about.doc.sections[1].blocks.push({ id: 'b-news', type: 'posts', props: { title: 'تازه‌ها' } } as never);
+	await mock(page, {
+		'GET /v1/modules': modules,
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	const fold = page.locator('details.bind').first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	await fold.getByLabel('تعداد').fill('2');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [{ op: 'bind', id: 'b-news', bind: { from: 'site.posts', limit: 2 } }]
+	});
+});
+
 test('entity list: each row has an edit button that opens it', async ({ page, external }) => {
 	void external;
 	await mock(page);
