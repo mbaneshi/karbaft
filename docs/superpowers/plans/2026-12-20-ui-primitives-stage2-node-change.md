@@ -273,7 +273,7 @@ pub fn doc_blocks_mut(doc: &mut Value) -> Vec<&mut Value>;
 pub fn fill_section_ids(doc: &mut Value);
 ```
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/node.rs`
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/node.rs`
 
 ```rust
 #[test] fn a_two_level_page_is_a_three_level_tree() {
@@ -323,19 +323,19 @@ pub fn fill_section_ids(doc: &mut Value);
 
 If PR #664 is on the branch (`Section.anchor` exists), add `an_anchor_is_a_section_prop`: a section with `anchor: "contact"` becomes a node with `props == {"anchor":"contact"}` and back.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test node`
 Expected: does not compile, `karb_core::site::node` not found.
 
-- [ ] **Step 3: Implement** `node.rs` and the `Section.id` field. The module doc comment says what a Node is in two lines, that a page is still stored as sections holding blocks, and points to the map. `walk` may collect into a `Vec` and return its `into_iter()`. `page_accepts` uses `builtin_blocks()` and `module_block(child)`.
+- [x] **Step 3: Implement** `node.rs` and the `Section.id` field. The module doc comment says what a Node is in two lines, that a page is still stored as sections holding blocks, and points to the map. `walk` may collect into a `Vec` and return its `into_iter()`. `page_accepts` uses `builtin_blocks()` and `module_block(child)`.
 
-- [ ] **Step 4: Run them and see them pass, and nothing else move**
+- [x] **Step 4: Run them and see them pass, and nothing else move**
 
 Run: `cargo test -p karb-core --test node --test site --test translatable --test architecture && cargo test -p karb-server --test page_snapshots --test language_public`
 Expected: all pass; the goldens unchanged.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): Node, one envelope for anything visible, with its walk and section ids (#670)"

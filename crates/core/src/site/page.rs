@@ -74,6 +74,12 @@ impl Spacing {
 /// without them renders exactly as a v1 section.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Section {
+    /// Stable within the page (`[a-z0-9-]`, 1..=40, unique with block ids).
+    /// Absent on pages saved before UI stage 2: the id is then derived
+    /// (`node::section_ids`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 40))]
+    pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub band: Option<Band>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,6 +94,7 @@ impl Section {
     /// A plain section (no band, default spacing).
     pub fn of(blocks: Vec<Block>) -> Section {
         Section {
+            id: None,
             band: None,
             spacing: None,
             anchor: None,
@@ -99,6 +106,17 @@ impl Section {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PageDoc {
     pub sections: Vec<Section>,
+}
+
+impl PageDoc {
+    /// Every block, in document order. The one walk over a typed page.
+    pub fn blocks(&self) -> impl Iterator<Item = &Block> {
+        self.sections.iter().flat_map(|s| &s.blocks)
+    }
+
+    pub fn block(&self, id: &str) -> Option<&Block> {
+        self.blocks().find(|b| b.id == id)
+    }
 }
 
 /// The page body, annotated for the dashboard: `x-widget: blocks` plus

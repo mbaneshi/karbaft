@@ -498,6 +498,7 @@ pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
         .into_iter()
         .flatten()
         .map(|s| Section {
+            id: s["id"].as_str().map(str::to_owned),
             band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
             spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
             anchor: s["anchor"].as_str().map(str::to_owned),
