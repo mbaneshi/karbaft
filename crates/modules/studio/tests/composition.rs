@@ -176,7 +176,7 @@ fn unknown_fields_are_refused() {
 
 #[test]
 fn the_schema_names_the_parts() {
-    let schema = Composition::json_schema();
+    let schema = Composition::schema();
     let text = schema.to_string();
     for part in [
         "tracks",
@@ -260,6 +260,11 @@ fn placement_must_match_the_kind() {
         page: limits::PAGES,
     };
     assert_eq!(codes(&c), ["studio.page.out_of_range"]);
+
+    // One item a page on a track: a second layer is a second track.
+    let mut c = carousel();
+    c.tracks[0].items[1].at = Placement::Page { page: 0 };
+    assert_eq!(codes(&c), ["studio.page.overlap"]);
 }
 
 #[test]

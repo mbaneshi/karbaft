@@ -3,10 +3,12 @@
 //! One document describes a carousel, a poster, a short video or an audio
 //! clip: tracks hold items, and each item is placed either on a page or on
 //! the time line. People and the agent will edit it through the same
-//! commands, and a renderer turns it into files. This crate is the document
-//! only (issue #617): types, validation and a JSON Schema. It has no storage,
-//! commands, rendering or kernel dependency yet.
+//! changes, and a renderer turns it into files. This crate is the document
+//! and its edits only (issue #617): types, validation, a JSON Schema and
+//! [`Op`], a change applied as a whole. It has no storage, kernel commands,
+//! rendering or kernel dependency yet.
 
+mod edit;
 mod time;
 mod validate;
 
@@ -15,6 +17,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use edit::{EditError, Op};
 pub use time::{FrameRate, TICKS_PER_SECOND, Time};
 pub use validate::{Issue, limits};
 
@@ -33,7 +36,8 @@ pub struct Composition {
     /// Required for a timed composition with a visual track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_rate: Option<FrameRate>,
-    /// Bottom layer first.
+    /// Layers, bottom first. The order of items inside a track carries no
+    /// meaning.
     pub tracks: Vec<Track>,
 }
 
@@ -112,7 +116,7 @@ pub enum Content {
 
 impl Composition {
     /// A JSON Schema of the document, for forms, tools and the agent.
-    pub fn json_schema() -> serde_json::Value {
+    pub fn schema() -> serde_json::Value {
         serde_json::to_value(schemars::schema_for!(Composition)).expect("schema serialises")
     }
 

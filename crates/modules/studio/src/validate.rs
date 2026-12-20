@@ -17,6 +17,8 @@ pub mod limits {
     pub const TEXT_LEN: usize = 10_000;
     pub const SLOTS: usize = 64;
     pub const PROPS: usize = 64;
+    /// Ops in one change.
+    pub const OPS: usize = 500;
     /// Six hours; also keeps every tick value exact in JavaScript.
     pub const DURATION: Time = Time::from_secs(6 * 3600);
 }
@@ -147,6 +149,7 @@ impl Composition {
             }
 
             let mut spans: Vec<(i64, i64, usize)> = Vec::new();
+            let mut pages = BTreeSet::new();
             for (ii, item) in track.items.iter().enumerate() {
                 let at = format!("{t_at}.items[{ii}]");
                 if !id_ok(&item.id) {
@@ -169,6 +172,12 @@ impl Composition {
                                 "studio.page.out_of_range",
                                 format!("{at}.at"),
                                 format!("pages run from 0 to {}", limits::PAGES - 1),
+                            );
+                        } else if !pages.insert(page) {
+                            push(
+                                "studio.page.overlap",
+                                format!("{at}.at"),
+                                format!("page {page} already holds an item on this track"),
                             );
                         }
                     }
@@ -265,7 +274,7 @@ impl Composition {
                 }
             }
 
-            // Items on one track never overlap; touching ends are fine.
+            // Items on one track never overlap in time; touching ends are fine.
             spans.sort_unstable();
             for pair in spans.windows(2) {
                 if pair[1].0 < pair[0].1 {
