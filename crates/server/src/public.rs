@@ -496,9 +496,7 @@ async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, se
     let mut out = BTreeMap::new();
     let mine = page
         .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
+        .blocks()
         .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
     let mut read = None;
     for (block, (_, module, load)) in mine {
@@ -649,12 +647,7 @@ pub(crate) async fn render_page_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> Response {
-    let wants_posts = page
-        .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .any(|b| b.type_ == "posts");
+    let wants_posts = page.doc.blocks().any(|b| b.type_ == "posts");
     let posts = if wants_posts {
         let found = if pl.prefix.is_empty() {
             published_posts(state).await
@@ -673,7 +666,7 @@ pub(crate) async fn render_page_in(
     };
     // Each booking block reads the free times for the visitor's choices.
     let mut bookings = BTreeMap::new();
-    for b in page.doc.sections.iter().flat_map(|s| &s.blocks) {
+    for b in page.doc.blocks() {
         if b.type_ == "booking" {
             let view =
                 booking::with_lang(pl.lang, booking::block_view(state, page, b, &form.booking))

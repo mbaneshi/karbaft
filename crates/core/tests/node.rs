@@ -388,3 +388,33 @@ fn a_stored_section_id_is_allowed_by_the_page_schema() {
     assert_ne!(section["additionalProperties"], json!(false));
     assert_eq!(section["properties"]["id"]["maxLength"], 40);
 }
+
+#[test]
+fn no_walker_knows_the_two_levels_by_hand() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+    for p in [
+        "src/site/translatable.rs",
+        "../server/src/language.rs",
+        "../server/src/booking.rs",
+        "../server/src/forms.rs",
+        "../server/src/api/onboarding.rs",
+    ] {
+        let text = read(p);
+        assert!(
+            !text.contains("\"sections\""),
+            "{p} walks \"sections\" by hand"
+        );
+        assert!(!text.contains(".sections"), "{p} walks .sections by hand");
+    }
+    let public = read("../server/src/public.rs");
+    assert!(
+        !public.contains("\"sections\""),
+        "public.rs walks \"sections\""
+    );
+    assert_eq!(
+        public.matches(".sections").count(),
+        1,
+        "public.rs: only the render loop walks .sections"
+    );
+}

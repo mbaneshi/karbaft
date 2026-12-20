@@ -91,13 +91,7 @@ fn filled(v: &Value) -> bool {
 fn page_facts(id: String, data: &str, writer: Option<&str>) -> Option<PageFacts> {
     let value: Value = serde_json::from_str(data).ok()?;
     let page = Page::lenient(&value)?;
-    let contacts: Vec<_> = page
-        .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .filter(|b| b.type_ == "contact")
-        .collect();
+    let contacts: Vec<_> = page.doc.blocks().filter(|b| b.type_ == "contact").collect();
     Some(PageFacts {
         id,
         seeded: writer == Some(SYSTEM),

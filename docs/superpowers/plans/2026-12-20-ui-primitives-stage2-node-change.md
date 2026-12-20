@@ -421,7 +421,7 @@ git add crates && git commit -m "refactor(site): one reader of a stored page and
 
 What stays: the render loop in `render_page_in` (`public.rs:724`) keeps iterating `page.doc.sections`, because it renders a section, not a block; it moves when a recursive renderer arrives (map stage 5). The generic JSON walk in `crates/server/src/pack.rs:320` is not a page walker (it looks for any `type: booking` anywhere) and stays. `web/dashboard/src/lib/ChangesetCard.svelte:26` moves in Task 9.
 
-- [ ] **Step 1: Add one guard test** in `crates/core/tests/node.rs`:
+- [x] **Step 1: Add one guard test** in `crates/core/tests/node.rs`:
 
 ```rust
 #[test] fn no_walker_knows_the_two_levels_by_hand() {
@@ -432,19 +432,19 @@ What stays: the render loop in `render_page_in` (`public.rs:724`) keeps iteratin
 }
 ```
 
-- [ ] **Step 2: Run it and see it fail**
+- [x] **Step 2: Run it and see it fail**
 
 Run: `cargo test -p karb-core --test node no_walker`
 Expected: fails, naming the first file.
 
-- [ ] **Step 3: Implement** the moves, one file at a time, running the named suites after each.
+- [x] **Step 3: Implement** the moves, one file at a time, running the named suites after each.
 
-- [ ] **Step 4: Run everything that reads a page**
+- [x] **Step 4: Run everything that reads a page**
 
 Run: `cargo test -p karb-core --test node --test translatable --test translation --test site && cargo test -p karb-server --test page_snapshots --test language_public --test booking_language --test booking_flow --test forms --test onboarding --test public --test module_blocks --test changesets_api --test theme_preview`
 Expected: all pass; the goldens and `pack_fields.txt` unchanged.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "refactor(site): every page walker goes through the site model (#670)"

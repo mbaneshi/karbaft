@@ -449,9 +449,7 @@ async fn booking_block(
     };
     let block = page
         .doc
-        .sections
-        .iter()
-        .flat_map(|s| s.blocks.iter())
+        .blocks()
         .find(|b| b.id == block_id && b.type_ == "booking")
         .cloned();
     Ok(block.map(|b| (page, b)))
