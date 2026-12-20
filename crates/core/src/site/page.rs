@@ -1,6 +1,7 @@
 use super::blocks::{block_errors, builtin_blocks};
 use super::{node, slug_ok};
 use crate::entity::Entity;
+use crate::theme::scale::{Screen, SpaceStep, WidthStep};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,6 +26,15 @@ pub struct Block {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
     pub props: Value,
+    /// Steps of the site's scales (`space_after`, `hide_below`,
+    /// `hide_from`); absent when none is set. Read leniently: a style this
+    /// binary cannot read is dropped, never the block.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "node::lenient_style"
+    )]
+    pub style: Option<node::Style>,
 }
 
 pub use crate::theme::Band;
@@ -66,6 +76,18 @@ pub struct Section {
     /// A link target for `/page#anchor`, a slug (`[a-z0-9-]`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<String>,
+    /// Room between its blocks, a space step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap: Option<SpaceStep>,
+    /// Its content's measure, a width step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<WidthStep>,
+    /// Hidden on screens narrower than this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_below: Option<Screen>,
+    /// Hidden on screens this wide and wider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_from: Option<Screen>,
     pub blocks: Vec<Block>,
 }
 
@@ -77,6 +99,10 @@ impl Section {
             band: None,
             spacing: None,
             anchor: None,
+            gap: None,
+            width: None,
+            hide_below: None,
+            hide_from: None,
             blocks,
         }
     }
@@ -106,6 +132,7 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<PageDoc>();
     s.insert("x-label".into(), json!("محتوا"));
     s.insert("x-widget".into(), json!("blocks"));
+    s.insert("x-style".into(), node::style_schema());
     with_catalogue(&mut s);
     s
 }
@@ -187,6 +214,10 @@ impl Page {
             band: serde_json::from_value(s["band"].clone()).ok(),
             spacing: serde_json::from_value(s["spacing"].clone()).ok(),
             anchor: s["anchor"].as_str().map(str::to_owned),
+            gap: serde_json::from_value(s["gap"].clone()).ok(),
+            width: serde_json::from_value(s["width"].clone()).ok(),
+            hide_below: serde_json::from_value(s["hide_below"].clone()).ok(),
+            hide_from: serde_json::from_value(s["hide_from"].clone()).ok(),
             blocks: s["blocks"]
                 .as_array()
                 .into_iter()
@@ -271,6 +302,7 @@ impl Entity for Page {
                 }
             }
         }
+        out.extend(node::check_style(&data["doc"]));
         if let Some(page) = Page::lenient(data) {
             out.extend(node::check_limits(&page.doc.to_node()));
         }

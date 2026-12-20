@@ -25,7 +25,7 @@ fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
 
 #[test]
 fn every_keyword_is_listed_once_and_starts_with_x() {
-    assert_eq!(VOCABULARY.len(), 19);
+    assert_eq!(VOCABULARY.len(), 20);
     let mut names: Vec<&str> = VOCABULARY.iter().map(|k| k.name).collect();
     assert!(names.iter().all(|n| n.starts_with("x-")), "{names:?}");
     names.sort_unstable();
@@ -456,4 +456,17 @@ async fn the_module_list_keeps_every_key_the_dashboard_reads() {
     assert_eq!(e["schema"]["properties"]["title"]["x-label"], "عنوان");
     assert_eq!(e["version"], 1);
     assert_eq!(e["kind"], "record");
+}
+
+#[test]
+fn the_page_schema_carries_the_style_keys() {
+    let schema = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site").schema;
+    let style = &schema["properties"]["doc"]["x-style"];
+    assert!(style["section"]["properties"]["gap"].is_object(), "{style}");
+    assert!(
+        style["block"]["properties"]["space_after"].is_object(),
+        "{style}"
+    );
+    let errors = check_schema(&schema);
+    assert!(errors.is_empty(), "{errors:?}");
 }

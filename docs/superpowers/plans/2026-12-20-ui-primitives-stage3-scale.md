@@ -668,7 +668,7 @@ Edits of earlier tests, each because this stage changes the rule it pinned (neve
 - `node.rs: from_node_refuses_what_todays_shape_cannot_hold`: "style on a block" becomes "style `{gap}` on a block -> `style.not_allowed`"; add "`space_after` on a section -> `style.not_allowed`".
 - `crates/core/tests/page_change.rs: the_errors_name_the_op`: `style {"gap":"m"} -> style.unknown` becomes `style {"shadow":"m"}`; "style on a block -> style.not_allowed" becomes "style `{"gap":"m"}` on a block"; `a_move_four_levels_down_works`' closure becomes `|_, _| false`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/node.rs
@@ -698,11 +698,11 @@ Edits of earlier tests, each because this stage changes the rule it pinned (neve
 
 Add to `crates/core/tests/fixtures/page_ops.json` three cases: "set a section gap" (ops `[{op: "style", id: "section-1", style: {gap: "m"}}]`), "hide a block on phones" (`{op: "style", id: "<block>", style: {hide_below: "tablet"}}`), "clear a section width" (`style: {width: null}`). The dashboard's diff (Task 12) must emit exactly these.
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test node --test page_change --test definition`. Expected: does not compile (`SpaceStep` not found).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Refresh `schemas.json` on purpose.** `cargo test -p karb-core --test theme_scale the_page_and_theme_schemas` fails; regenerate with `UPDATE_GOLDEN=1` for that test only and read the diff: only the new Section fields, the Block `style`, the `Style` keys and `x-style`, all in the `page` half; the `theme` half must not move. Commit it in this task.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test node --test page_change --test definition --test site --test site_edit --test changeset --test translatable --test theme_scale && cargo test -p karb-server --test page_snapshots --test language_public --test demo_packs --test pack_targets --test kernel_invariants`. Expected: all pass; the goldens and `packs.txt` unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test node --test page_change --test definition`. Expected: does not compile (`SpaceStep` not found).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Refresh `schemas.json` on purpose.** `cargo test -p karb-core --test theme_scale the_page_and_theme_schemas` fails; regenerate with `UPDATE_GOLDEN=1` for that test only and read the diff: only the new Section fields, the Block `style`, the `Style` keys and `x-style`, all in the `page` half; the `theme` half must not move. Commit it in this task.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test node --test page_change --test definition --test site --test site_edit --test changeset --test translatable --test theme_scale && cargo test -p karb-server --test page_snapshots --test language_public --test demo_packs --test pack_targets --test kernel_invariants`. Expected: all pass; the goldens and `packs.txt` unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): a section's and a block's style name steps of the site's scales (#670)"

@@ -26,6 +26,17 @@
             "type": "string"
           },
           "props": true,
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Style"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Steps of the site's scales (`space_after`, `hide_below`,\n`hide_from`); absent when none is set. Read leniently: a style this\nbinary cannot read is dropped, never the block."
+          },
           "type": {
             "type": "string"
           },
@@ -58,6 +69,19 @@
         ],
         "type": "object"
       },
+      "Screen": {
+        "enum": [
+          "small",
+          "tablet",
+          "desktop"
+        ],
+        "type": "string",
+        "x-labels": [
+          "گوشی کوچک",
+          "تبلت",
+          "رایانه"
+        ]
+      },
       "Section": {
         "description": "A layout band of blocks. `band` and `spacing` are optional: a section\nwithout them renders exactly as a v1 section.",
         "properties": {
@@ -84,6 +108,39 @@
             },
             "type": "array"
           },
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpaceStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Room between its blocks, a space step."
+          },
+          "hide_below": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hidden on screens narrower than this one."
+          },
+          "hide_from": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hidden on screens this wide and wider."
+          },
           "id": {
             "description": "Stable within the page (`[a-z0-9-]`, 1..=40, unique with block ids).\nAbsent on pages saved before UI stage 2: the id is then derived\n(`node::section_ids`).",
             "maxLength": 40,
@@ -102,12 +159,48 @@
                 "type": "null"
               }
             ]
+          },
+          "width": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WidthStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its content's measure, a width step."
           }
         },
         "required": [
           "blocks"
         ],
         "type": "object"
+      },
+      "SpaceStep": {
+        "enum": [
+          "0",
+          "2xs",
+          "xs",
+          "s",
+          "m",
+          "l",
+          "xl",
+          "2xl",
+          "3xl"
+        ],
+        "type": "string",
+        "x-labels": [
+          "صفر",
+          "بسیار بسیار کم",
+          "بسیار کم",
+          "کم",
+          "معمولی",
+          "زیاد",
+          "بسیار زیاد",
+          "بسیار بسیار زیاد",
+          "بیشترین"
+        ]
       },
       "Spacing": {
         "description": "Vertical room around a section.",
@@ -121,6 +214,99 @@
           "کم",
           "معمولی",
           "زیاد"
+        ]
+      },
+      "Style": {
+        "additionalProperties": false,
+        "description": "A node's look, as steps the site's scales size: never a raw value\n(rungs 1 and 2 of value freedom, ADR 0035). [`style_allowed`] says\nwhich key each node kind takes.",
+        "properties": {
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpaceStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section: room between its blocks."
+          },
+          "hide_below": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section or a page block: hidden on screens narrower than this."
+          },
+          "hide_from": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section or a page block: hidden on screens this wide and wider."
+          },
+          "space_after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpaceStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: room after it."
+          },
+          "space_block": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Spacing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section's `spacing`."
+          },
+          "surface": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Band"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section's `band`."
+          },
+          "width": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WidthStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section: its content's measure."
+          }
+        },
+        "type": "object"
+      },
+      "WidthStep": {
+        "enum": [
+          "narrow"
+        ],
+        "type": "string",
+        "x-labels": [
+          "باریک، برای خواندن"
         ]
       }
     },
@@ -1961,6 +2147,226 @@
           }
         ],
         "x-label": "محتوا",
+        "x-style": {
+          "block": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from"
+            ]
+          },
+          "section": {
+            "additionalProperties": false,
+            "properties": {
+              "gap": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ میان بلوک‌ها",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_block": {
+                "enum": [
+                  "tight",
+                  "normal",
+                  "loose",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ بالا و پایین",
+                "x-labels": [
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "پیش‌فرض"
+                ]
+              },
+              "surface": {
+                "enum": [
+                  "light",
+                  "muted",
+                  "brand",
+                  "inverse",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ زمینه",
+                "x-labels": [
+                  "روشن",
+                  "ملایم",
+                  "رنگ برند",
+                  "معکوس",
+                  "پیش‌فرض"
+                ]
+              },
+              "width": {
+                "enum": [
+                  "narrow",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پهنای محتوا",
+                "x-labels": [
+                  "باریک، برای خواندن",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "surface",
+              "space_block",
+              "gap",
+              "width",
+              "hide_below",
+              "hide_from"
+            ]
+          }
+        },
         "x-widget": "blocks"
       },
       "published": {

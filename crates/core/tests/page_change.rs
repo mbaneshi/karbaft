@@ -139,7 +139,7 @@ fn a_move_four_levels_down_works() {
         &root,
         &ops(json!([{"op": "move", "id": "x", "parent": "c", "after": null}])),
         &|_, _| true,
-        &|_| false,
+        &|_, _| false,
     )
     .unwrap();
     let (path, _) = out.find("x").unwrap();
@@ -216,16 +216,16 @@ fn the_errors_name_the_op() {
     assert_eq!(
         err(
             &h,
-            json!([{"op": "style", "id": "hero", "style": {"surface": "brand"}}])
+            json!([{"op": "style", "id": "hero", "style": {"gap": "m"}}])
         ),
         one("/ops/0/style", "style.not_allowed")
     );
     assert_eq!(
         err(
             &h,
-            json!([{"op": "style", "id": "section-1", "style": {"gap": "m"}}])
+            json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}])
         ),
-        one("/ops/0/style/gap", "style.unknown")
+        one("/ops/0/style/shadow", "style.unknown")
     );
     assert_eq!(
         err(
@@ -519,4 +519,44 @@ async fn page_change_schema_lists_the_kinds_and_the_catalogue() {
         }
     }
     assert!(schema["properties"]["ops"]["x-block-groups"].is_array());
+}
+
+#[test]
+fn style_ops_set_and_clear_steps() {
+    let h = home();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    let set = apply(&h, &style("section-1", json!({"gap": "l"})), None).unwrap();
+    assert_eq!(
+        set.doc.sections[0].gap,
+        Some(karb_core::theme::scale::SpaceStep::L)
+    );
+    let cleared = apply(&set, &style("section-1", json!({"gap": null})), None).unwrap();
+    assert_eq!(cleared.doc.sections[0].gap, None);
+    assert_eq!(cleared, h);
+
+    let block = apply(&h, &style("t1", json!({"space_after": "m"})), None).unwrap();
+    let v = serde_json::to_value(&block).unwrap();
+    assert_eq!(
+        v["doc"]["sections"][1]["blocks"][0]["style"],
+        json!({"space_after": "m"})
+    );
+    let back = apply(&block, &style("t1", json!({"space_after": null})), None).unwrap();
+    let v = serde_json::to_value(&back).unwrap();
+    assert!(v["doc"]["sections"][1]["blocks"][0].get("style").is_none());
+    assert_eq!(back, h);
+
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "section-1", "style": {"gap": "13px"}}])
+        ),
+        one("/ops/0/style", "style.value")
+    );
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "t1", "style": {"hide_below": "desktop", "hide_from": "small"}}])
+        ),
+        one("/doc/sections/1/blocks/0/style/hide_from", "style.value")
+    );
 }

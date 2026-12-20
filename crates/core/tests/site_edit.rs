@@ -30,6 +30,7 @@ fn form(id: &str) -> Block {
         type_: "form".into(),
         variant: None,
         props: json!({"target": "lead"}),
+        style: None,
     }
 }
 
@@ -90,6 +91,7 @@ fn add_block_errors() {
         type_: "video".into(),
         variant: None,
         props: json!({}),
+        style: None,
     };
     let e = add_block(&home(), None, &bad).unwrap_err();
     assert_eq!(codes(e), [("/block/type".into(), "block.type".into())]);

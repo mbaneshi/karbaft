@@ -53,9 +53,6 @@ pub enum ChangeOp {
 /// The kinds, in this order; the shared case file lists the same.
 pub const KINDS: [&str; 6] = ["add", "remove", "move", "set", "style", "variant"];
 
-/// The style keys open in this stage (map stage 3 opens the rest).
-const STYLE_KEYS: [&str; 2] = ["surface", "space_block"];
-
 pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     let mut e = FieldErrors::default();
     e.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
@@ -89,8 +86,12 @@ fn check_new(
     new: &Node,
     at: &str,
     accepts: &dyn Fn(&str, &str) -> bool,
-    styled: &dyn Fn(&str) -> bool,
+    style_allowed: &dyn Fn(&str, &str) -> bool,
 ) -> Result<(), FieldErrors> {
+    let fits = |n: &Node| {
+        n.style
+            .is_none_or(|s| s.keys().iter().all(|k| style_allowed(&n.type_, k)))
+    };
     let mut seen = HashSet::new();
     let mut stack = vec![(parent.to_owned(), new, at.to_owned())];
     while let Some((parent, n, at)) = stack.pop() {
@@ -104,8 +105,12 @@ fn check_new(
             ("node.bind", "", "bind waits for map stage 4")
         } else if n.on.is_some() {
             ("node.on", "", "on waits for map stage 4")
-        } else if n.style.is_some() && !styled(&n.type_) {
-            ("style.not_allowed", "/style", "this node has no style")
+        } else if !fits(n) {
+            (
+                "style.not_allowed",
+                "/style",
+                "a style key this node does not take",
+            )
         } else if n.variant.is_some() && (n.type_ == PAGE || n.type_ == SECTION) {
             ("node.variant", "/variant", "a section has no variant")
         } else if !(n.props.is_object() || n.props.is_null()) {
@@ -171,7 +176,7 @@ fn apply_one(
     op: &ChangeOp,
     at: &str,
     accepts: &dyn Fn(&str, &str) -> bool,
-    styled: &dyn Fn(&str) -> bool,
+    style_allowed: &dyn Fn(&str, &str) -> bool,
 ) -> Result<(), FieldErrors> {
     let not_root = |id: &str, field: &str| {
         if id == node::ROOT_ID {
@@ -197,7 +202,7 @@ fn apply_one(
                 new,
                 &format!("{at}/node"),
                 accepts,
-                styled,
+                style_allowed,
             )?;
             let k = slot(tree, &ppath, after.as_deref(), at)?;
             let mut new = new.clone();
@@ -263,18 +268,21 @@ fn apply_one(
                     "style must be an object",
                 ));
             };
-            if !styled(&n.type_) {
-                return Err(one(
-                    &format!("{at}/style"),
-                    "style.not_allowed",
-                    "this node has no style",
-                ));
-            }
-            if let Some(k) = patch.keys().find(|k| !STYLE_KEYS.contains(&k.as_str())) {
+            let known =
+                |k: &str| node::SECTION_STYLE.contains(&k) || node::BLOCK_STYLE.contains(&k);
+            if let Some(k) = patch.keys().find(|k| !known(k)) {
                 return Err(one(
                     &format!("{at}/style/{k}"),
                     "style.unknown",
-                    "this style key waits for map stage 3",
+                    "no such style key",
+                ));
+            }
+            let takes_style = known_keys().any(|k| style_allowed(&n.type_, k));
+            if !takes_style || patch.keys().any(|k| !style_allowed(&n.type_, k)) {
+                return Err(one(
+                    &format!("{at}/style"),
+                    "style.not_allowed",
+                    "a style key this node does not take",
                 ));
             }
             let now = serde_json::to_value(n.style.unwrap_or_default()).expect("style");
@@ -297,8 +305,12 @@ fn apply_one(
     Ok(())
 }
 
+fn known_keys() -> impl Iterator<Item = &'static str> {
+    node::SECTION_STYLE.into_iter().chain(node::BLOCK_STYLE)
+}
+
 /// Applies `ops` in order to a copy of `root`. Pure. `accepts(parent_type,
-/// child_type)` and `styled(type)` decide nesting and style. Errors name
+/// child_type)` and `style_allowed(type, key)` decide nesting and style. Errors name
 /// the first failing op at "/ops/{n}/{field}" (codes `node.not_found`,
 /// `node.root`, `node.taken`, `node.id`, `node.parent`, `node.cycle`,
 /// `node.after`, `node.variant`, `style.not_allowed`, `style.unknown`,
@@ -307,11 +319,11 @@ pub fn apply_tree(
     root: &Node,
     ops: &[ChangeOp],
     accepts: &dyn Fn(&str, &str) -> bool,
-    styled: &dyn Fn(&str) -> bool,
+    style_allowed: &dyn Fn(&str, &str) -> bool,
 ) -> Result<Node, FieldErrors> {
     let mut tree = root.clone();
     for (n, op) in ops.iter().enumerate() {
-        apply_one(&mut tree, op, &format!("/ops/{n}"), accepts, styled)?;
+        apply_one(&mut tree, op, &format!("/ops/{n}"), accepts, style_allowed)?;
     }
     let mut e = FieldErrors::default();
     for (ptr, code) in node::check_limits(&tree) {
@@ -334,7 +346,12 @@ pub struct PageFields {
 
 /// The operations on the page's tree and the fields, without the end check.
 fn edit(page: &Page, ops: &[ChangeOp], fields: Option<&PageFields>) -> Result<Page, FieldErrors> {
-    let tree = apply_tree(&page.doc.to_node(), ops, &node::page_accepts, &node::styled)?;
+    let tree = apply_tree(
+        &page.doc.to_node(),
+        ops,
+        &node::page_accepts,
+        &node::style_allowed,
+    )?;
     let mut out = page.clone();
     out.doc = PageDoc::from_node(&tree)?;
     let f = fields.cloned().unwrap_or_default();
@@ -414,12 +431,14 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
         .find(|id| tree.find(id).is_none())
         .expect("a free id");
     let mut section = Node::leaf(&fresh, SECTION, None, Value::Object(Map::new()));
-    section.children = vec![Node::leaf(
+    let mut leaf = Node::leaf(
         &block.id,
         &block.type_,
         block.variant.clone(),
         block.props.clone(),
-    )];
+    );
+    leaf.style = block.style;
+    section.children = vec![leaf];
     let op = ChangeOp::Add {
         parent: node::ROOT_ID.to_owned(),
         after: prev,
@@ -452,9 +471,34 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
 
 /// The operation list's schema, carrying the block catalogue as the page
 /// schema does. Built when the schema is asked for, so module blocks are in.
+/// The `style` of a `style` op lists every key with its steps (the union of
+/// the section's and the block's).
 fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<Vec<ChangeOp>>();
     super::page::with_catalogue(&mut s);
+    let kinds = node::style_schema();
+    let mut union = kinds["section"].clone();
+    for (k, v) in kinds["block"]["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        if union["properties"].get(k).is_none() {
+            union["properties"][k] = v.clone();
+            if let Some(order) = union["x-order"].as_array_mut() {
+                order.push(json!(k));
+            }
+        }
+    }
+    let ops = g.definitions_mut().get_mut("ChangeOp");
+    let variants = ops
+        .and_then(|o| o.get_mut("oneOf"))
+        .and_then(Value::as_array_mut);
+    for v in variants.into_iter().flatten() {
+        if v.pointer("/properties/op/const") == Some(&json!("style")) {
+            v["properties"]["style"] = union.clone();
+        }
+    }
     s
 }
 

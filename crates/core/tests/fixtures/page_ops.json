@@ -383,6 +383,42 @@
         { "op": "variant", "id": "c1", "variant": "list" },
         { "op": "set", "id": "c1", "props": { "items": [ { "title": "الف" }, { "title": "ب" } ], "title": null } }
       ]
+    },
+    {
+      "name": "set a section gap",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "gap": "m", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "ops": [
+        { "op": "style", "id": "section-1", "style": { "gap": "m" } }
+      ]
+    },
+    {
+      "name": "hide a block on phones",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" }, "style": { "hide_below": "tablet" } } ] }
+      ] },
+      "ops": [
+        { "op": "style", "id": "t1", "style": { "hide_below": "tablet" } }
+      ]
+    },
+    {
+      "name": "clear a section width",
+      "before": { "sections": [
+        { "width": "narrow", "gap": "s", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "gap": "s", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "ops": [
+        { "op": "style", "id": "section-1", "style": { "width": null } }
+      ]
     }
   ]
 }

@@ -50,6 +50,38 @@ impl From<Css> for String {
 }
 
 pub const SPACE_STEPS: [&str; 9] = ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl"];
+
+/// A step name as a node's style names it: the name is vocabulary (code),
+/// its value is the site's (data). No `///` on the variants (see
+/// `theme/mod.rs`): the schema stays an `enum` with `x-labels`.
+macro_rules! steps {
+    ($(#[$m:meta])* $name:ident { $($v:ident = $id:literal),* $(,)? }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(Serialize, Deserialize, schemars::JsonSchema)]
+        $(#[$m])*
+        pub enum $name { $(#[serde(rename = $id)] $v),* }
+        impl $name {
+            pub fn name(self) -> &'static str {
+                match self { $($name::$v => $id),* }
+            }
+        }
+    };
+}
+
+steps!(
+    #[schemars(extend("x-labels" = ["صفر", "بسیار بسیار کم", "بسیار کم", "کم", "معمولی",
+        "زیاد", "بسیار زیاد", "بسیار بسیار زیاد", "بیشترین"]))]
+    SpaceStep { Zero = "0", Xxs = "2xs", Xs = "xs", S = "s", M = "m", L = "l", Xl = "xl",
+        Xxl = "2xl", Xxxl = "3xl" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["باریک، برای خواندن"]))]
+    WidthStep { Narrow = "narrow" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["گوشی کوچک", "تبلت", "رایانه"]))]
+    Screen { Small = "small", Tablet = "tablet", Desktop = "desktop" }
+);
 /// The tokens a look may set, in the order its rule writes them.
 pub const LOOK_TOKENS: [&str; 3] = ["radius.card", "radius.control", "font.heading-weight"];
 
