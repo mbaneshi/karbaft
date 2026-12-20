@@ -711,7 +711,7 @@ git add crates && git commit -m "feat(site): page.change runs the operations; se
 
 The changeset stays a separate, previewable batch (decision U4, AI decision P3); listing it in the AI program's inbox is AI stage 2's work, not this stage's.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/changeset.rs
@@ -737,19 +737,19 @@ it('shows a removed and a moved block of a page change', ...)   // before/after 
 it('counts a page.change op as shown when its page is in the changes', ...)
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test changeset && cargo test -p karb-server --test changesets_api && pnpm -C web/dashboard test -- ChangesetCard`
 Expected: the new tests fail (`command.forbidden` for `page.change`; the card shows nothing for a removal).
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test changeset --test changeset_theme && cargo test -p karb-server --test changesets_api --test theme_preview --test engine_approval && pnpm -C web/dashboard test -- ChangesetCard && pnpm -C web/dashboard check`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates web/dashboard/src && git commit -m "feat(changeset): a page change is one previewable op; the card shows removes and moves (#670)"

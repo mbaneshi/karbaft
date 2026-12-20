@@ -123,4 +123,33 @@ describe('ChangesetCard', () => {
 		render(ChangesetCard, { changeset: view({ stale: true }) });
 		expect(screen.getByRole('alert')).toBeInTheDocument();
 	});
+
+	it('shows a removed and a moved block of a page change', () => {
+		const t = (id: string) => ({ id, type: 'text', props: { markdown: id } });
+		const before = { ...page('یکسان'), doc: { sections: [{ blocks: [t('a'), t('b'), t('c')] }] } };
+		const after = { ...page('یکسان'), doc: { sections: [{ blocks: [t('c'), t('a')] }] } };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [{ command: 'page.change', input: { page_id: 'p1', version: 1, ops: [] } }],
+				changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before, after }]
+			})
+		});
+		const items = [...document.querySelectorAll('.blocks li')].map((li) => li.textContent ?? '');
+		expect(items.find((x) => x.includes('b'))).toContain('حذف‌شده');
+		expect(items.find((x) => x.includes('c'))).toContain('جابه‌جاشده');
+		expect(items.some((x) => x.includes('a'))).toBe(false);
+	});
+
+	it('counts a page.change op as shown when its page is in the changes', () => {
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [
+					{ command: 'page.change', input: { page_id: 'p1', version: 1, ops: [] } },
+					{ command: 'page.change', input: { page_id: 'gone', version: 1, ops: [] } }
+				]
+			})
+		});
+		const other = screen.getByTestId('other-ops');
+		expect(other.querySelectorAll('li')).toHaveLength(1);
+	});
 });

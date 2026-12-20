@@ -17,6 +17,8 @@ export const AGENT = {
 	before: 'Before',
 	after: 'After',
 	added: 'Added',
+	removed: 'Removed',
+	moved: 'Moved',
 	published: 'Published',
 	rejected: 'Rejected',
 	viewPage: 'View page',

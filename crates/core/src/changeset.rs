@@ -17,7 +17,9 @@ use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
-use crate::site::change::{AddBlockInput, SetBlockInput, add_block, set_block};
+use crate::site::change::{
+    AddBlockInput, PageChangeInput, SetBlockInput, add_block, apply, set_block,
+};
 use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;
@@ -32,7 +34,8 @@ use tokio::sync::Mutex;
 
 /// The commands a changeset may queue: exactly the ops simulation replays,
 /// so the preview shows everything approval will do.
-pub const SIMULATED_COMMANDS: [&str; 4] = [
+pub const SIMULATED_COMMANDS: [&str; 5] = [
+    "page.change",
     "page.set_block",
     "page.add_block",
     "page.update",
@@ -713,6 +716,27 @@ impl Changesets {
                     self.replay_settings(conn, &mut settings, n, &op.input)
                         .await?;
                 }
+                ("page.change", Some(def)) => {
+                    let i: PageChangeInput = parse(n, &op.input)?;
+                    let d = self
+                        .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
+                        .await?;
+                    let page =
+                        apply(&drafts[d].page, &i.ops, i.page.as_ref()).map_err(|e| at(n, e))?;
+                    let page = Self::canonical(def, n, json!(page), lang)?;
+                    if i.page.as_ref().is_some_and(|f| f.slug.is_some())
+                        && self
+                            .slug_taken(conn, def, &drafts, &page.slug, &i.page_id)
+                            .await?
+                    {
+                        return Err(at(
+                            n,
+                            one("/page/slug", "slug.taken", "slug is already taken"),
+                        ));
+                    }
+                    drafts[d].page = page;
+                    drafts[d].version += 1;
+                }
                 ("page.set_block", Some(def)) => {
                     let i: SetBlockInput = parse(n, &op.input)?;
                     let d = self
@@ -952,6 +976,12 @@ impl Changesets {
         // Block edits save through the page update, so their events carry
         // `page.update`, as when `page.set_block` runs on its own.
         let (id, data, version) = match op.command.as_str() {
+            "page.change" => {
+                let i: PageChangeInput = input(op)?;
+                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page = apply(&page, &i.ops, i.page.as_ref()).map_err(CommandError::Invalid)?;
+                (i.page_id, json!(page), i.version)
+            }
             "page.set_block" => {
                 let i: SetBlockInput = input(op)?;
                 let page = Self::load_page(tx, def, &i.page_id).await?;
