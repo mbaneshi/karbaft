@@ -24,7 +24,38 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_seo::Seo));
     #[cfg(feature = "redirects")]
     modules.push(Box::new(karb_module_redirects::Redirects));
+    #[cfg(feature = "aliases")]
+    modules.push(Box::new(karb_module_aliases::Aliases));
     modules
+}
+
+/// What an alias serves: a page or a post by slug. `None` in a build without
+/// the `aliases` module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AliasTarget {
+    Page(String),
+    Post(String),
+}
+
+pub async fn alias_target(
+    pool: &karb_core::sdk::sqlx::SqlitePool,
+    path: &str,
+) -> Option<AliasTarget> {
+    #[cfg(feature = "aliases")]
+    {
+        use karb_module_aliases::Kind;
+        karb_module_aliases::lookup(pool, path)
+            .await
+            .map(|t| match t.kind {
+                Kind::Page => AliasTarget::Page(t.slug),
+                Kind::Post => AliasTarget::Post(t.slug),
+            })
+    }
+    #[cfg(not(feature = "aliases"))]
+    {
+        let _ = (pool, path);
+        None
+    }
 }
 
 /// What an old address gets (NC-14): `None` in a build without the

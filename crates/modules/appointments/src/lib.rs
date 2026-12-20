@@ -53,5 +53,6 @@ impl Module for Appointments {
         m.command_with(|db| cancel::CancelByLink { db });
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
+        m.setup(due::SETUP);
     }
 }

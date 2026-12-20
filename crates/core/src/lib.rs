@@ -10,6 +10,7 @@ pub mod config;
 pub mod ctx;
 pub mod daftar;
 pub mod db;
+pub mod definition;
 pub mod end_user;
 pub mod entity;
 pub mod eventlog;
