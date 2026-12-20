@@ -1,0 +1,33 @@
+id,name_fa,name_en,scope,origin
+DOM-01,هویت و پروفایل شخصی,Personal identity and profile,"who I am, preferences, roles",brief
+DOM-02,ارتباطات و روابط,Communication and relationships,"messages, contacts, etiquette, social ties",brief
+DOM-03,دانش و اطلاعات,Knowledge and information,"finding, verifying, understanding information",brief
+DOM-04,آموزش و یادگیری,Education and learning,"school, exams, courses, languages",brief
+DOM-05,کار و بهره‌وری,Work and productivity,"daily work output, writing, meetings",brief
+DOM-06,توسعهٔ شغلی,Career development,"job search, CV, skills, growth",brief
+DOM-07,پول و مالی شخصی,Money and personal finance,"budget, saving, debt, investment, tax",brief
+DOM-08,سلامت و بهزیستی,Health and wellbeing,"care, appointments, mental health, medication",brief
+DOM-09,تناسب اندام و تغذیه,Fitness and nutrition,"exercise, diet, habits",brief
+DOM-10,خانواده و فرزندپروری,Family and parenting,"children, elders, family coordination",brief
+DOM-11,مدیریت خانه,Household management,"meals, chores, bills, maintenance",brief
+DOM-12,خرید و مصرف,Shopping and consumption,"comparison, purchase, warranty",brief
+DOM-13,سفر و حمل‌ونقل,Transportation and travel,"trips, commuting, vehicle paperwork",brief
+DOM-14,خدمات دولتی و اداری,Government and administrative services,"forms, registrations, official errands",brief
+DOM-15,حقوقی و قراردادی,Legal and contractual needs,"contracts, rights, disputes",brief
+DOM-16,خلاقیت و تولید محتوا,Creativity and content creation,"writing, design, media, social posts",brief
+DOM-17,سرگرمی و اوقات فراغت,Entertainment and leisure,"games, music, movies, books",brief
+DOM-18,مدیریت زمان و برنامه‌ریزی,Time management and planning,"calendar, reminders, routines",brief
+DOM-19,اهداف و رشد فردی,Goals and personal development,"goals, habits, reflection",brief
+DOM-20,اسناد و سوابق شخصی,Personal documents and records,"IDs, contracts, receipts, certificates",brief
+DOM-21,مدیریت دانش شخصی,Personal knowledge management,"notes, bookmarks, library, memory",brief
+DOM-22,زندگی دیجیتال و خدمات آنلاین,Digital life and online services,"accounts, subscriptions, apps",brief
+DOM-23,مشارکت اجتماعی و اجتماعات,Social and community participation,"groups, volunteering, neighbourhood",brief
+DOM-24,امنیت، حریم خصوصی و ایمنی,"Safety, privacy and security","scams, passwords, personal safety",brief
+DOM-25,مسکن و املاک,Housing and property,"rent, buy, maintain, contracts",brief
+DOM-26,پروژه‌های شخصی,Personal projects,"side projects, renovations, events",brief
+DOM-27,کسب‌وکار و کسب درآمد,Business and income generation,"side income, freelancing, selling",brief
+DOM-28,زندگی معنوی، فرهنگی و دینی,"Spiritual, cultural and religious life","prayer times, occasions, poetry, customs",brief
+DOM-29,اتوماسیون شخصی,Personal automation,recurring tasks and rules,brief
+DOM-30,نرم‌افزار و اپلیکیشن شخصی,Personal software and custom applications,tools built for me,brief
+DOM-31,محاسبه و اطلاعات روزمره,Everyday calculation and reference,"units, dates, conversions, quick facts",discovered
+DOM-32,بحران و تاب‌آوری (قطعی، اضطرار),"Crisis and resilience (outage, emergency)","degraded connectivity, emergencies, offline kit",discovered

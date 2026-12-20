@@ -1,0 +1,37 @@
+id,name_fa,name_en,target_segments,primary_domains,wave,depends_on_caps,status
+PACK-01,درس و مدرسه,School,IND-01;IND-23;IND-17,DOM-04,W2,CAP-001;CAP-016;CAP-026;CAP-050,hypothesis
+PACK-02,کنکور,Konkur,IND-02;IND-23,DOM-04;DOM-18,W2,CAP-016;CAP-017;CAP-026;CAP-028;CAP-031,hypothesis
+PACK-03,دانشگاه,University,IND-03;IND-04,DOM-04;DOM-05,W2,CAP-016;CAP-031;CAP-026,hypothesis
+PACK-04,پژوهش و پایان‌نامه,Research and thesis,IND-04,DOM-03;DOM-04,W3,CAP-006;CAP-016;CAP-031;CAP-021,hypothesis
+PACK-05,یادگیری زبان,Language learning,IND-03;IND-05;IND-06;IND-22,DOM-04,W2,CAP-011;CAP-012;CAP-028;CAP-023,hypothesis
+PACK-06,شغل و رزومه,Career and job search,IND-06;IND-05;IND-07,DOM-06,W2,CAP-021;CAP-009;CAP-016,hypothesis
+PACK-07,بهره‌وری اداری,Office productivity,IND-07;IND-08,DOM-05,W2,CAP-009;CAP-010;CAP-016;CAP-021,hypothesis
+PACK-08,مدیریت و رهبری,Management,IND-08,DOM-05;DOM-27,W3,CAP-026;CAP-028;CAP-029,hypothesis
+PACK-09,برنامه‌نویسی,Programming,IND-09;IND-03,DOM-05;DOM-30,W3,CAP-001;CAP-005;CAP-007,hypothesis
+PACK-10,مهندسی و نقشه‌برداری,Engineering and surveying,IND-09;IND-10,DOM-05,W4,CAP-018;CAP-016,hypothesis
+PACK-11,طراحی,Design,IND-12;IND-09,DOM-16,W4,CAP-014;CAP-015,hypothesis
+PACK-12,تولید محتوا و شبکه‌های اجتماعی,Content creation and social media,IND-12;IND-11,DOM-16;DOM-27,W3,CAP-009;CAP-015;CAP-026,hypothesis
+PACK-13,فریلنسینگ,Freelancing,IND-11,DOM-27;DOM-07,W3,CAP-021;CAP-026;CAP-041,hypothesis
+PACK-14,مالی شخصی,Personal finance,IND-07;IND-16;IND-21;IND-03,DOM-07,W2,CAP-017;CAP-018;CAP-026;CAP-049,hypothesis
+PACK-15,سرمایه‌گذاری و بازار,Investment research,IND-21,DOM-07,W4,CAP-006;CAP-018,hypothesis
+PACK-16,خانه و خانواده,Household and family,IND-16;IND-17,DOM-10;DOM-11,W2,CAP-026;CAP-025;CAP-027,hypothesis
+PACK-17,فرزندپروری,Parenting,IND-17,DOM-10;DOM-04,W3,CAP-050;CAP-026,hypothesis
+PACK-18,آشپزی و برنامهٔ غذایی,Cooking and meal planning,IND-16;IND-22,DOM-11;DOM-09,W2,CAP-014;CAP-026,hypothesis
+PACK-19,خرید و مقایسه,Shopping and comparison,IND-16;IND-07,DOM-12,W3,CAP-006,hypothesis
+PACK-20,ورزش و تغذیه,Fitness and nutrition,IND-22;IND-07,DOM-09,W3,CAP-028;CAP-026,hypothesis
+PACK-21,سوابق سلامت,Health organisation,IND-19;IND-20;IND-16,DOM-08;DOM-20,W4,CAP-016;CAP-026;CAP-049,hypothesis
+PACK-22,سفر,Travel,IND-22;IND-07,DOM-13,W3,CAP-006;CAP-026,hypothesis
+PACK-23,مهاجرت و تحصیل خارج,Migration and study abroad,IND-05,DOM-06;DOM-14,W3,CAP-016;CAP-021;CAP-026,hypothesis
+PACK-24,اسناد حقوقی و قرارداد,Legal documents,IND-16;IND-18;IND-07,DOM-15;DOM-25,W3,CAP-016;CAP-010,hypothesis
+PACK-25,امور اداری و دولتی,Government administration,all,DOM-14,W4,CAP-026;CAP-020,hypothesis
+PACK-26,مسکن و املاک,Property and housing,IND-07;IND-18,DOM-25,W3,CAP-016;CAP-018,hypothesis
+PACK-27,رشد فردی,Personal development,IND-22;IND-06,DOM-19,W3,CAP-028;CAP-023,hypothesis
+PACK-28,دفتر خاطرات,Journaling,IND-22,DOM-19;DOM-21,W3,CAP-025;CAP-023,hypothesis
+PACK-29,مطالعه و کتاب,Reading,IND-22;IND-03,DOM-17;DOM-03,W4,CAP-030;CAP-031,hypothesis
+PACK-30,سرگرمی,Entertainment,IND-22;IND-23,DOM-17,W4,CAP-001,hypothesis
+PACK-31,کسب‌وکار کوچک (پل به کاربرپات بیزنس),Small business bridge,IND-08;IND-12;IND-14,DOM-27,W5,CAP-047,hypothesis
+PACK-32,ساخت اپ شخصی,Personal application builder,IND-09;IND-22,DOM-30,W6,CAP-039,hypothesis
+PACK-33,معنوی و فرهنگی,Cultural and spiritual,all,DOM-28,W2,CAP-027,hypothesis
+PACK-34,ایمنی دیجیتال و کلاه‌برداری,Digital safety and scam shield,all,DOM-24;DOM-22,W3,CAP-010;CAP-049,hypothesis
+PACK-35,مراقبت از سالمند,Elder and patient care,IND-19;IND-20,DOM-08;DOM-10,W4,CAP-026;CAP-050,hypothesis
+PACK-36,کیت تاب‌آوری و آفلاین,Resilience and offline kit,all,DOM-32,W1,CAP-051;CAP-025;CAP-026,hypothesis

@@ -1,0 +1,18 @@
+cluster_id,relation,canonical_need,members,rationale
+DUP-01,merge,NEED-002,NEED-002;NEED-218;NEED-333,"Three groups independently wrote 'see, edit, delete what the assistant remembers'. One canonical need; keep the best evidence of each."
+DUP-02,merge,NEED-003,NEED-003;NEED-338,Persian register / natural tone: same underlying need.
+DUP-03,merge,NEED-116,NEED-116;NEED-211,"Receipts, warranties, proofs of purchase."
+DUP-04,merge,NEED-031,NEED-031;NEED-208,Next skill / career path.
+DUP-05,merge,NEED-039,NEED-039;NEED-126;NEED-307,Personal tax basics and deadlines.
+DUP-06,merge,NEED-006,NEED-006;NEED-223,Overloaded group chats.
+DUP-07,merge,NEED-040,NEED-040;NEED-301,Receiving foreign-client income under sanctions friction.
+DUP-08,merge,NEED-225,NEED-225;NEED-312,Etiquette and social-obligation messages.
+DUP-09,merge,NEED-012,NEED-012;NEED-212,Understand a complicated document in plain words.
+DUP-10,merge,NEED-130,NEED-130;NEED-232,Rental contract and tracking-code process.
+DUP-11,merge,NEED-138,NEED-138;NEED-304,Selling through social channels (bridge to Karbaft Business).
+DUP-12,merge,NEED-026,NEED-026;NEED-306,Field workers: quotes and job records.
+DUP-13,related,NEED-011,NEED-011;NEED-227;NEED-228,"Verify a claim vs detect a scam vs recover from fraud: one flow, three entry points."
+DUP-14,related,NEED-201,NEED-201;NEED-309,Calendar view vs the holiday/occasion dataset it needs.
+DUP-15,related,NEED-005,NEED-005;NEED-127,Message tone vs official letters.
+DUP-16,related,NEED-202,NEED-037;NEED-111;NEED-117;NEED-202,Obligation and deadline ledger (CAP-053) serves all four.
+DUP-17,related,NEED-030,NEED-030;NEED-131,Labour-law understanding vs general legal rights Q&A.

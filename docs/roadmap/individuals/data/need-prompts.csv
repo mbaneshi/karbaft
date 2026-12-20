@@ -1,0 +1,514 @@
+need_id,example_fa,persona_hint
+NEED-001,من دانشجوی ارشد عمران هستم و پایان‌نامه‌م درباره بتن خودتراکمه، همینو یادت بمونه برای همه سوال‌های بعدی,graduate student
+NEED-001,یادت باشه من گیاه‌خوارم و بودجه غذاییم ماهی ۸ میلیون تومنه,household manager
+NEED-001,هر چی تا حالا درباره من می‌دونی بگو ببینم چیا یادته,"any, trust check"
+NEED-002,همه اطلاعاتی که ازم ذخیره کردی رو نشونم بده,any
+NEED-002,اون چیزی که درباره مریضی مامانم گفتم رو پاک کن,caregiver
+NEED-002,می‌خوام یه نسخه از همه داده‌هام دانلود کنم,technical user
+NEED-003,این پیامو بنویس مثل آدم عادی، نه مثل کتاب,any
+NEED-003,"ایمیل رو فینگلیش نوشتم، درستش کن و فارسی/انگلیسی خوشگلش کن: 'salam, mikham ye reference letter begiram'",new graduate
+NEED-003,می‌تونی ترکی آذری هم بفهمی؟ یه جمله بگم؟,Azeri speaker
+NEED-004,به جای تایپ، می‌تونم صدامو بفرستم؟,older adult
+NEED-004,برام بلند بخون چی نوشته,visually impaired user
+NEED-004,بگو فردا چه کارایی دارم، دستم رو روغنیه,household manager
+NEED-005,یه نامه اداری برای مرخصی استحقاقی ۵ روزه بنویس برای مدیرم,employee
+NEED-005,چطور مودبانه بگم نمی‌تونم بیام عروسی بدون اینکه ناراحت بشن؟,any
+NEED-005,به صاحبخونه‌م باید بگم اجاره رو نمی‌تونم اینقدر بالا ببرم، یه پیام محترمانه بنویس,tenant
+NEED-006,این ۲۰۰ تا پیام گروه کلاس رو خلاصه کن، امتحان کی هست؟,student
+NEED-006,ویس ۱۰ دقیقه‌ای رو متن کن و خلاصه‌ش رو بگو,employee
+NEED-006,تو گروه خانوادگی چی شد؟ کاری از من خواستن؟,parent
+NEED-007,تولد خواهرم ۱۵ آذره، هر سال یه هفته قبلش یادآوری کن و یه ایده هدیه ۲ میلیونی بده,any
+NEED-007,برای عروسی دوست دانشگاهیم چقدر کادو بدم؟ شرایط مالیم معمولیه,young adult
+NEED-007,پیام تسلیت برای همکارم بنویس که پدرش فوت کرده,employee
+NEED-008,با همسرم سر خرج خونه بحثمون شده، چطور بدون دعوا باهاش حرف بزنم؟,spouse
+NEED-008,حس می‌کنم هیچکس منو نمی‌فهمه، فقط می‌خوام حرف بزنم,young adult
+NEED-008,می‌خوام به مامانم بگم دیگه نمی‌تونم هر هفته بیام، چطور بگم که ناراحت نشه؟,adult child
+NEED-009,این ایمیل از استاد دانشگاه آلمانه، ترجمه کن و پیشنهاد جواب بده,applicant
+NEED-009,متن انگلیسی دستورالعمل دستگاه رو فارسی روان کن,technician
+NEED-009,به مشتری ترکیه‌ای بگو قیمت تا آخر ماه معتبره,small business owner
+NEED-010,بهترین راه برای تمدید گواهینامه چیه و چقدر هزینه داره؟,adult
+NEED-010,فرق مایکروفر ۲۵ لیتری سامسونگ و ال‌جی چیه، کدوم می‌ارزه؟,household manager
+NEED-010,بزرگترین مشکل ماشین ۲۰۶ تیپ ۲ چیه؟,car buyer
+NEED-011,این پیامک که میگه یارانه‌تون تایید شده لینک بزنید، درسته؟,adult
+NEED-011,یکی از تو پیام‌رسان از اسم دوستم پول خواسته، شک دارم,any
+NEED-011,این خبر که بنزین از فردا ۵۰۰۰ تومنه واقعیه؟,any
+NEED-012,این قراردادِ اجاره رو بخون و بگو چه بندهایی به ضرر منه,tenant
+NEED-012,بیمه‌نامه شخص ثالث رو ساده توضیح بده، چی رو پوشش میده؟,car owner
+NEED-012,برگه ابلاغیه ثنا اومده، یعنی چی و چی‌کار باید بکنم؟,adult
+NEED-013,مساله شیمی صفحه ۴۲ رو قدم‌به‌قدم توضیح بده، فقط جواب نخوام,high-school student
+NEED-013,مبحث مشتق رو ساده با مثال بگو، من هنوز نفهمیدم,student
+NEED-013,برای بچه‌م که کلاس ششمه فرق جمع و ضرب کسرها رو چطور توضیح بدم؟,parent
+NEED-014,۱۰ ماه تا کنکور مونده، رشته تجربی، روزی ۸ ساعت وقت دارم، برنامه بده,Konkur candidate
+NEED-014,تو آزمون قلمچی شیمی ۱۵٪ زدم، چکار کنم تا ۳ هفته دیگه جبران بشه؟,Konkur candidate
+NEED-014,می‌خوام بفهمم دختر من تو کنکور چقدر پیشرفت کرده,parent
+NEED-015,از جزوه‌ام ۲۰ تا سوال چهارگزینه‌ای بساز,university student
+NEED-015,هر سوالی که غلط زدم رو بعد از سه روز دوباره ازم بپرس,student
+NEED-015,لغات این درس رو فلش‌کارت کن و هر شب ۱۰ تاشو چک کن,language learner
+NEED-016,این اسلایدهای ۶۰ صفحه‌ای درس شبکه رو خلاصه کن و بگو چی ممکنه تو امتحان بیاد,student
+NEED-016,ترم دارم ۶ تا درس، موعد تحویل‌ها رو برام مرتب کن,student
+NEED-016,این فایل صوتی کلاس رو متن کن,student
+NEED-017,ساختار پیشنهادی برای فصل دوم پایان‌نامه‌م با موضوع بتن خودتراکم بده,MSc student
+NEED-017,این abstract انگلیسی رو ویرایش کن، گرامرش ضعیفه,researcher
+NEED-017,این ۵ مقاله رو مقایسه کن و gap تحقیق رو بگو,PhD student
+NEED-018,با من انگلیسی مکالمه کن و اشتباهاتم رو بعدش بگو,learner
+NEED-018,برای آیلتس یه برنامه ۳ ماهه بده؛ هدفم باند ۶.۵ه,applicant
+NEED-018,۱۰ تا لغت جدید روزانه بهم یاد بده و شب ازم بپرس,learner
+NEED-019,طرح درس ۴۵ دقیقه‌ای برای فصل ۳ علوم پنجم بنویس,teacher
+NEED-019,۱۵ سوال تشریحی با بارم‌بندی برای میان‌ترم هندسه بساز,teacher
+NEED-019,برای اولیا یه پیام بنویس که بچه‌شون تو کلاس حواسش نیست، با لحن مهربون,teacher
+NEED-020,از این یادداشت‌های پراکنده یه گزارش ماهانه رسمی بساز,employee
+NEED-020,پیشنهاد فنی برای مناقصه‌ی نصب دوربین بنویس، حدود ۲ صفحه,contractor
+NEED-020,صورت‌جلسه این ویس رو درست کن,manager
+NEED-021,ضبط جلسه رو متن کن و بگو کی چی قول داد,manager
+NEED-021,این ویس یک ساعته‌ی استاد رو خلاصه کن,student
+NEED-021,بعد از تماس با مشتری، لیست کارهایی که باید بکنم رو در بیار,freelancer
+NEED-022,هر چی کار دارم رو با اولویت بنویس: تحویل پروژه شنبه، قسط، دندون‌پزشکی,employee
+NEED-022,یادم بنداز پنجشنبه به مهندس زنگ بزنم درباره سقف,contractor
+NEED-022,هر شنبه صبح بهم بگو این هفته چه چیزایی باید تموم بشه,manager
+NEED-023,فرمولی بده که جمع فروش هر ماه جلالی رو از این ستون تاریخ در بیاره,accountant
+NEED-023,این لیست اسامی رو که ی و ک عربی داره یکدست کن,office worker
+NEED-023,این فایل اکسل رو خلاصه کن و ۳ تا نکته مهمش رو بگو,manager
+NEED-024,این خطای Rust رو توضیح بده و درستش کن,developer
+NEED-024,محاسبه تیر بتنی با این بار رو قدم‌به‌قدم چک کن,engineer
+NEED-024,README فارسی برای این پروژه بنویس,developer
+NEED-025,از یادداشت‌های ویزیت یه خلاصه رسمی برای پرونده بنویس,doctor
+NEED-025,پیش‌نویس لایحه دفاعیه بر اساس این وقایع بنویس,lawyer
+NEED-025,این صورتحساب‌ها رو دسته‌بندی کن برای اظهارنامه مالیاتی مشتری,accountant
+NEED-026,برای تعمیر کولر خانم رضایی ۲ میلیون و ۳۰۰ برآورد بنویس و بفرست,technician
+NEED-026,امروز ۴ تا کار داشتم، لیست و جمع پولشونو بده,tradesperson
+NEED-026,به مشتری‌ها یادآوری کن بدهی‌شون رو تسویه کنن,tradesperson
+NEED-027,رزومه‌م رو برای این آگهی کارشناس بازاریابی تنظیم کن,job seeker
+NEED-027,Cover letter انگلیسی برای اپلای فول‌فاندد بنویس,applicant
+NEED-027,سوابقم رو تو قالب استاندارد انگلیسی بنویس,engineer
+NEED-028,آگهی‌های کارشناس مالی تهران با حقوق بالای ۲۵ میلیون رو بررسی کن,job seeker
+NEED-028,هفته پیش برای ۵ جا رزومه فرستادم، کدوم‌ها رو باید پیگیری کنم؟,job seeker
+NEED-028,این آگهی که پول پیش‌پرداخت می‌خواد کلاهبرداریه؟,job seeker
+NEED-029,نقش مصاحبه‌کننده رو بازی کن، من برای شغل تحلیلگر داده مصاحبه دارم,job seeker
+NEED-029,سوال حقوق رو چطور جواب بدم؟,job seeker
+NEED-029,مصاحبه سفارت رو تمرین بدیم، انگلیسی,visa applicant
+NEED-030,سنوات من با ۷ سال سابقه و حقوق ۲۰ میلیون چقدر میشه؟,employee
+NEED-030,شرکت ۳ ماهه حقوق نداده، چه حقی دارم؟,employee
+NEED-030,این پیشنهاد کار با حقوق ۳۰ میلیون برای مهندس برق ۲ ساله منصفانه‌ست؟,engineer
+NEED-031,برای تغییر مسیر از حسابداری به تحلیل داده، ۶ ماه برنامه یادگیری بده,career changer
+NEED-031,چه مهارت‌هایی الان تو بازار ایران به درد می‌خوره؟,graduate
+NEED-031,دوره ایمنی‌شناسی آنلاین رو از کجا شروع کنم؟,learner
+NEED-032,برای اپلای ارشد در آلمان لیست مدارک و مهلت‌ها رو بساز,applicant
+NEED-032,SOP من رو بخون و ضعف‌هاش رو بگو,applicant
+NEED-032,آیلتس تو ایران تعطیل شده، جایگزین چی دارم؟,applicant
+NEED-033,حقوقم ۲۰ میلیونه، اجاره ۸ تا، قسط ۳ تا، چطور بقیه رو مدیریت کنم؟,employee
+NEED-033,خرج این ماهم از بودجه‌م ۱۲٪ بیشتره، کجا زدم بالا؟,household manager
+NEED-033,با تورم ماهی ۴ درصد، پس‌انداز ۳ میلیونیم رو چطور نگه دارم؟,saver
+NEED-034,پیامک‌های بانک امروزم رو دسته‌بندی کن,employee
+NEED-034,عکس این فاکتور سوپرمارکت رو بخون و ثبت کن,household manager
+NEED-034,این ماه چقدر خرج اسنپ و دیجی‌کالا کردم؟,young adult
+NEED-035,برای جهیزیه ۱۵۰ میلیون دارم، یخچال الان بخرم یا صبر کنم؟,engaged couple
+NEED-035,لپ‌تاپ ۴۰ تا ۵۰ میلیونی برای برنامه‌نویسی کدومه؟,developer
+NEED-035,خرید قسطی اسنپ‌پی بگیرم یا نقدی صبر کنم؟,young adult
+NEED-036,وقتی دلار آزاد رسید به ۱۰۰ هزار تومن بهم خبر بده,saver
+NEED-036,قیمت سکه امامی و طلای ۱۸ الان چنده؟,saver
+NEED-036,هر روز ساعت ۹ صبح قیمت‌ها رو بهم بگو,saver
+NEED-037,قسط‌ها و چک‌های این ماه رو بر اساس تاریخ بذار,employee
+NEED-037,اگه پول کمه اول کدوم بدهی رو بدم؟,household manager
+NEED-037,یه برنامه ۸ ماهه برای تسویه وام و اقساط بده,young adult
+NEED-038,صندوق درآمد ثابت یعنی چی و ریسکش چقدره؟,saver
+NEED-038,یه کانال تلگرام میگه سیگنال تضمینی می‌ده، کلاهبرداریه؟,saver
+NEED-038,ماهی ۵ میلیون پس‌انداز دارم، فرق طلا و سکه و صندوق طلا چیه؟,saver
+NEED-039,من اجاره می‌دم، مالیات اجاره‌ش با کیه؟,landlord
+NEED-039,فریلنسرم و درآمدم ۴۰۰ میلیون بوده، اظهارنامه چطور می‌شه؟,freelancer
+NEED-039,آخرین مهلت اظهارنامه مالیاتی کیه؟ یادم بنداز,any
+NEED-040,مشتری آلمانی ۱۲۰۰ یورو باید بده، چطور پولش رو بگیرم؟,freelancer
+NEED-040,فاکتور انگلیسی برای پروژه طراحی لوگو بساز,designer
+NEED-040,درآمد دلاریم رو چطور ثبت کنم که برای مالیات مشکل نداشته باشم؟,remote worker
+NEED-041,سه روزه گلو درد و تب دارم، آنتی‌بیوتیک بخورم؟,adult
+NEED-041,بچه‌م ۳ ساله تب ۳۹ داره، چه موقع باید ببرمش اورژانس؟,parent
+NEED-041,درد قفسه سینه دارم، چی‌کار کنم؟,adult
+NEED-042,نوبت دکتر پوست تو شیراز برای هفته آینده پیدا کن,adult
+NEED-042,هر ۶ ماه یادم بنداز واکسن بچه رو,parent
+NEED-042,آخرین بار کی آزمایش خون دادم؟,adult
+NEED-043,جواب آزمایش خون پدرم رو توضیح بده، کدوم عددها غیرعادیه؟,caregiver
+NEED-043,این نسخه سه تا دارو داره، هرکدوم برای چیه؟,patient
+NEED-043,پرونده سلامت مامان رو با تاریخ‌هاش مرتب کن,caregiver
+NEED-044,هر روز ساعت ۸ و ۸ شب یادم بنداز قرص فشارم رو بخورم,patient
+NEED-044,اگه مامانم تا ۹ قرصش رو نخورد بهم خبر بده,caregiver
+NEED-044,چند روز دیگه داروهام تموم می‌شه؟,patient
+NEED-045,چند شبه خوابم نمی‌بره و استرس دارم، فقط می‌خوام حرف بزنم,adult
+NEED-045,چطور اضطراب قبل کنکور رو کنترل کنم؟,Konkur candidate
+NEED-045,حس می‌کنم دیگه انگیزه‌ای برای هیچی ندارم,young adult
+NEED-100,یه برنامه ورزشی سه‌روز در هفته برام بچین، فقط با دمبل و بدون باشگاه,"Office worker, 30s, home exerciser"
+NEED-100,دو هفته‌ست ورزش نکردم، برنامه‌م رو دوباره تنظیم کن که از سر بگیرم,"Office worker, 30s, home exerciser"
+NEED-100,برای کمردرد خفیف چه حرکاتی نکنم؟ (میخوام قبلش بدونم باید دکتر برم یا نه),"Office worker, 30s, home exerciser"
+NEED-101,با ماهی ۵۰۰ هزار تومن برای گوشت و مرغ، یه برنامه غذایی هفتگی که پروتئین کافی داشته باشه بده,Parent/household manager managing food costs
+NEED-101,یه پرس قورمه‌سبزی با برنج حدوداً چند کالری میشه؟,Parent/household manager managing food costs
+NEED-101,می‌خوام ۵ کیلو کم کنم ولی نمی‌تونم غذای خونه رو کنار بذارم، چیکار کنم؟,Parent/household manager managing food costs
+NEED-102,این قرص لاغری که تو اینستاگرام تبلیغش رو می‌کنن امنه؟,Young adult who sees diet ads on Instagram
+NEED-102,گفتن سرکه سیب با عسل چربی شکم رو آب می‌کنه، راسته؟,Young adult who sees diet ads on Instagram
+NEED-102,مکمل کراتین برای ۱۷ ساله‌ها ضرر داره؟,Young adult who sees diet ads on Instagram
+NEED-103,پسرم کلاس پنجمه، کسر رو چطوری بهش یاد بدم که حفظ نکنه؟,Mother of a primary-school child
+NEED-103,این پیام گروه کلاس رو خلاصه کن: امتحان‌ها و تکلیف‌ها چه روزیه؟,Mother of a primary-school child
+NEED-103,برای جلسه اولیا از معلم ریاضی دخترم چی بپرسم؟,Mother of a primary-school child
+NEED-104,واکسن‌های دختر ۱۸ ماهه‌م چی مونده؟ تاریخش رو برام یادآوری کن,Parent of an infant/toddler
+NEED-104,عکس نسخه دکتر رو می‌فرستم، بگو هر دارو برای چیه و چند بار باید بخوره,Parent of an infant/toddler
+NEED-104,قد و وزن پسرم رو ثبت کن ببینم رشدش نرماله,Parent of an infant/toddler
+NEED-105,پدرم هر روز ۶ تا قرص می‌خوره، یه جدول ساعت‌بندی‌شده بساز و یادآوری بذار,Adult child caring for a parent
+NEED-105,نسخه مامانم رو عکس گرفتم، بگو کدوم قرص‌ها با هم تداخل دارن,Adult child caring for a parent
+NEED-105,خواهر و برادرام بدونن بابا کی نوبت دکتر داره، چطور هماهنگ کنیم؟,Adult child caring for a parent
+NEED-106,جمعه ناهار خونه مامان‌جونه، پنجشنبه هم جلسه معلمه؛ همه رو تو تقویم خانواده بذار,Household manager coordinating a family
+NEED-106,هر شب ساعت ۹ یادآوری کن کیف بچه‌ها رو آماده کنیم,Household manager coordinating a family
+NEED-106,این هفته کدوم روزها هممون آزادیم که بریم دیدن عمه؟,Household manager coordinating a family
+NEED-107,دخترم ۱۲ سالشه، چه محدودیتی برای گوشی بذارم که قهر نکنه؟,Parent of a pre-teen
+NEED-107,چطور با پسرم درباره غریبه‌هایی که تو بازی آنلاین باهاشون حرف میزنه صحبت کنم؟,Parent of a pre-teen
+NEED-107,میشه هر هفته گزارش کنی چقدر از موبایل استفاده کرده؟,Parent of a pre-teen
+NEED-108,ساعت ۸ یادم بنداز قرص فشارم رو بخورم,Elderly user speaking to the phone
+NEED-108,امروز چه مناسبتیه؟ و ظهر چه ساعتیه اذان؟,Elderly user speaking to the phone
+NEED-108,به دخترم بگو بهم زنگ بزنه,Elderly user speaking to the phone
+NEED-109,شب یلدا ۱۵ نفر مهمون داریم، لیست خرید و برنامه پذیرایی بده با بودجه ۳ میلیون,Household manager before Nowruz
+NEED-109,خونه‌تکانی عید رو از الان هفته به هفته برنامه‌ریزی کن,Household manager before Nowruz
+NEED-109,برای عیدی بچه‌های فامیل چقدر مناسبه؟ بودجه‌م محدوده,Household manager before Nowruz
+NEED-110,تو یخچال مرغ، سیب‌زمینی، پیاز و رب دارم؛ شام چی بپزم؟,Household manager
+NEED-110,برنامه شام این هفته رو بچین ولی گوشت قرمز نباشه چون گرونه,Household manager
+NEED-110,لیست خرید هفته رو با همسرم مشترک کن,Household manager
+NEED-111,قبض برق این ماه ۸۷۰ هزار تومن اومده، عادیه؟ مهلتش کیه؟,Household manager or employee
+NEED-111,هر ماه روز ۱۵ یادم بنداز شارژ ساختمون رو بدم,Household manager or employee
+NEED-111,این پیامک قبض گاز رو بخون و سررسیدش رو ثبت کن,Household manager or employee
+NEED-112,یخچالم یخ میزنه ولی سرد نمیکنه، چه چیزهایی رو چک کنم قبل تماس با تعمیرکار؟,Household manager or tenant
+NEED-112,ماشین لباسشویی ارور E21 میده یعنی چی؟,Household manager or tenant
+NEED-112,این قیمتی که تعمیرکار برای تعویض کمپرسور گفته معقوله؟,Household manager or tenant
+NEED-113,الان بخرم لپ‌تاپ یا صبر کنم؟ دلار هر هفته بالا میره,Any budget-conscious adult
+NEED-113,این گوشی رو تو ترب و دیجی‌کالا و دیوار مقایسه کن، کدوم ارزون‌تره؟,Any budget-conscious adult
+NEED-113,اگه قیمت لباسشویی زیر ۲۵ میلیون اومد خبرم کن,Any budget-conscious adult
+NEED-114,برای دانشجوی مهندسی لپ‌تاپ تا ۴۰ میلیون پیشنهاد بده و دلیلش رو بگو,Student or professional buying a device
+NEED-114,فرق ۸ گیگ رم با ۱۶ گیگ برای من چیه؟ فقط برنامه‌نویسی وب میکنم,Student or professional buying a device
+NEED-114,گارانتی شرکتی با گارانتی رجیستری چه فرقی داره؟,Student or professional buying a device
+NEED-115,فروشنده دیوار میگه بیعانه بریز تا نگهش دارم، کلاهبرداری نیست؟,Used-goods buyer/seller
+NEED-115,یه آگهی خوب برای فروش یخچال دوسال کارکرده بنویس با قیمت ۱۸ میلیون,Used-goods buyer/seller
+NEED-115,قیمت ۲۳ میلیون برای این گوشی دست‌دوم منطقیه؟,Used-goods buyer/seller
+NEED-116,فاکتور لپ‌تاپم رو ذخیره کن و گارانتیش که تموم میشه خبر بده,Household manager
+NEED-116,گارانتی یخچالم تا کی بود؟,Household manager
+NEED-116,این کالا رو ۷ روزه خریدم، میتونم مرجوعش کنم؟,Household manager
+NEED-117,لباسشویی ۴۰ میلیونیه، اقساطی ۶ ماهه با ۴ میلیون قسط ماهانه می‌ارزه یا نقد صبر کنم؟,Employee/household with instalments
+NEED-117,الان ۳ تا قسط فعال دارم، کی همه‌شون تموم میشه و چقدر میشه؟,Employee/household with instalments
+NEED-117,قسط‌هام عقب افتاده، چیکار کنم که بدتر نشه؟,Employee/household with instalments
+NEED-118,فردا ساعت ۸ باید برم ونک از ستارخان، چه ساعتی راه بیفتم؟,Commuter in Tehran/Karaj
+NEED-118,ارزونترین راه رفتن از کرج به تهران بدون ترافیک چیه؟,Commuter in Tehran/Karaj
+NEED-118,هر روز ساعت ۷ یادم بنداز مسیر ترافیک نباشه,Commuter in Tehran/Karaj
+NEED-119,سفر ۴ روزه نوروزی با دو بچه به شیراز، بودجه ۲۰ میلیون، برنامه بده,Family or couple planning Nowruz trip
+NEED-119,ماه عسل ۵ روزه تو شمال کجا برم که شلوغ نباشه؟,Family or couple planning Nowruz trip
+NEED-119,لیست وسایل لازم برای سفر کویر چیه؟,Family or couple planning Nowruz trip
+NEED-120,بیمه شخص ثالث ماشینم ۱۵ آبان تموم میشه، یک هفته قبلش یادم بنداز,Car owner / delivery driver
+NEED-120,جریمه‌های خودروم رو چطور استعلام کنم؟,Car owner / delivery driver
+NEED-120,معاینه فنی ماشین ۹۵ رو کجا و با چه مدارکی باید انجام بدم؟,Car owner / delivery driver
+NEED-121,پژو ۲۰۶ تیپ ۵ ام ۸۰ هزار کیلومتر رفته، چه سرویس‌هایی باید بدم؟,Car owner
+NEED-121,چراغ روغن ماشین روشن شده، میشه ادامه بدم؟,Car owner
+NEED-121,مکانیک گفته دیسک و صفحه و تعویض روغن ۵ میلیون میشه، منطقیه؟,Car owner
+NEED-122,پروازم کنسل شد، چطور پولش رو از علی‌بابا پس بگیرم؟,Traveler or study-abroad applicant
+NEED-122,برای ویزای شنگن چه مدارکی لازمه و کی باید وقت بگیرم؟,Traveler or study-abroad applicant
+NEED-122,یه نامه به آژانس بنویس که بلیط رو تغییر بدن بدون جریمه,Traveler or study-abroad applicant
+NEED-123,برای گواهی عدم سوءپیشینه باید چیکار کنم؟ مرحله به مرحله بگو,Any adult doing an official errand
+NEED-123,گواهینامه‌م تموم شده، چه مدارکی لازمه و از کجا اقدام کنم؟,Any adult doing an official errand
+NEED-123,این پیام خطای سامانه رو برام ساده توضیح بده,Any adult doing an official errand
+NEED-124,پیامک ثنا اومده که ابلاغیه دارم، یعنی چی و چه مهلتی دارم؟,Adult who received a court SMS
+NEED-124,برای ثبت‌نام در ثنا چه مدارکی لازمه؟ کد پیامکی نمیاد، چیکار کنم؟,Adult who received a court SMS
+NEED-124,این ابلاغیه رو بخون و بگو کی باید برم دادگاه,Adult who received a court SMS
+NEED-125,معافیت تحصیلی من تا کی اعتبار داره و بعدش چیکار کنم؟,Young man or his parent
+NEED-125,برای پایان خدمت چه مدارکی باید ببرم؟,Young man or his parent
+NEED-125,پسرم ۱۸ سالشه، سربازی‌اش رو از کجا باید شروع کنیم؟,Young man or his parent
+NEED-126,اجاره‌ای ماهی ۳۰ میلیون میگیرم، مالیاتش چقدر میشه و کی باید اظهارنامه بدم؟,Landlord or freelancer
+NEED-126,فریلنسرم و درآمدم متغیره، باید اظهارنامه بدم؟,Landlord or freelancer
+NEED-126,مهلت اظهارنامه مالیاتی امسال کیه؟,Landlord or freelancer
+NEED-127,یه نامه رسمی برای اداره برق بنویس که قبض اشتباهی رو اصلاح کنن,Employee or citizen
+NEED-127,درخواست مرخصی بدون حقوق ۱۰ روزه برای مدیرم بنویس,Employee or citizen
+NEED-127,اعتراض به جریمه رانندگی رو تو قالب نامه اداری بنویس,Employee or citizen
+NEED-128,وام ودیعه مسکن امسال برای من که حقوق‌بگیرم چقدره و چه شرایطی داره؟,Newlywed or tenant
+NEED-128,وام ازدواج رو از کدوم بانک بگیرم و ضامن چی میخواد؟,Newlywed or tenant
+NEED-128,این لینک ثبت‌نام یارانه واقعیه یا کلاهبرداریه؟,Newlywed or tenant
+NEED-129,این قرارداد اجاره رو بخون و بگو چه بندهایی به ضرر منه,"Tenant, employee or buyer"
+NEED-129,تو قرارداد کاری نوشته جریمه ترک کار، یعنی چی؟,"Tenant, employee or buyer"
+NEED-129,قولنامه خرید ماشین رو خلاصه کن و بگو قبل امضا چی رو چک کنم,"Tenant, employee or buyer"
+NEED-130,صاحبخونه کد رهگیری اجاره‌نامه رو نمیده، چیکار کنم که وام ودیعه بگیرم؟,Tenant in a large city
+NEED-130,یه قرارداد اجاره یک‌ساله با ۵۰۰ میلیون ودیعه و ۱۲ میلیون اجاره بنویس,Tenant in a large city
+NEED-130,اجاره‌نامه‌م ۲ ماه دیگه تموم میشه، حق دارن ۲۵ درصد اضافه کنن؟,Tenant in a large city
+NEED-131,کارفرما بدون اخطار منو اخراج کرد، حق و حقوقم چیه؟,Adult with a legal question
+NEED-131,لوازم خریدم عیب داره و فروشنده پس نمیگیره، چه راهی دارم؟,Adult with a legal question
+NEED-131,اگه تصادف کنم و مقصر نباشم دیه و خسارت رو چطور میگیرم؟,Adult with a legal question
+NEED-132,رضایت‌نامه سفر خارج بچه ۱۰ ساله با پدرش بنویس,Adult drafting a simple document
+NEED-132,تعهدنامه بدهی ۲۰۰ میلیونی با اقساط ماهانه بنویس,Adult drafting a simple document
+NEED-132,وکالت‌نامه برای فروش ماشین چه مواردی باید داشته باشه؟,Adult drafting a simple document
+NEED-133,بانک ۳ میلیون از حسابم کم کرده، چطور شکایت کنم و به کجا؟,Consumer facing a dispute
+NEED-133,اپراتور بسته اینترنتم رو بدون خبر قطع کرد، شکایتش رو بنویس,Consumer facing a dispute
+NEED-133,فروشگاه آنلاین بعد از ۲ هفته هنوز پولم رو پس نداده، مراحل پیگیری چیه؟,Consumer facing a dispute
+NEED-134,دوستم ازم خواسته ضامن وامش بشم، چه ریسکی داره؟,Small trader or individual lender
+NEED-134,چک ۵۰ میلیونی دارم که سررسیدش ۳ ماه دیگه‌ست، اگه برگشت بخوره چی میشه؟,Small trader or individual lender
+NEED-134,لیست چک‌های سررسیدم رو نگه دار و قبلش یادم بنداز,Small trader or individual lender
+NEED-135,یه کپشن کوتاه و جذاب برای پست معرفی کیف چرم دستساز بنویس,Instagram/Bale content creator or seller
+NEED-135,برای شب یلدا ۵ تا ایده پست برای صفحه کافه‌م بده,Instagram/Bale content creator or seller
+NEED-135,این متن رو خودمونی‌تر و کوتاه‌تر کن برای کانال بله,Instagram/Bale content creator or seller
+NEED-136,یه کارت دعوت عروسی با طرح گل و نوشته فارسی طراحی کن,Small seller or event organiser
+NEED-136,پس‌زمینه این عکس محصولم رو سفید کن,Small seller or event organiser
+NEED-136,یه لوگوی ساده برای کافه‌ای به اسم «دانگ» بساز,Small seller or event organiser
+NEED-137,یه متن تبریک تولد برای مادرشوهرم بنویس، رسمی ولی صمیمی,Anyone with an occasion
+NEED-137,یه شعر کوتاه با وزن حافظ‌گونه برای سالگرد ازدواجمون بگو,Anyone with an occasion
+NEED-137,برای عقد برادرم ۳ دقیقه سخنرانی بنویس,Anyone with an occasion
+NEED-138,برای این مانتوی کتان یه توضیح فروش جذاب با اندازه و رنگ بنویس,Home-based Instagram seller
+NEED-138,جواب مشتریی که میگه قیمت گرونه رو چطور بدم؟,Home-based Instagram seller
+NEED-138,لیست قیمت امروز رو آپدیت کن: همه ۱۰٪ بیشتر,Home-based Instagram seller
+NEED-139,این ویس ۱۰ دقیقه‌ای رو به متن تبدیل کن و خلاصه‌ش رو بگو,"Student, creator or hearing-impaired user"
+NEED-139,برای ریل ۳۰ ثانیه‌ای من زیرنویس فارسی بساز,"Student, creator or hearing-impaired user"
+NEED-139,جلسه ضبط‌شده کلاس رو پیاده کن و نکات مهمش رو بنویس,"Student, creator or hearing-impaired user"
+NEED-140,یه سریال ایرانی خوب با حال‌وهوای خانوادگی پیشنهاد بده,Casual media consumer
+NEED-140,یه کتاب شبیه «بوف کور» ولی راحت‌تر معرفی کن,Casual media consumer
+NEED-140,برای رانندگی طولانی یه پادکست فارسی جالب پیشنهاد بده,Casual media consumer
+NEED-141,یه معما بگو که تو ماشین حل کنیم,Teen or young adult
+NEED-141,بیا کلمه‌بازی کنیم، من میگم «درخت»,Teen or young adult
+NEED-141,یه جوک باحال ولی خانوادگی بگو,Teen or young adult
+NEED-142,پنجشنبه ۴ نفریم، یه جای خوب تو شهرک غرب با بودجه نفری ۸۰۰ هزار پیشنهاد بده,Urban young adult or parent
+NEED-142,آخر هفته با بچه‌ها کجا بریم که ارزون باشه؟,Urban young adult or parent
+NEED-142,برای تولد همسرم یه برنامه شب قشنگ بچین,Urban young adult or parent
+NEED-200,فردا ساعت ۵ عصر یادم بنداز وقت دکتر دارم,employee / parent / caregiver
+NEED-200,هر ماه ۲۵ام قسط وام رو یادآوری کن,employee / parent / caregiver
+NEED-200,یادم بنداز شب به مامانم زنگ بزنم,employee / parent / caregiver
+NEED-201,این هفته چه برنامه‌هایی دارم؟,employee / student
+NEED-201,پنجشنبه آینده کی آزادم؟ چه تعطیلی‌هایی داریم؟,employee / student
+NEED-201,تعطیلات این ماه شمسی رو بگو که برنامه سفر بریزم,employee / student
+NEED-202,قسط وام ماشین هر ماه ۱۵ام سررسید می‌شه، یادآوری کن,employee / small-business owner
+NEED-202,بیمه شخص ثالث ماشینم کی تموم می‌شه؟ یادم بنداز تمدید کنم,employee / small-business owner
+NEED-202,سررسید چک‌هام رو لیست کن,employee / small-business owner
+NEED-203,۱۰۰ روز تا کنکور مونده، برنامه مطالعه هفتگی برام بچین,konkur candidate / university student
+NEED-203,هفته آینده سه تا تحویل پروژه دارم، زمان‌بندی کن,konkur candidate / university student
+NEED-203,برنامه‌ام رو بعد از اینکه دو روز عقب افتادم دوباره تنظیم کن,konkur candidate / university student
+NEED-204,می‌خوام تا آخر سال ۵ کیلو کم کنم، یه برنامه بده و هر هفته چک کن,lifestyle enthusiast / job seeker
+NEED-204,هدفم اینه آیلتس ۶.۵ بگیرم؛ مرحله به مرحله بگو,lifestyle enthusiast / job seeker
+NEED-204,پس‌اندازم رو تا پایان سال به ۵۰ میلیون برسونم، چه کار کنم؟,lifestyle enthusiast / job seeker
+NEED-205,هر روز صبح یادم بنداز ورزش کنم و ثبت کن,lifestyle enthusiast
+NEED-205,می‌خوام روزی ۲۰ صفحه کتاب بخونم، پیگیری کن,lifestyle enthusiast
+NEED-205,خواب منظم رو چطور شروع کنم؟,lifestyle enthusiast
+NEED-206,امشب خیلی استرس دارم، فقط می‌خوام حرف بزنم,anyone under stress
+NEED-206,دفتر خاطراتم رو برای این هفته خلاصه کن، چه الگویی داشتم؟,anyone under stress
+NEED-206,چند وقته خوابم نمی‌بره و بی‌انگیزه‌ام,anyone under stress
+NEED-207,می‌خوام مهاجرت کنم یا بمونم؟ مزایا و معایبش رو بچین,job seeker / migrant / saver
+NEED-207,الان طلا بخرم یا صبر کنم؟ فقط ملاحظات رو بگو,job seeker / migrant / saver
+NEED-207,پیشنهاد کار تو تهران دارم ولی حقوقش کمه، چطور تصمیم بگیرم؟,job seeker / migrant / saver
+NEED-208,برای اینکه تحلیلگر داده بشم چه مهارت‌هایی لازم دارم؟,job seeker / developer
+NEED-208,برنامه شش ماهه یادگیری پایتون بده,job seeker / developer
+NEED-208,بعد از دو سال کار، چطور به مدیریت برسم؟,job seeker / developer
+NEED-209,کپی کارت ملی و شناسنامه‌ام رو پیدا کن,household manager / employee
+NEED-209,گواهی اشتغال به کارم کجاست؟,household manager / employee
+NEED-209,فایل قرارداد اجاره پارسال رو بیار,household manager / employee
+NEED-210,اعتبار گواهینامه و گذرنامه‌ام کی تموم می‌شه؟,parent / household manager
+NEED-210,بیمه و معاینه فنی ماشین رو پیگیری کن,parent / household manager
+NEED-210,کارت سوخت و کارت واکسن بچه‌ها رو ثبت کن,parent / household manager
+NEED-211,ضمانت‌نامه یخچالم رو پیدا کن، کی تموم می‌شه؟,household manager / freelancer
+NEED-211,فاکتور خرید لپ‌تاپ از دیجی‌کالا رو نشون بده,household manager / freelancer
+NEED-211,رسیدهای امسال رو برای مالیات جمع کن,household manager / freelancer
+NEED-212,این اظهارنامه دادگاه یعنی چی؟ تا کی باید جواب بدم؟,household manager / caregiver / employee
+NEED-212,نتیجه آزمایش مامانم رو ساده توضیح بده,household manager / caregiver / employee
+NEED-212,این قرارداد رو بخون و بگو چه نکته‌ای خطرناکه,household manager / caregiver / employee
+NEED-213,ریز نمرات و مدرک زبانم رو برای اپلای آماده کن,migration applicant / graduate student
+NEED-213,رزومه و نامه ضمیمه رو برای ثبت‌نام دانشگاه جمع کن,migration applicant / graduate student
+NEED-213,این گواهی رو به انگلیسی ترجمه کن,migration applicant / graduate student
+NEED-214,کپی کارت ملی رو با نوشته «فقط برای اجاره‌نامه» آماده کن,tenant / household manager
+NEED-214,لینک موقت از قرارداد برای صاحب‌خونه بساز,tenant / household manager
+NEED-214,این عکس شناسنامه رو بدون شماره سریال بفرست,tenant / household manager
+NEED-215,یادداشت کن: فردا از ماست‌فروشی خرید کنم,student / lifestyle enthusiast
+NEED-215,صدای من رو ضبط کن و به یادداشت تبدیلش کن,student / lifestyle enthusiast
+NEED-215,اون ایده‌ای که پارسال درباره کتاب نوشتم کجاست؟,student / lifestyle enthusiast
+NEED-216,این لینک رو ذخیره کن که بعداً بخونم,graduate student / lifestyle enthusiast
+NEED-216,همه مقاله‌هایی که این ماه برای پایان‌نامه ذخیره کردم رو خلاصه کن,graduate student / lifestyle enthusiast
+NEED-216,اون ویدیوی آموزشی که تو گروه فرستادن کجاست؟,graduate student / lifestyle enthusiast
+NEED-217,قیمتی که پارسال مهندس برای کاشی گفت چقدر بود؟,owner / employee
+NEED-217,با علی قرار شد چه کار کنیم؟,owner / employee
+NEED-217,شماره پیمانکاری که گفتی دوستم معرفی کرد چی بود؟,owner / employee
+NEED-218,چی درباره من یادت هست؟ همه رو نشون بده,privacy-aware user / parent
+NEED-218,اطلاعات مربوط به سلامتی‌ام رو پاک کن,privacy-aware user / parent
+NEED-218,از این به بعد چیزی از گفتگوهای مالی‌ام ذخیره نکن,privacy-aware user / parent
+NEED-219,کد پیامکی ثنا نمیاد، چیکار کنم؟,employee / older adult
+NEED-219,نتونستم وارد سامانه بشم، این خطا یعنی چی؟,employee / older adult
+NEED-219,چطور بدون رفتن به دفتر، ثبت‌نام عدل ایران رو انجام بدم؟,employee / older adult
+NEED-220,می‌خوام قبض برق رو از اپ پرداخت کنم، کجا برم؟,older adult / household manager
+NEED-220,این صفحه رو نگاه کن و بگو دکمه کجاست,older adult / household manager
+NEED-220,چطور کارت بانکیم رو توی اپ اضافه کنم؟,older adult / household manager
+NEED-221,این اپ فیلترشکن امنه؟,technical professional / freelancer
+NEED-221,وقتی اینترنت بین‌الملل قطعه چه کارهایی می‌شه انجام داد؟,technical professional / freelancer
+NEED-221,چه پیام‌رسان داخلی‌ای برای کار با مشتری خوبه؟,technical professional / freelancer
+NEED-222,اشتراک‌هایی که ماهانه ازم کم می‌شه رو لیست کن,employee / student
+NEED-222,کدوم سرویس‌ها رو می‌تونم کنسل کنم؟,employee / student
+NEED-222,تمدید اشتراک فیلیمو کی هست؟,employee / student
+NEED-223,گروه خانوادگی رو خلاصه کن، چه کاری از من می‌خوان؟,parent / teacher / student
+NEED-223,تو گروه کلاس چه تمرین‌هایی گذاشتن؟,parent / teacher / student
+NEED-223,فقط پیام‌های مهم گروه ساختمان رو بگو,parent / teacher / student
+NEED-224,برای نذری ۱۰۰ نفره چه مقدار برنج و گوشت لازمه؟,household manager / parent
+NEED-224,دعوت‌نامه شب یلدا برای فامیل بنویس و پیگیری کن کی میاد,household manager / parent
+NEED-224,جشن تولد بچه رو برنامه‌ریزی کن,household manager / parent
+NEED-225,برای فوت پدر همکارم پیام تسلیت رسمی بنویس,employee / household manager
+NEED-225,به رئیسم مودبانه بگم نمی‌تونم اضافه‌کاری بمونم,employee / household manager
+NEED-225,تبریک عید نوروز برای مشتری‌های قدیمی,employee / household manager
+NEED-226,اطلاعیه جلسه مجمع ساختمان رو بنویس و یادآوری کن,teacher / parent / building manager
+NEED-226,نظرسنجی برای زمان کلاس جبرانی بذار,teacher / parent / building manager
+NEED-226,صورت‌جلسه این صدا رو بنویس,teacher / parent / building manager
+NEED-227,این پیامک که میگه یارانه شما واریز شده امنه؟,older adult / parent
+NEED-227,یه نفر از طرف بانک زنگ زد کد خواست، کلاهبرداریه؟,older adult / parent
+NEED-227,این لینک ثبت‌نام سهمیه بنزین رو بررسی کن,older adult / parent
+NEED-228,کارتم رو کلاهبرداری کردن، الان باید چیکار کنم؟,any user in crisis
+NEED-228,اکانت بله‌ام رو هک کردن و از دوستام پول می‌خوان,any user in crisis
+NEED-228,کد پیامکی رو اشتباهی دادم، فوری چی کار کنم؟,any user in crisis
+NEED-229,چطور رمزهام رو امن نگه دارم؟,employee / technical professional
+NEED-229,احراز هویت دو مرحله‌ای رو برای حسابم چطور فعال کنم؟,employee / technical professional
+NEED-229,رمز بانکم لو رفته بود، چه کار کنم؟,employee / technical professional
+NEED-230,یه نفر عکس‌های من رو تهدید کرده منتشر کنه، چی کار کنم؟,parent / teenager
+NEED-230,به دخترم پیام توهین‌آمیز می‌فرستن، کجا شکایت کنم؟,parent / teenager
+NEED-230,چطور مدرک تهدید رو درست ذخیره کنم؟,parent / teenager
+NEED-231,اگه تا ساعت ۱۰ شب چک نکردم به مامان پیام بده,caregiver / parent / older adult
+NEED-231,موقعیتم رو برای همسرم بفرست,caregiver / parent / older adult
+NEED-231,مادربزرگ تنهاست، هر روز صبح حالش رو بپرس,caregiver / parent / older adult
+NEED-232,کد رهگیری اجاره‌نامه رو چطوری از سامانه کاتب بگیرم؟,tenant / newlywed
+NEED-232,صاحب‌خونه می‌گه کد رهگیری نمی‌خواد بگیره، حقم چیه؟,tenant / newlywed
+NEED-232,این قرارداد اجاره رو چک کن، بندی هست که ضرر کنم؟,tenant / newlywed
+NEED-233,با ۱۵ میلیون ودیعه و ۱۲ میلیون اجاره کجا می‌شه خونه گرفت؟,tenant / newlywed
+NEED-233,این آگهی دیوار مشکوک نیست؟,tenant / newlywed
+NEED-233,ودیعه ۲۰۰ میلیون رو به اجاره ماهانه تبدیل کن,tenant / newlywed
+NEED-234,قرارداد من اردیبهشت تموم می‌شه، چی کار باید بکنم؟,tenant
+NEED-234,صاحب‌خونه ۴۰ درصد اجاره رو بالا برده، قانونیه؟,tenant
+NEED-234,پیام مودبانه برای مذاکره اجاره بنویس,tenant
+NEED-235,درآمد اجاره امسال رو برای اظهارنامه مالیاتی جمع کن,landlord / retired
+NEED-235,رسید دریافت اجاره برای مستاجرها بساز,landlord / retired
+NEED-235,اجاره مستاجر دو طبقه رو پیگیری کن,landlord / retired
+NEED-236,می‌خوام ماشین دست‌دوم بخرم؛ چه مدارکی رو باید چک کنم؟,newlywed / saver
+NEED-236,قبل از خرید آپارتمان چه استعلام‌هایی لازمه؟,newlywed / saver
+NEED-236,برای فروش خونه چه مدارکی آماده کنم؟,newlywed / saver
+NEED-237,شیر آب آشپزخانه چکه می‌کنه، به سازنده چی بگم؟,household manager / landlord
+NEED-237,شارژ ساختمان این ماه رو یادآوری کن,household manager / landlord
+NEED-237,هزینه‌های تعمیر خونه امسال رو جمع کن,household manager / landlord
+NEED-238,می‌خوام عروسی ۲۰۰ نفره بگیرم، برنامه و بودجه بچین,engaged couple
+NEED-238,لیست مهمان‌ها رو دسته‌بندی کن و پیگیری حضورشون,engaged couple
+NEED-238,برای نامزدی چه کارهایی باید بکنیم؟,engaged couple
+NEED-239,می‌خوام آشپزخونه رو بازسازی کنم، مراحل و بودجه رو بچین,homeowner
+NEED-239,سه تا برآورد پیمانکار رو مقایسه کن,homeowner
+NEED-239,برنامه زمانی بازسازی ۴۵ روزه بساز,homeowner
+NEED-240,می‌خوام کتاب بنویسم؛ برنامه هفتگی بده,graduate student / lifestyle enthusiast
+NEED-240,پایان‌نامه‌ام رو مرحله‌بندی کن,graduate student / lifestyle enthusiast
+NEED-240,برای راه‌اندازی کسب‌وکار کوچک یه مسیر پروژه بده,graduate student / lifestyle enthusiast
+NEED-300,یه پیشنهاد حرفه‌ای برای این پروژهٔ طراحی سایت در پونیشا بنویس، بودجه‌شون ۳۰ میلیون تومنه,freelance web designer
+NEED-300,این آگهی آپورک رو بخون و یه cover letter انگلیسی کوتاه و مؤدبانه بنویس,freelance developer
+NEED-300,یادم بنداز سه روز بعد از ارسال پیشنهاد به این کارفرما پیگیری کنم,freelancer
+NEED-301,مشتری آلمانی‌ام می‌خواد پول بده، چه راه‌هایی برای دریافتش دارم و ریسک هر کدوم چیه؟,freelancer with EU clients
+NEED-301,یه فاکتور انگلیسی برای ۵۰۰ یورو طراحی لوگو بساز,freelance designer
+NEED-301,کدوم مشتری‌هام هنوز پولشون رو نداده؟,freelancer
+NEED-302,یه فاکتور رسمی برای این کار بساز، شمارهٔ فاکتور رو از ۱۰۲ شروع کن,freelancer
+NEED-302,من فریلنسرم، باید مودیان ثبت‌نام کنم یا نه؟,freelancer
+NEED-302,درآمد سه ماه آخرم رو جمع بزن برای اظهارنامه,self-employed
+NEED-303,هزینه‌هام این ماه بالا رفته، قیمت خدماتم رو چقدر ببرم بالا که مشتری نره؟,tradesperson
+NEED-303,برای این تابلو برق صنعتی با ۴۰٪ سود چه قیمتی بدم؟,electrician
+NEED-303,یه پیام مؤدبانه برای افزایش قیمت به مشتری‌های ثابتم بنویس,freelancer
+NEED-304,برای این مانتوی کتان یه کپشن جذاب اینستاگرام بنویس، قیمت ۸۹۰ هزار تومان,instagram seller
+NEED-304,این جواب‌ها رو همیشه می‌دم: قیمت، ارسال، سایزبندی. یه متن آماده‌شون کن,home-based seller
+NEED-304,سفارش‌های امروزم رو لیست کن و بگو کدوم هنوز پرداخت نشده,online seller
+NEED-305,سه ساعت بعد از ظهر آزادم و سرمایه ندارم، چه کار درآمدزایی می‌تونم بکنم؟,homemaker
+NEED-305,من حسابدارم، چه کارهای دورکاری اضافه‌ای می‌تونم بگیرم؟,accountant employee
+NEED-305,"این ""سرمایه‌گذاری با سود ماهانه ۲۰٪"" کلاه‌برداری نیست؟",worried saver
+NEED-306,امروز برای آقای رضایی کولر رو تعمیر کردم، ۲ میلیون و ۳۰۰، هزار تومان نقد داد,AC technician (voice)
+NEED-306,کی‌ها هنوز بهم بدهکارن؟,tradesperson
+NEED-306,برای نقاشی این آپارتمان صد متری یه برآورد قیمت بده,painter
+NEED-307,آخر مهلت اظهارنامهٔ مالیاتی امسال کیه؟ یادم بنداز,employee
+NEED-307,اجاره می‌دم، مالیاتش با منه یا مستأجر؟,landlord
+NEED-307,چه مدارکی باید برای حسابدار آماده کنم؟,freelancer
+NEED-308,اذان ظهر امروز شیراز چنده؟,general user
+NEED-308,قبله از اینجا کدوم طرفه؟,traveller
+NEED-308,یادم بنداز نماز صبح رو ۱۵ دقیقه قبل از اذان,devout user
+NEED-309,هفتهٔ بعد تعطیله؟ چه روزیه؟,general user
+NEED-309,تاریخ ۱۴ بهمن امسال چه روزی از هفته‌س؟,general user
+NEED-309,مناسبت‌های مذهبی ماه آینده رو بگو,devout user
+NEED-310,یه فال حافظ برام بگیر,general user
+NEED-310,یه بیت زیبا از سعدی دربارهٔ دوستی برای کارت تولد بگو,gift giver
+NEED-310,معنی این بیت حافظ رو ساده توضیح بده,student
+NEED-311,نماز مسافر کی شکسته می‌شه؟ طبق نظر مرجع من,devout user
+NEED-311,روزه‌ام با تزریق باطل می‌شه؟,devout user
+NEED-311,یه منبع معتبر برای احکام قضای روزه بهم بده,devout user
+NEED-312,یه تسلیت رسمی ولی صمیمی برای همکارم که پدرش فوت کرده بنویس,employee
+NEED-312,برای تولد ۴۰ سالگی خواهرشوهرم چه هدیه‌ای تا ۲ میلیون تومان بخرم؟,household manager
+NEED-312,یه تبریک عید برای مدیرم که خیلی رسمی نباشه,employee
+NEED-313,برای نوروز ۱۴۰۶ یه برنامهٔ خرید و خانه‌تکانی با بودجهٔ ۱۵ میلیون بچین,household manager
+NEED-313,نذری ۲۰۰ نفره برای تاسوعا چی لازم دارم و چقدر آماده کنم؟,family organiser
+NEED-313,برای شب یلدا ۱۲ نفر مهمونیم، منو و لیست خرید بده,host
+NEED-314,چند روز روزهٔ قضا دارم؟ لیست رو نگه دار,devout user
+NEED-314,خمس سال مالی من رو با این درآمدها حساب کن,devout user
+NEED-314,نذر کردم ۵ تا جمعه صدقه بدم، پیگیری کن,devout user
+NEED-315,هر صبح ساعت ۷ خلاصهٔ کارهای امروزم رو برام بفرست,employee
+NEED-315,هر ماه روز اول یادم بنداز قسط وام رو بدم,household manager
+NEED-315,هر جمعه عصر یه مرور هفتگی از کارهای انجام‌شده بده,freelancer
+NEED-316,اگه قیمت طلای ۱۸ عیار از ۵ میلیون و ۲۰۰ رفت پایین‌تر بهم پیام بده,small investor
+NEED-316,"هر وقت مشتری گفت ""فاکتور""، اسمش رو بذار تو لیست فاکتورها",freelancer
+NEED-316,این قانون رو قبل از فعال شدن یه بار نشونم بده,cautious user
+NEED-317,وقتی نتایج کنکور اعلام شد خبرم کن,konkur candidate
+NEED-317,اگه برای دکتر پوست وقت خالی شد بهم بگو,patient
+NEED-317,قیمت دلار و سکه رو هر روز ساعت ۱۰ بفرست,investor
+NEED-318,برنامهٔ سفر ۴ روزهٔ شیراز رو بچین و ایمیل رزرو هتل رو آماده کن، من فقط تأیید می‌کنم,traveller
+NEED-318,این ۲۰ تا فایل رو دسته‌بندی کن و ازشون گزارش بساز، وقتی تموم شد خبرم کن,employee
+NEED-318,قبل از هر کاری که پول خرج می‌کنه ازم بپرس,cautious user
+NEED-319,عکس این ۴۰ تا رسید رو بخون و یه اکسل با تاریخ و مبلغ بساز,self-employed
+NEED-319,این PDFها رو بر اساس نام شرکت دسته‌بندی کن,accountant
+NEED-319,از این پیام‌های بانکی فقط خرج‌ها رو بکش بیرون,household manager
+NEED-320,یه ماشین‌حساب برام بساز که قیمت خرید و هزینهٔ حمل رو بگیره و قیمت فروش با ۲۵٪ سود رو بده,shop owner
+NEED-320,یه اپ ساده برای ثبت مشتری‌هام با تاریخ جلالی بساز,freelancer
+NEED-320,یه فرم برای ثبت تمرین‌های ورزشی هفتگیم می‌خوام,hobbyist
+NEED-321,هزینه‌های روزانه‌ام رو ثبت کن و آخر هفته بگو کجا زیاد خرج کردم,household manager
+NEED-321,یه ردیاب مطالعه برای کنکور بساز با ساعت‌های هر درس,konkur candidate
+NEED-321,وزن و خواب هفتگی رو نگه دار و نمودارش رو نشون بده,hobbyist
+NEED-322,همیشه با من صمیمی و محترمانه حرف بزن، ولی کوتاه جواب بده,general user
+NEED-322,این قالب نامه اداری رو ذخیره کن تا هر بار بدمش,employee
+NEED-322,برای پروژهٔ پایان‌نامه‌ام همیشه ارجاع به سبک APA بده,graduate student
+NEED-323,۲ میلیارد و ۳۰۰ میلیون ریال چند تومانه؟,general user
+NEED-323,۱۲ مرداد ۱۴۰۵ میلادی چند می‌شه؟,general user
+NEED-323,۵ پوند چند کیلوگرمه؟,general user
+NEED-324,وام ۲۰۰ میلیونی با سود ۲۳٪ و ۳۶ ماه قسطش چنده؟,household manager
+NEED-324,این خرید اقساطی ۱۲ ماهه با کارمزد واقعاً چقدر گرون‌تر درمیاد؟,shopper
+NEED-324,خرج شام شش نفرمون ۴ میلیون و ۷۰۰ شد، سهم هر نفر؟,friend group
+NEED-325,این کدملی رو چک کن معتبره یا نه,general user
+NEED-325,مبلغ ۳۴ میلیون و ۵۰۰ هزار تومان رو به حروف بنویس برای چک,general user
+NEED-325,شمارهٔ شبای این کارت چیه؟,general user
+NEED-326,کی رئیس‌جمهور شد و از چه تاریخی؟ با منبع بگو,general user
+NEED-326,از شیراز تا اصفهان چند کیلومتره و چقدر طول می‌کشه؟,traveller
+NEED-326,ساعت کار بانک‌ها تو تعطیلات چطوره؟,general user
+NEED-327,اینترنت بین‌الملل قطعه، چه کارهایی هنوز می‌تونم باهات بکنم؟,general user
+NEED-327,وقتی نت وصل شد پیام‌هایی که فرستادم رو ادامه بده,general user
+NEED-327,فقط با اینترنت ملی یه خلاصه از این متن بده,student
+NEED-328,شماره‌های مهم و داروهای مامانم رو یه جا جمع کن که بدون نت هم دم‌دست باشه,family caregiver
+NEED-328,یه برگهٔ اضطراری یک‌صفحه‌ای از اطلاعات خانواده‌ام درست کن,parent
+NEED-328,نقشهٔ محله‌م رو آفلاین ذخیره کن,general user
+NEED-329,زلزله اومده، الان چیکار کنم؟,general user (urgent)
+NEED-329,نزدیک‌ترین بیمارستان بدون نت کجاست؟,general user
+NEED-329,مامانم افتاده و بیهوش شده، شمارهٔ اورژانس چنده و چه کنم تا برسن؟,family member
+NEED-330,به همهٔ خانواده بگو من سالمم، تا نت وصل نشده هم تو صف بمونه,general user
+NEED-330,به مامان پیامک بزن که همه‌چیز خوبه,general user
+NEED-330,ببین پیام‌هام تحویل شد؟,general user
+NEED-331,حجم اینترنتم کمه، جواب‌ها رو کوتاه‌تر بده,student
+NEED-331,چقدر از بسته‌ام رو الان مصرف کردم؟,general user
+NEED-331,بدون عکس و فقط متن,rural user
+NEED-332,برنامهٔ خاموشی امروز محلهٔ ما چیه؟,household manager
+NEED-332,یادم بنداز قبل از قطع برق لپ‌تاپ رو شارژ کنم,employee
+NEED-332,کارهام رو طوری بچین که با قطعی برق جور دربیاد,remote worker
+NEED-333,چی از من یادته؟ همه‌اش رو نشون بده,general user
+NEED-333,این که گفتی شغلم معلمیه اشتباهه، درستش کن,general user
+NEED-333,درمان‌های مامانم رو دیگه یادت نمونه، پاک کن,caregiver
+NEED-334,این مکالمه چقدر خرجم کرد؟,general user
+NEED-334,سقف مصرفم رو ماهی ۲۰۰ هزار تومان بذار,student
+NEED-334,قبل از این تحلیل سنگین بگو تقریباً چند تومان می‌شه,freelancer
+NEED-335,اگه کدملی یا مدارکم رو بفرستم کجا ذخیره می‌شه و کی می‌بینه؟,general user
+NEED-335,اطلاعات سلامتی‌ام رو به مدل نده، فقط خودم ببینم,patient
+NEED-335,داده‌ام توی ایران می‌مونه؟,general user
+NEED-336,همهٔ داده‌هام رو یه فایل کن و بده,general user
+NEED-336,حسابم رو کامل پاک کن,general user
+NEED-336,فقط تاریخچهٔ چت‌های سلامتی رو پاک کن,patient
+NEED-337,این جواب رو از کجا آوردی؟ منبعش رو بده,general user
+NEED-337,اگه مطمئن نیستی بگو نمی‌دونم,general user
+NEED-337,این دارو رو با اون یکی می‌شه خورد؟ اگه مطمئن نیستی بگو دکتر,patient
+NEED-338,محاوره‌ای جواب بده، رسمی نه,general user
+NEED-338,این متن رو ساده‌تر و دوستانه‌تر بنویس,general user
+NEED-338,می‌تونی به ترکی آذربایجانی هم جواب بدی؟,azeri speaker
+NEED-339,بلندتر بخون و با صدا جواب بده,older adult
+NEED-339,نوشته‌ها رو درشت‌تر کن,low vision
+NEED-339,به‌جای تایپ، حرف می‌زنم، تو بنویس,tradesperson
+NEED-340,کد پیامکی نمیاد، چطور وارد بشم؟,general user
+NEED-340,دستگاه‌هایی که با اکانتم وارد شدن رو ببینم و ببندم,general user
+NEED-340,سیم‌کارتم عوض شده، حسابم رو چطور برگردونم؟,general user
+NEED-341,امروز به نیابت از من چه کارهایی کردی؟,general user
+NEED-341,دسترسی‌ات به پیام‌هام رو قطع کن,general user
+NEED-341,قبل از هر ارسال پیام ازم تأیید بگیر,cautious user

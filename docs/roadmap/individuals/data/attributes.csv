@@ -1,0 +1,46 @@
+id,dimension,value_fa,value_en,effect_on_product
+ATT-LS-01,life_stage,کودک,Child 0-12,Parent-mediated only
+ATT-LS-02,life_stage,نوجوان,Teen 13-17,"Safe default mode, parent policy"
+ATT-LS-03,life_stage,جوان تحصیل‌کرده,Young adult 18-25,"Fast onboarding, study + job"
+ATT-LS-04,life_stage,بزرگسال جوان / آغاز شغل,Adult 26-35,"Career, marriage, housing"
+ATT-LS-05,life_stage,میانسال,Adult 36-55,"Family, mortgage-like pressure, peak work"
+ATT-LS-06,life_stage,نزدیک بازنشستگی,Pre-retirement 56-64,"Pension, health"
+ATT-LS-07,life_stage,بازنشسته و سالمند,Retired 65+,"Voice-first, large type, simple flow"
+ATT-DIG-01,digital_capability,اولین گوشی هوشمند,First-time smartphone user,"Voice, minimal UI, guided steps"
+ATT-DIG-02,digital_capability,سواد دیجیتال پایین,Low digital literacy,"No jargon, fewer choices"
+ATT-DIG-03,digital_capability,کاربر معمولی,Ordinary user,Default experience
+ATT-DIG-04,digital_capability,کاربر پیشرفته,Advanced user,"Shortcuts, model choice, export"
+ATT-DIG-05,digital_capability,کاربر فنی,Technical power user,"API, automation, custom apps"
+ATT-ACC-01,accessibility,صدا-محور,Voice-first,Voice in/out as primary
+ATT-ACC-02,accessibility,کم‌بینا/نابینا,Visual impairment,"Screen-reader, large text, audio"
+ATT-ACC-03,accessibility,ناشنوا/کم‌شنوا,Hearing impairment,Text/visual alternatives
+ATT-ACC-04,accessibility,حرکتی/شناختی,Motor or cognitive,"Large targets, simple language, patience"
+ATT-NET-01,connectivity,اینترنت پایدار,Stable connection,Full features
+ATT-NET-02,connectivity,اینترنت ضعیف/گران,Poor or expensive data,"Light mode, text-first, resumable"
+ATT-NET-03,connectivity,اینترنت بین‌الملل قطع (اینترنت ملی),"International cut, national network only","Domestic-only path, queue and degrade"
+ATT-NET-04,connectivity,آفلاین مقطعی,Intermittent offline,"Offline notes/reminders, sync later"
+ATT-DEV-01,device,گوشی ارزان / کم‌حافظه,Low-end phone,"PWA light, small downloads"
+ATT-DEV-02,device,گوشی میان‌رده یا بالا,Mid/high phone,Full PWA/app
+ATT-DEV-03,device,رایانه / لپ‌تاپ,Laptop or desktop,Large-screen workflows
+ATT-DEV-04,device,دستگاه مشترک خانواده,Shared family device,"Profile lock, privacy"
+ATT-INC-01,income,درآمد ثابت ماهانه,Fixed monthly income,Budget-by-month
+ATT-INC-02,income,درآمد متغیر,Variable income,Cashflow smoothing
+ATT-INC-03,income,بدون درآمد / وابسته,No income / dependent,"Free tier, family plan"
+ATT-INC-04,income,درآمد ارزی یا دورکار خارجی,Foreign-currency or foreign-client income,Payments friction
+ATT-REG-01,region,شهر بزرگ,Large city,Services richer
+ATT-REG-02,region,شهر کوچک/روستا,Small town/rural,"Fewer services, connectivity"
+ATT-REG-03,region,زبان یا گویش محلی غیرفارسی,Non-Persian mother tongue,"Azeri, Kurdish, Arabic, Luri, Baluchi etc."
+ATT-GOAL-01,goal,آمادگی امتحان,Preparing exam,Study plan
+ATT-GOAL-02,goal,یافتن شغل,Finding a job,"CV, interview"
+ATT-GOAL-03,goal,تغییر مسیر شغلی,Career change,Skill map
+ATT-GOAL-04,goal,یادگیری زبان,Learning a language,Practice loop
+ATT-GOAL-05,goal,یادگیری مهارت,Learning a skill,Curriculum
+ATT-GOAL-06,goal,شروع کسب‌وکار,Starting a business,Business bridge
+ATT-GOAL-07,goal,پس‌انداز / خرید بزرگ,Saving / major purchase,Budget
+ATT-GOAL-08,goal,ازدواج,Getting married,Planning
+ATT-GOAL-09,goal,فرزندآوری,Becoming a parent,Parenting
+ATT-GOAL-10,goal,جابه‌جایی منزل,Moving home,"Checklist, rent"
+ATT-GOAL-11,goal,مهاجرت,Migration,Pipeline
+ATT-GOAL-12,goal,بازنشستگی,Retirement,Planning
+ATT-GOAL-13,goal,بهبود سلامت و عادت‌ها,Health habits,Habits
+ATT-GOAL-14,goal,افزایش بهره‌وری,Productivity,"Tasks, planning"

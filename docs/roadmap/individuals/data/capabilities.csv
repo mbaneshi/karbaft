@@ -1,0 +1,64 @@
+id,name_fa,name_en,group,kind,karbaft_status,karbaft_evidence,default_visibility,needs_consent,minors,monetisation_hypothesis,complexity,differentiation,wave,notes
+CAP-001,گفتگوی هوشمند,Conversational AI,core_ai,ai,partial,dashboard owner chat only: web/dashboard/src/routes/agent/+page.svelte; POST /v1/agent/chat,default,no,guarded,metered,M,low,W0,Consumer chat surface does not exist
+CAP-002,پاسخ جریانی (streaming),Streaming responses,core_ai,det,absent,no SSE in crates or web,default,no,ok,free,M,low,W0,Needs adapter + API + UI
+CAP-003,لغو و ادامهٔ پاسخ,Cancel and resume generation,core_ai,det,absent,RunStatus::Cancelled stub only (engine/src/run.rs:30),default,no,ok,free,S,low,W0,
+CAP-004,فارسی و انگلیسی و آمیخته,Persian/English/mixed language handling,core_ai,hybrid,partial,Persian normaliser in modules/knowledge; ADR 0004,default,no,ok,free,M,high,W0,"Quality gate required (ZWNJ, ی/ک, digits)"
+CAP-005,انتخاب مدل و مسیریابی خودکار,Model choice and automatic routing,core_ai,hybrid,partial,engine Routing per task class (crates/engine/src/config.rs); chat path is ordered failover only,manual,no,ok,metered,M,med,W1,Economy/smart/advanced modes proposed in #380
+CAP-006,جست‌وجوی وب و پژوهش,Web search and research,core_ai,hybrid,absent,no search provider in any crate,contextual,no,guarded,metered,L,med,W2,Iranian provider or metered foreign extra (FD-21)
+CAP-007,استدلال و حل مسئله,Reasoning and problem solving,core_ai,ai,partial,reasoning models reachable via AvalAI (gotcha: empty small max_tokens),contextual,no,ok,metered,S,low,W1,
+CAP-008,ترجمه,Translation,core_ai,ai,partial,LLM-only; no dedicated path,default,no,ok,free,S,low,W0,
+CAP-009,نوشتن و بازنویسی,Writing and rewriting,core_ai,ai,partial,LLM-only,default,no,ok,free,S,med,W0,Formal vs colloquial Persian register control
+CAP-010,خلاصه‌سازی,Summarisation,core_ai,ai,partial,LLM-only,default,no,ok,free,S,low,W0,
+CAP-011,ورودی صوتی (تبدیل گفتار به متن),Voice input (STT),multimodal,ai,absent,no audio code; #359 proposes AvalAI STT,contextual,yes,guarded,metered,L,high,W2,Persian accuracy unmeasured
+CAP-012,خروجی صوتی (تبدیل متن به گفتار),Voice output (TTS),multimodal,ai,absent,no audio code,contextual,no,ok,metered,L,high,W2,
+CAP-013,گفتگوی صوتی طبیعی,Natural voice conversation,multimodal,ai,absent,none,manual,yes,guarded,paid,XL,high,W3,"Realtime audio, latency"
+CAP-014,درک تصویر,Image understanding,multimodal,ai,absent,Message.content is String (core/src/agent/brain.rs),contextual,yes,guarded,metered,L,med,W2,Personal photos: data-policy conflict #359 vs #575
+CAP-015,تولید تصویر,Image generation,multimodal,ai,absent,none; gpt-image-1 unavailable at AvalAI tier 1,manual,no,guarded,paid,L,low,W4,
+CAP-016,درک سند و PDF,Document understanding,multimodal,ai,absent,"S3 storage exists, no text extraction (core/src/storage)",contextual,yes,ok,metered,L,med,W1,Pair with OCR
+CAP-017,OCR فارسی و دست‌خط,Persian OCR and handwriting,multimodal,ai,absent,#359 lists mistral-ocr-4-0 / cohere-parse-v5; accuracy unmeasured,contextual,yes,ok,metered,L,high,W2,
+CAP-018,تحلیل صفحه‌گسترده,Spreadsheet analysis,multimodal,hybrid,absent,none,contextual,yes,ok,metered,L,med,W3,
+CAP-019,رونویسی صدا و فایل صوتی,Audio transcription,multimodal,ai,absent,#359 STT list,contextual,yes,ok,metered,M,high,W2,"Lectures, meetings, voice notes"
+CAP-020,درک ویدیو,Video understanding,multimodal,ai,absent,none,manual,yes,guarded,paid,XL,low,W5,
+CAP-021,تولید فایل (PDF، Word، Excel),File generation,multimodal,det,absent,none,contextual,no,ok,free,M,med,W2,"CV, reports, letters"
+CAP-022,پروفایل و ترجیحات,Profile and preferences,organisation,det,partial,"end_user table, phone sign-in (core/src/end_user.rs); no preferences model",default,no,guarded,free,S,low,W0,
+CAP-023,حافظهٔ شخصی (قابل دیدن و ویرایش),"Personal memory (inspectable, editable)",organisation,hybrid,proposed,ADR 0016 and #380 describe; no store,onboarding,yes,guarded,free,L,high,W1,Core differentiator and trust surface
+CAP-024,تاریخچهٔ گفتگو,Conversation history,organisation,det,partial,"agent_message table, owner-scoped, 90d retention",default,no,ok,free,M,low,W0,No listing/search/delete-one for users
+CAP-025,یادداشت,Notes,organisation,det,absent,none,default,no,ok,free,M,low,W1,
+CAP-026,کارها و یادآورها,Tasks and reminders,organisation,det,partial,outbox with retry (kernel); scheduler planned (PRIMITIVES row 10),default,no,ok,free,M,low,W1,Needs per-person scheduler
+CAP-027,تقویم جلالی,Calendar (Jalali),organisation,det,partial,Jalali libs + DatePicker (web/dashboard/src/lib/jalali.ts); no personal calendar,default,no,ok,free,M,med,W1,Iranian holidays data needed
+CAP-028,اهداف و عادت‌ها,Goals and habits,organisation,hybrid,proposed,"#326 (business goals), #381 (personal goals)",onboarding,no,ok,free,M,med,W2,
+CAP-029,پروژه‌ها,Projects,organisation,hybrid,proposed,#381 Projects destination,contextual,no,ok,free,M,med,W2,
+CAP-030,نشانک‌ها و کتابخانه,Bookmarks and library,organisation,det,absent,"knowledge module has sources, no personal library",contextual,no,ok,free,M,low,W2,
+CAP-031,پایگاه دانش شخصی (جست‌وجو),Personal knowledge base (search),organisation,hybrid,partial,"modules/knowledge: FTS5 only, no embeddings",contextual,yes,ok,metered,L,high,W2,Semantic retrieval missing
+CAP-032,ذخیرهٔ فایل شخصی,Personal file storage,organisation,det,implemented,"core/src/storage, S3 provider, quotas",contextual,no,ok,metered,S,low,W1,Quota per person not wired (#117)
+CAP-033,خلاصهٔ روزانهٔ شخصی,Personalised daily briefing,intelligence,hybrid,absent,none,onboarding,yes,ok,free,M,high,W3,
+CAP-034,پیشنهاد آگاه از زمینه,Context-aware suggestions,intelligence,ai,absent,none,contextual,yes,ok,free,L,high,W3,Needs memory + permission model
+CAP-035,پژوهش پس‌زمینه,Background research,intelligence,ai,proposed,"engine runs (code, unused in production)",manual,yes,guarded,paid,L,med,W4,
+CAP-036,کارهای تکرارشونده,Recurring tasks,intelligence,det,partial,engine park/wake scheduler without run creators,contextual,no,ok,free,M,low,W3,
+CAP-037,عامل شخصی با تأیید,Personal agents with approval,intelligence,ai,partial,engine approvals implemented (ADR 0025); no production roles; #234/#235 open,manual,yes,no,paid,XL,high,W4,
+CAP-038,سابقهٔ فعالیت و حسابرسی,Activity history and audit,intelligence,det,implemented,"ai_invocation table, event log hash chain",contextual,no,ok,free,S,low,W1,
+CAP-039,اتوماسیون شخصی,Personal automations,intelligence,hybrid,absent,none,manual,yes,no,paid,L,med,W4,
+CAP-040,ورود با شمارهٔ موبایل,Phone-based sign-in,trust,det,implemented,"core/src/end_user.rs, server/src/end_users.rs (web pages only)",default,no,guarded,free,S,low,W0,End-user cookie does not open /v1
+CAP-041,کیف پول و شارژ,Wallet and top-up,trust,det,partial,wallet.rs per SITE (CHECK id=1); Zibal topup built,default,no,guarded,metered,M,low,W0,Per-person wallet missing (#446)
+CAP-042,اشتراک و طرح‌ها,Subscriptions and plans,trust,det,partial,"plans.rs one-off purchases, no auto-renew",manual,no,guarded,paid,M,low,W1,
+CAP-043,شفافیت هزینه و سقف مصرف,Usage visibility and cost controls,trust,det,partial,"ai_invocation + wallet ledger; no consumer UI, hold default 5,000 toman",default,no,ok,free,M,high,W0,
+CAP-044,مدیریت حریم خصوصی و حافظه,Privacy and memory management,trust,det,proposed,#380 'what you know about me' screen,default,no,ok,free,M,high,W1,
+CAP-045,خروجی گرفتن از داده,Data export,trust,det,partial,GET /u/account/export (account only),manual,no,ok,free,S,med,W1,
+CAP-046,حذف داده,Data deletion,trust,det,partial,POST /u/account/erase; retention sweeps; backups out of reach,manual,no,ok,free,S,med,W1,
+CAP-047,مدیریت مجوزها,Permission management,trust,det,proposed,#381 universal permission model,contextual,yes,ok,free,M,high,W2,
+CAP-048,مدیریت دستگاه‌ها و نشست‌ها,Device and session management,trust,det,partial,end_user_session 30d; no device list UI,manual,no,ok,free,S,low,W1,
+CAP-049,پوشاندن دادهٔ شخصی پیش از مدل,Redaction before model,trust,det,implemented,"core/src/capability/redact.rs (phone, email, card only)",default,no,ok,free,M,high,W0,"Names, addresses, health text not covered"
+CAP-050,حالت امن برای نوجوانان و کنترل والدین,Teen-safe mode and parental controls,trust,hybrid,absent,none,onboarding,yes,ok,free,L,med,W3,
+CAP-051,کار آفلاین و کم‌پهنا,Offline and low-bandwidth operation,trust,det,absent,"manifest only, no service worker",default,no,ok,free,L,high,W1,Intranet/outage resilience
+CAP-052,اعلان‌ها و کانال‌ها (بله، پیامک، ایتا),Notifications and channels,trust,det,partial,"Bale hub, SMS outbox; Eitaa not built",onboarding,yes,ok,free,M,low,W1,
+CAP-053,دفتر تعهدات و سررسیدها (قسط، چک، بیمه),Obligation and deadline ledger,intelligence,det,proposed,none; builds on scheduler (CAP-026),default,no,ok,free,M,med,W1,from needs G3 (NEED-202)
+CAP-054,پایگاه راهنمای تأییدشده و به‌روز (درگاه‌ها، مسکن، کلاه‌برداری، مقررات),Verified and dated playbook knowledge base,intelligence,hybrid,proposed,knowledge module could host content; needs human curation,default,no,ok,free,L,high,W1,"from needs G1/G2/G3; content is maintained, not generated"
+CAP-055,چک‌این و درخواست کمک (SOS),Check-in timer and SOS,trust,det,proposed,none,manual,yes,ok,free,M,med,W3,from needs G3 (NEED-236); consent-gated location
+CAP-056,ماشین‌حساب‌ها و دفترهای قطعی (بودجه، بدهی، مالیات، سنوات),Deterministic calculators and ledgers,organisation,det,proposed,none,default,no,ok,free,M,high,W1,from needs G1; no LLM needed
+CAP-057,خوراک قیمت و نرخ و هشدار,Price and rate feed with alerts,intelligence,det,proposed,none; sources unverified (research C),contextual,no,ok,free,M,med,W2,"gold, currency, bourse; multiple sources + cache"
+CAP-058,بررسی الگوی کلاه‌برداری و فیشینگ,Scam and phishing pattern checker,trust,hybrid,proposed,none; redaction exists but no scam rules,default,no,ok,free,M,high,W1,rule-based first; FATA guidance as source
+CAP-059,لایهٔ ایمنی: هشدار خطر، بحران و ارجاع,"Safety layer: red flags, crisis, referral",trust,hybrid,proposed,none,default,no,guarded,free,L,high,W0,applies to every need with safety_risk>=3
+CAP-060,دادهٔ مرجع ایرانی (تعطیلات، مناسبت‌ها، اوقات شرعی، مواد غذایی),Iranian reference datasets,organisation,det,proposed,Jalali code exists; no holiday/occasion/prayer/nutrition data,default,no,ok,free,M,high,W1,build in-house; yearly verification
+CAP-061,جعبه‌ابزار آفلاین (مبدل‌ها، اعتبارسنج‌ها، عدد به حروف),Offline utility toolbox,organisation,det,proposed,none,default,no,ok,free,M,high,W1,ships in the PWA
+CAP-062,پیکرهٔ تأییدشدهٔ شعر فارسی با بازیابی,Verified Persian poetry corpus,intelligence,hybrid,proposed,none,contextual,no,ok,free,M,med,W3,avoid hallucinated verses
+CAP-063,گاوصندوق اسناد (ماسک فیلد، لینک منقضی‌شونده),Document vault with masking and expiring links,organisation,det,proposed,storage + share links exist (core/src/storage),contextual,yes,guarded,free,M,med,W2,extends CAP-032

@@ -1,0 +1,63 @@
+capability_id,name_en,kind,karbaft_status,complexity,needs_served,weighted_reach_pct,avg_pain,priority_index
+CAP-010,Summarisation,ai,partial,S,33,21.0,3.27,68.6
+CAP-026,Tasks and reminders,det,partial,M,83,44.6,2.94,65.6
+CAP-001,Conversational AI,ai,partial,M,64,40.6,2.98,60.6
+CAP-009,Writing and rewriting,ai,partial,S,32,17.5,2.69,46.9
+CAP-007,Reasoning and problem solving,ai,partial,S,25,14.4,3.2,46.1
+CAP-052,Notifications and channels,det,partial,M,39,22.8,3.08,35.1
+CAP-059,"Safety layer: red flags, crisis, referral",hybrid,proposed,L,68,38.3,3.28,31.4
+CAP-032,Personal file storage,det,implemented,S,17,9.3,3.06,28.6
+CAP-049,Redaction before model,det,implemented,M,22,14.0,3.23,22.7
+CAP-038,Activity history and audit,det,implemented,S,8,5.6,3.12,17.4
+CAP-027,Calendar (Jalali),det,partial,M,20,11.8,2.65,15.6
+CAP-016,Document understanding,ai,absent,L,35,19.1,3.14,15.0
+CAP-008,Translation,ai,partial,S,8,4.7,3.12,14.7
+CAP-036,Recurring tasks,det,partial,M,17,10.2,2.82,14.4
+CAP-021,File generation,det,absent,M,23,9.3,3.04,14.2
+CAP-025,Notes,det,absent,M,19,10.1,2.79,14.1
+CAP-044,Privacy and memory management,det,proposed,M,14,9.2,3.07,14.1
+CAP-047,Permission management,det,proposed,M,16,9.3,2.75,12.8
+CAP-004,Persian/English/mixed language handling,hybrid,partial,M,13,9.4,2.69,12.7
+CAP-006,Web search and research,hybrid,absent,L,28,16.2,3.14,12.7
+CAP-023,"Personal memory (inspectable, editable)",hybrid,proposed,L,26,16.3,2.69,11.0
+CAP-028,Goals and habits,hybrid,proposed,M,13,7.4,2.85,10.6
+CAP-018,Spreadsheet analysis,hybrid,absent,L,26,13.2,3.15,10.4
+CAP-022,Profile and preferences,det,partial,S,6,3.7,2.83,10.4
+CAP-029,Projects,hybrid,proposed,M,11,7.2,2.73,9.8
+CAP-053,Obligation and deadline ledger,det,proposed,M,9,5.3,3.22,8.5
+CAP-051,Offline and low-bandwidth operation,det,absent,L,15,10.3,3.13,8.1
+CAP-017,Persian OCR and handwriting,ai,absent,L,16,10.3,3,7.7
+CAP-054,Verified and dated playbook knowledge base,hybrid,proposed,L,12,8.6,3.33,7.2
+CAP-058,Scam and phishing pattern checker,hybrid,proposed,M,6,4.2,3.33,7.0
+CAP-014,Image understanding,ai,absent,L,16,8.8,3.06,6.8
+CAP-031,Personal knowledge base (search),hybrid,partial,L,15,9.7,2.8,6.8
+CAP-056,Deterministic calculators and ledgers,det,proposed,M,8,4.2,3.25,6.8
+CAP-060,Iranian reference datasets,det,proposed,M,9,5.3,2.56,6.7
+CAP-045,Data export,det,partial,S,3,2.1,3,6.4
+CAP-046,Data deletion,det,partial,S,3,2.1,3,6.4
+CAP-063,Document vault with masking and expiring links,det,proposed,M,5,3.7,3,5.6
+CAP-005,Model choice and automatic routing,hybrid,partial,M,5,3.5,3,5.2
+CAP-048,Device and session management,det,partial,S,2,1.5,3,4.6
+CAP-061,Offline utility toolbox,det,proposed,M,5,3.2,2.8,4.5
+CAP-043,Usage visibility and cost controls,det,partial,M,5,2.8,2.8,4.0
+CAP-011,Voice input (STT),ai,absent,L,12,5.2,2.92,3.8
+CAP-033,Personalised daily briefing,hybrid,absent,M,4,2.8,2.5,3.5
+CAP-019,Audio transcription,ai,absent,M,5,2.6,2.6,3.4
+CAP-055,Check-in timer and SOS,det,proposed,M,3,1.9,3.67,3.4
+CAP-030,Bookmarks and library,det,absent,M,5,2.9,2.2,3.2
+CAP-050,Teen-safe mode and parental controls,hybrid,absent,L,7,3.7,3.14,2.9
+CAP-012,Voice output (TTS),ai,absent,L,7,2.9,3.14,2.3
+CAP-002,Streaming responses,det,absent,M,2,1.5,3,2.2
+CAP-040,Phone-based sign-in,det,implemented,S,1,0.7,3,2.1
+CAP-041,Wallet and top-up,det,partial,M,3,1.2,3.33,2.1
+CAP-003,Cancel and resume generation,det,absent,S,1,0.6,3,1.8
+CAP-057,Price and rate feed with alerts,det,proposed,M,3,1.0,3,1.5
+CAP-024,Conversation history,det,partial,M,1,0.8,3,1.3
+CAP-042,Subscriptions and plans,det,partial,M,1,0.9,3,1.3
+CAP-034,Context-aware suggestions,ai,absent,L,3,2.1,1.33,0.7
+CAP-035,Background research,ai,proposed,L,2,0.8,3,0.6
+CAP-013,Natural voice conversation,ai,absent,XL,4,1.6,2.75,0.5
+CAP-037,Personal agents with approval,ai,partial,XL,3,1.4,2.67,0.5
+CAP-062,Verified Persian poetry corpus,hybrid,proposed,M,2,1.0,1,0.5
+CAP-015,Image generation,ai,absent,L,1,0.7,2,0.3
+CAP-039,Personal automations,hybrid,absent,L,2,0.6,2,0.3
