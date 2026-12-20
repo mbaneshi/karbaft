@@ -17,7 +17,7 @@ use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
-use crate::site::edit::{AddBlockInput, SetBlockInput, add_block, set_block};
+use crate::site::change::{AddBlockInput, SetBlockInput, add_block, set_block};
 use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;

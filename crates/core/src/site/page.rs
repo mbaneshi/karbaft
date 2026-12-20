@@ -125,6 +125,15 @@ impl PageDoc {
 /// types and props happens in `Page::check`, which reports precise codes.
 fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<PageDoc>();
+    s.insert("x-label".into(), json!("محتوا"));
+    s.insert("x-widget".into(), json!("blocks"));
+    with_catalogue(&mut s);
+    s
+}
+
+/// Sets `x-blocks` (every block type, built in then module, as now) and
+/// `x-block-groups` on a schema.
+pub(crate) fn with_catalogue(s: &mut Schema) {
     let blocks: Vec<Value> = builtin_blocks()
         .iter()
         .map(|b| b.describe())
@@ -135,11 +144,8 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
         .map(|(id, label)| json!({"id": id, "label": label}))
         .chain(super::blocks::module_block_groups())
         .collect();
-    s.insert("x-label".into(), json!("محتوا"));
-    s.insert("x-widget".into(), json!("blocks"));
     s.insert("x-blocks".into(), Value::Array(blocks));
     s.insert("x-block-groups".into(), Value::Array(groups));
-    s
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

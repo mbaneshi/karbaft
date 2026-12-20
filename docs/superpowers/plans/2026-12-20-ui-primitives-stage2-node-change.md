@@ -667,7 +667,7 @@ The aliases: `set_block` is `Set {id: block_id, props}`; `node.not_found` maps t
 
 What the aliases change in stored data: `set_block` stores a page exactly as before. `add_block` after a middle section stores ids on the sections that moved down (their derived ids would otherwise shift); appended last, it stores exactly as before. A test that compares whole stored documents after a middle `add_block` gains those ids in its expected value; never drop an assertion to make it pass.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/page_change.rs (the command, through ModuleRegistry as site_edit.rs:107-145 sets up)
@@ -685,19 +685,19 @@ What the aliases change in stored data: `set_block` stores a page exactly as bef
 
 `crates/core/tests/site_edit.rs` changes only its import (`karb_core::site::change::{add_block, set_block}`) and must pass unchanged: it is the aliases' contract.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test page_change`
 Expected: does not compile, `PageChangeInput` not found.
 
-- [ ] **Step 3: Implement**, delete `edit.rs`, move the imports, add the `kernel_invariants.rs` arm: `"page.change" => { let id = create(w, "page").await; json!({"page_id": id, "version": 1, "ops": [{"op": "set", "id": "hero", "props": {"title": "نو"}}]}) }` (`sample("page", n)` at line 474 seeds one section holding a hero with id `hero`).
+- [x] **Step 3: Implement**, delete `edit.rs`, move the imports, add the `kernel_invariants.rs` arm: `"page.change" => { let id = create(w, "page").await; json!({"page_id": id, "version": 1, "ops": [{"op": "set", "id": "hero", "props": {"title": "نو"}}]}) }` (`sample("page", n)` at line 474 seeds one section holding a hero with id `hero`).
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test page_change --test site_edit --test changeset --test module --test command && cargo test -p karb-server --test kernel_invariants --test commands_api --test demo_packs --test pack_targets --test cli`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): page.change runs the operations; set_block and add_block are its aliases (#670)"

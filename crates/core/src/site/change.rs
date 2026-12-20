@@ -5,13 +5,16 @@
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
-use super::page::Page;
-use crate::command::FieldErrors;
-use crate::entity::Entity;
-use schemars::JsonSchema;
+use super::page::{Block, Page, PageDoc};
+use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
+use crate::ctx::Ctx;
+use crate::entity::{Entity, EntityDef, EntityStore};
+use async_trait::async_trait;
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 /// One operation on a page tree. Named `ChangeOp` because `changeset::Op` (a
 /// queued command call) already exists. `after: None` means first among the
@@ -329,6 +332,30 @@ pub struct PageFields {
     pub published: Option<bool>,
 }
 
+/// The operations on the page's tree and the fields, without the end check.
+fn edit(page: &Page, ops: &[ChangeOp], fields: Option<&PageFields>) -> Result<Page, FieldErrors> {
+    let tree = apply_tree(&page.doc.to_node(), ops, &node::page_accepts, &node::styled)?;
+    let mut out = page.clone();
+    out.doc = PageDoc::from_node(&tree)?;
+    let f = fields.cloned().unwrap_or_default();
+    out.title = f.title.unwrap_or(out.title);
+    out.slug = f.slug.unwrap_or(out.slug);
+    out.published = f.published.unwrap_or(out.published);
+    Ok(out)
+}
+
+/// `Page::check` on the edited page, keeping the errors whose pointer starts
+/// with `under`, rewritten to start with `to`.
+fn check(page: &Page, under: &str, to: &str) -> Result<(), FieldErrors> {
+    let mut e = FieldErrors::default();
+    for (ptr, code) in Page::check(&serde_json::to_value(page).expect("page serializes")) {
+        if let Some(rest) = ptr.strip_prefix(under) {
+            e.insert(format!("{to}{rest}"), code.clone(), code);
+        }
+    }
+    if e.is_empty() { Ok(()) } else { Err(e) }
+}
+
 /// The operations on the page's tree, then the fields, then `Page::check`
 /// on the whole page: its errors keep the pointers a whole-page save
 /// reports (`/doc/sections/{i}/blocks/{j}/...`, `/slug`).
@@ -337,23 +364,217 @@ pub fn apply(
     ops: &[ChangeOp],
     fields: Option<&PageFields>,
 ) -> Result<Page, FieldErrors> {
-    let tree = apply_tree(&page.doc.to_node(), ops, &node::page_accepts, &node::styled)?;
-    let mut out = page.clone();
-    out.doc = super::page::PageDoc::from_node(&tree)?;
-    if let Some(f) = fields {
-        if let Some(t) = &f.title {
-            out.title = t.clone();
-        }
-        if let Some(s) = &f.slug {
-            out.slug = s.clone();
-        }
-        if let Some(p) = f.published {
-            out.published = p;
-        }
+    let out = edit(page, ops, fields)?;
+    check(&out, "", "")?;
+    Ok(out)
+}
+
+/// Where a block sits: (section index, block index).
+fn locate(page: &Page, id: &str) -> Option<(usize, usize)> {
+    let mut at = page.doc.sections.iter().enumerate();
+    at.find_map(|(i, s)| s.blocks.iter().position(|b| b.id == id).map(|j| (i, j)))
+}
+
+/// Alias of `Set` (decision N3): shallow-merges `props` into the block's
+/// props; a null value removes the key. Errors as before this stage.
+pub fn set_block(page: &Page, block_id: &str, props: &Value) -> Result<Page, FieldErrors> {
+    let Some((i, j)) = locate(page, block_id) else {
+        return Err(one("/block_id", "block.not_found", "no block with this id"));
+    };
+    if !props.is_object() {
+        return Err(one("/props", "type", "props must be an object"));
     }
-    let mut e = FieldErrors::default();
-    for (ptr, code) in Page::check(&serde_json::to_value(&out).expect("page serializes")) {
-        e.insert(ptr, code.clone(), code);
+    let op = ChangeOp::Set {
+        id: block_id.to_owned(),
+        props: props.clone(),
+    };
+    let out = edit(page, &[op], None)?;
+    check(
+        &out,
+        &format!("/doc/sections/{i}/blocks/{j}/props"),
+        "/props",
+    )?;
+    Ok(out)
+}
+
+/// Alias of `Add` (decision N3): a new section holding `block`, after the
+/// section containing `after`, or last. Errors as before this stage.
+pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page, FieldErrors> {
+    let ids = node::section_ids(&page.doc);
+    let (at, prev) = match after {
+        None => (ids.len(), ids.last().cloned()),
+        Some(a) => match locate(page, a) {
+            Some((i, _)) => (i + 1, Some(ids[i].clone())),
+            None => return Err(one("/after", "block.not_found", "no block with this id")),
+        },
+    };
+    let tree = page.doc.to_node();
+    let fresh = (1..)
+        .map(|n| format!("section-{n}"))
+        .find(|id| tree.find(id).is_none())
+        .expect("a free id");
+    let mut section = Node::leaf(&fresh, SECTION, None, Value::Object(Map::new()));
+    section.children = vec![Node::leaf(
+        &block.id,
+        &block.type_,
+        block.variant.clone(),
+        block.props.clone(),
+    )];
+    let op = ChangeOp::Add {
+        parent: node::ROOT_ID.to_owned(),
+        after: prev,
+        node: section,
+    };
+    let out = edit(page, &[op], None).map_err(|e| {
+        let (ptr, code) = match e.codes.values().next().map(String::as_str) {
+            Some("node.taken") => ("/block/id", "block.taken"),
+            Some("node.id") => ("/block/id", "block.id"),
+            Some("node.parent") => ("/block/type", "block.type"),
+            _ => return e,
+        };
+        one(ptr, code, code)
+    })?;
+    check(&out, &format!("/doc/sections/{at}/blocks/0"), "/block").map_err(|e| {
+        e.codes
+            .into_iter()
+            .fold(FieldErrors::default(), |mut out, (p, c)| {
+                let c = if c == "block.unknown" {
+                    "block.type".to_owned()
+                } else {
+                    c
+                };
+                out.insert(p, c.clone(), c);
+                out
+            })
+    })?;
+    Ok(out)
+}
+
+/// The operation list's schema, carrying the block catalogue as the page
+/// schema does. Built when the schema is asked for, so module blocks are in.
+fn ops_schema(g: &mut SchemaGenerator) -> Schema {
+    let mut s = g.subschema_for::<Vec<ChangeOp>>();
+    super::page::with_catalogue(&mut s);
+    s
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+pub struct PageChangeInput {
+    pub page_id: String,
+    pub version: i64,
+    #[schemars(schema_with = "ops_schema")]
+    pub ops: Vec<ChangeOp>,
+    #[serde(default)]
+    pub page: Option<PageFields>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SetBlockInput {
+    pub page_id: String,
+    pub version: i64,
+    pub block_id: String,
+    pub props: Value,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct AddBlockInput {
+    pub page_id: String,
+    pub version: i64,
+    pub after: Option<String>,
+    pub block: Block,
+}
+
+struct Store {
+    store: EntityStore,
+    def: Arc<EntityDef>,
+}
+
+impl Store {
+    async fn run(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        version: i64,
+        f: impl FnOnce(&Page) -> Result<Page, FieldErrors>,
+    ) -> Result<Value, CommandError> {
+        let row = self.store.get(&self.def, id).await?;
+        let row = row.ok_or(CommandError::EntityNotFound)?;
+        let page: Page = serde_json::from_value(row["data"].clone())
+            .map_err(|e| CommandError::Other(anyhow::anyhow!("stored page corrupt: {e}")))?;
+        let page = f(&page).map_err(CommandError::Invalid)?;
+        let data = serde_json::to_value(page).map_err(|e| anyhow::anyhow!(e))?;
+        let version = self.store.update(ctx, &self.def, id, data, version).await?;
+        Ok(json!({"id": id, "version": version}))
     }
-    if e.is_empty() { Ok(out) } else { Err(e) }
+}
+
+struct PageChange(Store);
+struct SetBlock(Store);
+struct AddBlock(Store);
+
+#[async_trait]
+impl Command for PageChange {
+    const NAME: &'static str = "page.change";
+    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant), applied in order and checked once; optimistic lock by version.";
+    const PERMISSION: &'static str = "page:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = PageChangeInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: PageChangeInput) -> Result<Value, CommandError> {
+        let (ops, fields) = (&i.ops, i.page.as_ref());
+        self.0
+            .run(ctx, &i.page_id, i.version, |p| apply(p, ops, fields))
+            .await
+    }
+}
+
+#[async_trait]
+impl Command for SetBlock {
+    const NAME: &'static str = "page.set_block";
+    const DESCRIPTION: &'static str = "Change props of one block on a page (shallow merge, null removes a key); optimistic lock by version. Alias of page.change; prefer page.change.";
+    const PERMISSION: &'static str = "page:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = SetBlockInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: SetBlockInput) -> Result<Value, CommandError> {
+        let (id, props) = (&i.block_id, &i.props);
+        self.0
+            .run(ctx, &i.page_id, i.version, |p| set_block(p, id, props))
+            .await
+    }
+}
+
+#[async_trait]
+impl Command for AddBlock {
+    const NAME: &'static str = "page.add_block";
+    const DESCRIPTION: &'static str = "Add a block as a new section after the section holding `after` (or last); optimistic lock by version. Alias of page.change; prefer page.change.";
+    const PERMISSION: &'static str = "page:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = AddBlockInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: AddBlockInput) -> Result<Value, CommandError> {
+        let (after, block) = (i.after.as_deref(), &i.block);
+        self.0
+            .run(ctx, &i.page_id, i.version, |p| add_block(p, after, block))
+            .await
+    }
+}
+
+/// "page.change", "page.set_block", "page.add_block"; `defs` must contain
+/// the `page` entity.
+pub fn commands(store: &EntityStore, defs: &[Arc<EntityDef>]) -> Vec<Box<dyn ErasedCommand>> {
+    let def = defs.iter().find(|d| d.type_ == Page::TYPE);
+    let def = def.expect("page entity registered").clone();
+    let s = || Store {
+        store: store.clone(),
+        def: def.clone(),
+    };
+    vec![
+        Box::new(PageChange(s())),
+        Box::new(SetBlock(s())),
+        Box::new(AddBlock(s())),
+    ]
 }

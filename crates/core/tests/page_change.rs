@@ -326,3 +326,192 @@ fn the_tree_is_left_unchanged_on_error() {
     assert!(apply(&h, &list, None).is_err());
     assert_eq!(h, copy);
 }
+
+// The command, through the module registry (as site_edit.rs sets up).
+
+use karb_core::auth::create_user;
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::events::Bus;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::Registry;
+use karb_core::site::SiteModule;
+use std::sync::Arc;
+
+struct T {
+    _dir: tempfile::TempDir,
+    pool: sqlx::SqlitePool,
+    commands: Commands,
+    admin: Ctx,
+    reader: Ctx,
+    id: String,
+}
+
+/// A password made at run time: no secret-looking literal in the test.
+fn password() -> String {
+    format!("pw-{}-{}", std::process::id(), 7_654_321)
+}
+
+async fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let admin = create_user(&pool, "admin", &password(), "admin")
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('role-viewer', 'viewer', '[\"page:read\"]')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reader = create_user(&pool, "viewer", &password(), "viewer")
+        .await
+        .unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut settings = Registry::new();
+    ModuleRegistry::build(
+        vec![Box::new(SiteModule)],
+        pool.clone(),
+        &mut settings,
+        &mut commands,
+        &Capabilities::default(),
+        Arc::new(karb_core::clock::SystemClock),
+        Arc::new(karb_core::ids::UuidV7),
+        Bus::new(),
+    )
+    .await
+    .unwrap();
+    let admin = Ctx::system(admin);
+    let out = commands
+        .run(
+            &admin,
+            "page.create",
+            json!({"data": serde_json::to_value(home()).unwrap()}),
+        )
+        .await
+        .unwrap();
+    T {
+        _dir: dir,
+        pool,
+        commands,
+        admin,
+        reader: Ctx::system(reader),
+        id: out["id"].as_str().unwrap().to_owned(),
+    }
+}
+
+fn move_and_remove(id: &str, version: i64) -> Value {
+    json!({"page_id": id, "version": version, "ops": [
+        {"op": "move", "id": "tail", "parent": "section-1", "after": null},
+        {"op": "remove", "id": "t2"}
+    ]})
+}
+
+#[tokio::test]
+async fn page_change_saves_one_version_and_one_revision() {
+    let t = setup().await;
+    let out = t
+        .commands
+        .run(&t.admin, "page.change", move_and_remove(&t.id, 1))
+        .await
+        .unwrap();
+    assert_eq!(out, json!({"id": t.id, "version": 2}));
+    let data: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&t.id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let stored: Page = serde_json::from_str(&data).unwrap();
+    let ids: Vec<&str> = stored.doc.blocks().map(|b| b.id.as_str()).collect();
+    assert_eq!(ids, ["tail", "hero", "t1"]);
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT event FROM event_log WHERE entity_type = 'page' AND entity_id = ? ORDER BY seq",
+    )
+    .bind(&t.id)
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, ["page.created", "page.updated"]);
+}
+
+#[tokio::test]
+async fn page_change_conflicts_on_a_stale_version() {
+    let t = setup().await;
+    t.commands
+        .run(&t.admin, "page.change", move_and_remove(&t.id, 1))
+        .await
+        .unwrap();
+    let again = json!({"page_id": t.id, "version": 1, "ops": [
+        {"op": "set", "id": "hero", "props": {"title": "نو"}}]});
+    let err = t
+        .commands
+        .run(&t.admin, "page.change", again)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "entity.conflict", "{err:?}");
+}
+
+#[tokio::test]
+async fn page_change_needs_page_write() {
+    let t = setup().await;
+    let err = t
+        .commands
+        .run(&t.reader, "page.change", move_and_remove(&t.id, 1))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { .. }), "{err:?}");
+}
+
+/// Follows a local `$ref` ("#/$defs/X") inside `root`.
+fn resolve<'a>(root: &'a Value, v: &'a Value) -> &'a Value {
+    match v["$ref"].as_str() {
+        Some(r) => root
+            .pointer(r.trim_start_matches('#'))
+            .unwrap_or_else(|| panic!("no {r}")),
+        None => v,
+    }
+}
+
+/// The `op` tags of the ops list in a command's input schema.
+pub fn op_tags(schema: &Value) -> Vec<String> {
+    let ops = &schema["properties"]["ops"];
+    let item = resolve(schema, &ops["items"]);
+    item["oneOf"]
+        .as_array()
+        .unwrap_or_else(|| panic!("ops.items has no oneOf: {item}"))
+        .iter()
+        .map(|v| {
+            resolve(schema, v)["properties"]["op"]["const"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn page_change_schema_lists_the_kinds_and_the_catalogue() {
+    let t = setup().await;
+    let list = t.commands.list_for(&t.admin.actor);
+    let cmd = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "page.change")
+        .expect("page.change is listed");
+    let schema = &cmd["input_schema"];
+    assert_eq!(op_tags(schema), KINDS);
+    let types: Vec<&str> = schema["properties"]["ops"]["x-blocks"]
+        .as_array()
+        .expect("x-blocks on ops")
+        .iter()
+        .map(|b| b["type"].as_str().unwrap())
+        .collect();
+    for b in karb_core::site::builtin_blocks() {
+        if b.slot == karb_core::site::Slot::Page {
+            assert!(types.contains(&b.type_), "{} missing", b.type_);
+        }
+    }
+    assert!(schema["properties"]["ops"]["x-block-groups"].is_array());
+}

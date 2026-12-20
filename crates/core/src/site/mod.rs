@@ -4,7 +4,6 @@
 pub mod blocks;
 pub mod change;
 pub mod chrome;
-pub mod edit;
 pub mod node;
 pub mod page;
 pub mod post;
@@ -39,6 +38,6 @@ impl Module for SiteModule {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Page>();
         m.entity::<Post>();
-        m.store_commands(edit::commands);
+        m.store_commands(change::commands);
     }
 }

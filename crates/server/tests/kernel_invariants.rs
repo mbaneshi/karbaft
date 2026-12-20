@@ -1025,6 +1025,10 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap();
             json!({"purchase_id": start.purchase_id, "amount_rial": 100_000})
         }
+        "page.change" => {
+            let id = create(w, "page").await;
+            json!({"page_id": id, "version": 1, "ops": [{"op": "set", "id": "hero", "props": {"title": "نو"}}]})
+        }
         "page.set_block" => {
             let id = create(w, "page").await;
             json!({"page_id": id, "version": 1, "block_id": "hero", "props": {"title": "نو"}})
