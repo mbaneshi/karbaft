@@ -874,11 +874,11 @@ git add web/dashboard/e2e-site && git commit -m "test(site-e2e): a site at the e
 **Files:**
 - Modify: `docs/adr/0035-scale.md` (an amendment section), `KERNEL.md`, `crates/core/tests/architecture.rs`
 
-- [ ] **Step 1: Set the limit to what 3b added**, as in Task 7, against `origin/feat/ui-scale` and its limit. Comment: "Raised to N by Scale opened, a site's own step values and style that names steps (UI primitives stage 3b, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 2: Amend the ADR.** A site may set its own step values within platform ranges (rung 2) and its heading and body face; a section takes `gap`, `width`, `hide_below`, `hide_from` and a page block `space_after`, `hide_below`, `hide_from`, each naming a step; the rule for them is emitted per page and only for what the page uses; raw values are refused. Consequences: rung 3 waits for the fenced module; per-screen values and layout wait for map stage 5; shadow waits (S8).
-- [ ] **Step 3: Ledger.** Add "section and block style" to the consumers of the Scale row; add `x-style` to the vocabulary row if it lists keywords.
-- [ ] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test theme_scale --test node --test page_change --test definition`. Expected: all pass.
-- [ ] **Step 5: Commit, push, open the draft**
+- [x] **Step 1: Set the limit to what 3b added**, as in Task 7, against `origin/feat/ui-scale` and its limit. Comment: "Raised to N by Scale opened, a site's own step values and style that names steps (UI primitives stage 3b, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 2: Amend the ADR.** A site may set its own step values within platform ranges (rung 2) and its heading and body face; a section takes `gap`, `width`, `hide_below`, `hide_from` and a page block `space_after`, `hide_below`, `hide_from`, each naming a step; the rule for them is emitted per page and only for what the page uses; raw values are refused. Consequences: rung 3 waits for the fenced module; per-screen values and layout wait for map stage 5; shadow waits (S8).
+- [x] **Step 3: Ledger.** Add "section and block style" to the consumers of the Scale row; add `x-style` to the vocabulary row if it lists keywords.
+- [x] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test theme_scale --test node --test page_change --test definition`. Expected: all pass.
+- [x] **Step 5: Commit, push, open the draft**
 
 ```bash
 git add docs KERNEL.md crates/core/tests/architecture.rs

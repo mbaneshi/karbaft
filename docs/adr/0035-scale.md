@@ -22,3 +22,13 @@
 - About 86 percent of `looks.html` (the motifs) stays template; a new motif is still a template change.
 - Stage 3b opens the scales: a site's own step values within ranges, a heading and body face, and node style that names steps.
 - Reversal: revert. No stored data changed shape. Reverting stage 3a after 3b has written themes needs those keys removed first (the plan's "Back-out").
+
+**Amendment, stage 3b (Scale opened, 2026-12-21, #670).** Built on the branch `feat/ui-scale-style`; a kernel change with its own `core-change` label.
+
+- **A site may set its own step values (rung 2)** in the theme group's `scales`, in the map's shape (`{"space": {"m": 1.125}}`), within the platform ranges of `v1.ranges` (each step's Persian label, min, max and unit). The body size (`type.md`) and `radius.pill` are not site values. Steps are checked for order (space ascending; type sm <= 1rem <= lg <= xl; screen small < tablet <= desktop; width narrow <= page; motion fast <= base; `scale.order`). A step left to the platform is `null` in the form and stored absent. A site's own value beats its look's.
+- **A site may set its heading and body face** (`heading_face`, `body_face`, one of the vendored faces); the page then loads and preloads those faces.
+- **A node's style names steps.** A section takes `gap`, `width`, `hide_below` and `hide_from` (stored flat, beside `band` and `spacing`); a page block takes `style: {space_after, hide_below, hide_from}`. A raw value is refused (`style.value`), a key a node kind does not take is refused (`style.not_allowed`), and a style hidden on every screen is refused. The page schema carries `x-style` (the keys per node kind with their steps), and the assistant's `style` operation lists them.
+- **The rule for node style is emitted per page and only for what the page uses** (`crates/server/src/style.rs`, logical properties only, after the look's rule). A page that uses none renders the same bytes as before.
+- `LATER_KEYS` is empty: this binary reads every theme key it knows.
+
+Consequences of the amendment: rung 3 (a raw value on a typed property) waits for the fenced module and a publish-time check; per-screen values and layout wait for map stage 5; shadow still waits (S8). The site e2e check at the extreme values found that the plan's space range (each step up to 6rem) lets a comfortable site push its page inset past what a 360 px phone holds; the range or the inset rule is a founder decision, and that check is marked as a known failure until then. Reversal of 3b alone: revert; 3a's reader drops the theme keys and ignores section and block style.

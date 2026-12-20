@@ -104,8 +104,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised to 28,581 by Scale as data, the design values of derivation v1 as
 /// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
 /// (28,300 before, 28,576 after).
-/// Scale opened (UI primitives stage 3b, `core-change`, #670) raises it by
-/// exactly what each of its commits adds; its last commit sets the total.
+/// Raised to 29,205 by Scale opened, a site's own step values and style that
+/// names steps (UI primitives stage 3b, `core-change`, #670): about 624 lines
+/// (28,576 before, 29,200 after).
 const CORE_LINE_BUDGET: usize = 29_205;
 
 #[test]
