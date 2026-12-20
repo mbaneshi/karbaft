@@ -56,6 +56,8 @@ pub struct AppState {
     pub live: Arc<Live>,
     pub renderer: Arc<Renderer>,
     pub commands: Arc<Commands>,
+    /// Durable background work declared by modules (#628).
+    pub jobs: Arc<karb_core::jobs::Jobs>,
     pub policy: Arc<dyn Policy>,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
@@ -417,6 +419,28 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
+/// The wait after a failed `next_wait`.
+const JOBS_FALLBACK_WAIT: Duration = Duration::from_secs(60);
+
+/// The one dispatcher for module jobs (#628): run what is due, sleep until
+/// the next job is due (a minute if that cannot be read), repeat. A failed
+/// pass is logged and retried; a panic restarts the task.
+fn spawn_jobs(state: &AppState) {
+    let jobs = state.jobs.clone();
+    supervise_on(&state.tasks, "jobs", move || {
+        let jobs = jobs.clone();
+        async move {
+            loop {
+                if let Err(e) = jobs.run_due().await {
+                    tracing::warn!(error = %e, "jobs pass failed; will retry");
+                }
+                let wait = jobs.next_wait().await.unwrap_or(JOBS_FALLBACK_WAIT);
+                tokio::time::sleep(wait).await;
+            }
+        }
+    });
+}
+
 const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
@@ -586,6 +610,7 @@ pub async fn build_app_with(
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
     spawn_appointments_due(&state);
     spawn_crm_pulse(&state);
+    spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
@@ -694,6 +719,17 @@ async fn build_parts(
         engine.budgets.clone(),
     );
     let commands = Arc::new(commands);
+    // A broken job declaration stops the boot with its message.
+    let jobs = Arc::new(
+        karb_core::jobs::Jobs::boot(
+            pool.clone(),
+            clock.clone(),
+            ids.clone(),
+            commands.clone(),
+            modules.jobs(),
+        )
+        .await?,
+    );
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
     // An approved engine command runs through the registry too.
@@ -760,6 +796,7 @@ async fn build_parts(
         live,
         renderer,
         commands,
+        jobs,
         policy,
         clock,
         ids,
