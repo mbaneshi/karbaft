@@ -2,19 +2,20 @@
 //! kernel settings group (`chrome`). Each slot holds a chrome block
 //! (`header`, `footer` in [`super::blocks`]): the group stores its variant
 //! and props as flat fields so the generic settings form edits them, and
-//! [`ChromeSettings::header_block`] / [`ChromeSettings::footer_block`] turn
-//! them back into blocks for the renderer.
+//! [`ChromeSettings::header_block`] / [`ChromeSettings::footer_block`] read
+//! them as nodes (`super::node`) for the renderer.
 //!
 //! The menu is ordered `{label, href}` items; an empty menu means the
 //! automatic one (published pages, then the blog), which is what every
 //! site had before this group existed.
 
 use super::blocks::{ENAMAD_CODE, ENAMAD_ID, FooterProps, HeaderProps, block_def};
+use super::node::Node;
 use crate::command::FieldErrors;
 use crate::settings::SettingsGroup;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -124,39 +125,37 @@ fn variant_id<T: Serialize>(v: &T) -> String {
         .unwrap_or_default()
 }
 
-/// A filled slot: the chrome block's type, variant id and props.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SlotBlock {
-    pub type_: &'static str,
-    pub variant: String,
-    pub props: Value,
-}
-
 impl ChromeSettings {
-    pub fn header_block(&self) -> SlotBlock {
+    /// The header slot as a node: id and type `header`.
+    pub fn header_block(&self) -> Node {
         let props = HeaderProps {
             cta_label: self.header_cta_label.clone(),
             cta_href: self.header_cta_href.clone(),
         };
-        SlotBlock {
-            type_: "header",
-            variant: variant_id(&self.header_variant),
-            props: serde_json::to_value(props).unwrap_or_else(|_| json!({})),
-        }
+        let props = serde_json::to_value(props).unwrap_or_else(|_| json!({}));
+        Node::leaf(
+            "header",
+            "header",
+            Some(variant_id(&self.header_variant)),
+            props,
+        )
     }
 
-    pub fn footer_block(&self) -> SlotBlock {
+    /// The footer slot as a node: id and type `footer`.
+    pub fn footer_block(&self) -> Node {
         let props = FooterProps {
             note: self.footer_note.clone(),
             enamad_id: self.footer_enamad_id.clone(),
             enamad_code: self.footer_enamad_code.clone(),
             credit_hidden: self.footer_credit_hidden,
         };
-        SlotBlock {
-            type_: "footer",
-            variant: variant_id(&self.footer_variant),
-            props: serde_json::to_value(props).unwrap_or_else(|_| json!({})),
-        }
+        let props = serde_json::to_value(props).unwrap_or_else(|_| json!({}));
+        Node::leaf(
+            "footer",
+            "footer",
+            Some(variant_id(&self.footer_variant)),
+            props,
+        )
     }
 }
 
@@ -207,8 +206,8 @@ impl SettingsGroup for ChromeSettings {
             _ => {}
         }
         for slot in [self.header_block(), self.footer_block()] {
-            let def = block_def(slot.type_).expect("chrome block declared");
-            if def.variant(Some(&slot.variant)).is_none() {
+            let def = block_def(&slot.type_).expect("chrome block declared");
+            if def.variant(slot.variant.as_deref()).is_none() {
                 e.insert(
                     format!("/{}_variant", slot.type_),
                     "block.variant".into(),
@@ -227,8 +226,13 @@ mod tests {
     #[test]
     fn default_is_the_v1_chrome() {
         let c = ChromeSettings::default();
-        assert_eq!(c.header_block().variant, "bar");
-        assert_eq!(c.footer_block().variant, "simple");
+        assert_eq!(c.header_block().variant.as_deref(), Some("bar"));
+        assert_eq!(c.footer_block().variant.as_deref(), Some("simple"));
+        assert_eq!(
+            (c.header_block().id, c.footer_block().id),
+            ("header".into(), "footer".into())
+        );
+        assert_eq!(c.footer_block().type_, "footer");
         assert_eq!(c.header_block().props, json!({}));
         assert!(c.check().is_ok());
         // An empty stored object reads as the default.
