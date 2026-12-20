@@ -9,7 +9,7 @@ export const INBOX = {
 	} as Record<string, string>,
 	approve: 'Approve',
 	reject: 'Reject',
-	open: 'Open',
+	review: 'Open and review',
 	filed: 'Filed',
 	expires: 'Expires',
 	untrusted: 'From outside content',
@@ -18,5 +18,12 @@ export const INBOX = {
 	emptyText: 'When something needs your approval, it shows up here.',
 	refreshFailed: 'The list did not refresh; open the page again.',
 	partial: 'Part of the list is not available.',
-	actionLabel: (action: string, summary: string) => `${action}: ${summary}`
+	notDoneHere: 'This could not be done from here; open its own screen.',
+	command: 'Command',
+	input: 'Input',
+	pages: 'Pages',
+	channel: 'Channel',
+	reason: 'Reason',
+	listSep: ', ',
+	actionLabel: (action: string, source: string) => `${action}: ${source}`
 };

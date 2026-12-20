@@ -13,7 +13,7 @@ export const INBOX = bilingual(
 		} as Record<string, string>,
 		approve: 'تأیید',
 		reject: 'رد',
-		open: 'باز کردن',
+		review: 'باز کردن و بررسی',
 		filed: 'ثبت‌شده',
 		expires: 'مهلت',
 		untrusted: 'از محتوای بیرونی',
@@ -22,7 +22,14 @@ export const INBOX = bilingual(
 		emptyText: 'هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.',
 		refreshFailed: 'فهرست به‌روز نشد؛ صفحه را دوباره باز کنید.',
 		partial: 'بخشی از فهرست در دسترس نیست.',
-		actionLabel: (action: string, summary: string) => `${action}: ${summary}`
+		notDoneHere: 'این مورد از اینجا انجام نشد؛ صفحهٔ خودش را باز کنید.',
+		command: 'فرمان',
+		input: 'ورودی',
+		pages: 'صفحه‌ها',
+		channel: 'کانال',
+		reason: 'دلیل',
+		listSep: '، ',
+		actionLabel: (action: string, source: string) => `${action}: ${source}`
 	},
 	EN_INBOX
 );

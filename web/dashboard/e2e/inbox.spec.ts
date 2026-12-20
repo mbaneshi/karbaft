@@ -3,9 +3,10 @@ import type { Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
 
 /**
- * The approvals inbox (#685): one item of each source (an untrusted proposal,
- * a stale page change, a message draft) at 360/1280 x light/dark, the empty
- * state, both axe clean, and one decision posted through the item's own call.
+ * The approvals inbox (#685): one item of each source in its real shape (an
+ * untrusted proposal with its input, a stale page change, a message draft
+ * with both calls) at 360/1280 x light/dark, the empty state, both axe
+ * clean, and one decision posted through the item's own call.
  * The API is mocked here, with fixed dates.
  */
 const ITEMS = [
@@ -18,7 +19,12 @@ const ITEMS = [
 		href: '/inbox',
 		approve: { command: 'proposal.decide', input: { id: 'p1', approve: true } },
 		reject: { command: 'proposal.decide', input: { id: 'p1', approve: false } },
-		detail: { command: 'sms.send_all', origin: 'agent', provenance: 'untrusted', input: {} }
+		detail: {
+			command: 'sms.send_all',
+			origin: 'agent',
+			provenance: 'untrusted',
+			input: { template: 'eid-sale', audience: 'all', note: 'تخفیف ۲۰ درصد' }
+		}
 	},
 	{
 		source: 'changeset',
@@ -38,8 +44,8 @@ const ITEMS = [
 		created_at: '2026-12-08T07:00:00.000Z',
 		expires_at: null,
 		href: '/crm/queue',
-		approve: null,
-		reject: null,
+		approve: { command: 'crm.outreach.approve', input: { id: 'd1', version: 3 } },
+		reject: { command: 'crm.outreach.reject', input: { id: 'd1', reason: '' } },
 		detail: { channel: 'bale', asset_tag: 'intro-1', reason: 'فرصت تازه' }
 	}
 ];
@@ -87,6 +93,6 @@ test('approving a proposal posts its own call', async ({ page, external }) => {
 		return route.fulfill({ json: {} });
 	});
 	await show(page, 'list', 'light');
-	await page.getByRole('button', { name: /^تأیید: ارسال پیامک/ }).click();
+	await page.getByRole('button', { name: 'تأیید: پیشنهاد دستیار' }).click();
 	await expect.poll(() => body).toEqual({ id: 'p1', approve: true });
 });

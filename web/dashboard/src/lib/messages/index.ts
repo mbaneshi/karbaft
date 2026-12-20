@@ -33,7 +33,6 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'approval.expired': 'مهلت این مورد تمام شد و تصمیمی برایش ثبت نشد.',
 	'approval.stale': 'این مورد دیگر لازم نیست؛ کاری که منتظرش بود تمام یا لغو شده است.',
 	'approval.held': 'با توقف اضطراری نگه داشته شده است؛ بعد از برداشتن توقف دوباره امتحان کنید.',
-	'approval.queue_full': 'موردهای منتظر تصمیم زیاد است؛ اول چند مورد را تصمیم بگیرید.',
 	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
 	'block.not_found': 'این بلوک پیدا نشد.',

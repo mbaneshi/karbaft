@@ -1,24 +1,40 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { inbox, type InboxView } from '$lib/api/inbox';
-	import { Badge, Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton } from '$lib/components';
-	import { faDigits } from '$lib/components/digits';
+	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
-	import { canApprove, decide, flags, hasOwnScreen, showEmpty, sourceLabel, type InboxItem } from './logic';
+	import {
+		canApprove,
+		countLabel,
+		decide,
+		detailLines,
+		flags,
+		hasOwnScreen,
+		isRefusal,
+		showEmpty,
+		sourceLabel,
+		type InboxItem
+	} from './logic';
 	import { INBOX } from './messages';
 
 	/**
 	 * Everything waiting for this person's decision, from every source. A card
-	 * offers the item's own approve and reject calls; the summary can be model
-	 * or visitor text, so it is rendered as plain text only.
+	 * shows what an approval would do and offers the item's own calls; it is
+	 * approved here only when the card shows all of it (`canApprove`), else it
+	 * is opened on its own screen. The summary and the details can be model or
+	 * visitor text, so they are rendered as plain text only.
 	 */
 	let view = $state<InboxView | null>(null);
 	let failure = $state('');
 	let refreshFailed = $state(false);
 	let attempt = $state(0);
 	let busy = $state<Record<string, boolean>>({});
-	let notices = $state<Record<string, string>>({});
+	/** A refusal: its line, and the item's own screen when it has one. */
+	type Notice = { text: string; href: string | null };
+	let notices = $state<Record<string, Notice>>({});
+	/** A refusal whose item is no longer listed. */
+	let gone = $state<Notice | null>(null);
 
 	const key = (i: InboxItem) => `${i.source}:${i.id}`;
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -44,18 +60,26 @@
 		if (busy[k]) return;
 		busy[k] = true;
 		delete notices[k];
+		gone = null;
+		let notice: Notice | null = null;
 		try {
-			await decide(i, approve);
+			if (isRefusal(await decide(i, approve))) {
+				notice = { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? i.href : null };
+			}
 		} catch (e) {
-			notices[k] = message(e);
+			notice = { text: message(e), href: null };
 		}
 		await load();
+		if (notice) {
+			if (view?.items.some((x) => key(x) === k)) notices[k] = notice;
+			else gone = notice;
+		}
 		busy[k] = false;
 	}
 
 	const staleNote = problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }));
 	const count = $derived(view?.items.length ?? 0);
-	const title = $derived(count > 0 ? `${INBOX.title} · ${faDigits(count)}` : INBOX.title);
+	const title = $derived(count > 0 ? `${INBOX.title} · ${countLabel(count)}` : INBOX.title);
 </script>
 
 <PageHeader {title} description={INBOX.intro} />
@@ -67,34 +91,62 @@
 {:else}
 	{#if refreshFailed}<p class="quiet" role="status" data-testid="refresh-failed">{INBOX.refreshFailed}</p>{/if}
 	{#if view.failed.length}<p class="quiet" data-testid="partial">{INBOX.partial}</p>{/if}
+	<div role="alert" data-testid="gone">
+		{#if gone}<p class="reason">{gone.text}{#if gone.href} <Link href={gone.href}>{INBOX.review}</Link>{/if}</p>{/if}
+	</div>
 	{#if showEmpty(view)}
 		<EmptyState title={INBOX.empty} text={INBOX.emptyText} icon="check-circle" />
 	{:else if view.items.length}
 		<ul class="list">
-			{#each view.items as i (key(i))}
+			{#each view.items as i, n (key(i))}
 				{@const k = key(i)}
+				{@const summaryId = `inbox-summary-${n}`}
+				{@const label = sourceLabel(i.source)}
 				<li class="card" data-testid="inbox-item">
 					<div class="head">
 						<Badge tone="neutral">{sourceLabel(i.source)}</Badge>
 						{#if flags(i).includes('untrusted')}<Badge tone="warning">{INBOX.untrusted}</Badge>{/if}
 						{#if flags(i).includes('stale')}<Badge tone="warning">{INBOX.stale}</Badge>{/if}
 					</div>
-					<p class="summary" dir="auto">{i.summary}</p>
+					<p class="summary" id={summaryId} dir="auto">{i.summary}</p>
+					{#each detailLines(i) as line (line.label)}
+						<p class="detail">
+							<span class="sub">{line.label}:</span>
+							{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
+						</p>
+					{/each}
 					{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					<p class="sub">
 						{INBOX.filed}: {jalali(i.created_at)}
 						{#if i.expires_at}· {INBOX.expires}: {jalali(i.expires_at)}{/if}
 					</p>
-					{#if notices[k]}<p class="reason" role="alert">{notices[k]}</p>{/if}
+					{#if notices[k]}
+						<p class="reason" role="alert">
+							{notices[k].text}{#if notices[k].href} <Link href={notices[k].href}>{INBOX.review}</Link>{/if}
+						</p>
+					{/if}
 					<div class="actions">
 						{#if canApprove(i)}
-							<Button variant="primary" disabled={busy[k]} aria-label={INBOX.actionLabel(INBOX.approve, i.summary)} onclick={() => void act(i, true)}>{INBOX.approve}</Button>
+							<Button
+								variant="primary"
+								disabled={busy[k]}
+								aria-label={INBOX.actionLabel(INBOX.approve, label)}
+								aria-describedby={summaryId}
+								onclick={() => void act(i, true)}>{INBOX.approve}</Button
+							>
+						{:else if hasOwnScreen(i)}
+							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.review, label)} aria-describedby={summaryId}>{INBOX.review}</Link>
 						{/if}
 						{#if i.reject}
-							<Button disabled={busy[k]} aria-label={INBOX.actionLabel(INBOX.reject, i.summary)} onclick={() => void act(i, false)}>{INBOX.reject}</Button>
+							<Button
+								disabled={busy[k]}
+								aria-label={INBOX.actionLabel(INBOX.reject, label)}
+								aria-describedby={summaryId}
+								onclick={() => void act(i, false)}>{INBOX.reject}</Button
+							>
 						{/if}
-						{#if hasOwnScreen(i)}
-							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.open, i.summary)}>{INBOX.open}</Link>
+						{#if canApprove(i) && hasOwnScreen(i)}
+							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.review, label)} aria-describedby={summaryId}>{INBOX.review}</Link>
 						{/if}
 					</div>
 				</li>
@@ -140,5 +192,9 @@
 	.reason {
 		margin: 0;
 		color: var(--color-state-danger);
+	}
+	.detail {
+		margin: 0;
+		overflow-wrap: anywhere;
 	}
 </style>

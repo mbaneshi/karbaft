@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { canApprove, decide, flags, hasOwnScreen, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { canApprove, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -15,7 +15,7 @@ const item = (over: Partial<InboxItem> = {}): InboxItem => ({
 	href: '/inbox',
 	approve: { command: 'proposal.decide', input: { id: 'p1', approve: true } },
 	reject: { command: 'proposal.decide', input: { id: 'p1', approve: false } },
-	detail: {},
+	detail: { command: 'page.create', input: { n: 1 } },
 	...over
 });
 
@@ -59,6 +59,39 @@ describe('the approvals inbox logic', () => {
 		expect(canApprove(item())).toBe(true);
 		expect(canApprove(item({ source: 'changeset', detail: { stale: true } }))).toBe(false);
 		expect(canApprove(item({ approve: null }))).toBe(false);
+	});
+	it('only_a_proposal_whose_card_shows_its_input_is_approved_here', () => {
+		const call = { command: 'x.approve', input: { id: 'x' } };
+		expect(canApprove(item({ detail: { command: 'page.create' } }))).toBe(false);
+		expect(canApprove(item({ source: 'changeset', approve: call, detail: { stale: false, pages: ['home'] } }))).toBe(false);
+		expect(canApprove(item({ source: 'crm_outreach_draft', approve: call, detail: { channel: 'bale', input: {} } }))).toBe(false);
+	});
+	it('each_card_shows_what_its_source_carries', () => {
+		expect(detailLines(item())).toEqual([
+			{ label: INBOX.command, text: 'page.create', code: true },
+			{ label: INBOX.input, text: '{"n":1}', code: true }
+		]);
+		expect(detailLines(item({ detail: { command: 'page.create' } }))).toEqual([{ label: INBOX.command, text: 'page.create', code: true }]);
+		expect(detailLines(item({ source: 'changeset', detail: { stale: false, pages: ['home', 'about'] } }))).toEqual([
+			{ label: INBOX.pages, text: `home${INBOX.listSep}about`, code: false }
+		]);
+		expect(detailLines(item({ source: 'crm_outreach_draft', detail: { channel: 'bale', reason: 'فرصت تازه', asset_tag: 't' } }))).toEqual([
+			{ label: INBOX.channel, text: 'bale', code: false },
+			{ label: INBOX.reason, text: 'فرصت تازه', code: false }
+		]);
+		expect(detailLines(item({ source: 'brand_new', detail: { secret: 'x' } }))).toEqual([]);
+	});
+	it('a_full_page_says_there_may_be_more', () => {
+		expect(countLabel(3)).toBe('۳');
+		expect(countLabel(100)).toBe('۱۰۰+');
+	});
+	it('decide_returns_what_the_command_answered_and_spots_a_refusal', async () => {
+		vi.mocked(runCommand).mockResolvedValue({ refused: 'quiet_hours' });
+		const answer = await decide(item(), true);
+		expect(isRefusal(answer)).toBe(true);
+		expect(isRefusal({ state: 'queued' })).toBe(false);
+		expect(isRefusal(undefined)).toBe(false);
+		expect(isRefusal(null)).toBe(false);
 	});
 	it('a_failed_source_never_shows_the_empty_promise', () => {
 		expect(showEmpty({ items: [], failed: [] })).toBe(true);

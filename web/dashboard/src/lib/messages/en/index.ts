@@ -19,7 +19,6 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'approval.expired': 'This item expired before a decision was made.',
 	'approval.stale': 'This is no longer needed; what was waiting for it has ended.',
 	'approval.held': 'Held by an emergency stop; try again once it is lifted.',
-	'approval.queue_full': 'Too many items are waiting; decide a few first.',
 	'agent.unavailable': 'The AI assistant is unavailable right now.',
 	'agent.conversation_not_found': 'This conversation was not found.',
 	'block.not_found': 'This block was not found.',
