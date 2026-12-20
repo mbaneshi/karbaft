@@ -37,6 +37,15 @@ pub fn cancelled_sms(code: &str) -> String {
 }
 
 /// The owner's alert for a new booking: no patient name or mobile.
+/// The owner's alert when few free times are left for the next `days` days.
+pub fn low_slots_text(free: u32, days: u32) -> String {
+    let (f, d) = (
+        persian_digits(&free.to_string()),
+        persian_digits(&days.to_string()),
+    );
+    format!("هشدار نوبت‌دهی: برای {d} روز آینده فقط {f} وقت خالی مانده است.")
+}
+
 pub fn owner_text(service: &str, day: &str, time: &str, provider: &str) -> String {
     format!("نوبت تازه: {service}، {day} ساعت {time}، {provider}")
 }

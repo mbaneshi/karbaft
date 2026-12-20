@@ -20,6 +20,8 @@ pub fn address_key(s: &str) -> Option<String> {
 }
 
 fn media_id_ok(id: &str) -> bool {
+    // A pack may seed the address form `/media/<id>`.
+    let id = id.strip_prefix("/media/").unwrap_or(id);
     id.is_empty() || (id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
