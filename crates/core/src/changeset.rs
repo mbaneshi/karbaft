@@ -15,6 +15,7 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox::{Call, InboxItem, InboxSource};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::change::{
@@ -1103,5 +1104,52 @@ impl Command for Reject {
 
     async fn execute(&self, ctx: &Ctx, input: DecideInput) -> Result<Value, CommandError> {
         self.0.reject(ctx, &input.id).await
+    }
+}
+
+#[async_trait]
+impl InboxSource for Changesets {
+    fn name(&self) -> &'static str {
+        "changeset"
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if !ctx.actor.can("changeset:read") {
+            return Ok(Vec::new());
+        }
+        // `list` is newest first; the inbox is oldest first.
+        let mut views = self.list(Some("proposed")).await?;
+        views.reverse();
+        Ok(views
+            .into_iter()
+            .take(limit as usize)
+            .map(|v| InboxItem {
+                source: "changeset",
+                approve: Some(Call {
+                    command: "changeset.approve".to_owned(),
+                    input: json!({"id": v.id}),
+                }),
+                reject: Some(Call {
+                    command: "changeset.reject".to_owned(),
+                    input: json!({"id": v.id}),
+                }),
+                detail: json!({
+                    "stale": v.stale,
+                    "pages": v.changes.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>(),
+                }),
+                id: v.id,
+                summary: v.summary,
+                created_at: v.created_at,
+                expires_at: None,
+                href: "/agent",
+            })
+            .collect())
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changeset WHERE status = 'proposed'")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(u64::try_from(n)?)
     }
 }

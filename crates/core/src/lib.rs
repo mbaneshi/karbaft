@@ -16,6 +16,7 @@ pub mod entity;
 pub mod eventlog;
 pub mod events;
 pub mod ids;
+pub mod inbox;
 pub mod jalali;
 pub mod jobs;
 pub mod module;

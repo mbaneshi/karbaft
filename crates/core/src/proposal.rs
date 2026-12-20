@@ -7,6 +7,7 @@ use crate::clock::{Clock, to_db};
 use crate::command::Commands;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::inbox::{Call, InboxItem, InboxSource};
 use chrono::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -367,5 +368,53 @@ impl Proposals {
                 })
             })
             .collect()
+    }
+}
+
+#[async_trait::async_trait]
+impl InboxSource for Proposals {
+    fn name(&self) -> &'static str {
+        "proposal"
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if !ctx.actor.can("proposal:read") {
+            return Ok(Vec::new());
+        }
+        let decide = |id: &str, approve: bool| Call {
+            command: "proposal.decide".to_owned(),
+            input: json!({"id": id, "approve": approve}),
+        };
+        Ok(self
+            .pending(None)
+            .await?
+            .into_iter()
+            .take(limit as usize)
+            .map(|p| InboxItem {
+                source: "proposal",
+                approve: Some(decide(&p.id, true)),
+                reject: Some(decide(&p.id, false)),
+                detail: json!({
+                    "command": p.command, "origin": p.origin,
+                    "provenance": p.provenance, "input": p.input,
+                }),
+                id: p.id,
+                summary: p.summary,
+                created_at: p.created_at,
+                expires_at: Some(p.expires_at),
+                href: "/inbox",
+            })
+            .collect())
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        let now = to_db(self.clock.now());
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM proposal WHERE status = 'pending' AND expires_at > ?",
+        )
+        .bind(now)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(u64::try_from(n)?)
     }
 }
