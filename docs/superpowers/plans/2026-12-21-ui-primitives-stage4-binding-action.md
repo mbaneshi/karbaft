@@ -600,8 +600,8 @@ const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
 #[tokio::test] async fn a_ninth_reading_block_is_refused() {}
 ```
 
-- [ ] **Step 1: Write them; run them.** `cargo test -p karb-server --test h0_safety --test binding_action`. Expected: all pass (the rules exist since Tasks 2 to 5; a failure is a hole to close in the kernel, not in the test).
-- [ ] **Step 2: Commit**
+- [x] **Step 1: Write them; run them.** `cargo test -p karb-server --test h0_safety --test binding_action`. Expected: all pass (the rules exist since Tasks 2 to 5; a failure is a hole to close in the kernel, not in the test).
+- [x] **Step 2: Commit**
 
 ```bash
 git add crates/server/tests && git commit -m "test(site): a page can bind only to reviewed public sources, never to personal data (#670)"
