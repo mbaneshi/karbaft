@@ -18,6 +18,7 @@ use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::events::Bus;
+use crate::jobs::JobDecl;
 use crate::module::{Module, ModuleRegistry};
 use crate::policy::RolePolicy;
 use crate::settings::Registry;
@@ -70,6 +71,11 @@ impl TestSite {
             registry,
             owner,
         })
+    }
+
+    /// Every job the registered modules declare, as `(module, job)`.
+    pub fn jobs(&self) -> Vec<(String, JobDecl)> {
+        self.registry.jobs()
     }
 
     /// The site owner (role `admin`: every permission).

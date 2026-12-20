@@ -441,61 +441,6 @@ fn spawn_jobs(state: &AppState) {
     });
 }
 
-const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
-
-/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
-/// expire and day-before reminders are queued (the outbox sends them). A
-/// build or site without the appointments module skips quietly; a failure
-/// is retried next tick, a panic restarts the task.
-fn spawn_appointments_due(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "appointments-due", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
-        async move {
-            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["appointment:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
-                };
-                match commands
-                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        if n("expired") + n("reminded") > 0 {
-                            tracing::info!(
-                                expired = n("expired"),
-                                reminded = n("reminded"),
-                                "appointments due run"
-                            );
-                        }
-                    }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
-                }
-            }
-        }
-    });
-}
-
 const CRM_PULSE_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups and
@@ -608,7 +553,6 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
-    spawn_appointments_due(&state);
     spawn_crm_pulse(&state);
     spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
