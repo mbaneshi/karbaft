@@ -736,7 +736,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String;
 
 `page.html`'s section tag gains, after the `data-space` attribute and only when set: ` data-gap="{{ section.gap }}"`, ` data-width="{{ section.width }}"`, ` data-hide-below="{{ section.hide_below }}"`, ` data-hide-from="{{ section.hide_from }}"`; and `{% block head_style %}{% if page_css %}<style>{{ page_css }}</style>{% endif %}{% endblock %}` (with `page_css` a safe string: every part is a step name, a checked value or a block id `[a-z0-9-]`). A block's style needs no template change: every block template's root carries `id="{{ block.id }}"` and the class `block` (checked by the test below). Pages rendered from a built storefront package (`themes/active`) keep their old copy of `base.html` until the package is rebuilt, so on those sites node style renders its attributes and no rule; say so in the pull request.
 
-- [ ] **Step 1: Write the failing tests** in `crates/server/tests/node_style.rs` (setup as `crates/server/tests/looks.rs` does, a page created with `page.create`)
+- [x] **Step 1: Write the failing tests** in `crates/server/tests/node_style.rs` (setup as `crates/server/tests/looks.rs` does, a page created with `page.create`)
 
 ```rust
 #[tokio::test] async fn a_page_without_style_has_no_style_rule() {
@@ -765,10 +765,10 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String;
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test node_style`. Expected: `style` module not found.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test node_style --test page_snapshots --test scale_snapshots --test language_public --test changesets_api --test theme_preview --test looks --test public_site`. Expected: all pass; every golden and snapshot unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test node_style`. Expected: `style` module not found.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test node_style --test page_snapshots --test scale_snapshots --test language_public --test changesets_api --test theme_preview --test looks --test public_site`. Expected: all pass; every golden and snapshot unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates themes && git commit -m "feat(site): the style a page uses is drawn from the site's scales, and only that (#670)"
