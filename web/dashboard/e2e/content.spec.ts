@@ -566,6 +566,41 @@ test('page editor: add a block from the visual picker; page blocks only', async 
 	await expect(page.getByRole('group', { name: 'بخش ۲' }).getByRole('heading', { level: 3, name: 'کارت‌ها' })).toHaveCount(2);
 });
 
+test('page editor: saving sends operations, not the page', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	let put = false;
+	await page.route('**/v1/entities/page/about', (route) => {
+		if (route.request().method() === 'PUT') put = true;
+		return route.fallback();
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'بخش ۱' }).getByRole('radio', { name: 'رنگ برند' }).check();
+	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
+	await dialog.getByRole('button', { name: /کارت‌ها/ }).click();
+	await expect(dialog).toBeHidden();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [
+			// The block form fills the cards list as empty: the editor sends what it holds.
+			{ op: 'add', parent: 'section-2', after: 'b-cards', node: { id: expect.any(String), type: 'cards', props: { items: [] } } },
+			{ op: 'style', id: 'section-1', style: { surface: 'brand' } }
+		]
+	});
+	await expect(page.getByText('ذخیره شد.')).toBeVisible();
+	expect(put).toBe(false);
+});
+
 test('entity list: each row has an edit button that opens it', async ({ page, external }) => {
 	void external;
 	await mock(page);

@@ -849,7 +849,7 @@ export function diffDoc(before: Doc, after: Doc): PageOp[];
 
 The order rule of `diffDoc` (the case file encodes it; the server does not depend on it): (1) `remove` for each node of `before`, in document order, whose id is not in `after` or whose block type changed, skipping a node whose parent is removed too; (2) walking `after` in document order against a working copy of the id lists, `add` for a new node (a new section carries its blocks inside its node) and `move` when a node's parent or previous sibling differs from the working copy's; (3) for each node of `after` that was in `before`, in document order: `variant` if it differs (`null` for absent), then `style` (`band` as `surface`, `spacing` as `space_block`, only the changed keys, `null` for a removed one), then `set` (only the changed top-level props, `null` for a removed one; lists compare as whole values).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // web/dashboard/src/lib/pageOps.test.ts (the case file read with
@@ -886,19 +886,19 @@ test('page editor: saving sends operations, not the page', async ({ page, extern
 
 The existing `page-editor` screenshots (`content.spec.ts`, 360 and 1280, light and dark) must not change: section ids are not shown.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `pnpm -C web/dashboard test -- pageOps Blocks entity`
 Expected: `pageOps.ts` not found; the route still calls `updateEntity`.
 
-- [ ] **Step 3: Implement.** Keep the drag, the move buttons, the live preview and the revisions panel untouched; the only change in `Blocks.svelte` is the new section's id.
+- [x] **Step 3: Implement.** Keep the drag, the move buttons, the live preview and the revisions panel untouched; the only change in `Blocks.svelte` is the new section's id.
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles && cargo test -p karb-core --test page_change`
 Expected: all pass. Playwright (`e2e`, including the new test and the unchanged screenshots) runs in CI; if you are asked to run it locally, use the Docker lock from the brief's rules.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/dashboard crates/core/tests/fixtures && git commit -m "feat(dashboard): the page editor saves operations, not the whole page (#670)"

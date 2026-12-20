@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS, diffDoc, pageBlocks, withSectionIds, type Doc } from './pageOps';
+import { Problem } from '$lib/api';
+import { KINDS, asFormProblem, diffDoc, pageBlocks, pageChange, withSectionIds, type Doc } from './pageOps';
 
 // The case file the kernel's apply is tested against
 // (crates/core/tests/page_change.rs): one contract, two sides.
@@ -56,5 +57,32 @@ describe('pageOps', () => {
 		const m = pageBlocks(fixture.cases[0].before);
 		expect([...m.keys()]).toEqual(['hero']);
 		expect(pageBlocks(undefined).size).toBe(0);
+	});
+
+	it('pageChange sends the operations and only the changed page fields', () => {
+		const doc: Doc = { sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] };
+		const saved = { slug: 'a', title: 'الف', published: true, doc: withSectionIds(doc) };
+		const edited = { ...saved, title: 'ب', doc: { sections: [{ ...saved.doc.sections[0], band: 'brand' }] } };
+		expect(pageChange(saved, edited)).toEqual({
+			ops: [{ op: 'style', id: 'section-1', style: { surface: 'brand' } }],
+			page: { title: 'ب' }
+		});
+		expect(pageChange(saved, saved)).toEqual({ ops: [] });
+	});
+
+	it('asFormProblem puts page pointers under /data and keeps /ops ones', () => {
+		const p = new Problem({
+			status: 422,
+			title: 'v',
+			detail: 'v',
+			code: 'validation.failed',
+			errors: { '/doc/sections/0/blocks/0/props/title': 'x', '/ops/0/id': 'y' },
+			error_codes: { '/doc/sections/0/blocks/0/props/title': 'minLength', '/ops/0/id': 'node.not_found' }
+		});
+		const out = asFormProblem(p) as Problem;
+		expect(out).toBeInstanceOf(Problem);
+		expect(out.error_codes).toEqual({ '/data/doc/sections/0/blocks/0/props/title': 'minLength', '/ops/0/id': 'node.not_found' });
+		expect(out.errors).toEqual({ '/data/doc/sections/0/blocks/0/props/title': 'x', '/ops/0/id': 'y' });
+		expect(out.code).toBe('validation.failed');
 	});
 });

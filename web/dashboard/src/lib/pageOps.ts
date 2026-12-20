@@ -4,6 +4,8 @@
 // file `crates/core/tests/fixtures/page_ops.json` holds both sides to one
 // contract (UI primitives stage 2b, #670).
 
+import { Problem } from '$lib/api';
+
 export interface PageBlock {
 	id: string;
 	type: string;
@@ -236,4 +238,40 @@ export function diffDoc(before: Doc, after: Doc): PageOp[] {
 		}
 	}
 	return ops;
+}
+
+type PageData = Record<string, unknown>;
+const FIELDS = ['title', 'slug', 'published'] as const;
+
+/**
+ * The input of `page.change` (beside `page_id` and `version`) that turns the
+ * saved page into the edited one: the operations, and the page fields that
+ * changed, if any.
+ */
+export function pageChange(saved: PageData, edited: PageData): { ops: PageOp[]; page?: PageData } {
+	const doc = (d: unknown) => withSectionIds((d as Doc | undefined) ?? { sections: [] });
+	const ops = diffDoc(doc(saved.doc), doc(edited.doc));
+	const page = Object.fromEntries(FIELDS.filter((k) => edited[k] !== saved[k]).map((k) => [k, edited[k]]));
+	return Object.keys(page).length ? { ops, page } : { ops };
+}
+
+/**
+ * `page.change` reports the page's own pointers (`/doc/...`, `/title`); the
+ * entity form reads them under `/data`, as a whole-page save reports them.
+ * Pointers into the operations (`/ops/...`) stay as they are.
+ */
+export function asFormProblem(e: unknown): unknown {
+	if (!(e instanceof Problem)) return e;
+	const rekey = (m?: Record<string, string>) =>
+		m && Object.fromEntries(Object.entries(m).map(([k, v]) => [k.startsWith('/ops') ? k : `/data${k}`, v]));
+	return new Problem({
+		status: e.status,
+		title: e.title,
+		detail: e.detail,
+		code: e.code,
+		errors: rekey(e.errors),
+		error_codes: rekey(e.error_codes),
+		current_version: e.current_version,
+		left: e.left
+	});
 }

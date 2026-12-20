@@ -10,6 +10,7 @@ vi.mock('$lib/api/modules', async (orig) => ({
 	...(await orig<typeof import('$lib/api/modules')>()),
 	modules: vi.fn()
 }));
+vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/settings', async (orig) => ({ ...(await orig<typeof import('$lib/api/settings')>()), previewSite: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
@@ -25,6 +26,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 });
 
 import * as api from '$lib/api/entities';
+import * as commandsApi from '$lib/api/commands';
 import * as modulesApi from '$lib/api/modules';
 import * as settingsApi from '$lib/api/settings';
 import { Problem } from '$lib/api';
@@ -408,5 +410,46 @@ describe('page editor with live preview', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش' }));
 		await waitFor(() => expect(settingsApi.previewSite).toHaveBeenCalled());
 		expect(await screen.findByRole('dialog')).toBeTruthy();
+	});
+
+	it('saving a page sends page.change with operations, not the page', async () => {
+		wide(false);
+		const doc = { sections: [{ blocks: [{ id: 'hero', type: 'hero', props: { title: 'سلام' } }] }] };
+		vi.mocked(api.getEntity).mockResolvedValue({ ...row, data: { ...row.data, doc } } as never);
+		vi.mocked(commandsApi.runCommand).mockResolvedValue({ id: 'p1', version: 3 });
+		render(EditPage);
+		const title = await screen.findByLabelText('عنوان');
+		await fireEvent.input(title, { target: { value: 'خانهٔ تازه' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+		await waitFor(() => expect(commandsApi.runCommand).toHaveBeenCalled());
+		expect(commandsApi.runCommand).toHaveBeenCalledWith('page.change', {
+			page_id: 'p1',
+			version: 2,
+			ops: [],
+			page: { title: 'خانهٔ تازه' }
+		});
+		expect(api.updateEntity).not.toHaveBeenCalled();
+	});
+
+	it('saving a restored revision sends the whole page', async () => {
+		wide(false);
+		const old = { slug: 'home', title: 'قدیمی', doc: { sections: [] } };
+		vi.mocked(api.revisions).mockResolvedValue([{ at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 1, data: old }] as never);
+		vi.mocked(api.updateEntity).mockResolvedValue({ version: 3 });
+		render(EditPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'بازگردانی' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('page', 'p1', old, 2));
+		expect(commandsApi.runCommand).not.toHaveBeenCalled();
+	});
+
+	it('a check error from page.change shows on its field', async () => {
+		wide(false);
+		vi.mocked(commandsApi.runCommand).mockRejectedValue(
+			new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { '/title': 'minLength' } })
+		);
+		render(EditPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
+		expect(await screen.findByText('کوتاه‌تر از حد مجاز است.')).toBeInTheDocument();
 	});
 });
