@@ -650,6 +650,8 @@ test('page editor: a section gap is sent as a style operation', async ({ page, e
 	});
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
 	const section = page.getByRole('group', { name: 'بخش ۱' });
 	const fold = section.locator('details', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
 	await expect(fold).not.toHaveAttribute('open');
