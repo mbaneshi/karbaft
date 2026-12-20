@@ -11,11 +11,15 @@
 
 use crate::auth::Actor;
 use crate::clock::{Clock, to_db};
-use crate::command::{CommandError, Commands};
+use crate::command::{Autonomy, Command, CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
 use anyhow::{Context, bail};
+use async_trait::async_trait;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -224,12 +228,110 @@ impl Jobs {
     }
 
     pub async fn states(&self) -> anyhow::Result<Vec<JobState>> {
-        Ok(sqlx::query_as(
-            "SELECT name, module, command, every_secs, next_due_at, last_started_at,
-             last_finished_at, last_outcome, failures, paused FROM job_state ORDER BY name",
+        list_states(&self.pool).await
+    }
+}
+
+/// Every job's state, by name. Shared by [`Jobs::states`] and `job.list`.
+pub async fn list_states(pool: &SqlitePool) -> anyhow::Result<Vec<JobState>> {
+    Ok(sqlx::query_as(
+        "SELECT name, module, command, every_secs, next_due_at, last_started_at,
+         last_finished_at, last_outcome, failures, paused FROM job_state ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// `job.pause`: stops a job from running, or lets it run again. Owner only.
+pub struct Pause {
+    pool: SqlitePool,
+}
+
+impl Pause {
+    pub fn new(pool: SqlitePool) -> Pause {
+        Pause { pool }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PauseInput {
+    pub name: String,
+    pub on: bool,
+}
+
+#[async_trait]
+impl Command for Pause {
+    const NAME: &'static str = "job.pause";
+    const DESCRIPTION: &'static str = "Pause a job so it stops running, or resume it.";
+    const PERMISSION: &'static str = "job:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = PauseInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: PauseInput) -> Result<Value, CommandError> {
+        let db = |e: sqlx::Error| CommandError::Other(e.into());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let found = sqlx::query("UPDATE job_state SET paused = ? WHERE name = ?")
+            .bind(input.on)
+            .bind(&input.name)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?
+            .rows_affected();
+        if found != 1 {
+            return Err(CommandError::NotFound(format!("job {}", input.name)));
+        }
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "job",
+                entity_id: &input.name,
+                event: if input.on {
+                    "job.paused"
+                } else {
+                    "job.resumed"
+                },
+                before: None,
+                after: None,
+                changed: Some(vec!["paused".to_owned()]),
+            },
         )
-        .fetch_all(&self.pool)
-        .await?)
+        .await?;
+        tx.commit().await.map_err(db)?;
+        Ok(json!({ "name": input.name, "paused": input.on }))
+    }
+}
+
+/// `job.list`: the state of every job. Owner only.
+pub struct List {
+    pool: SqlitePool,
+}
+
+impl List {
+    pub fn new(pool: SqlitePool) -> List {
+        List { pool }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListInput {}
+
+#[async_trait]
+impl Command for List {
+    const NAME: &'static str = "job.list";
+    const DESCRIPTION: &'static str = "List the site's jobs with when they last ran and how.";
+    const PERMISSION: &'static str = "job:read";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ListInput;
+    type Output = Value;
+
+    async fn execute(&self, _ctx: &Ctx, _input: ListInput) -> Result<Value, CommandError> {
+        let items = list_states(&self.pool).await?;
+        Ok(json!({ "items": items }))
     }
 }
 

@@ -1,5 +1,5 @@
 use chrono::{DateTime, Duration as Cd, TimeZone, Utc};
-use karb_core::auth::ActorKind;
+use karb_core::auth::{Actor, ActorKind};
 use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
@@ -103,6 +103,8 @@ async fn setup(a: Mode, b: Mode) -> T {
         mode: b,
         seen: seen_b.clone(),
     }));
+    commands.register(karb_core::jobs::Pause::new(pool.clone()));
+    commands.register(karb_core::jobs::List::new(pool.clone()));
     T {
         _dir: dir,
         pool,
@@ -313,4 +315,119 @@ fn counts_keeps_top_level_numbers_only() {
     let c =
         counts(&json!({"drafted": 2, "name": "مریم", "ok": true, "inner": {"n": 1}, "list": [1]}));
     assert_eq!(Value::Object(c), json!({"drafted": 2}));
+}
+
+fn owner() -> Actor {
+    Actor {
+        sub: "owner".to_owned(),
+        username: "owner".to_owned(),
+        perms: vec!["*:*".to_owned()],
+        kind: ActorKind::Human,
+    }
+}
+
+fn ctx_for(t: &T, actor: Actor, cause: Option<&str>) -> Ctx {
+    Ctx {
+        actor,
+        clock: t.clock.clone(),
+        ids: Arc::new(UuidV7),
+        cause: cause.map(str::to_owned),
+        lang: None,
+    }
+}
+
+#[tokio::test]
+async fn pausing_stops_a_job_and_resuming_starts_it() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let jobs = boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
+    let ctx = ctx_for(&t, owner(), None);
+    let out = t
+        .commands
+        .run(&ctx, "job.pause", json!({"name": "test.count", "on": true}))
+        .await
+        .unwrap();
+    assert_eq!(out, json!({"name": "test.count", "paused": true}));
+    assert_eq!(jobs.run_due().await.unwrap(), 0);
+    t.commands
+        .run(
+            &ctx,
+            "job.pause",
+            json!({"name": "test.count", "on": false}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(jobs.run_due().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn pausing_writes_one_event() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
+    let ctx = ctx_for(&t, owner(), Some("manual"));
+    t.commands
+        .run(&ctx, "job.pause", json!({"name": "test.count", "on": true}))
+        .await
+        .unwrap();
+    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT event, entity_type, entity_id, cause FROM event_log WHERE entity_type = 'job'",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [(
+            "job.paused".to_owned(),
+            "job".to_owned(),
+            "test.count".to_owned(),
+            Some("manual".to_owned())
+        )]
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_job_is_not_found() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let ctx = ctx_for(&t, owner(), None);
+    let r = t
+        .commands
+        .run(&ctx, "job.pause", json!({"name": "nope", "on": true}))
+        .await;
+    assert!(matches!(r, Err(CommandError::NotFound(_))));
+}
+
+#[tokio::test]
+async fn an_agent_can_neither_pause_nor_list() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
+    let ctx = ctx_for(&t, Actor::agent_for(&owner()), None);
+    let p = t
+        .commands
+        .run(&ctx, "job.pause", json!({"name": "test.count", "on": true}))
+        .await;
+    assert!(matches!(p, Err(CommandError::Forbidden { .. })));
+    let l = t.commands.run(&ctx, "job.list", json!({})).await;
+    assert!(matches!(l, Err(CommandError::Forbidden { .. })));
+}
+
+#[tokio::test]
+async fn list_shows_the_state_of_each_job() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let jobs = boot(&t, vec![decl("test.count", "test.a", 300)])
+        .await
+        .unwrap();
+    jobs.run_due().await.unwrap();
+    let ctx = ctx_for(&t, owner(), None);
+    let out = t.commands.run(&ctx, "job.list", json!({})).await.unwrap();
+    let items = out["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["name"], "test.count");
+    assert_eq!(items[0]["every_secs"], 300);
+    assert_eq!(items[0]["last_outcome"], "ok");
 }
