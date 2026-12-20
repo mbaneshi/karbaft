@@ -91,6 +91,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
 /// Raised to 27,441 by the Definition vocabulary and record (UI primitives
 /// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
+/// Raised to 27,838 by Node, one envelope for anything visible (UI primitives
+/// stage 2a, `core-change`, #670): about 397 lines (27,436 before, 27,833 after).
 const CORE_LINE_BUDGET: usize = 27_838;
 
 #[test]
