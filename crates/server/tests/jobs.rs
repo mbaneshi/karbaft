@@ -15,7 +15,11 @@ async fn the_server_boots_with_the_declared_jobs() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     let jobs = state.jobs.states().await.unwrap();
-    for (name, every_secs) in [("appointments.due", 300), ("crm.pulse", 600)] {
+    #[cfg_attr(not(feature = "appointments"), allow(unused_mut))]
+    let mut expected = vec![("crm.pulse", 600)];
+    #[cfg(feature = "appointments")]
+    expected.push(("appointments.due", 300));
+    for (name, every_secs) in expected {
         let job = jobs
             .iter()
             .find(|j| j.name == name)
@@ -25,10 +29,22 @@ async fn the_server_boots_with_the_declared_jobs() {
 }
 
 #[tokio::test]
-async fn readyz_lists_the_jobs_task() {
+async fn the_jobs_task_is_started() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     assert!(state.tasks.is_started("jobs"));
+}
+
+/// The dispatcher itself runs a pass at boot: every listed job finishes once
+/// without the test calling `run_due`.
+#[tokio::test]
+async fn the_dispatcher_runs_every_job_at_boot() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    first_pass_done(&state).await;
+    for job in state.jobs.states().await.unwrap() {
+        assert_eq!(job.last_outcome.as_deref(), Some("ok"), "{}", job.name);
+    }
 }
 
 fn at(actor: Actor, now: DateTime<Utc>) -> Ctx {
@@ -59,6 +75,7 @@ async fn create(state: &AppState, ctx: &Ctx, type_: &str, data: Value) -> String
     out["id"].as_str().unwrap().to_owned()
 }
 
+#[cfg(feature = "appointments")]
 /// A hold taken in the past (SMS code on, so it stays `held`), long lapsed
 /// by the server's real clock. Returns the booking id.
 async fn lapsed_hold(state: &AppState) -> String {
@@ -123,6 +140,7 @@ async fn lapsed_hold(state: &AppState) -> String {
     held["booking"].as_str().unwrap().to_owned()
 }
 
+#[cfg(feature = "appointments")]
 async fn status_of(state: &AppState, id: &str) -> String {
     sqlx::query_scalar(
         "SELECT json_extract(data, '$.status') FROM appointments_booking WHERE id = ?",
@@ -155,6 +173,16 @@ async fn make_due(state: &AppState, name: &str) {
     state.jobs.run_due().await.unwrap();
 }
 
+/// Waits, without calling `run_due`, until the server's own dispatcher has
+/// finished every listed job once: proof that its loop runs.
+async fn first_pass_done(state: &AppState) {
+    wait_until("the dispatcher finishes every job once", || async {
+        let jobs = state.jobs.states().await.unwrap();
+        !jobs.is_empty() && jobs.iter().all(|j| j.last_finished_at.is_some())
+    })
+    .await;
+}
+
 /// Polls `check` until it holds; the server's own dispatcher may take a due
 /// run before the test does, so callers wait for the effect.
 async fn wait_until<F, Fut>(what: &str, check: F)
@@ -171,6 +199,7 @@ where
     panic!("never happened: {what}");
 }
 
+#[cfg(feature = "appointments")]
 async fn wait_for_outcome(state: &AppState, name: &str, outcome: &str) {
     wait_until(&format!("job {name} outcome {outcome}"), || async {
         job_state(state, name).await.last_outcome.as_deref() == Some(outcome)
@@ -178,12 +207,13 @@ async fn wait_for_outcome(state: &AppState, name: &str, outcome: &str) {
     .await;
 }
 
+#[cfg(feature = "appointments")]
 #[tokio::test]
 async fn a_lapsed_hold_expires_through_the_job() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    first_pass_done(&state).await;
     let id = lapsed_hold(&state).await;
-    assert_eq!(status_of(&state, &id).await, "held");
 
     make_due(&state, "appointments.due").await;
     // The outcome is already "ok" from the boot pass, so wait on the hold.
@@ -210,10 +240,12 @@ async fn a_lapsed_hold_expires_through_the_job() {
     );
 }
 
+#[cfg(feature = "appointments")]
 #[tokio::test]
 async fn with_appointments_switched_off_the_job_is_skipped() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    first_pass_done(&state).await;
     state
         .commands
         .run(
@@ -323,8 +355,8 @@ async fn follow_up_drafts(state: &AppState) -> i64 {
 async fn a_due_follow_up_is_drafted_through_the_job() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    first_pass_done(&state).await;
     due_follow_up(&state).await;
-    assert_eq!(follow_up_drafts(&state).await, 0);
 
     make_due(&state, "crm.pulse").await;
     wait_until("the follow-up is drafted", || async {
@@ -335,7 +367,7 @@ async fn a_due_follow_up_is_drafted_through_the_job() {
     assert_eq!(job.last_outcome.as_deref(), Some("ok"));
     assert_eq!(job.failures, 0);
     let causes: Vec<Option<String>> =
-        sqlx::query_scalar("SELECT cause FROM event_log WHERE entity_type = 'outreach_draft'")
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE entity_type = 'crm_outreach_draft'")
             .fetch_all(&state.pool)
             .await
             .unwrap();

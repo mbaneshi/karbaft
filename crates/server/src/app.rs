@@ -419,22 +419,27 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
-/// The wait after a failed `next_wait`.
+/// The wait after a failed pass or a failed `next_wait`.
 const JOBS_FALLBACK_WAIT: Duration = Duration::from_secs(60);
 
 /// The one dispatcher for module jobs (#628): run what is due, sleep until
 /// the next job is due (a minute if that cannot be read), repeat. A failed
-/// pass is logged and retried; a panic restarts the task.
+/// pass is logged and retried after a minute; a panic restarts the task.
 fn spawn_jobs(state: &AppState) {
     let jobs = state.jobs.clone();
     supervise_on(&state.tasks, "jobs", move || {
         let jobs = jobs.clone();
         async move {
             loop {
-                if let Err(e) = jobs.run_due().await {
-                    tracing::warn!(error = %e, "jobs pass failed; will retry");
-                }
-                let wait = jobs.next_wait().await.unwrap_or(JOBS_FALLBACK_WAIT);
+                // After a failed pass, back off: an overdue row would otherwise
+                // make `next_wait` answer one second, every second.
+                let wait = match jobs.run_due().await {
+                    Ok(_) => jobs.next_wait().await.unwrap_or(JOBS_FALLBACK_WAIT),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "jobs pass failed; will retry");
+                        JOBS_FALLBACK_WAIT
+                    }
+                };
                 tokio::time::sleep(wait).await;
             }
         }
@@ -491,6 +496,8 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
+    // Only the server's start writes the job rows; one-shot commands do not.
+    state.jobs.sync().await?;
     spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
@@ -600,17 +607,15 @@ async fn build_parts(
         engine.budgets.clone(),
     );
     let commands = Arc::new(commands);
-    // A broken job declaration stops the boot with its message.
-    let jobs = Arc::new(
-        karb_core::jobs::Jobs::boot(
-            pool.clone(),
-            clock.clone(),
-            ids.clone(),
-            commands.clone(),
-            modules.jobs(),
-        )
-        .await?,
-    );
+    // A broken job declaration stops the boot with its message. This only
+    // checks: `build_app_with` writes the rows.
+    let jobs = Arc::new(karb_core::jobs::Jobs::new(
+        pool.clone(),
+        clock.clone(),
+        ids.clone(),
+        commands.clone(),
+        modules.jobs(),
+    )?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
     // An approved engine command runs through the registry too.

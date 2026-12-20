@@ -788,6 +788,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
+        "job.list" => json!({}),
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         // A staff booking into a free slot of its own clinic.
@@ -1490,6 +1491,11 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Not read only: inserts a notify_link_codes row, classed as infrastructure,
     // so the probe cannot see it. The cause is unchecked.
     "notify.link_code",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    "job.list",
+    // Not read only: sets a flag in job_state, classed as infrastructure, and
+    // appends its event, so the probe sees no business change.
+    "job.pause",
 ];
 
 /// K1 companion: a command that changes business data writes at least one
