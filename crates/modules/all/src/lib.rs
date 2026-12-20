@@ -20,6 +20,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_journeys::Journeys));
     #[cfg(feature = "cad")]
     modules.push(Box::new(karb_module_cad::Cad));
+    #[cfg(feature = "seo")]
+    modules.push(Box::new(karb_module_seo::Seo));
     #[cfg(feature = "redirects")]
     modules.push(Box::new(karb_module_redirects::Redirects));
     modules
@@ -72,3 +74,52 @@ pub fn booking_token_service(token: &str) -> Option<String> {
 
 /// Whether this build can accept leads (personal data) from visitors.
 pub const ACCEPTS_LEADS: bool = cfg!(feature = "leads");
+
+/// The page's HTML with the owner's SEO applied (NC-15): unchanged in a
+/// build without the `seo` module. `post` is a blog post's published and
+/// modified dates.
+pub async fn seo_inject(
+    pool: &karb_core::sdk::sqlx::SqlitePool,
+    origin: &str,
+    path: &str,
+    post: Option<(String, String)>,
+    html: String,
+) -> String {
+    #[cfg(feature = "seo")]
+    {
+        let req = karb_module_seo::Request { origin, path, post };
+        karb_module_seo::inject(pool, &req, html).await
+    }
+    #[cfg(not(feature = "seo"))]
+    {
+        let _ = (pool, origin, path, post);
+        html
+    }
+}
+
+/// Addresses the owner marked `noindex` (they leave the sitemap); empty in a
+/// build without the `seo` module.
+pub async fn seo_noindex(pool: &karb_core::sdk::sqlx::SqlitePool) -> Vec<String> {
+    #[cfg(feature = "seo")]
+    {
+        karb_module_seo::noindex_keys(pool).await
+    }
+    #[cfg(not(feature = "seo"))]
+    {
+        let _ = pool;
+        Vec::new()
+    }
+}
+
+/// The matching key of an address as the seo module keys its rows (`/` is
+/// home); `None` for something that is not an address.
+pub fn address_key(path: &str) -> Option<String> {
+    #[cfg(feature = "seo")]
+    {
+        karb_module_seo::address_key(path)
+    }
+    #[cfg(not(feature = "seo"))]
+    {
+        Some(path.to_owned())
+    }
+}

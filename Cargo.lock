@@ -1564,6 +1564,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-seo"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "percent-encoding",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "karb-module-shop"
 version = "0.1.0"
 dependencies = [
@@ -1589,6 +1603,7 @@ dependencies = [
  "karb-module-leads",
  "karb-module-licenses",
  "karb-module-redirects",
+ "karb-module-seo",
  "karb-module-shop",
  "serde_json",
  "tokio",

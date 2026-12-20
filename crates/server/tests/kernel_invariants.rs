@@ -531,6 +531,9 @@ fn sample(type_: &str, n: u32) -> Value {
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
         "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
             "kind": "moved"}),
+        "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
+        "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
+        "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
