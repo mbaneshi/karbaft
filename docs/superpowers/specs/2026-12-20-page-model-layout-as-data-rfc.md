@@ -4,15 +4,15 @@
 **Code state verified:** Karbaft `dev` at `da684210` (v0.18.15 notes). File references are relative to the repository root. Branches read, not changed: `feat/ui-catalog-foundation` (PR #645), `feat/617-studio-foundation` (PR #644).
 **Reconciles:** FD-18 (`2026-12-07-rangnameh-composer-design.md`), FD-27 (`2026-12-08-ui-catalog-design.md`), `2026-12-17-theme-engine-design.md`, `2026-12-17-module-sections-design.md`, `2026-12-17-island-blocks-design.md`, `2026-12-17-native-coverage-design.md`, `2026-12-18-site-theme-package-design.md`, `2026-12-20-ui-descriptor-design.md` (PR #645), `2026-12-20-studio-composition-design.md` (PR #644), `KERNEL.md`, ADR 0021, ADR 0026.
 
-**In one paragraph.** The founder's sites look alike. Part of that is a ceiling the design chose on 2026-12-07: a page is a list of curated blocks, each with two or three fixed layouts, and a look changes tokens, not skeletons. Part of it is not a ceiling at all: no pack and no founder site sets a look, every one uses the same typeface, density and motion, and almost every block uses its default layout. This RFC proposes to fix both. Now: use the range that exists (packs pick distinct looks; no code). Then, in four stages: a fenced escape hatch for custom CSS and HTML; the block catalogue moved out of the kernel; layout primitives with style chosen from token scales, so a page becomes a tree of typed nodes and today's blocks become saved compositions; and breakpoints, motion and islands. Recommended: option C (layout as typed data). Raw HTML and CSS stay the escape hatch, not the default.
+**In one paragraph.** The founder's direction: a site's design is structured data (a typed tree, JSON) that a person and the AI configure alike, with nothing visible that is not data. Today only part of it is: a page is data that chooses among shapes shipped as code (19 block templates, 39 variants, 11 looks), so sites look alike. Some of the sameness is not even the ceiling: no pack and no founder site sets a look, every one uses the same typeface, density and motion, and almost every block uses its default layout. This RFC turns the founder's direction into a design: a page becomes a tree of typed nodes; layout and style are values in that tree, drawn from scales the site itself sets; today's blocks become saved compositions of those nodes (14 of the 19 are pure layout and can); the five blocks with server logic stay leaf nodes; the block catalogue leaves the kernel. The open questions are how small the pieces are and how free the values are (§5.2, §5.3), and what stays guaranteed at each level of freedom. A fenced raw CSS and HTML hatch is kept for what typed data cannot say, not as the model.
 
 ---
 
-## §1. The founder's concern (2026-12-20)
+## §1. The founder's direction (2026-12-20)
 
 "All our websites, even after each feature, still look the same. What I would love is building any website. Why did we start with two engines, MiniJinja and the web one, and why did we not start with a full UI catalog and full customisation, from any configured CSS and HTML as data, exposed to human and AI?"
 
-The theme-engine design left one question open (§7): "How different must two sites in one industry look?" This is the founder's answer: very.
+He clarified the same day: "as data" means structured data, a tree in JSON that a person and the AI both configure, not HTML or CSS kept as strings. So the direction is: **the design of a site is data, configurable by human and AI, and nothing visible is outside that data.** This RFC designs that. The theme-engine design left one question open (§7): "How different must two sites in one industry look?" His answer: as different as any two websites.
 
 ## §2. Verified current state
 
@@ -62,7 +62,7 @@ Every pack sets its own two brand colours (`preset: custom`). Nothing else diffe
 
 ## §3. Diagnosis, and the attempt to falsify it
 
-The brief this RFC was written from said: the sameness is the price of FD-18 (curated blocks, no free canvas, no custom CSS or HTML in v1) and of the theme engine's approach B (looks change tokens, not skeletons); every new layout is a developer change in the kernel; two renderers are a consequence of the one-binary rule and not the cause.
+The working diagnosis before this RFC was: the sameness is the price of FD-18 (curated blocks, no free canvas, no custom CSS or HTML in v1) and of the theme engine's approach B (looks change tokens, not skeletons); every new layout is a developer change in the kernel; two renderers are a consequence of the one-binary rule and not the cause.
 
 | Claim | Verdict | Evidence |
 |---|---|---|
@@ -82,11 +82,9 @@ Conclusion: the diagnosis holds for the ceiling and misses the floor. Two things
 
 | | How | Reach | Costs |
 |---|---|---|---|
-| **A. More blocks, variants and looks** (today's path) | Add variants and block types as needs appear; add looks and fonts | Converges slowly; every site stays a recombination of the same skeletons | Each layout is a developer change in `crates/core` behind the `core-change` label; the kernel grows with every layout (§2.4); sites stay related |
-| **B. Raw HTML and CSS as the page data** | A page is HTML plus CSS that the owner or the agent writes | Anything, at once | Stored-XSS surface on every page; contrast, RTL, phone widths, accessibility and the page budget can no longer be checked before publishing; content is trapped in markup, so no look switch, no clean translation (ADR 0028 keys text by block and prop) and fragile AI edits (the agent edits strings, not meaning); platform fixes cannot repair old pages; contradicts FD-27 ("the AI composes from the catalog and never writes raw code or HTML", `docs/ui-five-year-features.md:38`) and the native-coverage rule (no page that embeds an original as raw HTML) |
-| **C. Layout as typed data** (recommended) | A page is a tree of typed nodes. Layout primitives carry style choices drawn from token scales; a site may set its own scales; today's blocks become saved compositions where they are only layout, and stay leaf blocks where they have server logic; raw CSS and HTML exist as a fenced escape hatch | Most websites, with different skeletons per site, without a developer; the rest through the escape hatch or a theme package (§7) | A larger renderer and validator; trees are hard to edit in a form (answered by conversation-first editing, §5.7); the guarantees have to be proven for compositions, not per variant |
-
-**Why not B as the default.** B is what WordPress page builders do, and it is why their pages cannot be re-themed, translated or repaired by the platform. B's power is kept, fenced, as stage 0. **Why not A.** A is safe and is what got us here; it scales with developer time and kernel lines, not with owners.
+| **A. More blocks, variants and looks** (today's path) | Data chooses among shapes shipped as code; add shapes as needs appear | Converges slowly; sites stay recombinations of the same skeletons | Each layout is a developer change in `crates/core` behind `core-change`; the kernel grows with every layout (§2.4) |
+| **B. HTML and CSS strings as the page data** (considered, not proposed) | A page is markup and a stylesheet | Anything at once | Nothing can be checked before publishing (contrast, RTL, phones, accessibility, budget); content is trapped in markup, so no look switch, translation or safe AI edits; the platform cannot repair old pages |
+| **C. The design as typed data** (the founder's direction; recommended) | A page is a tree of typed nodes; layout and style are typed values in the tree, drawn from scales the site sets; shipped shapes become saved compositions of nodes | Most websites, without a developer; the rest through a fenced hatch or a theme package (§7) | A larger validator and renderer; the guarantees must hold for any composition, not per shipped variant; an editor for trees (§5.9) |
 
 ## §5. Design for C
 
@@ -114,9 +112,62 @@ The kernel keeps the **contract**; the **catalogue** leaves it.
 
 So stage 1 needs **one kernel change**: a second registration path, `ModuleBuilder::catalogue(...)`, accepted from exactly one crate marked as the base catalogue, with unprefixed type names, the `blocks/` template prefix, always on, and a `translatable` field on `BlockDef` that replaces `SPECS`. The process-wide table that module blocks already use (`MODULE_BLOCKS`) holds both, and `Page::check` stays static and reads it, as it already does for module blocks. That is roughly +60 lines of contract and −890 lines of catalogue: the kernel shrinks.
 
-### 5.2 The node tree
+### 5.2 How much of today's fixed HTML and CSS can become data (measured)
+
+| Template (`themes/default/blocks/`) | Lines | Server logic | Can become a composition of nodes |
+|---|---|---|---|
+| hero, text, cards, image_text, image, gallery, services, team, testimonials, faq, hours, contact, actions, before_after | 83 in all | None. They read only their props, the `markdown` filter and the `icon()` sprite | **Yes, all 14** |
+| form | 13 | The intake post (`action=`), the form state (`sent`, `errors`, `values`), consent wording | No: a leaf node. Its fields and labels can be props |
+| booking | 27 | Services, providers, days and slots from the appointments module, form state | No: a leaf node |
+| posts | 10 | Reads the newest posts, Jalali dates | No: a leaf node (a data node: "the newest N posts") |
+| header | 7 | The menu, languages (`site.alternates`), dark-mode switch, logo | Partly: its layout can be nodes; the menu and the switches are leaf nodes inside it |
+| footer | 19 | Menu, privacy link, sign-in link, credit, eNamad seal | Partly, as the header |
+
+So **14 of 19 block templates (74 %) are pure layout** and every one of them can be expressed as a composition of nodes; the other 5 hold server logic and stay leaf nodes, with their arrangement around them as data.
+
+Theme CSS: `themes/default/base.html` carries 174 CSS rules (17.5 KB) inline. 81 of them (7.3 KB) style those block layouts (`.hero`, `.cards`, `.media`, `.services`, …) and are replaced by node styles; the other 93 (base elements, typography, forms, the chrome, tokens) stay as the theme's foundation, which is itself driven by the site's scales (§5.6). `looks.html` (6.3 KB, one CSS line per look) becomes look data: scale values plus a motif.
+
+### 5.3 The open questions under this direction
+
+**How small the pieces are.** Three possible grains:
+
+| Grain | Pieces | Consequence |
+|---|---|---|
+| Blocks (today) | hero, cards, faq … | Few choices, safe; every new shape is code |
+| **Layout primitives (proposed)** | section, stack, grid, columns, box, text, media, button, divider, plus leaf nodes with server logic | Any arrangement of these; the 14 layout blocks become saved compositions of them; a new shape is data |
+| HTML elements | div, span, h2, img … with any attribute | Anything, but the node tree is then HTML in JSON: the same costs as option B |
+
+**How free the values are.** A ladder; each rung keeps fewer guarantees:
+
+| Rung | A node may set | Who may use it (proposed) | Guarantees that still hold |
+|---|---|---|---|
+| 1 | A step on the site's scale (`space: m`, `surface: brand`) | Everyone, the agent included | All: contrast, RTL, phone widths, accessibility, budget, look switch, translation |
+| 2 | The site's own scales (its spacing rhythm, type ramp, radii, shadows, widths, typefaces) | Owner, theme package, agent with approval | All of rung 1; scale values are validated ranges |
+| 3 | A raw value on a typed property (`gap: 18px`, `color: #123456`) | Owner, theme package | RTL and structure hold; contrast becomes a check on the rendered page, not a guarantee; a look switch no longer changes that value |
+| 4 | Any CSS property on a node | Owner only, marked | Structure and translation hold; phones, contrast and RTL become publish-time reports |
+| 5 | A raw HTML leaf node (sanitised) | Owner only, marked; never the agent | Only the foreign-host rule and the page budget |
+
+**Proposed default:** rungs 1 and 2 are the model; rung 3 is allowed for colour and size on a node behind a check; rungs 4 and 5 are the fenced hatch (§5.8). This keeps "nothing visible that is not data": even rungs 3 to 5 are values in the tree, listed and reviewable, not files beside it.
+
+### 5.4 The node tree
 
 A node is `{ id, type, variant?, props, style?, children? }`.
+
+Today's centred hero, written as data instead of the template `blocks/hero.html`:
+
+```json
+{ "id": "intro", "type": "section", "style": { "surface": "brand", "space_block": "xl" },
+  "children": [
+    { "id": "intro-stack", "type": "stack", "style": { "align": "center", "gap": "m", "width": "prose" },
+      "children": [
+        { "id": "intro-title", "type": "text", "props": { "role": "h1", "markdown": "دندان‌پزشکی آرامش" },
+          "style": { "type_size": "display-2", "weight": "black" } },
+        { "id": "intro-sub", "type": "text", "props": { "markdown": "نوبت آنلاین، بی‌دردسر" } },
+        { "id": "intro-cta", "type": "button", "props": { "label": "گرفتن نوبت", "href": "/booking" } }
+      ] } ] }
+```
+
+A second site changes `align` to `start`, adds a `media` node beside the stack inside `columns`, and sets its own type ramp; no developer and no template change. The agent edits the same JSON through ops (§5.10).
 
 - Today's `Block` is a node without `style` and `children`. Today's `Section` is a `section` node whose `band` and `spacing` become `style.surface` and `style.space_block`. A stored page is read as a tree with no data migration: the reader accepts both shapes, and a page is written in the new shape only when it is next saved (strangler, not rewrite).
 - **Layout primitives** (catalogue entries that take `children` and have no server logic): `section`, `stack`, `grid`, `columns`, `box`, `text`, `media`, `button`, `divider`. `text` holds Markdown, `media` an image or a video by media id, `button` a label and a link.
@@ -124,9 +175,9 @@ A node is `{ id, type, variant?, props, style?, children? }`.
 - **Limits**, checked in `Page::check`: depth at most 8, at most 400 nodes a page, at most 48 children a node; the render fuel (50,000) is raised only with a measured reason. A parent declares which child types it accepts (`accepts`): `columns` takes `box`, a `button` takes nothing.
 - Ids stay unique per page (`[a-z0-9-]`, 1 to 40), because form posts and translations key on them.
 
-### 5.3 Style as tokens, not strings
+### 5.5 Style as typed values
 
-`style` holds steps on scales, never CSS strings:
+At rungs 1 and 2, `style` holds steps on scales:
 
 | Key | Values (steps on the site's scales) |
 |---|---|
@@ -150,13 +201,13 @@ Rendering emits classes and logical properties only (`padding-block`, `margin-in
 | Page budget (FD-51) | **A check at publish time**: the server sums declared sizes per page, as the island design already requires |
 | Faithful, side-effect-free preview (FD-27) | Unchanged: the server renders the draft |
 
-### 5.4 Site-level scales
+### 5.6 Site-level scales
 
 A site, or its theme package, may set its own **scales**, not only its colours: spacing rhythm (base and ratio), type ramp (base, ratio, line heights), radius set, shadow set, section spacing, content widths, and the body and heading typefaces from the vendored list. Scales are data in the `theme` settings group, with validated ranges, and the derivation emits them as tokens beside the colour tokens. A look becomes a named set of scales, plus a motif, plus default compositions.
 
 **This is what makes two sites feel different.** Two sites with the same tree and different scales read as different designs; two sites with different trees and the same scales read as one family. Typefaces stay self-hosted (no foreign font host). Vendoring two or three more Persian families whose licence allows it is a precondition (§9, D6).
 
-### 5.5 Compositions
+### 5.7 Compositions
 
 A **composition** is a named subtree with content slots: `{ id, version, label, hint, description, slots, tree }`. It is stored as data in one of three places: the catalogue crate (shipped), a pack or theme package (an industry or a designer), or the site's own library (made by the owner or the agent). The picker lists compositions next to leaf blocks. The agent reads `description` and may propose a new composition, which the owner saves through the normal approval.
 
@@ -164,19 +215,19 @@ FD-18's rule "a shipped variant never changes its look" becomes: **a composition
 
 A page holds a composition by reference (it changes only when the owner moves the pin) or **detaches** it into plain nodes (then the subtree is the owner's own).
 
-### 5.6 The escape hatch (stage 0)
+### 5.8 The fenced hatch (rungs 4 and 5)
 
 - **Site custom CSS.** One text record per site, scoped under the site root (`:where([data-site])`), at most 16 KiB, no `@import`, no `url()` to another host, no `expression()` or `behavior`, sanitised by a CSS parser, emitted after the theme's CSS.
 - **A `custom_html` leaf block.** Allow-listed tags and attributes; no `<script>`, no `<iframe>`, no `on*` attributes, no `javascript:` links, no `src` on another host. Sanitised on save and again on render.
 - **Fenced.** Marked as outside the guarantees. The dashboard lists every page and record that uses it. The publish checks report on it instead of blocking. A permission (`site.custom_code`) decides who may use it, the owner only by default. The agent never writes it (the FD-27 rule stays); it may only point the owner to it. The foreign-host rule and the page budget still apply and still block.
-- **No kernel change.** It follows the `seo` module precedent: a module `custom` with one entity for the CSS and one block `custom_html` (the name already fits the `<module>_` rule); the server injects the CSS after the theme. It needs a sanitiser for HTML and one for CSS: either crates (for example `ammonia` and a CSS parser) or a small in-house allow-list. FD-41 (build in-house, few dependencies) makes this a choice (§9, D2). Whether a module entity can carry its own permission name without a kernel change is to be confirmed in the stage-0 plan.
+- **No kernel change.** It follows the `seo` module precedent: a module `custom` with one entity for the CSS and one block `custom_html` (the name already fits the `<module>_` rule); the server injects the CSS after the theme. It needs a sanitiser for HTML and one for CSS: either crates (for example `ammonia` and a CSS parser) or a small in-house allow-list. FD-41 (build in-house, few dependencies) makes this a choice (§9, D3). Whether a module entity can carry its own permission name without a kernel change is to be confirmed in the stage-0 plan.
 - **Conflict to settle:** the native-coverage rule forbids "a page that embeds an original page as raw HTML". `custom_html` must not become a way around it: the parity tool counts text inside `custom_html` as not native.
 
-### 5.7 Editing
+### 5.9 Editing
 
 A tree is poor to edit in a form. The answer is **conversation-first editing** (`docs/superpowers/specs/2026-12-20-conversation-first-editor-design.md`, filed alongside this RFC): the owner says what they want, the agent proposes a change, the real renderer previews it, the owner approves. Beside it, an **outline view**: the tree as an indented list with move, wrap, unwrap and duplicate. Not a canvas: FD-18's "no free canvas" stays. Layout primitives are flow layout; there is no absolute positioning.
 
-### 5.8 One document shape
+### 5.10 One document shape
 
 Three documents are being designed at the same time:
 
@@ -193,35 +244,35 @@ Reconciled:
 3. **Not one layout model.** Pages and dashboards are flow; a poster or a video is positioned. Forcing one model would put absolute positioning into pages (refused by FD-18) or flow into video (meaningless). Studio's `template` content with named slots is the same idea as a composition with slots and should share the slot format.
 4. **Ids.** Studio allows 1 to 64 of `[A-Za-z0-9_-]`; pages allow 1 to 40 of `[a-z0-9-]`, because page ids go into URLs unencoded. Keep both; the page rule is the stricter subset.
 
-### 5.9 Reconciliation with other decisions
+### 5.11 Reconciliation with other decisions
 
 | Decision | Effect |
 |---|---|
-| FD-18 (curated blocks, no free canvas, no custom CSS or HTML in v1) | Amended: curated **primitives and compositions** instead of curated blocks only; still no free canvas; custom CSS and HTML arrive as the fenced escape hatch FD-18 already foresaw. Variant immutability becomes composition versioning |
-| FD-27 (one description per entry, conformance suite, the AI never writes raw code) | Kept. Primitives and compositions are catalog entries with descriptions and fixtures; the conformance suite runs on compositions (brands × modes × widths × motion); the escape hatch is outside it by design, and listed, not hidden |
+| FD-18 (curated blocks, no free canvas, no custom CSS or HTML in v1) | Amended: the design is typed data (primitives, site scales, versioned compositions) instead of data that only picks shipped shapes; still no free canvas; raw values arrive as the fenced hatch FD-18 already foresaw. Variant immutability becomes composition versioning |
+| FD-27 (one description per entry, conformance suite, the AI never writes raw code) | Kept. Primitives and compositions are catalog entries with descriptions and fixtures; the conformance suite runs on compositions (brands × modes × widths × motion); rungs 4 and 5 are outside it by design, and listed, not hidden |
 | Theme engine (approach B) | Extended: a look becomes scales, a motif and default compositions; §4's "default section variants" per look becomes "default compositions" per look |
 | Site theme package | Stays the route for an exact copy of an existing design (§7). Its step T3 ("a site may declare its own block types") is answered by compositions in the site library instead of new block types |
 | Native coverage | Rule unchanged; the parity tool learns to treat `custom_html` text as not native |
 | KERNEL.md | The site model is a candidate, not admitted. Moving the catalogue out applies the "one line of justification" test: the contract is kernel, the catalogue is not |
 | ADR 0021 (one token source) | Kept; site scales are new semantic tokens in the same source |
 | ADR 0026 (no script from a module) | Unchanged here; islands (stage 3) carry their own amendment |
-| Island blocks | Become leaf blocks in the tree; their size accounting is the page-budget check of §5.3 |
+| Island blocks | Become leaf blocks in the tree; their size accounting is the page-budget check of §5.5 |
 
 ## §6. Stages, each with a test
 
 | Stage | What | Acceptance test | Kernel impact | `core-change`? | Cost if wrong, and how to back out |
 |---|---|---|---|---|---|
 | **Now** | Packs and founder sites use the range that exists: a distinct look, density, motion, variants and bands each | Screenshots of the ten packs side by side; the founder can tell them apart | None | No | None; a pack edit |
-| **0. Escape hatch** | Module `custom`: the site CSS record, the `custom_html` block, a permission, the dashboard list of uses, the server injection | On a test site a CSS rule and a `custom_html` block render; a `<script>`, an `on*` attribute, an `@import` and a foreign `url()` are each refused with a stable code; the page budget and foreign-host checks still fail a bad page | None (a module plus the server), like `seo` | No | Low. Switch the module off: pages render without the custom parts; stored CSS and HTML stay in the module's table |
+| **0. Fenced hatch (rungs 4 and 5)** | Module `custom`: the site CSS record, the `custom_html` block, a permission, the dashboard list of uses, the server injection | On a test site a CSS rule and a `custom_html` block render; a `<script>`, an `on*` attribute, an `@import` and a foreign `url()` are each refused with a stable code; the page budget and foreign-host checks still fail a bad page | None (a module plus the server), like `seo` | No | Low. Switch the module off: pages render without the custom parts; stored CSS and HTML stay in the module's table |
 | **1. Catalogue out** | `ModuleBuilder::catalogue`, `BlockDef.translatable`; the 19 definitions, their props and fixtures in `crates/modules/blocks`; looks and presets as data | Every existing test passes unchanged; stored pages render byte-identical (a snapshot of all ten packs); `crates/core/src` shrinks by about 830 lines | +60, −890 | **Yes**, one PR | Medium. A missed consumer shows as `block.unknown` in `Page::check`; the snapshot test catches it before merge. Back out by reverting the one PR (no data changes) |
-| **2. Primitives and compositions** | Node tree (§5.2), `style` (§5.3), site scales (§5.4), compositions (§5.5), tree ops in changesets (§5.8), outline view; hero, cards and image_text rebuilt as compositions first | **Rebuild `themes/storefront`'s home, blog and product-list pages and one founder site (houshkar.ir) as compositions with no theme package**, within a measured visual distance of the package version; the ten packs still render byte-identical until their owners change them | Tree support in `Block` and `Page::check` (`children`, `style`, limits): about +150 | **Yes** (page model) | High if the tree is wrong. So: the reader accepts both shapes for good; the new shape is written only on save; a per-site flag; back out by turning the flag off (pages already saved as trees keep rendering, because the tree renderer stays) |
+| **2. Primitives and compositions** | Node tree (§5.4), `style` (§5.5), site scales (§5.6), compositions (§5.7), tree ops in changesets (§5.10), outline view; hero, cards and image_text rebuilt as compositions first | **Rebuild `themes/storefront`'s home, blog and product-list pages and one founder site (houshkar.ir) as compositions with no theme package**, within a measured visual distance of the package version; the ten packs still render byte-identical until their owners change them | Tree support in `Block` and `Page::check` (`children`, `style`, limits): about +150 | **Yes** (page model) | High if the tree is wrong. So: the reader accepts both shapes for good; the new shape is written only on save; a per-site flag; back out by turning the flag off (pages already saved as trees keep rendering, because the tree renderer stays) |
 | **3. Breakpoints, motion, islands** | Per-breakpoint style beyond `columns`; motion presets as composition style; islands per `2026-12-17-island-blocks-design.md` | A composition changes layout at three widths; motion respects reduced motion; an island stays inside its tier | Islands: `BlockDef.island` (per the island design) | **Yes** for islands | Medium; each part is additive and may stay unused |
 
 ## §7. Honest limits
 
 C still cannot do:
 
-- **Art-directed one-off pages** (an overlapping collage, a hand-placed illustration with text flowing around it, scroll-driven storytelling). Route: the escape hatch for small parts, a developer theme package for whole pages.
+- **Art-directed one-off pages** (an overlapping collage, a hand-placed illustration with text flowing around it, scroll-driven storytelling). Route: the fenced hatch for small parts, a developer theme package for whole pages.
 - **Bespoke interaction** (a configurator, a game, a custom map). Route: an island, or an app mount (ADR 0027) for a whole application.
 - **An exact copy of an existing site.** Route: the site theme package (2026-12-18 design), then fold reusable parts into compositions at their second consumer.
 - **Any typeface on demand.** Only vendored, licensed families. Each new family is a small developer task.
@@ -230,22 +281,29 @@ What C does give: different skeletons per site, chosen by the owner or proposed 
 
 ## §8. Why this was not done from the start
 
-The founder asked why Karbaft did not start with a full catalogue and full customisation. The record says: the 2026-12-07 Rangnameh design chose curated blocks so that every page would hold RTL, phones, contrast and AI editing by construction, with one developer and no designer; custom code was deferred, not refused. That trade was right for shipping H0 and is wrong as a resting place. Layout as data was possible from the start; it was not chosen because a tree seemed to need a canvas editor. Conversation-first editing removes that reason.
+From the record, plainly:
 
-On "two engines": the dashboard is a SvelteKit app; public pages are rendered by MiniJinja inside the binary because rendering them with SvelteKit would need Node at runtime, which the one-binary rule (cloud and on-premises from one file) refuses. The two never render the same thing, so they are not two engines for one job. The sameness comes from the page model, not from the number of renderers.
+- **2026-12-07, FD-18** (`2026-12-07-rangnameh-composer-design.md`) read "data-driven" narrowly: the owner's data **chooses among shapes the platform ships as code** ("Lego composition … from a curated catalogue of blocks, choose each block's layout variant"; "the platform declares each block type in Rust"). It ruled the wider reading out: "A free canvas … ruled out"; "Custom CSS or HTML from admins in v1" a non-goal. Layout as typed data, which is neither a canvas nor raw code, was not considered as an option.
+- **2026-12-17, the theme-engine design** recorded the cost of that choice in its own table: approach B, "one set of blocks; looks are less radically different", and left open "how different must two sites in one industry look?".
+- Since then each feature added shapes (variants, looks, module blocks), each one code, most of it in the kernel.
+
+That narrow reading is why every site still looks related. The founder's direction replaces it.
+
+On "two engines": the dashboard is a SvelteKit app; public pages are rendered by MiniJinja inside the binary, because SvelteKit pages would need Node at runtime and the one-binary rule (cloud and on-premises from one file) refuses that. The two never render the same thing. A data-driven design does not need one renderer; it needs one document model, which both can read (§5.10).
 
 ## §9. Decisions for the founder
 
 | # | Decision | Options | Default (recommended) |
 |---|---|---|---|
 | D1 | Adopt C | (a) C in the stages of §6; (b) stay on A; (c) B as the default | **(a)** |
-| D2 | Ship stage 0, and who may use it | (a) yes, the owner only, the agent never writes it; (b) yes, owner and operator; (c) not now. Sanitiser: (i) crates (`ammonia`, a CSS parser), (ii) a small in-house allow-list | **(a)**, with **(i)** for HTML and **(ii)** for CSS |
-| D3 | How free style is | (a) tokens only; (b) tokens plus site scales; (c) raw CSS per node | **(b)** |
+| D2 | How free values are (§5.3) | (a) rungs 1 and 2 only; (b) rungs 1 to 3 (raw colour and size behind a check); (c) rungs 1 to 5 for everyone | **(b)**, with rungs 4 and 5 as the fenced hatch of D3 |
+| D3 | The fenced hatch (rungs 4 and 5), and who may use it | (a) yes, the owner only, the agent never writes it; (b) owner and operator; (c) not now. Sanitiser: (i) crates (`ammonia`, a CSS parser), (ii) a small in-house allow-list | **(a)**, with **(i)** for HTML and **(ii)** for CSS |
+| D3b | How small the pieces are (§5.3) | (a) layout primitives plus leaf nodes; (b) blocks only (today); (c) HTML elements | **(a)** |
 | D4 | Where the catalogue lives | (a) one module crate `crates/modules/blocks`; (b) theme packages; (c) data files loaded at boot | **(a)** for blocks with Rust schemas; compositions as data, in (a), in packs and in the site library |
-| D5 | How FD-18 is amended | (a) "curated primitives and versioned compositions, no free canvas, a fenced escape hatch"; (b) keep FD-18 and add C beside it | **(a)** |
+| D5 | How FD-18 is amended | (a) "the design is typed data: primitives, site scales and versioned compositions; no free canvas; a fenced hatch for raw values"; (b) keep FD-18 and add C beside it | **(a)** |
 | D6 | Typefaces | (a) vendor two or three more Persian families now, licences checked; (b) later | **(a)**: the cheapest large gain |
 | D7 | The "now" step | (a) refresh all ten packs with distinct looks, variants and bands now; (b) wait for stage 2 | **(a)** |
-| D8 | Document shape | (a) adopt §5.8 (one node envelope, Studio's op model, separate layout models) and ask PR #645 to use `children` when it nests; (b) keep three shapes | **(a)** |
+| D8 | Document shape | (a) adopt §5.10 (one node envelope, Studio's op model, separate layout models) and ask PR #645 to use `children` when it nests; (b) keep three shapes | **(a)** |
 
 ## §10. Constraints not up for debate here
 
@@ -265,7 +323,7 @@ contrast and phone layout must hold without a designer.
 We propose: a page becomes a tree of typed nodes; layout primitives (section, stack,
 grid, columns, box, text, media, button) take style as steps on per-site token scales;
 today's blocks become versioned saved compositions; site CSS and a sanitised HTML block
-exist as a fenced escape hatch. Questions:
+exist as a fenced hatch. Questions:
 1. Which guarantees (contrast, RTL, responsive, accessibility) can hold by construction
    in such a model, and which need a check on the rendered page?
 2. What limits (depth, node count) keep it editable by an LLM without drift?
@@ -276,8 +334,8 @@ exist as a fenced escape hatch. Questions:
 
 ## §12. Consequences if wrong
 
-- **If C is wrong** (owners or the agent cannot handle trees): stages 0 and 1 still pay off alone (an escape hatch; a smaller kernel and a catalogue that grows outside it). Stage 2 sits behind a per-site flag and the reader accepts both shapes, so it can stop with no data loss.
-- **If the escape hatch is abused** (XSS, broken pages): it is a module; switching it off removes it from every page at once.
+- **If C is wrong** (owners or the agent cannot handle trees): stages 0 and 1 still pay off alone (a fenced hatch; a smaller kernel and a catalogue that grows outside it). Stage 2 sits behind a per-site flag and the reader accepts both shapes, so it can stop with no data loss.
+- **If the fenced hatch is abused** (XSS, broken pages): it is a module; switching it off removes it from every page at once.
 - **If the catalogue move misses a consumer:** the byte-identical snapshot of the ten packs fails before merge.
 - **If site scales make ugly sites:** scale values are validated ranges, and contrast does not depend on them.
 
@@ -287,4 +345,4 @@ exist as a fenced escape hatch. Questions:
 - Whether the theme override directory is used on any production site (the 2026-12-18 design also left this open).
 - The exact lines of `theme.rs` that would leave the kernel; the figure is an estimate from the enum spans.
 - Licences of candidate Persian typefaces.
-- Whether a module entity can carry its own permission name without a kernel change (§5.6).
+- Whether a module entity can carry its own permission name without a kernel change (§5.8).
