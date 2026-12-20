@@ -4,7 +4,7 @@
 <footer class="site-footer site-footer-columns tf-footer">
 <div class="tf-foot-grid">
 <div><a class="brand" href="{{ site.home|default("/")|safe_url }}">{{ site.name }}</a>{% if p.note %}<p class="footer-note">{{ p.note }}</p>{% endif %}</div>
-<nav aria-label="{{ s.explore }}"><h2>{{ s.explore }}</h2>{% for l in menu %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}</nav>
+<nav aria-label="{{ s.explore }}"><h2>{{ s.explore }}</h2>{% if d.footer_nav %}{% set pre = "" if site.home == "/" else site.home %}{% for l in d.footer_nav %}<a href="{{ (site.home if l.href == "/" else pre ~ l.href)|safe_url }}">{{ l[site.lang] if site.lang in l else l.en }}</a>{% endfor %}{% else %}{% for l in menu %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}{% endif %}</nav>
 <div>{% if links %}<h2>{{ s.connect }}</h2>{% for l in links %}<a href="{{ l.href|safe_url }}" rel="noopener">{{ l.label }}</a>{% endfor %}{% endif %}
 {% if d.contact.phone or d.contact.email or s.address %}<h2 class="tf-h2-gap">{{ s.contact }}</h2>
 {% if d.contact.phone %}<p>{{ s.phone }}: <a href="tel:{{ d.contact.phone }}" dir="ltr">{{ d.contact.phone_label }}</a></p>{% endif %}
