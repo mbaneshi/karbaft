@@ -247,3 +247,16 @@ main section:not(.band) .card p{font-size:.8125rem;line-height:1.25rem;color:rgb
 
 /* v19 shapes table: hull dims on line 1, metric size on line 2 (markdown *em* in the cell) */
 .prose td em{display:block;font-style:normal;color:rgba(20,32,46,.6)}
+
+/* v20 cards "media" variant: photo cards with option chips and a quote link */
+.cards-media{display:grid;grid-template-columns:1fr;gap:1.25rem;list-style:none;padding:0;margin:0}
+@media(min-width:40rem){.cards-media{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:64rem){.cards-media{grid-template-columns:repeat(4,1fr)}}
+.card-media{display:flex;flex-direction:column;overflow:hidden;margin:0;border:1px solid rgba(0,0,0,.1);border-radius:1rem;background:rgba(255,255,255,.7)}
+.cm-img{display:block;aspect-ratio:1;background:#fff;overflow:hidden}
+.cm-img img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0;aspect-ratio:auto}
+.cm-body{display:flex;flex:1;flex-direction:column;gap:.5rem;padding:1rem}
+.cm-body h3{margin:0;font-size:1rem;line-height:1.25;font-weight:800;color:var(--ink)}
+.cm-opts{display:flex;flex-wrap:wrap;gap:.375rem;margin:0}
+.cm-opts span{padding:.125rem .5rem;border-radius:999px;background:var(--paper);font-size:11px;line-height:1.5;font-weight:600;font-variant-numeric:tabular-nums;color:rgba(20,32,46,.7)}
+.cm-link{margin-top:auto;padding-top:.5rem;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--orange-strong);text-decoration:underline}
