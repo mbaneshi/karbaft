@@ -319,7 +319,8 @@ pub async fn read(r: &mut Read, bind: &Bind, lang: Option<Lang>) -> Result<Value
 }
 
 /// The bindings of a page tree, at every depth, with whole-page pointers:
-/// each reading block's own `bind` ([`bind_errors`]); a node that does
+/// each reading block's own `bind` ([`bind_errors`]) or, without one, its
+/// Definition's source must be registered (`bind.source`); a node that does
 /// not read carries no `bind` (`node.bind`); at most [`MAX_BOUND`] blocks
 /// read (`("/doc", "bind.count")`).
 pub fn check_binds(root: &Node) -> Vec<(String, String)> {
@@ -334,10 +335,12 @@ pub fn check_binds(root: &Node) -> Vec<(String, String)> {
             continue;
         };
         reading += 1;
-        if let Some(b) = &n.bind {
-            let errors = bind_errors(&json!({ "bind": b }), &reads);
-            out.extend(errors.into_iter().map(|(p, c)| (format!("{at}{p}"), c)));
-        }
+        let errors = match &n.bind {
+            Some(b) => bind_errors(&json!({ "bind": b }), &reads),
+            None if source(reads.source).is_none() => vec![(String::new(), "bind.source".into())],
+            None => vec![],
+        };
+        out.extend(errors.into_iter().map(|(p, c)| (format!("{at}{p}"), c)));
     }
     if reading > MAX_BOUND {
         out.push(("/doc".to_owned(), "bind.count".to_owned()));

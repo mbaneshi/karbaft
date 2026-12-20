@@ -109,8 +109,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// (28,576 before, 29,200 after).
 /// Binding (UI primitives stage 4a, `core-change`, #670) raises it by what
 /// each of its commits adds: public sources, +332; bind on a block, +130; modules
-/// declare sources and the block loader goes, +17.
-const CORE_LINE_BUDGET: usize = 29_684;
+/// declare sources and the block loader goes, +17; a reading block's
+/// source is checked at save, +3.
+const CORE_LINE_BUDGET: usize = 29_687;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

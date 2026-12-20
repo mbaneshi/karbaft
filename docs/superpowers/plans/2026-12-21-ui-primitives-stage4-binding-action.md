@@ -523,7 +523,7 @@ The posts read moves from the main pool to the read-only snapshot (`state.read_p
 
 What changes on an error path only, said in the pull request: today a posts read that fails (a database error) renders "no posts yet"; now the block is skipped, as a module block always was.
 
-- [ ] **Step 1: Write the failing tests** in `crates/server/tests/binding_action.rs` (setup as `binding_snapshots.rs`; gate the file like it)
+- [x] **Step 1: Write the failing tests** in `crates/server/tests/binding_action.rs` (setup as `binding_snapshots.rs`; gate the file like it)
 
 ```rust
 #[tokio::test] async fn render_names_no_block_type_but_booking() {
@@ -550,10 +550,10 @@ What changes on an error path only, said in the pull request: today a posts read
 
 Move `crates/server/tests/module_blocks.rs`'s module onto a source: `answer` becomes a `SourceRead` returning `[{"n": 42}]` (source `mbs.answer`, record: a small entity the test module declares, key `items`, fields `["n"]`, max_limit 1), `broken` returns `Err(PageError::Failed(..))`; the block declares `reads` with `default_limit: 1`; the template reads `{{ block.data.items[0].n }}`. Every assertion stays.
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action --test module_blocks`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test binding_action --test module_blocks --test binding_snapshots --test page_snapshots --test scale_snapshots --test language_public --test public_site --test public --test auto_menu --test module_pages --test booking_flow`. Expected: all pass; every golden unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action --test module_blocks`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test binding_action --test module_blocks --test binding_snapshots --test page_snapshots --test scale_snapshots --test language_public --test public_site --test public --test auto_menu --test module_pages --test booking_flow`. Expected: all pass; every golden unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): blocks read through sources; the posts list is the source site.posts (#670)"

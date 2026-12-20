@@ -515,74 +515,101 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
     Ok(Page::lenient(&v))
 }
 
-/// How long a module's block loader may take before the block is skipped.
-const MODULE_BLOCK_LOAD: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long a source's read may take before its block is skipped.
+const SOURCE_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The data of every module block on the page whose module is on, by block
-/// id; a block whose loader fails or is too slow is left out (and so skipped).
-async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, serde_json::Value> {
+/// What every block that reads shows, by block id, from one read-only
+/// snapshot: each node of the page's tree at any depth, with its binding
+/// (`source::binding_of`), read through the kernel (declared fields, the
+/// limit), identical bindings once, each within [`SOURCE_READ_LIMIT`]. A
+/// block whose module or whose source's module is off, whose binding is
+/// invalid, or whose read fails or is late is left out (and so skipped). A
+/// module block that reads nothing maps to null, as before.
+async fn bound_data(
+    state: &AppState,
+    page: &Page,
+    lang: Option<karb_core::text::Lang>,
+) -> BTreeMap<String, serde_json::Value> {
     let mut out = BTreeMap::new();
-    let mine = page
-        .doc
-        .blocks()
-        .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
+    let mut done: Vec<(source::Bind, Option<serde_json::Value>)> = vec![];
     let mut read = None;
-    for (block, (def, module)) in mine {
-        if !state.modules.is_enabled(&module) {
+    let tree = page.doc.to_node();
+    for (_, n) in tree.walk() {
+        let module = karb_core::site::module_block(&n.type_).map(|m| m.1);
+        if module
+            .as_ref()
+            .is_some_and(|m| !state.modules.is_enabled(m))
+        {
             continue;
         }
-        let reads = def.data.reads.as_ref();
-        let Some(bind) = source::binding_of(&block.props, block.bind.as_ref(), reads) else {
-            if reads.is_none() {
-                out.insert(block.id.clone(), serde_json::Value::Null);
+        let reads = karb_core::site::reads_of(&n.type_);
+        let Some(bind) = source::binding_of(&n.props, n.bind.as_ref(), reads.as_ref()) else {
+            if module.is_some() && reads.is_none() {
+                out.insert(n.id.clone(), serde_json::Value::Null);
             }
             continue;
         };
+        let on =
+            source::source(&bind.from).is_some_and(|(owner, _)| state.modules.is_enabled(&owner));
+        if !on {
+            continue;
+        }
+        if let Some((_, got)) = done.iter().find(|(b, _)| *b == bind) {
+            if let Some(v) = got {
+                out.insert(n.id.clone(), v.clone());
+            }
+            continue;
+        }
         if read.is_none() {
             read = karb_core::sdk::Read::begin(&state.read_pool).await.ok();
         }
-        let Some(read) = read.as_mut() else { continue };
-        match tokio::time::timeout(MODULE_BLOCK_LOAD, source::read(read, &bind, None)).await {
-            Ok(Ok(v)) => {
-                out.insert(block.id.clone(), v);
-            }
+        let Some(r) = read.as_mut() else { continue };
+        let got = match tokio::time::timeout(SOURCE_READ_LIMIT, source::read(r, &bind, lang)).await
+        {
+            Ok(Ok(v)) => Some(v),
             Ok(Err(e)) => {
-                tracing::warn!(page = %page.slug, block = %block.id, error = ?e, "module block data failed; skipped")
+                tracing::warn!(page = %page.slug, block = %n.id, error = ?e, "bound data failed; skipped");
+                None
             }
             Err(_) => {
-                tracing::warn!(page = %page.slug, block = %block.id, "module block data timed out; skipped")
+                tracing::warn!(page = %page.slug, block = %n.id, "bound data timed out; skipped");
+                None
             }
+        };
+        if let Some(v) = &got {
+            out.insert(n.id.clone(), v.clone());
         }
+        done.push((bind, got));
     }
     out
 }
 
 /// Renders one block; any problem skips the block (never a 500).
-#[allow(clippy::too_many_arguments)]
 fn render_block(
     state: &AppState,
     page: &Page,
     block: &Block,
     form: &FormState,
-    posts: &Value,
     bookings: &BTreeMap<String, Value>,
-    module_data: &BTreeMap<String, serde_json::Value>,
+    bound: &BTreeMap<String, serde_json::Value>,
     site: &Value,
 ) -> Option<String> {
+    let module = karb_core::site::module_block(&block.type_).map(|m| m.0);
     let def = karb_core::site::builtin_blocks()
         .iter()
         .find(|b| b.type_ == block.type_)
-        // A module's block renders only when its data loaded (see `module_block_data`).
-        .or_else(|| {
-            module_data
-                .contains_key(&block.id)
-                .then(|| karb_core::site::module_block(&block.type_).map(|m| m.0))
-                .flatten()
-        });
+        .or(module);
     let Some(def) = def else {
         tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
         return None;
     };
+    // A block that reads, and a module's block, render only with their data
+    // (see `bound_data`).
+    let reads = def.data.reads.is_some();
+    let data = bound.get(&block.id);
+    if (reads || module.is_some()) && data.is_none() {
+        return None;
+    }
     if props_valid(&block.type_, &block.props) != Some(true) {
         tracing::warn!(page = %page.slug, block = %block.id, "block props invalid; skipped");
         return None;
@@ -598,16 +625,34 @@ fn render_block(
     };
     let mine = form.block_id.as_deref() == Some(block.id.as_str());
     let empty = BTreeMap::new();
-    let ctx = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => module_data.get(&block.id).map(|v| Value::from(Serde(v))).unwrap_or(Value::UNDEFINED) },
+    let data_value = data
+        .map(|v| Value::from(Serde(v)))
+        .unwrap_or(Value::UNDEFINED);
+    let own = context! {
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),
-        posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
         errors => if mine { &form.errors } else { &empty },
         values => if mine { &form.values } else { &empty },
+    };
+    // A block that reads also gets its items under the source's key (`posts`
+    // for `site.posts`), as its template and theme copies read them.
+    let ctx = match data.and_then(serde_json::Value::as_object) {
+        Some(named) if reads => {
+            let mut all: BTreeMap<String, Value> = named
+                .iter()
+                .map(|(k, v)| (k.clone(), Value::from(Serde(v))))
+                .collect();
+            for key in own.try_iter().into_iter().flatten() {
+                let v = own.get_item(&key).unwrap_or_default();
+                all.insert(key.to_string(), v);
+            }
+            Value::from(all)
+        }
+        _ => own,
     };
     match state.renderer.render(variant.template, ctx) {
         Ok(html) => Some(html),
@@ -678,23 +723,6 @@ pub(crate) async fn render_page_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> Response {
-    let wants_posts = page.doc.blocks().any(|b| b.type_ == "posts");
-    let posts = if wants_posts {
-        let found = if pl.prefix.is_empty() {
-            published_posts(state).await
-        } else {
-            Ok(language::translated_posts(state, pl.lang).await)
-        };
-        match found {
-            Ok(p) => Value::from(Serde(&p)),
-            Err(e) => {
-                tracing::warn!(error = %e, "posts for a posts block failed to load");
-                Value::from(Vec::<Value>::new())
-            }
-        }
-    } else {
-        Value::UNDEFINED
-    };
     // Each booking block reads the free times for the visitor's choices.
     let mut bookings = BTreeMap::new();
     for b in page.doc.blocks() {
@@ -705,7 +733,8 @@ pub(crate) async fn render_page_in(
             bookings.insert(b.id.clone(), view);
         }
     }
-    let module_data = module_block_data(state, page).await;
+    let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
+    let bound = bound_data(state, page, lang).await;
     let block_site = context! {
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
@@ -748,18 +777,7 @@ pub(crate) async fn render_page_in(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| {
-                    render_block(
-                        state,
-                        page,
-                        b,
-                        form,
-                        &posts,
-                        &bookings,
-                        &module_data,
-                        &block_site,
-                    )
-                })
+                .filter_map(|b| render_block(state, page, b, form, &bookings, &bound, &block_site))
                 .map(Value::from_safe_string)
                 .collect();
             context! {
@@ -925,8 +943,17 @@ async fn has_published_post(state: &AppState) -> bool {
 }
 
 async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
+    let mut conn = state.pool.acquire().await?;
+    published_posts_on(&mut conn).await
+}
+
+/// The published posts, newest first, on a given connection (the public
+/// source `site.posts` reads them on the read-only snapshot).
+pub(crate) async fn published_posts_on(
+    conn: &mut sqlx::SqliteConnection,
+) -> anyhow::Result<Vec<Post>> {
     let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM site_post")
-        .fetch_all(&state.pool)
+        .fetch_all(&mut *conn)
         .await?;
     let mut posts: Vec<Post> = rows
         .into_iter()

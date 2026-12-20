@@ -641,3 +641,19 @@ fn a_block_without_bind_is_stored_as_before() {
     assert_eq!(b.bind, None);
     assert_eq!(serde_json::to_value(&b).unwrap(), stored);
 }
+
+#[test]
+fn a_reading_block_needs_its_source_at_save() {
+    // No source is registered in this test binary: the posts block's
+    // Definition names `site.posts`, which the server declares.
+    let page = json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "news", "type": "posts", "props": {}}]}
+    ]}});
+    assert_eq!(
+        Page::check(&page),
+        vec![(
+            "/doc/sections/0/blocks/0".to_owned(),
+            "bind.source".to_owned()
+        )]
+    );
+}

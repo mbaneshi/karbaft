@@ -21,6 +21,7 @@ pub mod pack;
 pub mod pay;
 pub mod phone_codes;
 pub mod plans;
+mod posts_source;
 pub mod problem;
 pub mod public;
 pub mod render;
