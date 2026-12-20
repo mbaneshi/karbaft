@@ -10,6 +10,7 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
 const ENTRIES = [
 	'bar-chart',
 	'command-bar',
+	'conversation',
 	'data-table',
 	'donut-chart',
 	'empty-state',

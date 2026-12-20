@@ -326,3 +326,104 @@ async fn conversations_are_private_to_their_owner() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_page_context_reaches_the_model_and_stays_out_of_history() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    f.script.lock().unwrap().push_back(Ok(AiResponse {
+        content: "این صفحه را دیدم.".into(),
+        tool_calls: vec![],
+        usage: None,
+    }));
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "تیتر این صفحه را کوتاه کن",
+                    "context": {"type": "page", "id": t.page_id}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // The model sees one context line naming the page, then the text.
+    {
+        let seen = f.seen.lock().unwrap();
+        let last_user = seen[0]
+            .messages
+            .iter()
+            .rev()
+            .find(|m| m.role == karb_core::capability::Role::User)
+            .unwrap();
+        let (line, text) = last_user.content.split_once('\n').unwrap();
+        assert!(line.starts_with("[context] "), "{line}");
+        assert!(
+            line.contains(&t.page_id) && line.contains("/home") && line.contains("خانه"),
+            "{line}"
+        );
+        assert_eq!(text, "تیتر این صفحه را کوتاه کن");
+    }
+
+    // The person's history shows only what they wrote.
+    let id = body["conversation_id"].as_str().unwrap();
+    let (_, history) = call(
+        &t.app,
+        "GET",
+        &format!("/v1/agent/conversations/{id}"),
+        Some(&t.owner),
+        None,
+    )
+    .await;
+    assert_eq!(
+        history["messages"][0]["content"],
+        "تیتر این صفحه را کوتاه کن"
+    );
+}
+
+#[tokio::test]
+async fn a_page_context_is_checked() {
+    let t = setup(Capabilities::default().with_ai(fake(vec![]))).await;
+    // No such page.
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "سلام", "context": {"type": "page", "id": "nope"}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["code"], "entity.not_found");
+    // An unknown kind of context is refused before any model call.
+    let (status, _) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "سلام", "context": {"type": "post", "id": t.page_id}})),
+    )
+    .await;
+    assert!(status.is_client_error(), "{status}");
+    // A person who may chat but not read pages gets no page context.
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-chat', 'chatter', '[\"agent:chat\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    create_user(&t.state.pool, "chatter", "pw-123456", "chatter")
+        .await
+        .unwrap();
+    let chatter = login(&t.app, "chatter").await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&chatter),
+        Some(json!({"text": "سلام", "context": {"type": "page", "id": t.page_id}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "auth.forbidden");
+}
