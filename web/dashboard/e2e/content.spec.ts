@@ -583,6 +583,8 @@ test('page editor: saving sends operations, not the page', async ({ page, extern
 	});
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
 	await page.getByRole('group', { name: 'بخش ۱' }).getByRole('radio', { name: 'رنگ برند' }).check();
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });

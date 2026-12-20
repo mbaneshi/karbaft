@@ -146,7 +146,8 @@
 	async function reloadSaved() {
 		try {
 			const row = await getEntity(type, id);
-			saved = row.data;
+			// As in `load`: a page's sections carry ids, so the next save can name what moved.
+			saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 			version = row.version;
 			draftStart = saved;
 			restored = false;

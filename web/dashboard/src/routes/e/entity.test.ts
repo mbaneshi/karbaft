@@ -422,12 +422,17 @@ describe('page editor with live preview', () => {
 		expect(await screen.findByRole('dialog')).toBeTruthy();
 	});
 
+	/** The page editor opens on the conversation (#653); the tests below work the form. */
+	const openForm = async () =>
+		fireEvent.click(within(await screen.findByRole('group', { name: 'شیوهٔ ویرایش' })).getByRole('button', { name: 'فرم' }));
+
 	it('saving a page sends page.change with operations, not the page', async () => {
 		wide(false);
 		const doc = { sections: [{ blocks: [{ id: 'hero', type: 'hero', props: { title: 'سلام' } }] }] };
 		vi.mocked(api.getEntity).mockResolvedValue({ ...row, data: { ...row.data, doc } } as never);
 		vi.mocked(commandsApi.runCommand).mockResolvedValue({ id: 'p1', version: 3 });
 		render(EditPage);
+		await openForm();
 		const title = await screen.findByLabelText('عنوان');
 		await fireEvent.input(title, { target: { value: 'خانهٔ تازه' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
@@ -447,6 +452,7 @@ describe('page editor with live preview', () => {
 		vi.mocked(api.revisions).mockResolvedValue([{ at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 1, data: old }] as never);
 		vi.mocked(api.updateEntity).mockResolvedValue({ version: 3 });
 		render(EditPage);
+		await openForm();
 		await fireEvent.click(await screen.findByRole('button', { name: 'بازگردانی' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('page', 'p1', old, 2));
@@ -459,6 +465,7 @@ describe('page editor with live preview', () => {
 			new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { '/title': 'minLength' } })
 		);
 		render(EditPage);
+		await openForm();
 		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
 		expect(await screen.findByText('کوتاه‌تر از حد مجاز است.')).toBeInTheDocument();
 	});
