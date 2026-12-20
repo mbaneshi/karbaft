@@ -1,5 +1,5 @@
 {
-  "$description": "Scale (ADR 0035, #670): the design values a public site is drawn with, as named steps, and the presets the theme's choices select, and (\"ranges\") the steps a site may set itself, in form order, each with its Persian label, min, max and unit (the heading weight has no unit and moves in steps of 100). Read by the kernel (crates/core/src/theme/scale.rs), not by tokens.mjs. \"v1\" is derivation v1 and never changes: a changed default is a new derivation version. Values are CSS, kept verbatim so the output is byte for byte what the code wrote before.",
+  "$description": "Scale (ADR 0035, #670): the design values a public site is drawn with, as named steps, and the presets the theme's choices select, and (\"ranges\") the steps a site may set itself, in form order, each with its Persian label, min, max and unit (the heading weight has no unit and moves in steps of 100). The space steps up to 2xl stop at 2.75rem: measured on 2026-12-21, every one of them at 2.75rem together still fits a 360 px phone in both densities and at 2.875rem does not; 3xl is vertical room only and keeps 6rem. Read by the kernel (crates/core/src/theme/scale.rs), not by tokens.mjs. \"v1\" is derivation v1 and never changes: a changed default is a new derivation version. Values are CSS, kept verbatim so the output is byte for byte what the code wrote before.",
   "v1": {
     "space": {
       "0": "0",
@@ -91,13 +91,13 @@
         "id": "space",
         "label": "فاصله‌ها",
         "steps": [
-          { "id": "2xs", "label": "بسیار بسیار کم", "min": 0, "max": 6, "unit": "rem" },
-          { "id": "xs", "label": "بسیار کم", "min": 0, "max": 6, "unit": "rem" },
-          { "id": "s", "label": "کم", "min": 0, "max": 6, "unit": "rem" },
-          { "id": "m", "label": "معمولی", "min": 0, "max": 6, "unit": "rem" },
-          { "id": "l", "label": "زیاد", "min": 0, "max": 6, "unit": "rem" },
-          { "id": "xl", "label": "بسیار زیاد", "min": 0, "max": 6, "unit": "rem" },
-          { "id": "2xl", "label": "بسیار بسیار زیاد", "min": 0, "max": 6, "unit": "rem" },
+          { "id": "2xs", "label": "بسیار بسیار کم", "min": 0, "max": 2.75, "unit": "rem" },
+          { "id": "xs", "label": "بسیار کم", "min": 0, "max": 2.75, "unit": "rem" },
+          { "id": "s", "label": "کم", "min": 0, "max": 2.75, "unit": "rem" },
+          { "id": "m", "label": "معمولی", "min": 0, "max": 2.75, "unit": "rem" },
+          { "id": "l", "label": "زیاد", "min": 0, "max": 2.75, "unit": "rem" },
+          { "id": "xl", "label": "بسیار زیاد", "min": 0, "max": 2.75, "unit": "rem" },
+          { "id": "2xl", "label": "بسیار بسیار زیاد", "min": 0, "max": 2.75, "unit": "rem" },
           { "id": "3xl", "label": "بیشترین", "min": 0, "max": 6, "unit": "rem" }
         ]
       },

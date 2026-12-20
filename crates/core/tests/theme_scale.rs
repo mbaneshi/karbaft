@@ -483,10 +483,10 @@ fn an_empty_scales_object_changes_nothing() {
 #[test]
 fn own_values_reach_the_css() {
     let t = with(json!({"density": "comfortable",
-        "scales": {"space": {"2xl": 3}, "radius": {"card": 2}, "motion": {"base": 300}}}));
+        "scales": {"space": {"2xl": 2.5}, "radius": {"card": 2}, "motion": {"base": 300}}}));
     let css = t.derive().unwrap().css();
     for want in [
-        "--space-inset-page:3rem;",
+        "--space-inset-page:2.5rem;",
         "--radius-card:2rem;",
         "--motion-base:300ms;",
     ] {
@@ -552,6 +552,8 @@ async fn out_of_range_and_unknown_steps_are_refused_by_the_schema() {
     };
     for (scales, at, code) in [
         (json!({"space": {"m": 9}}), "/scales/space/m", "maximum"),
+        // Up to 2xl a space step stops at 2.75rem (a 360 px phone, measured); 3xl at 6.
+        (json!({"space": {"2xl": 3}}), "/scales/space/2xl", "maximum"),
         (json!({"screen": {"phone": 30}}), "/scales/screen", ""),
         (json!({"type": {"md": 1.1}}), "/scales/type", ""),
     ] {
@@ -565,7 +567,7 @@ async fn out_of_range_and_unknown_steps_are_refused_by_the_schema() {
             other => panic!("{scales}: {other:?}"),
         }
     }
-    let ok = check(json!({"space": {"m": 1.125}, "type": {"heading_weight": 700}}));
+    let ok = check(json!({"space": {"m": 1.125, "3xl": 6}, "type": {"heading_weight": 700}}));
     assert!(ok.is_ok(), "{ok:?}");
     let weight = check(json!({"type": {"heading_weight": 650}}));
     assert!(weight.is_err(), "a weight is a multiple of 100");
@@ -583,7 +585,7 @@ fn the_body_size_is_not_a_site_value() {
 #[test]
 fn scales_never_change_a_colour() {
     let full = json!({
-        "space": {"2xs": 0.5, "xs": 0.75, "s": 1, "m": 1.5, "l": 2, "xl": 2.5, "2xl": 3, "3xl": 4},
+        "space": {"2xs": 0.5, "xs": 0.75, "s": 1, "m": 1.5, "l": 2, "xl": 2.5, "2xl": 2.75, "3xl": 4},
         "radius": {"control": 1, "card": 2},
         "type": {"sm": 0.8, "lg": 1.5, "xl": 2, "display": 5, "heading_weight": 600},
         "width": {"narrow": 30, "page": 70},

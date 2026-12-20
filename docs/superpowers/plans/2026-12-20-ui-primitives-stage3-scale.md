@@ -532,7 +532,7 @@ Create the worktree `.worktrees/ui-stage3b-style` on a new branch `feat/ui-scale
 - Test: `crates/core/tests/theme_scale.rs`, `crates/server/tests/node_style.rs` (create; the face test)
 
 **The ranges** (`v1.ranges`, family to step to `[unit, min, max]`; a step not listed is not a site value):
-- `space`: `2xs` to `3xl`, rem, each `[0, 6]`.
+- `space`: rem; `2xs` to `2xl` each `[0, 2.75]`, `3xl` `[0, 6]`. (Written as `[0, 6]` for every step at first; the phone check of Task 13 measured that every step up to `2xl` at 2.75rem together fits a 360 px phone in both densities and 2.875rem does not. `3xl` is vertical room only.)
 - `radius`: `control` `[0, 2]`, `card` `[0, 3]`, rem (`pill` is not a site value).
 - `type`: `sm` `[0.75, 1]`, `lg` `[1, 2]`, `xl` `[1.125, 3]`, rem; `display` `[2, 6]`, rem, the largest heading size (emitted as `clamp(2rem, 6vw, <v>rem)`); `heading_weight` `[300, 900]`, no unit, a multiple of 100. `md` is not a site value: body size 1rem is a platform guarantee (Rangnameh Part 1; the visitor sets text size).
 - `width`: `narrow` `[24, 56]`, `page` `[40, 90]`, rem.

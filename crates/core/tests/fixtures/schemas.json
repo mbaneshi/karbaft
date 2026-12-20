@@ -2704,23 +2704,23 @@
             "additionalProperties": false,
             "properties": {
               "2xl": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "بسیار بسیار زیاد"
               },
               "2xs": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "بسیار بسیار کم"
               },
               "3xl": {
@@ -2734,53 +2734,53 @@
                 "x-label": "بیشترین"
               },
               "l": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "زیاد"
               },
               "m": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "معمولی"
               },
               "s": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "کم"
               },
               "xl": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "بسیار زیاد"
               },
               "xs": {
-                "maximum": 6.0,
+                "maximum": 2.75,
                 "minimum": 0.0,
                 "type": [
                   "number",
                   "null"
                 ],
-                "x-hint": "0 تا 6 rem",
+                "x-hint": "0 تا 2.75 rem",
                 "x-label": "بسیار کم"
               }
             },

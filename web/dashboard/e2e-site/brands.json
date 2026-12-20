@@ -90,10 +90,81 @@
 			"motion": "subtle",
 			"derivation_version": 1,
 			"scales": {
-				"space": { "2xs": 2.5, "xs": 3, "s": 3.5, "m": 4, "l": 4.5, "xl": 5, "2xl": 5.5, "3xl": 6 },
-				"type": { "sm": 1, "lg": 2, "xl": 3, "display": 6 },
-				"width": { "narrow": 56 },
-				"screen": { "small": 18, "tablet": 30, "desktop": 40 }
+				"space": {
+					"2xs": 2.69,
+					"xs": 2.7,
+					"s": 2.71,
+					"m": 2.72,
+					"l": 2.73,
+					"xl": 2.74,
+					"2xl": 2.75,
+					"3xl": 6
+				},
+				"radius": {
+					"control": 2,
+					"card": 3
+				},
+				"type": {
+					"sm": 1,
+					"lg": 2,
+					"xl": 3,
+					"display": 6,
+					"heading_weight": 900
+				},
+				"width": {
+					"narrow": 56,
+					"page": 90
+				},
+				"screen": {
+					"small": 18,
+					"tablet": 30,
+					"desktop": 40
+				}
+			}
+		}
+	},
+	"scales-compact": {
+		"port": 4308,
+		"theme": {
+			"preset": "custom",
+			"primary": "#11262D",
+			"accent": "#F2B84B",
+			"type_pair": "vazirmatn",
+			"roundness": "soft",
+			"density": "compact",
+			"motion": "subtle",
+			"derivation_version": 1,
+			"scales": {
+				"space": {
+					"2xs": 2.69,
+					"xs": 2.7,
+					"s": 2.71,
+					"m": 2.72,
+					"l": 2.73,
+					"xl": 2.74,
+					"2xl": 2.75,
+					"3xl": 6
+				},
+				"radius": {
+					"control": 2,
+					"card": 3
+				},
+				"type": {
+					"sm": 1,
+					"lg": 2,
+					"xl": 3,
+					"display": 6,
+					"heading_weight": 900
+				},
+				"width": {
+					"narrow": 56,
+					"page": 90
+				},
+				"screen": {
+					"small": 18,
+					"tablet": 30,
+					"desktop": 40
+				}
 			}
 		}
 	}
