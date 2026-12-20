@@ -73,6 +73,7 @@ pub fn products_section() -> ModuleBlock {
             schema: serde_json::to_value(schemars::schema_for!(Props)).expect("schema serializes"),
             variants: VARIANTS,
             slot: Slot::Page,
+            version: 1,
         },
         group_label: "فروشگاه",
         fixture: json!({"limit": 6}),
