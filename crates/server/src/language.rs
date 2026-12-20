@@ -3,7 +3,6 @@
 //! links between them.
 
 use crate::app::AppState;
-use crate::public::lenient_page;
 use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::translatable::{
@@ -513,5 +512,5 @@ pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option
     let m = merge(&page_fields(&page), &tr);
     apply_page(&mut page, &m);
     localize_page(&mut page, &format!("/{}", lang.as_str()));
-    lenient_page(&page)
+    Page::lenient(&page)
 }

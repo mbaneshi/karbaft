@@ -1,12 +1,13 @@
 //! Node: one envelope for anything visible (UI primitives stage 2a, #670;
 //! `docs/superpowers/plans/2026-12-20-ui-primitives-stage2-node-change.md`).
 
+use karb_core::entity::Entity;
 use karb_core::site::node::{
     self, MAX_CHILDREN, Node, PAGE, ROOT_ID, SECTION, Style, check_limits, doc_blocks,
     fill_section_ids, page_accepts, section_ids,
 };
 use karb_core::site::translatable::page_fields;
-use karb_core::site::{Band, Block, PageDoc, Section, Spacing};
+use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -286,4 +287,104 @@ fn an_anchor_is_a_section_prop() {
     assert_eq!(root.children[0].id, "section-1");
     assert_eq!(PageDoc::from_node(&root).unwrap(), doc);
     let _ = node::styled(SECTION);
+}
+
+#[test]
+fn lenient_skips_a_malformed_block_and_keeps_the_rest() {
+    let v = json!({"slug": "a", "doc": {"sections": [{"id": "top", "blocks": [
+        {"id": "x"},
+        {"id": "t", "type": "text", "props": {}}
+    ]}]}});
+    let page = Page::lenient(&v).unwrap();
+    assert_eq!(page.doc.sections.len(), 1);
+    assert_eq!(page.doc.sections[0].id.as_deref(), Some("top"));
+    let ids: Vec<&str> = page.doc.blocks().map(|b| b.id.as_str()).collect();
+    assert_eq!(ids, ["t"]);
+    assert!(Page::lenient(&json!({"doc": {}})).is_none());
+}
+
+/// `public::lenient_page` as it stood at the Task 2 commit
+/// (`crates/server/src/public.rs`), less its warning.
+fn before(v: &Value) -> Option<Page> {
+    let slug = v["slug"].as_str()?.to_owned();
+    let title = v["title"].as_str().unwrap_or("").to_owned();
+    let published = v["published"].as_bool().unwrap_or(false);
+    let sections = v["doc"]["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| Section {
+            id: s["id"].as_str().map(str::to_owned),
+            band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
+            spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
+            anchor: s["anchor"].as_str().map(str::to_owned),
+            blocks: s["blocks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| serde_json::from_value::<Block>(b.clone()).ok())
+                .collect(),
+        })
+        .collect();
+    Some(Page {
+        slug,
+        title,
+        doc: PageDoc { sections },
+        published,
+    })
+}
+
+#[test]
+fn lenient_is_what_the_server_read_before() {
+    let mut values: Vec<Value> = pack_pages().into_iter().map(|(_, p)| p).collect();
+    values.push(
+        json!({"slug": "m", "title": 3, "published": "yes", "doc": {"sections": [
+            "x", {"band": "neon", "spacing": 7, "anchor": 1, "blocks": [{"id": "a"}, 5]},
+            {"blocks": "y"}
+        ]}}),
+    );
+    values.push(json!({"slug": "n", "doc": "not a doc"}));
+    values.push(json!({"title": "no slug", "doc": {"sections": []}}));
+    for v in &values {
+        assert_eq!(Page::lenient(v), before(v), "{v}");
+    }
+}
+
+#[test]
+fn a_section_id_is_checked_like_a_block_id() {
+    let page = |sections: Value| {
+        json!({"slug": "a", "title": "a", "published": true,
+                                         "doc": {"sections": sections}})
+    };
+    let bad = page(json!([{"id": "Bad_Id", "blocks": []}]));
+    assert_eq!(
+        Page::check(&bad),
+        [("/doc/sections/0/id".to_owned(), "block.id".to_owned())]
+    );
+    let dup = page(json!([{"id": "hero", "blocks": [
+        {"id": "hero", "type": "text", "props": {"markdown": "x"}}
+    ]}]));
+    assert_eq!(
+        Page::check(&dup),
+        [(
+            "/doc/sections/0/blocks/0/id".to_owned(),
+            "block.duplicate_id".to_owned()
+        )]
+    );
+    let many: Vec<Value> = (0..49).map(|_| json!({"blocks": []})).collect();
+    assert_eq!(
+        Page::check(&page(json!(many))),
+        [("/doc".to_owned(), "node.children".to_owned())]
+    );
+}
+
+#[test]
+fn a_stored_section_id_is_allowed_by_the_page_schema() {
+    // A binary from before this stage validates with the same rule, so it
+    // accepts a stored id (and drops it on its next save of that page).
+    let schema = karb_core::entity::EntityDef::of::<Page>("site").schema;
+    let section = &schema["$defs"]["Section"];
+    assert!(section.is_object(), "{schema}");
+    assert_ne!(section["additionalProperties"], json!(false));
+    assert_eq!(section["properties"]["id"]["maxLength"], 40);
 }

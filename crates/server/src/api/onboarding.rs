@@ -20,7 +20,6 @@ use crate::{
     api::{auth::CurrentUser, overview::PERMISSION},
     app::AppState,
     problem::Problem,
-    public::lenient_page,
 };
 use axum::{
     Json, Router,
@@ -28,6 +27,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use karb_core::site::Page;
 use karb_core::{
     ctx::Ctx,
     eventlog::{self, NewEvent},
@@ -90,7 +90,7 @@ fn filled(v: &Value) -> bool {
 
 fn page_facts(id: String, data: &str, writer: Option<&str>) -> Option<PageFacts> {
     let value: Value = serde_json::from_str(data).ok()?;
-    let page = lenient_page(&value)?;
+    let page = Page::lenient(&value)?;
     let contacts: Vec<_> = page
         .doc
         .sections

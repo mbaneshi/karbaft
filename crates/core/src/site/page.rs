@@ -1,5 +1,5 @@
 use super::blocks::{block_errors, builtin_blocks};
-use super::slug_ok;
+use super::{node, slug_ok};
 use crate::entity::Entity;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
@@ -162,6 +162,44 @@ pub struct Page {
     pub published: bool,
 }
 
+impl Page {
+    /// A stored page, block by block: a malformed block is skipped with a
+    /// warning instead of failing the page; a bad band or spacing reads as
+    /// absent. `None` without a slug. The only reader of a stored page.
+    pub fn lenient(v: &Value) -> Option<Page> {
+        let slug = v["slug"].as_str()?.to_owned();
+        let read = |b: &Value| match serde_json::from_value::<Block>(b.clone()) {
+            Ok(b) => Some(b),
+            Err(e) => {
+                tracing::warn!(page = %slug, error = %e, "malformed block; skipped");
+                None
+            }
+        };
+        let sections = v["doc"]["sections"].as_array().into_iter().flatten();
+        let sections = sections.map(|s| Section {
+            id: s["id"].as_str().map(str::to_owned),
+            band: serde_json::from_value(s["band"].clone()).ok(),
+            spacing: serde_json::from_value(s["spacing"].clone()).ok(),
+            anchor: s["anchor"].as_str().map(str::to_owned),
+            blocks: s["blocks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(read)
+                .collect(),
+        });
+        let doc = PageDoc {
+            sections: sections.collect(),
+        };
+        Some(Page {
+            title: v["title"].as_str().unwrap_or("").to_owned(),
+            published: v["published"].as_bool().unwrap_or(false),
+            doc,
+            slug,
+        })
+    }
+}
+
 impl Entity for Page {
     const TYPE: &'static str = "page";
     const LABEL: &'static str = "صفحه";
@@ -177,6 +215,11 @@ impl Entity for Page {
             out.push(("/slug".to_owned(), "slug".to_owned()));
         }
         let mut seen = HashSet::new();
+        let id_ok = |id: &str| {
+            id.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        };
+        let mut blocks = node::doc_blocks(&data["doc"]).into_iter().peekable();
         let sections = data["doc"]["sections"].as_array().into_iter().flatten();
         for (i, section) in sections.enumerate() {
             if let Some(a) = section["anchor"].as_str()
@@ -184,21 +227,20 @@ impl Entity for Page {
             {
                 out.push((format!("/doc/sections/{i}/anchor"), "slug".to_owned()));
             }
-            for (j, block) in section["blocks"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                let at = format!("/doc/sections/{i}/blocks/{j}");
+            if let Some(id) = section["id"].as_str() {
+                if !id_ok(id) {
+                    out.push((format!("/doc/sections/{i}/id"), "block.id".to_owned()));
+                } else if !seen.insert(id.to_owned()) {
+                    out.push((format!("/doc/sections/{i}/id"), "block.duplicate_id".into()));
+                }
+            }
+            let mine = format!("/sections/{i}/");
+            while let Some((ptr, block)) = blocks.next_if(|(p, _)| p.starts_with(&mine)) {
+                let at = format!("/doc{ptr}");
                 let id = block["id"].as_str().unwrap_or("");
                 // URL-safe: the id goes unencoded into the form `action` and
                 // the redirect fragment. Length is the schema's (1..=40).
-                if !id.is_empty()
-                    && !id
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-                {
+                if !id.is_empty() && !id_ok(id) {
                     out.push((format!("{at}/id"), "block.id".to_owned()));
                 } else if !seen.insert(id.to_owned()) {
                     out.push((format!("{at}/id"), "block.duplicate_id".to_owned()));
@@ -222,6 +264,9 @@ impl Entity for Page {
                     }
                 }
             }
+        }
+        if let Some(page) = Page::lenient(data) {
+            out.extend(node::check_limits(&page.doc.to_node()));
         }
         out
     }

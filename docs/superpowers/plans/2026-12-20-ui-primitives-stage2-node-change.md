@@ -366,7 +366,7 @@ impl PageDoc {
 
 `Page::check` keeps every code and pointer it has today (`block.id`, `block.duplicate_id`, `block.unknown`, `block.variant`, props errors under `/doc/sections/{i}/blocks/{j}/props`), reaches blocks through `node::doc_blocks`, and adds: a section `id` that is not `[a-z0-9-]` gives `("/doc/sections/{i}/id", "block.id")`; a section id equal to another section's or a block's id gives `block.duplicate_id` at the later one; the limits of `check_limits` on `Page::lenient(data)`'s tree. Before you add the limits, count the largest page in `packs/` and `sites/` (sections, blocks per section) and put the numbers in the pull request; none is near 48 or 400 on 2026-12-20.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/node.rs
@@ -395,19 +395,19 @@ impl PageDoc {
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test node --test site`
 Expected: does not compile, `Page::lenient` not found.
 
-- [ ] **Step 3: Implement**, then delete `public::lenient_page` and move its callers.
+- [x] **Step 3: Implement**, then delete `public::lenient_page` and move its callers.
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test node --test site --test site_edit --test changeset && cargo test -p karb-server --test page_snapshots --test language_public --test theme_preview --test onboarding --test public --test demo_packs --test pack_targets`
 Expected: all pass; the goldens unchanged.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "refactor(site): one reader of a stored page and one check, through the node helpers (#670)"
