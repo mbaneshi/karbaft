@@ -1360,3 +1360,330 @@ async fn pulse_off_with_a_referral_due_drafts_nothing() {
     assert!(referrals(&s).await.is_empty());
     assert!(opp_field(&s, &f.opp, "referral_asked_at").await.is_null());
 }
+
+// ------------------------------------- one unreadable row (#566)
+
+/// A second business and opportunity with a demo and a sent manual
+/// message, so its follow-up is due at [`DUE`] like the fixture's.
+async fn second_due(s: &Site, name: &str) -> (String, String) {
+    let biz = s
+        .create("crm_business", json!({"name": name, "city": "شیراز"}))
+        .await
+        .unwrap();
+    let opp = s
+        .create("crm_opportunity", json!({"business": biz, "title": "سایت"}))
+        .await
+        .unwrap();
+    s.run(
+        "crm.opportunity.attach_demo",
+        json!({"opportunity": opp, "demo_url": "https://mah.karbaft.ir"}),
+    )
+    .await
+    .unwrap();
+    send_manual_on(s, &opp, TAG, SEND).await;
+    (biz, opp)
+}
+
+/// Raw SQL on the site's database, as a bad import or an old row would
+/// leave it.
+async fn raw(s: &Site, sql: &'static str, id: &str) {
+    sqlx::query(sql).bind(id).execute(s.pool()).await.unwrap();
+}
+
+/// What a skipped bad row must not leave: no pulse draft, no new version
+/// and no event of its own, and no unused guard seal.
+struct Untouched {
+    opp: String,
+    version: Value,
+    events: i64,
+}
+
+async fn untouched(s: &Site, opp: &str) -> Untouched {
+    Untouched {
+        opp: opp.to_owned(),
+        version: s.get("crm_opportunity", opp).await.unwrap()["version"].clone(),
+        events: events_of(s, opp).await,
+    }
+}
+
+async fn events_of(s: &Site, id: &str) -> i64 {
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM event_log WHERE entity_id = ?")
+        .bind(id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    n
+}
+
+impl Untouched {
+    async fn check(&self, s: &Site) {
+        let marked: Vec<Value> = drafts(s)
+            .await
+            .into_iter()
+            .filter(|d| {
+                d["opportunity"] == self.opp.as_str()
+                    && d["reason"].as_str().is_some_and(|r| {
+                        r.starts_with(FOLLOWUP_REASON) || r.starts_with(REFERRAL_REASON)
+                    })
+            })
+            .collect();
+        assert!(marked.is_empty(), "a skipped row got a draft: {marked:?}");
+        assert_eq!(
+            s.get("crm_opportunity", &self.opp).await.unwrap()["version"],
+            self.version,
+            "a skipped row was written"
+        );
+        assert_eq!(events_of(s, &self.opp).await, self.events);
+        assert_eq!(count(s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_business_skips_its_row_and_the_rest_still_run() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    // Far off, so the stale pass does not touch these rows.
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    let (biz2, opp2) = second_due(&s, "کلینیک ماه").await;
+    // Due first, so the healthy one comes after the bad one.
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity
+         SET data = json_set(data, '$.next_follow_up', '2026-12-30T09:00:00.000Z') WHERE id = ?",
+        &opp2,
+    )
+    .await;
+    raw(&s, "DELETE FROM crm_crm_business WHERE id = ?", &biz2).await;
+    let bad = untouched(&s, &opp2).await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    let fu = followups(&s).await;
+    assert_eq!(fu.len(), 1);
+    assert_eq!(fu[0]["opportunity"], f.opp);
+    assert_eq!(
+        opp_field(&s, &opp2, "next_follow_up").await,
+        "2026-12-30T09:00:00.000Z"
+    );
+    bad.check(&s).await;
+    // And again on the next tick: still skipped, never a failed tick.
+    let again = pulse(&s, LATER).await;
+    assert_eq!(again["skipped"], json!({"unreadable_row": 1}), "{again}");
+    bad.check(&s).await;
+}
+
+#[tokio::test]
+async fn an_unreadable_business_skips_its_row() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    let (biz2, opp2) = second_due(&s, "کلینیک ماه").await;
+    raw(
+        &s,
+        "UPDATE crm_crm_business SET data = json_set(data, '$.do_not_contact', 'شاید') WHERE id = ?",
+        &biz2,
+    )
+    .await;
+    let bad = untouched(&s, &opp2).await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    bad.check(&s).await;
+}
+
+#[tokio::test]
+async fn an_invalid_opportunity_skips_its_follow_up_and_leaves_no_draft() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    let (_, opp2) = second_due(&s, "کلینیک ماه").await;
+    // An empty title fails the schema only when the stamp is written back,
+    // after its draft was made: the skip must take that draft back too.
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity
+         SET data = json_set(data, '$.title', '', '$.next_follow_up', '2026-12-30T09:00:00.000Z')
+         WHERE id = ?",
+        &opp2,
+    )
+    .await;
+    let bad = untouched(&s, &opp2).await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    let fu = followups(&s).await;
+    assert_eq!(fu.len(), 1);
+    assert_eq!(fu[0]["opportunity"], f.opp);
+    assert_eq!(
+        opp_field(&s, &f.opp, "next_follow_up").await,
+        "2027-01-15T09:00:00.000Z"
+    );
+    assert_eq!(
+        opp_field(&s, &opp2, "next_follow_up").await,
+        "2026-12-30T09:00:00.000Z"
+    );
+    bad.check(&s).await;
+}
+
+#[tokio::test]
+async fn an_invalid_won_deal_skips_its_referral_and_leaves_no_draft() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    let (_, opp2) = second_due(&s, "کلینیک ماه").await;
+    mark_won(&s, &opp2).await;
+    // Closed first, so it comes before the healthy one.
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity
+         SET data = json_set(data, '$.title', '', '$.won_at', '2026-12-17T09:00:00.000Z')
+         WHERE id = ?",
+        &opp2,
+    )
+    .await;
+    let bad = untouched(&s, &opp2).await;
+    let out = pulse(&s, WON_31).await;
+    assert_eq!(out["referrals_drafted"], 1, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    let r = referrals(&s).await;
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0]["opportunity"], f.opp);
+    assert!(opp_field(&s, &opp2, "referral_asked_at").await.is_null());
+    bad.check(&s).await;
+}
+
+#[tokio::test]
+async fn an_invalid_opportunity_skips_the_stale_flag_and_the_rest_are_flagged() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 30})).await;
+    let bad_opp = s
+        .create(
+            "crm_opportunity",
+            json!({"business": f.biz, "title": "قدیمی"}),
+        )
+        .await
+        .unwrap();
+    for sql in [
+        "UPDATE crm_crm_opportunity SET created_at = '2026-11-01T00:00:00.000Z'",
+        "UPDATE crm_crm_activity SET created_at = '2026-11-01T00:00:00.000Z',
+             data = json_set(data, '$.occurred_at', '2026-11-01T00:00:00.000Z')",
+    ] {
+        sqlx::query(sql).execute(s.pool()).await.unwrap();
+    }
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity SET data = json_set(data, '$.title', '') WHERE id = ?",
+        &bad_opp,
+    )
+    .await;
+    let bad = untouched(&s, &bad_opp).await;
+    let out = pulse(&s, "2026-12-17T09:00:00Z").await;
+    assert_eq!(out["stale_marked"], 1, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    assert_eq!(opp_field(&s, &f.opp, "stale").await, true);
+    assert_eq!(opp_field(&s, &bad_opp, "stale").await, false);
+    bad.check(&s).await;
+}
+
+#[tokio::test]
+async fn a_database_failure_still_fails_the_tick_and_writes_nothing() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    send_manual(&s, &f).await;
+    // An open opportunity with no draft, so the stale pass reads activities.
+    s.create(
+        "crm_opportunity",
+        json!({"business": f.biz, "title": "دوم"}),
+    )
+    .await
+    .unwrap();
+    // The stale pass reads this table after the follow-up was drafted: a
+    // real SQL error there must fail the tick and roll the draft back.
+    sqlx::query("DROP TABLE crm_crm_activity")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let version = s.get("crm_opportunity", &f.opp).await.unwrap()["version"].clone();
+    let err = s
+        .run_at(&system(), "crm.pulse.run", json!({}), utc(LATER))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "internal", "{err}");
+    assert!(followups(&s).await.is_empty());
+    assert_eq!(
+        s.get("crm_opportunity", &f.opp).await.unwrap()["version"],
+        version
+    );
+}
+
+#[tokio::test]
+async fn a_database_failure_inside_a_row_savepoint_fails_the_tick() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    let (_, opp2) = second_due(&s, "کلینیک ماه").await;
+    // Due after the fixture's, so the fixture's row is drafted first.
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity
+         SET data = json_set(data, '$.next_follow_up', '2026-12-31T10:00:00.000Z') WHERE id = ?",
+        &opp2,
+    )
+    .await;
+    // A database error on the second row's draft insert, after its seal was
+    // written: inside the open savepoint, not a row the schema refuses.
+    let trigger = format!(
+        "CREATE TRIGGER test_boom BEFORE INSERT ON crm_crm_outreach_draft
+         WHEN json_extract(NEW.data, '$.opportunity') = '{opp2}'
+         BEGIN SELECT RAISE(ABORT, 'boom'); END"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(trigger))
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let version = s.get("crm_opportunity", &f.opp).await.unwrap()["version"].clone();
+    let err = s
+        .run_at(&system(), "crm.pulse.run", json!({}), utc(LATER))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "internal", "{err}");
+    // The row drafted earlier in the same tick is gone with it.
+    assert!(followups(&s).await.is_empty());
+    assert_eq!(
+        s.get("crm_opportunity", &f.opp).await.unwrap()["version"],
+        version
+    );
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
+}
+
+#[tokio::test]
+async fn a_refused_draft_create_on_an_otherwise_empty_tick_commits_nothing() {
+    let s = site().await;
+    let f = fx_on(&s).await;
+    settings(&s, json!({"stale_days": 365})).await;
+    send_manual(&s, &f).await;
+    // A tag too short for a draft (min 3), stored past the settings form:
+    // the draft create is refused by the schema after its seal is written.
+    for sql in [
+        "UPDATE crm_crm_outreach_settings SET data = json_set(data, '$.followup_asset_tag', 'x')",
+        "UPDATE crm_crm_growth_asset SET data = json_set(data, '$.tag', 'x')
+         WHERE json_extract(data, '$.tag') = 'followup-1'",
+    ] {
+        sqlx::query(sql).execute(s.pool()).await.unwrap();
+    }
+    let bad = untouched(&s, &f.opp).await;
+    let events = count(&s, "SELECT COUNT(*) FROM event_log").await;
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["drafted"], 0, "{out}");
+    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    assert_eq!(out["stale_marked"], 0, "{out}");
+    bad.check(&s).await;
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM event_log").await, events);
+}
