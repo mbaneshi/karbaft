@@ -1,6 +1,8 @@
 //! NC-15 (#439): the owner's SEO per address, opt-in defaults, verification
 //! tags, JSON-LD and the sitemap, through the real app.
 
+#![cfg(feature = "seo")]
+
 use axum::{
     Router,
     body::Body,
