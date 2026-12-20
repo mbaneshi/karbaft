@@ -1,0 +1,342 @@
+//! Proposals: a request to run a command that waits for a person's decision.
+//! A proposal pins a hash of the exact command and input; whoever decides
+//! sees that content and nothing else can be run under it. Events carry
+//! names, ids and hashes only, never the input or the summary.
+
+use crate::clock::{Clock, to_db};
+use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
+use chrono::Duration;
+use serde::Serialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::{Row as _, SqlitePool};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+/// The default wait for a decision.
+pub const DEFAULT_TTL_HOURS: i64 = 24;
+/// The default cap on pending proposals from one origin.
+pub const DEFAULT_MAX_PENDING: u32 = 50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provenance {
+    Trusted,
+    Internal,
+    Untrusted,
+}
+
+impl Provenance {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Provenance::Trusted => "trusted",
+            Provenance::Internal => "internal",
+            Provenance::Untrusted => "untrusted",
+        }
+    }
+
+    pub fn parse(s: &str) -> anyhow::Result<Provenance> {
+        Ok(match s {
+            "trusted" => Provenance::Trusted,
+            "internal" => Provenance::Internal,
+            "untrusted" => Provenance::Untrusted,
+            other => anyhow::bail!("unknown provenance {other:?}"),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProposalStatus {
+    Pending,
+    Approved,
+    Rejected,
+    Expired,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProposalError {
+    #[error("too many proposals are waiting for a decision")]
+    QueueFull,
+}
+
+pub struct NewProposal<'a> {
+    /// Who files it: "engine", "assistant", or a module's name.
+    pub origin: &'a str,
+    /// The proposer's own key for this request.
+    pub key: &'a str,
+    pub command: &'a str,
+    pub input: &'a Value,
+    /// What the person reads; stays on the row.
+    pub summary: &'a str,
+    pub provenance: Provenance,
+    /// The cause the approved command runs under; default `proposal:<id>`.
+    pub effect_key: Option<&'a str>,
+    /// Default `DEFAULT_TTL_HOURS`.
+    pub ttl: Option<Duration>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Proposal {
+    pub id: String,
+    pub origin: String,
+    pub key: String,
+    pub command: String,
+    pub input: Value,
+    pub content_hash: String,
+    pub summary: String,
+    pub provenance: String,
+    pub proposed_by: String,
+    pub created_at: String,
+    pub expires_at: String,
+}
+
+/// Canonical JSON: object keys sorted at every depth, no whitespace.
+fn canonical(v: &Value, out: &mut String) {
+    match v {
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String(k.clone()).to_string());
+                out.push(':');
+                canonical(&m[k], out);
+            }
+            out.push('}');
+        }
+        Value::Array(a) => {
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical(x, out);
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
+/// SHA-256 hex of the canonical JSON of `v`.
+pub fn canonical_hash(v: &Value) -> String {
+    let mut s = String::new();
+    canonical(v, &mut s);
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The hash a proposal pins: the command and its exact input.
+pub fn content_hash(command: &str, input: &Value) -> String {
+    canonical_hash(&json!({"tool": command, "input": input}))
+}
+
+#[derive(Clone)]
+pub struct Proposals {
+    pool: SqlitePool,
+    clock: Arc<dyn Clock>,
+    /// Per-origin caps, shared by every clone.
+    caps: Arc<Mutex<HashMap<String, u32>>>,
+}
+
+impl Proposals {
+    pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>) -> Proposals {
+        Proposals {
+            pool,
+            clock,
+            caps: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// Sets the cap on pending proposals for one origin.
+    pub fn limit(&self, origin: &str, max_pending: u32) {
+        self.caps
+            .lock()
+            .expect("caps lock")
+            .insert(origin.to_owned(), max_pending);
+    }
+
+    fn cap(&self, origin: &str) -> u32 {
+        self.caps
+            .lock()
+            .expect("caps lock")
+            .get(origin)
+            .copied()
+            .unwrap_or(DEFAULT_MAX_PENDING)
+    }
+
+    /// Queues a proposal and returns its id. Idempotent while pending: the
+    /// same origin, key and content again gets the pending proposal's id and
+    /// writes nothing. The lookup, the cap check and the insert share one
+    /// write transaction, so neither can be raced past.
+    pub async fn propose(&self, ctx: &Ctx, new: NewProposal<'_>) -> anyhow::Result<String> {
+        let hash = content_hash(new.command, new.input);
+        let now = self.clock.now();
+        let ttl = new
+            .ttl
+            .unwrap_or_else(|| Duration::hours(DEFAULT_TTL_HOURS));
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM proposal
+             WHERE origin = ? AND key = ? AND content_hash = ? AND status = 'pending'
+             ORDER BY created_at, id LIMIT 1",
+        )
+        .bind(new.origin)
+        .bind(new.key)
+        .bind(&hash)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(id) = existing {
+            tx.commit().await?;
+            return Ok(id);
+        }
+        let pending: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM proposal WHERE origin = ? AND status = 'pending'",
+        )
+        .bind(new.origin)
+        .fetch_one(&mut *tx)
+        .await?;
+        if pending >= i64::from(self.cap(new.origin)) {
+            return Err(ProposalError::QueueFull.into());
+        }
+        let id = ctx.ids.new_id();
+        let effect_key = new
+            .effect_key
+            .map_or_else(|| format!("proposal:{id}"), str::to_owned);
+        sqlx::query(
+            "INSERT INTO proposal
+             (id, origin, key, command, input, content_hash, summary, provenance, effect_key,
+              proposed_by, status, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+        )
+        .bind(&id)
+        .bind(new.origin)
+        .bind(new.key)
+        .bind(new.command)
+        .bind(serde_json::to_string(new.input)?)
+        .bind(&hash)
+        .bind(new.summary)
+        .bind(new.provenance.as_str())
+        .bind(&effect_key)
+        .bind(&ctx.actor.sub)
+        .bind(to_db(now))
+        .bind(to_db(now + ttl))
+        .execute(&mut *tx)
+        .await?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            None,
+            NewEvent {
+                entity_type: "proposal",
+                entity_id: &id,
+                event: "proposal.proposed",
+                before: None,
+                after: Some(json!({
+                    "command": new.command, "origin": new.origin, "key": new.key,
+                    "content_hash": hash, "status": "pending",
+                })),
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    /// A pending proposal past its expiry reports `Expired`, though its row
+    /// still says `pending` until something settles it.
+    pub async fn status(&self, id: &str) -> anyhow::Result<ProposalStatus> {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT status, expires_at FROM proposal WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let now = to_db(self.clock.now());
+        match row.as_ref().map(|(s, e)| (s.as_str(), e.as_str())) {
+            Some(("pending", expires_at)) if expires_at <= now.as_str() => {
+                Ok(ProposalStatus::Expired)
+            }
+            Some(("pending", _)) => Ok(ProposalStatus::Pending),
+            Some(("expired", _)) => Ok(ProposalStatus::Expired),
+            Some(("approved", _)) => Ok(ProposalStatus::Approved),
+            Some(("rejected", _)) => Ok(ProposalStatus::Rejected),
+            Some((other, _)) => anyhow::bail!("unknown proposal status {other:?}"),
+            None => anyhow::bail!("unknown proposal {id}"),
+        }
+    }
+
+    /// Whether `command` and `input` are exactly what the proposal pinned.
+    pub async fn check_unchanged(
+        &self,
+        id: &str,
+        command: &str,
+        input: &Value,
+    ) -> anyhow::Result<bool> {
+        let pinned: Option<String> =
+            sqlx::query_scalar("SELECT content_hash FROM proposal WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some(pinned) = pinned else {
+            anyhow::bail!("unknown proposal {id}");
+        };
+        Ok(pinned == content_hash(command, input))
+    }
+
+    /// What the approved command returned, when something is stored.
+    pub async fn result(&self, id: &str) -> anyhow::Result<Option<Value>> {
+        let row: Option<Option<String>> =
+            sqlx::query_scalar("SELECT result FROM proposal WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        match row.flatten() {
+            Some(text) => Ok(Some(serde_json::from_str(&text)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Proposals still waiting for a decision, oldest first, optionally for
+    /// one origin. Rows past their expiry are left out.
+    pub async fn pending(&self, origin: Option<&str>) -> anyhow::Result<Vec<Proposal>> {
+        let now = to_db(self.clock.now());
+        let rows = sqlx::query(
+            "SELECT id, origin, key, command, input, content_hash, summary, provenance,
+                    proposed_by, created_at, expires_at
+             FROM proposal
+             WHERE status = 'pending' AND expires_at > ? AND (? IS NULL OR origin = ?)
+             ORDER BY created_at, id",
+        )
+        .bind(&now)
+        .bind(origin)
+        .bind(origin)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                // A pending row always has its input and summary; a later job
+                // blanks them only once the row is settled.
+                let input: String = r.try_get("input")?;
+                Ok(Proposal {
+                    id: r.try_get("id")?,
+                    origin: r.try_get("origin")?,
+                    key: r.try_get("key")?,
+                    command: r.try_get("command")?,
+                    input: serde_json::from_str(&input)?,
+                    content_hash: r.try_get("content_hash")?,
+                    summary: r.try_get("summary")?,
+                    provenance: r.try_get("provenance")?,
+                    proposed_by: r.try_get("proposed_by")?,
+                    created_at: r.try_get("created_at")?,
+                    expires_at: r.try_get("expires_at")?,
+                })
+            })
+            .collect()
+    }
+}
