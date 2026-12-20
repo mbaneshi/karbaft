@@ -9,11 +9,11 @@
 **Tech Stack:** Rust 2024, schemars 1, serde_json (no `preserve_order`: object keys are sorted), jsonschema. No new dependency.
 
 **Spec:** `docs/superpowers/plans/2026-12-20-ui-primitives.md` (primitive 1, Definition), with `docs/superpowers/specs/2026-12-20-ui-descriptor-design.md` §5.1 and §5.4 and `KERNEL.md`.
-**Status:** for the founder's decision; not to be built before he answers U1, U2, U12 and U16 of the map. **Issue:** #670 (UI primitives program).
+**Status:** approved to build (the founder, 2026-12-20: "go till the end"); U1, U2 and U16 stand at their defaults. Under U12 the pull request is opened as a draft and marked ready only after the AI program's stage 1 has merged, or when he says so. **Issue:** #670 (UI primitives program).
 
 ## Global Constraints
 
-- This is a kernel change: one pull request for the whole stage, with the founder's `core-change` label. Never add the label yourself. Under decision U12's default, it is opened after the AI program's stage 1 pull request has merged, and while no other kernel pull request is open.
+- This is a kernel change: one pull request for the whole stage, with the founder's `core-change` label. Never add the label yourself. Build it now. Under decision U12's default the pull request is opened as a draft; it is marked ready after the AI program's stage 1 pull request has merged, or when the founder says so.
 - The kernel line limit (`CORE_LINE_BUDGET` in `crates/core/tests/architecture.rs`, 27,100 with 27,078 used on 2026-12-20) rises by exactly the lines this stage adds. Task 5 sets the number. Estimate: about +190.
 - **Behaviour does not change.** Every public page renders byte-identical (the golden files in `crates/server/tests/fixtures/golden/` pass without `UPDATE_GOLDEN`). Translation output is identical. Served schemas change only by added keys and by one renamed key: a block's `fixture` becomes the list `fixtures`. No migration, no stored data change.
 - The vocabulary check is strict at boot (decision U16 default): every schema is compiled into the binary, so a bad keyword fails CI before a binary exists.
