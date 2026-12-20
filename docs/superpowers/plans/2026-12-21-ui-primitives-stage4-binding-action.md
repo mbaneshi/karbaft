@@ -649,7 +649,7 @@ test('page editor: a binding is sent as a bind operation', async ({ page }) => {
 - [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action the_assistant && pnpm -C web/dashboard test -- pageOps Blocks ChangesetCard`.
 - [x] **Step 3: Implement.**
 - [x] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test agent_turn --test page_change && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
-- [x] **Step 5: Screenshots.** Page-editor baselines whose fixture page holds a posts or `shop_products` block gain a closed row; regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, open every changed image, check that the only difference is the closed row, and list them in the pull request. No `site-e2e` baseline may change.
+- [ ] **Step 5: Screenshots.** (Not run on the build machine, which had no disk left for a Docker run: left to CI's `dashboard-e2e` job on the pull request. Since conversation-first editing (#654) the page-editor baselines show the conversation, not the form, so no baseline is expected to move; the new e2e test `page editor: a binding is sent as a bind operation` runs there for the first time.) Page-editor baselines whose fixture page holds a posts or `shop_products` block gain a closed row; regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, open every changed image, check that the only difference is the closed row, and list them in the pull request. No `site-e2e` baseline may change.
 - [x] **Step 6: Commit**
 
 ```bash
