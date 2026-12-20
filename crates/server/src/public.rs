@@ -16,7 +16,7 @@ use axum::{
 };
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::{
-    Band, Block, ChromeSettings, Page, Post, Spacing, block_def, chrome::SlotBlock, props_valid,
+    Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
 use minijinja::{Value, context, value::Serde};
@@ -370,17 +370,17 @@ fn menu_items(
 
 /// Renders one chrome slot; `None` (the theme's built-in fallback) when the
 /// block cannot render.
-fn render_slot(state: &AppState, slot: &SlotBlock, extra: Value) -> Option<Value> {
-    let def = block_def(slot.type_)?;
-    if props_valid(slot.type_, &slot.props) != Some(true) {
+fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
+    let def = block_def(&slot.type_)?;
+    if props_valid(&slot.type_, &slot.props) != Some(true) {
         tracing::warn!(slot = slot.type_, "chrome props invalid; built-in fallback");
         return None;
     }
     let variant = def
-        .variant(Some(&slot.variant))
+        .variant(slot.variant.as_deref())
         .or_else(|| def.variant(None))?;
     let ctx = context! {
-        block => context! { type => slot.type_, variant => variant.id, props => Value::from(Serde(&slot.props)) },
+        block => context! { type => slot.type_.as_str(), variant => variant.id, props => Value::from(Serde(&slot.props)) },
         ..extra
     };
     match state.renderer.render(variant.template, ctx) {

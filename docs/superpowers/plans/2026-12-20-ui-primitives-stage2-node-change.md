@@ -458,15 +458,15 @@ git add crates && git commit -m "refactor(site): every page walker goes through 
 
 The chrome stays stored as the flat `chrome` settings fields (decision N2); the settings form, `chrome_fields` and `apply_chrome` do not change.
 
-- [ ] **Step 1: Change the in-file tests** of `chrome.rs` to the `Node` fields (`default_is_the_v1_chrome`: `c.header_block().variant.as_deref() == Some("bar")`, `id == "header"`).
-- [ ] **Step 2: Run them and see them fail** (`cargo test -p karb-core --lib site::chrome`): does not compile.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 1: Change the in-file tests** of `chrome.rs` to the `Node` fields (`default_is_the_v1_chrome`: `c.header_block().variant.as_deref() == Some("bar")`, `id == "header"`).
+- [x] **Step 2: Run them and see them fail** (`cargo test -p karb-core --lib site::chrome`): does not compile.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --lib site::chrome && cargo test -p karb-server --test blocks_catalogue --test page_snapshots --test language_public --test public_site --test auto_menu`
 Expected: all pass; the goldens unchanged.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "refactor(site): the header and footer slots are nodes; SlotBlock goes (#670)"
