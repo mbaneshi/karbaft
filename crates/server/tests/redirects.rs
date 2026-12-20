@@ -1,6 +1,8 @@
 //! NC-14 (#438): old addresses answer 301 or 410 where the site would
 //! otherwise answer 404, and never hide a live page.
 
+#![cfg(feature = "redirects")]
+
 use axum::{
     Router,
     body::Body,
