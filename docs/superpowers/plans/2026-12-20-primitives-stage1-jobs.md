@@ -9,7 +9,7 @@
 **Tech Stack:** Rust 2024, sqlx on SQLite, tokio. No new dependency.
 
 **Spec:** `docs/superpowers/plans/2026-12-20-ai-native-primitives.md` (primitive 1, Job; primitive 5, `Actor::job`), with `docs/PRIMITIVES.md` row 10 and `KERNEL.md`.
-**Status:** draft for the founder (2026-12-20). **Issue:** #628.
+**Status:** approved by the founder on 2026-12-20; being built. **Issue:** #628.
 
 ## Global Constraints
 

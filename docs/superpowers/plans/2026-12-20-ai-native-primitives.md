@@ -1,6 +1,6 @@
 # AI-native primitives: the program
 
-**Date:** 2026-12-20 · **Status:** draft for the founder. **Issue:** #628 (AI infra 3). **Supersedes:** the "first real run" plan in PR #650, which solved one flow inside the engine and avoided the kernel.
+**Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 ("go"): the defaults P1 to P8 below stand, and stage 1 starts. **Issue:** #628 (AI infra 3). **Supersedes:** the "first real run" plan in PR #650, which solved one flow inside the engine and avoided the kernel.
 **Builds on:** `PRINCIPLES.md` (principles 1, 2, 3, 6, 8), `KERNEL.md`, `docs/PRIMITIVES.md` rows 10 to 12, `docs/superpowers/specs/2026-12-17-ai-native-business-os-design.md`, ADR 0005, 0006, 0016, 0020, 0025, and the research records of #626 and #627 (PRs #646 and #647).
 
 This is the map. Each stage below gets its own implementation plan, task by task, written when its turn comes. Stage 1's plan is `2026-12-20-primitives-stage1-jobs.md`.
