@@ -8,15 +8,9 @@ The founder's words (2026-12-20): with no CDN or proxy in front (DNS only), we m
 
 So security must not depend on which proxy fronts the app. Karbaft states an **edge contract**: what the app does itself, and what any proxy in front must do. A test suite checks the contract against every proxy we use. Caddy today, Traefik on arvan-box, our own proxy later: all must pass the same tests.
 
-## 2. Verified current state (2026-12-20, from the code; a quick search, not an audit)
+## 2. Scope and starting point
 
-| Fact | Where | Consequence |
-|---|---|---|
-| No server crate sets `Content-Security-Policy`, `Strict-Transport-Security` or `X-Frame-Options`. | search over `crates/` | Any such header today comes only from proxy configuration, and is lost when the proxy changes. |
-| The visitor key for form limits is the **last** `X-Forwarded-For` entry, else the socket peer. There is no setting for which proxies to trust. | `crates/server/src/forms.rs` (`forwarded_for`, `ClientKey`) | Correct behind one proxy that appends the real address. With no proxy in front, a client can send its own header and pick its own key, which defeats the per-address limit. |
-| `health.rs` also reads forwarding headers to detect proxied requests. | `crates/server/src/health.rs` | A second place that interprets the same headers. |
-| Body limits exist on some routes (booking, public). | `booking.rs`, `public.rs` | No site-wide default was found. |
-| Wrong-code throttles exist for booking and phone sign-in. | `booking.rs`, `phone_signin.rs`, `wording.rs` | Admin password login lockout was **not found** by search; to audit (E0). |
+This spec defines the **target baseline**: what Karbaft emits and enforces itself, and what any proxy in front must do. The starting point is established by a private audit (slice E0). Its output is kept in a private location, not in this repository and not in its issues. Only the resulting target requirements enter public specs.
 
 ## 3. Goals, non-goals, anti-goals
 
@@ -41,7 +35,7 @@ So security must not depend on which proxy fronts the app. Karbaft states an **e
 ## 4. Approaches
 
 1. **App-owned contract plus a thin proxy (recommended).** Security lives in the server crate; the proxy does TLS, compression and logging. Cost: code and tests in the server. Benefit: portable, and the future own proxy has a target.
-2. **Proxy-owned configuration (status quo).** Cheapest now. Fails the founder's requirement: it silently weakens when the proxy changes or is absent.
+2. **Proxy-owned configuration.** Rejected: security would depend on one proxy's configuration, which is not portable and cannot be tested against a contract.
 3. **Write our own proxy first.** Too large for the need, and it would have no contract to be tested against.
 
 ## 5. Design
@@ -71,7 +65,7 @@ A future proxy is acceptable when it passes 5.4 and meets the contract in 5.5. N
 
 | Slice | What | Acceptance |
 |---|---|---|
-| E0 | Audit: admin login throttle, limits, cookie flags, error pages, cross-origin rules | A short written list of gaps with severities |
+| E0 | Private audit of login protection, limits, cookie flags, error pages and cross-origin rules | The audit output is kept privately (not in this repository or its issues); only target requirements are added to specs |
 | E1 | `trusted_proxies` and the single resolver | Forged-header test passes; existing form limits unchanged behind one trusted proxy |
 | E2 | Security headers and per-site CSP (report-only) | Header tests; a test pins that an `iran` site lists no foreign source |
 | E3 | Default limits and admin login throttle | Limit and throttle tests |
@@ -81,8 +75,8 @@ A future proxy is acceptable when it passes 5.4 and meets the contract in 5.5. N
 
 These changes belong in the server crate. By the rule in ADR 0024, only a change under `crates/core/src` or `crates/core/migrations` needs the founder's own `core-change` label; if any slice has to touch those paths, that PR waits for the founder's label.
 
-## 7. Interim for the first foreign preview (before E1 to E5 land)
-The proxy sets the headers and overwrites the visitor address; the preview has a long random login; unknown names get no response; the live site keeps its Cloudflare-only guard; the host baseline in 5.6 is done first. Exposure happens only after that, and only with the founder's go.
+## 7. Exposure gate for a new preview site
+A preview site is exposed to the internet only when all of these hold: the host baseline in 5.6 is done; the proxy sets the required headers and overwrites the visitor address; the site has a long random login; unknown names get no response; every other site on the host keeps its existing access rules; and the founder has said go.
 
 ## 8. Risks
 
