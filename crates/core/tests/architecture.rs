@@ -113,7 +113,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// stage 4a, `core-change`, #670): about 490 lines (29,636 before, 30,126 after).
 /// Raised to 30,462 by Action, what a page block runs (UI primitives stage 4b,
 /// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
-const CORE_LINE_BUDGET: usize = 30_462;
+/// Raised by proposals and the inbox (`core-change`, #685); the last commit
+/// that changes kernel source sets the measured number.
+const CORE_LINE_BUDGET: usize = 30_000;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
