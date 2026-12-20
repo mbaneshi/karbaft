@@ -15,6 +15,18 @@ export const flags = (item: InboxItem): ('untrusted' | 'stale')[] => {
 	return out;
 };
 
+/** The inbox's own address: an item that points here has no screen of its own to open. */
+const OWN_PATH = '/inbox';
+
+/** Whether the card's «باز کردن» link leads somewhere other than this page. */
+export const hasOwnScreen = (item: InboxItem): boolean => item.href !== OWN_PATH;
+
+/** Approval needs the item's call, and a stale page change would only be refused. */
+export const canApprove = (item: InboxItem): boolean => item.approve !== null && !flags(item).includes('stale');
+
+/** The empty promise is made only when no source failed to answer. */
+export const showEmpty = (view: { items: unknown[]; failed: string[] }): boolean => view.items.length === 0 && view.failed.length === 0;
+
 /** Posts the item's own call; an item without that call does nothing. */
 export async function decide(item: InboxItem, approve: boolean): Promise<void> {
 	const call = approve ? item.approve : item.reject;

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { decide, flags, sourceLabel, type InboxItem } from './logic';
+import { canApprove, decide, flags, hasOwnScreen, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -50,5 +50,19 @@ describe('the approvals inbox logic', () => {
 		await decide(i, true);
 		await decide(i, false);
 		expect(runCommand).not.toHaveBeenCalled();
+	});
+	it('a_proposal_item_has_no_link_to_the_inbox_itself', () => {
+		expect(hasOwnScreen(item({ href: '/inbox' }))).toBe(false);
+		expect(hasOwnScreen(item({ source: 'changeset', href: '/agent' }))).toBe(true);
+	});
+	it('a_stale_item_cannot_be_approved_from_the_inbox', () => {
+		expect(canApprove(item())).toBe(true);
+		expect(canApprove(item({ source: 'changeset', detail: { stale: true } }))).toBe(false);
+		expect(canApprove(item({ approve: null }))).toBe(false);
+	});
+	it('a_failed_source_never_shows_the_empty_promise', () => {
+		expect(showEmpty({ items: [], failed: [] })).toBe(true);
+		expect(showEmpty({ items: [], failed: ['crm'] })).toBe(false);
+		expect(showEmpty({ items: [item()], failed: [] })).toBe(false);
 	});
 });

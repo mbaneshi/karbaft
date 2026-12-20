@@ -20,6 +20,7 @@ export const INBOX = bilingual(
 		stale: 'صفحه پس از این پیشنهاد عوض شده',
 		empty: 'چیزی منتظر تصمیم شما نیست.',
 		emptyText: 'هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.',
+		refreshFailed: 'فهرست به‌روز نشد؛ صفحه را دوباره باز کنید.',
 		partial: 'بخشی از فهرست در دسترس نیست.',
 		actionLabel: (action: string, summary: string) => `${action}: ${summary}`
 	},

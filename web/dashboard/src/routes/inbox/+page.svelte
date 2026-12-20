@@ -5,7 +5,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
-	import { decide, flags, sourceLabel, type InboxItem } from './logic';
+	import { canApprove, decide, flags, hasOwnScreen, showEmpty, sourceLabel, type InboxItem } from './logic';
 	import { INBOX } from './messages';
 
 	/**
@@ -15,6 +15,7 @@
 	 */
 	let view = $state<InboxView | null>(null);
 	let failure = $state('');
+	let refreshFailed = $state(false);
 	let attempt = $state(0);
 	let busy = $state<Record<string, boolean>>({});
 	let notices = $state<Record<string, string>>({});
@@ -26,8 +27,10 @@
 		try {
 			view = await inbox();
 			failure = '';
+			refreshFailed = false;
 		} catch (e) {
-			failure = message(e);
+			if (view) refreshFailed = true;
+			else failure = message(e);
 		}
 	}
 
@@ -50,6 +53,7 @@
 		busy[k] = false;
 	}
 
+	const staleNote = problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }));
 	const count = $derived(view?.items.length ?? 0);
 	const title = $derived(count > 0 ? `${INBOX.title} · ${faDigits(count)}` : INBOX.title);
 </script>
@@ -61,10 +65,11 @@
 {:else if !view}
 	<Skeleton lines={6} />
 {:else}
+	{#if refreshFailed}<p class="quiet" role="status" data-testid="refresh-failed">{INBOX.refreshFailed}</p>{/if}
 	{#if view.failed.length}<p class="quiet" data-testid="partial">{INBOX.partial}</p>{/if}
-	{#if view.items.length === 0}
+	{#if showEmpty(view)}
 		<EmptyState title={INBOX.empty} text={INBOX.emptyText} icon="check-circle" />
-	{:else}
+	{:else if view.items.length}
 		<ul class="list">
 			{#each view.items as i (key(i))}
 				{@const k = key(i)}
@@ -75,19 +80,22 @@
 						{#if flags(i).includes('stale')}<Badge tone="warning">{INBOX.stale}</Badge>{/if}
 					</div>
 					<p class="summary" dir="auto">{i.summary}</p>
+					{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					<p class="sub">
 						{INBOX.filed}: {jalali(i.created_at)}
 						{#if i.expires_at}· {INBOX.expires}: {jalali(i.expires_at)}{/if}
 					</p>
 					{#if notices[k]}<p class="reason" role="alert">{notices[k]}</p>{/if}
 					<div class="actions">
-						{#if i.approve}
+						{#if canApprove(i)}
 							<Button variant="primary" disabled={busy[k]} aria-label={INBOX.actionLabel(INBOX.approve, i.summary)} onclick={() => void act(i, true)}>{INBOX.approve}</Button>
 						{/if}
 						{#if i.reject}
 							<Button disabled={busy[k]} aria-label={INBOX.actionLabel(INBOX.reject, i.summary)} onclick={() => void act(i, false)}>{INBOX.reject}</Button>
 						{/if}
-						<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.open, i.summary)}>{INBOX.open}</Link>
+						{#if hasOwnScreen(i)}
+							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.open, i.summary)}>{INBOX.open}</Link>
+						{/if}
 					</div>
 				</li>
 			{/each}

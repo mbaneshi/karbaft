@@ -16,6 +16,7 @@ export const INBOX = {
 	stale: 'The page changed after this proposal',
 	empty: 'Nothing is waiting for your decision.',
 	emptyText: 'When something needs your approval, it shows up here.',
+	refreshFailed: 'The list did not refresh; open the page again.',
 	partial: 'Part of the list is not available.',
 	actionLabel: (action: string, summary: string) => `${action}: ${summary}`
 };
