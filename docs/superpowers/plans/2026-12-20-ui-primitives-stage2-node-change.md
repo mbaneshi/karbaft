@@ -910,15 +910,15 @@ git add web/dashboard crates/core/tests/fixtures && git commit -m "feat(dashboar
 - Create: `docs/adr/0034-change.md` (the next free number after Task 6's)
 - Modify: `KERNEL.md` (a row under Proposed), `docs/adr/README.md`, `crates/core/tests/architecture.rs`
 
-- [ ] **Step 1: Set the limit to what 2b added**, as in Task 6, against `origin/feat/ui-node-change` and its limit. Comment: "Raised to N by Change, one list of operations on a page (UI primitives stage 2b, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 2: Write the ADR.** Decision: a page is edited through one list of operations (`ChangeOp`: add, remove, move, set, style, variant) applied in order on the server and checked once at the end; `page.change` is the one command, used by the dashboard editor and the assistant; a page change is one call inside a changeset, which stays a separate previewable batch (U4, AI P3); `page.set_block` and `page.add_block` are aliases for one release; creating a page and restoring a revision stay whole-page writes. Consequences: the editor's operations exist on the server, so a person and the assistant have the same powers; the dashboard's diff and the kernel's apply share one case file; `Wrap`, `Unwrap`, `Pin` and `Detach` arrive with compositions (map stage 5); the aliases go in the release after.
-- [ ] **Step 3: Ledger row** under Proposed: "Change: one list of operations on a page, applied and checked on the server" ([ADR 0034], #670), consumers "the dashboard page editor; the assistant's changesets", review by 2027-02-18. Add `page.change` to the consumers of the "Commands + Policy" row.
-- [ ] **Step 4: Run the kernel's own checks**
+- [x] **Step 1: Set the limit to what 2b added**, as in Task 6, against `origin/feat/ui-node-change` and its limit. Comment: "Raised to N by Change, one list of operations on a page (UI primitives stage 2b, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 2: Write the ADR.** Decision: a page is edited through one list of operations (`ChangeOp`: add, remove, move, set, style, variant) applied in order on the server and checked once at the end; `page.change` is the one command, used by the dashboard editor and the assistant; a page change is one call inside a changeset, which stays a separate previewable batch (U4, AI P3); `page.set_block` and `page.add_block` are aliases for one release; creating a page and restoring a revision stay whole-page writes. Consequences: the editor's operations exist on the server, so a person and the assistant have the same powers; the dashboard's diff and the kernel's apply share one case file; `Wrap`, `Unwrap`, `Pin` and `Detach` arrive with compositions (map stage 5); the aliases go in the release after.
+- [x] **Step 3: Ledger row** under Proposed: "Change: one list of operations on a page, applied and checked on the server" ([ADR 0034], #670), consumers "the dashboard page editor; the assistant's changesets", review by 2027-02-18. Add `page.change` to the consumers of the "Commands + Policy" row.
+- [x] **Step 4: Run the kernel's own checks**
 
 Run: `cargo test -p karb-core --test architecture --test sdk_boundary --test page_change --test node`
 Expected: all pass.
 
-- [ ] **Step 5: Commit, push, open the draft**
+- [x] **Step 5: Commit, push, open the draft**
 
 ```bash
 git add docs KERNEL.md crates/core/tests/architecture.rs

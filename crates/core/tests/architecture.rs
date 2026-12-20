@@ -93,8 +93,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
 /// Raised to 27,838 by Node, one envelope for anything visible (UI primitives
 /// stage 2a, `core-change`, #670): about 397 lines (27,436 before, 27,833 after).
-/// Change (UI primitives stage 2b, `core-change`, #670) raises it commit by
-/// commit by what each adds; its last commit sets the measured number.
+/// Raised to 28,271 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,833 before, 28,266 after).
 const CORE_LINE_BUDGET: usize = 28_271;
 
 #[test]

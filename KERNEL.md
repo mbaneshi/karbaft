@@ -26,7 +26,7 @@ In the kernel with two consumers; interface may still change. Each row carries i
 | Primitive | What it does | Consumers | Review by |
 |---|---|---|---|
 | Event log | Append-only, hash-chained record of every change with before/after ([ADR 0005](docs/adr/0005-event-log.md)) | settings, entity stores (site, leads, faq), changesets | 2027-02-05 |
-| Commands + Policy | Every action is a typed Command checked by a deny-by-default Policy, with agent autonomy levels ([ADR 0006](docs/adr/0006-commands.md)) | settings, generated entity commands (site, leads, faq), `page.*`, `changeset.*` | 2027-02-05 |
+| Commands + Policy | Every action is a typed Command checked by a deny-by-default Policy, with agent autonomy levels ([ADR 0006](docs/adr/0006-commands.md)) | settings, generated entity commands (site, leads, faq), `page.*` (including `page.change`), `changeset.*` | 2027-02-05 |
 | Ctx (Clock, IdGen) | Time and ids reach code only through a context, never globals | every write path (settings, entity stores, outbox, changesets) | 2027-02-05 |
 | Entity store | A Rust struct → table, JSON Schema, validated optimistic-locked storage and generated create/update/delete Commands | `site` (page, post), `leads` (lead), `faq` (faq_item) | 2027-02-05 |
 | Module registry | A module declares manifest, entities, settings and commands once; the registry builds tables, guarded commands and per-site enablement | `site`, `leads`, `faq` | 2027-02-05 |
@@ -34,6 +34,7 @@ In the kernel with two consumers; interface may still change. Each row carries i
 | Module public pages | A module declares pages (address, read-only loader, template, optional intake entity), ships templates and sitemap entries; boot-checked, served by the server without naming the module ([ADR 0026](docs/adr/0026-module-public-pages.md)) | `shop` (`/products`, `/products/{slug}`); planned second: booking's `/b/` pages | 2027-03-13 |
 | Definition | One checked table of `x-` keywords; blocks and records described in one format, each with a version ([ADR 0032](docs/adr/0032-definition-vocabulary.md), #670) | page blocks (`site`, `shop`) and records (every entity module) | 2027-02-18 |
 | Node | One envelope for anything visible, walked one way; a page stays stored as sections holding blocks ([ADR 0033](docs/adr/0033-node.md), #670) | page sections and blocks; the header and footer slots | 2027-02-18 |
+| Change | One list of operations on a page, applied and checked on the server ([ADR 0034](docs/adr/0034-change.md), #670) | the dashboard page editor; the assistant's changesets | 2027-02-18 |
 
 Moved from Candidates on 2026-12-07 with the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`). None is `admitted` yet: module-qualified identifiers (ADR 0022) and the SDK boundary (baseline §7) will still change their interfaces in H1.
 
