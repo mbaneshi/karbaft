@@ -17,6 +17,7 @@ pub mod eventlog;
 pub mod events;
 pub mod ids;
 pub mod jalali;
+pub mod jobs;
 pub mod module;
 pub mod module_db;
 pub mod notify;

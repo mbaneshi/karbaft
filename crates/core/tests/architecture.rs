@@ -99,7 +99,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// pairs are a theme choice and the derivation lives here.
 /// Raised to 28,305 by Change, one list of operations on a page (UI primitives
 /// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
-const CORE_LINE_BUDGET: usize = 28_305;
+/// Raised again by jobs, durable background work (`core-change`, #628); the
+/// last commit of that change sets the measured number.
+const CORE_LINE_BUDGET: usize = 29_000;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
