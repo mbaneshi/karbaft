@@ -261,6 +261,28 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
     )
 }
 
+/// The kernel's own jobs, under the module name `kernel`.
+fn kernel_jobs() -> Vec<(String, karb_core::jobs::JobDecl)> {
+    use karb_core::jobs::JobDecl;
+    [
+        JobDecl {
+            name: "proposal.sweep",
+            command: "proposal.sweep",
+            every: Duration::from_secs(600),
+            perms: &["proposal:system"],
+        },
+        JobDecl {
+            name: "inbox.notice",
+            command: "inbox.notice",
+            every: Duration::from_secs(1800),
+            perms: &["inbox:system"],
+        },
+    ]
+    .into_iter()
+    .map(|d| ("kernel".to_owned(), d))
+    .collect()
+}
+
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const OUTBOX_BATCH: u32 = 20;
 
@@ -615,6 +637,13 @@ async fn build_parts(
         engine.control.clone(),
         engine.budgets.clone(),
     );
+    // Two sources of the kernel's own, then whatever modules declare. A
+    // duplicate source name stops the boot with the kernel's message.
+    let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
+        vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
+    sources.extend(modules.inbox_sources());
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
+    karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
     let commands = Arc::new(commands);
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
@@ -623,14 +652,8 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
         commands.clone(),
-        modules.jobs(),
+        kernel_jobs().into_iter().chain(modules.jobs()).collect(),
     )?);
-    // Two sources of the kernel's own, then whatever modules declare. A
-    // duplicate source name stops the boot with the kernel's message.
-    let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
-        vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
-    sources.extend(modules.inbox_sources());
-    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
     // An approved proposal runs its command through the registry too.

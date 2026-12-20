@@ -388,3 +388,114 @@ async fn a_changeset_whose_preview_fails_is_still_listed() {
     assert_eq!(view.items[0].detail, json!({"stale": false, "pages": []}));
     assert_eq!(view.items[1].detail["pages"], json!(["about"]));
 }
+
+async fn propose_long(t: &T) {
+    let ctx = ctx_for(t, t.admin.clone());
+    t.props
+        .propose(
+            &ctx,
+            NewProposal {
+                origin: "engine",
+                key: "long",
+                command: "page.create",
+                input: &json!({"n": 9}),
+                summary: "long",
+                provenance: Provenance::Internal,
+                effect_key: None,
+                ttl: Some(Duration::days(3)),
+            },
+        )
+        .await
+        .unwrap();
+}
+
+/// `inbox.notice` on its own registry, run as the job would run it.
+async fn notice(t: &T) -> Value {
+    let inbox = Arc::new(inbox(t));
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    Inbox::register_commands(&inbox, t.pool.clone(), &mut commands);
+    let ctx = ctx_for(t, Actor::job(&["inbox:system"]));
+    commands.run(&ctx, "inbox.notice", json!({})).await.unwrap()
+}
+
+async fn link_owner_chat(t: &T) {
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('notify', '{"bale_chat_id":"chat-1"}', 1, 'system', '2026-01-01T00:00:00.000Z')"#,
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+}
+
+async fn outbox(t: &T) -> Vec<(String, String, String)> {
+    sqlx::query_as("SELECT channel, recipient, body FROM outbox ORDER BY rowid")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap()
+}
+
+async fn noticed_events(t: &T) -> Vec<Option<String>> {
+    sqlx::query_scalar("SELECT after FROM event_log WHERE event = 'inbox.noticed' ORDER BY seq")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_notice_is_sent_once_in_a_day() {
+    let t = setup().await;
+    link_owner_chat(&t).await;
+    propose(&t, 1).await;
+    propose(&t, 2).await;
+    assert_eq!(notice(&t).await, json!({"waiting": 2, "noticed": 1}));
+    assert_eq!(notice(&t).await, json!({"waiting": 2, "noticed": 0}));
+    assert_eq!(outbox(&t).await.len(), 1);
+    let ev = noticed_events(&t).await;
+    assert_eq!(ev.len(), 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(ev[0].as_deref().unwrap()).unwrap(),
+        json!({"waiting": 2})
+    );
+}
+
+#[tokio::test]
+async fn the_notice_is_sent_again_after_a_day() {
+    let t = setup().await;
+    link_owner_chat(&t).await;
+    propose_long(&t).await;
+    assert_eq!(notice(&t).await["noticed"], 1);
+    *t.clock.0.lock().unwrap() += Duration::hours(25);
+    assert_eq!(notice(&t).await, json!({"waiting": 1, "noticed": 1}));
+    assert_eq!(outbox(&t).await.len(), 2);
+    assert_eq!(noticed_events(&t).await.len(), 2);
+}
+
+#[tokio::test]
+async fn no_notice_when_nothing_waits_or_no_channel_is_set() {
+    let t = setup().await;
+    link_owner_chat(&t).await;
+    assert_eq!(notice(&t).await, json!({"waiting": 0, "noticed": 0}));
+    assert!(outbox(&t).await.is_empty() && noticed_events(&t).await.is_empty());
+    sqlx::query("DELETE FROM settings WHERE \"group\" = 'notify'")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    propose(&t, 1).await;
+    assert_eq!(notice(&t).await, json!({"waiting": 1, "noticed": 0}));
+    assert!(outbox(&t).await.is_empty() && noticed_events(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_notice_text_has_only_the_count() {
+    let t = setup().await;
+    link_owner_chat(&t).await;
+    for n in 1..=3 {
+        propose(&t, n).await;
+    }
+    notice(&t).await;
+    let sent = outbox(&t).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "bale");
+    assert_eq!(sent[0].2, "۳ مورد در صندوق تأیید منتظر تصمیم شماست.");
+}

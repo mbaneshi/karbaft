@@ -29,6 +29,27 @@ async fn the_server_boots_with_the_declared_jobs() {
 }
 
 #[tokio::test]
+async fn the_kernel_jobs_are_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let ctx = at(owner(), "2026-12-21T09:00:00Z".parse().unwrap());
+    let out = state
+        .commands
+        .run(&ctx, "job.list", json!({}))
+        .await
+        .unwrap();
+    let items = out["items"].as_array().unwrap();
+    for (name, every_secs) in [("proposal.sweep", 600), ("inbox.notice", 1800)] {
+        let job = items
+            .iter()
+            .find(|j| j["name"] == name)
+            .unwrap_or_else(|| panic!("job {name} is listed"));
+        assert_eq!(job["module"], "kernel", "{name}");
+        assert_eq!(job["every_secs"], every_secs, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn the_jobs_task_is_started() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();

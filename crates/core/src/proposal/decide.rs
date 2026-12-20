@@ -61,9 +61,10 @@ impl Proposals {
         assert!(previous.is_none(), "two guards for origin {origin}");
     }
 
-    /// Registers `proposal.decide`.
+    /// Registers `proposal.decide` and `proposal.sweep`.
     pub fn register_commands(&self, commands: &mut Commands) {
         commands.register(DecideProposal(self.clone()));
+        self.register_sweep(commands);
     }
 
     /// Human actors only, one decision at a time. A rejection runs nothing,

@@ -3,10 +3,20 @@
 //! [`InboxSource`]; the [`Inbox`] merges them, oldest first. It decides
 //! nothing: every item carries the command that approves or rejects it.
 
+use crate::clock::to_db;
+use crate::command::{Autonomy, Command, CommandError, Commands};
 use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
+use crate::jalali::persian_digits;
+use crate::notify;
 use async_trait::async_trait;
+use chrono::Duration;
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
+use serde_json::json;
+use sqlx::SqlitePool;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -103,5 +113,86 @@ impl Inbox {
             }
         }
         total
+    }
+}
+
+/// The owner hears at most once in this many hours that something waits.
+pub const NOTICE_EVERY_HOURS: i64 = 24;
+
+impl Inbox {
+    /// Registers `inbox.notice`, which a job runs.
+    pub fn register_commands(inbox: &Arc<Inbox>, pool: SqlitePool, commands: &mut Commands) {
+        commands.register(Notice {
+            inbox: inbox.clone(),
+            pool,
+        });
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoticeInput {}
+
+struct Notice {
+    inbox: Arc<Inbox>,
+    pool: SqlitePool,
+}
+
+#[async_trait]
+impl Command for Notice {
+    const NAME: &'static str = "inbox.notice";
+    const DESCRIPTION: &'static str =
+        "Tells the owner, at most once a day, how many items wait in the inbox.";
+    const PERMISSION: &'static str = "inbox:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = NoticeInput;
+    type Output = Value;
+
+    /// The text holds the count and nothing else. One `inbox.noticed` event
+    /// marks each send; no channel set up means nothing is written.
+    async fn execute(&self, ctx: &Ctx, _: NoticeInput) -> Result<Value, CommandError> {
+        let waiting = self.inbox.count().await;
+        if waiting == 0 {
+            return Ok(json!({"waiting": 0, "noticed": 0}));
+        }
+        let since = to_db(ctx.clock.now() - Duration::hours(NOTICE_EVERY_HOURS));
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(anyhow::Error::from)?;
+        let recent: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM event_log WHERE event = 'inbox.noticed' AND at >= ? LIMIT 1",
+        )
+        .bind(&since)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if recent.is_some() {
+            return Ok(json!({"waiting": waiting, "noticed": 0}));
+        }
+        let text = format!(
+            "{} مورد در صندوق تأیید منتظر تصمیم شماست.",
+            persian_digits(&waiting.to_string())
+        );
+        if !notify::owner_via(&mut tx, ctx, &text, true, false).await? {
+            return Ok(json!({"waiting": waiting, "noticed": 0}));
+        }
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some(Self::NAME),
+            NewEvent {
+                entity_type: "inbox",
+                entity_id: "notice",
+                event: "inbox.noticed",
+                before: None,
+                after: Some(json!({ "waiting": waiting })),
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        Ok(json!({"waiting": waiting, "noticed": 1}))
     }
 }

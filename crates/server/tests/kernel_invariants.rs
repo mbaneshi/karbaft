@@ -811,6 +811,26 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        // One proposal past its expiry. A sweep that also blanked old text
+        // would write a second event in a second transaction, which the
+        // atomicity probe cannot allow; both paths are covered in
+        // `crates/core/tests/proposal.rs`.
+        "proposal.sweep" => {
+            file_proposal(w, "k1", "k1-key").await;
+            sqlx::query("UPDATE proposal SET expires_at = ? WHERE id = 'k1-proposal'")
+                .bind(karb_core::clock::to_db(
+                    w.state.clock.now() - chrono::Duration::hours(1),
+                ))
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            json!({})
+        }
+        // One item waits and the owner's chat is linked: a notice is queued.
+        "inbox.notice" => {
+            file_proposal(w, "k1", "k1-key").await;
+            json!({})
+        }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         // A staff booking into a free slot of its own clinic.
@@ -1515,6 +1535,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",
+    // Not read only: queues the owner's notice (outbox, infrastructure) and
+    // appends its event, so the probe sees no business change.
+    "inbox.notice",
 ];
 
 /// K1 companion: a command that changes business data writes at least one

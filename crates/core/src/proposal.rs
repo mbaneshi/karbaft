@@ -17,8 +17,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 mod decide;
+mod sweep;
 
 pub use decide::{ApproveGuard, DECIDED, EXPIRED, refused};
+pub use sweep::BLANK_AFTER_DAYS;
 
 /// The default wait for a decision.
 pub const DEFAULT_TTL_HOURS: i64 = 24;
