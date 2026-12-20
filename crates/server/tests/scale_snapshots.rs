@@ -11,7 +11,7 @@
 use axum::{
     Router,
     body::Body,
-    http::{Request, StatusCode, header},
+    http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
 use karb_core::{auth::create_user, config::Config, ctx::Ctx, site::builtin_blocks};
@@ -231,4 +231,19 @@ fn the_storefront_injection_marker_is_kept() {
     ))
     .unwrap();
     assert_eq!(base.matches("</style>\n{%- if theme.look %}").count(), 1);
+}
+
+#[test]
+fn no_screen_size_is_written_by_hand() {
+    for file in ["base.html", "looks.html"] {
+        let path = format!("{}/../../themes/default/{file}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap();
+        for (i, _) in text.match_indices("@media") {
+            // The query up to its first `)`: a width there must be a template value.
+            let query = &text[i..i + text[i..].find(')').unwrap()];
+            if query.contains("width") {
+                assert!(query.contains("{{ theme.screen."), "{file}: {query}");
+            }
+        }
+    }
 }

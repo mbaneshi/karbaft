@@ -414,7 +414,7 @@ Template edits (each a literal replaced by its value; nothing else moves):
 - `looks.html`: in each of the ten branches, replace the `html[data-look="<id>"]{...}` text after `<style>` with `{{ theme.look_css }}`; in the bento branch, `@media(min-width:40rem)` becomes `@media(min-width:{{ theme.screen.tablet }})`. The motif rules stay exactly as written. Change the first comment line to say the values come from `design/tokens/looks.json` and the rules are each look's motif.
 - `base.html`: `@media (min-width: 40rem)` becomes `{{ theme.screen.tablet }}`, `@media (min-width: 48rem)` becomes `{{ theme.screen.desktop }}`, `@media (max-width: 22rem)` becomes `{{ theme.screen.small }}`; `main { ... max-width: 56rem; ...}` reads `{{ theme.width.page }}`; `.prose.lead { ... max-inline-size: 40rem; }` reads `{{ theme.width.narrow }}`; `h1 { ... font-size: clamp(2rem, 6vw, 3.5rem); ...}` reads `{{ theme.type.display }}`. Leave the line `</style>` followed by `{%- if theme.look %}{% include "looks.html" %}{% endif %}` exactly as it is (the storefront marker).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/theme_scale.rs
@@ -429,10 +429,10 @@ Template edits (each a literal replaced by its value; nothing else moves):
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale a_look && cargo test -p karb-server --test scale_snapshots no_screen`. Expected: `look_css` not found; the guard names `base.html`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-core --test theme_scale --test theme_look && cargo test -p karb-server --test scale_snapshots --test page_snapshots --test language_public --test looks --test public_site --test theme_preview --test module_pages --test booking_flow`. Expected: all pass; every snapshot unchanged. A difference of whitespace is a bug in the template edit.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale a_look && cargo test -p karb-server --test scale_snapshots no_screen`. Expected: `look_css` not found; the guard names `base.html`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-core --test theme_scale --test theme_look && cargo test -p karb-server --test scale_snapshots --test page_snapshots --test language_public --test looks --test public_site --test theme_preview --test module_pages --test booking_flow`. Expected: all pass; every snapshot unchanged. A difference of whitespace is a bug in the template edit.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates themes && git commit -m "feat(theme): a look's values are data; screens, widths and the heading size come from the scales (#670)"

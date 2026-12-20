@@ -309,17 +309,41 @@ pub(crate) async fn base_ctx_in(
         None => theme(state).await,
     };
     let css = crate::tokens::site_css(&theme);
-    let theme = context! {
-        css => Value::from_safe_string(css.to_string()),
-        preset => theme.preset.id(),
-        derivation_version => theme.derivation_version,
-        type_pair => Value::from(Serde(&theme.type_pair)),
-        roundness => Value::from(Serde(&theme.roundness)),
-        density => Value::from(Serde(&theme.density)),
-        motion => Value::from(Serde(&theme.motion)),
+    // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
+    // so it is safe inside a `<style>`.
+    let scales = theme.scales();
+    let safe = |c: &karb_core::theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
+    let theme = Value::from(std::collections::BTreeMap::from([
+        ("css", Value::from_safe_string(css.to_string())),
+        ("preset", Value::from(theme.preset.id())),
+        ("derivation_version", Value::from(theme.derivation_version)),
+        ("type_pair", Value::from(Serde(&theme.type_pair))),
+        ("roundness", Value::from(Serde(&theme.roundness))),
+        ("density", Value::from(Serde(&theme.density))),
+        ("motion", Value::from(Serde(&theme.motion))),
         // `classic` is how every site looked before looks existed: no attribute.
-        look => match Value::from(Serde(&theme.look)).as_str() { Some("classic") | None => Value::UNDEFINED, Some(l) => Value::from(l) },
-    };
+        (
+            "look",
+            match theme.look.as_str() {
+                "classic" => Value::UNDEFINED,
+                l => Value::from(l),
+            },
+        ),
+        ("look_css", Value::from_safe_string(theme.look_css())),
+        (
+            "screen",
+            context! { small => safe(&scales.screen.small), tablet => safe(&scales.screen.tablet), desktop => safe(&scales.screen.desktop) },
+        ),
+        (
+            "width",
+            context! { narrow => safe(&scales.width.narrow), page => safe(&scales.width.page) },
+        ),
+        // A list of pairs, not `context!`: `type` is a Rust keyword.
+        (
+            "type",
+            context! { display => safe(&scales.type_.steps.display) },
+        ),
+    ]));
     (site, theme)
 }
 

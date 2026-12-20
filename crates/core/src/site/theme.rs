@@ -12,6 +12,7 @@ use crate::theme::{
     self, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb, Roundness,
     TypePair, scale,
 };
+use scale::Scales;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -239,6 +240,36 @@ impl ThemeSettings {
                 .derive()
                 .expect("the default theme derives")
         })
+    }
+
+    /// The resolved scales for this theme's choices. Scales never read a
+    /// colour, so a theme whose colours do not parse still has them.
+    pub fn scales(&self) -> Scales {
+        Scales::of(&Input {
+            type_pair: self.type_pair,
+            roundness: self.roundness,
+            density: self.density,
+            motion: self.motion,
+            ..Input::with_colors(Rgb(0, 0, 0), Rgb(0, 0, 0))
+        })
+    }
+
+    /// The value part of the look's rule:
+    /// `html[data-look="<id>"]{--radius-card:..;--radius-control:..}`, the
+    /// look's values in `LOOK_TOKENS` order; "" for a look that sets none.
+    pub fn look_css(&self) -> String {
+        let Some(look) = scale::look(self.look.as_str()).filter(|l| !l.set.is_empty()) else {
+            return String::new();
+        };
+        let values: Vec<String> = scale::LOOK_TOKENS
+            .iter()
+            .filter_map(|k| {
+                look.set
+                    .get(*k)
+                    .map(|v| format!("{}:{}", theme::css_name(k), v.as_str()))
+            })
+            .collect();
+        format!("html[data-look=\"{}\"]{{{}}}", look.id, values.join(";"))
     }
 
     /// v1 → v2 (Rangnameh Part 1): `primary`/`accent` → a custom brand,

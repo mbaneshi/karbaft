@@ -330,3 +330,61 @@ fn css_refuses_what_could_break_out_of_a_rule() {
     }
     assert!(Css::try_from("x".repeat(65)).is_err());
 }
+
+// ---- Task 5: a look is its values plus a motif ----
+
+/// The value part of each look's rule in themes/default/looks.html as it
+/// stood at Task 1 (before the values moved into looks.json).
+const LOOK_RULES: [(&str, &str); 10] = [
+    (
+        "soft",
+        r#"html[data-look="soft"]{--radius-card:1.5rem;--radius-control:999px}"#,
+    ),
+    (
+        "minimal",
+        r#"html[data-look="minimal"]{--radius-card:0;--radius-control:0;--font-heading-weight:300}"#,
+    ),
+    (
+        "civic",
+        r#"html[data-look="civic"]{--radius-card:.25rem;--radius-control:.25rem;--font-heading-weight:700}"#,
+    ),
+    (
+        "editorial",
+        r#"html[data-look="editorial"]{--radius-card:0;--radius-control:0;--font-heading-weight:300}"#,
+    ),
+    (
+        "bento",
+        r#"html[data-look="bento"]{--radius-card:1.75rem;--radius-control:1rem}"#,
+    ),
+    (
+        "neo",
+        r#"html[data-look="neo"]{--radius-card:.5rem;--radius-control:.5rem;--font-heading-weight:900}"#,
+    ),
+    (
+        "nature",
+        r#"html[data-look="nature"]{--radius-card:2.5rem;--radius-control:999px}"#,
+    ),
+    (
+        "haft-rang",
+        r#"html[data-look="haft-rang"]{--radius-card:1rem;--radius-control:999px}"#,
+    ),
+    (
+        "girih",
+        r#"html[data-look="girih"]{--radius-card:0;--radius-control:0;--font-heading-weight:500}"#,
+    ),
+    (
+        "orosi",
+        r#"html[data-look="orosi"]{--radius-card:.5rem;--radius-control:.5rem}"#,
+    ),
+];
+
+#[test]
+fn a_look_is_its_values_plus_a_motif() {
+    for (id, rule) in LOOK_RULES {
+        let mut v = serde_json::to_value(ThemeSettings::default()).unwrap();
+        v["look"] = json!(id);
+        let t: ThemeSettings = serde_json::from_value(v).unwrap();
+        assert_eq!(t.look_css(), rule, "{id}");
+    }
+    assert_eq!(ThemeSettings::default().look_css(), "");
+}
