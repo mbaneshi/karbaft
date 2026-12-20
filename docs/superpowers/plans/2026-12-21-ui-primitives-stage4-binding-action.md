@@ -145,11 +145,11 @@ What the code lacks for a wider stage, said plainly: a read permission for an an
 
 No code changes.
 
-- [ ] **Step 1: The worktree.** `git fetch origin`; create `.worktrees/ui-stage4-binding` on a new branch `feat/ui-binding` from `origin/feat/ui-scale-style`; copy `.sid-identity` and `.envrc` from the repo root, run `direnv allow .`, append `ui-stage4-binding<TAB>feat/ui-binding` to `~/.local/share/karbaft-ops/lanes.tsv`.
-- [ ] **Step 2: Confirm the base.** Run `cargo test -p karb-core --test architecture --test node --test page_change --test definition --test theme_scale && cargo test -p karb-server --test page_snapshots --test scale_snapshots --test language_public --test forms --test module_blocks --test module_pages --test h0_safety`. Expected: all pass without `UPDATE_GOLDEN`. If any does not, stop and report to the founder's session: it is a fault of the base.
-- [ ] **Step 3: Read what stage 3 merged** and write down, for the pull request, every difference from what this plan names: `Block`'s fields (3b adds `style`), `node::refuse_common`, `node::style_allowed`, `change::check_new` and `apply_tree`'s parameters, `node::style_schema`, the `x-style` keyword, `SchemaForm.svelte`'s `group` widget, the section and block style `<details>` in `widgets/Blocks.svelte`, and the current line numbers of `render_block`, `render_page_in` and `module_block_data` in `crates/server/src/public.rs`.
-- [ ] **Step 4: Check the AI program's state.** Note whether `Commands::submit`, `Proposals` or Read projection exist on the base (`grep -rn "fn submit\|AGENT_FIELDS\|x-agent" crates/core/src`). Nothing in this plan depends on them; if they exist, say so in the pull request and confirm nothing here defines them again.
-- [ ] **Step 5: Record the numbers and make room.** Write down `find crates/core/src -name '*.rs' | xargs cat | wc -l` and the limit. Raise `CORE_LINE_BUDGET` by 600 as working room with the comment "Working room for UI primitives stage 4a; Task 8 sets the measured number." Commit: `git commit -am "test(kernel): working room for UI primitives stage 4a (#670)"`.
+- [x] **Step 1: The worktree.** `git fetch origin`; create `.worktrees/ui-stage4-binding` on a new branch `feat/ui-binding` from `origin/feat/ui-scale-style`; copy `.sid-identity` and `.envrc` from the repo root, run `direnv allow .`, append `ui-stage4-binding<TAB>feat/ui-binding` to `~/.local/share/karbaft-ops/lanes.tsv`.
+- [x] **Step 2: Confirm the base.** Run `cargo test -p karb-core --test architecture --test node --test page_change --test definition --test theme_scale && cargo test -p karb-server --test page_snapshots --test scale_snapshots --test language_public --test forms --test module_blocks --test module_pages --test h0_safety`. Expected: all pass without `UPDATE_GOLDEN`. If any does not, stop and report to the founder's session: it is a fault of the base.
+- [x] **Step 3: Read what stage 3 merged** and write down, for the pull request, every difference from what this plan names: `Block`'s fields (3b adds `style`), `node::refuse_common`, `node::style_allowed`, `change::check_new` and `apply_tree`'s parameters, `node::style_schema`, the `x-style` keyword, `SchemaForm.svelte`'s `group` widget, the section and block style `<details>` in `widgets/Blocks.svelte`, and the current line numbers of `render_block`, `render_page_in` and `module_block_data` in `crates/server/src/public.rs`.
+- [x] **Step 4: Check the AI program's state.** Note whether `Commands::submit`, `Proposals` or Read projection exist on the base (`grep -rn "fn submit\|AGENT_FIELDS\|x-agent" crates/core/src`). Nothing in this plan depends on them; if they exist, say so in the pull request and confirm nothing here defines them again.
+- [x] **Step 5: Record the numbers and make room.** (Skipped by the brief: no working room; the limit rises with each commit that adds kernel lines. Base: 29,200 lines, limit 29,205.) Write down `find crates/core/src -name '*.rs' | xargs cat | wc -l` and the limit. Raise `CORE_LINE_BUDGET` by 600 as working room with the comment "Working room for UI primitives stage 4a; Task 8 sets the measured number." Commit: `git commit -am "test(kernel): working room for UI primitives stage 4a (#670)"`.
 
 ### Task 1: Freeze what bound blocks and forms do today
 
@@ -163,7 +163,7 @@ No code changes. Snapshots on the unchanged base, so every later task of both pa
 
 The file starts with `#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]`.
 
-- [ ] **Step 1: Write `bound_blocks_render_unchanged`.**
+- [x] **Step 1: Write `bound_blocks_render_unchanged`.**
 
 ```rust
 /// One site with: six posts (five published with distinct `published_at`, one of them titled
@@ -184,7 +184,7 @@ The file starts with `#![cfg(all(feature = "leads", feature = "appointments", fe
 async fn bound_blocks_render_unchanged();
 ```
 
-- [ ] **Step 2: Write `form_outcomes_are_unchanged`.** The intake limiter allows 5 posts per address per 10 minutes, so each group runs on a fresh site (`demo_site` again) and posts at most four times.
+- [x] **Step 2: Write `form_outcomes_are_unchanged`.** The intake limiter allows 5 posts per address per 10 minutes, so each group runs on a fresh site (`demo_site` again) and posts at most four times.
 
 ```rust
 /// Page `contact` with a default form (target lead) and a compact form (target lead);
@@ -204,8 +204,8 @@ async fn bound_blocks_render_unchanged();
 async fn form_outcomes_are_unchanged();
 ```
 
-- [ ] **Step 3: Generate on the unchanged base, twice.** `UPDATE_GOLDEN=1 cargo test -p karb-server --test binding_snapshots`, then the same without `UPDATE_GOLDEN`. Expected: the second run passes. A body that differs between runs (a date or a row id) is listed in an `UNSTABLE` constant with its reason, as `page_snapshots.rs` does, and named in the pull request. Open `bound_blocks.txt`: the three addresses must have three different hashes (two equal hashes mean the setup did not reach the page).
-- [ ] **Step 4: Commit (the snapshots alone)**
+- [x] **Step 3: Generate on the unchanged base, twice.** `UPDATE_GOLDEN=1 cargo test -p karb-server --test binding_snapshots`, then the same without `UPDATE_GOLDEN`. Expected: the second run passes. A body that differs between runs (a date or a row id) is listed in an `UNSTABLE` constant with its reason, as `page_snapshots.rs` does, and named in the pull request. Open `bound_blocks.txt`: the three addresses must have three different hashes (two equal hashes mean the setup did not reach the page).
+- [x] **Step 4: Commit (the snapshots alone)**
 
 ```bash
 git add crates/server/tests && git commit -m "test(site): snapshots of bound blocks and of every form outcome, taken before Binding and Action (#670)"
