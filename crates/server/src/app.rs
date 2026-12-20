@@ -608,6 +608,10 @@ pub async fn build_app_with(
         .merge(crate::app_mounts::routes(&state))
         .merge(public::public_router())
         .fallback(public::fallback)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::seo::inject_head,
+        ))
         .with_state(state.clone());
     Ok((app, state))
 }
