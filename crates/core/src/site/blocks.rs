@@ -11,7 +11,7 @@
 //! performance or security fixes. Variants are never removed while a page
 //! may use one; `deprecated` hides one from the catalogue instead.
 
-use crate::definition::{Translatable, translatable};
+use crate::definition::{Definition, Kind, Translatable, VariantInfo, translatable};
 use crate::module_db::Read;
 use crate::public_page::PageFuture;
 use schemars::JsonSchema;
@@ -64,6 +64,18 @@ pub struct BlockDef {
     /// At least one; the first is the default.
     pub variants: &'static [Variant],
     pub slot: Slot,
+    /// The version of this type's Definition.
+    pub version: u32,
+}
+
+impl Slot {
+    pub fn name(self) -> &'static str {
+        match self {
+            Slot::Page => "page",
+            Slot::Header => "header",
+            Slot::Footer => "footer",
+        }
+    }
 }
 
 impl BlockDef {
@@ -81,25 +93,36 @@ impl BlockDef {
         &fixtures()[self.type_]
     }
 
+    /// This type's Definition, with `fixture` as its one sample.
+    pub fn definition(&self, fixture: &Value) -> Definition {
+        let variants = self.variants.iter().filter(|v| !v.deprecated);
+        Definition {
+            kind: Kind::Block,
+            type_: self.type_.to_owned(),
+            version: self.version,
+            label: self.label.to_owned(),
+            hint: self.hint.to_owned(),
+            description: self.description.to_owned(),
+            icon: Some(self.icon.to_owned()),
+            group: Some(self.group.to_owned()),
+            region: Some(self.slot.name()),
+            schema: self.schema.clone(),
+            variants: variants
+                .map(|v| VariantInfo {
+                    id: v.id.to_owned(),
+                    label: v.label.to_owned(),
+                    hint: v.hint.to_owned(),
+                    description: v.description.to_owned(),
+                })
+                .collect(),
+            slots: Vec::new(),
+            fixtures: vec![fixture.clone()],
+        }
+    }
+
     /// The catalogue entry as the dashboard and the agent read it.
     pub fn describe(&self) -> Value {
-        let variants: Vec<Value> = self
-            .variants
-            .iter()
-            .filter(|v| !v.deprecated)
-            .map(|v| json!({"id": v.id, "label": v.label, "hint": v.hint, "description": v.description}))
-            .collect();
-        json!({
-            "type": self.type_,
-            "label": self.label,
-            "hint": self.hint,
-            "icon": self.icon,
-            "group": self.group,
-            "description": self.description,
-            "variants": variants,
-            "schema": self.schema,
-            "fixture": self.fixture(),
-        })
+        self.definition(self.fixture()).to_json()
     }
 }
 
@@ -135,9 +158,7 @@ struct ModuleEntry {
 static MODULE_BLOCKS: RwLock<Vec<ModuleEntry>> = RwLock::new(Vec::new());
 
 fn describe_entry(def: &BlockDef, fixture: &Value) -> Value {
-    let mut d = def.describe();
-    d["fixture"] = fixture.clone();
-    d
+    def.definition(fixture).to_json()
 }
 
 /// The boot checks on one declared block; the error names module and block.
@@ -696,6 +717,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "plain", "ساده", "blocks/hero.html", "متن ساده از راست، بدون کادر.", "Start-aligned text with no panel, for quiet, text-led sites.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "text",
@@ -710,6 +732,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "lead", "درشت", "blocks/text.html", "متن درشت‌تر، برای مقدمه یا جملهٔ مهم.", "Larger, narrower text for an introduction or a key statement.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "cards",
@@ -725,6 +748,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "strip", "نوار", "blocks/cards.html", "یک ردیف باریک از چند نکتهٔ کوتاه.", "A slim single row of short points, a few words each; for reassurance under an opening.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "image_text",
@@ -739,6 +763,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "image-end", "تصویر در پایان", "blocks/image_text.html", "متن سمت راست، تصویر سمت چپ.", "Text on the start side, image on the end (left) side.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "image",
@@ -753,6 +778,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "wide", "پهن", "blocks/image.html", "تمام‌عرض، برای عکسی چشمگیر.", "Full width of the content area, for a striking photo.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "gallery",
@@ -767,6 +793,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "scroll", "نوار لغزان", "blocks/gallery.html", "یک ردیف که با کشیدن جابه‌جا می‌شود.", "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "services",
@@ -781,6 +808,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "cards", "کارت‌ها", "blocks/services.html", "هر خدمت در یک کارت، قیمت پایین آن.", "One card per service with the price at the bottom.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "team",
@@ -795,6 +823,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "list", "فهرست", "blocks/team.html", "هر نفر در یک ردیف، معرفی کنار عکس.", "One person per row with the bio beside the photo.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "testimonials",
@@ -809,6 +838,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "quote", "نقل‌قول بزرگ", "blocks/testimonials.html", "نقل‌قول‌های بزرگ زیر هم؛ برای یک تا سه نظر.", "Large quotes stacked, for one to three strong ones.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "faq",
@@ -823,6 +853,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "open", "همه باز", "blocks/faq.html", "همهٔ پاسخ‌ها پیدا؛ برای فهرست کوتاه.", "Every answer shown; for a short list.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "hours",
@@ -837,6 +868,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "compact", "فشرده", "blocks/hours.html", "ردیف‌های ساده، برای برنامهٔ کوتاه.", "Plain rows, for a sidebar-like spot or a short schedule.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "contact",
@@ -851,6 +883,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "split", "دو ستون", "blocks/contact.html", "نشانی در راست، راه‌های تماس در چپ.", "Address and map link on the start side, ways to reach you on the end side.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "actions",
@@ -865,6 +898,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "inline", "در متن", "blocks/actions.html", "دکمه‌ها از راست، بدون کادر.", "Start-aligned buttons without a panel.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "before_after",
@@ -879,6 +913,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "stacked", "زیر هم", "blocks/before_after.html", "قبل بالا، بعد پایین، تمام‌عرض.", "Before above after, full width.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "posts",
@@ -893,6 +928,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "cards", "کارت‌ها", "blocks/posts.html", "هر نوشته در یک کارت.", "One card per post.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "form",
@@ -907,6 +943,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "compact", "فشرده", "blocks/form.html", "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.", "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "booking",
@@ -920,6 +957,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "default", "معمولی", "blocks/booking.html", "گام‌ها زیر هم، روی کادر.", "Steps one under another on a raised panel; every choice is a button.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "header",
@@ -934,6 +972,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "centered", "وسط‌چین", "blocks/header.html", "نام وسط، منو زیر آن.", "Name centred above a centred menu.";
                 ],
                 slot: Slot::Header,
+                version: 1,
             },
             BlockDef {
                 type_: "footer",
@@ -948,6 +987,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "columns", "ستونی", "blocks/footer.html", "نام و یادداشت یک طرف، پیوندها طرف دیگر.", "The site name and note on one side, the links on the other.";
                 ],
                 slot: Slot::Footer,
+                version: 1,
             },
         ]
     })

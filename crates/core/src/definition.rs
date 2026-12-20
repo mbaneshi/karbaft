@@ -235,3 +235,48 @@ pub fn translatable(schema: &Value) -> Translatable {
     }
     t
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Block,
+    Record,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct VariantInfo {
+    pub id: String,
+    pub label: String,
+    pub hint: String,
+    pub description: String,
+}
+
+/// One description of a type, a page block or a record, in one format.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Definition {
+    pub kind: Kind,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub version: u32,
+    pub label: String,
+    pub hint: String,
+    pub description: String,
+    pub icon: Option<String>,
+    pub group: Option<String>,
+    /// Where a block may go: "page", "header" or "footer". `None` for a record.
+    pub region: Option<&'static str>,
+    /// JSON Schema plus the vocabulary.
+    pub schema: Value,
+    /// Not deprecated, first is the default. Empty for a record.
+    pub variants: Vec<VariantInfo>,
+    /// Named holes of a composition (map stage 5). Always empty in this stage.
+    pub slots: Vec<String>,
+    pub fixtures: Vec<Value>,
+}
+
+impl Definition {
+    /// The served form, as the dashboard and the agent read it.
+    pub fn to_json(&self) -> Value {
+        serde_json::to_value(self).expect("a Definition serializes")
+    }
+}

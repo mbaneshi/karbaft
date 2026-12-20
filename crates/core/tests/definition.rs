@@ -233,6 +233,7 @@ fn slider_block() -> ModuleBlock {
                 deprecated: false,
             }])),
             slot: Slot::Page,
+            version: 1,
         },
         group_label: "یادداشت‌ها",
         fixture: json!({"text": "سلام"}),
@@ -341,4 +342,118 @@ fn unmarked_fields_are_not_translatable() {
         "c": marked()
     }});
     assert_eq!(karb_core::definition::translatable(&s).props, ["c"]);
+}
+
+// --- one Definition for blocks and records ---------------------------------
+
+fn keys(v: &serde_json::Value) -> Vec<String> {
+    v.as_object().expect("an object").keys().cloned().collect()
+}
+
+#[test]
+fn a_block_and_a_record_are_described_by_the_same_keys() {
+    use karb_core::entity::EntityDef;
+    let hero = karb_core::site::block_def("hero").unwrap();
+    let block = hero.definition(hero.fixture()).to_json();
+    let record = EntityDef::of::<karb_core::site::Page>("site")
+        .definition()
+        .to_json();
+    assert_eq!(keys(&block), keys(&record));
+    assert_eq!(block["kind"], "block");
+    assert_eq!(record["kind"], "record");
+}
+
+#[test]
+fn a_block_definition_carries_its_region_version_variants_and_fixture() {
+    use karb_core::definition::Kind;
+    let hero = karb_core::site::block_def("hero").unwrap();
+    let d = hero.definition(hero.fixture());
+    assert_eq!(d.kind, Kind::Block);
+    assert_eq!(d.type_, "hero");
+    assert_eq!(d.version, 1);
+    assert_eq!(d.region, Some("page"));
+    assert_eq!(d.variants[0].id, "centered");
+    assert_eq!(d.fixtures, vec![hero.fixture().clone()]);
+    assert!(d.slots.is_empty());
+    assert_eq!(hero.describe(), d.to_json());
+    let header = karb_core::site::block_def("header").unwrap();
+    assert_eq!(header.definition(header.fixture()).region, Some("header"));
+    let footer = karb_core::site::block_def("footer").unwrap();
+    assert_eq!(footer.definition(footer.fixture()).region, Some("footer"));
+}
+
+#[test]
+fn a_deprecated_variant_is_not_described() {
+    let mut b = slider_block().def;
+    b.variants = Box::leak(Box::new([
+        Variant {
+            id: "old",
+            label: "کهنه",
+            hint: "قدیمی.",
+            description: "Old.",
+            template: "vb2/n.html",
+            deprecated: true,
+        },
+        Variant {
+            id: "new",
+            label: "نو",
+            hint: "تازه.",
+            description: "New.",
+            template: "vb2/n.html",
+            deprecated: false,
+        },
+    ]));
+    let d = b.definition(&json!({"text": "x"}));
+    let ids: Vec<&str> = d.variants.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(ids, ["new"]);
+}
+
+#[test]
+fn a_record_definition_reads_its_menu_keywords() {
+    use karb_core::definition::Kind;
+    use karb_core::entity::EntityDef;
+    let def = EntityDef::of::<karb_core::site::Page>("site");
+    let d = def.definition();
+    assert_eq!(d.kind, Kind::Record);
+    assert_eq!(d.type_, "page");
+    assert_eq!(d.version, 1);
+    assert_eq!(d.icon.as_deref(), Some("file"));
+    assert_eq!(
+        d.description,
+        def.schema["x-description"]
+            .as_str()
+            .expect("Page has x-description")
+    );
+    assert_eq!(d.region, None);
+    assert!(d.variants.is_empty() && d.slots.is_empty() && d.fixtures.is_empty());
+    assert_eq!(d.schema, def.schema);
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Good {
+    #[schemars(extend("x-label" = "عنوان"))]
+    title: String,
+}
+
+impl Entity for Good {
+    const TYPE: &'static str = "good_thing";
+    const LABEL: &'static str = "چیز";
+    const LABEL_PLURAL: &'static str = "چیزها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+#[tokio::test]
+async fn the_module_list_keeps_every_key_the_dashboard_reads() {
+    let reg = boot(vec![module("vb3", |m| m.entity::<Good>())])
+        .await
+        .unwrap();
+    let list = reg.list();
+    let e = &list[0]["entities"][0];
+    assert_eq!(e["type"], "good_thing");
+    assert_eq!(e["label"], "چیز");
+    assert_eq!(e["label_plural"], "چیزها");
+    assert_eq!(e["title_field"], "title");
+    assert_eq!(e["schema"]["properties"]["title"]["x-label"], "عنوان");
+    assert_eq!(e["version"], 1);
+    assert_eq!(e["kind"], "record");
 }
