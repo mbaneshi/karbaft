@@ -1,0 +1,378 @@
+//! Page SEO and structured data (NC-15, #439): the owner's title, description,
+//! canonical, noindex and JSON-LD kind per address, verification tags, an
+//! organization and a trust seal. Defaults (canonical, Open Graph, JSON-LD on
+//! every address) are opt-in per site. No kernel change: the module keys its
+//! rows by address, like redirects, and edits the page head on the way out.
+
+pub mod address;
+pub mod head;
+
+use head::{Facts, Meta, Post, Site};
+use karb_core::sdk::sqlx::SqlitePool;
+use karb_core::sdk::{Ctx, Entity, Module, ModuleBuilder, SqliteConnection, sqlx};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The matching key of an address; `/` is the home page.
+pub fn address_key(s: &str) -> Option<String> {
+    address::key(s)
+}
+
+fn media_id_ok(id: &str) -> bool {
+    id.is_empty() || (id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+fn https_ok(url: &str) -> bool {
+    url.is_empty()
+        || (url.starts_with("https://")
+            && !url.contains(['"', '<', '>', ' ', '\\'])
+            && !url.chars().any(char::is_control))
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["خودکار", "خدمت", "بدون داده‌های ساختاریافته"]))]
+pub enum Kind {
+    #[default]
+    Auto,
+    Service,
+    None,
+}
+
+/// What the owner set for one address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["address", "title", "description", "image", "noindex", "canonical", "kind"],
+    "x-icon" = "search",
+    "x-description" = "عنوان، توضیح و تصویر اشتراک هر نشانی برای موتورهای جستجو و پیش‌نمایش پیوند."
+))]
+pub struct SeoMeta {
+    #[schemars(length(min = 1, max = 500), extend("x-label" = "نشانی", "x-widget" = "text"))]
+    pub address: String,
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "عنوان", "x-widget" = "text"))]
+    pub title: String,
+    #[serde(default)]
+    #[schemars(length(max = 320), extend("x-label" = "توضیح", "x-widget" = "textarea"))]
+    pub description: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تصویر اشتراک", "x-widget" = "image_file"))]
+    pub image: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "در جستجو نیاید"))]
+    pub noindex: bool,
+    /// A path on this site; empty = the address itself.
+    #[serde(default)]
+    #[schemars(length(max = 500), extend("x-label" = "نشانی اصلی (canonical)", "x-widget" = "text"))]
+    pub canonical: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "داده‌های ساختاریافته"))]
+    pub kind: Kind,
+}
+
+impl Entity for SeoMeta {
+    const TYPE: &'static str = "seo_meta";
+    const LABEL: &'static str = "سئوی نشانی";
+    const LABEL_PLURAL: &'static str = "سئوی نشانی‌ها";
+    const TITLE_FIELD: &'static str = "address";
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "address",
+        "title",
+        "description",
+        "noindex",
+        "canonical",
+        "kind",
+    ];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        let mut e = vec![];
+        let s = |k: &str| data[k].as_str().unwrap_or_default();
+        if address_key(s("address")).is_none() {
+            e.push(("/address".to_owned(), "pattern".to_owned()));
+        }
+        if !media_id_ok(s("image")) {
+            e.push(("/image".to_owned(), "pattern".to_owned()));
+        }
+        let canonical = s("canonical");
+        if !canonical.is_empty() && !address::is_site_path(canonical) {
+            e.push(("/canonical".to_owned(), "pattern".to_owned()));
+        }
+        e
+    }
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> karb_core::sdk::anyhow::Result<()> {
+        refuse_duplicate(tx, id, data).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> karb_core::sdk::anyhow::Result<()> {
+        refuse_duplicate(tx, id, data).await
+    }
+}
+
+/// One row per address.
+async fn refuse_duplicate(
+    tx: &mut SqliteConnection,
+    id: &str,
+    data: &Value,
+) -> karb_core::sdk::anyhow::Result<()> {
+    let mine = address_key(data["address"].as_str().unwrap_or_default());
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM seo_seo_meta")
+        .fetch_all(&mut *tx)
+        .await?;
+    for (other, d) in rows {
+        let theirs = serde_json::from_str::<Value>(&d)
+            .ok()
+            .and_then(|v| address_key(v["address"].as_str().unwrap_or_default()));
+        if other != id && theirs.is_some() && theirs == mine {
+            karb_core::sdk::anyhow::bail!("this address already has an SEO row");
+        }
+    }
+    Ok(())
+}
+
+/// A `<meta name content>` verification tag (Google, Bing, Yandex, ...).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["name", "content"],
+    "x-icon" = "check",
+    "x-description" = "برچسب تأیید مالکیت سایت برای ابزارهای موتور جستجو."
+))]
+pub struct SeoTag {
+    #[schemars(length(min = 1, max = 60), extend("x-label" = "نام برچسب", "x-widget" = "text"))]
+    pub name: String,
+    #[schemars(length(min = 1, max = 200), extend("x-label" = "مقدار", "x-widget" = "text"))]
+    pub content: String,
+}
+
+impl Entity for SeoTag {
+    const TYPE: &'static str = "seo_tag";
+    const LABEL: &'static str = "برچسب تأیید";
+    const LABEL_PLURAL: &'static str = "برچسب‌های تأیید";
+    const TITLE_FIELD: &'static str = "name";
+    const AUDIT_VALUES: &'static [&'static str] = &["name"];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        let mut e = vec![];
+        let name = data["name"].as_str().unwrap_or_default();
+        if name.is_empty()
+            || !name.chars().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, ':' | '_' | '.' | '-')
+            })
+        {
+            e.push(("/name".to_owned(), "pattern".to_owned()));
+        }
+        let content = data["content"].as_str().unwrap_or_default();
+        if content.contains(['<', '>']) || content.chars().any(char::is_control) {
+            e.push(("/content".to_owned(), "pattern".to_owned()));
+        }
+        e
+    }
+}
+
+/// The site-wide row: defaults switch, organization and trust seal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["name", "defaults", "logo", "phone", "address", "profiles", "seal_image", "seal_link"],
+    "x-icon" = "building",
+    "x-description" = "معرفی سازمان برای موتورهای جستجو، و نشان اعتماد. فقط یک ردیف."
+))]
+pub struct SeoSite {
+    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام سازمان", "x-widget" = "text"))]
+    pub name: String,
+    /// Opt-in: canonical, Open Graph and JSON-LD on every public address.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "برچسب‌های خودکار برای همهٔ نشانی‌ها"))]
+    pub defaults: bool,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نشان (لوگو)", "x-widget" = "image_file"))]
+    pub logo: String,
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "تلفن", "x-widget" = "text"))]
+    pub phone: String,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "نشانی پستی", "x-widget" = "text"))]
+    pub address: String,
+    /// One https link per line (social profiles).
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "پیوند شبکه‌های اجتماعی (هر خط یکی)", "x-widget" = "textarea"))]
+    pub profiles: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تصویر نماد اعتماد", "x-widget" = "image_file"))]
+    pub seal_image: String,
+    #[serde(default)]
+    #[schemars(length(max = 500), extend("x-label" = "پیوند نماد اعتماد", "x-widget" = "text"))]
+    pub seal_link: String,
+}
+
+impl SeoSite {
+    fn site(&self) -> Site {
+        Site {
+            defaults: self.defaults,
+            name: self.name.clone(),
+            logo: self.logo.clone(),
+            phone: self.phone.clone(),
+            address: self.address.clone(),
+            same_as: self
+                .profiles
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            seal_image: self.seal_image.clone(),
+            seal_link: self.seal_link.clone(),
+        }
+    }
+}
+
+impl Entity for SeoSite {
+    const TYPE: &'static str = "seo_site";
+    const LABEL: &'static str = "سازمان و نماد اعتماد";
+    const LABEL_PLURAL: &'static str = "سازمان و نماد اعتماد";
+    const TITLE_FIELD: &'static str = "name";
+    const AUDIT_VALUES: &'static [&'static str] = &["name", "defaults"];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        let mut e = vec![];
+        let s = |k: &str| data[k].as_str().unwrap_or_default();
+        for k in ["logo", "seal_image"] {
+            if !media_id_ok(s(k)) {
+                e.push((format!("/{k}"), "pattern".to_owned()));
+            }
+        }
+        if !https_ok(s("seal_link")) {
+            e.push(("/seal_link".to_owned(), "pattern".to_owned()));
+        }
+        if !s("profiles").lines().all(|l| https_ok(l.trim())) {
+            e.push(("/profiles".to_owned(), "pattern".to_owned()));
+        }
+        e
+    }
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> karb_core::sdk::anyhow::Result<()> {
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM seo_seo_site")
+            .fetch_one(&mut *tx)
+            .await?;
+        if n > 1 {
+            karb_core::sdk::anyhow::bail!("there is only one organization row");
+        }
+        Ok(())
+    }
+}
+
+/// What the server knows about the request that the module cannot read.
+pub struct Request<'a> {
+    pub origin: &'a str,
+    pub path: &'a str,
+    pub post: Option<(String, String)>,
+}
+
+/// `html` with this site's SEO applied for the request; the page itself when
+/// nothing is set, the address is not a public page, or a read fails.
+pub async fn inject(pool: &SqlitePool, req: &Request<'_>, html: String) -> String {
+    let Some(key) = address_key(req.path) else {
+        return html;
+    };
+    let facts = match load(pool, req, key).await {
+        Ok(f) => f,
+        Err(e) => {
+            tracing::warn!(error = %e, "seo rows failed to load");
+            return html;
+        }
+    };
+    head::apply(&html, &facts)
+}
+
+async fn load(pool: &SqlitePool, req: &Request<'_>, key: String) -> Result<Facts, sqlx::Error> {
+    let metas: Vec<(String,)> = sqlx::query_as("SELECT data FROM seo_seo_meta")
+        .fetch_all(pool)
+        .await?;
+    let meta = metas.into_iter().find_map(|(d,)| {
+        let m: SeoMeta = serde_json::from_str(&d).ok()?;
+        (address_key(&m.address).as_deref() == Some(key.as_str())).then_some(Meta {
+            title: m.title,
+            description: m.description,
+            image: m.image,
+            noindex: m.noindex,
+            canonical: m.canonical,
+            kind: match m.kind {
+                Kind::Auto => String::new(),
+                Kind::Service => "service".into(),
+                Kind::None => "none".into(),
+            },
+        })
+    });
+    let site: Option<SeoSite> =
+        sqlx::query_as::<_, (String,)>("SELECT data FROM seo_seo_site LIMIT 1")
+            .fetch_optional(pool)
+            .await?
+            .and_then(|(d,)| serde_json::from_str(&d).ok());
+    let tags: Vec<(String, String)> =
+        sqlx::query_as::<_, (String,)>("SELECT data FROM seo_seo_tag ORDER BY created_at, id")
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .filter_map(|(d,)| serde_json::from_str::<SeoTag>(&d).ok())
+            .map(|t| (t.name, t.content))
+            .collect();
+    Ok(Facts {
+        path: key,
+        origin: req.origin.trim_end_matches('/').to_owned(),
+        meta,
+        site: site.as_ref().map(SeoSite::site),
+        tags,
+        post: req.post.clone().map(|(published, modified)| Post {
+            published,
+            modified,
+        }),
+    })
+}
+
+/// The matching keys of the addresses the owner marked `noindex`: they
+/// leave `sitemap.xml`.
+pub async fn noindex_keys(pool: &SqlitePool) -> Vec<String> {
+    let rows: Vec<(String,)> = match sqlx::query_as("SELECT data FROM seo_seo_meta")
+        .fetch_all(pool)
+        .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!(error = %e, "seo rows failed to load");
+            return vec![];
+        }
+    };
+    rows.into_iter()
+        .filter_map(|(d,)| serde_json::from_str::<SeoMeta>(&d).ok())
+        .filter(|m| m.noindex)
+        .filter_map(|m| address_key(&m.address))
+        .collect()
+}
+
+pub struct Seo;
+
+impl Module for Seo {
+    fn manifest(&self) -> &'static str {
+        include_str!("../module.toml")
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<SeoMeta>();
+        m.entity::<SeoTag>();
+        m.entity::<SeoSite>();
+    }
+}

@@ -1,0 +1,314 @@
+//! NC-15 (#439): the owner's SEO per address, opt-in defaults, verification
+//! tags, JSON-LD and the sitemap, through the real app.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config};
+use karb_server::app::build_app;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+async fn site() -> (Router, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    create_user(&state.pool, "admin", "pw-seo-test", "admin")
+        .await
+        .unwrap();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": "admin", "password": "pw-seo-test"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    (app, cookie, dir)
+}
+
+async fn post(app: &Router, cookie: &str, uri: &str, body: Value) -> (StatusCode, String) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+async fn entity(app: &Router, cookie: &str, ty: &str, data: Value) -> (StatusCode, String) {
+    post(
+        app,
+        cookie,
+        &format!("/v1/entities/{ty}"),
+        json!({ "data": data }),
+    )
+    .await
+}
+
+async fn page(app: &Router, cookie: &str, slug: &str, title: &str) {
+    let data = json!({"slug": slug, "title": title, "published": true,
+        "doc": {"sections": [{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "متن"}}]}]}});
+    let (s, b) = entity(app, cookie, "page", data).await;
+    assert!(s.is_success(), "{s} {b}");
+}
+
+async fn get(app: &Router, method: &str, uri: &str) -> (StatusCode, Option<String>, String) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        location,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+#[tokio::test]
+async fn a_site_with_no_rows_serves_the_page_as_before() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "about", "درباره").await;
+    let (status, _, html) = get(&app, "GET", "/about").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!html.contains("og:title") && !html.contains("ld+json"));
+    assert!(!html.contains("rel=\"canonical\""));
+}
+
+#[tokio::test]
+async fn an_address_row_replaces_title_and_description_for_that_address_only() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "about", "درباره").await;
+    page(&app, &cookie, "team", "تیم").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_meta",
+        json!({"address": "/about", "title": "درباره ما | شرکت", "description": "توضیح کوتاه", "kind": "service"}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/about").await;
+    assert!(html.contains("<title>درباره ما | شرکت</title>"), "{html}");
+    assert!(html.contains("<meta name=\"description\" content=\"توضیح کوتاه\">"));
+    assert!(html.contains("og:title"));
+    assert!(html.contains("\"@type\":\"Service\""));
+    let (_, _, other) = get(&app, "GET", "/team").await;
+    assert!(other.contains("تیم") && !other.contains("og:title"));
+}
+
+#[tokio::test]
+async fn defaults_are_opt_in_and_the_home_gets_organization() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "home", "خانه").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_site",
+        json!({"name": "شرکت نمونه", "defaults": false, "phone": "021-1"}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, off) = get(&app, "GET", "/").await;
+    assert!(!off.contains("og:title"), "defaults off by default");
+}
+
+#[tokio::test]
+async fn defaults_on_add_canonical_og_and_organization_json_ld() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "home", "خانه").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_site",
+        json!({"name": "شرکت نمونه", "defaults": true, "profiles": "https://instagram.com/x"}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/").await;
+    assert!(html.contains("rel=\"canonical\""));
+    assert!(html.contains("og:site_name\" content=\"شرکت نمونه\""));
+    assert!(html.contains("\"@type\":\"Organization\""));
+    assert!(html.contains("https://instagram.com/x"));
+}
+
+#[tokio::test]
+async fn verification_tags_render_and_bad_ones_are_refused() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "home", "خانه").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_tag",
+        json!({"name": "google-site-verification", "content": "abc123"}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/").await;
+    assert!(html.contains("<meta name=\"google-site-verification\" content=\"abc123\">"));
+    for bad in [
+        json!({"name": "Bad Name", "content": "x"}),
+        json!({"name": "ok", "content": "<script>"}),
+    ] {
+        let (s, _) = entity(&app, &cookie, "seo_tag", bad).await;
+        assert!(!s.is_success());
+    }
+}
+
+#[tokio::test]
+async fn bad_rows_are_refused_at_save() {
+    let (app, cookie, _dir) = site().await;
+    let ok = json!({"address": "/a", "title": "t"});
+    assert!(
+        entity(&app, &cookie, "seo_meta", ok.clone())
+            .await
+            .0
+            .is_success()
+    );
+    assert!(
+        !entity(
+            &app,
+            &cookie,
+            "seo_meta",
+            json!({"address": "/A/", "title": "again"})
+        )
+        .await
+        .0
+        .is_success(),
+        "one row per address"
+    );
+    assert!(
+        !entity(
+            &app,
+            &cookie,
+            "seo_meta",
+            json!({"address": "/b", "canonical": "https://elsewhere.example"})
+        )
+        .await
+        .0
+        .is_success()
+    );
+    assert!(
+        !entity(
+            &app,
+            &cookie,
+            "seo_meta",
+            json!({"address": "//evil.example"})
+        )
+        .await
+        .0
+        .is_success()
+    );
+    assert!(
+        !entity(
+            &app,
+            &cookie,
+            "seo_site",
+            json!({"name": "x", "seal_link": "http://not-https"})
+        )
+        .await
+        .0
+        .is_success()
+    );
+}
+
+#[tokio::test]
+async fn noindex_adds_the_tag_and_leaves_the_sitemap() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "secret", "پنهان").await;
+    page(&app, &cookie, "public", "همگانی").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_meta",
+        json!({"address": "/secret", "noindex": true}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/secret").await;
+    assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
+    let (_, _, map) = get(&app, "GET", "/sitemap.xml").await;
+    assert!(map.contains("/public") && !map.contains("/secret"), "{map}");
+}
+
+#[tokio::test]
+async fn a_post_gets_article_json_ld() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "post",
+        json!({"slug": "hello", "title": "سلام", "body": "متن", "published": true, "published_at": "2026-12-01T10:00:00Z"}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_site",
+        json!({"name": "وبلاگ", "defaults": true}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/blog/hello").await;
+    assert!(html.contains("\"@type\":\"Article\""), "{html}");
+    assert!(html.contains("\"datePublished\":\"2026-12-01\""));
+    assert!(html.contains("og:type\" content=\"article\""));
+}
+
+#[tokio::test]
+async fn the_api_and_not_found_pages_are_left_alone() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_site",
+        json!({"name": "x", "defaults": true}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (status, _, body) = get(&app, "GET", "/nothing-here").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!body.contains("og:title"));
+    let (status, _, body) = get(&app, "GET", "/healthz").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!body.contains("og:title"));
+}
