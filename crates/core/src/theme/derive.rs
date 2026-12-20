@@ -1,8 +1,9 @@
 //! Derivation version 1. Released versions never change their output
 //! (a published site pins its version); a new look is a new version.
 
+use super::Input;
 use super::color::{Oklch, Rgb, contrast, shown};
-use super::{Density, Input, Motion, Roundness, TypePair};
+use super::scale::Scales;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -560,52 +561,6 @@ fn lift(c: Rgb, hue: f64) -> Rgb {
     o.with_l((o.l + d).clamp(0.0, 1.0)).to_rgb()
 }
 
-fn statics(input: &Input) -> BTreeMap<&'static str, String> {
-    let mut s = BTreeMap::new();
-    let (control, card) = match input.roundness {
-        Roundness::Sharp => ("0.125rem", "0.25rem"),
-        Roundness::Soft => ("0.5rem", "0.75rem"),
-        Roundness::Round => ("1.5rem", "1.25rem"),
-    };
-    s.insert("radius.control", control.to_owned());
-    s.insert("radius.card", card.to_owned());
-    s.insert("radius.pill", "999px".to_owned());
-    let (page, card, stack, inline, section) = match input.density {
-        Density::Comfortable => ("2rem", "1.25rem", "1rem", "0.5rem", "2.5rem"),
-        Density::Compact => ("1rem", "0.75rem", "0.5rem", "0.5rem", "1.5rem"),
-    };
-    s.insert("space.inset.page", page.to_owned());
-    s.insert("space.inset.card", card.to_owned());
-    s.insert("space.gap.stack", stack.to_owned());
-    s.insert("space.gap.inline", inline.to_owned());
-    s.insert("space.gap.section", section.to_owned());
-    let vazir = "'Vazirmatn', system-ui, sans-serif";
-    let system = "system-ui, 'Vazirmatn', sans-serif";
-    let markazi = "'Markazi Text', 'Vazirmatn', serif";
-    let estedad = "'Estedad', 'Vazirmatn', sans-serif";
-    let lalezar = "'Lalezar', 'Vazirmatn', sans-serif";
-    let (body, heading, weight) = match input.type_pair {
-        TypePair::Vazirmatn => (vazir, vazir, "800"),
-        TypePair::VazirmatnDisplay => (vazir, vazir, "900"),
-        TypePair::VazirmatnSystem => (system, vazir, "700"),
-        TypePair::Markazi => (markazi, markazi, "700"),
-        TypePair::Estedad => (estedad, estedad, "800"),
-        TypePair::LalezarVazirmatn => (vazir, lalezar, "400"),
-    };
-    s.insert("font.body", body.to_owned());
-    s.insert("font.heading", heading.to_owned());
-    s.insert("font.heading-weight", weight.to_owned());
-    let (fast, base, distance) = match input.motion {
-        Motion::None => ("0ms", "0ms", "0px"),
-        Motion::Subtle => ("120ms", "200ms", "2px"),
-        Motion::Expressive => ("180ms", "320ms", "6px"),
-    };
-    s.insert("motion.fast", fast.to_owned());
-    s.insert("motion.base", base.to_owned());
-    s.insert("motion.distance", distance.to_owned());
-    s
-}
-
 fn checks(scope: &str, t: &ModeTokens, adjusted: &BTreeSet<&'static str>) -> Vec<Check> {
     PAIRS
         .iter()
@@ -634,7 +589,7 @@ fn v1(input: &Input) -> Result<Derived, Refusal> {
         derivation_version: 1,
         modes: BTreeMap::new(),
         bands: BTreeMap::new(),
-        statics: statics(input),
+        statics: Scales::of(input).statics(),
         checks: vec![],
     };
     for mode in Mode::ALL {
@@ -834,7 +789,7 @@ impl Derived {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PRESETS, presets::Preset};
+    use super::super::{PRESETS, Roundness, TypePair, presets::Preset};
     use super::*;
 
     fn input(p: &Preset) -> Input {

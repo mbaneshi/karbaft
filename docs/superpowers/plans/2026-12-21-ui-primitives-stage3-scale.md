@@ -348,9 +348,9 @@ git add design/tokens crates/core && git commit -m "feat(theme): Scale, the desi
 - Modify: `crates/core/src/theme/derive.rs` (`statics(input)` becomes `Scales::of(input).statics()`; the `match` arms on `Roundness`, `Density`, `TypePair` and `Motion` go; the `use super::{Density, Motion, Roundness, TypePair}` import shrinks to what the in-file tests use)
 - Test: `crates/core/tests/theme_scale.rs` (the `before` copy of Task 2 stays as the guard), the in-file tests of `derive.rs`
 
-- [ ] **Step 1:** Delete the in-file `statics` body and call `Scales::of`. Keep `each_type_pair_names_its_faces` and `css_has_both_modes_bands_and_reduced_motion` unchanged.
-- [ ] **Step 2: Run** `cargo test -p karb-core --lib theme --test theme_scale --test theme_look --test site_theme_karbaft && cargo test -p karb-server --test scale_snapshots --test page_snapshots --test language_public`. Expected: all pass; every snapshot unchanged.
-- [ ] **Step 3: Commit**
+- [x] **Step 1:** Delete the in-file `statics` body and call `Scales::of`. Keep `each_type_pair_names_its_faces` and `css_has_both_modes_bands_and_reduced_motion` unchanged.
+- [x] **Step 2: Run** `cargo test -p karb-core --lib theme --test theme_scale --test theme_look --test site_theme_karbaft && cargo test -p karb-server --test scale_snapshots --test page_snapshots --test language_public`. Expected: all pass; every snapshot unchanged.
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates && git commit -m "refactor(theme): the derivation reads its non-colour tokens from the scales (#670)"
