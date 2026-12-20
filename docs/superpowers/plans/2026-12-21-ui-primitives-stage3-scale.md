@@ -492,7 +492,7 @@ git add crates themes && git commit -m "refactor(theme): the faces a page loads 
 
 **The shim:** `ThemeSettings` has `#[serde(deny_unknown_fields)]`. `upgrade_value` (run on every read, `crates/core/src/settings/mod.rs:197`) removes the keys of `LATER_KEYS: [&str; 3] = ["scales", "heading_face", "body_face"]` and logs one `tracing::warn!` naming them, so a 3a binary reads a theme a 3b binary wrote, without the site's own values. 3b's Task 8 empties the list.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 #[test] fn a_theme_from_a_later_binary_reads_without_its_new_keys() {
@@ -501,12 +501,12 @@ git add crates themes && git commit -m "refactor(theme): the faces a page loads 
 }
 ```
 
-- [ ] **Step 2: Implement it; run** `cargo test -p karb-core --test theme_scale --lib site::theme`.
-- [ ] **Step 3: Set the limit to what 3a added.** Count `find crates/core/src -name '*.rs' | xargs cat | wc -l` on this branch and on the base commit of Task 0 Step 5. Set `CORE_LINE_BUDGET` to the base's limit + (this branch's count − the base's count). Comment: "Raised to N by Scale as data, the design values of derivation v1 as named steps (UI primitives stage 3a, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 4: Write the ADR.** Decision: design values are named steps held as data (`design/tokens/site-scales.json`, `looks.json`); the kernel resolves them (`theme::scale::Scales`) and the derivation reads them; the theme enums are presets over the scales; a look is values (data) plus a motif (rules in `looks.html`); screen sizes, page widths and the heading size are template values because `@media` cannot read a variable; a changed default is a new derivation version. Consequences: no stored theme changes; the storefront package is untouched; shadow is not yet a scale (S8); 3b opens the site's own values and node style.
-- [ ] **Step 5: Ledger.** `KERNEL.md` under Proposed: "Scale: design values as named steps, per site" ([ADR 0035], #670), consumers "the derivation (every site); the ten looks; the breakpoints of `base.html`", review by 2027-02-18. If `docs/PRIMITIVES.md` has a row for the theme or design system (search for "theme"), add "values are named steps in data (#670)"; if none, leave it and say so in the pull request.
-- [ ] **Step 6: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test theme_scale --test definition --test settings_form`. Expected: all pass.
-- [ ] **Step 7: Commit, push, open the draft**
+- [x] **Step 2: Implement it; run** `cargo test -p karb-core --test theme_scale --lib site::theme`.
+- [x] **Step 3: Set the limit to what 3a added.** Count `find crates/core/src -name '*.rs' | xargs cat | wc -l` on this branch and on the base commit of Task 0 Step 5. Set `CORE_LINE_BUDGET` to the base's limit + (this branch's count − the base's count). Comment: "Raised to N by Scale as data, the design values of derivation v1 as named steps (UI primitives stage 3a, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 4: Write the ADR.** Decision: design values are named steps held as data (`design/tokens/site-scales.json`, `looks.json`); the kernel resolves them (`theme::scale::Scales`) and the derivation reads them; the theme enums are presets over the scales; a look is values (data) plus a motif (rules in `looks.html`); screen sizes, page widths and the heading size are template values because `@media` cannot read a variable; a changed default is a new derivation version. Consequences: no stored theme changes; the storefront package is untouched; shadow is not yet a scale (S8); 3b opens the site's own values and node style.
+- [x] **Step 5: Ledger.** `KERNEL.md` under Proposed: "Scale: design values as named steps, per site" ([ADR 0035], #670), consumers "the derivation (every site); the ten looks; the breakpoints of `base.html`", review by 2027-02-18. If `docs/PRIMITIVES.md` has a row for the theme or design system (search for "theme"), add "values are named steps in data (#670)"; if none, leave it and say so in the pull request.
+- [x] **Step 6: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test theme_scale --test definition --test settings_form`. Expected: all pass.
+- [x] **Step 7: Commit, push, open the draft**
 
 ```bash
 git add docs KERNEL.md crates

@@ -47,6 +47,11 @@ impl BrandPreset {
     }
 }
 
+/// Theme keys a later binary writes (stage 3b's own values and faces). A
+/// theme denies unknown keys, so without this a reverted binary would fall
+/// back to the default theme and lose the brand colours.
+pub const LATER_KEYS: [&str; 3] = ["scales", "heading_face", "body_face"];
+
 /// The label of the `custom` preset.
 pub const CUSTOM_PRESET_LABEL: &str = "رنگ‌های خودم";
 
@@ -280,7 +285,18 @@ impl ThemeSettings {
     /// v1 → v2 (Rangnameh Part 1): `primary`/`accent` → a custom brand,
     /// `radius` → the nearest roundness step, `scale` dropped (text size is
     /// a visitor preference). Anything else is returned unchanged.
-    pub fn upgrade_value(v: Value) -> Value {
+    pub fn upgrade_value(mut v: Value) -> Value {
+        // A theme a later binary wrote (UI primitives stage 3b): read without
+        // the site's own values, so that binary can be reverted to this one.
+        if let Value::Object(o) = &mut v {
+            let gone: Vec<&str> = LATER_KEYS
+                .into_iter()
+                .filter(|k| o.remove(*k).is_some())
+                .collect();
+            if !gone.is_empty() {
+                tracing::warn!(keys = ?gone, "theme keys from a later version ignored");
+            }
+        }
         let Value::Object(o) = &v else { return v };
         let v1 = !o.contains_key("preset")
             && (o.contains_key("radius") || o.contains_key("scale"))

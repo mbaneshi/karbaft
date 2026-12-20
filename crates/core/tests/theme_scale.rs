@@ -437,3 +437,16 @@ fn each_pair_loads_only_its_faces() {
         assert_eq!(t.fonts(), f);
     }
 }
+
+// ---- Task 7: a theme a later binary wrote ----
+
+#[test]
+fn a_theme_from_a_later_binary_reads_without_its_new_keys() {
+    let mut v = serde_json::to_value(ThemeSettings::default()).unwrap();
+    v["scales"] = json!({"space": {"m": 1.125}});
+    v["heading_face"] = json!("lalezar");
+    v["body_face"] = json!("estedad");
+    assert!(serde_json::from_value::<ThemeSettings>(v.clone()).is_err());
+    let t: ThemeSettings = serde_json::from_value(ThemeSettings::upgrade_value(v)).unwrap();
+    assert_eq!(t, ThemeSettings::default());
+}
