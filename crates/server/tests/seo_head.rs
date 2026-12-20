@@ -388,3 +388,28 @@ async fn a_pack_seeds_the_share_image_of_an_address() {
         "{og}"
     );
 }
+
+/// A moved site's real titles can be long (research-paper titles run past
+/// 200 characters): the limits are 300 for a title and 600 for a description.
+#[tokio::test]
+async fn long_real_titles_and_descriptions_are_accepted_up_to_the_limit() {
+    let (app, cookie, _d) = site().await;
+    let ok = entity(
+        &app,
+        &cookie,
+        "seo_meta",
+        json!({"address": "/long", "title": "ع".repeat(300), "description": "ع".repeat(600)}),
+    )
+    .await;
+    assert!(ok.0.is_success(), "{ok:?}");
+    for (title, desc) in [(301, 10), (10, 601)] {
+        let bad = entity(
+            &app,
+            &cookie,
+            "seo_meta",
+            json!({"address": format!("/over-{title}-{desc}"), "title": "ع".repeat(title), "description": "ع".repeat(desc)}),
+        )
+        .await;
+        assert!(!bad.0.is_success(), "{title} {desc} was accepted");
+    }
+}
