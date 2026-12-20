@@ -706,6 +706,8 @@ test('page editor: a binding is sent as a bind operation', async ({ page, extern
 	});
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
 	const fold = page.locator('details.bind').first();
 	await expect(fold).not.toHaveAttribute('open');
 	await fold.locator(':scope > summary').click();
