@@ -1,0 +1,6 @@
+id = "aliases"
+version = "0.1.0"
+label = "نشانی‌های قدیمی با محتوا"
+kernel = ">=0.0.1"
+requires = []
+provides = ["aliases"]

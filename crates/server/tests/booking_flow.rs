@@ -163,6 +163,38 @@ mod flow {
     }
 
     #[tokio::test]
+    async fn the_ticket_prints_the_booking_without_personal_data() {
+        let t = setup(Setup::default()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (_, to, body) = hold(&t, &token, MOBILE, &[]).await;
+        let done = to.expect(&body);
+        let code = booking_rows(&t).await[0]["tracking_code"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        // The confirmation page links to the ticket.
+        let (_, _, page) = get(&t, &done).await;
+        let ticket = done.replace("/done/", "/ticket/");
+        assert!(page.contains(&format!("href=\"{ticket}\"")), "{page}");
+        let (s, _, html) = get(&t, &ticket).await;
+        assert_eq!(s, StatusCode::OK);
+        let main = main_of(&html);
+        assert!(main.contains(&code), "{main}");
+        assert!(main.contains("دکتر الف"), "{main}");
+        assert!(main.contains("ویزیت دندان"), "{main}");
+        assert!(main.contains("چهارشنبه ۲۵ آذر"), "{main}");
+        assert!(main.contains("۰۹:۰۰"), "{main}");
+        assert!(html.contains("@media print"), "a print layout");
+        // Shareable like the done page: no name, no mobile, no script.
+        assert!(!html.contains(NAME) && !html.contains(MOBILE), "{main}");
+        assert!(!main.contains("<script"));
+        // Unknown bookings are not found, like the done page.
+        let (s, _, _) = get(&t, "/b/book/bk/ticket/nope").await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn taken_slot_shows_taken_page_with_choices_kept() {
         let t = setup(Setup::default()).await;
         let html = day_page(&t).await;
