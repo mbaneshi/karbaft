@@ -573,7 +573,7 @@ pub fn apply(page: &Page, ops: &[ChangeOp], fields: Option<&PageFields>) -> Resu
 
 `ids`: at least the cases of `derived_ids_skip_taken_ones` (Task 2) and a page with no sections. `cases`: one per editor action and the hard ones, each `ops` written as the dashboard's diff must emit it (the order rule is in Task 11): set a prop; clear a prop (null); set a band; clear a band; set a variant; back to the default variant (`variant: null`); add a section at the end; add a section with a block in the middle; remove a section; add a block; remove a block; move a block up; move a block down; drag a block from last to first; swap two sections; a block's type changed under the same id (remove, then add); a block moved to another section; a page whose sections have no ids (derived ids in `ops`); two changes at once (a move and a prop).
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/page_change.rs`
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/page_change.rs`
 
 ```rust
 #[test] fn every_shared_case_applies() {
@@ -613,14 +613,14 @@ pub fn apply(page: &Page, ops: &[ChangeOp], fields: Option<&PageFields>) -> Resu
 Run: `cargo test -p karb-core --test page_change`
 Expected: does not compile, `karb_core::site::change` not found.
 
-- [ ] **Step 3: Implement** `apply_tree` (work on a clone; locate by `find`, edit with `at_mut`), then `apply`. Write the case file by hand from the rules; for each case run the test and look at the result rather than copying it.
+- [x] **Step 3: Implement** `apply_tree` (work on a clone; locate by `find`, edit with `at_mut`), then `apply`. Write the case file by hand from the rules; for each case run the test and look at the result rather than copying it.
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test page_change --test node`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): one list of operations on a page tree, applied and checked on the server (#670)"

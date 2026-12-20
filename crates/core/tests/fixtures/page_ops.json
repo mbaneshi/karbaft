@@ -1,0 +1,388 @@
+{
+  "about": "The contract between the kernel's apply (crates/core/tests/page_change.rs) and the dashboard's diff (web/dashboard/src/lib/pageOps.test.ts). Each case's ops are what diffDoc emits for before -> after (both with section ids filled) and what apply turns before into after with. Section ids absent in a doc are derived (section-<position>). UI primitives stage 2b, #670.",
+  "kinds": ["add", "remove", "move", "set", "style", "variant"],
+  "ids": [
+    {
+      "name": "no sections",
+      "doc": { "sections": [] },
+      "ids": []
+    },
+    {
+      "name": "three sections without ids",
+      "doc": { "sections": [ { "blocks": [] }, { "blocks": [] }, { "blocks": [] } ] },
+      "ids": ["section-1", "section-2", "section-3"]
+    },
+    {
+      "name": "derived ids skip taken ones",
+      "doc": { "sections": [
+        { "blocks": [] },
+        { "id": "section-1", "blocks": [] },
+        { "blocks": [ { "id": "section-3", "type": "text", "props": { "markdown": "x" } } ] }
+      ] },
+      "ids": ["section-1-2", "section-1", "section-3-2"]
+    },
+    {
+      "name": "an explicit id keeps its place",
+      "doc": { "sections": [ { "id": "top", "blocks": [] }, { "blocks": [] } ] },
+      "ids": ["top", "section-2"]
+    }
+  ],
+  "cases": [
+    {
+      "name": "set a prop",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام", "cta_href": "/contact" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام دوباره", "cta_href": "/contact" } } ] }
+      ] },
+      "ops": [ { "op": "set", "id": "hero", "props": { "title": "سلام دوباره" } } ]
+    },
+    {
+      "name": "clear a prop",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام", "cta_href": "/contact" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] }
+      ] },
+      "ops": [ { "op": "set", "id": "hero", "props": { "cta_href": null } } ]
+    },
+    {
+      "name": "set a band on a page whose sections have no ids",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "band": "brand", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "ops": [ { "op": "style", "id": "section-2", "style": { "surface": "brand" } } ]
+    },
+    {
+      "name": "clear a band",
+      "before": { "sections": [
+        { "band": "muted", "spacing": "loose", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "spacing": "loose", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "ops": [ { "op": "style", "id": "section-1", "style": { "surface": null } } ]
+    },
+    {
+      "name": "set a spacing on a section with an explicit id",
+      "before": { "sections": [
+        { "id": "top", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "id": "top", "spacing": "tight", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "ops": [ { "op": "style", "id": "top", "style": { "space_block": "tight" } } ]
+    },
+    {
+      "name": "set an anchor",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "anchor": "contact", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "ops": [ { "op": "set", "id": "section-1", "props": { "anchor": "contact" } } ]
+    },
+    {
+      "name": "set a variant",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "variant": "plain", "props": { "title": "سلام" } } ] }
+      ] },
+      "ops": [ { "op": "variant", "id": "hero", "variant": "plain" } ]
+    },
+    {
+      "name": "back to the default variant",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "variant": "plain", "props": { "title": "سلام" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] }
+      ] },
+      "ops": [ { "op": "variant", "id": "hero", "variant": null } ]
+    },
+    {
+      "name": "add a section at the end",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "id": "s-new", "blocks": [] }
+      ] },
+      "ops": [ { "op": "add", "parent": "", "after": "section-1", "node": { "id": "s-new", "type": "section", "props": {} } } ]
+    },
+    {
+      "name": "add a section with a block in the middle",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "id": "s-mid", "band": "brand", "blocks": [ { "id": "n1", "type": "text", "props": { "markdown": "نو" } } ] },
+        { "id": "section-2", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "id": "section-3", "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "ops": [
+        { "op": "add", "parent": "", "after": "section-1", "node": {
+          "id": "s-mid", "type": "section", "props": {}, "style": { "surface": "brand" },
+          "children": [ { "id": "n1", "type": "text", "props": { "markdown": "نو" } } ] } }
+      ]
+    },
+    {
+      "name": "remove a section",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "id": "section-3", "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "ops": [ { "op": "remove", "id": "section-2" } ]
+    },
+    {
+      "name": "add a block",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "n1", "type": "cards", "props": { "items": [ { "title": "کارت" } ] } }
+        ] }
+      ] },
+      "ops": [ { "op": "add", "parent": "section-1", "after": "t1", "node": { "id": "n1", "type": "cards", "props": { "items": [ { "title": "کارت" } ] } } } ]
+    },
+    {
+      "name": "add a block first",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "n1", "type": "text", "variant": "lead", "props": { "markdown": "نو" } },
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } }
+        ] }
+      ] },
+      "ops": [ { "op": "add", "parent": "section-1", "after": null, "node": { "id": "n1", "type": "text", "variant": "lead", "props": { "markdown": "نو" } } } ]
+    },
+    {
+      "name": "remove a block",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "ops": [ { "op": "remove", "id": "t2" } ]
+    },
+    {
+      "name": "move a block up",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "ops": [ { "op": "move", "id": "t2", "parent": "section-1", "after": null } ]
+    },
+    {
+      "name": "move a block down (the block it passes is the one moved)",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } }
+        ] }
+      ] },
+      "ops": [ { "op": "move", "id": "t3", "parent": "section-1", "after": "t1" } ]
+    },
+    {
+      "name": "drag a block from last to first",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } },
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } }
+        ] }
+      ] },
+      "ops": [ { "op": "move", "id": "t3", "parent": "section-1", "after": null } ]
+    },
+    {
+      "name": "swap two sections",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "band": "muted", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "after": { "sections": [
+        { "id": "section-2", "band": "muted", "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "id": "section-1", "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "ops": [ { "op": "move", "id": "section-2", "parent": "", "after": null } ]
+    },
+    {
+      "name": "a block's type changed under the same id",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "cards", "props": { "items": [ { "title": "کارت" } ] } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] }
+      ] },
+      "ops": [
+        { "op": "remove", "id": "t2" },
+        { "op": "add", "parent": "section-1", "after": "t1", "node": { "id": "t2", "type": "cards", "props": { "items": [ { "title": "کارت" } ] } } }
+      ]
+    },
+    {
+      "name": "a block moved to another section",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] },
+        { "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t3", "type": "text", "props": { "markdown": "سه" } }
+        ] },
+        { "blocks": [
+          { "id": "tail", "type": "text", "props": { "markdown": "پایان" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } }
+        ] }
+      ] },
+      "ops": [
+        { "op": "move", "id": "t3", "parent": "section-1", "after": "t1" },
+        { "op": "move", "id": "t2", "parent": "section-2", "after": "tail" }
+      ]
+    },
+    {
+      "name": "a removed section's block kept in another section",
+      "before": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "blocks": [ { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "tail", "type": "text", "props": { "markdown": "پایان" } }
+        ] }
+      ] },
+      "ops": [
+        { "op": "remove", "id": "section-2" },
+        { "op": "add", "parent": "section-1", "after": "t1", "node": { "id": "tail", "type": "text", "props": { "markdown": "پایان" } } }
+      ]
+    },
+    {
+      "name": "a block moved into a new section",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "t1", "type": "text", "props": { "markdown": "یک" } } ] },
+        { "id": "s-new", "blocks": [
+          { "id": "n1", "type": "text", "props": { "markdown": "نو" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } }
+        ] }
+      ] },
+      "ops": [
+        { "op": "add", "parent": "", "after": "section-1", "node": {
+          "id": "s-new", "type": "section", "props": {},
+          "children": [ { "id": "n1", "type": "text", "props": { "markdown": "نو" } } ] } },
+        { "op": "move", "id": "t2", "parent": "s-new", "after": "n1" }
+      ]
+    },
+    {
+      "name": "two changes at once: a move and a prop",
+      "before": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "سلام" } } ] },
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } },
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [ { "id": "hero", "type": "hero", "props": { "title": "خوش آمدید" } } ] },
+        { "blocks": [
+          { "id": "t2", "type": "text", "props": { "markdown": "دو" } },
+          { "id": "t1", "type": "text", "props": { "markdown": "یک" } }
+        ] }
+      ] },
+      "ops": [
+        { "op": "move", "id": "t2", "parent": "section-2", "after": null },
+        { "op": "set", "id": "hero", "props": { "title": "خوش آمدید" } }
+      ]
+    },
+    {
+      "name": "a variant, a band and a prop on one node each, in that order",
+      "before": { "sections": [
+        { "blocks": [ { "id": "c1", "type": "cards", "props": { "title": "عنوان", "items": [ { "title": "الف" } ] } } ] }
+      ] },
+      "after": { "sections": [
+        { "band": "inverse", "blocks": [ { "id": "c1", "type": "cards", "variant": "list", "props": { "items": [ { "title": "الف" }, { "title": "ب" } ] } } ] }
+      ] },
+      "ops": [
+        { "op": "style", "id": "section-1", "style": { "surface": "inverse" } },
+        { "op": "variant", "id": "c1", "variant": "list" },
+        { "op": "set", "id": "c1", "props": { "items": [ { "title": "الف" }, { "title": "ب" } ], "title": null } }
+      ]
+    }
+  ]
+}

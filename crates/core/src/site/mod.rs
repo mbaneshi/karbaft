@@ -2,6 +2,7 @@
 //! A kernel module (compile-time like any other) the public renderer reads.
 
 pub mod blocks;
+pub mod change;
 pub mod chrome;
 pub mod edit;
 pub mod node;
