@@ -7,6 +7,7 @@ pub mod chrome;
 pub mod node;
 pub mod page;
 pub mod post;
+pub mod source;
 pub mod theme;
 pub mod translatable;
 

@@ -311,7 +311,7 @@ pub async fn read(r: &mut Read, bind: &Bind, lang: Lang) -> Result<Value, PageEr
 
 The registry is a process-wide `RwLock<Vec<..>>` beside `MODULE_BLOCKS` and follows its rules (append on boot, idempotent by signature, leaked `&'static` declarations), with `remove` added.
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/source.rs`. Test sources are declared in the file (a read that returns fixed JSON, ignoring the connection); the tests that boot copy the `boot` and `module` helpers of `crates/core/tests/module_blocks.rs` (`ModuleRegistry::build` on `db::open` of a temporary directory) and declare their test entities and modules in the file; a read runs on `karb_core::sdk::Read::begin(&pool)` of that database. Core tests do not use `testkit`.
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/source.rs`. Test sources are declared in the file (a read that returns fixed JSON, ignoring the connection); the tests that boot copy the `boot` and `module` helpers of `crates/core/tests/module_blocks.rs` (`ModuleRegistry::build` on `db::open` of a temporary directory) and declare their test entities and modules in the file; a read runs on `karb_core::sdk::Read::begin(&pool)` of that database. Core tests do not use `testkit`.
 
 ```rust
 #[test] fn a_source_is_registered_once_and_refused_when_declared_differently() {}
@@ -343,10 +343,10 @@ The registry is a process-wide `RwLock<Vec<..>>` beside `MODULE_BLOCKS` and foll
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test source`. Expected: does not compile, `karb_core::site::source` not found.
-- [ ] **Step 3: Implement** `source.rs` (no caller yet besides the tests; `check_records` is called from `ModuleRegistry::build` in Task 4, so the boot tests stay failing until then: mark them `#[ignore = "boots from Task 4"]` and remove the mark in Task 4).
-- [ ] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test source`. Expected: all pass except the three ignored.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test source`. Expected: does not compile, `karb_core::site::source` not found.
+- [x] **Step 3: Implement** `source.rs` (no caller yet besides the tests; `check_records` is called from `ModuleRegistry::build` in Task 4, so the boot tests stay failing until then: mark them `#[ignore = "boots from Task 4"]` and remove the mark in Task 4).
+- [x] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test source`. Expected: all pass except the three ignored.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core && git commit -m "feat(site): sources, the named public reads a block may show, with projection and limits (#670)"
