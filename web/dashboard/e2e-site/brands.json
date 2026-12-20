@@ -64,5 +64,18 @@
 			"motion": "subtle",
 			"derivation_version": 1
 		}
+	},
+	"type-pairs": {
+		"port": 4306,
+		"theme": {
+			"preset": "custom",
+			"primary": "#11262D",
+			"accent": "#F2B84B",
+			"type_pair": "vazirmatn",
+			"roundness": "soft",
+			"density": "comfortable",
+			"motion": "subtle",
+			"derivation_version": 1
+		}
 	}
 }

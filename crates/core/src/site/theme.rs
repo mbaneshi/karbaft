@@ -196,7 +196,10 @@ choice!(
     TypePair,
     Vazirmatn = "vazirmatn" => "وزیرمتن",
     VazirmatnDisplay = "vazirmatn-display" => "وزیرمتن با تیتر پررنگ",
-    VazirmatnSystem = "vazirmatn-system" => "وزیرمتن با فونت دستگاه"
+    VazirmatnSystem = "vazirmatn-system" => "وزیرمتن با فونت دستگاه",
+    Markazi = "markazi" => "مرکزی (نسخ، رسمی)",
+    Estedad = "estedad" => "استعداد (ساده و امروزی)",
+    LalezarVazirmatn = "lalezar-vazirmatn" => "تیتر لاله‌زار با متن وزیرمتن"
 );
 choice!(
     RoundnessChoice,

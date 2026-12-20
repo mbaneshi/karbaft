@@ -26,7 +26,18 @@
 <meta name="description" content="{{ site.tagline }}">
 {%- endif %}{% endblock %}
 {#- Every colour, radius, space, type and motion value is a semantic token derived from the site's theme (Rangnameh, FD-27); nothing below names a raw colour. -#}
+{#- Fonts follow the type pair (themes/default/static/FONTS.md): only the faces the pair uses are preloaded and declared, all from this site. Vazirmatn is always declared as the fallback face; a browser downloads a declared face only when a glyph needs it. -#}
+{%- set tp = theme.type_pair %}
+{%- if tp == "markazi" -%}
+<link rel="preload" href="/static/markazi-text.woff2" as="font" type="font/woff2" crossorigin>
+{%- elif tp == "estedad" -%}
+<link rel="preload" href="/static/estedad.woff2" as="font" type="font/woff2" crossorigin>
+{%- elif tp == "lalezar-vazirmatn" -%}
+<link rel="preload" href="/static/lalezar.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+{%- else -%}
+<link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+{%- endif %}
 <style>{{ theme.css }}</style>
 <style>
 @font-face {
@@ -35,6 +46,31 @@
   font-weight: 100 900;
   font-display: swap;
 }
+{%- if tp == "markazi" %}
+{#- Markazi sets Persian about a fifth smaller than Vazirmatn at the same size (shaped width 26.2 against 33.7 em); scaled to match. #}
+@font-face {
+  font-family: "Markazi Text";
+  src: url("/static/markazi-text.woff2") format("woff2");
+  size-adjust: 125%;
+  font-weight: 400 700;
+  font-display: swap;
+}
+{%- elif tp == "estedad" %}
+@font-face {
+  font-family: "Estedad";
+  src: url("/static/estedad.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+{%- elif tp == "lalezar-vazirmatn" %}
+{#- Lalezar has one weight; the full range stops a look's heading weight from faking a bold. #}
+@font-face {
+  font-family: "Lalezar";
+  src: url("/static/lalezar.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+{%- endif %}
 * { box-sizing: border-box; }
 body {
   margin: 0;
