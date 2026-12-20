@@ -81,6 +81,7 @@ fn note(
                 deprecated: false,
             }])),
             slot: Slot::Page,
+            version: 1,
         },
         group_label: "یادداشت‌ها",
         fixture: json!({"text": "سلام"}),
@@ -118,7 +119,7 @@ async fn a_declared_block_is_validated_and_listed() {
         .find(|b| b["type"] == "mb1_note")
         .expect("listed");
     assert_eq!(entry["group"], "mb1");
-    assert_eq!(entry["fixture"], json!({"text": "سلام"}));
+    assert_eq!(entry["fixtures"][0], json!({"text": "سلام"}));
     assert_eq!(entry["variants"][0]["id"], "plain");
 }
 

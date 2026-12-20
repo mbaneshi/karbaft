@@ -9,3 +9,4 @@ export type * from './types';
 export { default as Lesson } from './Lesson.svelte';
 export { default as OnboardingChecklist } from './OnboardingChecklist.svelte';
 export { default as LessonLinks } from './LessonLinks.svelte';
+export { default as Conversation } from './Conversation.svelte';
