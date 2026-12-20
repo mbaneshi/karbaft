@@ -34,13 +34,19 @@ enum Mode {
     Fail,
     Panic,
     Off,
+    /// Reads the job's own row while it runs.
+    Peek,
 }
 
 #[derive(Clone)]
 struct Probe {
     mode: Mode,
     seen: Seen,
+    pool: SqlitePool,
+    peeked: Peeked,
 }
+
+type Peeked = Arc<Mutex<Vec<Option<String>>>>;
 
 impl Probe {
     async fn execute(&self, ctx: &Ctx, _input: Empty) -> Result<Value, CommandError> {
@@ -54,6 +60,16 @@ impl Probe {
             Mode::Fail => Err(CommandError::Other(anyhow::anyhow!("failed"))),
             Mode::Panic => panic!("boom"),
             Mode::Off => Err(CommandError::ModuleDisabled),
+            Mode::Peek => {
+                let o: Option<String> = sqlx::query_scalar(
+                    "SELECT last_outcome FROM job_state WHERE name = 'test.count'",
+                )
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+                self.peeked.lock().unwrap().push(o);
+                Ok(json!({"n": 1}))
+            }
         }
     }
 }
@@ -87,6 +103,7 @@ struct T {
     commands: Arc<Commands>,
     seen_a: Seen,
     seen_b: Seen,
+    peeked: Peeked,
 }
 
 async fn setup(a: Mode, b: Mode) -> T {
@@ -95,13 +112,18 @@ async fn setup(a: Mode, b: Mode) -> T {
     let seen_a: Seen = Default::default();
     let seen_b: Seen = Default::default();
     let mut commands = Commands::new(Arc::new(RolePolicy));
+    let peeked: Peeked = Default::default();
     commands.register(A(Probe {
         mode: a,
         seen: seen_a.clone(),
+        pool: pool.clone(),
+        peeked: peeked.clone(),
     }));
     commands.register(B(Probe {
         mode: b,
         seen: seen_b.clone(),
+        pool: pool.clone(),
+        peeked: peeked.clone(),
     }));
     commands.register(karb_core::jobs::Pause::new(pool.clone()));
     commands.register(karb_core::jobs::List::new(pool.clone()));
@@ -114,6 +136,7 @@ async fn setup(a: Mode, b: Mode) -> T {
         commands: Arc::new(commands),
         seen_a,
         seen_b,
+        peeked,
     }
 }
 
@@ -129,15 +152,21 @@ fn decl(name: &'static str, command: &'static str, secs: u64) -> (String, JobDec
     )
 }
 
-async fn boot(t: &T, decls: Vec<(String, JobDecl)>) -> anyhow::Result<Jobs> {
-    Jobs::boot(
+fn build(t: &T, decls: Vec<(String, JobDecl)>) -> anyhow::Result<Jobs> {
+    Jobs::new(
         t.pool.clone(),
         t.clock.clone(),
         Arc::new(UuidV7),
         t.commands.clone(),
         decls,
     )
-    .await
+}
+
+/// What the server's start does: validate, then write the rows.
+async fn boot(t: &T, decls: Vec<(String, JobDecl)>) -> anyhow::Result<Jobs> {
+    let jobs = build(t, decls)?;
+    jobs.sync().await?;
+    Ok(jobs)
 }
 
 fn ran(s: &Seen) -> usize {
@@ -272,6 +301,18 @@ async fn bad_declarations_stop_the_boot() {
             .is_err()
     );
     assert!(boot(&t, vec![decl("zero", "test.a", 0)]).await.is_err());
+    let year = 366 * 24 * 3600;
+    assert!(boot(&t, vec![decl("long", "test.a", year)]).await.is_ok());
+    assert!(
+        boot(&t, vec![decl("longer", "test.a", year + 1)])
+            .await
+            .is_err()
+    );
+    assert!(
+        boot(&t, vec![decl("huge", "test.a", u64::MAX)])
+            .await
+            .is_err()
+    );
     assert!(
         boot(&t, vec![decl("nocmd", "test.missing", 60)])
             .await
@@ -315,6 +356,8 @@ fn counts_keeps_top_level_numbers_only() {
     let c =
         counts(&json!({"drafted": 2, "name": "مریم", "ok": true, "inner": {"n": 1}, "list": [1]}));
     assert_eq!(Value::Object(c), json!({"drafted": 2}));
+    let c = counts(&json!({"ok_1": 1, "Bad": 2, "a b": 3, "نام": 4, "x\"y": 5, "": 6}));
+    assert_eq!(Value::Object(c), json!({"ok_1": 1}));
 }
 
 fn owner() -> Actor {
@@ -392,6 +435,9 @@ async fn pausing_writes_one_event() {
 #[tokio::test]
 async fn an_unknown_job_is_not_found() {
     let t = setup(Mode::Count, Mode::Count).await;
+    boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
     let ctx = ctx_for(&t, owner(), None);
     let r = t
         .commands
@@ -430,4 +476,125 @@ async fn list_shows_the_state_of_each_job() {
     assert_eq!(items[0]["name"], "test.count");
     assert_eq!(items[0]["every_secs"], 300);
     assert_eq!(items[0]["last_outcome"], "ok");
+}
+
+#[tokio::test]
+async fn a_clock_stepped_back_does_not_stall_a_job() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let jobs = boot(&t, vec![decl("test.count", "test.a", 300)])
+        .await
+        .unwrap();
+    assert_eq!(jobs.run_due().await.unwrap(), 1);
+    t.clock.advance(Cd::days(-1));
+    assert_eq!(jobs.next_wait().await.unwrap(), Duration::from_secs(1));
+    assert_eq!(jobs.run_due().await.unwrap(), 1);
+    assert_eq!(jobs.run_due().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_shortened_interval_takes_effect_at_once() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let long = boot(&t, vec![decl("test.count", "test.a", 86_400)])
+        .await
+        .unwrap();
+    assert_eq!(long.run_due().await.unwrap(), 1);
+    let short = boot(&t, vec![decl("test.count", "test.a", 300)])
+        .await
+        .unwrap();
+    assert_eq!(short.run_due().await.unwrap(), 1);
+    assert_eq!(short.run_due().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn resuming_writes_a_resumed_event_and_neither_event_carries_data() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
+    let ctx = ctx_for(&t, owner(), None);
+    for on in [true, false] {
+        t.commands
+            .run(&ctx, "job.pause", json!({"name": "test.count", "on": on}))
+            .await
+            .unwrap();
+    }
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT event, before, after FROM event_log WHERE entity_type = 'job' ORDER BY rowid",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            ("job.paused".to_owned(), None, None),
+            ("job.resumed".to_owned(), None, None)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn failures_count_up_and_a_good_run_clears_them() {
+    let t = setup(Mode::Fail, Mode::Count).await;
+    let jobs = boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
+    jobs.run_due().await.unwrap();
+    assert_eq!(jobs.states().await.unwrap()[0].failures, 1);
+    t.clock.advance(Cd::minutes(2));
+    jobs.run_due().await.unwrap();
+    assert_eq!(jobs.states().await.unwrap()[0].failures, 2);
+    // The same job name, now declared over a command that succeeds.
+    let good = boot(&t, vec![decl("test.count", "test.b", 60)])
+        .await
+        .unwrap();
+    t.clock.advance(Cd::minutes(2));
+    good.run_due().await.unwrap();
+    let s = &good.states().await.unwrap()[0];
+    assert_eq!((s.failures, s.last_outcome.as_deref()), (0, Some("ok")));
+}
+
+#[tokio::test]
+async fn two_passes_at_once_run_a_due_job_once() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let d = vec![decl("test.count", "test.a", 300)];
+    let one = boot(&t, d.clone()).await.unwrap();
+    let two = build(&t, d).unwrap();
+    let (a, b) = tokio::join!(one.run_due(), two.run_due());
+    assert_eq!(a.unwrap() + b.unwrap(), 1);
+    assert_eq!(ran(&t.seen_a), 1);
+}
+
+#[tokio::test]
+async fn a_claimed_run_shows_no_outcome_until_it_finishes() {
+    let t = setup(Mode::Peek, Mode::Count).await;
+    let jobs = boot(&t, vec![decl("test.count", "test.a", 60)])
+        .await
+        .unwrap();
+    sqlx::query("UPDATE job_state SET last_outcome = 'ok'")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    jobs.run_due().await.unwrap();
+    // While the command ran, the previous run's `ok` was already gone.
+    assert_eq!(*t.peeked.lock().unwrap(), [None]);
+    assert_eq!(
+        jobs.states().await.unwrap()[0].last_outcome.as_deref(),
+        Some("ok")
+    );
+}
+
+#[tokio::test]
+async fn building_the_jobs_writes_no_row_and_a_leftover_row_is_ignored() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let jobs = build(&t, vec![decl("a", "test.a", 60)]).unwrap();
+    assert!(jobs.states().await.unwrap().is_empty());
+    boot(&t, vec![decl("a", "test.a", 60), decl("b", "test.b", 60)])
+        .await
+        .unwrap();
+    // A binary that declares only `a` neither runs nor waits for `b`.
+    assert_eq!(jobs.run_due().await.unwrap(), 1);
+    assert_eq!(ran(&t.seen_b), 0);
+    assert_eq!(jobs.next_wait().await.unwrap(), Duration::from_secs(60));
+    assert_eq!(jobs.states().await.unwrap().len(), 2);
 }

@@ -59,7 +59,8 @@ pub struct Jobs {
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGen>,
     commands: Arc<Commands>,
-    decls: Arc<BTreeMap<String, JobDecl>>,
+    /// By job name: the declaring module, the declaration, its interval in seconds.
+    decls: Arc<BTreeMap<String, (String, JobDecl, i64)>>,
 }
 
 fn well_formed(name: &str) -> bool {
@@ -69,11 +70,18 @@ fn well_formed(name: &str) -> bool {
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.'))
 }
 
+/// The longest interval a job may declare.
+const MAX_EVERY_SECS: u64 = 366 * 24 * 3600;
+
+/// A row as the due rules read it.
+type Row = (String, String, i64);
+
 impl Jobs {
-    /// Checks the declarations (names well-formed and unique, `every` at least one second,
-    /// each command registered), writes a state row for each new job, due now, and
-    /// removes rows of jobs no longer declared.
-    pub async fn boot(
+    /// Checks the declarations (names well-formed and unique, `every` from one
+    /// second to 366 days, each command registered). Touches no table: a
+    /// one-shot CLI command holds a `Jobs` too, and only the server's start
+    /// calls [`Jobs::sync`].
+    pub fn new(
         pool: SqlitePool,
         clock: Arc<dyn Clock>,
         ids: Arc<dyn IdGen>,
@@ -81,24 +89,39 @@ impl Jobs {
         decls: Vec<(String, JobDecl)>,
     ) -> anyhow::Result<Jobs> {
         let mut by_name = BTreeMap::new();
-        for (_, d) in &decls {
+        for (module, d) in decls {
             if !well_formed(d.name) {
                 bail!("job name {:?} must be 1 to 64 of a-z, 0-9, _ and .", d.name);
             }
-            if d.every < Duration::from_secs(1) {
-                bail!("job {}: every must be at least one second", d.name);
+            if d.every < Duration::from_secs(1) || d.every.as_secs() > MAX_EVERY_SECS {
+                bail!("job {}: every must be from one second to 366 days", d.name);
             }
             if commands.input_schema(d.command).is_none() {
                 bail!("job {}: command {} is not registered", d.name, d.command);
             }
-            if by_name.insert(d.name.to_owned(), *d).is_some() {
+            let every = i64::try_from(d.every.as_secs()).context("job interval too long")?;
+            if by_name
+                .insert(d.name.to_owned(), (module, d, every))
+                .is_some()
+            {
                 bail!("job {} is declared twice", d.name);
             }
         }
-        let now = to_db(clock.now());
-        let mut tx = pool.begin().await?;
-        for (module, d) in &decls {
-            let every = i64::try_from(d.every.as_secs()).context("job interval too long")?;
+        Ok(Jobs {
+            pool,
+            clock,
+            ids,
+            commands,
+            decls: Arc::new(by_name),
+        })
+    }
+
+    /// Writes a state row for each new job, due now, updates the interval of
+    /// the others, and removes rows of jobs no longer declared.
+    pub async fn sync(&self) -> anyhow::Result<()> {
+        let now = to_db(self.clock.now());
+        let mut tx = self.pool.begin().await?;
+        for (name, (module, d, every)) in self.decls.iter() {
             sqlx::query(
                 "INSERT INTO job_state (name, module, command, every_secs, next_due_at)
                  VALUES (?, ?, ?, ?, ?)
@@ -106,7 +129,7 @@ impl Jobs {
                    module = excluded.module, command = excluded.command,
                    every_secs = excluded.every_secs",
             )
-            .bind(d.name)
+            .bind(name)
             .bind(module)
             .bind(d.command)
             .bind(every)
@@ -117,44 +140,63 @@ impl Jobs {
         let stored: Vec<String> = sqlx::query_scalar("SELECT name FROM job_state")
             .fetch_all(&mut *tx)
             .await?;
-        for name in stored.iter().filter(|n| !by_name.contains_key(*n)) {
+        for name in stored.iter().filter(|n| !self.decls.contains_key(*n)) {
             sqlx::query("DELETE FROM job_state WHERE name = ?")
                 .bind(name)
                 .execute(&mut *tx)
                 .await?;
         }
         tx.commit().await?;
-        Ok(Jobs {
-            pool,
-            clock,
-            ids,
-            commands,
-            decls: Arc::new(by_name),
-        })
+        Ok(())
+    }
+
+    /// The unpaused, declared jobs' rows, by name.
+    async fn live_rows(&self) -> anyhow::Result<Vec<Row>> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT name, next_due_at, every_secs FROM job_state
+             WHERE paused = 0 ORDER BY name",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(n, ..)| self.decls.contains_key(n))
+            .collect())
+    }
+
+    /// A row is due once its time has passed, and also when its time is more
+    /// than one interval ahead: a claim never sets it further than that, so
+    /// the clock was stepped back or the interval shortened.
+    fn is_due(&self, next: &str, every: i64) -> anyhow::Result<bool> {
+        let now = self.clock.now();
+        let at = DateTime::parse_from_rfc3339(next)?.with_timezone(&Utc);
+        Ok(at <= now || at > now + ChronoDuration::seconds(every))
     }
 
     /// Runs every due, unpaused job once and returns how many ran.
     pub async fn run_due(&self) -> anyhow::Result<usize> {
-        let due: Vec<(String, String)> = sqlx::query_as(
-            "SELECT name, next_due_at FROM job_state
-             WHERE paused = 0 AND next_due_at <= ? ORDER BY name",
-        )
-        .bind(to_db(self.clock.now()))
-        .fetch_all(&self.pool)
-        .await?;
+        let mut due = Vec::new();
+        for (name, was_due, every) in self.live_rows().await? {
+            if self.is_due(&was_due, every)? {
+                due.push((name, was_due));
+            }
+        }
         let mut ran = 0;
         for (name, was_due) in due {
-            let Some(decl) = self.decls.get(&name) else {
+            let Some((_, decl, every)) = self.decls.get(&name) else {
                 continue;
             };
             let started = self.clock.now();
             // Claim first: a second pass that saw the same row finds it moved.
+            // The previous outcome goes too, so a run still going, or cut short
+            // by a restart, does not show the last run's result.
             let claimed = sqlx::query(
-                "UPDATE job_state SET last_started_at = ?1, next_due_at = ?2
+                "UPDATE job_state SET last_started_at = ?1, next_due_at = ?2,
+                 last_outcome = NULL
                  WHERE name = ?3 AND next_due_at = ?4 AND paused = 0",
             )
             .bind(to_db(started))
-            .bind(to_db(started + ChronoDuration::seconds(every_secs(decl))))
+            .bind(to_db(started + ChronoDuration::seconds(*every)))
             .bind(&name)
             .bind(&was_due)
             .execute(&self.pool)
@@ -182,10 +224,12 @@ impl Jobs {
                     | CommandError::ModuleUnknown,
                 )) => ("skipped".to_owned(), None),
                 Ok(Err(e)) => (e.code().to_owned(), None),
+                // Cancelled by a runtime shutting down: not a failure of the job.
+                Err(e) if e.is_cancelled() => return Ok(ran),
                 Err(_) => ("panicked".to_owned(), None),
             };
             let good = outcome == "ok" || outcome == "skipped";
-            sqlx::query(
+            let written = sqlx::query(
                 "UPDATE job_state SET last_finished_at = ?, last_outcome = ?,
                  failures = CASE WHEN ? THEN 0 ELSE failures + 1 END WHERE name = ?",
             )
@@ -194,7 +238,11 @@ impl Jobs {
             .bind(good)
             .bind(&name)
             .execute(&self.pool)
-            .await?;
+            .await;
+            if written.is_err() {
+                tracing::warn!(job = %name, "result not recorded");
+                continue;
+            }
             match output {
                 Some(out) => {
                     let n = counts(&out);
@@ -212,18 +260,16 @@ impl Jobs {
 
     /// Time until the nearest unpaused job is due: at least 1 second, at most 60.
     pub async fn next_wait(&self) -> anyhow::Result<std::time::Duration> {
-        let next: Option<String> =
-            sqlx::query_scalar("SELECT MIN(next_due_at) FROM job_state WHERE paused = 0")
-                .fetch_one(&self.pool)
-                .await?;
-        let secs = match next {
-            Some(t) => {
-                let due = DateTime::parse_from_rfc3339(&t)?.with_timezone(&Utc);
-                let ms = (due - self.clock.now()).num_milliseconds();
-                ((ms + 999) / 1000).clamp(1, MAX_WAIT_SECS)
-            }
-            None => MAX_WAIT_SECS,
-        };
+        let now = self.clock.now();
+        let mut secs = MAX_WAIT_SECS;
+        for (_, next, every) in self.live_rows().await? {
+            let ms = if self.is_due(&next, every)? {
+                0
+            } else {
+                (DateTime::parse_from_rfc3339(&next)?.with_timezone(&Utc) - now).num_milliseconds()
+            };
+            secs = secs.min(((ms + 999) / 1000).clamp(1, MAX_WAIT_SECS));
+        }
         Ok(Duration::from_secs(secs.unsigned_abs()))
     }
 
@@ -335,19 +381,22 @@ impl Command for List {
     }
 }
 
-fn every_secs(d: &JobDecl) -> i64 {
-    i64::try_from(d.every.as_secs()).unwrap_or(i64::MAX / 4)
-}
-
 /// The top-level numbers of a command's output, for the log. Strings, booleans,
-/// arrays and objects are dropped.
+/// arrays and objects are dropped, and so is a key outside `a-z`, `0-9`, `_`.
 pub fn counts(output: &Value) -> Map<String, Value> {
     match output {
         Value::Object(m) => m
             .iter()
-            .filter(|(_, v)| v.is_number())
+            .filter(|(k, v)| v.is_number() && key_ok(k))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
         _ => Map::new(),
     }
+}
+
+/// A key that is safe to log: `a-z`, `0-9` and `_`.
+fn key_ok(k: &str) -> bool {
+    !k.is_empty()
+        && k.bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
 }
