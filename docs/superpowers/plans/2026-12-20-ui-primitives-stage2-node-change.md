@@ -119,7 +119,7 @@ No code changes in this task. It takes snapshots on the unchanged code so every 
 - Consumes: `karb_server::app::{build_app, build_app_with}`, `karb_server::pack::{self, PackVars}`, `karb_core::site::{all_blocks, builtin_blocks}`, `karb_core::site::translatable::page_fields`, the `golden` helper pattern of `crates/server/tests/language_public.rs:113-124` (copy it; do not share it).
 - Produces: three tests and three golden files. The file starts with `#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]` as `crates/server/tests/demo_packs.rs` does, and copies its `demo_site` and `pack_dirs` helpers (lines 14 to 39).
 
-- [ ] **Step 1: Write the tests**
+- [x] **Step 1: Write the tests**
 
 ```rust
 #[tokio::test]
@@ -147,12 +147,12 @@ async fn every_pack_page_translates_to_the_same_paths() {
 }
 ```
 
-- [ ] **Step 2: Generate the goldens on the unchanged code, twice**
+- [x] **Step 2: Generate the goldens on the unchanged code, twice**
 
 Run: `export CARGO_BUILD_JOBS=3 CARGO_TARGET_DIR=$PWD/target; UPDATE_GOLDEN=1 cargo test -p karb-server --test page_snapshots`, then right after, without `UPDATE_GOLDEN`: `cargo test -p karb-server --test page_snapshots`.
 Expected: the second run passes against the files the first wrote. If a pack page differs between the two runs (a page whose HTML reads the clock, such as a booking block's free times), do not loosen the hash: replace that page's line with `<pack>/<slug> skipped <reason>` and list it in the test as a `const UNSTABLE: &[(&str, &str)]` (pack, slug), with the reason in a comment, and name it in the pull request. Open `every_block.html` and look at it: every block type and variant must be there.
 
-- [ ] **Step 3: Commit (the snapshots alone)**
+- [x] **Step 3: Commit (the snapshots alone)**
 
 ```bash
 git add crates/server/tests/page_snapshots.rs crates/server/tests/fixtures/golden crates/core/tests/architecture.rs
