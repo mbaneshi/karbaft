@@ -6,6 +6,17 @@
 
 **In one paragraph.** The founder's direction: a site's design is structured data (a typed tree, JSON) that a person and the AI configure alike, with nothing visible that is not data. Today only part of it is: a page is data that chooses among shapes shipped as code (19 block templates, 39 variants, 11 looks), so sites look alike. Some of the sameness is not even the ceiling: no pack and no founder site sets a look, every one uses the same typeface, density and motion, and almost every block uses its default layout. This RFC turns the founder's direction into a design: a page becomes a tree of typed nodes; layout and style are values in that tree, drawn from scales the site itself sets; today's blocks become saved compositions of those nodes (14 of the 19 are pure layout and can); the five blocks with server logic stay leaf nodes; the block catalogue leaves the kernel. The open questions are how small the pieces are and how free the values are (§5.2, §5.3), and what stays guaranteed at each level of freedom. A fenced raw CSS and HTML hatch is kept for what typed data cannot say, not as the model.
 
+## Decided by the founder, 2026-12-20
+
+He approved the defaults of §9 ("go with your suggestion"):
+
+- **D1:** the structured-data page model (option C) is adopted, in stages (§6).
+- **D3b:** the pieces are layout primitives plus leaf nodes that keep their server logic.
+- **D2 and D3:** the first three rungs of value freedom are open (§5.3); rungs 4 and 5 are the fenced hatch, the owner only, never written by the agent.
+- **D7 and D6:** the packs are refreshed now with distinct looks, variants and bands, and more Persian typefaces are vendored now.
+
+He remains unsatisfied with the UI side and asked for one more discussion. A UI primitives inventory is in progress (`docs/research/2026-12-20-ui-primitives-inventory.md`, branch `docs/ui-primitives-inventory`), so the stage order in §6 may change.
+
 ---
 
 ## §1. The founder's direction (2026-12-20)
