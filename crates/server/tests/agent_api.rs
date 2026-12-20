@@ -25,9 +25,29 @@ struct T {
 }
 
 async fn login(app: &Router, username: &str) -> String {
-    login_with(app, username, "pw-123456").await
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
 }
 
+/// Signs in with a password the test made at run time.
 async fn login_with(app: &Router, username: &str, password: &str) -> String {
     let res = app
         .clone()
