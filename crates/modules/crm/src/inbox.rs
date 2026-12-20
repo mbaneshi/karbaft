@@ -1,0 +1,73 @@
+//! The CRM's message drafts in the kernel inbox. The source only lists the
+//! rows the CRM queue already shows and names the same two commands, so
+//! there is one state and nothing is settled twice. A draft's body is
+//! personal data: it goes into the item's summary and nowhere else.
+
+use karb_core::sdk::{
+    Call, Ctx, Db, InboxItem, InboxSource, Value, anyhow, async_trait, json, sqlx,
+};
+
+const SOURCE: &str = "crm_outreach_draft";
+
+pub struct DraftsWaiting {
+    pub db: Db,
+}
+
+#[async_trait]
+impl InboxSource for DraftsWaiting {
+    fn name(&self) -> &'static str {
+        SOURCE
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if !ctx.actor.can("crm_outreach_draft:read") {
+            return Ok(Vec::new());
+        }
+        let mut read = self.db.read().await?;
+        let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
+            "SELECT id, data, version, created_at FROM crm_crm_outreach_draft
+             WHERE json_extract(data, '$.state') = 'draft'
+             ORDER BY created_at, id LIMIT ?",
+        )
+        .bind(i64::from(limit))
+        .fetch_all(read.conn())
+        .await?;
+        let mut items = Vec::with_capacity(rows.len());
+        for (id, data, version, created_at) in rows {
+            let data: Value = serde_json::from_str(&data)?;
+            items.push(InboxItem {
+                source: SOURCE,
+                summary: data["body"].as_str().unwrap_or_default().to_owned(),
+                created_at,
+                expires_at: None,
+                href: "/crm/queue",
+                approve: Some(Call {
+                    command: "crm.outreach.approve".to_owned(),
+                    input: json!({"id": id, "version": version}),
+                }),
+                reject: Some(Call {
+                    command: "crm.outreach.reject".to_owned(),
+                    input: json!({"id": id, "reason": ""}),
+                }),
+                detail: json!({
+                    "channel": data["channel"],
+                    "asset_tag": data["asset_tag"],
+                    "reason": data["reason"],
+                }),
+                id,
+            });
+        }
+        Ok(items)
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        let mut read = self.db.read().await?;
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM crm_crm_outreach_draft
+             WHERE json_extract(data, '$.state') = 'draft'",
+        )
+        .fetch_one(read.conn())
+        .await?;
+        Ok(u64::try_from(n)?)
+    }
+}

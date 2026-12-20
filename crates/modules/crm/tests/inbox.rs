@@ -1,0 +1,215 @@
+//! The CRM's message drafts in the kernel inbox: the source only lists the
+//! rows the CRM screen already shows and names the same two commands.
+
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, ActorKind, Ctx, InboxItem, InboxSource, json};
+use karb_module_crm::Crm;
+use std::sync::Arc;
+
+const TAG: &str = "dental-msg-1";
+const BODY: &str = "سلام {business}، نمونهٔ سایت شما: {demo_link}";
+const DAYTIME: &str = "2026-12-17T09:00:00Z";
+
+async fn site() -> Site {
+    Site::new(vec![Box::new(Crm)]).await
+}
+
+fn source(s: &Site) -> Arc<dyn InboxSource> {
+    s.inbox_sources()
+        .into_iter()
+        .find(|x| x.name() == "crm_outreach_draft")
+        .expect("the crm module declares the draft source")
+}
+
+fn person(perms: &[&str]) -> Actor {
+    Actor {
+        sub: "u-test".into(),
+        username: "test".into(),
+        perms: perms.iter().map(|p| (*p).to_owned()).collect(),
+        kind: ActorKind::Human,
+    }
+}
+
+async fn waiting_as(s: &Site, actor: Actor, limit: u32) -> Vec<InboxItem> {
+    source(s).waiting(&Ctx::system(actor), limit).await.unwrap()
+}
+
+async fn waiting(s: &Site) -> Vec<InboxItem> {
+    waiting_as(s, person(&["crm_outreach_draft:read"]), 100).await
+}
+
+/// An approved message asset and settings, so drafts can be made.
+async fn base(s: &Site) {
+    s.create(
+        "crm_growth_asset",
+        json!({"kind": "message", "title": "پیام اول", "tag": TAG,
+               "status": "approved", "body": BODY}),
+    )
+    .await
+    .unwrap();
+    s.run(
+        "crm.outreach.settings_set",
+        json!({"link_base": "https://karbaft.ir", "recontact_days": 0}),
+    )
+    .await
+    .unwrap();
+}
+
+/// A business with an opportunity that has a demo attached; returns the opportunity.
+async fn opportunity(s: &Site, n: usize) -> String {
+    let biz = s
+        .create(
+            "crm_business",
+            json!({"name": format!("کلینیک {n}"), "city": "شیراز"}),
+        )
+        .await
+        .unwrap();
+    let opp = s
+        .create("crm_opportunity", json!({"business": biz, "title": "سایت"}))
+        .await
+        .unwrap();
+    s.run(
+        "crm.opportunity.attach_demo",
+        json!({"opportunity": opp, "demo_url": format!("https://d{n}.karbaft.ir")}),
+    )
+    .await
+    .unwrap();
+    opp
+}
+
+async fn draft(s: &Site, opp: &str, channel: &str) -> String {
+    let out = s
+        .run(
+            "crm.outreach.draft",
+            json!({"opportunity": opp, "asset_tag": TAG, "channel": channel}),
+        )
+        .await
+        .unwrap();
+    out["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no draft id: {out}"))
+        .to_owned()
+}
+
+async fn a_draft(s: &Site) -> String {
+    base(s).await;
+    let opp = opportunity(s, 1).await;
+    draft(s, &opp, "manual").await
+}
+
+async fn state(s: &Site, id: &str) -> String {
+    s.get("crm_outreach_draft", id).await.unwrap()["data"]["state"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_pulse_draft_is_listed_with_its_approve_call() {
+    let s = site().await;
+    let id = a_draft(&s).await;
+    let row = s.get("crm_outreach_draft", &id).await.unwrap();
+    let items = waiting(&s).await;
+    assert_eq!(items.len(), 1);
+    let item = &items[0];
+    assert_eq!(item.source, "crm_outreach_draft");
+    assert_eq!(item.id, id);
+    assert_eq!(item.summary, row["data"]["body"].as_str().unwrap());
+    assert_eq!(item.expires_at, None);
+    assert_eq!(item.href, "/crm/queue");
+    let approve = item.approve.as_ref().unwrap();
+    assert_eq!(approve.command, "crm.outreach.approve");
+    assert_eq!(approve.input, json!({"id": id, "version": row["version"]}));
+    let reject = item.reject.as_ref().unwrap();
+    assert_eq!(reject.command, "crm.outreach.reject");
+    assert_eq!(reject.input, json!({"id": id, "reason": ""}));
+    assert_eq!(item.detail["channel"], row["data"]["channel"]);
+    assert_eq!(item.detail["asset_tag"], TAG);
+    assert_eq!(item.detail["reason"], row["data"]["reason"]);
+    assert_eq!(source(&s).count().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn approving_on_the_crm_screen_removes_the_inbox_item() {
+    let s = site().await;
+    let id = a_draft(&s).await;
+    let version = s.get("crm_outreach_draft", &id).await.unwrap()["version"].clone();
+    s.run_at(
+        s.owner(),
+        "crm.outreach.approve",
+        json!({"id": id, "version": version}),
+        DAYTIME.parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(waiting(&s).await.is_empty());
+    assert_eq!(source(&s).count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn the_approve_call_from_the_inbox_runs_as_the_person() {
+    let s = site().await;
+    let id = a_draft(&s).await;
+    let item = waiting(&s).await.remove(0);
+    let call = item.approve.unwrap();
+    let approver = person(&["crm_outreach:approve"]);
+    s.run_at(
+        &approver,
+        &call.command,
+        call.input,
+        DAYTIME.parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    let st = state(&s, &id).await;
+    assert!(st == "queued" || st == "approved", "state was {st}");
+    assert!(waiting(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_reader_without_the_draft_permission_sees_nothing() {
+    let s = site().await;
+    a_draft(&s).await;
+    assert!(waiting_as(&s, person(&[]), 100).await.is_empty());
+    assert!(
+        waiting_as(&s, person(&["crm_outreach:approve"]), 100)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn an_approved_manual_draft_is_not_listed() {
+    let s = site().await;
+    let id = a_draft(&s).await;
+    let version = s.get("crm_outreach_draft", &id).await.unwrap()["version"].clone();
+    let out = s
+        .run_at(
+            s.owner(),
+            "crm.outreach.approve",
+            json!({"id": id, "version": version}),
+            DAYTIME.parse().unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out, json!({"state": "approved"}));
+    assert_eq!(state(&s, &id).await, "approved");
+    assert!(waiting(&s).await.is_empty());
+    assert_eq!(source(&s).count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn the_oldest_drafts_are_returned_when_more_than_the_limit_wait() {
+    let s = site().await;
+    base(&s).await;
+    let mut ids = Vec::new();
+    for n in 1..=4 {
+        let opp = opportunity(&s, n).await;
+        ids.push(draft(&s, &opp, "manual").await);
+    }
+    let got = waiting_as(&s, person(&["crm_outreach_draft:read"]), 2).await;
+    let got_ids: Vec<&str> = got.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(got_ids, vec![ids[0].as_str(), ids[1].as_str()]);
+    assert!(got[0].created_at <= got[1].created_at);
+    assert_eq!(source(&s).count().await.unwrap(), 4);
+}

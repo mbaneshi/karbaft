@@ -1188,6 +1188,7 @@ impl Module for Crm {
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
         m.command_with(|db| pulse::PulseRun { db });
+        m.inbox_with(|db| inbox::DraftsWaiting { db });
         // Drafts due follow-ups and referral asks and flags stale
         // opportunities (the command checks that the owner switched the
         // pulse on).
@@ -1202,6 +1203,7 @@ impl Module for Crm {
 
 mod channel;
 mod guard;
+mod inbox;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.
