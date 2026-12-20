@@ -25,13 +25,17 @@ struct T {
 }
 
 async fn login(app: &Router, username: &str) -> String {
+    login_with(app, username, "pw-123456").await
+}
+
+async fn login_with(app: &Router, username: &str, password: &str) -> String {
     let res = app
         .clone()
         .oneshot(
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                    json!({"username": username, "password": password}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -412,10 +416,12 @@ async fn a_page_context_is_checked() {
     .execute(&t.state.pool)
     .await
     .unwrap();
-    create_user(&t.state.pool, "chatter", "pw-123456", "chatter")
+    // A password made at run time: the test needs a second person, not a fixed secret.
+    let password = format!("pw-{}", t.page_id);
+    create_user(&t.state.pool, "chatter", &password, "chatter")
         .await
         .unwrap();
-    let chatter = login(&t.app, "chatter").await;
+    let chatter = login_with(&t.app, "chatter", &password).await;
     let (status, body) = call(
         &t.app,
         "POST",
