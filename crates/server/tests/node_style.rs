@@ -304,13 +304,13 @@ async fn two_sites_with_different_scales_render_differently_and_pass_contrast() 
     let a = setup(page.clone()).await;
     let b = setup(page).await;
     a.set_theme(json!({})).await;
-    // Larger steps stay in order above m and l.
-    let own = json!({"scales": {"space": {"m": 2, "l": 3, "xl": 3.5, "2xl": 4, "3xl": 5}, "radius": {"card": 1.5},
+    // Larger steps stay in order above m and l, within their ranges.
+    let own = json!({"scales": {"space": {"m": 2, "l": 2.25, "xl": 2.5, "2xl": 2.75, "3xl": 5}, "radius": {"card": 1.5},
         "screen": {"tablet": 36}, "type": {"display": 4.5}}});
     b.set_theme(own.clone()).await;
     let (ha, hb) = (a.html().await, b.html().await);
     assert_ne!(ha, hb);
-    assert!(hb.contains("margin-block-end:2rem") && hb.contains("margin-block-end:3rem"));
+    assert!(hb.contains("margin-block-end:2rem") && hb.contains("margin-block-end:2.25rem"));
     assert!(hb.contains("--radius-card:1.5rem") && hb.contains("4.5rem"));
     for t in [theme(json!({})), theme(own.clone())] {
         let t: karb_core::site::theme::ThemeSettings = serde_json::from_value(t).unwrap();
