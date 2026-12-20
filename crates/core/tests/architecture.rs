@@ -101,7 +101,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// pairs are a theme choice and the derivation lives here. Core is 27,112.
 /// Raised by 34 for three more Persian typefaces (#669), merged into the UI
 /// stage 3 base: 28,305.
-const CORE_LINE_BUDGET: usize = 28_305;
+/// Raised to 28,587 by Scale as data (working value while UI primitives
+/// stage 3a is built, #670; its last task sets the measured number).
+const CORE_LINE_BUDGET: usize = 28_587;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

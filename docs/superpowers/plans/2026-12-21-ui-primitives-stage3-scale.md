@@ -306,7 +306,7 @@ pub fn look(id: &str) -> Option<&'static Look>;
 
 The two files are read once (`std::sync::LazyLock`, `include_str!("../../../../design/tokens/site-scales.json")` and `looks.json`) and parsed with `expect`: they are compiled into the binary and the tests below guard them.
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/theme_scale.rs`
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/theme_scale.rs`
 
 ```rust
 #[test] fn the_data_files_parse_and_every_value_is_safe_css() { /* every Css in both files */ }
@@ -333,10 +333,10 @@ The two files are read once (`std::sync::LazyLock`, `include_str!("../../../../d
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale`. Expected: does not compile, `karb_core::theme::scale` not found.
-- [ ] **Step 3: Implement** the files and `scale.rs`. `Scales::of` maps each enum to its row by its serde id (`serde_json::to_value(input.roundness)`), so no second id table is written.
-- [ ] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --lib theme`. Expected: all pass; the snapshots unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale`. Expected: does not compile, `karb_core::theme::scale` not found.
+- [x] **Step 3: Implement** the files and `scale.rs`. `Scales::of` maps each enum to its row by its serde id (`serde_json::to_value(input.roundness)`), so no second id table is written.
+- [x] **Step 4: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --lib theme`. Expected: all pass; the snapshots unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add design/tokens crates/core && git commit -m "feat(theme): Scale, the design values of derivation v1 as data (#670)"

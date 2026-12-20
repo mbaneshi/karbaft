@@ -1,0 +1,85 @@
+{
+  "$description": "Scale (ADR 0035, #670): the design values a public site is drawn with, as named steps, and the presets the theme's choices select. Read by the kernel (crates/core/src/theme/scale.rs), not by tokens.mjs. \"v1\" is derivation v1 and never changes: a changed default is a new derivation version. Values are CSS, kept verbatim so the output is byte for byte what the code wrote before.",
+  "v1": {
+    "space": {
+      "0": "0",
+      "2xs": "0.25rem",
+      "xs": "0.5rem",
+      "s": "0.75rem",
+      "m": "1rem",
+      "l": "1.25rem",
+      "xl": "1.5rem",
+      "2xl": "2rem",
+      "3xl": "2.5rem"
+    },
+    "density": {
+      "comfortable": { "page": "2xl", "card": "l", "stack": "m", "inline": "xs", "section": "3xl" },
+      "compact": { "page": "m", "card": "s", "stack": "xs", "inline": "xs", "section": "xl" }
+    },
+    "roundness": {
+      "sharp": { "control": "0.125rem", "card": "0.25rem" },
+      "soft": { "control": "0.5rem", "card": "0.75rem" },
+      "round": { "control": "1.5rem", "card": "1.25rem" }
+    },
+    "radius_pill": "999px",
+    "type": {
+      "sm": "0.875rem",
+      "md": "1rem",
+      "lg": "1.25rem",
+      "xl": "1.5rem",
+      "display": "clamp(2rem, 6vw, 3.5rem)"
+    },
+    "faces": {
+      "vazirmatn": {
+        "family": "Vazirmatn",
+        "file": "vazirmatn.woff2",
+        "weight": "100 900",
+        "stack": "'Vazirmatn', system-ui, sans-serif"
+      },
+      "markazi": {
+        "family": "Markazi Text",
+        "file": "markazi-text.woff2",
+        "weight": "400 700",
+        "size_adjust": "125%",
+        "stack": "'Markazi Text', 'Vazirmatn', serif"
+      },
+      "estedad": {
+        "family": "Estedad",
+        "file": "estedad.woff2",
+        "weight": "100 900",
+        "stack": "'Estedad', 'Vazirmatn', sans-serif"
+      },
+      "lalezar": {
+        "family": "Lalezar",
+        "file": "lalezar.woff2",
+        "weight": "100 900",
+        "stack": "'Lalezar', 'Vazirmatn', sans-serif"
+      },
+      "system": {
+        "stack": "system-ui, 'Vazirmatn', sans-serif"
+      }
+    },
+    "type_pairs": {
+      "vazirmatn": { "heading": "vazirmatn", "body": "vazirmatn", "weight": "800", "preload": ["vazirmatn"] },
+      "vazirmatn-display": { "heading": "vazirmatn", "body": "vazirmatn", "weight": "900", "preload": ["vazirmatn"] },
+      "vazirmatn-system": { "heading": "vazirmatn", "body": "system", "weight": "700", "preload": ["vazirmatn"] },
+      "markazi": { "heading": "markazi", "body": "markazi", "weight": "700", "preload": ["markazi"] },
+      "estedad": { "heading": "estedad", "body": "estedad", "weight": "800", "preload": ["estedad"] },
+      "lalezar-vazirmatn": { "heading": "lalezar", "body": "vazirmatn", "weight": "400", "preload": ["lalezar", "vazirmatn"] }
+    },
+    "motion": {
+      "none": { "fast": "0ms", "base": "0ms", "distance": "0px" },
+      "subtle": { "fast": "120ms", "base": "200ms", "distance": "2px" },
+      "expressive": { "fast": "180ms", "base": "320ms", "distance": "6px" }
+    },
+    "width": {
+      "narrow": "40rem",
+      "page": "56rem"
+    },
+    "screen": {
+      "small": "22rem",
+      "tablet": "40rem",
+      "desktop": "48rem"
+    }
+  }
+}
