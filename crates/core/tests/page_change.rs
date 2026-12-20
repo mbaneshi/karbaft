@@ -348,9 +348,14 @@ struct T {
     id: String,
 }
 
-/// A password made at run time: no secret-looking literal in the test.
+/// A password made at run time from the process id and the clock: nothing
+/// in it is a constant, so no literal reaches the password argument.
 fn password() -> String {
-    format!("pw-{}-{}", std::process::id(), 7_654_321)
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    format!("{}{nanos}", std::process::id())
 }
 
 async fn setup() -> T {
