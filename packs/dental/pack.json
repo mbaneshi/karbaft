@@ -6,8 +6,9 @@
     "preset": "custom",
     "primary": "#0E6E6E",
     "accent": "#E4A11B",
+    "look": "soft",
     "type_pair": "vazirmatn",
-    "roundness": "soft",
+    "roundness": "round",
     "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1
@@ -89,7 +90,8 @@
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
-    ]
+    ],
+    "footer_variant": "columns"
   },
   "pages": [
     {
@@ -124,6 +126,8 @@
             ]
           },
           {
+            "band": "muted",
+            "spacing": "loose",
             "blocks": [
               {
                 "id": "why",
@@ -155,7 +159,8 @@
                 "type": "text",
                 "props": {
                   "markdown": "## پزشکان ما\n\n- **دکتر سارا نمونه**، دندانپزشک عمومی\n- **دکتر علی نمونه**، متخصص درمان ریشه"
-                }
+                },
+                "variant": "lead"
               }
             ]
           },
@@ -189,6 +194,7 @@
             ]
           },
           {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact",
