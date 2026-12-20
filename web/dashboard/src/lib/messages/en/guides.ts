@@ -31,6 +31,7 @@ export const GUIDES = {
 	'/appointments/settings': { why: 'The SMS messages and booking rules.', example: 'A reminder one day before.', steps: ['Change the option', 'Look at the text', 'Save'] },
 	'/crm': { why: 'The same sales opportunities as stage columns; move the cards.', example: 'Three offers are waiting for a reply.', related: 'Each card is a sales opportunity; a stage changed here changes in the list of opportunities too.', steps: ['Look at the columns', 'Move the opportunity', 'Set a follow-up'] },
 	'/bazdid': { why: 'How many people came to your site and which pages they saw, without cookies.', example: 'Most visits are from phones.', steps: ['Choose the period', 'See the most visited pages', 'Improve those'] },
+	'/inbox': { why: 'Everything waiting for your decision, in one place.', example: 'An assistant proposal to change a page.', steps: ['Read the item', 'Approve or reject', 'Open its own screen if you need to'] },
 	'/agent': { why: 'Say in plain words what change you want.', example: '"Move the services section up".', steps: ['Write the request', 'Look at the suggestion', 'Approve or reject'] },
 	'/files': { why: 'Your photos and files.', example: 'A photo of the office for the front page.', steps: ['Upload the file', 'Find it', 'Use it on a page'] },
 	'/translations': { why: 'Opens the site to Arabic or English visitors too, without changing the Persian text.', example: 'The home page title and menu in English.', steps: ['Choose the language', 'Write the translation beside the Persian text', 'Save and publish'] },
