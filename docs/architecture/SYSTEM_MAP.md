@@ -18,11 +18,15 @@
 | `journeys` | سفرها | 0.1.0 |  | journeys |
 | `seo` | سئو | 0.1.0 |  | seo |
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
+| `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (132)
+## Commands (135)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
+| `alias.create` | `alias:write` | ask | Create a alias (نشانی قدیمی); returns its id and version. |
+| `alias.delete` | `alias:write` | ask | Delete a alias (نشانی قدیمی); optimistic lock by version, needs approval for agents. |
+| `alias.update` | `alias:write` | ask | Update a alias (نشانی قدیمی); optimistic lock by version. |
 | `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
 | `appointment.cancel_by_link` | `appointment:visit` | never | The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent. |
 | `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |

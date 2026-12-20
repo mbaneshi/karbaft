@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 /// Rows handled per run; the rest wait for the next run five minutes on.
 const BATCH: i64 = 500;
 
+/// One row per local day on which the "slots running short" alert went out,
+/// so it goes out once a day, not every five minutes.
+pub const SETUP: &str = "CREATE TABLE IF NOT EXISTS appointments_slot_alert (day TEXT PRIMARY KEY, sent_at TEXT NOT NULL);";
+
+/// Defaults of the low-slots alert.
+const LOW_THRESHOLD: u32 = 6;
+const LOW_DAYS: u32 = 7;
+
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RunDueInput {}
@@ -25,6 +33,8 @@ pub struct RunDueOut {
     pub expired: u32,
     /// Reminders queued by this run.
     pub reminded: u32,
+    /// "Slots running short" owner alerts queued by this run (0 or 1).
+    pub slot_alerts: u32,
 }
 
 pub struct RunDue {
@@ -117,7 +127,111 @@ impl Command for RunDue {
             tx.update(ctx, "booking", &id, data, version).await?;
             reminded += 1;
         }
+        let slot_alerts = low_slots(&mut tx, ctx, now).await?;
         tx.commit().await?;
-        Ok(RunDueOut { expired, reminded })
+        Ok(RunDueOut {
+            expired,
+            reminded,
+            slot_alerts,
+        })
     }
+}
+
+/// The owner's "free times are running short" alert, at most once a local day.
+/// It counts the free start times of the shortest online service over the next
+/// `low_slots_days` and alerts when the count is under `low_slots_threshold`.
+/// Nothing is counted (and nothing sent) unless the site switched it on and an
+/// owner channel is chosen.
+async fn low_slots(
+    tx: &mut karb_core::sdk::Tx,
+    ctx: &Ctx,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<u32, CommandError> {
+    use crate::browse::{service_ctx_as, settings, starts_on};
+    use crate::model::Service;
+    use crate::switches::{OwnerAlert, resolve};
+    let site = settings(tx.conn()).await?;
+    if site.low_slots_alert != Some(true) {
+        return Ok(0);
+    }
+    let (bale, sms) = match site.owner_alert.unwrap_or_default() {
+        OwnerAlert::Bale => (true, false),
+        OwnerAlert::Sms => (false, true),
+        OwnerAlert::Both => (true, true),
+        OwnerAlert::None => return Ok(0),
+    };
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, data FROM appointments_service ORDER BY id")
+            .fetch_all(tx.conn())
+            .await
+            .map_err(other)?;
+    let mut shortest: Option<(u32, String, String)> = None;
+    for (id, text) in rows {
+        let Ok(svc) = serde_json::from_str::<Service>(&text) else {
+            continue;
+        };
+        let eff = resolve(&site, &svc.switches, None, svc.duration_min);
+        if !svc.active || !eff.online {
+            continue;
+        }
+        if shortest
+            .as_ref()
+            .is_none_or(|(d, _, _)| svc.duration_min < *d)
+        {
+            shortest = Some((svc.duration_min, id, svc.location.clone()));
+        }
+    }
+    let Some((_, service, location)) = shortest else {
+        return Ok(0);
+    };
+    let tz = location_tz(tx.conn(), &location).await;
+    let today = now.with_timezone(&tz).date_naive();
+    let key = today.format("%Y-%m-%d").to_string();
+    let sent: Option<String> =
+        sqlx::query_scalar("SELECT day FROM appointments_slot_alert WHERE day = ?")
+            .bind(&key)
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(other)?;
+    if sent.is_some() {
+        return Ok(0);
+    }
+    let Some(cx) = service_ctx_as(tx.conn(), &service, false).await? else {
+        return Ok(0);
+    };
+    let days = site.low_slots_days.unwrap_or(LOW_DAYS).clamp(1, 30);
+    let mut free: u32 = 0;
+    for n in 0..i64::from(days) {
+        let day = today + Duration::days(n);
+        // Each provider on its own: "any provider" may be switched off.
+        for (provider, _, _) in &cx.providers {
+            free += starts_on(tx.conn(), &cx, Some(provider), now, day)
+                .await?
+                .len() as u32;
+        }
+    }
+    if free >= site.low_slots_threshold.unwrap_or(LOW_THRESHOLD) {
+        return Ok(0);
+    }
+    let text = crate::messages::low_slots_text(free, days);
+    karb_core::sdk::notify::owner_via(tx.conn(), ctx, &text, bale, sms)
+        .await
+        .map_err(other)?;
+    sqlx::query("INSERT INTO appointments_slot_alert (day, sent_at) VALUES (?, ?)")
+        .bind(&key)
+        .bind(db_time(now))
+        .execute(tx.conn())
+        .await
+        .map_err(other)?;
+    tx.audit(
+        ctx,
+        karb_core::sdk::Audit {
+            entity_type: "slot_alert",
+            entity_id: &key,
+            event: "slot_alert.sent",
+            changed: &["day"],
+        },
+    )
+    .await?;
+    Ok(1)
 }

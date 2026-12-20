@@ -14,22 +14,9 @@
 //!
 //! # Schema extensions
 //! Entity fields carry dashboard and engine annotations through
-//! `#[schemars(extend(...))]`:
-//!
-//! | key            | on       | meaning |
-//! |----------------|----------|---------|
-//! | `x-label`      | field    | Persian label |
-//! | `x-widget`     | field    | `text`, `textarea`, `markdown`, `datetime`, `image`, `link`, `color`, ... |
-//! | `x-hint`       | field    | one plain line under the field |
-//! | `x-hidden`     | field    | kept and saved, never shown on the form |
-//! | `x-show-when`  | field    | shown only while other fields hold given values |
-//! | `x-labels`     | enum     | Persian label per `enum` value, same order |
-//! | `x-type`       | field    | a semantic type the engine normalizes, e.g. [`PHONE`] |
-//! | `x-ref`        | field    | the id of a row of another entity type (see below) |
-//! | `x-order`      | struct   | the visible fields in form order |
-//! | `x-icon`       | struct   | the menu icon of the entity's list (else a folder) |
-//! | `x-section`    | struct   | the menu section id: `content` (default), `audience`, `money`, ... |
-//! | `x-description`| struct   | one plain Persian line on what it holds (Daftar) |
+//! `#[schemars(extend(...))]`. The full list is `VOCABULARY` in
+//! `crates/core/src/definition.rs`; an unknown keyword, a wrong value or an
+//! unknown widget stops the boot.
 //!
 //! # References between entities (`x-ref`)
 //! A field `#[schemars(extend("x-ref" = "lead"))] pub lead: String` (or
