@@ -31,9 +31,8 @@ use serde::{Deserialize, Serialize};
 /// The derivation every new or re-saved theme gets.
 pub const CURRENT_DERIVATION: u32 = 1;
 
-/// The type pair: heading and body faces from the vendored set. Only
-/// Vazirmatn is vendored today, so the pairs differ in weight and in
-/// whether the body uses the visitor's system face.
+/// The type pair: heading and body faces from the vendored set
+/// (`themes/default/static/FONTS.md`). A page loads only its pair's faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum TypePair {
@@ -44,6 +43,12 @@ pub enum TypePair {
     VazirmatnDisplay,
     /// Vazirmatn bold (700) headings, the system face for body text.
     VazirmatnSystem,
+    /// Markazi Text, a naskh text face, for headings (700) and body.
+    Markazi,
+    /// Estedad, a sans with another skeleton, for headings (800) and body.
+    Estedad,
+    /// Lalezar display headings (its one weight), Vazirmatn body.
+    LalezarVazirmatn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
