@@ -1,6 +1,6 @@
 # AI-native primitives: the program
 
-**Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 ("go"): the defaults P1 to P8 below stand, and stage 1 starts. **Revised the same evening** after a check of the whole backlog, and again while stage 2 was planned: read "Revision 1" and "Revision 2" at the end first; where they differ from the text above, the later revision wins. The founder accepted the defaults R1 to R6 of Revision 1 on 2026-12-20 ("continue with your own suggestion"). **Issue:** #628 (AI infra 3). **Supersedes:** the "first real run" plan (closed PR #650), which solved one flow inside the engine and avoided the kernel.
+**Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 ("go"): the defaults P1 to P8 below stand, and stage 1 starts. **Revised the same evening** after a check of the whole backlog, and again while stage 2 was planned: read "Revision 1", "Revision 2" and "Revision 3" at the end first; where they differ from the text above, the later revision wins. The founder accepted the defaults R1 to R6 of Revision 1 on 2026-12-20 ("continue with your own suggestion"). **Issue:** #628 (AI infra 3). **Supersedes:** the "first real run" plan (closed PR #650), which solved one flow inside the engine and avoided the kernel.
 **Builds on:** `PRINCIPLES.md` (principles 1, 2, 3, 6, 8), `KERNEL.md`, `docs/PRIMITIVES.md` rows 10 to 12, `docs/superpowers/specs/2026-12-17-ai-native-business-os-design.md`, ADR 0005, 0006, 0016, 0020, 0025, and the checks made for #626 and #627. Those checks are working notes held outside this repository (#557).
 
 This is the map. Each stage below gets its own implementation plan, task by task, written when its turn comes. Stage 1's plan is `2026-12-20-primitives-stage1-jobs.md`.
@@ -272,3 +272,15 @@ Reading the three approval paths closely changed how stage 2 reaches the same re
 5. **The engine's two approval commands are removed in 2a.** `proposal.decide` replaces them; nothing outside tests called them.
 6. **Kernel lines** are in the ledger above: 2a is larger than the first estimate because the inbox and its two kernel jobs were not counted.
 
+## Revision 3: the order after stage 2 (2026-12-21)
+
+The founder asked how far the studio is from sitting on this foundation, and approved a change of order so that a hand-operated studio can start sooner. After stage 2:
+
+1. **Stage 3a:** jobs that run once at a set time, run side by side in lanes and report progress (the Job half of stage 3, Revision 1 change 3). Rendering, file understanding and the outbox need it.
+2. **Stage 7:** the versioned Document.
+3. The studio's hand-operated slice may then start in its own lane, together with the asset library's first slice and the render port from their lanes. It conforms to the shared node shape (R3).
+4. **Stage 3b** (subscription, read projection, `engine.run.start`), then stages 4, 5 and 6, then 8 to 12.
+
+The cost, stated to the founder before he decided: the first proactive run with a model (stage 4, the lead follow-up) moves later by the time stages 3a and 7 take.
+
+The same day he accepted the seven decisions S2-1 to S2-7 of the stage 2 plan, with S2-2 as amended there.

@@ -28,7 +28,7 @@ No production code creates an engine run yet, so `engine_approval` holds no pend
 
 ## Decisions
 
-Written for the first option. Each can change before its task starts.
+Written for the option in bold. Accepted by the founder on 2026-12-21, with S2-2 as amended in its row.
 
 | # | Question | Options |
 |---|---|---|
