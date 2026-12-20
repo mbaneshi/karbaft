@@ -245,7 +245,7 @@ Estimates, each replaced by the measured number when its pull request opens. The
 
 | Claim | Lines | Source |
 |---|---|---|
-| Stage 1, jobs | +387 (measured) | this program |
+| Stage 1, jobs | +436 (measured, PR #677; the limit is 27,536) | this program |
 | Stages 2 to 6 | about +850, +500, +15, +100, then −1,300 | this program |
 | Page model, first stage | about +60 and −890 | the page model RFC |
 | UI primitives | about +910 and −250 | the UI primitives inventory |
