@@ -11,11 +11,13 @@
 //! performance or security fixes. Variants are never removed while a page
 //! may use one; `deprecated` hides one from the catalogue instead.
 
+use crate::definition::{Translatable, translatable};
 use crate::module_db::Read;
 use crate::public_page::PageFuture;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::{OnceLock, RwLock};
 
 /// One layout of a block type. The first variant of a type is its default
@@ -242,6 +244,21 @@ pub fn module_block(type_: &str) -> Option<(&'static BlockDef, String, Option<Bl
         .map(|e| (e.def, e.module.clone(), e.load))
 }
 
+/// The translatable fields of a block type, built in or from a module;
+/// `None` for an unknown type and for a type with no marked field.
+pub fn block_translatable(type_: &str) -> Option<Translatable> {
+    static BUILT_IN: OnceLock<BTreeMap<&'static str, Translatable>> = OnceLock::new();
+    let built_in = BUILT_IN.get_or_init(|| {
+        let all = all_blocks().iter();
+        all.map(|b| (b.type_, translatable(&b.schema))).collect()
+    });
+    let t = match built_in.get(type_) {
+        Some(t) => t.clone(),
+        None => translatable(&module_block(type_)?.0.schema),
+    };
+    (t != Translatable::default()).then_some(t)
+}
+
 /// Purpose groups of the catalogue, in catalogue order: `(id, label)`.
 pub const GROUPS: &[(&str, &str)] = &[
     ("intro", "معرفی"),
@@ -271,24 +288,24 @@ pub(crate) const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "subtitle", "cta_label", "cta_href", "image_src", "image_alt"]))]
 struct HeroProps {
-    #[schemars(length(min = 1, max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(min = 1, max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: String,
-    #[schemars(extend("x-label" = "زیرعنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "زیرعنوان"))]
     subtitle: Option<String>,
-    #[schemars(extend("x-label" = "متن دکمه"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     cta_label: Option<String>,
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
     cta_href: Option<String>,
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: Option<String>,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct TextProps {
-    #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن", "x-widget" = "markdown"))]
     markdown: String,
 }
 
@@ -296,9 +313,9 @@ struct TextProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "body"]))]
 struct CardItem {
-    #[schemars(extend("x-label" = "عنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: String,
-    #[schemars(extend("x-label" = "توضیح", "x-widget" = "textarea"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "توضیح", "x-widget" = "textarea"))]
     body: Option<String>,
 }
 
@@ -306,7 +323,7 @@ struct CardItem {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct CardsProps {
-    #[schemars(extend("x-label" = "عنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 12), extend("x-label" = "کارت‌ها"))]
     items: Vec<CardItem>,
@@ -316,13 +333,13 @@ struct CardsProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "target", "submit_label"]))]
 struct FormProps {
-    #[schemars(extend("x-label" = "عنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     /// The intake entity type the form submits to.
     #[schemars(extend("x-label" = "مقصد"))]
     target: String,
     #[serde(default = "default_submit")]
-    #[schemars(default = "default_submit", extend("x-label" = "متن دکمه ارسال"))]
+    #[schemars(default = "default_submit", extend("x-translatable" = true, "x-label" = "متن دکمه ارسال"))]
     submit_label: String,
 }
 
@@ -334,13 +351,13 @@ fn default_submit() -> String {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "service", "submit_label"]))]
 struct BookingProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     /// A service id: fixes the service, so the visitor skips step one.
     #[schemars(extend("x-label" = "خدمت ثابت", "x-hint" = "خالی: بازدیدکننده خدمت را خودش انتخاب می‌کند."))]
     service: Option<String>,
     #[serde(default = "default_booking_submit")]
-    #[schemars(default = "default_booking_submit", extend("x-label" = "متن دکمه"))]
+    #[schemars(default = "default_booking_submit", extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     submit_label: String,
 }
 
@@ -352,15 +369,15 @@ fn default_booking_submit() -> String {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "markdown", "image_src", "image_alt", "cta_label", "cta_href"]))]
 struct ImageTextProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن", "x-widget" = "markdown"))]
     markdown: String,
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
-    #[schemars(extend("x-label" = "متن دکمه"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     cta_label: Option<String>,
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
     cta_href: Option<String>,
@@ -372,9 +389,9 @@ struct ImageTextProps {
 struct ImageProps {
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
-    #[schemars(length(max = 200), extend("x-label" = "زیرنویس"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
 }
 
@@ -384,9 +401,9 @@ struct ImageProps {
 struct GalleryItem {
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
-    #[schemars(length(max = 120), extend("x-label" = "زیرنویس"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
 }
 
@@ -394,7 +411,7 @@ struct GalleryItem {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct GalleryProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 24), extend("x-label" = "تصویرها"))]
     items: Vec<GalleryItem>,
@@ -404,12 +421,12 @@ struct GalleryProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["name", "description", "price"]))]
 struct ServiceItem {
-    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام خدمت"))]
+    #[schemars(length(min = 1, max = 120), extend("x-translatable" = true, "x-label" = "نام خدمت"))]
     name: String,
-    #[schemars(length(max = 300), extend("x-label" = "توضیح"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "توضیح"))]
     description: Option<String>,
     /// Free text, so "از ۲ میلیون تومان" or "تماس بگیرید" fit.
-    #[schemars(length(max = 60), extend("x-label" = "قیمت"))]
+    #[schemars(length(max = 60), extend("x-translatable" = true, "x-label" = "قیمت"))]
     price: Option<String>,
 }
 
@@ -417,13 +434,13 @@ struct ServiceItem {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "intro", "items", "note"]))]
 struct ServicesProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "مقدمه"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "مقدمه"))]
     intro: Option<String>,
     #[schemars(length(min = 1, max = 30), extend("x-label" = "خدمات"))]
     items: Vec<ServiceItem>,
-    #[schemars(length(max = 300), extend("x-label" = "یادداشت پایانی"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت پایانی"))]
     note: Option<String>,
 }
 
@@ -431,15 +448,15 @@ struct ServicesProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["name", "role", "photo_src", "photo_alt", "bio"]))]
 struct TeamMember {
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "نام"))]
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "نام"))]
     name: String,
-    #[schemars(length(max = 120), extend("x-label" = "سمت یا تخصص"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "سمت یا تخصص"))]
     role: Option<String>,
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی عکس", "x-widget" = "image"))]
     photo_src: Option<String>,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح عکس برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح عکس برای نابینایان"))]
     photo_alt: Option<String>,
-    #[schemars(length(max = 400), extend("x-label" = "معرفی کوتاه"))]
+    #[schemars(length(max = 400), extend("x-translatable" = true, "x-label" = "معرفی کوتاه"))]
     bio: Option<String>,
 }
 
@@ -447,7 +464,7 @@ struct TeamMember {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct TeamProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 24), extend("x-label" = "افراد"))]
     items: Vec<TeamMember>,
@@ -457,11 +474,11 @@ struct TeamProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["quote", "name", "detail"]))]
 struct Testimonial {
-    #[schemars(length(min = 1, max = 600), extend("x-label" = "متن نظر"))]
+    #[schemars(length(min = 1, max = 600), extend("x-translatable" = true, "x-label" = "متن نظر"))]
     quote: String,
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "نام"))]
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "نام"))]
     name: String,
-    #[schemars(length(max = 120), extend("x-label" = "توضیح (مثلاً نوع خدمت)"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "توضیح (مثلاً نوع خدمت)"))]
     detail: Option<String>,
 }
 
@@ -469,7 +486,7 @@ struct Testimonial {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct TestimonialsProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 12), extend("x-label" = "نظرها"))]
     items: Vec<Testimonial>,
@@ -479,9 +496,9 @@ struct TestimonialsProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["question", "answer"]))]
 struct FaqEntry {
-    #[schemars(length(min = 1, max = 300), extend("x-label" = "پرسش", "x-widget" = "text"))]
+    #[schemars(length(min = 1, max = 300), extend("x-translatable" = true, "x-label" = "پرسش", "x-widget" = "text"))]
     question: String,
-    #[schemars(length(min = 1, max = 4000), extend("x-label" = "پاسخ", "x-widget" = "markdown"))]
+    #[schemars(length(min = 1, max = 4000), extend("x-translatable" = true, "x-label" = "پاسخ", "x-widget" = "markdown"))]
     answer: String,
 }
 
@@ -489,7 +506,7 @@ struct FaqEntry {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct FaqProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 30), extend("x-label" = "پرسش‌ها"))]
     items: Vec<FaqEntry>,
@@ -498,10 +515,10 @@ struct FaqProps {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct HoursRow {
-    #[schemars(length(min = 1, max = 60), extend("x-label" = "روزها"))]
+    #[schemars(length(min = 1, max = 60), extend("x-translatable" = true, "x-label" = "روزها"))]
     days: String,
     /// Free text: "۹ تا ۱۳ و ۱۶ تا ۲۰", "تعطیل".
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "ساعت‌ها"))]
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "ساعت‌ها"))]
     hours: String,
 }
 
@@ -509,11 +526,11 @@ struct HoursRow {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "rows", "note"]))]
 struct HoursProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 14), extend("x-label" = "ردیف‌ها"))]
     rows: Vec<HoursRow>,
-    #[schemars(length(max = 300), extend("x-label" = "یادداشت (مثلاً تعطیلات رسمی)"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت (مثلاً تعطیلات رسمی)"))]
     note: Option<String>,
 }
 
@@ -523,9 +540,9 @@ struct HoursProps {
     "title", "address", "phone", "mobile", "email", "bale", "map_href", "note"
 ]))]
 struct ContactProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "نشانی"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "نشانی"))]
     address: Option<String>,
     #[schemars(regex(pattern = "^[0-9+\\- ]{4,20}$"), extend("x-label" = "تلفن ثابت"))]
     phone: Option<String>,
@@ -539,7 +556,7 @@ struct ContactProps {
     /// Link out to a map service; no map tiles are embedded.
     #[schemars(regex(pattern = "^https://"), extend("x-label" = "پیوند نقشه (نشان، بلد و …)"))]
     map_href: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "یادداشت"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت"))]
     note: Option<String>,
 }
 
@@ -559,7 +576,7 @@ enum ActionKind {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["label", "kind", "href"]))]
 struct ActionButton {
-    #[schemars(length(min = 1, max = 40), extend("x-label" = "متن دکمه"))]
+    #[schemars(length(min = 1, max = 40), extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     label: String,
     #[schemars(extend("x-label" = "نوع"))]
     kind: ActionKind,
@@ -571,9 +588,9 @@ struct ActionButton {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "text", "buttons"]))]
 struct ActionsProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "متن"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "متن"))]
     text: Option<String>,
     #[schemars(length(min = 1, max = 4), extend("x-label" = "دکمه‌ها"))]
     buttons: Vec<ActionButton>,
@@ -585,20 +602,20 @@ struct ActionsProps {
 struct BeforeAfterPair {
     #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر قبل", "x-widget" = "image"))]
     before_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر قبل"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر قبل"))]
     before_alt: String,
     #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر بعد", "x-widget" = "image"))]
     after_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر بعد"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر بعد"))]
     after_alt: String,
-    #[schemars(length(max = 160), extend("x-label" = "زیرنویس"))]
+    #[schemars(length(max = 160), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct BeforeAfterProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 12), extend("x-label" = "نمونه‌ها"))]
     items: Vec<BeforeAfterPair>,
@@ -611,7 +628,7 @@ fn default_count() -> u32 {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PostsProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[serde(default = "default_count")]
     #[schemars(default = "default_count", range(min = 1, max = 12), extend("x-label" = "تعداد"))]

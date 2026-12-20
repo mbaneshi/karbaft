@@ -175,3 +175,63 @@ pub fn ensure_schema(module: &str, type_: &str, schema: &Value) -> anyhow::Resul
     );
     Ok(())
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Translatable {
+    /// Top-level props, in field order.
+    pub props: Vec<String>,
+    /// `(list prop, item props)`, in field order.
+    pub lists: Vec<(String, Vec<String>)>,
+}
+
+/// The properties of an object schema: the names in its `x-order`, then the
+/// others by name.
+fn fields(obj: &Value) -> Vec<(&str, &Value)> {
+    let props = obj["properties"].as_object();
+    let ordered = obj["x-order"].as_array().into_iter().flatten();
+    let mut names: Vec<&str> = ordered
+        .filter_map(Value::as_str)
+        .filter(|n| props.is_some_and(|p| p.contains_key(*n)))
+        .collect();
+    for k in props.into_iter().flat_map(|p| p.keys()) {
+        if !names.contains(&k.as_str()) {
+            names.push(k);
+        }
+    }
+    names
+        .into_iter()
+        .map(|n| (n, &obj["properties"][n]))
+        .collect()
+}
+
+fn marked(obj: &Value) -> Vec<String> {
+    let fields = fields(obj).into_iter();
+    fields
+        .filter(|(_, f)| f["x-translatable"] == true)
+        .map(|(n, _)| n.to_owned())
+        .collect()
+}
+
+/// The fields marked `x-translatable: true` in an object schema, in the
+/// order of [`fields`]. A property with `items` is a list; its items follow
+/// a local `#/$defs/<name>` reference, and the list counts only when an item
+/// field is marked.
+pub fn translatable(schema: &Value) -> Translatable {
+    let mut t = Translatable::default();
+    for (name, field) in fields(schema) {
+        let Some(items) = field.get("items") else {
+            if field["x-translatable"] == true {
+                t.props.push(name.to_owned());
+            }
+            continue;
+        };
+        let def = items["$ref"]
+            .as_str()
+            .and_then(|r| r.strip_prefix("#/$defs/"));
+        let item_fields = marked(def.map_or(items, |d| &schema["$defs"][d]));
+        if !item_fields.is_empty() {
+            t.lists.push((name.to_owned(), item_fields));
+        }
+    }
+    t
+}

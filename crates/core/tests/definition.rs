@@ -302,3 +302,43 @@ fn the_dashboard_widgets_are_the_kernel_widgets() {
     let inside = &line[line.find('[').unwrap()..line.rfind(']').unwrap()];
     assert_eq!(quoted(inside), WIDGETS);
 }
+
+// --- x-translatable --------------------------------------------------------
+
+fn marked() -> serde_json::Value {
+    json!({"type": "string", "x-translatable": true})
+}
+
+#[test]
+fn translatable_follows_x_order_then_names() {
+    let s = json!({"type": "object", "x-order": ["b", "a"], "properties": {
+        "a": marked(), "b": marked(), "c": marked()
+    }});
+    let t = karb_core::definition::translatable(&s);
+    assert_eq!(t.props, ["b", "a", "c"]);
+    assert!(t.lists.is_empty());
+}
+
+#[test]
+fn a_list_counts_only_with_a_marked_item_field() {
+    let with = |item_field: serde_json::Value| {
+        json!({"type": "object", "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/$defs/Item"}}
+        }, "$defs": {"Item": {"type": "object", "properties": {"t": item_field, "u": {"type": "string"}}}}})
+    };
+    let t = karb_core::definition::translatable(&with(marked()));
+    assert_eq!(t.lists, vec![("items".to_owned(), vec!["t".to_owned()])]);
+    assert!(t.props.is_empty(), "a list is not a top-level prop");
+    let t = karb_core::definition::translatable(&with(json!({"type": "string"})));
+    assert!(t.lists.is_empty());
+}
+
+#[test]
+fn unmarked_fields_are_not_translatable() {
+    let s = json!({"type": "object", "properties": {
+        "a": {"type": "string"},
+        "b": {"type": "string", "x-translatable": false},
+        "c": marked()
+    }});
+    assert_eq!(karb_core::definition::translatable(&s).props, ["c"]);
+}
