@@ -27,7 +27,7 @@ describe('agent page', () => {
 		await fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
 		expect(api.chat).not.toHaveBeenCalled();
 		await fireEvent.keyDown(box, { key: 'Enter' });
-		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('سلام', null));
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('سلام', null, null));
 		await waitFor(() => expect(screen.getByText('سلام!')).toBeInTheDocument());
 		expect(sessionStorage.getItem('agent.conversation')).toBe('k1');
 	});

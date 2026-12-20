@@ -195,6 +195,20 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "Keep the tracking code; tell us when you follow up or change the appointment.",
         ),
         "bk_your_appt" => ("نوبت شما", "موعدك", "Your appointment"),
+        "bk_ticket" => ("برگهٔ نوبت", "قسيمة الموعد", "Appointment ticket"),
+        "bk_ticket_link" => (
+            "برگهٔ نوبت (قابل چاپ)",
+            "قسيمة الموعد (للطباعة)",
+            "Appointment ticket (printable)",
+        ),
+        "bk_print" => ("چاپ", "طباعة", "Print"),
+        "bk_provider" => ("پزشک / مسئول", "المسؤول", "With"),
+        "bk_place" => ("نشانی", "العنوان", "Address"),
+        "bk_ticket_note" => (
+            "این برگه را همراه داشته باشید و کد پیگیری را بگویید.",
+            "أحضر هذه القسيمة معك واذكر رمز المتابعة.",
+            "Bring this ticket and give the tracking code.",
+        ),
         "bk_cancel_t" => ("لغو نوبت", "إلغاء الموعد", "Cancel appointment"),
         "bk_cancelled_now" => (
             "نوبت لغو شد",

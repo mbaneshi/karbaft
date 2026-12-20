@@ -12,6 +12,15 @@ vi.mock('$lib/api/modules', async (orig) => ({
 }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/settings', async (orig) => ({ ...(await orig<typeof import('$lib/api/settings')>()), previewSite: vi.fn() }));
+vi.mock('$lib/api/agent', async (orig) => ({
+	...(await orig<typeof import('$lib/api/agent')>()),
+	chat: vi.fn(),
+	conversation: vi.fn(),
+	changeset: vi.fn(),
+	changesetPreview: vi.fn(),
+	approveChangeset: vi.fn(),
+	rejectChangeset: vi.fn()
+}));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
 	return {
@@ -29,6 +38,7 @@ import * as api from '$lib/api/entities';
 import * as commandsApi from '$lib/api/commands';
 import * as modulesApi from '$lib/api/modules';
 import * as settingsApi from '$lib/api/settings';
+import * as agentApi from '$lib/api/agent';
 import { Problem } from '$lib/api';
 import { UI } from '$lib/messages/ui';
 import ListPage from './[type]/+page.svelte';
@@ -412,12 +422,17 @@ describe('page editor with live preview', () => {
 		expect(await screen.findByRole('dialog')).toBeTruthy();
 	});
 
+	/** The page editor opens on the conversation (#653); the tests below work the form. */
+	const openForm = async () =>
+		fireEvent.click(within(await screen.findByRole('group', { name: 'شیوهٔ ویرایش' })).getByRole('button', { name: 'فرم' }));
+
 	it('saving a page sends page.change with operations, not the page', async () => {
 		wide(false);
 		const doc = { sections: [{ blocks: [{ id: 'hero', type: 'hero', props: { title: 'سلام' } }] }] };
 		vi.mocked(api.getEntity).mockResolvedValue({ ...row, data: { ...row.data, doc } } as never);
 		vi.mocked(commandsApi.runCommand).mockResolvedValue({ id: 'p1', version: 3 });
 		render(EditPage);
+		await openForm();
 		const title = await screen.findByLabelText('عنوان');
 		await fireEvent.input(title, { target: { value: 'خانهٔ تازه' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
@@ -437,6 +452,7 @@ describe('page editor with live preview', () => {
 		vi.mocked(api.revisions).mockResolvedValue([{ at: '2026-12-06T10:00:00Z', actor: 'a', event: 'updated', version: 1, data: old }] as never);
 		vi.mocked(api.updateEntity).mockResolvedValue({ version: 3 });
 		render(EditPage);
+		await openForm();
 		await fireEvent.click(await screen.findByRole('button', { name: 'بازگردانی' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('page', 'p1', old, 2));
@@ -449,7 +465,124 @@ describe('page editor with live preview', () => {
 			new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { '/title': 'minLength' } })
 		);
 		render(EditPage);
+		await openForm();
 		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
 		expect(await screen.findByText('کوتاه‌تر از حد مجاز است.')).toBeInTheDocument();
+	});
+});
+
+describe('page editor: conversation first', () => {
+	const pageMods = [
+		{
+			id: 'site',
+			version: '1',
+			label: 'سایت',
+			enabled: true,
+			reason: null,
+			settings: [],
+			entities: [
+				{
+					type: 'page',
+					label: 'صفحه',
+					label_plural: 'صفحه‌ها',
+					title_field: 'title',
+					schema: { properties: { slug: { type: 'string', 'x-label': 'نشانی' }, title: { type: 'string', 'x-label': 'عنوان' } } }
+				}
+			]
+		}
+	];
+	const row = { id: 'p1', version: 2, data: { slug: 'home', title: 'خانه', doc: { sections: [] } } };
+	const after = { id: 'p1', version: 3, data: { slug: 'home', title: 'خانهٔ گرم', doc: { sections: [] } } };
+	const cs = { id: 'cs1', status: 'proposed', summary: 'عنوان صفحه', stale: false, changes: [], settings: [], ops: [] };
+	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+
+	beforeEach(() => {
+		sessionStorage.clear();
+		params.type = 'page';
+		params.id = 'p1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(pageMods as never);
+		vi.mocked(api.getEntity).mockResolvedValue(row as never);
+		vi.mocked(api.revisions).mockResolvedValue([] as never);
+		vi.mocked(settingsApi.previewSite).mockResolvedValue({ html: '<p>draft</p>', pages: [], colors: null });
+		vi.mocked(agentApi.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'پیشنهاد دادم.', changeset_id: 'cs1' });
+		vi.mocked(agentApi.changeset).mockResolvedValue(cs as never);
+		vi.mocked(agentApi.changesetPreview).mockResolvedValue('<p>proposed</p>');
+	});
+
+	async function ask() {
+		const box = await screen.findByRole('textbox', { name: 'پیام شما' });
+		await fireEvent.input(box, { target: { value: 'عنوان را گرم‌تر کن' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+	}
+
+	it('offers «گفت‌وگو» first and «فرم» second, and a turn carries the page as its context', async () => {
+		wide(true);
+		render(EditPage);
+		const ways = await screen.findByRole('group', { name: 'شیوهٔ ویرایش' });
+		const [talk, form] = within(ways).getAllByRole('button');
+		expect(talk).toHaveTextContent('گفت‌وگو');
+		expect(talk).toHaveAttribute('aria-pressed', 'true');
+		expect(form).toHaveTextContent('فرم');
+		await ask();
+		await waitFor(() => expect(agentApi.chat).toHaveBeenCalledWith('عنوان را گرم‌تر کن', null, { type: 'page', id: 'p1' }));
+		expect(sessionStorage.getItem('page.conversation.p1')).toBe('k1');
+		await fireEvent.click(form);
+		expect(form).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.getByLabelText('عنوان')).toBeVisible();
+	});
+
+	it('shows the proposal in the preview frame; approve runs the changeset and reloads the saved page', async () => {
+		wide(true);
+		render(EditPage);
+		await ask();
+		await waitFor(() => expect(agentApi.changesetPreview).toHaveBeenCalledWith('cs1', 'p1', expect.anything()));
+		const frame = (await screen.findByTitle(/پیش‌نمایش/)) as HTMLIFrameElement;
+		await waitFor(() => expect(frame.srcdoc).toContain('proposed'));
+		vi.mocked(api.getEntity).mockResolvedValue(after as never);
+		vi.mocked(agentApi.approveChangeset).mockResolvedValue({ ...cs, status: 'approved' } as never);
+		await fireEvent.click(screen.getByRole('button', { name: 'تأیید و انتشار' }));
+		await waitFor(() => expect(agentApi.approveChangeset).toHaveBeenCalledWith('cs1'));
+		await waitFor(() => expect((screen.getByLabelText('عنوان') as HTMLInputElement).value).toBe('خانهٔ گرم'));
+		expect(screen.queryByRole('heading', { name: 'پیشنهاد دستیار' })).toBeNull();
+	});
+
+	it('reject drops the proposal and the draft preview comes back', async () => {
+		wide(true);
+		render(EditPage);
+		await ask();
+		await screen.findByRole('heading', { name: 'پیشنهاد دستیار' });
+		vi.mocked(agentApi.rejectChangeset).mockResolvedValue({ ...cs, status: 'rejected' } as never);
+		await fireEvent.click(screen.getByRole('button', { name: 'رد' }));
+		await waitFor(() => expect(agentApi.rejectChangeset).toHaveBeenCalledWith('cs1'));
+		await waitFor(() => expect(screen.queryByRole('heading', { name: 'پیشنهاد دستیار' })).toBeNull());
+		expect(agentApi.approveChangeset).not.toHaveBeenCalled();
+	});
+
+	it('a stale proposal says so and stays', async () => {
+		wide(true);
+		render(EditPage);
+		await ask();
+		await screen.findByRole('heading', { name: 'پیشنهاد دستیار' });
+		vi.mocked(agentApi.approveChangeset).mockRejectedValue(new Problem({ status: 409, title: 'x', detail: 'x', code: 'changeset.stale' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'تأیید و انتشار' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('دوباره');
+		expect(screen.getByRole('heading', { name: 'پیشنهاد دستیار' })).toBeTruthy();
+	});
+
+	it('on a phone the proposal opens in the sheet', async () => {
+		wide(false);
+		render(EditPage);
+		await ask();
+		await fireEvent.click(await screen.findByRole('button', { name: 'دیدن پیشنهاد' }));
+		const dialog = await screen.findByRole('dialog');
+		await waitFor(() => expect(within(dialog).getByRole('button', { name: 'تأیید و انتشار' })).toBeTruthy());
+	});
+
+	it('a new page has the form only', async () => {
+		wide(true);
+		params.id = 'new';
+		render(EditPage);
+		await screen.findByLabelText('عنوان');
+		expect(screen.queryByRole('group', { name: 'شیوهٔ ویرایش' })).toBeNull();
 	});
 });
