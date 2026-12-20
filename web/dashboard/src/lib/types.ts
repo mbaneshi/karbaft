@@ -168,6 +168,12 @@ export interface ChatMessage {
 	content: string;
 }
 
+/** What a chat turn is about, checked by the server (`POST /v1/agent/chat`). */
+export interface ChatContext {
+	type: 'page';
+	id: string;
+}
+
 export interface ChatReply {
 	conversation_id: string;
 	reply: string;

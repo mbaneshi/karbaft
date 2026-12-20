@@ -1,0 +1,420 @@
+//! Node: one envelope for anything visible (UI primitives stage 2a, #670;
+//! `docs/superpowers/plans/2026-12-20-ui-primitives-stage2-node-change.md`).
+
+use karb_core::entity::Entity;
+use karb_core::site::node::{
+    self, MAX_CHILDREN, Node, PAGE, ROOT_ID, SECTION, Style, check_limits, doc_blocks,
+    fill_section_ids, page_accepts, section_ids,
+};
+use karb_core::site::translatable::page_fields;
+use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing};
+use serde_json::{Value, json};
+use std::path::Path;
+
+fn block(id: &str, type_: &str) -> Block {
+    Block {
+        id: id.into(),
+        type_: type_.into(),
+        variant: None,
+        props: json!({}),
+    }
+}
+
+fn two_level() -> PageDoc {
+    let mut first = Section::of(vec![block("h1", "hero")]);
+    first.band = Some(Band::Muted);
+    let mut second = Section::of(vec![block("t1", "text"), block("t2", "text")]);
+    second.spacing = Some(Spacing::Loose);
+    PageDoc {
+        sections: vec![first, second],
+    }
+}
+
+fn ids(n: &Node) -> Vec<&str> {
+    n.children.iter().map(|c| c.id.as_str()).collect()
+}
+
+/// Every page of every pack under `packs/`, as `(pack, page value)`.
+fn pack_pages() -> Vec<(String, Value)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("pack.json").is_file())
+        .collect();
+    dirs.sort();
+    assert!(!dirs.is_empty());
+    let mut out = vec![];
+    for d in dirs {
+        let pack: Value =
+            serde_json::from_str(&std::fs::read_to_string(d.join("pack.json")).unwrap()).unwrap();
+        let name = d.file_name().unwrap().to_string_lossy().into_owned();
+        for page in pack["pages"].as_array().unwrap() {
+            out.push((name.clone(), page.clone()));
+        }
+    }
+    out
+}
+
+fn codes(e: karb_core::command::FieldErrors) -> Vec<String> {
+    e.codes.into_values().collect()
+}
+
+#[test]
+fn a_two_level_page_is_a_three_level_tree() {
+    let root = two_level().to_node();
+    assert_eq!(root.id, ROOT_ID);
+    assert_eq!(root.type_, PAGE);
+    assert_eq!(ids(&root), ["section-1", "section-2"]);
+    assert!(root.children.iter().all(|s| s.type_ == SECTION));
+    assert_eq!(
+        root.children[0].style,
+        Some(Style {
+            surface: Some(Band::Muted),
+            space_block: None
+        })
+    );
+    assert_eq!(
+        root.children[1].style,
+        Some(Style {
+            surface: None,
+            space_block: Some(Spacing::Loose)
+        })
+    );
+    assert_eq!(ids(&root.children[1]), ["t1", "t2"]);
+    assert_eq!(root.children[0].props, json!({}));
+}
+
+#[test]
+fn the_round_trip_is_exact() {
+    let pages = pack_pages();
+    for (pack, page) in &pages {
+        let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+        let back = PageDoc::from_node(&doc.to_node())
+            .unwrap_or_else(|e| panic!("{pack}/{}: {e:?}", page["slug"]));
+        assert_eq!(back, doc, "{pack}/{}", page["slug"]);
+    }
+    assert!(pages.len() > 20, "{} pack pages", pages.len());
+}
+
+#[test]
+fn walk_is_depth_first_in_document_order() {
+    let root = two_level().to_node();
+    let (paths, ids): (Vec<_>, Vec<_>) = root.walk().map(|(p, n)| (p, n.id.clone())).unzip();
+    assert_eq!(ids, ["", "section-1", "h1", "section-2", "t1", "t2"]);
+    let want: Vec<Vec<usize>> = vec![vec![], vec![0], vec![0, 0], vec![1], vec![1, 0], vec![1, 1]];
+    assert_eq!(paths, want);
+}
+
+#[test]
+fn find_returns_the_path() {
+    let root = two_level().to_node();
+    let (path, n) = root.find("t2").unwrap();
+    assert_eq!((path, n.id.as_str()), (vec![1, 1], "t2"));
+    assert!(root.find("nope").is_none());
+    assert_eq!(root.find("").unwrap().1.type_, PAGE);
+    assert_eq!(root.at(&[1, 0]).unwrap().id, "t1");
+}
+
+#[test]
+fn derived_ids_skip_taken_ones() {
+    let mut taken = Section::of(vec![]);
+    taken.id = Some("section-1".into());
+    let doc = PageDoc {
+        sections: vec![
+            Section::of(vec![]),
+            taken,
+            Section::of(vec![block("section-3", "text")]),
+        ],
+    };
+    assert_eq!(
+        section_ids(&doc),
+        ["section-1-2", "section-1", "section-3-2"]
+    );
+}
+
+#[test]
+fn from_node_writes_only_ids_that_differ_from_the_derived_ones() {
+    let doc = PageDoc {
+        sections: vec![
+            Section::of(vec![block("a", "text")]),
+            Section::of(vec![block("b", "text")]),
+            Section::of(vec![block("c", "text")]),
+        ],
+    };
+    let mut root = doc.to_node();
+    root.children.swap(0, 1);
+    let back = PageDoc::from_node(&root).unwrap();
+    assert_eq!(back.sections[0].id.as_deref(), Some("section-2"));
+    assert_eq!(back.sections[1].id.as_deref(), Some("section-1"));
+    assert_eq!(back.sections[2].id, None);
+    assert_eq!(back.sections[0].blocks[0].id, "b");
+}
+
+#[test]
+fn from_node_refuses_what_todays_shape_cannot_hold() {
+    let base = two_level().to_node();
+    let leaf = base.children[0].children[0].clone();
+
+    let mut r = base.clone();
+    r.children.push(leaf.clone());
+    assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.parent"]);
+
+    let mut r = base.clone();
+    let inner = r.children[1].clone();
+    r.children[0].children.push(inner);
+    assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.parent"]);
+
+    let mut r = base.clone();
+    r.children[0].children[0].style = Some(Style::default());
+    assert_eq!(
+        codes(PageDoc::from_node(&r).unwrap_err()),
+        ["style.not_allowed"]
+    );
+
+    let mut r = base.clone();
+    r.children[1].bind = Some(json!({}));
+    assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.bind"]);
+
+    let mut r = base.clone();
+    r.children[0].children[0].on = Some(json!({}));
+    assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.on"]);
+
+    let mut r = base;
+    r.children[0].props = json!({"x": 1});
+    assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.props"]);
+}
+
+#[test]
+fn page_accepts_only_todays_nesting() {
+    assert!(page_accepts("page", "section"));
+    assert!(page_accepts("section", "hero"));
+    assert!(!page_accepts("section", "header"));
+    assert!(!page_accepts("hero", "text"));
+    assert!(!page_accepts("page", "hero"));
+}
+
+fn node(id: &str, type_: &str, children: Vec<Node>) -> Node {
+    Node {
+        id: id.into(),
+        type_: type_.into(),
+        variant: None,
+        props: json!({}),
+        style: None,
+        bind: None,
+        on: None,
+        children,
+    }
+}
+
+#[test]
+fn limits_are_counted() {
+    let wide = node(
+        ROOT_ID,
+        PAGE,
+        (0..=MAX_CHILDREN)
+            .map(|i| node(&format!("s{i}"), SECTION, vec![]))
+            .collect(),
+    );
+    assert_eq!(
+        check_limits(&wide),
+        [("/doc".to_owned(), "node.children".to_owned())]
+    );
+
+    let sections = (0..9)
+        .map(|i| {
+            let blocks = (0..44).map(|j| node(&format!("b{i}-{j}"), "text", vec![]));
+            node(&format!("s{i}"), SECTION, blocks.collect())
+        })
+        .collect();
+    let many = node(ROOT_ID, PAGE, sections);
+    assert_eq!(many.walk().count(), 406);
+    assert_eq!(
+        check_limits(&many),
+        [("/doc".to_owned(), "node.count".to_owned())]
+    );
+
+    let mut deep = node("n8", "box", vec![]);
+    for i in (0..8).rev() {
+        deep = node(&format!("n{i}"), "box", vec![deep]);
+    }
+    assert_eq!(deep.walk().map(|(p, _)| p.len()).max(), Some(8));
+    assert_eq!(
+        check_limits(&deep),
+        [("/doc".to_owned(), "node.depth".to_owned())]
+    );
+    assert!(check_limits(&two_level().to_node()).is_empty());
+}
+
+#[test]
+fn doc_blocks_tolerates_a_malformed_doc() {
+    let doc = json!({"sections":[{"blocks":[{"id":"a"}]}, "x", {"blocks":"y"}]});
+    let found = doc_blocks(&doc);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, "/sections/0/blocks/0");
+    assert_eq!(found[0].1["id"], "a");
+    assert!(doc_blocks(&json!("nope")).is_empty());
+}
+
+#[test]
+fn section_ids_do_not_touch_translation_paths() {
+    let mut page = json!({"slug": "a", "title": "عنوان", "doc": {"sections": [
+        {"blocks": [{"id": "h", "type": "hero", "props": {"title": "یک"}}]},
+        {"blocks": [{"id": "t", "type": "text", "props": {"markdown": "دو"}}]},
+        {"blocks": [{"id": "f", "type": "faq", "props": {"items": [{"question": "سه", "answer": "چهار"}]}}]}
+    ]}});
+    let before = page_fields(&page);
+    fill_section_ids(&mut page["doc"]);
+    assert_eq!(page["doc"]["sections"][2]["id"], "section-3");
+    assert_eq!(page_fields(&page), before);
+    assert!(before.len() >= 3, "{before:?}");
+}
+
+#[test]
+fn a_style_has_only_todays_two_keys() {
+    assert!(serde_json::from_value::<Style>(json!({"gap": "m"})).is_err());
+    let s: Style = serde_json::from_value(json!({"surface": "brand"})).unwrap();
+    assert_eq!(s.surface, Some(Band::Brand));
+}
+
+#[test]
+fn an_anchor_is_a_section_prop() {
+    let mut s = Section::of(vec![block("t", "text")]);
+    s.anchor = Some("contact".into());
+    let doc = PageDoc { sections: vec![s] };
+    let root = doc.to_node();
+    assert_eq!(root.children[0].props, json!({"anchor": "contact"}));
+    assert_eq!(root.children[0].id, "section-1");
+    assert_eq!(PageDoc::from_node(&root).unwrap(), doc);
+    let _ = node::styled(SECTION);
+}
+
+#[test]
+fn lenient_skips_a_malformed_block_and_keeps_the_rest() {
+    let v = json!({"slug": "a", "doc": {"sections": [{"id": "top", "blocks": [
+        {"id": "x"},
+        {"id": "t", "type": "text", "props": {}}
+    ]}]}});
+    let page = Page::lenient(&v).unwrap();
+    assert_eq!(page.doc.sections.len(), 1);
+    assert_eq!(page.doc.sections[0].id.as_deref(), Some("top"));
+    let ids: Vec<&str> = page.doc.blocks().map(|b| b.id.as_str()).collect();
+    assert_eq!(ids, ["t"]);
+    assert!(Page::lenient(&json!({"doc": {}})).is_none());
+}
+
+/// `public::lenient_page` as it stood at the Task 2 commit
+/// (`crates/server/src/public.rs`), less its warning.
+fn before(v: &Value) -> Option<Page> {
+    let slug = v["slug"].as_str()?.to_owned();
+    let title = v["title"].as_str().unwrap_or("").to_owned();
+    let published = v["published"].as_bool().unwrap_or(false);
+    let sections = v["doc"]["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| Section {
+            id: s["id"].as_str().map(str::to_owned),
+            band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
+            spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
+            anchor: s["anchor"].as_str().map(str::to_owned),
+            blocks: s["blocks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| serde_json::from_value::<Block>(b.clone()).ok())
+                .collect(),
+        })
+        .collect();
+    Some(Page {
+        slug,
+        title,
+        doc: PageDoc { sections },
+        published,
+    })
+}
+
+#[test]
+fn lenient_is_what_the_server_read_before() {
+    let mut values: Vec<Value> = pack_pages().into_iter().map(|(_, p)| p).collect();
+    values.push(
+        json!({"slug": "m", "title": 3, "published": "yes", "doc": {"sections": [
+            "x", {"band": "neon", "spacing": 7, "anchor": 1, "blocks": [{"id": "a"}, 5]},
+            {"blocks": "y"}
+        ]}}),
+    );
+    values.push(json!({"slug": "n", "doc": "not a doc"}));
+    values.push(json!({"title": "no slug", "doc": {"sections": []}}));
+    for v in &values {
+        assert_eq!(Page::lenient(v), before(v), "{v}");
+    }
+}
+
+#[test]
+fn a_section_id_is_checked_like_a_block_id() {
+    let page = |sections: Value| {
+        json!({"slug": "a", "title": "a", "published": true,
+                                         "doc": {"sections": sections}})
+    };
+    let bad = page(json!([{"id": "Bad_Id", "blocks": []}]));
+    assert_eq!(
+        Page::check(&bad),
+        [("/doc/sections/0/id".to_owned(), "block.id".to_owned())]
+    );
+    let dup = page(json!([{"id": "hero", "blocks": [
+        {"id": "hero", "type": "text", "props": {"markdown": "x"}}
+    ]}]));
+    assert_eq!(
+        Page::check(&dup),
+        [(
+            "/doc/sections/0/blocks/0/id".to_owned(),
+            "block.duplicate_id".to_owned()
+        )]
+    );
+    let many: Vec<Value> = (0..49).map(|_| json!({"blocks": []})).collect();
+    assert_eq!(
+        Page::check(&page(json!(many))),
+        [("/doc".to_owned(), "node.children".to_owned())]
+    );
+}
+
+#[test]
+fn a_stored_section_id_is_allowed_by_the_page_schema() {
+    // A binary from before this stage validates with the same rule, so it
+    // accepts a stored id (and drops it on its next save of that page).
+    let schema = karb_core::entity::EntityDef::of::<Page>("site").schema;
+    let section = &schema["$defs"]["Section"];
+    assert!(section.is_object(), "{schema}");
+    assert_ne!(section["additionalProperties"], json!(false));
+    assert_eq!(section["properties"]["id"]["maxLength"], 40);
+}
+
+#[test]
+fn no_walker_knows_the_two_levels_by_hand() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+    for p in [
+        "src/site/translatable.rs",
+        "../server/src/language.rs",
+        "../server/src/booking.rs",
+        "../server/src/forms.rs",
+        "../server/src/api/onboarding.rs",
+    ] {
+        let text = read(p);
+        assert!(
+            !text.contains("\"sections\""),
+            "{p} walks \"sections\" by hand"
+        );
+        assert!(!text.contains(".sections"), "{p} walks .sections by hand");
+    }
+    let public = read("../server/src/public.rs");
+    assert!(
+        !public.contains("\"sections\""),
+        "public.rs walks \"sections\""
+    );
+    assert_eq!(
+        public.matches(".sections").count(),
+        1,
+        "public.rs: only the render loop walks .sections"
+    );
+}

@@ -138,7 +138,7 @@ fn draft_page(mut v: Value) -> Result<Page, Problem> {
     if !complete {
         return Err(needs());
     }
-    public::lenient_page(&v).ok_or_else(needs)
+    Page::lenient(&v).ok_or_else(needs)
 }
 
 /// `POST /v1/theme/preview` (FD-27 faithful preview): one of the site's own

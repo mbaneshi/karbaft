@@ -91,11 +91,13 @@ fn core_sources() -> Vec<PathBuf> {
 /// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
 /// Raised to 27,441 by the Definition vocabulary and record (UI primitives
 /// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
-/// Raised by exactly 34 to 27,475 by three type pairs (`core-change`, #661):
+/// Raised to 27,838 by Node, one envelope for anything visible (UI primitives
+/// stage 2a, `core-change`, #670): about 397 lines (27,436 before, 27,833 after).
+/// Raised by exactly 34 to 27,872 by three type pairs (`core-change`, #661):
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
 /// pairs are a theme choice and the derivation lives here.
-const CORE_LINE_BUDGET: usize = 27_475;
+const CORE_LINE_BUDGET: usize = 27_872;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
