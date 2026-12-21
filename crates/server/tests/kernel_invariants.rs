@@ -65,6 +65,14 @@ const INFRASTRUCTURE: &[&str] = &[
 /// The audit trail itself (append-only).
 const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 
+/// Business data with no event of its own: it is written only inside its
+/// owner's command, in the same transaction as the owner's event. A page's
+/// versions are written under `page.*`, the theme's under `settings.update`
+/// (stage 7, #725). They are deliberately in neither list above, so K1
+/// treats them as business tables: a write to them without an event, or one
+/// a failed command leaves behind, still fails here.
+const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_pin"];
+
 /// Pure reads: they write nothing, so K1 holds for them trivially and the
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
@@ -1792,6 +1800,26 @@ async fn known_cause_gaps_are_still_gaps() {
             Some(false),
             "{name} now carries the cause (or changes nothing): remove it from KNOWN_CAUSE_GAPS"
         );
+    }
+}
+
+/// Document versions are business data covered by their owner's event: a
+/// page save and a theme save each change `document_version` and append an
+/// event, and the fault injection of `k1_f3_...` reaches them (both commands
+/// are in the registry).
+#[tokio::test]
+async fn k1_document_versions_are_written_under_the_owners_event() {
+    for t in UNDER_OWNER_EVENT {
+        assert!(is_business(t), "{t} must be business data for K1 to see it");
+    }
+    for name in ["page.update", "page.change", "settings.update"] {
+        let run = run_ok(name).await;
+        assert!(
+            run.business.contains("document_version"),
+            "{name} wrote no version: {:?}",
+            run.business
+        );
+        assert!(run.events >= 1, "{name} wrote no event");
     }
 }
 

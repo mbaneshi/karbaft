@@ -316,6 +316,16 @@ impl SettingsStore {
         .bind(&now)
         .execute(&mut *tx)
         .await?;
+        if let Some(kind) = crate::document::settings_kind(group) {
+            let w = crate::document::DocWrite {
+                kind,
+                id: group,
+                version: new_version,
+                body: &value,
+                ops: None,
+            };
+            crate::document::record_in(tx, ctx, w).await?;
+        }
         // The settings write above already holds the write lock, so the
         // chain cannot fork between reading its tip and appending.
         let before = before

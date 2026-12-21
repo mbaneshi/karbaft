@@ -287,3 +287,39 @@ pub(super) async fn version<'c>(
         body: serde_json::from_str(&body)?,
     }))
 }
+
+/// `(kind, id, version, stored text)` of a row waiting for its first version.
+pub(super) type Unversioned = (&'static str, String, i64, String);
+
+/// Pages (the kernel's `site_page` table) with no document yet.
+pub(super) async fn unversioned_pages(
+    conn: &mut SqliteConnection,
+) -> anyhow::Result<Vec<Unversioned>> {
+    let rows: Vec<(String, i64, String)> = sqlx::query_as(
+        "SELECT p.id, p.version, p.data FROM site_page p
+         WHERE NOT EXISTS (SELECT 1 FROM document d WHERE d.kind = ? AND d.id = p.id)
+         ORDER BY p.id",
+    )
+    .bind(super::PAGE)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, v, data)| (super::PAGE, id, v, data))
+        .collect())
+}
+
+/// The theme settings group, when it has a row and no document yet.
+pub(super) async fn unversioned_theme(
+    conn: &mut SqliteConnection,
+) -> anyhow::Result<Option<Unversioned>> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        r#"SELECT s.version, s.value FROM settings s
+           WHERE s."group" = 'theme'
+             AND NOT EXISTS (SELECT 1 FROM document d WHERE d.kind = ? AND d.id = 'theme')"#,
+    )
+    .bind(super::THEME)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|(v, value)| (super::THEME, "theme".to_owned(), v, value)))
+}
