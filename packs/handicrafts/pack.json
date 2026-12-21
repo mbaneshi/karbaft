@@ -6,8 +6,9 @@
     "preset": "custom",
     "primary": "#8A4B2A",
     "accent": "#2E7D7A",
-    "type_pair": "vazirmatn",
-    "roundness": "soft",
+    "look": "girih",
+    "type_pair": "vazirmatn-display",
+    "roundness": "sharp",
     "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1
@@ -68,7 +69,9 @@
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
-    ]
+    ],
+    "header_variant": "centered",
+    "footer_variant": "columns"
   },
   "pages": [
     {
@@ -103,6 +106,8 @@
             ]
           },
           {
+            "band": "brand",
+            "spacing": "loose",
             "blocks": [
               {
                 "id": "why",
@@ -134,7 +139,8 @@
                 "type": "text",
                 "props": {
                   "markdown": "## چطور سفارش بدهم؟\n\nکالا را در [محصولات](/products) انتخاب کنید و «درخواست خرید» را بزنید. برای هماهنگی رنگ، اندازه و ارسال با شما تماس می‌گیریم."
-                }
+                },
+                "variant": "lead"
               }
             ]
           },

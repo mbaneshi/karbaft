@@ -6,10 +6,11 @@
     "preset": "custom",
     "primary": "#1F3A5F",
     "accent": "#C8553D",
+    "look": "civic",
     "type_pair": "vazirmatn",
-    "roundness": "soft",
+    "roundness": "sharp",
     "density": "comfortable",
-    "motion": "subtle",
+    "motion": "none",
     "derivation_version": 1
   },
   "brain": {
@@ -80,18 +81,21 @@
                       "body": "همراهی در مراحل اداری تا صدور سند."
                     }
                   ]
-                }
+                },
+                "variant": "list"
               }
             ]
           },
           {
+            "band": "muted",
             "blocks": [
               {
                 "id": "about",
                 "type": "text",
                 "props": {
                   "markdown": "ما سال‌هاست در {{city}} کنار مالکان و سازندگان کار می‌کنیم. هر پرونده را با دقت و شفافیت تا پایان پیگیری می‌کنیم."
-                }
+                },
+                "variant": "lead"
               }
             ]
           },

@@ -717,7 +717,10 @@
               "enum": [
                 "vazirmatn",
                 "vazirmatn-display",
-                "vazirmatn-system"
+                "vazirmatn-system",
+                "markazi",
+                "estedad",
+                "lalezar-vazirmatn"
               ],
               "type": "string",
               "x-hint": "فونت عنوان‌ها و متن سایت.",
@@ -725,7 +728,10 @@
               "x-labels": [
                 "وزیرمتن",
                 "وزیرمتن با تیتر پررنگ",
-                "وزیرمتن با فونت دستگاه"
+                "وزیرمتن با فونت دستگاه",
+                "مرکزی (نسخ، رسمی)",
+                "استعداد (ساده و امروزی)",
+                "تیتر لاله‌زار با متن وزیرمتن"
               ]
             }
           },

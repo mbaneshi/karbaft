@@ -7,7 +7,7 @@ export const entry: CatalogEntry = {
 	id: 'entity-form',
 	kind: 'pattern',
 	surface: 'dashboard',
-	version: '1.0.0',
+	version: '1.1.0',
 	title: 'فرم موجودیت',
 	summary:
 		"Creates or edits one entity through its own commands. Fields come from the description (kit controls: text, number, rial, Jalali date, select, toggle) or from a JSON schema (SchemaForm); the server's field errors appear under each field, a summary is announced and focus moves to the first field to fix.",
@@ -36,7 +36,7 @@ export const entry: CatalogEntry = {
 	phone: 'One column; controls are full width with 44px targets; actions wrap.',
 	motion: { none: 'Static; the confirmation dialog appears without animation.', full: 'Only the kit dialog transition.' },
 	permissions: [],
-	keyboard: 'Natural tab order through the fields, then Save, Cancel and Delete. Enter in a text field submits. After a refused save, focus moves to the first field with an error.',
+	keyboard: 'Natural tab order through the fields, then Save, Cancel and Delete. Enter in a text field submits. After a refused save, focus moves to the first field with an error. Esc acts like Cancel (when the screen offers one): a form nothing was typed into closes at once, a changed one asks before discarding; Esc in an open list or date picker closes only that popup first.',
 	fixtures: [
 		{ id: 'sales-new', label: 'سفارش تازه', props: FORM_SALES_NEW },
 		{ id: 'case-edit', label: 'ویرایش پرونده', props: FORM_CASE_EDIT }

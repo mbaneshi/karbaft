@@ -4,8 +4,11 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
 /**
  * Conformance for the catalog entries (spec FD-27): each entry's gallery page
  * renders it from its fixtures only; every page is screenshotted at 360 and
- * 1280 px in light and dark and must be axe clean. Keyboard walks for the
- * data table follow.
+ * 1280 px in light and dark and must be axe clean. Overlay fixtures (#618)
+ * are found on the page, not listed here: each is opened through its trigger,
+ * screenshotted and audited while open, closed with Escape, and focus must be
+ * back on its trigger; one is open at a time. Keyboard walks for the data
+ * table follow.
  */
 const ENTRIES = [
 	'avatar',
@@ -19,16 +22,19 @@ const ENTRIES = [
 	'data-table',
 	'date-picker',
 	'date-range-picker',
+	'dialog',
 	'donut-chart',
 	'empty-state',
 	'entity-form',
 	'error-panel',
 	'field',
+	'file-picker',
 	'history-diff',
 	'icon',
 	'iran-map',
 	'jalali-calendar',
 	'json-view',
+	'language-switch',
 	'lesson',
 	'lesson-links',
 	'line-chart',
@@ -40,13 +46,16 @@ const ENTRIES = [
 	'report-panel',
 	'screen-guide',
 	'select',
+	'sheet',
 	'skeleton',
 	'sparkline',
 	'stacked-bar-chart',
 	'stat-card',
 	'tabs',
 	'text-field',
+	'toaster',
 	'toggle',
+	'tooltip',
 	'world-map'
 ];
 
@@ -67,6 +76,11 @@ for (const id of ENTRIES) {
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);
 				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, { fullPage: true });
+				for (const o of await overlays(page)) {
+					const trigger = await openOverlay(page, o);
+					await expect(page).toHaveScreenshot(`${id}-${o.id}-open-${size.width}-${mode}.png`);
+					await closeOverlay(page, trigger);
+				}
 			});
 		}
 	}
@@ -77,6 +91,15 @@ for (const id of ENTRIES) {
 			await expect(page.locator('[data-fixture]').first()).toBeVisible();
 			await settle(page);
 			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const o of await overlays(page)) {
+				const trigger = await openOverlay(page, o);
+				// Every rule but `region`: the closed page above was audited with all of them. An open
+				// tooltip is portalled to <body>, outside the landmarks, and is the trigger's
+				// aria-describedby rather than page content of its own.
+				const open = await new AxeBuilder({ page }).disableRules(['region']).analyze();
+				expect(open.violations, `${id}/${o.id} open`).toEqual([]);
+				await closeOverlay(page, trigger);
+			}
 		});
 	}
 }
@@ -88,6 +111,34 @@ async function settle(page: import('@playwright/test').Page) {
 			.filter((s) => s.getAttribute('data-fixture') !== 'loading')
 			.every((s) => !s.querySelector('table[aria-busy="true"]'))
 	);
+}
+
+type Overlay = { id: string; opensOn: string };
+
+/** The overlay fixtures on this gallery page, as the gallery marks them (`data-overlay`). */
+async function overlays(page: import('@playwright/test').Page): Promise<Overlay[]> {
+	return page.locator('[data-overlay]').evaluateAll((els) =>
+		els.map((el) => ({ id: el.getAttribute('data-fixture') ?? '', opensOn: el.getAttribute('data-overlay') ?? 'press' }))
+	);
+}
+
+/** Open one overlay fixture through its trigger, by keyboard: focus, then Enter unless focus alone opens it. */
+async function openOverlay(page: import('@playwright/test').Page, o: Overlay) {
+	const trigger = page.locator(`[data-fixture="${o.id}"] [data-overlay-trigger]`);
+	await expect(trigger).toHaveCount(1);
+	await expect(trigger).toHaveAttribute('data-state', 'closed');
+	await trigger.scrollIntoViewIfNeeded();
+	await trigger.focus();
+	if (o.opensOn !== 'focus') await page.keyboard.press('Enter');
+	await expect(trigger).toHaveAttribute('data-state', /open/);
+	return trigger;
+}
+
+/** Close the open overlay with Escape; focus must be back on its trigger. */
+async function closeOverlay(page: import('@playwright/test').Page, trigger: import('@playwright/test').Locator) {
+	await page.keyboard.press('Escape');
+	await expect(trigger).toHaveAttribute('data-state', 'closed');
+	await expect(trigger).toBeFocused();
 }
 
 const grid = (page: import('@playwright/test').Page) => page.getByRole('grid', { name: 'سرنخ‌ها', exact: true });

@@ -38,6 +38,41 @@ export interface Fixture {
 	/** What this fixture shows, in Persian. */
 	label: string;
 	props: Record<string, any>;
+	/**
+	 * Optional: a small wrapper, `<Name>.story.svelte` next to the component,
+	 * that composes the real component with what plain props cannot express
+	 * (a trigger, a snippet, a store call). The gallery renders the story with
+	 * `props` instead of the component. Kit components and tokens only.
+	 */
+	story?: Component<any>;
+	/**
+	 * Visible only while open (a dialog, a sheet, a tooltip, a toast). The
+	 * story renders closed, with one trigger that carries `data-overlay-trigger`
+	 * and reports `data-state` (`closed`, or a value containing `open`), as Bits
+	 * UI triggers do. The conformance run opens one overlay at a time through
+	 * that trigger, screenshots and audits it open, closes it with Escape and
+	 * expects focus back on the trigger. Needs a `story`.
+	 */
+	overlay?: true;
+	/**
+	 * How the conformance run opens an overlay: `press` (Enter on the focused
+	 * trigger, the default) or `focus` (keyboard focus alone, for a tooltip).
+	 */
+	opensOn?: 'press' | 'focus';
+}
+
+/** What the gallery renders for a fixture: its story when it has one, otherwise the entry's component. */
+export function fixtureView(entry: CatalogEntry, f: Fixture): Component<any> {
+	return f.story ?? entry.component;
+}
+
+/**
+ * The data attributes of a fixture's gallery section. The conformance spec
+ * reads them from the page: `data-fixture` always, `data-overlay` (how it
+ * opens) only for an overlay fixture, so a plain fixture renders as before.
+ */
+export function fixtureAttrs(f: Fixture): Record<string, string> {
+	return f.overlay ? { 'data-fixture': f.id, 'data-overlay': f.opensOn ?? 'press' } : { 'data-fixture': f.id };
 }
 
 /**
