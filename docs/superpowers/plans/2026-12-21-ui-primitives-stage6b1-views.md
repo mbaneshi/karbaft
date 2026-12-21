@@ -297,16 +297,16 @@ export function describeRecord(def?: RecordDefinition, table?: Table): EntityDes
 
 No code changes.
 
-- [ ] **Step 1: The worktree.** `git fetch origin`. Create `/Users/bm/svelte-rust-stack/.worktrees/ui-stage6b1-views` on a new branch `feat/ui-views` from `origin/feat/ui-motion` (no tracking); copy `.sid-identity` and `.envrc`, `direnv allow .`, append `ui-stage6b1-views<TAB>feat/ui-views` to `~/.local/share/karbaft-ops/lanes.tsv`. Commit this plan as `docs/superpowers/plans/<the day it is committed>-ui-primitives-stage6b1-views.md` as the first commit (`docs(plan): UI primitives part 6b-1, one catalogue for the public site and the dashboard (#670)`).
-- [ ] **Step 2: Confirm the base.** `df -h /` first. `pnpm -C web/dashboard install --frozen-lockfile && pnpm -C web/dashboard build`, then `cargo test -p karb-core --test architecture --test definition --test node --test page_change --test layout --test composition --test theme_scale && cargo test -p karb-server --test vocabulary --test bot_api --test daftar --test bazdid --test page_snapshots --test catalogue_snapshots --test field_messages --test docker_embeds`, and `pnpm -C web/dashboard test`. Expected: all pass. A failure is the base's: stop and report.
-- [ ] **Step 3: Read and note differences** from this plan's names, for the pull request: `definition.rs` (`Kind`, `VOCABULARY` 23 entries, `Definition`), `change.rs` (`apply_tree`, `check_new`, `apply_one`, every call of `is_instance`, `piece`, `may_bind`, `acts_of`, `is_container`, `is_piece`, `has_template`, `expand::detached`), `node.rs` (`MAX_*`, `check_limits`), `source.rs` (`register`, `source`, `Bind`, `REPEATS`), `action.rs` (`ExprPath`, `Root`), `module.rs: list`, `api/mod.rs: GROUPS`, `app.rs: build_parts` (where sources are registered and modules built), the eight catalog files, `EntityForm.svelte` (the four `entity.schema` branches), `daftar/describe.ts`, `e2e/catalog.spec.ts: ENTRIES` (41).
-- [ ] **Step 4: Record B (kernel lines) and L (the limit).** This plan read B = 32,164 and L = 32,169 on `fcde9bdc`.
+- [x] **Step 1: The worktree.** `git fetch origin`. Create `/Users/bm/svelte-rust-stack/.worktrees/ui-stage6b1-views` on a new branch `feat/ui-views` from `origin/feat/ui-motion` (no tracking); copy `.sid-identity` and `.envrc`, `direnv allow .`, append `ui-stage6b1-views<TAB>feat/ui-views` to `~/.local/share/karbaft-ops/lanes.tsv`. Commit this plan as `docs/superpowers/plans/<the day it is committed>-ui-primitives-stage6b1-views.md` as the first commit (`docs(plan): UI primitives part 6b-1, one catalogue for the public site and the dashboard (#670)`).
+- [x] **Step 2: Confirm the base.** `df -h /` first. `pnpm -C web/dashboard install --frozen-lockfile && pnpm -C web/dashboard build`, then `cargo test -p karb-core --test architecture --test definition --test node --test page_change --test layout --test composition --test theme_scale && cargo test -p karb-server --test vocabulary --test bot_api --test daftar --test bazdid --test page_snapshots --test catalogue_snapshots --test field_messages --test docker_embeds`, and `pnpm -C web/dashboard test`. Expected: all pass. A failure is the base's: stop and report.
+- [x] **Step 3: Read and note differences** from this plan's names, for the pull request: `definition.rs` (`Kind`, `VOCABULARY` 23 entries, `Definition`), `change.rs` (`apply_tree`, `check_new`, `apply_one`, every call of `is_instance`, `piece`, `may_bind`, `acts_of`, `is_container`, `is_piece`, `has_template`, `expand::detached`), `node.rs` (`MAX_*`, `check_limits`), `source.rs` (`register`, `source`, `Bind`, `REPEATS`), `action.rs` (`ExprPath`, `Root`), `module.rs: list`, `api/mod.rs: GROUPS`, `app.rs: build_parts` (where sources are registered and modules built), the eight catalog files, `EntityForm.svelte` (the four `entity.schema` branches), `daftar/describe.ts`, `e2e/catalog.spec.ts: ENTRIES` (41).
+- [x] **Step 4: Record B (kernel lines) and L (the limit).** This plan read B = 32,164 and L = 32,169 on `fcde9bdc`.
 
 ### Task 1: The vocabulary: `Kind::View` and `x-fact`
 
 **Files:** Modify `crates/core/src/definition.rs`, `crates/core/tests/definition.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // crates/core/tests/definition.rs
@@ -327,10 +327,10 @@ fn a_view_kind_serializes_as_view() {
 
 and change `every_keyword_is_listed_once_and_starts_with_x` from 23 to 24.
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test definition`.
-- [ ] **Step 3: Implement** the variant and the keyword line as in Interfaces.
-- [ ] **Step 4: Run** `cargo test -p karb-core --test definition --test theme_scale --test node && cargo test -p karb-server --test vocabulary --test catalogue_snapshots`. Expected: pass; `schemas.json` and `catalogue.json` untouched (no schema carries `x-fact` yet).
-- [ ] **Step 5: Limit and commit.** Count, move `CORE_LINE_BUDGET` by exactly the lines added. `feat(core): a view kind and the x-fact keyword (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test definition`.
+- [x] **Step 3: Implement** the variant and the keyword line as in Interfaces.
+- [x] **Step 4: Run** `cargo test -p karb-core --test definition --test theme_scale --test node && cargo test -p karb-server --test vocabulary --test catalogue_snapshots`. Expected: pass; `schemas.json` and `catalogue.json` untouched (no schema carries `x-fact` yet).
+- [x] **Step 5: Limit and commit.** Count, move `CORE_LINE_BUDGET` by exactly the lines added. `feat(core): a view kind and the x-fact keyword (#670)`.
 
 Kernel lines (estimate): +2.
 
@@ -338,7 +338,7 @@ Kernel lines (estimate): +2.
 
 **Files:** Modify `crates/core/src/site/node.rs`, `crates/core/src/site/change.rs`; tests in `crates/core/tests/node.rs`, `page_change.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // crates/core/tests/node.rs
@@ -360,10 +360,10 @@ fn the_page_rules_answer_as_apply_tree_did() {
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test node --test page_change`.
-- [ ] **Step 3: Implement.** In `node.rs`, `Limits`, `PAGE_LIMITS`, `check_limits_with`; `check_limits` becomes the one-line call. In `change.rs`, `TreeRules` and `TreeRules::page` (whose fields are `may_bind`, `|t| acts_of(t).is_some()`, `is_container`, `|t| t != PAGE && t != SECTION`, `pieces: true`, `PAGE_LIMITS`); `check_new(tree, parent, new, at, rules)` and `apply_one(tree, op, at, rules)` read every answer from `rules` (the version check: `if !rules.pieces { n.version.is_some() } else { today's expression }`; `Pin` and `Detach` start with `if !rules.pieces { return Err(.. "pin.instance" / "detach.instance" ..) }`); `apply_tree_with` ends with `check_limits_with(&tree, &rules.limits)`; `apply_tree` keeps its signature and calls `apply_tree_with` with `TreeRules::page(accepts, style_allowed)`; `edit` is unchanged. Update the doc comment of `apply_tree` to say the rules are the page's.
-- [ ] **Step 4: Run the page's whole suite, untouched.** `cargo test -p karb-core --test page_change --test layout --test node --test composition --test site_edit --test agent_turn --test architecture && cargo test -p karb-server --test changesets_api --test compositions --test twins --test page_snapshots`. Expected: pass; `git status` shows only `node.rs`, `change.rs`, the two test files and `architecture.rs`.
-- [ ] **Step 5: Limit and commit.** `refactor(site): apply_tree reads one TreeRules value, the page's answers unchanged (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test node --test page_change`.
+- [x] **Step 3: Implement.** In `node.rs`, `Limits`, `PAGE_LIMITS`, `check_limits_with`; `check_limits` becomes the one-line call. In `change.rs`, `TreeRules` and `TreeRules::page` (whose fields are `may_bind`, `|t| acts_of(t).is_some()`, `is_container`, `|t| t != PAGE && t != SECTION`, `pieces: true`, `PAGE_LIMITS`); `check_new(tree, parent, new, at, rules)` and `apply_one(tree, op, at, rules)` read every answer from `rules` (the version check: `if !rules.pieces { n.version.is_some() } else { today's expression }`; `Pin` and `Detach` start with `if !rules.pieces { return Err(.. "pin.instance" / "detach.instance" ..) }`); `apply_tree_with` ends with `check_limits_with(&tree, &rules.limits)`; `apply_tree` keeps its signature and calls `apply_tree_with` with `TreeRules::page(accepts, style_allowed)`; `edit` is unchanged. Update the doc comment of `apply_tree` to say the rules are the page's.
+- [x] **Step 4: Run the page's whole suite, untouched.** `cargo test -p karb-core --test page_change --test layout --test node --test composition --test site_edit --test agent_turn --test architecture && cargo test -p karb-server --test changesets_api --test compositions --test twins --test page_snapshots`. Expected: pass; `git status` shows only `node.rs`, `change.rs`, the two test files and `architecture.rs`.
+- [x] **Step 5: Limit and commit.** `refactor(site): apply_tree reads one TreeRules value, the page's answers unchanged (#670)`.
 
 Kernel lines (estimate): +45 (`TreeRules` and `page` about +30, `Limits` +12, the call sites net +3).
 
@@ -373,7 +373,7 @@ Kernel lines (estimate): +45 (`TreeRules` and `page` about +30, `Limits` +12, th
 
 The test file builds its declarations in code: a helper `card()` returns a `ViewDecl` `test-card` (group `data`, schema `{type: object, x-order: [label, value], required: [label], properties: {label: {type: string, x-label: «عنوان»}, value: {type: number, x-fact: true, x-label: «مقدار»}}}`, one variant `plain`, `accepts: nothing`, `reads: Some("test.totals")`, one fixture); `pile()` a `test-pile` layout view (`accepts: views`, props `gap` enum `s`, `m`, `l`); `totals()` a `ReadDecl` `test.totals` (scalar, filters `days`, fields `count`, `count_previous`); `rows()` a records read `test.rows` (filters `table`, no fields). Owner `t`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[test] fn install_and_remove_at_run_time() {
@@ -406,10 +406,10 @@ The test file builds its declarations in code: a helper `card()` returns a `View
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test view`.
-- [ ] **Step 3: Implement** the registry part of `view.rs` as in Interfaces: two `RwLock<Vec<..>>` tables like `source.rs` (`Arc<ViewDecl>` and leaked `&'static ReadDecl`), each entry with its owner, a compiled `jsonschema::Validator` per view, and a signature (the `to_json` string) for the no-op rule. `register` checks: the name (Y2), at least one variant with unique ids, `definition::ensure_schema("view", type, schema)`, the schema compiles and is an object schema, `reads` names a registered read, every fixture's node passes `check_view` as `Person` under a root (Task 4; until then the fixture check is the schema check of its props) and fixture ids are unique. `register_read` checks the name (`<owner>.<name>` in `[a-z0-9_.]`, as `source.rs: ident`), that no source holds it (`source::source(name).is_none()`), and that `fields` are `[a-z][a-z0-9_]*`. `pub mod view;` in `lib.rs`. No word of an industry in the file.
-- [ ] **Step 4: Run** `cargo test -p karb-core --test view --test definition --test architecture`. Expected: pass.
-- [ ] **Step 5: Limit and commit.** `feat(core): a registry of dashboard views and reads, as Definitions with install and remove (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test view`.
+- [x] **Step 3: Implement** the registry part of `view.rs` as in Interfaces: two `RwLock<Vec<..>>` tables like `source.rs` (`Arc<ViewDecl>` and leaked `&'static ReadDecl`), each entry with its owner, a compiled `jsonschema::Validator` per view, and a signature (the `to_json` string) for the no-op rule. `register` checks: the name (Y2), at least one variant with unique ids, `definition::ensure_schema("view", type, schema)`, the schema compiles and is an object schema, `reads` names a registered read, every fixture's node passes `check_view` as `Person` under a root (Task 4; until then the fixture check is the schema check of its props) and fixture ids are unique. `register_read` checks the name (`<owner>.<name>` in `[a-z0-9_.]`, as `source.rs: ident`), that no source holds it (`source::source(name).is_none()`), and that `fields` are `[a-z][a-z0-9_]*`. `pub mod view;` in `lib.rs`. No word of an industry in the file.
+- [x] **Step 4: Run** `cargo test -p karb-core --test view --test definition --test architecture`. Expected: pass.
+- [x] **Step 5: Limit and commit.** `feat(core): a registry of dashboard views and reads, as Definitions with install and remove (#670)`.
 
 Kernel lines (estimate): about +150.
 
@@ -417,7 +417,7 @@ Kernel lines (estimate): about +150.
 
 **Files:** Modify `crates/core/src/view.rs`, `crates/core/tests/view.rs`, `crates/core/tests/page_change.rs`.
 
-- [ ] **Step 1: Write the failing tests** (in `view.rs`, a helper `tree(children)` makes the root `{id: "", type: "view", props: {}}`; `codes(v)` collects the codes):
+- [x] **Step 1: Write the failing tests** (in `view.rs`, a helper `tree(children)` makes the root `{id: "", type: "view", props: {}}`; `codes(v)` collects the codes):
 
 ```rust
 #[test] fn a_view_tree_is_checked_like_a_page() {
@@ -488,10 +488,10 @@ fn the_operations_apply_to_a_view_tree_too() {
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test view --test page_change`.
-- [ ] **Step 3: Implement** `Writer`, `limits`, `check_view` (in the order of Interfaces, reusing `ExprPath::parse`, `source::source`, `validate::schema_errors` on a copy of props without the path props, and `site::source` stand-ins only in tests), `rules(by)` with `fn` items (`view_accepts`, `view_may_bind`, `view_is_container`, `|t| t != VIEW_ROOT`), and `apply`: `apply_tree_with(root, ops, &rules(by))?`, then `check_view` into `FieldErrors` (pointer and code as message, as `apply_tree` does for limits). Turn on the fixture check of Task 3 (every fixture node under a root passes `check_view(_, Person)`).
-- [ ] **Step 4: Run** `cargo test -p karb-core --test view --test page_change --test layout --test node --test architecture --test sdk_boundary`. Expected: pass.
-- [ ] **Step 5: Limit and commit.** `feat(core): check_view, one check of a dashboard view tree by writer, and the operations on it (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test view --test page_change`.
+- [x] **Step 3: Implement** `Writer`, `limits`, `check_view` (in the order of Interfaces, reusing `ExprPath::parse`, `source::source`, `validate::schema_errors` on a copy of props without the path props, and `site::source` stand-ins only in tests), `rules(by)` with `fn` items (`view_accepts`, `view_may_bind`, `view_is_container`, `|t| t != VIEW_ROOT`), and `apply`: `apply_tree_with(root, ops, &rules(by))?`, then `check_view` into `FieldErrors` (pointer and code as message, as `apply_tree` does for limits). Turn on the fixture check of Task 3 (every fixture node under a root passes `check_view(_, Person)`).
+- [x] **Step 4: Run** `cargo test -p karb-core --test view --test page_change --test layout --test node --test architecture --test sdk_boundary`. Expected: pass.
+- [x] **Step 5: Limit and commit.** `feat(core): check_view, one check of a dashboard view tree by writer, and the operations on it (#670)`.
 
 Kernel lines (estimate): about +190.
 

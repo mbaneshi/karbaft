@@ -169,7 +169,7 @@ pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     e
 }
 
-fn id_ok(id: &str) -> bool {
+pub(crate) fn id_ok(id: &str) -> bool {
     (1..=40).contains(&id.len())
         && id
             .bytes()

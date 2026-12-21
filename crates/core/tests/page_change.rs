@@ -1162,3 +1162,176 @@ fn the_page_rules_answer_as_apply_tree_did() {
         }
     }
 }
+
+/// The view tree's test views (owner "pc"): a leaf `pc-card` that reads
+/// `pc.totals` and a layout `pc-pile`.
+fn pc_views() {
+    use karb_core::view::{self, ReadDecl, Shape, ViewAccepts, ViewDecl, ViewFixture, ViewVariant};
+    let variant = |id: &str| ViewVariant {
+        id: id.into(),
+        label: id.into(),
+        hint: String::new(),
+        description: String::new(),
+    };
+    let fixture = |n: Value| ViewFixture {
+        id: "one".into(),
+        label: "یک".into(),
+        node: serde_json::from_value(n).unwrap(),
+    };
+    let read = ReadDecl {
+        name: "pc.totals",
+        label: "شمار",
+        shape: Shape::Scalar,
+        filters: &["days"],
+        fields: &["count"],
+        route: "GET /v1/pc/totals",
+        permission: "signed in",
+    };
+    view::register_read("pc", read).unwrap();
+    let card = ViewDecl {
+        type_: "pc-card".into(),
+        label: "کارت".into(),
+        hint: String::new(),
+        description: "یک عدد".into(),
+        group: "data".into(),
+        schema: json!({"type": "object", "required": ["label"], "properties": {
+            "label": {"type": "string"}, "value": {"type": "number", "x-fact": true}}}),
+        variants: vec![variant("plain"), variant("trend")],
+        accepts: ViewAccepts::Nothing,
+        reads: Some("pc.totals".into()),
+        fixtures: vec![fixture(
+            json!({"id": "c", "type": "pc-card", "props": {"label": "x"}}),
+        )],
+    };
+    view::register("pc", card).unwrap();
+    let pile = ViewDecl {
+        type_: "pc-pile".into(),
+        label: "پشته".into(),
+        hint: String::new(),
+        description: "زیر هم".into(),
+        group: "layout".into(),
+        schema: json!({"type": "object", "properties": {"gap": {"type": "string"}}}),
+        variants: vec![variant("stack")],
+        accepts: ViewAccepts::Views,
+        reads: None,
+        fixtures: vec![fixture(json!({"id": "p", "type": "pc-pile", "props": {}}))],
+    };
+    view::register("pc", pile).unwrap();
+}
+
+#[test]
+fn the_operations_apply_to_a_view_tree_too() {
+    use karb_core::view::{Writer, apply};
+    karb_module_blocks::install();
+    pc_views();
+    let tree = |v: Value| -> Node { serde_json::from_value(v).unwrap() };
+    let card =
+        |id: &str, label: &str| json!({"id": id, "type": "pc-card", "props": {"label": label}});
+    let start = tree(json!({"id": "", "type": "view", "props": {}, "children": [
+        {"id": "p", "type": "pc-pile", "props": {}, "children": [card("a", "الف")]}
+    ]}));
+    let run = |t: &Node, v: Value| apply(t, &ops(v), Writer::Person);
+    let ok = |t: &Node, v: Value| run(t, v).unwrap_or_else(|e| panic!("{:?}", e.codes));
+    let err = |t: &Node, v: Value| codes(run(t, v).unwrap_err());
+    let pile = |kids: Vec<Value>| {
+        tree(json!({"id": "", "type": "view", "props": {}, "children": [
+            {"id": "p", "type": "pc-pile", "props": {}, "children": kids}
+        ]}))
+    };
+
+    let added = ok(
+        &start,
+        json!([{"op": "add", "parent": "p", "after": "a", "node": card("b", "ب")}]),
+    );
+    assert_eq!(added, pile(vec![card("a", "الف"), card("b", "ب")]));
+    let moved = ok(
+        &added,
+        json!([{"op": "move", "id": "b", "parent": "p", "after": null}]),
+    );
+    assert_eq!(moved, pile(vec![card("b", "ب"), card("a", "الف")]));
+    let set = ok(
+        &start,
+        json!([{"op": "set", "id": "a", "props": {"label": "تازه"}}]),
+    );
+    assert_eq!(set, pile(vec![card("a", "تازه")]));
+    let varied = ok(
+        &start,
+        json!([{"op": "variant", "id": "a", "variant": "trend"}]),
+    );
+    assert_eq!(
+        varied,
+        pile(vec![
+            json!({"id": "a", "type": "pc-card", "variant": "trend", "props": {"label": "الف"}})
+        ])
+    );
+    let bind = json!({"from": "pc.totals", "where": {"days": 7}});
+    let bound = ok(&start, json!([{"op": "bind", "id": "a", "bind": bind}]));
+    assert_eq!(
+        bound,
+        pile(vec![
+            json!({"id": "a", "type": "pc-card", "props": {"label": "الف"}, "bind": bind})
+        ])
+    );
+    let removed = ok(&added, json!([{"op": "remove", "id": "b"}]));
+    assert_eq!(removed, start);
+    let wrapped = ok(
+        &start,
+        json!([{"op": "wrap", "ids": ["a"], "node": {"id": "w", "type": "pc-pile"}}]),
+    );
+    assert_eq!(
+        wrapped,
+        pile(vec![
+            json!({"id": "w", "type": "pc-pile", "props": {}, "children": [card("a", "الف")]})
+        ])
+    );
+    let unwrapped = ok(&wrapped, json!([{"op": "unwrap", "id": "w"}]));
+    assert_eq!(unwrapped, start);
+
+    let one = |p: &str, c: &str| vec![(p.to_owned(), c.to_owned())];
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "style", "id": "a", "style": {"gap": "m"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "on", "id": "a", "on": {}}])),
+        one("/ops/0/on", "node.on")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "pin", "id": "a", "version": 2}])),
+        one("/ops/0/id", "pin.instance")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "detach", "id": "a"}])),
+        one("/ops/0/id", "detach.instance")
+    );
+    let text = json!({"id": "t", "type": "text", "props": {"markdown": "x"}});
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "add", "parent": "p", "after": null, "node": text}])
+        ),
+        one("/view/children/0/children/0/type", "block.unknown")
+    );
+    let versioned = json!({"id": "b", "type": "pc-card", "props": {"label": "x"}, "version": 2});
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "add", "parent": "p", "after": null, "node": versioned}])
+        ),
+        one("/ops/0/node/version", "composition.version")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "remove", "id": ""}])),
+        one("/ops/0/id", "node.root")
+    );
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "variant", "id": "a", "variant": "nope"}])
+        ),
+        one("/view/children/0/children/0/variant", "view.variant")
+    );
+}
