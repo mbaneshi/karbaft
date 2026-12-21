@@ -47,8 +47,10 @@ fn step_ok(s: &str) -> bool {
 /// job's lease; a call in between still reads the stop request. Outside a
 /// run-once job it does nothing and returns [`Flow::Go`].
 ///
-/// `step` is at most 64 bytes of `a-z`, `0-9`, `_`, `.`, `-` (a stage name,
-/// never personal data).
+/// `step` is at most 64 bytes of `a-z`, `0-9`, `_`, `.`, `-` (a stage name).
+/// Only the characters are checked, so digits are possible: never put a phone
+/// number or any other identifier of a person in it; it is shown in
+/// `job.list`.
 pub async fn progress(
     pool: &SqlitePool,
     ctx: &Ctx,

@@ -767,12 +767,14 @@ async fn a_stopped_job_ends_cancelled_and_is_not_retried() {
     )
     .await;
     assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 2);
-    for id in [&a, &b] {
+    // An error while a stop was asked for ends cancelled; a command that
+    // finished its work anyway ends done, and the row says a stop came late.
+    for (id, want) in [
+        (&a, ("cancelled", 1, Some("stopped"))),
+        (&b, ("done", 1, Some("ok_after_stop"))),
+    ] {
         let (status, attempts, outcome, _) = row(&t, id).await;
-        assert_eq!(
-            (status.as_str(), attempts, outcome.as_deref()),
-            ("cancelled", 1, Some("stopped"))
-        );
+        assert_eq!((status.as_str(), attempts, outcome.as_deref()), want);
         let finished: Option<String> =
             sqlx::query_scalar("SELECT finished_at FROM job_once WHERE id = ?")
                 .bind(id)
@@ -916,6 +918,98 @@ async fn an_agent_can_neither_stop_nor_list() {
     let r = t.commands.run(&c, "job.list", json!({})).await;
     assert!(matches!(r, Err(CommandError::Forbidden { .. })));
     assert_eq!(row(&t, &id).await.0, "pending");
+}
+
+#[tokio::test]
+async fn a_stopped_job_cut_short_is_cancelled_not_run_again() {
+    let t = setup().await;
+    let input = json!({});
+    let a = schedule(&t, once("a", "test.ok", &input, t.clock.now())).await;
+    let b = schedule(&t, once("b", "test.ok", &input, t.clock.now())).await;
+    for (id, attempts) in [(&a, 1), (&b, 5)] {
+        sqlx::query(
+            "UPDATE job_once SET status = 'running', attempts = ?, stop_requested = 1,
+             lease_until = ? WHERE id = ?",
+        )
+        .bind(attempts)
+        .bind(karb_core::clock::to_db(t.clock.now() + Cd::minutes(10)))
+        .bind(id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    }
+    t.clock.advance(Cd::minutes(11));
+    t.jobs.run_due_in(Lane::Default).await.unwrap();
+    t.clock.advance(Cd::hours(1));
+    t.jobs.run_due_in(Lane::Default).await.unwrap();
+    assert_eq!(ran(&t), 0);
+    for (id, attempts) in [(&a, 1), (&b, 5)] {
+        let (status, n, outcome, _) = row(&t, id).await;
+        assert_eq!(
+            (status.as_str(), n, outcome.as_deref()),
+            ("cancelled", attempts, Some("stopped"))
+        );
+        let (finished, lease): (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT finished_at, lease_until FROM job_once WHERE id = ?")
+                .bind(id)
+                .fetch_one(&t.pool)
+                .await
+                .unwrap();
+        assert!(finished.is_some() && lease.is_none());
+    }
+}
+
+#[tokio::test]
+async fn progress_on_a_job_that_is_not_running_changes_nothing() {
+    let t = setup().await;
+    let input = json!({});
+    let pending = schedule(
+        &t,
+        once("p", "test.ok", &input, t.clock.now() + Cd::hours(1)),
+    )
+    .await;
+    let done = schedule(&t, once("d", "test.ok", &input, t.clock.now())).await;
+    t.jobs.run_due_in(Lane::Default).await.unwrap();
+    assert_eq!(row(&t, &done).await.0, "done");
+    for id in [&pending, &done] {
+        let before = progress_row(&t, id).await;
+        let c = ctx_as(&t, Actor::system(), Some(format!("once:{id}")));
+        assert_eq!(
+            progress(&t.pool, &c, 1, Some(2), "x").await.unwrap(),
+            Flow::Go
+        );
+        assert_eq!(progress_row(&t, id).await, before);
+    }
+}
+
+#[tokio::test]
+async fn running_jobs_stay_in_the_list_behind_a_large_backlog() {
+    let t = setup().await;
+    let now = t.clock.now();
+    let running = schedule(&t, once("r", "test.ok", &json!({}), now)).await;
+    make_running(&t, &running, now + Cd::minutes(5)).await;
+    let mut tx = t.pool.begin().await.unwrap();
+    for i in 0..600 {
+        sqlx::query(
+            "INSERT INTO job_once (id, module, key, command, input, perms, lane, status,
+                                   run_at, max_attempts, created_at)
+             VALUES (?, 'test', ?, 'test.ok', '{}', '[\"test:system\"]', 'default', 'pending',
+                     ?, 5, ?)",
+        )
+        .bind(format!("f{i}"))
+        .bind(format!("f{i}"))
+        .bind(karb_core::clock::to_db(now + Cd::days(30) + Cd::minutes(i)))
+        .bind(karb_core::clock::to_db(now))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let c = ctx_as(&t, owner(), None);
+    let out = t.commands.run(&c, "job.list", json!({})).await.unwrap();
+    let list = out["once"].as_array().unwrap();
+    assert_eq!(list[0]["id"], running.as_str());
+    assert!(list.len() <= 500);
 }
 
 // ---------------------------------------------------------------- logs

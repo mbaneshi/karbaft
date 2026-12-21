@@ -34,8 +34,10 @@ const BACKOFF_SECS: [i64; 4] = [30, 120, 600, 3600];
 /// its cause, `once:<id>`, which stays the same for every attempt of a job.
 pub struct Once<'a> {
     /// 1 to 128 of `a-z`, `0-9`, `_`, `.`, `:`, `-`; unique per module while a
-    /// job with it is pending or running. Names an entity by id: never
-    /// personal data (a phone number, a name), since keys are logged.
+    /// job with it is pending or running. Names an entity by id. Only the
+    /// characters are checked, so digits are possible: never put a phone
+    /// number, a name or any other identifier of a person in it; keys are
+    /// logged and shown in `job.list`.
     pub key: &'a str,
     pub command: &'a str,
     pub input: &'a Value,
@@ -204,7 +206,7 @@ pub async fn cancel_key(
 }
 
 /// A due row: id, module, key, command, input, perms, status, attempts,
-/// max_attempts, lease_until.
+/// max_attempts, lease_until, stop_requested.
 type Due = (
     String,
     String,
@@ -216,6 +218,7 @@ type Due = (
     i64,
     i64,
     Option<String>,
+    i64,
 );
 
 impl Jobs {
@@ -225,7 +228,7 @@ impl Jobs {
         let now = to_db(self.clock.now());
         let due: Vec<Due> = sqlx::query_as(
             "SELECT id, module, key, command, input, perms, status, attempts, max_attempts,
-                    lease_until
+                    lease_until, stop_requested
              FROM job_once
              WHERE lane = ?1 AND ((status = 'pending' AND run_at <= ?2)
                                OR (status = 'running' AND lease_until <= ?2))
@@ -237,11 +240,31 @@ impl Jobs {
         .fetch_all(&self.pool)
         .await?;
         let mut ran = 0;
-        for (id, module, key, command, input, perms, status, attempts, max, lease) in due {
+        for (id, module, key, command, input, perms, status, attempts, max, lease, stop) in due {
             let log = |outcome: &str| {
                 tracing::warn!(job_once = %id, module = %module, key = %key, command = %command,
                     lane = lane.as_str(), outcome = %outcome, "run-once job not done");
             };
+            // A run cut short after a stop was asked for is cancelled, never
+            // run again.
+            if status == "running" && stop == 1 {
+                let n = sqlx::query(
+                    "UPDATE job_once SET status = 'cancelled', finished_at = ?1, lease_until = NULL,
+                     last_outcome = 'stopped'
+                     WHERE id = ?2 AND status = 'running' AND lease_until = ?3 AND attempts = ?4",
+                )
+                .bind(&now)
+                .bind(&id)
+                .bind(&lease)
+                .bind(attempts)
+                .execute(&self.pool)
+                .await?
+                .rows_affected();
+                if n == 1 {
+                    log("stopped");
+                }
+                continue;
+            }
             // A run cut short with no attempt left ends here.
             if status == "running" && attempts >= max {
                 let n = sqlx::query(
@@ -327,14 +350,18 @@ impl Jobs {
                 }
                 _ => ("failed", None, Some(to_db(finished))),
             };
-            // A stop asked for while the command ran ends the job cancelled,
-            // whatever the command returned, and it is not retried.
+            // A stop asked for while the command ran ends the job cancelled
+            // and not retried, unless the command finished its work anyway:
+            // then the job is done and the row says the stop came late.
             let written = sqlx::query_scalar::<_, String>(
                 "UPDATE job_once SET
-                   status = CASE WHEN stop_requested = 1 THEN 'cancelled' ELSE ?1 END,
-                   run_at = CASE WHEN stop_requested = 1 THEN run_at ELSE COALESCE(?2, run_at) END,
-                   finished_at = CASE WHEN stop_requested = 1 THEN ?7 ELSE ?3 END,
-                   last_outcome = CASE WHEN stop_requested = 1 THEN 'stopped' ELSE ?4 END,
+                   status = CASE WHEN stop_requested = 1 AND ?4 <> 'ok' THEN 'cancelled' ELSE ?1 END,
+                   run_at = CASE WHEN stop_requested = 1 AND ?4 <> 'ok' THEN run_at
+                                 ELSE COALESCE(?2, run_at) END,
+                   finished_at = CASE WHEN stop_requested = 1 AND ?4 <> 'ok' THEN ?7 ELSE ?3 END,
+                   last_outcome = CASE WHEN stop_requested = 1 THEN
+                                         CASE WHEN ?4 = 'ok' THEN 'ok_after_stop' ELSE 'stopped' END
+                                       ELSE ?4 END,
                    lease_until = NULL
                  WHERE id = ?5 AND status = 'running' AND attempts = ?6
                  RETURNING last_outcome",
@@ -350,6 +377,7 @@ impl Jobs {
             .await;
             let outcome = match &written {
                 Ok(Some(o)) if o == "stopped" => "stopped",
+                Ok(Some(o)) if o == "ok_after_stop" => "ok_after_stop",
                 _ => outcome,
             };
             match written.map(|r| u64::from(r.is_some())) {
@@ -357,7 +385,7 @@ impl Jobs {
                 // The row moved while the command ran (its lease lapsed and
                 // another pass took it): this run's result is not recorded.
                 Ok(0) => tracing::warn!(job_once = %id, outcome, "result not recorded: row moved"),
-                Ok(_) if outcome == "ok" => {
+                Ok(_) if matches!(outcome, "ok" | "ok_after_stop") => {
                     tracing::info!(job_once = %id, module = %module, key = %key,
                         command = %command, lane = lane.as_str(), outcome, "run-once job ran");
                 }
@@ -388,7 +416,8 @@ impl Jobs {
 }
 
 /// The run-once jobs to show: pending, running, or finished within the last
-/// 24 hours, newest first. Never the input or the permissions.
+/// 24 hours; running first, then pending by `run_at`, then finished newest
+/// first, so a backlog cannot push an active job out. Never the input or the permissions.
 pub(super) async fn list_recent(
     pool: &sqlx::SqlitePool,
     now: DateTime<Utc>,
@@ -409,7 +438,10 @@ pub(super) async fn list_recent(
         "SELECT id, module, key, command, lane, status, run_at, attempts, progress, last_outcome
          FROM job_once
          WHERE status IN ('pending','running') OR finished_at > ?
-         ORDER BY run_at DESC, id LIMIT 500",
+         ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
+                  CASE WHEN status IN ('running','pending') THEN run_at END,
+                  finished_at DESC, id
+         LIMIT 500",
     )
     .bind(to_db(now - ChronoDuration::hours(24)))
     .fetch_all(pool)
