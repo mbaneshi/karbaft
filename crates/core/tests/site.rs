@@ -393,3 +393,37 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
     assert_eq!(hero["group"], "intro");
     assert!(doc["x-block-groups"].as_array().unwrap().len() >= 5);
 }
+
+/// The codes and pointers of `Page::check`, written from a run on the
+/// commit before UI stage 2a moved it onto the node helpers (#670).
+#[test]
+fn page_check_codes_are_unchanged() {
+    use karb_core::entity::Entity;
+    use karb_core::site::Page;
+    let page = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [
+        {"blocks": [
+            {"id": "u", "type": "no_such_block", "props": {}},
+            {"id": "v", "type": "text", "variant": "nope", "props": {"markdown": "x"}},
+            {"id": "u", "type": "text", "props": {"markdown": "x"}}
+        ]},
+        {"anchor": "Bad Anchor", "blocks": [
+            {"id": "Bad_Id", "type": "text", "props": {"markdown": "x"}},
+            {"id": "h", "type": "hero", "props": {}},
+            "not a block"
+        ]}
+    ]}});
+    let want = [
+        ("/doc/sections/0/blocks/0/type", "block.unknown"),
+        ("/doc/sections/0/blocks/1/variant", "block.variant"),
+        ("/doc/sections/0/blocks/2/id", "block.duplicate_id"),
+        ("/doc/sections/1/anchor", "slug"),
+        ("/doc/sections/1/blocks/0/id", "block.id"),
+        ("/doc/sections/1/blocks/1/props/title", "required"),
+        ("/doc/sections/1/blocks/2/type", "block.unknown"),
+    ];
+    let want: Vec<(String, String)> = want
+        .iter()
+        .map(|(p, c)| (p.to_string(), c.to_string()))
+        .collect();
+    assert_eq!(Page::check(&page), want);
+}
