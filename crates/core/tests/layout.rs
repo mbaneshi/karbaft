@@ -8,13 +8,16 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Accepts, BlockData, BlockDef, Layout, ModuleBlock, ModuleBuilder, Slot, Variant, json,
+    Accepts, BlockData, BlockDef, Entity, Layout, ModuleBlock, ModuleBuilder, Slot, Variant, json,
 };
 use karb_core::settings::Registry;
-use karb_core::site::node::Style;
-use karb_core::site::{Catalogue, all_blocks, builtin_blocks, install};
+use karb_core::site::node::{Style, page_accepts};
+use karb_core::site::translatable::{apply_page, merge, page_fields, untranslatable_blocks};
+use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
 use karb_core::theme::scale::{Columns, Responsive};
+use karb_core::translation::{FieldValue, Translation, source_hash};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 fn style(v: Value) -> Result<Style, serde_json::Error> {
@@ -233,4 +236,283 @@ fn the_primitives_declare_their_layout() {
     let d = def("stack").describe();
     assert_eq!(d["accepts"], json!("page"));
     assert_eq!(d["style"], json!(["direction", "gap", "align", "justify"]));
+}
+
+// --- nesting at any depth in today's stored shape (Task 3) -------------------
+
+fn page_of(blocks: Value) -> Value {
+    json!({"slug": "x", "title": "x", "published": true,
+           "doc": {"sections": [{"blocks": blocks}]}})
+}
+
+fn text(id: &str) -> Value {
+    json!({"id": id, "type": "text", "props": {"markdown": "سلام"}})
+}
+
+fn heading(id: &str) -> Value {
+    json!({"id": id, "type": "heading", "props": {"text": "تیتر", "level": 2}})
+}
+
+fn node(id: &str, type_: &str, children: Vec<Value>) -> Value {
+    json!({"id": id, "type": type_, "props": {}, "children": children})
+}
+
+fn checks(page: &Value) -> Vec<(String, String)> {
+    karb_module_blocks::install();
+    Page::check(page)
+}
+
+fn has(page: &Value, ptr: &str, code: &str) -> bool {
+    checks(page).contains(&(ptr.to_owned(), code.to_owned()))
+}
+
+/// Every object in `v`, at any depth, that has key `k`.
+fn any_key(v: &Value, k: &str) -> bool {
+    match v {
+        Value::Object(o) => o.contains_key(k) || o.values().any(|x| any_key(x, k)),
+        Value::Array(a) => a.iter().any(|x| any_key(x, k)),
+        _ => false,
+    }
+}
+
+#[test]
+fn a_block_may_hold_children_and_round_trips() {
+    karb_module_blocks::install();
+    let image = json!({"id": "i1", "type": "image",
+        "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}});
+    let stack = node(
+        "s1",
+        "stack",
+        vec![heading("h1"), node("g1", "grid", vec![text("t1"), image])],
+    );
+    let doc_v = json!({"sections": [{"blocks": [stack]}]});
+    let doc: PageDoc = serde_json::from_value(doc_v.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&doc).unwrap(), doc_v);
+    let tree = doc.to_node();
+    let depth = tree.walk().map(|(p, _)| p.len() + 1).max().unwrap();
+    assert_eq!(depth, 5);
+    assert_eq!(PageDoc::from_node(&tree).unwrap(), doc);
+    let out = serde_json::to_value(&doc).unwrap();
+    let s1 = &out["sections"][0]["blocks"][0];
+    assert_eq!(s1["children"].as_array().unwrap().len(), 2);
+    assert!(s1["children"][0].get("children").is_none());
+    assert!(s1["children"][1]["children"][0].get("children").is_none());
+    assert!(Page::check(&page_of(json!([s1.clone()]))).is_empty());
+}
+
+fn pack_pages() -> Vec<(String, Value)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut dirs: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("pack.json").is_file())
+        .collect();
+    dirs.sort();
+    let mut out = vec![];
+    for d in dirs {
+        let pack: Value =
+            serde_json::from_str(&std::fs::read_to_string(d.join("pack.json")).unwrap()).unwrap();
+        let name = d.file_name().unwrap().to_string_lossy().into_owned();
+        for page in pack["pages"].as_array().unwrap() {
+            out.push((name.clone(), page.clone()));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_page_without_children_is_stored_as_before() {
+    karb_module_blocks::install();
+    let pages = pack_pages();
+    assert!(pages.len() > 20);
+    for (pack, page) in &pages {
+        let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+        let back = PageDoc::from_node(&doc.to_node()).unwrap();
+        let back = serde_json::to_value(back).unwrap();
+        assert_eq!(back, page["doc"], "{pack}/{}", page["slug"]);
+        assert!(!any_key(&back, "children"), "{pack}/{}", page["slug"]);
+    }
+}
+
+/// A chain of `n` stacks inside the section, ending in a text.
+fn chain(n: usize) -> Value {
+    (0..n).rev().fold(text("t0"), |inner, i| {
+        node(&format!("s{i}"), "stack", vec![inner])
+    })
+}
+
+#[test]
+fn limits_count_nested_nodes() {
+    // Root, section, five stacks and a text: depth 8, the limit.
+    let ok = page_of(json!([chain(5)]));
+    assert_eq!(checks(&ok), []);
+    assert!(has(&page_of(json!([chain(6)])), "/doc", "node.depth"));
+    let wide: Vec<Value> = (0..49).map(|i| text(&format!("t{i}"))).collect();
+    let wide = page_of(json!([node("g0", "grid", wide)]));
+    assert!(has(&wide, "/doc", "node.children"));
+    // 9 grids of 44 texts: 1 + 1 + 9 + 396 = 407 nodes, each grid under 48.
+    let grids: Vec<Value> = (0..9)
+        .map(|g| {
+            let kids = (0..44).map(|i| text(&format!("t{g}-{i}"))).collect();
+            node(&format!("g{g}"), "grid", kids)
+        })
+        .collect();
+    let many = page_of(json!(grids));
+    assert!(has(&many, "/doc", "node.count"));
+    assert!(!has(&many, "/doc", "node.children"));
+}
+
+#[tokio::test]
+async fn a_container_accepts_only_what_it_declares() {
+    karb_module_blocks::install();
+    boot(vec![Box::new(M {
+        id: "lc2",
+        f: |m| {
+            m.block(ModuleBlock {
+                def: BlockDef {
+                    type_: "lc2_note",
+                    label: "یادداشت",
+                    hint: "یک یادداشت.",
+                    icon: "article",
+                    group: "lc2",
+                    description: "A note.",
+                    schema: json!({"type": "object", "additionalProperties": false}),
+                    variants: PLAIN2,
+                    slot: Slot::Page,
+                    version: 1,
+                    data: BlockData::NONE,
+                    layout: Layout::LEAF,
+                },
+                group_label: "یادداشت‌ها",
+                fixture: json!({}),
+            });
+            m.templates(&[("lc2/note.html", "<p></p>")]);
+        },
+    })])
+    .await
+    .unwrap();
+    for (parent, child) in [
+        ("stack", "text"),
+        ("grid", "form"),
+        ("box", "stack"),
+        ("stack", "lc2_note"),
+    ] {
+        assert!(page_accepts(parent, child), "{parent} takes {child}");
+    }
+    for (parent, child) in [
+        ("stack", "section"),
+        ("stack", "header"),
+        ("stack", "page"),
+        ("text", "text"),
+        ("heading", "text"),
+    ] {
+        assert!(!page_accepts(parent, child), "{parent} refuses {child}");
+    }
+}
+
+const PLAIN2: &[Variant] = &[Variant {
+    id: "plain",
+    label: "ساده",
+    hint: "متن ساده.",
+    description: "Plain.",
+    template: "lc2/note.html",
+    deprecated: false,
+}];
+
+#[test]
+fn a_leaf_holds_no_children() {
+    let mut t = text("t1");
+    t["children"] = json!([heading("h1")]);
+    let page = page_of(json!([t]));
+    assert!(has(
+        &page,
+        "/doc/sections/0/blocks/0/children/0",
+        "node.parent"
+    ));
+    let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+    let e = PageDoc::from_node(&doc.to_node()).unwrap_err();
+    assert_eq!(e.codes.into_values().collect::<Vec<_>>(), ["node.parent"]);
+}
+
+#[test]
+fn ids_are_unique_across_every_depth() {
+    let page = page_of(json!([text("a1"), node("b1", "box", vec![heading("a1")])]));
+    assert!(has(
+        &page,
+        "/doc/sections/0/blocks/1/children/0/id",
+        "block.duplicate_id"
+    ));
+}
+
+#[test]
+fn a_malformed_child_is_skipped_alone() {
+    karb_module_blocks::install();
+    let page = page_of(json!([node(
+        "s1",
+        "stack",
+        vec![json!({"id": "x"}), text("t1")]
+    )]));
+    let p = Page::lenient(&page).unwrap();
+    let s1 = &p.doc.sections[0].blocks[0];
+    assert_eq!(s1.id, "s1");
+    let kids: Vec<&str> = s1.children.iter().map(|b| b.id.as_str()).collect();
+    assert_eq!(kids, ["t1"]);
+}
+
+#[test]
+fn nested_nodes_translate_by_id() {
+    karb_module_blocks::install();
+    let mut page = page_of(json!([node(
+        "g1",
+        "grid",
+        vec![node("x1", "box", vec![heading("h1")])]
+    )]));
+    let base = page_fields(&page);
+    assert!(
+        base.iter()
+            .any(|(p, t)| p == "block:h1/text" && t == "تیتر")
+    );
+    let fields: BTreeMap<String, FieldValue> = [(
+        "block:h1/text".to_owned(),
+        FieldValue {
+            text: "Heading".to_owned(),
+            source_hash: source_hash("تیتر"),
+        },
+    )]
+    .into();
+    let tr = Translation {
+        fields,
+        published: true,
+    };
+    apply_page(&mut page, &merge(&base, &tr));
+    let h = &page["doc"]["sections"][0]["blocks"][0]["children"][0]["children"][0];
+    assert_eq!(h["props"]["text"], "Heading");
+}
+
+#[test]
+fn a_container_does_not_block_a_translation() {
+    karb_module_blocks::install();
+    let page = page_of(json!([
+        node("s1", "stack", vec![heading("h1")]),
+        node("g1", "grid", vec![heading("h2")]),
+        node("b1", "box", vec![heading("h3")]),
+        json!({"id": "d1", "type": "divider", "props": {}}),
+    ]));
+    assert_eq!(untranslatable_blocks(&page), Vec::<String>::new());
+}
+
+#[test]
+fn binds_and_ons_are_checked_at_any_depth() {
+    // A heading cannot bind or carry `on`; the checks see it inside a box.
+    let mut h = heading("h1");
+    h["bind"] = json!({"from": "site.posts"});
+    h["on"] = json!({"run": "lead.create"});
+    let page = page_of(json!([node(
+        "b1",
+        "box",
+        vec![node("s1", "stack", vec![h])]
+    )]));
+    let at = "/doc/sections/0/blocks/0/children/0/children/0";
+    assert!(has(&page, &format!("{at}/bind"), "node.bind"));
+    assert!(has(&page, &format!("{at}/on"), "node.on"));
 }

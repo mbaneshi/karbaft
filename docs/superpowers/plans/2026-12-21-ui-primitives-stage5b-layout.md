@@ -415,7 +415,7 @@ Kernel lines: 0 (the crate and the theme). Crate about +260, templates about +12
 
 **Files:** Modify `crates/core/src/site/page.rs`, `node.rs`, `translatable.rs`, `crates/server/src/language.rs`; tests in `crates/core/tests/layout.rs`.
 
-- [ ] **Step 1: Write the failing tests** in `layout.rs`:
+- [x] **Step 1: Write the failing tests** in `layout.rs`:
 
 ```rust
 #[test] fn a_block_may_hold_children_and_round_trips() {
@@ -461,15 +461,15 @@ Kernel lines: 0 (the crate and the theme). Crate about +260, templates about +12
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test layout`.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test layout`.
+- [x] **Step 3: Implement.**
   - `page.rs`: `Block.children` with `node::lenient_children` (a `Vec<Value>` read, each child through `Block` or skipped with `tracing::warn!`); `PageDoc::blocks` walks a stack (parents before children); `Page::check`'s block loop stays on `node::doc_blocks` (now recursive, same order, pointers with `/children/k`) so its codes and pointers for depth 2 are today's; after `check_limits`, `node::check_nesting(&tree)`.
   - `node.rs`: `page_accepts` reads `accepts_of(parent)` for any type that is not `page` or `section`; `to_node` and `from_node` recurse through one helper each (`block_node`, `node_block`) calling `refuse_common(parent_type, n)`; the "a block holds no children" refusal goes (the parent's `accepts` decides, `node.parent` at the child); `doc_blocks` walks `children` arrays under each block (a `children` that is not an array is skipped, like a malformed `blocks`); `for_each_block_mut` (collect the pointers with `doc_blocks`, then `pointer_mut` one at a time, so no two borrows alias); `doc_blocks_mut` is removed; `check_nesting`.
   - `translatable.rs`: `apply_page` through `for_each_block_mut`; `untranslatable_blocks` skips a type that `is_container` or whose props schema has no `properties`.
   - `crates/server/src/language.rs: localize_page` through `for_each_block_mut`.
   - `booking.rs`, `api/onboarding.rs`, `public.rs`'s booking loop read `page.doc.blocks()`, now recursive: no edit; `action::of_block` and `bound_data` use `to_node()` and `walk()`: no edit.
-- [ ] **Step 4: Run them and the guards.** `cargo test -p karb-core --test layout --test node --test page_change --test translatable --test translation --test site --test site_edit --test source --test action && cargo test -p karb-server --test page_snapshots --test language_public --test binding_snapshots --test forms --test booking_flow --test public_site`. Expected: all pass; `no_walker_knows_the_two_levels_by_hand`, `lenient_is_what_the_server_read_before`, `page_accepts_only_todays_nesting` and `from_node_refuses_what_todays_shape_cannot_hold` pass unchanged (a leaf still refuses a child with `node.parent`).
-- [ ] **Step 5: Limit and commit.** `git commit -am "feat(site): blocks hold children inside today's sections, walked at every depth (#670)"`.
+- [x] **Step 4: Run them and the guards.** `cargo test -p karb-core --test layout --test node --test page_change --test translatable --test translation --test site --test site_edit --test source --test action && cargo test -p karb-server --test page_snapshots --test language_public --test binding_snapshots --test forms --test booking_flow --test public_site`. Expected: all pass; `no_walker_knows_the_two_levels_by_hand`, `lenient_is_what_the_server_read_before`, `page_accepts_only_todays_nesting` and `from_node_refuses_what_todays_shape_cannot_hold` pass unchanged (a leaf still refuses a child with `node.parent`).
+- [x] **Step 5: Limit and commit.** `git commit -am "feat(site): blocks hold children inside today's sections, walked at every depth (#670)"`.
 
 Kernel lines (estimate): about +150 (page.rs +45, node.rs +90, translatable.rs +15).
 

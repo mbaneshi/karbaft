@@ -44,6 +44,14 @@ pub struct Block {
     /// 4); stored and checked like `bind`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Value>,
+    /// Children of a container (UI primitives stage 5b); absent on every page
+    /// saved before it. Read leniently: a malformed child is skipped alone.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "node::lenient_children"
+    )]
+    pub children: Vec<Block>,
 }
 
 pub use crate::theme::Band;
@@ -123,9 +131,17 @@ pub struct PageDoc {
 }
 
 impl PageDoc {
-    /// Every block, in document order. The one walk over a typed page.
+    /// Every block at any depth, in document order (parents before
+    /// children). The one walk over a typed page.
     pub fn blocks(&self) -> impl Iterator<Item = &Block> {
-        self.sections.iter().flat_map(|s| &s.blocks)
+        let mut out = vec![];
+        let mut stack: Vec<&Block> = self.sections.iter().flat_map(|s| &s.blocks).collect();
+        stack.reverse();
+        while let Some(b) = stack.pop() {
+            out.push(b);
+            stack.extend(b.children.iter().rev());
+        }
+        out.into_iter()
     }
 
     pub fn block(&self, id: &str) -> Option<&Block> {
@@ -317,6 +333,7 @@ impl Entity for Page {
         if let Some(page) = Page::lenient(data) {
             let tree = page.doc.to_node();
             out.extend(node::check_limits(&tree));
+            out.extend(node::check_nesting(&tree));
             out.extend(super::source::check_binds(&tree));
             out.extend(super::action::check_ons(&tree));
         }

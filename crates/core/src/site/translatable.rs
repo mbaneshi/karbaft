@@ -1,8 +1,8 @@
 //! The text of a page, the chrome and the site settings that can be
 //! translated, and the merge of a translation over the base text.
 
-use super::blocks::block_translatable;
-use super::node::{doc_blocks, doc_blocks_mut};
+use super::blocks::{block_def, block_translatable, is_container};
+use super::node::{doc_blocks, for_each_block_mut};
 use crate::translation::{Translation, source_hash};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -23,9 +23,15 @@ fn item_text(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.trim().is_empty())
 }
 
+/// Whether a type shows no text of its own: a container (its children
+/// carry the text) or a built-in block without props (a divider).
+fn textless(t: &str) -> bool {
+    is_container(t) || block_def(t).is_some_and(|d| d.schema.get("properties").is_none())
+}
+
 /// Ids of the page's blocks whose text cannot be translated yet (every
-/// block with no `x-translatable` field): publishing such a page would show part of
-/// it in the base language.
+/// block with no `x-translatable` field, at any depth): publishing such a
+/// page would show part of it in the base language.
 pub fn untranslatable_blocks(page: &Value) -> Vec<String> {
     doc_blocks(&page["doc"])
         .into_iter()
@@ -33,7 +39,7 @@ pub fn untranslatable_blocks(page: &Value) -> Vec<String> {
         .filter(|b| {
             b["type"]
                 .as_str()
-                .is_none_or(|t| block_translatable(t).is_none())
+                .is_none_or(|t| block_translatable(t).is_none() && !textless(t))
         })
         .map(|b| b["id"].as_str().unwrap_or_default().to_owned())
         .collect()
@@ -156,43 +162,46 @@ fn set(v: &mut Value, key: &str, m: &Merged, path: &str) {
 
 pub fn apply_page(page: &mut Value, m: &Merged) {
     set(page, "title", m, "title");
-    let blocks = page.get_mut("doc").map(doc_blocks_mut);
-    for b in blocks.into_iter().flatten() {
-        let id = b
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let Some(spec) = b
-            .get("type")
-            .and_then(Value::as_str)
-            .and_then(block_translatable)
-        else {
-            continue;
-        };
-        let Some(props) = b.get_mut("props").and_then(Value::as_object_mut) else {
-            continue;
-        };
-        for (k, v) in props.iter_mut() {
-            if let Some(text) = m.values.get(&format!("block:{id}/{k}"))
-                && v.is_string()
-            {
-                *v = Value::String(text.clone());
-            }
+    if let Some(doc) = page.get_mut("doc") {
+        for_each_block_mut(doc, &mut |b| apply_block(b, m));
+    }
+}
+
+fn apply_block(b: &mut Value, m: &Merged) {
+    let id = b
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let Some(spec) = b
+        .get("type")
+        .and_then(Value::as_str)
+        .and_then(block_translatable)
+    else {
+        return;
+    };
+    let Some(props) = b.get_mut("props").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for (k, v) in props.iter_mut() {
+        if let Some(text) = m.values.get(&format!("block:{id}/{k}"))
+            && v.is_string()
+        {
+            *v = Value::String(text.clone());
         }
-        for (list, item_props) in &spec.lists {
-            let items = props.get_mut(list).and_then(Value::as_array_mut);
-            for item in items.into_iter().flatten() {
-                for p in item_props {
-                    let Some(slot) = item.get_mut(p) else {
-                        continue;
-                    };
-                    let Some(base) = item_text(slot).map(str::to_owned) else {
-                        continue;
-                    };
-                    if let Some(text) = m.values.get(&item_path(&id, list, p, &base)) {
-                        *slot = Value::String(text.clone());
-                    }
+    }
+    for (list, item_props) in &spec.lists {
+        let items = props.get_mut(list).and_then(Value::as_array_mut);
+        for item in items.into_iter().flatten() {
+            for p in item_props {
+                let Some(slot) = item.get_mut(p) else {
+                    continue;
+                };
+                let Some(base) = item_text(slot).map(str::to_owned) else {
+                    continue;
+                };
+                if let Some(text) = m.values.get(&item_path(&id, list, p, &base)) {
+                    *slot = Value::String(text.clone());
                 }
             }
         }

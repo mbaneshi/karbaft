@@ -4,7 +4,7 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{Slot, acts_of, builtin_blocks, module_block, reads_of};
+use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
@@ -149,6 +149,27 @@ impl Style {
     }
 }
 
+/// A block's stored children, read leniently: a child that does not read is
+/// skipped alone, with a warning; a `children` that is not a list reads as none.
+pub(crate) fn lenient_children<'de, D>(d: D) -> Result<Vec<Block>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = Value::deserialize(d)?;
+    let read = |c: &Value| match serde_json::from_value::<Block>(c.clone()) {
+        Ok(b) => Some(b),
+        Err(e) => {
+            tracing::warn!(error = %e, "malformed child block; skipped");
+            None
+        }
+    };
+    Ok(v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(read)
+        .collect())
+}
+
 /// A block's stored style, read leniently: what does not read is dropped.
 pub(crate) fn lenient_style<'de, D>(d: D) -> Result<Option<Style>, D::Error>
 where
@@ -203,20 +224,21 @@ impl Node {
     }
 }
 
-/// Which child a parent accepts on a page in this stage: the root accepts a
-/// section; a section accepts a page block (built in, `Slot::Page`, or a
-/// module block); nothing else holds children. Stage 5 moves this into the
-/// parent's Definition.
+/// Which child a parent accepts on a page: the root accepts a section; a
+/// section, and a block whose entry accepts page blocks (a container, stage
+/// 5b), accept a page block (built in, `Slot::Page`, or a module block); a
+/// leaf holds nothing.
 pub fn page_accepts(parent: &str, child: &str) -> bool {
+    let page_block = || {
+        builtin_blocks()
+            .iter()
+            .any(|b| b.type_ == child && b.slot == Slot::Page)
+            || module_block(child).is_some()
+    };
     match parent {
         PAGE => child == SECTION,
-        SECTION => {
-            builtin_blocks()
-                .iter()
-                .any(|b| b.type_ == child && b.slot == Slot::Page)
-                || module_block(child).is_some()
-        }
-        _ => false,
+        SECTION => page_block(),
+        p => accepts_of(p) == Some(Accepts::PageBlocks) && page_block(),
     }
 }
 
@@ -331,6 +353,23 @@ pub fn check_limits(root: &Node) -> Vec<(String, String)> {
     .collect()
 }
 
+/// `node.parent` for each child a block does not accept, with whole-page
+/// pointers. The root's and the sections' children are checked as before
+/// (`block.unknown`, the section's own checks).
+pub fn check_nesting(root: &Node) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for (path, n) in root.walk().filter(|(p, _)| p.len() >= 2) {
+        for (i, c) in n.children.iter().enumerate() {
+            if !page_accepts(&n.type_, &c.type_) {
+                let mut at = path.clone();
+                at.push(i);
+                out.push((format!("/doc{}", doc_pointer(&at)), "node.parent".into()));
+            }
+        }
+    }
+    out
+}
+
 /// The rule behind [`section_ids`], over each section's own id (if any)
 /// and every block id on the page.
 fn derive_ids<'a>(own: &[Option<&'a str>], blocks: impl Iterator<Item = &'a str>) -> Vec<String> {
@@ -404,6 +443,33 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     Ok(())
 }
 
+/// A stored block and its children as nodes.
+fn block_node(b: &Block) -> Node {
+    let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
+    n.style = b.style.filter(|s| *s != Style::default());
+    n.bind = b.bind.clone();
+    n.on = b.on.clone();
+    n.children = b.children.iter().map(block_node).collect();
+    n
+}
+
+/// A node under a parent of type `parent` as a stored block, with its
+/// children; each must be accepted by its parent (`node.parent`).
+fn node_block(parent: &str, b: &Node) -> Result<Block, FieldErrors> {
+    refuse_common(parent, b)?;
+    let children = b.children.iter().map(|c| node_block(&b.type_, c));
+    Ok(Block {
+        id: b.id.clone(),
+        type_: b.type_.clone(),
+        variant: b.variant.clone(),
+        props: b.props.clone(),
+        style: b.style.filter(|s| *s != Style::default()),
+        bind: b.bind.clone(),
+        on: b.on.clone(),
+        children: children.collect::<Result<_, _>>()?,
+    })
+}
+
 impl PageDoc {
     /// The tree: a root ([`ROOT_ID`], [`PAGE`]) holding one [`SECTION`] node
     /// per section (id from [`section_ids`], props `{}` or `{"anchor": ..}`,
@@ -426,17 +492,7 @@ impl PageDoc {
                 ..Style::default()
             };
             n.style = (style != Style::default()).then_some(style);
-            n.children = s
-                .blocks
-                .iter()
-                .map(|b| {
-                    let mut leaf = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
-                    leaf.style = b.style.filter(|s| *s != Style::default());
-                    leaf.bind = b.bind.clone();
-                    leaf.on = b.on.clone();
-                    leaf
-                })
-                .collect();
+            n.children = s.blocks.iter().map(block_node).collect();
             root.children.push(n);
         }
         root
@@ -473,22 +529,8 @@ impl PageDoc {
                     ));
                 }
             };
-            let mut blocks = vec![];
-            for b in &s.children {
-                refuse_common(SECTION, b)?;
-                if let Some(c) = b.children.first() {
-                    return Err(refused("node.parent", &c.id, "a block holds no children"));
-                }
-                blocks.push(Block {
-                    id: b.id.clone(),
-                    type_: b.type_.clone(),
-                    variant: b.variant.clone(),
-                    props: b.props.clone(),
-                    style: b.style.filter(|s| *s != Style::default()),
-                    bind: b.bind.clone(),
-                    on: b.on.clone(),
-                });
-            }
+            let blocks = s.children.iter().map(|b| node_block(SECTION, b));
+            let blocks = blocks.collect::<Result<Vec<_>, _>>()?;
             let style = s.style.unwrap_or_default();
             sections.push(Section {
                 id: Some(s.id.clone()),
@@ -525,27 +567,35 @@ pub fn doc_pointer(path: &[usize]) -> String {
     path.iter().enumerate().map(step).collect()
 }
 
-/// Every block of a stored page's `doc` value, in order, with its pointer
-/// under the doc ("/sections/{i}/blocks/{j}"). A section that is not an
-/// object or whose blocks are not a list is skipped.
+/// Every block of a stored page's `doc` value at any depth, in document
+/// order (parents before children), with its pointer under the doc
+/// ("/sections/{i}/blocks/{j}", then "/children/{k}"). A section that is not
+/// an object, or blocks or children that are not a list, are skipped.
 pub fn doc_blocks(doc: &Value) -> Vec<(String, &Value)> {
-    let sections = doc["sections"].as_array().into_iter().flatten().enumerate();
-    sections
-        .flat_map(|(i, s)| {
-            let blocks = s["blocks"].as_array().into_iter().flatten().enumerate();
-            blocks.map(move |(j, b)| (format!("/sections/{i}/blocks/{j}"), b))
-        })
-        .collect()
+    fn tree<'a>(at: String, b: &'a Value, out: &mut Vec<(String, &'a Value)>) {
+        let kids = b["children"].as_array().into_iter().flatten().enumerate();
+        out.push((at.clone(), b));
+        for (k, c) in kids {
+            tree(format!("{at}/children/{k}"), c, out);
+        }
+    }
+    let mut out = vec![];
+    for (i, s) in doc["sections"].as_array().into_iter().flatten().enumerate() {
+        for (j, b) in s["blocks"].as_array().into_iter().flatten().enumerate() {
+            tree(format!("/sections/{i}/blocks/{j}"), b, &mut out);
+        }
+    }
+    out
 }
 
-pub fn doc_blocks_mut(doc: &mut Value) -> Vec<&mut Value> {
-    doc.get_mut("sections")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.get_mut("blocks").and_then(Value::as_array_mut))
-        .flatten()
-        .collect()
+/// Visits every block of a stored doc, depth first, parents before children.
+pub fn for_each_block_mut(doc: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+    let at: Vec<String> = doc_blocks(doc).into_iter().map(|(p, _)| p).collect();
+    for p in at {
+        if let Some(b) = doc.pointer_mut(&p) {
+            f(b);
+        }
+    }
 }
 
 /// Writes every derived section id into a `doc` value (for readers that
