@@ -258,7 +258,7 @@ No code changes.
 
 Tests install a test twin of `hero` with `composition::install(PieceOwner::Base, <a PieceDef built in the test from block_def("hero")'s schema and variants, bodies of one heading>)`. Every test binary that does so says why in a comment: from Task 5 on, the real twins are installed by `karb_module_blocks::install()` anyway, and the test twin is the same (type, version 2) only if equal, so the test helper uses version 2 only before Task 5 and is replaced by the real install in Task 5 Step 4.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // crates/core/tests/composition.rs
@@ -299,10 +299,10 @@ Tests install a test twin of `hero` with `composition::install(PieceOwner::Base,
 
 Shared cases in `page_ops.json` (no new kind; both `"from": "editor"`, because a pin is journalled, not diffed): "pin a stored hero to its version 2" (`[{"op": "pin", "id": "h1", "version": 2}]`, before: a hero without version, after: the same hero with `"version": 2`) and "pin a hero back to its template" (the reverse; after has no `version` key). The kernel installs the twins before the cases (the file's `pieces` list stays for test pieces; twins come from the crate install the helper already calls).
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test composition --test page_change --test layout && cargo test -p karb-server --test cli detach_all`.
-- [ ] **Step 3: Implement** the interfaces of this task. In `check_new`: `let piece_type = is_piece(&n.type_); let needs = piece_type && !has_template(&n.type_);` then `version.is_some() && !piece_type`, `version.is_none() && needs`, `version == Some(1) && has_template(&n.type_)`, or an unknown version, is `composition.version`. In `Pin`: found; refuse `pin.instance` unless `is_instance(..)` or (`has_template` and `is_piece`); `version == 1 && has_template`: set `None`; else the version must exist; the switch: `Pin` from `None` is checked in `gate` (it is an op that makes a new piece). `library::uses`: `.filter(|b| b.type_ == type_ && b.version.is_some())`.
-- [ ] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test page_change --test layout --test node --test source --test translatable --test translation --test changeset --test agent_turn && cargo test -p karb-server --test compositions --test cli --test page_snapshots --test language_public --test layout_render`. Expected: pass; every 5c test unchanged (a lib piece has no template, so it is read as before).
-- [ ] **Step 5: Limit and commit.** `feat(site): an instance is a piece type with a version; a templated type without one is its template (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test composition --test page_change --test layout && cargo test -p karb-server --test cli detach_all`.
+- [x] **Step 3: Implement** the interfaces of this task. In `check_new`: `let piece_type = is_piece(&n.type_); let needs = piece_type && !has_template(&n.type_);` then `version.is_some() && !piece_type`, `version.is_none() && needs`, `version == Some(1) && has_template(&n.type_)`, or an unknown version, is `composition.version`. In `Pin`: found; refuse `pin.instance` unless `is_instance(..)` or (`has_template` and `is_piece`); `version == 1 && has_template`: set `None`; else the version must exist; the switch: `Pin` from `None` is checked in `gate` (it is an op that makes a new piece). `library::uses`: `.filter(|b| b.type_ == type_ && b.version.is_some())`.
+- [x] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test page_change --test layout --test node --test source --test translatable --test translation --test changeset --test agent_turn && cargo test -p karb-server --test compositions --test cli --test page_snapshots --test language_public --test layout_render`. Expected: pass; every 5c test unchanged (a lib piece has no template, so it is read as before).
+- [x] **Step 5: Limit and commit.** `feat(site): an instance is a piece type with a version; a templated type without one is its template (#670)`.
 
 Kernel lines (estimate): about +35 (composition.rs +8, change.rs +15, page.rs +4, library.rs +1, the other call sites about +7 net).
 

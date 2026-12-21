@@ -149,7 +149,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// pins: 31,914 to 31,947), +48 (the assistant places and proposes pieces:
 /// 31,947 to 31,995). Part 5c-2 in all: 31,830 before, 31,995 after (+165);
 /// the limit is the measured size plus the old headroom of 5.
-const CORE_LINE_BUDGET: usize = 32_000;
+/// Twins (UI primitives stage 5d-1, `core-change`, #670) move it by what
+/// each commit adds: +29 (an instance carries a version: 31,995 to 32,024).
+const CORE_LINE_BUDGET: usize = 32_029;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

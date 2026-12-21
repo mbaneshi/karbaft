@@ -8,7 +8,7 @@ use crate::app::AppState;
 use karb_core::auth::Actor;
 use karb_core::ctx::Ctx;
 use karb_core::site::change::{ChangeOp, apply};
-use karb_core::site::composition::is_piece;
+use karb_core::site::composition::is_instance;
 use karb_core::site::{Page, is_container};
 use serde_json::{Value, json};
 
@@ -152,7 +152,7 @@ pub async fn detach_all(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<D
             let next = page
                 .doc
                 .blocks()
-                .find(|b| is_piece(&b.type_))
+                .find(|b| is_instance(&b.type_, b.version.is_some()))
                 .map(|b| b.id.clone());
             let Some(next) = next else { break };
             anyhow::ensure!(detached.len() < 400, "page {slug}: pieces do not end");

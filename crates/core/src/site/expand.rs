@@ -4,7 +4,7 @@
 //! unrolled. A path replaces a whole value and is never spliced into text.
 
 use super::action::{ExprPath, Root};
-use super::composition::{is_piece, piece};
+use super::composition::{is_instance, is_piece, piece};
 use super::node::{Node, SLOT, block_node};
 use super::page::{Block, Page};
 use serde_json::{Map, Value};
@@ -142,7 +142,7 @@ fn deep(mut n: Node, cx: &Cx) -> Vec<Node> {
     if !cx.deep {
         return vec![n];
     }
-    if is_piece(&n.type_) && cx.depth < MAX_NESTING {
+    if is_instance(&n.type_, n.version.is_some()) && cx.depth < MAX_NESTING {
         return expand_at(&n, cx.depth + 1, true).unwrap_or_else(|| vec![n]);
     }
     let kids = std::mem::take(&mut n.children);
@@ -202,7 +202,11 @@ pub(crate) fn plain_block(n: &Node) -> Block {
 /// renderer leaves it out).
 pub fn expanded(page: &Page) -> Page {
     let mut out = page.clone();
-    if !page.doc.blocks().any(|b| is_piece(&b.type_)) {
+    if !page
+        .doc
+        .blocks()
+        .any(|b| is_instance(&b.type_, b.version.is_some()))
+    {
         return out;
     }
     let cx = Cx {

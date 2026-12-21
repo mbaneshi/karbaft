@@ -944,3 +944,50 @@ async fn detach_all_dry_run_writes_nothing() {
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
 }
+
+/// Stage 5d: a template block (a hero with no version, whose type has a
+/// twin from the blocks crate) is not an instance: detach-all leaves it.
+#[tokio::test]
+async fn detach_all_leaves_template_blocks_alone() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_pieces(dir.path()).await;
+    {
+        let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+        let mut actor = Actor::system();
+        actor.perms = vec!["page:write".into()];
+        let ctx = Ctx {
+            lang: None,
+            actor,
+            clock: Arc::new(SystemClock),
+            ids: Arc::new(UuidV7),
+            cause: None,
+        };
+        let doc = json!({"sections": [{"blocks": [
+            {"id": "h1", "type": "hero", "props": {"title": "سلام"}},
+            {"id": "o2", "type": "lib_outer", "version": 1, "props": {"title": "سه"}}
+        ]}]});
+        let page = json!({"slug": "c", "title": "c", "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+        state.pool.close().await;
+    }
+    let before = pages(&cfg).await;
+    karb()
+        .args(["pages", "detach-all", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: detached 3\npage c: detached 2\n");
+    let after = pages(&cfg).await;
+    let c: serde_json::Value = serde_json::from_str(&after[2].1).unwrap();
+    let c0: serde_json::Value = serde_json::from_str(&before[2].1).unwrap();
+    assert_eq!(
+        c["doc"]["sections"][0]["blocks"][0],
+        c0["doc"]["sections"][0]["blocks"][0]
+    );
+    assert!(!after[2].1.contains("\"version\""), "{}", after[2].1);
+}

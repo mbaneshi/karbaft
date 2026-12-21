@@ -1049,3 +1049,159 @@ async fn the_library_loads_at_boot() {
     library::load(&s.pool).await.unwrap();
     assert_eq!(versions(t), [1, 2]);
 }
+
+// --- twins: an instance carries a version (UI primitives stage 5d) ----------
+
+use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_with};
+use karb_core::site::composition::{has_template, is_instance};
+use karb_core::site::translatable::{page_fields, untranslatable_blocks};
+
+/// A `hero` twin (version 2) in the registry. From Task 5 on the blocks
+/// crate installs the real twin with the catalogue; until then this stand-in
+/// of the same type and version is installed, never both (the real one
+/// first if it is there, so the two never clash).
+fn hero_twin() {
+    blocks();
+    if piece("hero", 2).is_some() {
+        return;
+    }
+    let def = karb_core::site::blocks::block_def("hero").unwrap();
+    let body = json!({"id": "title", "type": "heading",
+                      "props": {"text": "{{props.title}}", "level": 1}});
+    let variants: Vec<Value> = def
+        .variants
+        .iter()
+        .map(|v| json!({"id": v.id, "label": v.label, "body": body}))
+        .collect();
+    let p = json!({"type": "hero", "version": 2, "label": def.label, "region": "page",
+                   "schema": def.schema, "variants": variants, "fixtures": [def.fixture()]});
+    install(PieceOwner::Base, serde_json::from_value(p).unwrap()).unwrap();
+}
+
+fn hero(id: &str, version: Option<u32>) -> Value {
+    let mut h = json!({"id": id, "type": "hero", "props": {"title": format!("تیتر {id}")}});
+    if let Some(v) = version {
+        h["version"] = json!(v);
+    }
+    h
+}
+
+fn checked(blocks: Vec<Value>) -> Vec<(String, String)> {
+    karb_core::site::Page::check(&page_with(blocks))
+}
+
+#[test]
+fn a_templated_type_without_a_version_is_its_template() {
+    hero_twin();
+    sources();
+    assert!(is_piece("hero") && has_template("hero"));
+    assert!(!is_instance("hero", false) && is_instance("hero", true));
+    assert!(!has_template("lib_t_none") && !is_instance("text", true));
+    // Every pack page checks as it did: the heroes there carry no version.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut n = 0;
+    for d in std::fs::read_dir(root).unwrap() {
+        let Ok(text) = std::fs::read_to_string(d.unwrap().path().join("pack.json")) else {
+            continue;
+        };
+        let pack: Value = serde_json::from_str(&text).unwrap();
+        for page in pack["pages"].as_array().into_iter().flatten() {
+            let got = karb_core::site::Page::check(page);
+            assert!(
+                got.iter().all(|(_, c)| !c.starts_with("composition.")),
+                "{got:?}"
+            );
+            let p = Page::lenient(page).unwrap();
+            assert_eq!(expanded(&p), p);
+            n += 1;
+        }
+    }
+    assert!(n > 20);
+    assert!(checked(vec![hero("h1", None)]).is_empty());
+    assert!(checked(vec![hero("h1", Some(2))]).is_empty());
+    for v in [1, 9] {
+        let got = checked(vec![hero("h1", Some(v))]);
+        assert_eq!(
+            got,
+            [(format!("{P}/version"), "composition.version".to_owned())]
+        );
+    }
+    let mut bad = hero("h1", Some(2));
+    bad["props"]["title"] = json!(5);
+    assert!(has(
+        &checked(vec![bad]),
+        &format!("{P}/props/title"),
+        "type"
+    ));
+    // The translatable paths of a template hero are its block's.
+    let page = page_with(vec![hero("h1", None)]);
+    assert_eq!(
+        page_fields(&page),
+        [
+            ("title".to_owned(), "p".to_owned()),
+            ("block:h1/title".to_owned(), "تیتر h1".to_owned())
+        ]
+    );
+    assert!(untranslatable_blocks(&page).is_empty());
+}
+
+#[test]
+fn the_instance_test_is_the_same_everywhere() {
+    hero_twin();
+    sources();
+    let (template, twin) = (hero("h1", None), hero("h2", Some(2)));
+    let stack = json!({"id": "s1", "type": "stack", "props": {},
+                       "children": [template.clone(), twin.clone()]});
+    let page = page_with(vec![stack]);
+    // check_nesting and Page::check: the template is a leaf, the twin an instance.
+    assert!(karb_core::site::Page::check(&page).is_empty());
+    // expanded: the template stays, the twin becomes its body.
+    let p = Page::lenient(&page).unwrap();
+    let ex = expanded(&p);
+    let kids: Vec<String> = ex.doc.sections[0].blocks[0]
+        .children
+        .iter()
+        .map(|b| format!("{}:{}", b.id, b.type_))
+        .collect();
+    assert_eq!(kids, ["h1:hero", "h2-title:heading"]);
+    // repeat_errors: a template inside a list repeat is allowed, a twin is not.
+    let repeat = |child: Value| {
+        node(json!({"id": "r", "type": "stack", "props": {},
+                    "bind": {"each": "{{props.items}}"}, "children": [child]}))
+    };
+    assert!(source::repeat_errors(&repeat(template.clone()), true).is_empty());
+    assert_eq!(
+        source::repeat_errors(&repeat(twin.clone()), true),
+        [("/children/0".to_owned(), "repeat.inside".to_owned())]
+    );
+    // Translation: the same paths for both.
+    let fields = page_fields(&page);
+    assert!(fields.iter().any(|(k, _)| k == "block:h1/title"));
+    assert!(fields.iter().any(|(k, _)| k == "block:h2/title"));
+    assert!(untranslatable_blocks(&page).is_empty());
+    // The gate (switch off): adding the template is allowed, the twin is not.
+    let stored = Page::lenient(&page_with(vec![text_block("t1")])).unwrap();
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    let add = |node: Value| {
+        ops(json!([{"op": "add", "parent": "section-1", "after": "t1", "node": node}]))
+    };
+    assert!(apply(&stored, &add(template.clone()), None).is_ok());
+    let e = apply(&stored, &add(twin.clone()), None).unwrap_err();
+    assert_eq!(
+        e.codes.get("/ops/0/node/type"),
+        Some(&"layout.off".to_owned())
+    );
+    assert!(apply_with(&stored, &add(twin), None, ApplyRules { layout: true }).is_ok());
+    // Detach: a template is not an instance.
+    let placed = Page::lenient(&page).unwrap();
+    let e = apply(&placed, &ops(json!([{"op": "detach", "id": "h1"}])), None).unwrap_err();
+    assert_eq!(
+        e.codes.get("/ops/0/id"),
+        Some(&"detach.instance".to_owned())
+    );
+    assert!(apply(&placed, &ops(json!([{"op": "detach", "id": "h2"}])), None).is_ok());
+}
+
+fn text_block(id: &str) -> Value {
+    json!({"id": id, "type": "text", "props": {"markdown": "یک"}})
+}

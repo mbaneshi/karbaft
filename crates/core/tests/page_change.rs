@@ -16,6 +16,7 @@ use std::path::Path;
 
 fn fixture() -> Value {
     karb_module_blocks::install();
+    hero_twin();
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/page_ops.json");
     let f: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
     for piece in f["pieces"].as_array().into_iter().flatten() {
@@ -978,4 +979,63 @@ fn a_piece_is_placed_with_add() {
     let e = on(&page(&case["before"]), list).unwrap_err();
     let path = "/ops/0/node/children/0/children/0/version";
     assert_eq!(codes(e), one(path, "composition.version"));
+}
+
+// --- twins (UI primitives stage 5d, #670) -------------------------------------
+
+/// A `hero` twin (version 2). From Task 5 on the blocks crate installs the
+/// real twin with the catalogue; until then this stand-in of the same type
+/// and version is installed, never both.
+fn hero_twin() {
+    karb_module_blocks::install();
+    if composition::piece("hero", 2).is_some() {
+        return;
+    }
+    let def = karb_core::site::blocks::block_def("hero").unwrap();
+    let body = json!({"id": "title", "type": "heading",
+                      "props": {"text": "{{props.title}}", "level": 1}});
+    let variants: Vec<Value> = def
+        .variants
+        .iter()
+        .map(|v| json!({"id": v.id, "label": v.label, "body": body}))
+        .collect();
+    let p = json!({"type": "hero", "version": 2, "label": def.label, "region": "page",
+                   "schema": def.schema, "variants": variants, "fixtures": [def.fixture()]});
+    let p = serde_json::from_value(p).unwrap();
+    composition::install(composition::PieceOwner::Base, p).unwrap();
+}
+
+#[test]
+fn pin_converts_a_template_to_its_twin_and_back() {
+    stand_in_posts();
+    fixture();
+    let doc = json!({"sections": [{"blocks": [
+        {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+        {"id": "h1", "type": "hero", "variant": "split", "props": {"title": "سلام", "subtitle": "زیر"}}
+    ]}]});
+    let p = page(&doc);
+    let twin = on(&p, json!([{"op": "pin", "id": "h1", "version": 2}])).unwrap();
+    let h = twin.doc.block("h1").unwrap();
+    assert_eq!(h.version, Some(2));
+    assert_eq!(h.variant.as_deref(), Some("split"));
+    assert_eq!(h.props, p.doc.block("h1").unwrap().props);
+    let back = on(&twin, json!([{"op": "pin", "id": "h1", "version": 1}])).unwrap();
+    assert_eq!(
+        serde_json::to_value(&back.doc).unwrap(),
+        serde_json::to_value(&p.doc).unwrap()
+    );
+    assert!(
+        serde_json::to_value(&back.doc).unwrap()["sections"][0]["blocks"][1]
+            .get("version")
+            .is_none()
+    );
+    let e = on(&p, json!([{"op": "pin", "id": "h1", "version": 3}])).unwrap_err();
+    assert_eq!(codes(e), one("/ops/0/version", "composition.version"));
+    let e = on(&p, json!([{"op": "pin", "id": "t1", "version": 2}])).unwrap_err();
+    assert_eq!(codes(e), one("/ops/0/id", "pin.instance"));
+    // The switch off: converting is a new piece; going back is not.
+    let off = |p: &Page, v: Value| apply(p, &ops(v), None);
+    let e = off(&p, json!([{"op": "pin", "id": "h1", "version": 2}])).unwrap_err();
+    assert_eq!(codes(e), one("/ops/0/version", "layout.off"));
+    assert!(off(&twin, json!([{"op": "pin", "id": "h1", "version": 1}])).is_ok());
 }

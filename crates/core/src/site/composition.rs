@@ -212,6 +212,18 @@ pub fn is_piece(type_: &str) -> bool {
     all().iter().any(|p| p.type_ == type_)
 }
 
+/// Whether a node is a piece instance (stage 5d): a piece type that
+/// carries a version, or a piece type with no template block. A templated
+/// type (a twin's block) without a version is its template.
+pub fn is_instance(type_: &str, versioned: bool) -> bool {
+    is_piece(type_) && (versioned || !has_template(type_))
+}
+
+/// Whether `type_` has a template block, so a node of it may carry no version.
+pub fn has_template(type_: &str) -> bool {
+    super::blocks::block_def(type_).is_some()
+}
+
 /// Runs `f` with `drafts` visible to every lookup above; the list before is
 /// restored after, also on panic.
 pub fn with_drafts<R>(drafts: &[PieceDef], f: impl FnOnce() -> R) -> R {
@@ -733,7 +745,7 @@ pub fn check_page(page: &Page) -> Vec<(String, String)> {
     let raw = serde_json::to_value(page).expect("page");
     let stored: Vec<(String, String)> = doc_blocks(&raw["doc"])
         .into_iter()
-        .filter(|(_, b)| is_piece(b["type"].as_str().unwrap_or("")))
+        .filter(|(_, b)| is_instance(b["type"].as_str().unwrap_or(""), b.get("version").is_some()))
         .map(|(p, b)| {
             (
                 format!("/doc{p}"),

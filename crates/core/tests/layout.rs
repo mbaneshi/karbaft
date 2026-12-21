@@ -771,3 +771,70 @@ fn the_layout_switch_gates_new_pieces_only() {
         assert!(r.is_ok(), "{op}: {:?}", r.err().map(|e| e.codes));
     }
 }
+
+// --- twins (UI primitives stage 5d, #670) -------------------------------------
+
+/// A `hero` twin (version 2). From Task 5 on the blocks crate installs the
+/// real twin with the catalogue; until then this stand-in of the same type
+/// and version is installed, never both.
+fn hero_twin() {
+    use karb_core::site::composition;
+    karb_module_blocks::install();
+    if composition::piece("hero", 2).is_some() {
+        return;
+    }
+    let def = karb_core::site::blocks::block_def("hero").unwrap();
+    let body = json!({"id": "title", "type": "heading",
+                      "props": {"text": "{{props.title}}", "level": 1}});
+    let variants: Vec<Value> = def
+        .variants
+        .iter()
+        .map(|v| json!({"id": v.id, "label": v.label, "body": body}))
+        .collect();
+    let p = json!({"type": "hero", "version": 2, "label": def.label, "region": "page",
+                   "schema": def.schema, "variants": variants, "fixtures": [def.fixture()]});
+    let p = serde_json::from_value(p).unwrap();
+    composition::install(composition::PieceOwner::Base, p).unwrap();
+}
+
+#[test]
+fn the_layout_switch_gates_new_twins_only() {
+    hero_twin();
+    let stored = json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": [{"blocks": [
+        {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+        {"id": "h1", "type": "hero", "version": 2, "props": {"title": "سلام"}}
+    ]}]}});
+    let p: Page = serde_json::from_value(stored).unwrap();
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    assert!(
+        apply(
+            &p,
+            &ops(json!([{"op": "add", "parent": "section-1", "after": "t1",
+            "node": {"id": "h2", "type": "hero", "props": {"title": "دو"}}}])),
+            None
+        )
+        .is_ok()
+    );
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "add", "parent": "section-1", "after": "t1",
+            "node": {"id": "h2", "type": "hero", "version": 2, "props": {"title": "دو"}}}])),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.codes.get("/ops/0/node/type").map(String::as_str),
+        Some("layout.off")
+    );
+    for allowed in [
+        json!([{"op": "set", "id": "h1", "props": {"title": "نو"}}]),
+        json!([{"op": "style", "id": "h1", "style": {"space_after": "l"}}]),
+        json!([{"op": "move", "id": "h1", "parent": "section-1", "after": null}]),
+        json!([{"op": "remove", "id": "h1"}]),
+        json!([{"op": "detach", "id": "h1"}]),
+        json!([{"op": "pin", "id": "h1", "version": 1}]),
+    ] {
+        let r = apply(&p, &ops(allowed.clone()), None);
+        assert!(r.is_ok(), "{allowed}: {:?}", r.err());
+    }
+}

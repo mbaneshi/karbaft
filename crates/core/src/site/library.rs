@@ -199,7 +199,11 @@ pub async fn uses(conn: &mut SqliteConnection, type_: &str) -> anyhow::Result<Ve
         else {
             continue;
         };
-        for b in page.doc.blocks().filter(|b| b.type_ == type_) {
+        for b in page
+            .doc
+            .blocks()
+            .filter(|b| b.type_ == type_ && b.version.is_some())
+        {
             out.push(Use {
                 page_id: id.clone(),
                 slug: page.slug.clone(),
