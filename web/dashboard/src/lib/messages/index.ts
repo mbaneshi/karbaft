@@ -104,7 +104,13 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'expr.path': 'این باید یک نشانی ساده مثل {{form.name}} باشد.',
 	'expr.root': 'این نشانی فقط می‌تواند از خانه‌های همین فرم باشد.',
 	'expr.field': 'این خانه در فرم نیست.',
-	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.'
+	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.',
+	'node.parent': 'این بلوک اینجا جا نمی‌گیرد.',
+	'style.value': 'این ترکیب ظاهر درست نیست.',
+	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
+	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
+	'wrap.container': 'فقط در یک کادر خالی می‌توان گذاشت.',
+	'unwrap.container': 'فقط کادر را می‌توان برداشت.'
 }, en.FIELDS);
 
 const FIELDS: Record<string, string> = { ...OWNER_FIELDS, ...VISITOR };

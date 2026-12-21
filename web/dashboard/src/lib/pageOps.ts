@@ -340,14 +340,17 @@ export function replay(doc: Doc, journal: PageOp[]): Doc {
 }
 
 /**
- * Whether the editor sends `op` (a wrap or an unwrap) itself: every block it
- * names is in `saved` (a saved page, or the doc the journal has made so
- * far). A wrap of blocks not yet saved is left to the diff (an add, then moves).
+ * Whether the editor sends `op` (a wrap or an unwrap) itself: it applies to
+ * `saved` (a saved page, or the doc the journal has made so far) as it is,
+ * so a wrap names saved blocks that sit there side by side in this order. Any
+ * other wrap (of blocks not yet saved, or moved since) is left to the diff:
+ * an add of the container, then moves.
  */
 export function journalled(saved: PageData | Doc, op: PageOp): boolean {
 	const doc = ('sections' in saved ? saved : (saved.doc as Doc | undefined)) as Doc | undefined;
+	if (!doc) return false;
 	const have = pageBlocks(doc);
-	if (op.op === 'wrap') return op.ids.length > 0 && op.ids.every((id) => have.has(id)) && !have.has(op.node.id);
+	if (op.op === 'wrap') return !have.has(op.node.id) && pageBlocks(wrapDoc(doc, op.ids, op.node)).has(op.node.id);
 	if (op.op === 'unwrap') return have.has(op.id);
 	return false;
 }

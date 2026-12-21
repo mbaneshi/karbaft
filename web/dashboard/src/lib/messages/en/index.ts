@@ -61,7 +61,13 @@ export const FIELDS: Record<string, string> = {
 	'expr.path': 'This must be one plain path such as {{form.name}}.',
 	'expr.root': 'This path may only name a box of this form.',
 	'expr.field': 'This box is not on the form.',
-	'node.on': 'This block runs nothing and takes no action settings.'
+	'node.on': 'This block runs nothing and takes no action settings.',
+	'node.parent': 'This block does not fit here.',
+	'style.value': 'This combination of looks is not right.',
+	'layout.off': 'The page builder is off; turn it on in the settings.',
+	'wrap.siblings': 'Only blocks next to each other in one place can go into a container together.',
+	'wrap.container': 'Blocks can only go into an empty container.',
+	'unwrap.container': 'Only a container can be removed this way.'
 };
 
 export const MIN_LENGTH_SHORT = 'Shorter than allowed.';
