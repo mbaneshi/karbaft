@@ -23,5 +23,7 @@ export const DOC_HISTORY = {
 	close: 'Close',
 	viewing: (n: string) => `Viewing version ${n} (read-only)`,
 	loadFailed: 'The versions could not be loaded.',
-	actors: { system: 'System (automatic)', agent: 'Assistant', visitor: 'Visitor' }
+	viewRegion: 'Version view',
+	unsaved: 'Unsaved changes in the form will be lost.',
+	staleTheme: 'The site look settings changed in the meantime; reopen this screen.'
 };

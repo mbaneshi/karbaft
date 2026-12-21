@@ -27,5 +27,7 @@ export const DOC_HISTORY = bilingual({
 	close: 'بستن',
 	viewing: (n: string) => `مشاهدهٔ نسخهٔ ${n} (فقط‌خواندنی)`,
 	loadFailed: 'نسخه‌ها بارگذاری نشد.',
-	actors: { system: 'سیستم (خودکار)', agent: 'دستیار', visitor: 'بازدیدکننده' }
+	viewRegion: 'نمایش نسخه',
+	unsaved: 'تغییرات ذخیره‌نشدهٔ فرم از بین می‌رود.',
+	staleTheme: 'تنظیمات ظاهر سایت در این فاصله تغییر کرده است؛ صفحه را دوباره باز کنید.'
 }, EN_DOC_HISTORY);

@@ -6,6 +6,7 @@ export type DocKind = 'page' | 'settings:theme';
 export interface DocPin {
 	label: string | null;
 	pinned_by: string;
+	pinned_by_name?: string | null;
 	at: string;
 }
 
@@ -14,6 +15,8 @@ export interface DocVersionMeta {
 	version: number;
 	hash: string;
 	author: string;
+	author_kind: string;
+	author_name: string | null;
 	at: string;
 	has_ops: boolean;
 	pinned: DocPin | null;

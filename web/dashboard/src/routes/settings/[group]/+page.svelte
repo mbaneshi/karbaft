@@ -22,6 +22,9 @@
 	let group = $state<Group | null>(null);
 	let value = $state<Record<string, unknown>>({});
 	let version = $state(0);
+	/** The values as last loaded or saved, to tell unsaved edits. */
+	let savedJson = $state('');
+	const dirty = $derived(savedJson !== '' && JSON.stringify(value) !== savedJson);
 	let errorCodes = $state<Errors>({});
 	let failure = $state('');
 	let loadFailure = $state('');
@@ -45,6 +48,7 @@
 				value = found ? settingsValue(found.schema, got.value) : got.value;
 				group = found;
 				version = got.version;
+				savedJson = JSON.stringify(value);
 				if (!group) loadFailure = SETTINGS.notFound;
 			} catch (e) {
 				loadFailure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -63,6 +67,7 @@
 		try {
 			const res = await putSettings(group.group, v, version);
 			version = res.version;
+			savedJson = JSON.stringify(v);
 			toasts.show(SETTINGS.saved, 'success');
 		} catch (e) {
 			if (!(e instanceof Problem)) failure = NETWORK_ERROR;
@@ -129,7 +134,7 @@
 				{/if}
 				<SchemaForm schema={formSchema ?? group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
 				{#if isTheme}
-					<DocHistory kind="settings:theme" id="theme" head={version} onreverted={() => void reloadKey++} />
+					<DocHistory kind="settings:theme" id="theme" head={version} {dirty} onreverted={() => void reloadKey++} />
 				{/if}
 			</div>
 			{#if isTheme}
