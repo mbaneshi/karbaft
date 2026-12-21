@@ -611,6 +611,73 @@ async fn bound_data(
     out
 }
 
+/// Per-block data, by block id, at any depth: form state, booking views,
+/// bound data, and the site the block templates read.
+struct RenderCx<'a> {
+    form: &'a FormState,
+    bookings: &'a BTreeMap<String, Value>,
+    bound: &'a BTreeMap<String, serde_json::Value>,
+    site: &'a Value,
+}
+
+/// One page block and what it holds (UI primitives stage 5b). A leaf is
+/// [`render_block`] exactly as before; a container renders its children
+/// first and, if any renders, its own template with `children` (safe
+/// strings) and `block.attrs` (the data attributes of its layout keys).
+/// Stops at `node::MAX_NODES` rendered blocks (logged; never a 500).
+fn render_node(
+    state: &AppState,
+    page: &Page,
+    b: &Block,
+    cx: &RenderCx,
+    nested: bool,
+    count: &mut usize,
+) -> Option<String> {
+    *count += 1;
+    if *count > karb_core::site::node::MAX_NODES {
+        if *count == karb_core::site::node::MAX_NODES + 1 {
+            tracing::warn!(page = %page.slug, "too many blocks; the rest skipped");
+        }
+        return None;
+    }
+    if !karb_core::site::is_container(&b.type_) {
+        return render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site);
+    }
+    let _ = nested;
+    let children: Vec<Value> = b
+        .children
+        .iter()
+        .filter_map(|c| render_node(state, page, c, cx, true, count))
+        .map(Value::from_safe_string)
+        .collect();
+    if children.is_empty() {
+        return None;
+    }
+    let def = block_def(&b.type_)?;
+    if props_valid(&b.type_, &b.props) != Some(true) {
+        tracing::warn!(page = %page.slug, block = %b.id, "block props invalid; skipped");
+        return None;
+    }
+    let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
+    let attrs: Vec<[String; 2]> = crate::style::layout_steps(&b.style.unwrap_or_default())
+        .into_iter()
+        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), step.to_owned()])
+        .collect();
+    let ctx = context! {
+        block => context! { id => &b.id, type => &b.type_, variant => variant.id,
+            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
+        children => children,
+        site => cx.site.clone(),
+    };
+    match state.renderer.render(variant.template, ctx) {
+        Ok(html) => Some(html),
+        Err(e) => {
+            tracing::warn!(page = %page.slug, block = %b.id, error = %e, "block render failed; skipped");
+            None
+        }
+    }
+}
+
 /// Renders one block; any problem skips the block (never a 500).
 fn render_block(
     state: &AppState,
@@ -766,6 +833,13 @@ pub(crate) async fn render_page_in(
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
     };
+    let cx = RenderCx {
+        form,
+        bookings: &bookings,
+        bound: &bound,
+        site: &block_site,
+    };
+    let mut count = 0;
     let mut uses = vec![];
     let sections: Vec<Value> = page
         .doc
@@ -804,7 +878,7 @@ pub(crate) async fn render_page_in(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &bookings, &bound, &block_site))
+                .filter_map(|b| render_node(state, page, b, &cx, false, &mut count))
                 .map(Value::from_safe_string)
                 .collect();
             context! {

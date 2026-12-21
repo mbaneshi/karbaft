@@ -515,7 +515,7 @@ Kernel lines (estimate): about +150 (node.rs +55, layout.rs +70, change.rs +15, 
 
 **Files:** Modify `crates/server/src/public.rs`; create `crates/server/tests/layout_render.rs` (first part). The test file starts with `#![cfg(all(feature = "leads", feature = "appointments"))]` (the form and booking cases), boots like `crates/server/tests/node_style.rs: setup` and creates pages through `page.create`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[tokio::test] async fn containers_render_their_children_in_order() {
@@ -552,10 +552,10 @@ Kernel lines (estimate): about +150 (node.rs +55, layout.rs +70, change.rs +15, 
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --test layout_render`.
-- [ ] **Step 3: Implement** `RenderCx` and `render_node`; the section loop calls `render_node(.., nested = false, ..)` for each `s.blocks` entry in place of `render_block`; a leaf goes to `render_block` unchanged (its context and bytes are today's); a container's context: `block => {id, type, variant, props, attrs}`, `children` (each child's HTML as `Value::from_safe_string`), `site`; `attrs` is a list of `[name, value]` pairs from its style, in `STYLE_KEYS` order, base then tablet then desktop. The count stops rendering at `MAX_NODES` with one warning. `.sections` is still read once in the file (the guard test).
-- [ ] **Step 4: Run them and the goldens.** `cargo test -p karb-server --test layout_render --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test blocks_catalogue --test forms --test booking_flow`. Expected: all pass; every golden untouched.
-- [ ] **Step 5: Commit.** `git commit -am "feat(public): one recursive renderer for nested blocks (#670)"`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --test layout_render`.
+- [x] **Step 3: Implement** `RenderCx` and `render_node`; the section loop calls `render_node(.., nested = false, ..)` for each `s.blocks` entry in place of `render_block`; a leaf goes to `render_block` unchanged (its context and bytes are today's); a container's context: `block => {id, type, variant, props, attrs}`, `children` (each child's HTML as `Value::from_safe_string`), `site`; `attrs` is a list of `[name, value]` pairs from its style, in `STYLE_KEYS` order, base then tablet then desktop. The count stops rendering at `MAX_NODES` with one warning. `.sections` is still read once in the file (the guard test).
+- [x] **Step 4: Run them and the goldens.** `cargo test -p karb-server --test layout_render --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test blocks_catalogue --test forms --test booking_flow`. Expected: all pass; every golden untouched.
+- [x] **Step 5: Commit.** `git commit -am "feat(public): one recursive renderer for nested blocks (#670)"`.
 
 Server lines (estimate): about +110 in `public.rs`. Kernel: 0.
 

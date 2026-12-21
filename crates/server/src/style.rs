@@ -4,8 +4,57 @@
 //! (`[a-z0-9-]`), so the result is safe inside a `<style>`. Logical
 //! properties only, so right-to-left holds.
 
-use karb_core::theme::scale::{Css, Scales};
+use karb_core::site::{Band, Style};
+use karb_core::theme::scale::{
+    Align, Columns, Css, Direction, HeightStep, Justify, RadiusStep, Responsive, Scales, Scrim,
+    SpaceStep, Tracks,
+};
 use std::collections::BTreeSet;
+
+/// One layout key at one screen: `(key, screen, step)`; `screen` is "" for
+/// the base value, else "tablet" or "desktop".
+pub type LayoutStep = (&'static str, &'static str, &'static str);
+
+/// A container's own layout keys (UI primitives stage 5b), in `STYLE_KEYS`
+/// order, each base before tablet before desktop.
+pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
+    fn by<T: Copy>(
+        r: Option<Responsive<T>>,
+        name: fn(T) -> &'static str,
+    ) -> Vec<(&'static str, &'static str)> {
+        let screens = r.map(|r| r.per_screen()).unwrap_or_default();
+        screens.into_iter().map(|(s, v)| (s, name(v))).collect()
+    }
+    let one = |s: Option<&'static str>| s.map(|s| vec![("", s)]).unwrap_or_default();
+    let keys = [
+        ("surface", one(st.surface.map(Band::name))),
+        ("gap", one(st.gap.map(SpaceStep::name))),
+        ("direction", by(st.direction, Direction::name)),
+        ("columns", by(st.columns, Columns::name)),
+        ("tracks", one(st.tracks.map(Tracks::name))),
+        ("align", by(st.align, Align::name)),
+        ("justify", by(st.justify, Justify::name)),
+        ("pad", by(st.pad, SpaceStep::name)),
+        ("radius", one(st.radius.map(RadiusStep::name))),
+        ("height", one(st.height.map(HeightStep::name))),
+        ("scrim", one(st.scrim.map(Scrim::name))),
+    ];
+    let steps = keys.into_iter();
+    steps
+        .flat_map(|(k, v)| v.into_iter().map(move |(s, step)| (k, s, step)))
+        .collect()
+}
+
+/// The attribute a layout key writes on its container: `data-band` for a
+/// box's surface (so the derived per-band colours apply), else `data-<key>`,
+/// with `-tablet` or `-desktop` for a screen.
+pub fn layout_attr(key: &str, screen: &str) -> String {
+    let key = if key == "surface" { "band" } else { key };
+    match screen {
+        "" => format!("data-{}", key.replace('_', "-")),
+        s => format!("data-{}-{s}", key.replace('_', "-")),
+    }
+}
 
 /// One use of a style key on a page: where it sits and the step it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
