@@ -17,8 +17,9 @@
 //! SMS fails the hold is released at once. Wrong codes are limited per
 //! client address.
 
+use crate::action::field_message_in;
 use crate::app::AppState;
-use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter, field_message_in};
+use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
 use crate::public::{FormState, base_ctx, load_page, server_error};
 use crate::wording::t;

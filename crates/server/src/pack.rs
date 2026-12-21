@@ -29,6 +29,7 @@
 
 use crate::app::AppState;
 use anyhow::{Context, anyhow, bail};
+use karb_core::site::acts_of;
 use karb_core::{
     agent::Brain,
     auth::Actor,
@@ -330,10 +331,11 @@ fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
                             page.slug
                         ));
                     }
-                    if o.get("type").and_then(|t| t.as_str()) == Some("form") {
+                    let acts = o.get("type").and_then(|t| t.as_str()).and_then(acts_of);
+                    if let Some(acts) = acts {
                         let target = o
                             .get("props")
-                            .and_then(|p| p.get("target"))
+                            .and_then(|p| p.get(acts.target_prop))
                             .and_then(|t| t.as_str())
                             .unwrap_or("");
                         if !accepts(target) {

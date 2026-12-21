@@ -853,7 +853,7 @@ pub(crate) async fn run(state: &AppState, a: &VisitorAction, client: &str, field
 
 Today's order is kept exactly (forms: closed checks, honeypot, limit, consent, run; module pages: intake and module checks, honeypot, limit, run). With the default input the data sent is exactly today's (`intake_values` minus `page` and `consent`, plus `consent` on a form and `page` where the record has it); with a declared `input` only the mapped fields are sent, and errors at `/data/<intake field>` are shown on the posted field that fed it. The visitor's actor stays `Actor::visitor(state.modules.intake_perms())`. Nothing the visitor typed is logged (codes only, as today).
 
-- [ ] **Step 1: Write the failing tests** in `crates/server/tests/binding_action.rs`
+- [x] **Step 1: Write the failing tests** in `crates/server/tests/binding_action.rs`
 
 ```rust
 #[tokio::test] async fn forms_rs_names_no_block_type() { /* include_str! of forms.rs has no "\"form\"" */ }
@@ -877,10 +877,10 @@ Today's order is kept exactly (forms: closed checks, honeypot, limit, consent, r
 #[tokio::test] async fn a_disabled_module_closes_a_declared_action() { /* leads off -> 404 closed */ }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test binding_action --test binding_snapshots --test forms --test module_pages --test pack_targets --test h0_safety --test language_public --test page_snapshots --test booking_flow`. Expected: all pass; `form_outcomes.txt` unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test binding_action --test binding_snapshots --test forms --test module_pages --test pack_targets --test h0_safety --test language_public --test page_snapshots --test booking_flow`. Expected: all pass; `form_outcomes.txt` unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): one visitor path runs a form block's and a module page's action (#670)"
