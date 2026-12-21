@@ -345,11 +345,11 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 
 **Files:** Modify `crates/core/src/agent/turn.rs` (`INSTRUCTIONS`), `crates/core/tests/agent_turn.rs`.
 
-- [ ] **Step 1: Extend the test** `the_style_schema_the_assistant_sees_lists_every_step`: `enter` and `hover` are keys of the style op's `style` with the enums `["fade", "rise", "zoom"]` and `["lift", "glow"]` (nulls filtered, as `gap` is); and the first message contains "enter (fade, rise, zoom) and hover (lift, glow)".
-- [ ] **Step 2: Run and see it fail.** `cargo test -p karb-core --test agent_turn the_style_schema`.
-- [ ] **Step 3: Implement.** After "a block takes space_after, hide_below and hide_from; the site decides how large each step is." add: "Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the site sizes; add motion only when the owner asks for it, and say that visitors who turned motion off will not see it."
-- [ ] **Step 4: Run** `cargo test -p karb-core --test agent_turn --test architecture`. Expected: pass; `the_assistant_and_the_editor_offer_the_same_ops` unchanged (twelve kinds).
-- [ ] **Step 5: Limit and commit.** `feat(agent): the assistant may name motion steps (#670)`. Kernel lines: about +2.
+- [x] **Step 1: Extend the test** `the_style_schema_the_assistant_sees_lists_every_step`: `enter` and `hover` are keys of the style op's `style` with the enums `["fade", "rise", "zoom"]` and `["lift", "glow"]` (nulls filtered, as `gap` is); and the first message contains "enter (fade, rise, zoom) and hover (lift, glow)".
+- [x] **Step 2: Run and see it fail.** `cargo test -p karb-core --test agent_turn the_style_schema`.
+- [x] **Step 3: Implement.** After "a block takes space_after, hide_below and hide_from; the site decides how large each step is." add: "Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the site sizes; add motion only when the owner asks for it, and say that visitors who turned motion off will not see it."
+- [x] **Step 4: Run** `cargo test -p karb-core --test agent_turn --test architecture`. Expected: pass; `the_assistant_and_the_editor_offer_the_same_ops` unchanged (twelve kinds).
+- [x] **Step 5: Limit and commit.** `feat(agent): the assistant may name motion steps (#670)`. Kernel lines: about +2.
 
 ### Task 6: The editor's motion fold
 

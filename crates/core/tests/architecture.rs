@@ -156,8 +156,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// +7 (the assistant places and converts twins: 32,116 to 32,123).
 /// Motion as data (UI primitives stage 6a, `core-change`, #670) moves it by
 /// what each commit adds: +38 (entrance and hover as named steps: 32,123 to
-/// 32,161).
-const CORE_LINE_BUDGET: usize = 32_166;
+/// 32,161), +3 (the assistant may name motion steps: 32,161 to 32,164).
+const CORE_LINE_BUDGET: usize = 32_169;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
