@@ -823,13 +823,9 @@ impl Changesets {
                     let i: SaveInput = parse(n, &op.input)?;
                     let piece = library::prepare(conn, &i, &pieces).await;
                     let p = piece.map_err(|e| save_fail(n, e))?;
-                    let shape = || at(n, one("/piece", "composition.shape", "not a piece"));
-                    let p: PieceDef = serde_json::from_value(p).map_err(|_| shape())?;
-                    let errors = library::errors(&p, &pieces);
-                    if !errors.is_empty() {
-                        return Err(save_fail(n, library::invalid(errors, "/piece")));
-                    }
-                    pieces.push(p);
+                    // As the write validates it, with this changeset's pieces seen.
+                    let p = with_drafts(&pieces, || library::validate(p, lang));
+                    pieces.push(p.map_err(|e| save_fail(n, e))?);
                 }
                 (name, _) if name.starts_with("changeset.") => {
                     return Err(at(

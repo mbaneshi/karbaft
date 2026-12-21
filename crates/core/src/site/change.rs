@@ -679,9 +679,24 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
 /// schema does. Built when the schema is asked for, so module blocks are in.
 /// The `style` of a `style` op lists every key with its steps (the union of
 /// every node kind's: the section's, the block's, then each container's).
+/// `x-compositions` lists the latest version of each placeable piece, when
+/// the site has one.
 fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<Vec<ChangeOp>>();
     super::page::with_catalogue(&mut s);
+    let pieces = super::composition::latest_each().into_iter();
+    let pieces: Vec<Value> = pieces
+        .filter(|p| p.region == super::composition::Region::Page)
+        .map(|p| {
+            let variants: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
+            json!({"type": p.type_, "version": p.version, "label": p.label,
+                   "description": p.description, "schema": p.schema, "slots": p.slots,
+                   "variants": variants})
+        })
+        .collect();
+    if !pieces.is_empty() {
+        s.insert("x-compositions".into(), json!(pieces));
+    }
     let kinds = node::style_schema();
     let mut union = kinds["section"].clone();
     let others = kinds.as_object().into_iter().flatten();

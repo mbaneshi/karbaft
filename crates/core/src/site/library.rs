@@ -57,7 +57,7 @@ fn type_errors(t: &str) -> Vec<(String, String)> {
 }
 
 /// Every check a piece gets on every path that writes one.
-pub(crate) fn errors(p: &PieceDef, batch: &[PieceDef]) -> Vec<(String, String)> {
+fn errors(p: &PieceDef, batch: &[PieceDef]) -> Vec<(String, String)> {
     let mut out = type_errors(&p.type_);
     // A cycle first: it is the reason the nodes it names fail the rest.
     out.extend(composition::with_drafts(batch, || {
@@ -293,7 +293,7 @@ pub async fn load(pool: &SqlitePool) -> anyhow::Result<()> {
     sync(&mut conn).await
 }
 
-pub(crate) fn invalid(errors: Vec<(String, String)>, under: &str) -> CommandError {
+fn invalid(errors: Vec<(String, String)>, under: &str) -> CommandError {
     let mut e = FieldErrors::default();
     for (p, c) in errors {
         e.insert(format!("{under}{p}"), c.clone(), c);
@@ -389,6 +389,21 @@ pub(crate) async fn prepare(
     let mut piece = i.piece.clone();
     piece["version"] = json!(latest + 1);
     Ok(piece)
+}
+
+/// A piece as the store would write it (its schema, then every piece check),
+/// errors under `/piece`: the changeset's replay of `composition.save`.
+pub(crate) fn validate(data: Value, lang: crate::text::Lang) -> Result<PieceDef, CommandError> {
+    let def = EntityDef::of::<Composition>("site");
+    let data = def.validate(data, lang, false).map_err(|e| match e {
+        CommandError::Invalid(f) => {
+            let under = |p: &String| p.replacen("/data", "/piece", 1);
+            let codes = f.codes.iter().map(|(p, c)| (under(p), c.clone()));
+            invalid(codes.collect(), "")
+        }
+        e => e,
+    })?;
+    Ok(serde_json::from_value(data).map_err(anyhow::Error::from)?)
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -193,6 +193,20 @@ pub fn versions(type_: &str) -> Vec<u32> {
     v
 }
 
+/// The latest version of each piece type, by type.
+pub fn latest_each() -> Vec<Arc<PieceDef>> {
+    let mut out: Vec<Arc<PieceDef>> = vec![];
+    for p in all() {
+        match out.iter_mut().find(|o| o.type_ == p.type_) {
+            Some(o) if o.version < p.version => *o = p,
+            Some(_) => {}
+            None => out.push(p),
+        }
+    }
+    out.sort_by(|a, b| a.type_.cmp(&b.type_));
+    out
+}
+
 /// Whether any version of `type_` is known.
 pub fn is_piece(type_: &str) -> bool {
     all().iter().any(|p| p.type_ == type_)
