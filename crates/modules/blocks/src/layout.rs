@@ -93,7 +93,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "کادر",
             "یک کادر با زمینه، فاصله و گوشهٔ گرد.",
             "squares",
-            "A container drawn as a panel: a surface colour, inner room (pad, may change by screen), rounded corners, a least height (half, tall or the whole screen) and an optional decorative backdrop image from this site, which needs surface inverse and a scrim so its text stays readable.",
+            "A container drawn as a panel: a surface colour, inner room (pad, may change by screen), rounded corners, a least height (half, tall or the whole screen), justify, which places its content from the top, in the middle, at the bottom or spread, and an optional decorative backdrop image from this site, which needs surface inverse and a scrim so its text stays readable.",
             schema_of::<BoxProps>(),
             Box::leak(Box::new([
                 variant(
@@ -119,7 +119,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 ),
             ])),
             container(&[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ]),
         ),
         def(

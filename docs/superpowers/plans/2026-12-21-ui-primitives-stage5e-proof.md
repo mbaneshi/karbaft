@@ -262,10 +262,10 @@ No code changes.
 
 **Files:** Modify `crates/modules/blocks/src/layout.rs` (`box`'s `container(&[..])` gains `"justify"`, and its description one clause: "justify places its content from the top, in the middle, at the bottom or spread"); test in `crates/server/tests/layout_render.rs`; named refreshes in `catalogue_snapshots.rs` and `theme_scale.rs`.
 
-- [ ] **Step 1: Write the failing test** `a_box_justifies_its_content` (a box with `height: tall`, `justify: end`: the element carries `data-justify="end"`, the page's CSS has `.l[data-justify="end"]{justify-content:end}` once; a box without `justify` renders exactly as before: compare with the output of the same box in the test's first half).
-- [ ] **Step 2: Run and see it fail** (`style.value` or the key refused). **Step 3: Implement.**
-- [ ] **Step 4: The named refreshes, and nothing else.** `UPDATE_GOLDEN=1 cargo test -p karb-server --test catalogue_snapshots the_layout_catalogue_is_stable` then `git diff`: `box` gains `justify` and the clause; nothing else. `UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged`, `git diff`: the page half's box style gains `justify`; the theme half unchanged. Then without `UPDATE_GOLDEN`: `cargo test -p karb-server --test catalogue_snapshots --test layout_render --test page_snapshots --test twins && cargo test -p karb-core --test theme_scale --test layout`.
-- [ ] **Step 5: Commit.** `feat(blocks): a box can place its content at the top, middle or bottom (#670)`. Kernel lines: 0.
+- [x] **Step 1: Write the failing test** `a_box_justifies_its_content` (a box with `height: tall`, `justify: end`: the element carries `data-justify="end"`, the page's CSS has `.l[data-justify="end"]{justify-content:end}` once; a box without `justify` renders exactly as before: compare with the output of the same box in the test's first half).
+- [x] **Step 2: Run and see it fail** (`style.value` or the key refused). **Step 3: Implement.**
+- [x] **Step 4: The named refreshes, and nothing else.** `UPDATE_GOLDEN=1 cargo test -p karb-server --test catalogue_snapshots the_layout_catalogue_is_stable` then `git diff`: `box` gains `justify` and the clause; nothing else. `UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged`, `git diff`: the page half's box style gains `justify`; the theme half unchanged. Then without `UPDATE_GOLDEN`: `cargo test -p karb-server --test catalogue_snapshots --test layout_render --test page_snapshots --test twins && cargo test -p karb-core --test theme_scale --test layout`.
+- [x] **Step 5: Commit.** `feat(blocks): a box can place its content at the top, middle or bottom (#670)`. Kernel lines: 0.
 
 ## Task 3: Today's storefront, as a neutral overlay fixture
 

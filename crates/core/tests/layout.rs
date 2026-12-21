@@ -219,7 +219,7 @@ fn the_primitives_declare_their_layout() {
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ][..],
         ),
     ] {
@@ -585,7 +585,7 @@ fn the_section_and_block_style_forms_are_unchanged() {
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ][..],
         ),
     ] {

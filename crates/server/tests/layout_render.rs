@@ -5,6 +5,8 @@
 #![cfg(all(feature = "leads", feature = "appointments"))]
 
 mod booking_common;
+#[path = "common/content.rs"]
+mod content;
 
 use axum::{
     Router,
@@ -801,4 +803,39 @@ async fn a_heading_with_href_links_its_text() {
         main.contains(r#"<h3 id="h1" class="block l-heading"><a href="/work">پیوند</a></h3>"#),
         "{main}"
     );
+}
+
+// ---- UI primitives stage 5e: a box places its content on the block axis ----
+
+#[tokio::test]
+async fn a_box_justifies_its_content() {
+    let plain = holder("b1", "box", json!({"height": "tall"}), vec![text("t1")]);
+    let placed = holder(
+        "b2",
+        "box",
+        json!({"height": "tall", "justify": "end"}),
+        vec![text("t2")],
+    );
+    let t = setup(section(vec![plain.clone()])).await;
+    let before = t.html("/a").await;
+    t.page("b", section(vec![plain, placed])).await;
+    let body = t.html("/b").await;
+    let main = main_of(&body);
+    assert!(
+        main.contains(r#"id="b2" class="block l l-box" data-height="tall" data-justify="end""#)
+            || main
+                .contains(r#"id="b2" class="block l l-box" data-justify="end" data-height="tall""#),
+        "{main}"
+    );
+    let css = page_style(&body).unwrap();
+    assert_eq!(
+        css.matches(r#".l[data-justify="end"]{justify-content:end}"#)
+            .count(),
+        1,
+        "{css}"
+    );
+    // A box without justify renders exactly as before.
+    let b1 = |html: &str| content::fragment(html, "b1").to_owned();
+    assert_eq!(b1(&body), b1(&before));
+    assert!(!b1(&body).contains("data-justify"));
 }
