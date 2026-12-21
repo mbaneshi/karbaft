@@ -651,9 +651,9 @@ Server lines (estimate): about +70.
 
 **Files:** Create `web/dashboard/e2e-site/pieces.spec.ts` in the shape of `layout.spec.ts` (log in, create pieces through `POST /v1/commands/composition.save` with the switch on, create a page through `/v1/entities/page` once per brand).
 
-- [ ] **Step 1: Write the test.** A page with: a `lib_` piece (a box with surface inverse holding a heading prop, a text prop and an image slot) placed twice with different props; a grid of columns `{"base": "1", "tablet": "3"}` bound to `site.posts` (three seeded posts) holding a box with `{{item.title}}`; a piece with a list prop of four cards. For each of the three brands × light and dark × 360 and 1280: no horizontal scroll, axe clean, no request to another host, `dir` is `rtl`, the same accessibility tree for every brand. No `toHaveScreenshot` (as 5b's B12).
-- [ ] **Step 2: Build and run it under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; bash /Users/bm/svelte-rust-stack/.worktrees/ui-stage5c-pieces/web/dashboard/scripts/e2e-site-docker.sh pieces.spec.ts layout.spec.ts catalogue.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
-- [ ] **Step 3: Commit.** `test(site): pieces and repeats in right-to-left at 360 and 1280 (#670)`.
+- [x] **Step 1: Write the test.** A page with: a `lib_` piece (a box with surface inverse holding a heading prop, a text prop and an image slot) placed twice with different props; a grid of columns `{"base": "1", "tablet": "3"}` bound to `site.posts` (three seeded posts) holding a box with `{{item.title}}`; a piece with a list prop of four cards. For each of the three brands × light and dark × 360 and 1280: no horizontal scroll, axe clean, no request to another host, `dir` is `rtl`, the same accessibility tree for every brand. No `toHaveScreenshot` (as 5b's B12).
+- [x] **Step 2: Build and run it under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; bash /Users/bm/svelte-rust-stack/.worktrees/ui-stage5c-pieces/web/dashboard/scripts/e2e-site-docker.sh pieces.spec.ts layout.spec.ts catalogue.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
+- [x] **Step 3: Commit.** `test(site): pieces and repeats in right-to-left at 360 and 1280 (#670)`.
 
 ### Task 11: The page schema, records, the limit; the draft pull request
 
