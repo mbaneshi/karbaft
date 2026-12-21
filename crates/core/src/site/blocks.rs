@@ -11,11 +11,13 @@
 //! performance or security fixes. Variants are never removed while a page
 //! may use one; `deprecated` hides one from the catalogue instead.
 
+use crate::definition::{Definition, Kind, Translatable, VariantInfo, translatable};
 use crate::module_db::Read;
 use crate::public_page::PageFuture;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::{OnceLock, RwLock};
 
 /// One layout of a block type. The first variant of a type is its default
@@ -62,6 +64,18 @@ pub struct BlockDef {
     /// At least one; the first is the default.
     pub variants: &'static [Variant],
     pub slot: Slot,
+    /// The version of this type's Definition.
+    pub version: u32,
+}
+
+impl Slot {
+    pub fn name(self) -> &'static str {
+        match self {
+            Slot::Page => "page",
+            Slot::Header => "header",
+            Slot::Footer => "footer",
+        }
+    }
 }
 
 impl BlockDef {
@@ -79,25 +93,36 @@ impl BlockDef {
         &fixtures()[self.type_]
     }
 
+    /// This type's Definition, with `fixture` as its one sample.
+    pub fn definition(&self, fixture: &Value) -> Definition {
+        let variants = self.variants.iter().filter(|v| !v.deprecated);
+        Definition {
+            kind: Kind::Block,
+            type_: self.type_.to_owned(),
+            version: self.version,
+            label: self.label.to_owned(),
+            hint: self.hint.to_owned(),
+            description: self.description.to_owned(),
+            icon: Some(self.icon.to_owned()),
+            group: Some(self.group.to_owned()),
+            region: Some(self.slot.name()),
+            schema: self.schema.clone(),
+            variants: variants
+                .map(|v| VariantInfo {
+                    id: v.id.to_owned(),
+                    label: v.label.to_owned(),
+                    hint: v.hint.to_owned(),
+                    description: v.description.to_owned(),
+                })
+                .collect(),
+            slots: Vec::new(),
+            fixtures: vec![fixture.clone()],
+        }
+    }
+
     /// The catalogue entry as the dashboard and the agent read it.
     pub fn describe(&self) -> Value {
-        let variants: Vec<Value> = self
-            .variants
-            .iter()
-            .filter(|v| !v.deprecated)
-            .map(|v| json!({"id": v.id, "label": v.label, "hint": v.hint, "description": v.description}))
-            .collect();
-        json!({
-            "type": self.type_,
-            "label": self.label,
-            "hint": self.hint,
-            "icon": self.icon,
-            "group": self.group,
-            "description": self.description,
-            "variants": variants,
-            "schema": self.schema,
-            "fixture": self.fixture(),
-        })
+        self.definition(self.fixture()).to_json()
     }
 }
 
@@ -133,9 +158,7 @@ struct ModuleEntry {
 static MODULE_BLOCKS: RwLock<Vec<ModuleEntry>> = RwLock::new(Vec::new());
 
 fn describe_entry(def: &BlockDef, fixture: &Value) -> Value {
-    let mut d = def.describe();
-    d["fixture"] = fixture.clone();
-    d
+    def.definition(fixture).to_json()
 }
 
 /// The boot checks on one declared block; the error names module and block.
@@ -175,6 +198,7 @@ pub(crate) fn check_module_block(
     let v = jsonschema::validator_for(&b.def.schema).map_err(|e| {
         anyhow::anyhow!("module {module}: block {t}: the schema does not compile: {e}")
     })?;
+    crate::definition::ensure_schema(module, t, &b.def.schema)?;
     let errors = crate::validate::schema_errors(&v, &b.fixture);
     anyhow::ensure!(
         errors.is_empty(),
@@ -241,6 +265,21 @@ pub fn module_block(type_: &str) -> Option<(&'static BlockDef, String, Option<Bl
         .map(|e| (e.def, e.module.clone(), e.load))
 }
 
+/// The translatable fields of a block type, built in or from a module;
+/// `None` for an unknown type and for a type with no marked field.
+pub fn block_translatable(type_: &str) -> Option<Translatable> {
+    static BUILT_IN: OnceLock<BTreeMap<&'static str, Translatable>> = OnceLock::new();
+    let built_in = BUILT_IN.get_or_init(|| {
+        let all = all_blocks().iter();
+        all.map(|b| (b.type_, translatable(&b.schema))).collect()
+    });
+    let t = match built_in.get(type_) {
+        Some(t) => t.clone(),
+        None => translatable(&module_block(type_)?.0.schema),
+    };
+    (t != Translatable::default()).then_some(t)
+}
+
 /// Purpose groups of the catalogue, in catalogue order: `(id, label)`.
 pub const GROUPS: &[(&str, &str)] = &[
     ("intro", "معرفی"),
@@ -270,42 +309,50 @@ pub(crate) const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "subtitle", "cta_label", "cta_href", "image_src", "image_alt"]))]
 struct HeroProps {
-    #[schemars(length(min = 1, max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(min = 1, max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: String,
-    #[schemars(extend("x-label" = "زیرعنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "زیرعنوان"))]
     subtitle: Option<String>,
-    #[schemars(extend("x-label" = "متن دکمه"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     cta_label: Option<String>,
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
     cta_href: Option<String>,
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: Option<String>,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct TextProps {
-    #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن", "x-widget" = "markdown"))]
     markdown: String,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["title", "body"]))]
+#[schemars(extend("x-order" = ["title", "body", "href", "image_src", "image_alt", "marker"]))]
 struct CardItem {
-    #[schemars(extend("x-label" = "عنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: String,
-    #[schemars(extend("x-label" = "توضیح", "x-widget" = "textarea"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "توضیح", "x-widget" = "textarea"))]
     body: Option<String>,
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند کارت", "x-widget" = "link"))]
+    href: Option<String>,
+    #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر", "x-widget" = "image"))]
+    image_src: Option<String>,
+    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    image_alt: Option<String>,
+    #[schemars(length(max = 8), extend("x-label" = "نشانگر (مثلاً ۰۱)"))]
+    marker: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct CardsProps {
-    #[schemars(extend("x-label" = "عنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 12), extend("x-label" = "کارت‌ها"))]
     items: Vec<CardItem>,
@@ -315,13 +362,13 @@ struct CardsProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "target", "submit_label"]))]
 struct FormProps {
-    #[schemars(extend("x-label" = "عنوان"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     /// The intake entity type the form submits to.
     #[schemars(extend("x-label" = "مقصد"))]
     target: String,
     #[serde(default = "default_submit")]
-    #[schemars(default = "default_submit", extend("x-label" = "متن دکمه ارسال"))]
+    #[schemars(default = "default_submit", extend("x-translatable" = true, "x-label" = "متن دکمه ارسال"))]
     submit_label: String,
 }
 
@@ -333,13 +380,13 @@ fn default_submit() -> String {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "service", "submit_label"]))]
 struct BookingProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     /// A service id: fixes the service, so the visitor skips step one.
     #[schemars(extend("x-label" = "خدمت ثابت", "x-hint" = "خالی: بازدیدکننده خدمت را خودش انتخاب می‌کند."))]
     service: Option<String>,
     #[serde(default = "default_booking_submit")]
-    #[schemars(default = "default_booking_submit", extend("x-label" = "متن دکمه"))]
+    #[schemars(default = "default_booking_submit", extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     submit_label: String,
 }
 
@@ -351,15 +398,15 @@ fn default_booking_submit() -> String {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "markdown", "image_src", "image_alt", "cta_label", "cta_href"]))]
 struct ImageTextProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(extend("x-label" = "متن", "x-widget" = "markdown"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن", "x-widget" = "markdown"))]
     markdown: String,
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
-    #[schemars(extend("x-label" = "متن دکمه"))]
+    #[schemars(extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     cta_label: Option<String>,
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
     cta_href: Option<String>,
@@ -371,9 +418,9 @@ struct ImageTextProps {
 struct ImageProps {
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
-    #[schemars(length(max = 200), extend("x-label" = "زیرنویس"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
 }
 
@@ -383,9 +430,9 @@ struct ImageProps {
 struct GalleryItem {
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی تصویر", "x-widget" = "image"))]
     image_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر برای نابینایان"))]
     image_alt: String,
-    #[schemars(length(max = 120), extend("x-label" = "زیرنویس"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
 }
 
@@ -393,7 +440,7 @@ struct GalleryItem {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct GalleryProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 24), extend("x-label" = "تصویرها"))]
     items: Vec<GalleryItem>,
@@ -403,12 +450,12 @@ struct GalleryProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["name", "description", "price"]))]
 struct ServiceItem {
-    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام خدمت"))]
+    #[schemars(length(min = 1, max = 120), extend("x-translatable" = true, "x-label" = "نام خدمت"))]
     name: String,
-    #[schemars(length(max = 300), extend("x-label" = "توضیح"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "توضیح"))]
     description: Option<String>,
     /// Free text, so "از ۲ میلیون تومان" or "تماس بگیرید" fit.
-    #[schemars(length(max = 60), extend("x-label" = "قیمت"))]
+    #[schemars(length(max = 60), extend("x-translatable" = true, "x-label" = "قیمت"))]
     price: Option<String>,
 }
 
@@ -416,13 +463,13 @@ struct ServiceItem {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "intro", "items", "note"]))]
 struct ServicesProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "مقدمه"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "مقدمه"))]
     intro: Option<String>,
     #[schemars(length(min = 1, max = 30), extend("x-label" = "خدمات"))]
     items: Vec<ServiceItem>,
-    #[schemars(length(max = 300), extend("x-label" = "یادداشت پایانی"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت پایانی"))]
     note: Option<String>,
 }
 
@@ -430,15 +477,15 @@ struct ServicesProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["name", "role", "photo_src", "photo_alt", "bio"]))]
 struct TeamMember {
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "نام"))]
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "نام"))]
     name: String,
-    #[schemars(length(max = 120), extend("x-label" = "سمت یا تخصص"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "سمت یا تخصص"))]
     role: Option<String>,
     #[schemars(regex(pattern = IMG), extend("x-label" = "نشانی عکس", "x-widget" = "image"))]
     photo_src: Option<String>,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح عکس برای نابینایان"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح عکس برای نابینایان"))]
     photo_alt: Option<String>,
-    #[schemars(length(max = 400), extend("x-label" = "معرفی کوتاه"))]
+    #[schemars(length(max = 400), extend("x-translatable" = true, "x-label" = "معرفی کوتاه"))]
     bio: Option<String>,
 }
 
@@ -446,7 +493,7 @@ struct TeamMember {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct TeamProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 24), extend("x-label" = "افراد"))]
     items: Vec<TeamMember>,
@@ -456,11 +503,11 @@ struct TeamProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["quote", "name", "detail"]))]
 struct Testimonial {
-    #[schemars(length(min = 1, max = 600), extend("x-label" = "متن نظر"))]
+    #[schemars(length(min = 1, max = 600), extend("x-translatable" = true, "x-label" = "متن نظر"))]
     quote: String,
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "نام"))]
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "نام"))]
     name: String,
-    #[schemars(length(max = 120), extend("x-label" = "توضیح (مثلاً نوع خدمت)"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "توضیح (مثلاً نوع خدمت)"))]
     detail: Option<String>,
 }
 
@@ -468,7 +515,7 @@ struct Testimonial {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct TestimonialsProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 12), extend("x-label" = "نظرها"))]
     items: Vec<Testimonial>,
@@ -478,9 +525,9 @@ struct TestimonialsProps {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["question", "answer"]))]
 struct FaqEntry {
-    #[schemars(length(min = 1, max = 300), extend("x-label" = "پرسش", "x-widget" = "text"))]
+    #[schemars(length(min = 1, max = 300), extend("x-translatable" = true, "x-label" = "پرسش", "x-widget" = "text"))]
     question: String,
-    #[schemars(length(min = 1, max = 4000), extend("x-label" = "پاسخ", "x-widget" = "markdown"))]
+    #[schemars(length(min = 1, max = 4000), extend("x-translatable" = true, "x-label" = "پاسخ", "x-widget" = "markdown"))]
     answer: String,
 }
 
@@ -488,7 +535,7 @@ struct FaqEntry {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "items"]))]
 struct FaqProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 30), extend("x-label" = "پرسش‌ها"))]
     items: Vec<FaqEntry>,
@@ -497,10 +544,10 @@ struct FaqProps {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct HoursRow {
-    #[schemars(length(min = 1, max = 60), extend("x-label" = "روزها"))]
+    #[schemars(length(min = 1, max = 60), extend("x-translatable" = true, "x-label" = "روزها"))]
     days: String,
     /// Free text: "۹ تا ۱۳ و ۱۶ تا ۲۰", "تعطیل".
-    #[schemars(length(min = 1, max = 80), extend("x-label" = "ساعت‌ها"))]
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "ساعت‌ها"))]
     hours: String,
 }
 
@@ -508,11 +555,11 @@ struct HoursRow {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "rows", "note"]))]
 struct HoursProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 14), extend("x-label" = "ردیف‌ها"))]
     rows: Vec<HoursRow>,
-    #[schemars(length(max = 300), extend("x-label" = "یادداشت (مثلاً تعطیلات رسمی)"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت (مثلاً تعطیلات رسمی)"))]
     note: Option<String>,
 }
 
@@ -522,9 +569,9 @@ struct HoursProps {
     "title", "address", "phone", "mobile", "email", "bale", "map_href", "note"
 ]))]
 struct ContactProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "نشانی"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "نشانی"))]
     address: Option<String>,
     #[schemars(regex(pattern = "^[0-9+\\- ]{4,20}$"), extend("x-label" = "تلفن ثابت"))]
     phone: Option<String>,
@@ -538,7 +585,7 @@ struct ContactProps {
     /// Link out to a map service; no map tiles are embedded.
     #[schemars(regex(pattern = "^https://"), extend("x-label" = "پیوند نقشه (نشان، بلد و …)"))]
     map_href: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "یادداشت"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت"))]
     note: Option<String>,
 }
 
@@ -558,7 +605,7 @@ enum ActionKind {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["label", "kind", "href"]))]
 struct ActionButton {
-    #[schemars(length(min = 1, max = 40), extend("x-label" = "متن دکمه"))]
+    #[schemars(length(min = 1, max = 40), extend("x-translatable" = true, "x-label" = "متن دکمه"))]
     label: String,
     #[schemars(extend("x-label" = "نوع"))]
     kind: ActionKind,
@@ -570,9 +617,9 @@ struct ActionButton {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "text", "buttons"]))]
 struct ActionsProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
-    #[schemars(length(max = 300), extend("x-label" = "متن"))]
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "متن"))]
     text: Option<String>,
     #[schemars(length(min = 1, max = 4), extend("x-label" = "دکمه‌ها"))]
     buttons: Vec<ActionButton>,
@@ -584,20 +631,20 @@ struct ActionsProps {
 struct BeforeAfterPair {
     #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر قبل", "x-widget" = "image"))]
     before_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر قبل"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر قبل"))]
     before_alt: String,
     #[schemars(regex(pattern = IMG), extend("x-label" = "تصویر بعد", "x-widget" = "image"))]
     after_src: String,
-    #[schemars(length(max = 200), extend("x-label" = "توضیح تصویر بعد"))]
+    #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "توضیح تصویر بعد"))]
     after_alt: String,
-    #[schemars(length(max = 160), extend("x-label" = "زیرنویس"))]
+    #[schemars(length(max = 160), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct BeforeAfterProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[schemars(length(min = 1, max = 12), extend("x-label" = "نمونه‌ها"))]
     items: Vec<BeforeAfterPair>,
@@ -610,7 +657,7 @@ fn default_count() -> u32 {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PostsProps {
-    #[schemars(length(max = 120), extend("x-label" = "عنوان"))]
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
     #[serde(default = "default_count")]
     #[schemars(default = "default_count", range(min = 1, max = 12), extend("x-label" = "تعداد"))]
@@ -678,6 +725,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "plain", "ساده", "blocks/hero.html", "متن ساده از راست، بدون کادر.", "Start-aligned text with no panel, for quiet, text-led sites.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "text",
@@ -692,6 +740,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "lead", "درشت", "blocks/text.html", "متن درشت‌تر، برای مقدمه یا جملهٔ مهم.", "Larger, narrower text for an introduction or a key statement.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "cards",
@@ -707,6 +756,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "strip", "نوار", "blocks/cards.html", "یک ردیف باریک از چند نکتهٔ کوتاه.", "A slim single row of short points, a few words each; for reassurance under an opening.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "image_text",
@@ -721,6 +771,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "image-end", "تصویر در پایان", "blocks/image_text.html", "متن سمت راست، تصویر سمت چپ.", "Text on the start side, image on the end (left) side.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "image",
@@ -735,6 +786,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "wide", "پهن", "blocks/image.html", "تمام‌عرض، برای عکسی چشمگیر.", "Full width of the content area, for a striking photo.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "gallery",
@@ -749,6 +801,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "scroll", "نوار لغزان", "blocks/gallery.html", "یک ردیف که با کشیدن جابه‌جا می‌شود.", "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "services",
@@ -763,6 +816,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "cards", "کارت‌ها", "blocks/services.html", "هر خدمت در یک کارت، قیمت پایین آن.", "One card per service with the price at the bottom.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "team",
@@ -777,6 +831,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "list", "فهرست", "blocks/team.html", "هر نفر در یک ردیف، معرفی کنار عکس.", "One person per row with the bio beside the photo.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "testimonials",
@@ -791,6 +846,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "quote", "نقل‌قول بزرگ", "blocks/testimonials.html", "نقل‌قول‌های بزرگ زیر هم؛ برای یک تا سه نظر.", "Large quotes stacked, for one to three strong ones.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "faq",
@@ -805,6 +861,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "open", "همه باز", "blocks/faq.html", "همهٔ پاسخ‌ها پیدا؛ برای فهرست کوتاه.", "Every answer shown; for a short list.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "hours",
@@ -819,6 +876,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "compact", "فشرده", "blocks/hours.html", "ردیف‌های ساده، برای برنامهٔ کوتاه.", "Plain rows, for a sidebar-like spot or a short schedule.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "contact",
@@ -833,6 +891,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "split", "دو ستون", "blocks/contact.html", "نشانی در راست، راه‌های تماس در چپ.", "Address and map link on the start side, ways to reach you on the end side.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "actions",
@@ -847,6 +906,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "inline", "در متن", "blocks/actions.html", "دکمه‌ها از راست، بدون کادر.", "Start-aligned buttons without a panel.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "before_after",
@@ -861,6 +921,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "stacked", "زیر هم", "blocks/before_after.html", "قبل بالا، بعد پایین، تمام‌عرض.", "Before above after, full width.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "posts",
@@ -875,6 +936,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "cards", "کارت‌ها", "blocks/posts.html", "هر نوشته در یک کارت.", "One card per post.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "form",
@@ -889,6 +951,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "compact", "فشرده", "blocks/form.html", "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.", "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "booking",
@@ -902,6 +965,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "default", "معمولی", "blocks/booking.html", "گام‌ها زیر هم، روی کادر.", "Steps one under another on a raised panel; every choice is a button.";
                 ],
                 slot: Slot::Page,
+                version: 1,
             },
             BlockDef {
                 type_: "header",
@@ -916,6 +980,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "centered", "وسط‌چین", "blocks/header.html", "نام وسط، منو زیر آن.", "Name centred above a centred menu.";
                 ],
                 slot: Slot::Header,
+                version: 1,
             },
             BlockDef {
                 type_: "footer",
@@ -930,6 +995,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                     "columns", "ستونی", "blocks/footer.html", "نام و یادداشت یک طرف، پیوندها طرف دیگر.", "The site name and note on one side, the links on the other.";
                 ],
                 slot: Slot::Footer,
+                version: 1,
             },
         ]
     })

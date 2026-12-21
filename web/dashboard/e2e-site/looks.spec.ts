@@ -15,7 +15,7 @@ const BRANDS = ['karbaft', 'law', 'light-accent'] as const;
 const LOOKS = ['soft', 'minimal', 'civic', 'editorial', 'bento', 'neo', 'nature', 'haft-rang', 'girih', 'orosi'] as const;
 const origin = `http://127.0.0.1:${SITES.looks.port}`;
 
-type Def = { type: string; variants: { id: string }[]; fixture: Record<string, unknown> };
+type Def = { type: string; variants: { id: string }[]; fixtures: Record<string, unknown>[] };
 function findBlocks(v: unknown): Def[] | undefined {
 	if (!v || typeof v !== 'object') return undefined;
 	const o = v as Record<string, unknown>;
@@ -53,7 +53,7 @@ test.beforeAll(async ({ playwright }) => {
 		const defs = findBlocks(await (await request.get(`${origin}/v1/modules`)).json());
 		const sections = defs!.map((d, i) => ({
 			...(i % 3 === 1 ? { band: 'muted' } : i % 3 === 2 ? { band: 'brand' } : {}),
-			blocks: d.variants.map((v) => ({ id: `${d.type.replaceAll('_', '-')}-${v.id}`, type: d.type, variant: v.id, props: d.fixture }))
+			blocks: d.variants.map((v) => ({ id: `${d.type.replaceAll('_', '-')}-${v.id}`, type: d.type, variant: v.id, props: d.fixtures[0] }))
 		}));
 		const res = await request.post(`${origin}/v1/entities/page`, { data: { data: { slug: 'catalogue', title: 'بلوک‌ها', published: true, doc: { sections } } } });
 		expect(res.ok(), await res.text()).toBe(true);

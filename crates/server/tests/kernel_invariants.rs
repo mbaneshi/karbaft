@@ -531,6 +531,9 @@ fn sample(type_: &str, n: u32) -> Value {
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
         "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
             "kind": "moved"}),
+        "alias" => {
+            json!({"path": format!("/k1-old/{n}.html"), "kind": "page", "target": format!("k1-new-{n}")})
+        }
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),

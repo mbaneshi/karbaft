@@ -1,10 +1,12 @@
-import { request } from './core';
-import type { ChangesetView, ChatMessage, ChatReply } from '$lib/types';
+import { Problem, request } from './core';
+import type { ChangesetView, ChatContext, ChatMessage, ChatReply } from '$lib/types';
 
-export const chat = (text: string, conversationId?: string | null) =>
+/** One turn. `context` tells the server what the person is looking at (a page being edited). */
+export const chat = (text: string, conversationId?: string | null, context?: ChatContext | null) =>
 	request<ChatReply>('POST', '/v1/agent/chat', {
 		text,
-		...(conversationId ? { conversation_id: conversationId } : {})
+		...(conversationId ? { conversation_id: conversationId } : {}),
+		...(context ? { context } : {})
 	});
 export const conversation = (id: string) =>
 	request<{ messages: ChatMessage[] }>('GET', `/v1/agent/conversations/${encodeURIComponent(id)}`);
@@ -21,3 +23,20 @@ export const rejectChangeset = (id: string) =>
 	request<ChangesetView>('POST', `/v1/changesets/${encodeURIComponent(id)}/reject`);
 export const previewUrl = (id: string, pageId: string) =>
 	`/v1/changesets/${encodeURIComponent(id)}/preview/${encodeURIComponent(pageId)}`;
+
+/** The page as approving the changeset would leave it, drawn by the public renderer (HTML). */
+export async function changesetPreview(id: string, pageId: string, signal?: AbortSignal): Promise<string> {
+	const res = await fetch(previewUrl(id, pageId), { credentials: 'same-origin', signal });
+	if (!res.ok) {
+		let code: string | undefined;
+		try {
+			const p: unknown = await res.json();
+			if (p && typeof p === 'object' && typeof (p as { code?: unknown }).code === 'string') code = (p as { code: string }).code;
+		} catch {
+			// not JSON: the generic message
+		}
+		const generic = `خطای سرور (${res.status})`;
+		throw new Problem({ status: res.status, title: generic, detail: generic, code });
+	}
+	return res.text();
+}

@@ -1,10 +1,15 @@
+{#- A card may carry a link (the whole card is the link), an image and a marker. -#}
+{%- macro card(item, tag) -%}
+{%- set inner -%}{% if item.image_src %}<img class="media" src="{{ item.image_src|safe_url }}" alt="{{ item.image_alt }}" loading="lazy" decoding="async">{% endif %}{% if item.marker %}<span class="card-marker">{{ item.marker }}</span>{% endif %}<h3>{% if item.href %}<a class="card-link" href="{{ item.href|safe_url }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}{%- endset -%}
+<{{ tag }} class="card{% if item.href %} card-linked{% endif %}">{{ inner }}</{{ tag }}>
+{%- endmacro -%}
 {%- if block.variant == "list" -%}
 <div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
-<ol class="cards cards-list">{% for item in block.props["items"] %}<li class="card"><h3>{{ item.title }}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}</li>{% endfor %}</ol></div>
+<ol class="cards cards-list">{% for item in block.props["items"] %}{{ card(item, "li") }}{% endfor %}</ol></div>
 {%- elif block.variant == "strip" -%}
 <div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
-<ul class="cards-strip">{% for item in block.props["items"] %}<li><strong>{{ item.title }}</strong>{% if item.body %}<span>{{ item.body }}</span>{% endif %}</li>{% endfor %}</ul></div>
+<ul class="cards-strip">{% for item in block.props["items"] %}<li>{% if item.marker %}<span class="card-marker">{{ item.marker }}</span> {% endif %}{% if item.href %}<a href="{{ item.href|safe_url }}"><strong>{{ item.title }}</strong></a>{% else %}<strong>{{ item.title }}</strong>{% endif %}{% if item.body %}<span>{{ item.body }}</span>{% endif %}</li>{% endfor %}</ul></div>
 {%- else -%}
 <div id="{{ block.id }}" class="block">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
-<div class="cards">{% for item in block.props["items"] %}<div class="card"><h3>{{ item.title }}</h3>{% if item.body %}<p>{{ item.body }}</p>{% endif %}</div>{% endfor %}</div></div>
+<div class="cards">{% for item in block.props["items"] %}{{ card(item, "div") }}{% endfor %}</div></div>
 {%- endif %}
