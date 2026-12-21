@@ -1,0 +1,1026 @@
+{
+ "id": "storefront-proof",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "shop",
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "primary": "#243B53",
+  "accent": "#2F7D6D",
+  "type_pair": "vazirmatn-system",
+  "roundness": "soft",
+  "density": "comfortable",
+  "motion": "subtle",
+  "derivation_version": 1
+ },
+ "site": {
+  "name": "کارگاه نمونه",
+  "tagline": "مبلمان چوبی دست‌ساز",
+  "primary_color": "#243B53",
+  "show_tagline": false
+ },
+ "chrome": {
+  "header_variant": "bar",
+  "menu": [
+   {
+    "label": "خانه",
+    "href": "/"
+   },
+   {
+    "label": "محصولات",
+    "href": "/products"
+   },
+   {
+    "label": "نوشته‌ها",
+    "href": "/blog"
+   }
+  ],
+  "header_cta_label": "درخواست قیمت",
+  "header_cta_href": "/products",
+  "footer_variant": "columns",
+  "footer_note": "کارگاه نمونه · مبلمان چوبی دست‌ساز",
+  "footer_links": [
+   {
+    "label": "حریم خصوصی",
+    "href": "/privacy"
+   }
+  ]
+ },
+ "posts": [
+  {
+   "slug": "wood-care",
+   "title": "نگهداری از چوب در زمستان",
+   "body": "<!--excerpt: هوای خشک با چوب چه می‌کند و چه کنیم. -->\nهوای خشک زمستان چوب را جمع می‌کند. یک ظرف آب در اتاق و دوری از بخاری کمک می‌کند.",
+   "published": true,
+   "published_at": "2026-11-20T07:30:00.000Z"
+  },
+  {
+   "slug": "choosing-a-table",
+   "title": "اندازهٔ درست میز ناهارخوری",
+   "body": "<!--excerpt: برای هر نفر شصت سانتی‌متر جا بگذارید. -->\nبرای هر نفر دست‌کم شصت سانتی‌متر از لبهٔ میز لازم است و یک متر فاصله تا دیوار.",
+   "published": true,
+   "published_at": "2026-11-28T07:30:00.000Z"
+  },
+  {
+   "slug": "oil-finish",
+   "title": "روغن یا لاک؟",
+   "body": "<!--excerpt: دو پرداخت رایج و تفاوتشان در استفادهٔ روزانه. -->\nروغن حس چوب را نگه می‌دارد و ترمیمش ساده است؛ لاک در برابر لک مقاوم‌تر است.",
+   "published": true,
+   "published_at": "2026-12-05T07:30:00.000Z"
+  }
+ ],
+ "seed": [
+  {
+   "type": "shop_category",
+   "key": "tables",
+   "data": {
+    "name": "میزها",
+    "slug": "tables",
+    "position": 1,
+    "published": true,
+    "attributes": []
+   }
+  },
+  {
+   "type": "shop_category",
+   "key": "chairs",
+   "data": {
+    "name": "صندلی‌ها",
+    "slug": "chairs",
+    "position": 2,
+    "published": true,
+    "attributes": []
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "dining-four",
+   "data": {
+    "name": "میز ناهارخوری چهارنفره",
+    "slug": "dining-four",
+    "code": "DINING-FOUR",
+    "category": "@tables",
+    "price_rial": 185000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "dining-six",
+   "data": {
+    "name": "میز ناهارخوری شش‌نفره",
+    "slug": "dining-six",
+    "code": "DINING-SIX",
+    "category": "@tables",
+    "price_rial": 245000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "desk-plain",
+   "data": {
+    "name": "میز کار ساده",
+    "slug": "desk-plain",
+    "code": "DESK-PLAIN",
+    "category": "@tables",
+    "price_rial": 98000000,
+    "in_stock": false,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "side-table",
+   "data": {
+    "name": "میز کنار مبل",
+    "slug": "side-table",
+    "code": "SIDE-TABLE",
+    "category": "@tables",
+    "price_rial": 0,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "chair-plain",
+   "data": {
+    "name": "صندلی چوبی ساده",
+    "slug": "chair-plain",
+    "code": "CHAIR-PLAIN",
+    "category": "@chairs",
+    "price_rial": 32000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "chair-arms",
+   "data": {
+    "name": "صندلی دسته‌دار",
+    "slug": "chair-arms",
+    "code": "CHAIR-ARMS",
+    "category": "@chairs",
+    "price_rial": 41000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "stool-high",
+   "data": {
+    "name": "صندلی بلند پیشخوان",
+    "slug": "stool-high",
+    "code": "STOOL-HIGH",
+    "category": "@chairs",
+    "price_rial": 27500000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "bench-two",
+   "data": {
+    "name": "نیمکت دونفره",
+    "slug": "bench-two",
+    "code": "BENCH-TWO",
+    "category": "@chairs",
+    "price_rial": 56000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  }
+ ],
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "hero-panel",
+        "type": "box",
+        "props": {
+         "backdrop": "media/hero.png"
+        },
+        "style": {
+         "surface": "inverse",
+         "scrim": "strong",
+         "height": "screen",
+         "justify": "end",
+         "pad": {
+          "base": "l",
+          "desktop": "2xl"
+         },
+         "radius": "none"
+        },
+        "children": [
+         {
+          "id": "hero-title",
+          "type": "heading",
+          "props": {
+           "text": "مبلمان چوبی، ساخته با دست",
+           "level": 1
+          }
+         },
+         {
+          "id": "hero-sub",
+          "type": "paragraph",
+          "variant": "lead",
+          "props": {
+           "text": "میز و صندلی از چوب جنگلی خشک‌شده، به اندازهٔ خانهٔ شما"
+          }
+         },
+         {
+          "id": "hero-cta",
+          "type": "button",
+          "props": {
+           "label": "دیدن محصولات",
+           "href": "/products"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "band": "light",
+      "spacing": "tight",
+      "blocks": [
+       {
+        "id": "facts",
+        "type": "cards",
+        "variant": "strip",
+        "props": {
+         "items": [
+          {
+           "title": "۱۲ سال",
+           "body": "ساخت در کارگاه"
+          },
+          {
+           "title": "۵ نوع چوب",
+           "body": "خشک‌شده در کوره"
+          },
+          {
+           "title": "۲ سال",
+           "body": "ضمانت اتصال‌ها"
+          },
+          {
+           "title": "ارسال",
+           "body": "به همهٔ استان‌ها"
+          }
+         ]
+        },
+        "version": 2
+       }
+      ]
+     },
+     {
+      "band": "brand",
+      "blocks": [
+       {
+        "id": "story-col",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "gap": "s"
+        },
+        "children": [
+         {
+          "id": "story-eyebrow",
+          "type": "heading",
+          "props": {
+           "text": "کارگاه",
+           "level": 4
+          }
+         },
+         {
+          "id": "story-title",
+          "type": "heading",
+          "props": {
+           "text": "هر قطعه یک بار ساخته می‌شود",
+           "level": 2
+          }
+         },
+         {
+          "id": "story",
+          "type": "text",
+          "props": {
+           "markdown": "چوب را خودمان انتخاب می‌کنیم، خشک می‌کنیم و می‌بُریم. هر اتصال با دست جا می‌افتد.\n\nاگر اندازهٔ دیگری لازم دارید، همان را برایتان می‌سازیم.\n\n[نوشته‌های کارگاه را بخوانید](/blog)"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "woods-title",
+        "type": "heading",
+        "props": {
+         "text": "چوب‌هایی که با آن‌ها کار می‌کنیم",
+         "level": 2
+        }
+       },
+       {
+        "id": "woods",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2",
+          "desktop": "4"
+         },
+         "gap": "m"
+        },
+        "children": [
+         {
+          "id": "wood-1",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "wood-1-img",
+            "type": "image",
+            "props": {
+             "image_src": "media/table.png",
+             "image_alt": "بلوط"
+            }
+           },
+           {
+            "id": "wood-1-name",
+            "type": "heading",
+            "props": {
+             "text": "بلوط",
+             "level": 3
+            }
+           },
+           {
+            "id": "wood-1-opts",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "روشن · نیم‌روشن · تیره"
+            }
+           },
+           {
+            "id": "wood-1-link",
+            "type": "paragraph",
+            "props": {
+             "text": "درخواست قیمت",
+             "href": "/products?category=tables"
+            }
+           }
+          ]
+         },
+         {
+          "id": "wood-2",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "wood-2-img",
+            "type": "image",
+            "props": {
+             "image_src": "media/chair.png",
+             "image_alt": "گردو"
+            }
+           },
+           {
+            "id": "wood-2-name",
+            "type": "heading",
+            "props": {
+             "text": "گردو",
+             "level": 3
+            }
+           },
+           {
+            "id": "wood-2-opts",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "طبیعی · روغنی"
+            }
+           },
+           {
+            "id": "wood-2-link",
+            "type": "paragraph",
+            "props": {
+             "text": "درخواست قیمت",
+             "href": "/products?category=tables"
+            }
+           }
+          ]
+         },
+         {
+          "id": "wood-3",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "wood-3-img",
+            "type": "image",
+            "props": {
+             "image_src": "media/shelf.png",
+             "image_alt": "راش"
+            }
+           },
+           {
+            "id": "wood-3-name",
+            "type": "heading",
+            "props": {
+             "text": "راش",
+             "level": 3
+            }
+           },
+           {
+            "id": "wood-3-opts",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "طبیعی · سفیدشده · رنگی"
+            }
+           },
+           {
+            "id": "wood-3-link",
+            "type": "paragraph",
+            "props": {
+             "text": "درخواست قیمت",
+             "href": "/products?category=chairs"
+            }
+           }
+          ]
+         },
+         {
+          "id": "wood-4",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "wood-4-img",
+            "type": "image",
+            "props": {
+             "image_src": "media/bench.png",
+             "image_alt": "زبان‌گنجشک"
+            }
+           },
+           {
+            "id": "wood-4-name",
+            "type": "heading",
+            "props": {
+             "text": "زبان‌گنجشک",
+             "level": 3
+            }
+           },
+           {
+            "id": "wood-4-opts",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "طبیعی · دودی"
+            }
+           },
+           {
+            "id": "wood-4-link",
+            "type": "paragraph",
+            "props": {
+             "text": "درخواست قیمت",
+             "href": "/products?category=chairs"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "tables-title",
+        "type": "heading",
+        "props": {
+         "text": "میزها",
+         "level": 2
+        }
+       },
+       {
+        "id": "tables-grid",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "2",
+          "desktop": "4"
+         },
+         "gap": "m"
+        },
+        "bind": {
+         "from": "shop.products",
+         "limit": 8,
+         "where": {
+          "category": "tables"
+         }
+        },
+        "children": [
+         {
+          "id": "tables-card",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "tables-img",
+            "type": "image",
+            "props": {
+             "image_src": "{{item.image}}",
+             "image_alt": "{{item.name}}"
+            }
+           },
+           {
+            "id": "tables-name",
+            "type": "heading",
+            "props": {
+             "text": "{{item.name}}",
+             "level": 3,
+             "href": "{{item.href}}"
+            }
+           },
+           {
+            "id": "tables-price",
+            "type": "paragraph",
+            "variant": "price",
+            "props": {
+             "text": "{{item.price}}"
+            }
+           },
+           {
+            "id": "tables-stock",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "{{item.stock_note}}"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "chairs-title",
+        "type": "heading",
+        "props": {
+         "text": "صندلی‌ها",
+         "level": 2
+        }
+       },
+       {
+        "id": "chairs-grid",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "2",
+          "desktop": "4"
+         },
+         "gap": "m"
+        },
+        "bind": {
+         "from": "shop.products",
+         "limit": 8,
+         "where": {
+          "category": "chairs"
+         }
+        },
+        "children": [
+         {
+          "id": "chairs-card",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "chairs-img",
+            "type": "image",
+            "props": {
+             "image_src": "{{item.image}}",
+             "image_alt": "{{item.name}}"
+            }
+           },
+           {
+            "id": "chairs-name",
+            "type": "heading",
+            "props": {
+             "text": "{{item.name}}",
+             "level": 3,
+             "href": "{{item.href}}"
+            }
+           },
+           {
+            "id": "chairs-price",
+            "type": "paragraph",
+            "variant": "price",
+            "props": {
+             "text": "{{item.price}}"
+            }
+           },
+           {
+            "id": "chairs-stock",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "{{item.stock_note}}"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "news-title",
+        "type": "heading",
+        "props": {
+         "text": "از دفترچهٔ کارگاه",
+         "level": 2
+        }
+       },
+       {
+        "id": "news-grid",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "3"
+         },
+         "gap": "m"
+        },
+        "bind": {
+         "from": "site.posts",
+         "limit": 3
+        },
+        "children": [
+         {
+          "id": "news-card",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "news-name",
+            "type": "heading",
+            "props": {
+             "text": "{{item.title}}",
+             "level": 3,
+             "href": "{{item.href}}"
+            }
+           },
+           {
+            "id": "news-excerpt",
+            "type": "paragraph",
+            "props": {
+             "text": "{{item.excerpt}}"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "band": "inverse",
+      "blocks": [
+       {
+        "id": "closing",
+        "type": "actions",
+        "variant": "inline",
+        "props": {
+         "title": "اندازهٔ خودتان را می‌خواهید؟",
+         "buttons": [
+          {
+           "label": "تماس بگیرید",
+           "kind": "call",
+           "href": "tel:02100000000"
+          },
+          {
+           "label": "دیدن محصولات",
+           "kind": "link",
+           "href": "/products"
+          }
+         ]
+        },
+        "version": 2
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "gallery",
+        "type": "gallery",
+        "props": {
+         "title": "از کارگاه",
+         "items": [
+          {
+           "image_src": "media/table.png",
+           "image_alt": "طرح یک میز",
+           "caption": "میز"
+          },
+          {
+           "image_src": "media/chair.png",
+           "image_alt": "طرح یک صندلی",
+           "caption": "صندلی"
+          },
+          {
+           "image_src": "media/shelf.png",
+           "image_alt": "طرح یک قفسه",
+           "caption": "قفسه"
+          },
+          {
+           "image_src": "media/bench.png",
+           "image_alt": "طرح یک نیمکت",
+           "caption": "نیمکت"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "journal",
+   "title": "نوشته‌ها",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "width": "narrow",
+      "blocks": [
+       {
+        "id": "journal-title",
+        "type": "heading",
+        "props": {
+         "text": "وبلاگ",
+         "level": 1
+        }
+       },
+       {
+        "id": "feed",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "gap": "l"
+        },
+        "bind": {
+         "from": "site.posts",
+         "limit": 12
+        },
+        "children": [
+         {
+          "id": "entry",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "entry-date",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "{{item.date}}"
+            }
+           },
+           {
+            "id": "entry-title",
+            "type": "heading",
+            "props": {
+             "text": "{{item.title}}",
+             "level": 2,
+             "href": "{{item.href}}"
+            }
+           },
+           {
+            "id": "entry-excerpt",
+            "type": "paragraph",
+            "props": {
+             "text": "{{item.excerpt}}"
+            }
+           },
+           {
+            "id": "entry-more",
+            "type": "button",
+            "props": {
+             "label": "ادامه",
+             "href": "{{item.href}}",
+             "kind": "quiet"
+            }
+           },
+           {
+            "id": "entry-rule",
+            "type": "divider",
+            "props": {}
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "catalogue",
+   "title": "محصولات",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "catalogue-title",
+        "type": "heading",
+        "props": {
+         "text": "محصولات",
+         "level": 1
+        }
+       },
+       {
+        "id": "cats",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "direction": "row",
+         "gap": "xs"
+        },
+        "children": [
+         {
+          "id": "cat-all",
+          "type": "button",
+          "props": {
+           "label": "همه",
+           "href": "/products",
+           "kind": "quiet"
+          }
+         },
+         {
+          "id": "cat-tables",
+          "type": "button",
+          "props": {
+           "label": "میزها",
+           "href": "/products?category=tables",
+           "kind": "quiet"
+          }
+         },
+         {
+          "id": "cat-chairs",
+          "type": "button",
+          "props": {
+           "label": "صندلی‌ها",
+           "href": "/products?category=chairs",
+           "kind": "quiet"
+          }
+         }
+        ]
+       },
+       {
+        "id": "all-grid",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "2",
+          "desktop": "4"
+         },
+         "gap": "m"
+        },
+        "bind": {
+         "from": "shop.products",
+         "limit": 24
+        },
+        "children": [
+         {
+          "id": "all-card",
+          "type": "box",
+          "variant": "card",
+          "props": {},
+          "style": {
+           "gap": "xs"
+          },
+          "children": [
+           {
+            "id": "all-img",
+            "type": "image",
+            "props": {
+             "image_src": "{{item.image}}",
+             "image_alt": "{{item.name}}"
+            }
+           },
+           {
+            "id": "all-name",
+            "type": "heading",
+            "props": {
+             "text": "{{item.name}}",
+             "level": 2,
+             "href": "{{item.href}}"
+            }
+           },
+           {
+            "id": "all-price",
+            "type": "paragraph",
+            "variant": "price",
+            "props": {
+             "text": "{{item.price}}"
+            }
+           },
+           {
+            "id": "all-stock",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+             "text": "{{item.stock_note}}"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

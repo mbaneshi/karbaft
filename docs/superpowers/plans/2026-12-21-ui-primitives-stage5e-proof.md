@@ -282,7 +282,7 @@ The content is neutral Persian and English placeholders on a generic subject (fo
 
 **Files:** Create `crates/server/tests/fixtures/proof/storefront/pack.json` (+ `media/`): the same theme colours as the overlay's tokens where the derivation allows (`preset: custom`, primary the navy, accent the orange; the type pair `vazirmatn-system`), the same chrome settings, `"layout": true`, pages `home` (nine sections as the table, same order, E8), `journal`, `catalogue`, the same categories, products and posts as the overlay pack (copied, so both sides read the same facts); `proof_site.rs` tests.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
 
 ```rust
 #[tokio::test] async fn the_storefront_proof_applies_with_no_theme_package() {
@@ -303,9 +303,9 @@ The content is neutral Persian and English placeholders on a generic subject (fo
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** **Step 3: Write the pack.** Count each page's nodes after expansion at the bound limits (home: two product grids at 8, posts at 3) against 400 and the bound count against 8 (`MAX_BOUND`), and put the numbers in the commit message.
-- [ ] **Step 4: Run** `cargo test -p karb-server --test proof_site the_storefront every_fact && cargo test -p karb-server --test page_snapshots --test language_public`.
-- [ ] **Step 5: Commit.** `test(site): the storefront's home, blog list and product list as data, with no theme package (#670)`.
+- [x] **Step 2: Run and see them fail.** **Step 3: Write the pack.** Count each page's nodes after expansion at the bound limits (home: two product grids at 8, posts at 3) against 400 and the bound count against 8 (`MAX_BOUND`), and put the numbers in the commit message.
+- [x] **Step 4: Run** `cargo test -p karb-server --test proof_site the_storefront every_fact && cargo test -p karb-server --test page_snapshots --test language_public`.
+- [x] **Step 5: Commit.** `test(site): the storefront's home, blog list and product list as data, with no theme package (#670)`.
 
 ## Task 5: houshkar.ir at version 2
 
