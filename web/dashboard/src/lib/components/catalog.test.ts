@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG } from './catalog';
+import { CATALOG, fixtureAttrs, fixtureView, type CatalogEntry, type Fixture } from './catalog';
 import * as kit from './index';
 
 /**
- * Kit components with no catalog entry yet, each with its reason. A fixture
- * is plain props, so these wait for the fixture format to grow (#618).
+ * Kit components with no catalog entry yet, each with its reason.
  * This list may only shrink: a new kit component ships with its entry.
  */
 const PENDING: Record<string, string> = {
-	Dialog: 'visible only while open, over the whole page; a fixture cannot hold an open overlay yet',
-	Sheet: 'as Dialog',
-	Tooltip: 'needs a trigger that spreads the props it is handed, and shows only on hover or focus',
-	Toaster: 'shows the toast store, not props',
-	LanguageSwitch: 'reads and sets the language of the whole page',
-	PageHeader: "renders the screen's h1, and a gallery page already has one"
+	PageHeader:
+		"renders the screen's one h1 (and its screen guide). Every gallery page already renders a PageHeader as its own title, so a fixture would put a second h1 on the page; the component has no prop to render a lower heading, and adding one would change what real screens can render"
 };
 
 describe('the kit and the catalog (FD-27)', () => {
@@ -34,5 +29,38 @@ describe('the kit and the catalog (FD-27)', () => {
 			expect(byName.has(name), `${name} is not a kit component`).toBe(true);
 			expect(described.has(byName.get(name)), `${name} has an entry now: take it out of PENDING`).toBe(false);
 		}
+	});
+});
+
+describe('fixtures: story and overlay (#618)', () => {
+	const fixtures = CATALOG.flatMap((e) => e.fixtures.map((f) => [e, f] as const));
+	const plain: Fixture = { id: 'a', label: 'الف', props: { x: 1 } };
+	const fake = { component: function Real() {} } as unknown as CatalogEntry;
+	const Story = function Story() {} as unknown as NonNullable<Fixture['story']>;
+
+	it('a plain fixture renders the component, with only data-fixture on its section', () => {
+		expect(fixtureView(fake, plain)).toBe(fake.component);
+		expect(fixtureAttrs(plain)).toEqual({ 'data-fixture': 'a' });
+	});
+
+	it('a story replaces the component in the gallery, not in the entry', () => {
+		expect(fixtureView(fake, { ...plain, story: Story })).toBe(Story);
+		expect(fixtureAttrs({ ...plain, story: Story })).toEqual({ 'data-fixture': 'a' });
+	});
+
+	it('an overlay fixture is marked with how it opens; press by default', () => {
+		expect(fixtureAttrs({ ...plain, story: Story, overlay: true })).toEqual({ 'data-fixture': 'a', 'data-overlay': 'press' });
+		expect(fixtureAttrs({ ...plain, story: Story, overlay: true, opensOn: 'focus' })).toEqual({ 'data-fixture': 'a', 'data-overlay': 'focus' });
+	});
+
+	it('every overlay fixture has a story, and only overlays say how they open', () => {
+		for (const [e, f] of fixtures) {
+			if (f.overlay) expect(f.story, `${e.id}/${f.id} is an overlay with no story`).toBeTypeOf('function');
+			if (f.opensOn) expect(f.overlay, `${e.id}/${f.id} has opensOn but is no overlay`).toBe(true);
+		}
+	});
+
+	it('fixture ids are unique within each entry', () => {
+		for (const e of CATALOG) expect(new Set(e.fixtures.map((f) => f.id)).size, e.id).toBe(e.fixtures.length);
 	});
 });
