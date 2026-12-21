@@ -471,3 +471,65 @@ async fn v1_caller_cannot_set_cancel_base() {
         .unwrap();
     assert!(b["data"]["cancel_token_hash"].is_null());
 }
+
+// ---- the "free times are running short" owner alert (clinic gap G2)
+
+#[tokio::test]
+async fn low_slots_alert_goes_out_once_a_day_when_switched_on() {
+    let s = site().await;
+    clinic(&s).await;
+    owner_channels(&s).await;
+    // Six free starts a day, Saturday to Thursday: far fewer than 100 in a week.
+    settings(
+        &s,
+        json!({"low_slots_alert": true, "low_slots_threshold": 100, "low_slots_days": 7}),
+    )
+    .await;
+    let first = run_due(&s, at(12, "08:00")).await;
+    assert_eq!(first["slot_alerts"], 1, "{first}");
+    let out = s.outbox().await;
+    let bale = to(&out, "bale", OWNER_CHAT);
+    assert_eq!(bale.len(), 1, "{out:?}");
+    assert!(
+        bale[0].starts_with("هشدار نوبت‌دهی: برای ۷ روز آینده فقط "),
+        "{}",
+        bale[0]
+    );
+    assert_eq!(to(&out, "sms", OWNER_SMS), bale, "both channels by default");
+    // The same local day: nothing more, however often the job runs.
+    assert_eq!(run_due(&s, at(12, "08:05")).await["slot_alerts"], 0);
+    assert_eq!(s.outbox().await.len(), out.len());
+    // The next day it may alert again.
+    assert_eq!(run_due(&s, at(13, "08:00")).await["slot_alerts"], 1);
+}
+
+#[tokio::test]
+async fn low_slots_alert_is_off_by_default_and_quiet_when_there_is_room() {
+    let s = site().await;
+    clinic(&s).await;
+    owner_channels(&s).await;
+    // No settings row: off.
+    assert_eq!(run_due(&s, at(12, "08:00")).await["slot_alerts"], 0);
+    // On, but the threshold is below what is free (about 30 starts).
+    settings(
+        &s,
+        json!({"low_slots_alert": true, "low_slots_threshold": 3}),
+    )
+    .await;
+    assert_eq!(run_due(&s, at(12, "08:00")).await["slot_alerts"], 0);
+    assert!(s.outbox().await.is_empty());
+}
+
+#[tokio::test]
+async fn low_slots_alert_respects_owner_alert_none() {
+    let s = site().await;
+    clinic(&s).await;
+    owner_channels(&s).await;
+    settings(
+        &s,
+        json!({"low_slots_alert": true, "low_slots_threshold": 100, "owner_alert": "none"}),
+    )
+    .await;
+    assert_eq!(run_due(&s, at(12, "08:00")).await["slot_alerts"], 0);
+    assert!(s.outbox().await.is_empty());
+}

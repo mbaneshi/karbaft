@@ -2,8 +2,9 @@
 //! A kernel module (compile-time like any other) the public renderer reads.
 
 pub mod blocks;
+pub mod change;
 pub mod chrome;
-pub mod edit;
+pub mod node;
 pub mod page;
 pub mod post;
 pub mod theme;
@@ -14,6 +15,7 @@ pub use blocks::{
     builtin_blocks, module_block, module_block_catalogue, module_block_groups, props_valid,
 };
 pub use chrome::ChromeSettings;
+pub use node::{Node, Style};
 pub use page::{Band, Block, Page, PageDoc, Section, Spacing};
 pub use post::Post;
 
@@ -36,6 +38,6 @@ impl Module for SiteModule {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Page>();
         m.entity::<Post>();
-        m.store_commands(edit::commands);
+        m.store_commands(change::commands);
     }
 }

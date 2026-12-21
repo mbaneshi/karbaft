@@ -10,6 +10,7 @@ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
+use crate::jobs::JobDecl;
 use crate::module_db::Db;
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
@@ -127,6 +128,7 @@ pub struct ModuleBuilder {
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
+    jobs: Vec<JobDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
 }
 
@@ -187,6 +189,11 @@ impl ModuleBuilder {
     /// A place for a built browser app (ADR 0027); checked at boot.
     pub fn app_mount(&mut self, mount: AppMount) {
         self.mounts.push(mount);
+    }
+
+    /// A job: a command run on a schedule, as the system actor.
+    pub fn job(&mut self, job: JobDecl) {
+        self.jobs.push(job);
     }
 
     /// `(name, source)`; every name starts `<module id>/`.
@@ -312,6 +319,7 @@ struct ModuleInfo {
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
+    jobs: Vec<JobDecl>,
 }
 
 struct Inner {
@@ -447,12 +455,16 @@ impl ModuleRegistry {
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
+                jobs: Vec::new(),
                 blocks: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
             for b in &builder.blocks {
                 crate::site::blocks::check_module_block(&manifest.id, b, &builder.templates)?;
+            }
+            for def in &builder.entities {
+                crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
             }
             for sql in &builder.setup {
                 crate::reserved::check_module_ddl(&manifest.id, sql)
@@ -469,6 +481,12 @@ impl ModuleRegistry {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
             collected.push(Collected { manifest, builder });
+        }
+        // Every block is registered now: the page schema lists them all.
+        for c in &mut collected {
+            for def in c.builder.entities.iter_mut().filter(|d| d.type_ == "page") {
+                crate::site::page::refresh_catalogue(&mut def.schema);
+            }
         }
         let mut tables: HashMap<String, String> = HashMap::new();
         let mut types: HashMap<String, String> = HashMap::new();
@@ -646,6 +664,7 @@ impl ModuleRegistry {
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
+                jobs: builder.jobs,
             });
         }
 
@@ -751,6 +770,14 @@ impl ModuleRegistry {
             .collect()
     }
 
+    /// Every module's jobs as `(module, job)`, enabled or not, like
+    /// [`Self::public_pages`].
+    pub fn jobs(&self) -> Vec<(String, JobDecl)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.jobs.iter().map(|j| (m.manifest.id.clone(), *j)))
+            .collect()
+    }
+
     /// Every module's templates, `(name, source)`.
     pub fn templates(&self) -> Vec<(&'static str, &'static str)> {
         let m = self.inner.modules.iter();
@@ -783,13 +810,12 @@ impl ModuleRegistry {
                         "label": m.manifest.label,
                         "enabled": enabled,
                         "reason": reason,
-                        "entities": m.entities.iter().map(|d| json!({
-                            "type": d.type_,
-                            "label": d.label,
-                            "label_plural": d.label_plural,
-                            "title_field": d.title_field,
-                            "schema": d.schema,
-                        })).collect::<Vec<_>>(),
+                        "entities": m.entities.iter().map(|d| {
+                            let mut e = d.definition().to_json();
+                            e["label_plural"] = json!(d.label_plural);
+                            e["title_field"] = json!(d.title_field);
+                            e
+                        }).collect::<Vec<_>>(),
                         "settings": m.settings,
                     })
                 })

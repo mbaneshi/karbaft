@@ -27,6 +27,8 @@ export const KIT = {
 	off: 'Off',
 	noMatches: 'Nothing found.',
 	pickDate: 'Pick a date',
+	chooseFile: 'Choose a file',
+	noFile: 'No file chosen',
 	pickRange: 'Pick a date range',
 	prevMonth: 'Previous month',
 	nextMonth: 'Next month',

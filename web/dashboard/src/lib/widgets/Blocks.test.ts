@@ -67,6 +67,14 @@ describe('Blocks', () => {
 		expect(screen.getByRole('button', { name: new RegExp(UI.addBlockHere) })).toBeInTheDocument();
 	});
 
+	it('a new section gets an id', async () => {
+		const value = reactive<{ sections: { id?: string; blocks: ReturnType<typeof block>[] }[] }>({ sections: [{ blocks: [] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		await fireEvent.click(screen.getByRole('button', { name: UI.addSection }));
+		expect(value.sections.at(-1)!.id).toMatch(/^s-[a-z0-9]{8}$/);
+		expect(value.sections[0].id).toBeUndefined();
+	});
+
 	it('moves a block down, swapping the order', async () => {
 		const value = reactive({
 			sections: [{ blocks: [block('b-aaaaaaaa', 'hero', { title: 'اول' }), block('b-bbbbbbbb', 'hero', { title: 'دوم' })] }]
