@@ -12,6 +12,7 @@ use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
+pub mod commands;
 mod sqlite;
 
 /// The most versions one `history` call returns.
@@ -178,6 +179,35 @@ pub async fn prune(conn: &mut SqliteConnection, now: DateTime<Utc>) -> anyhow::R
 pub const PAGE: &str = "page";
 /// The document kind of the theme settings group (its id is `"theme"`).
 pub const THEME: &str = "settings:theme";
+
+/// A document kind and the permissions its owner already checks: the
+/// document commands use these, never a blanket `document:*`.
+pub struct KindAccess {
+    pub kind: &'static str,
+    pub read: &'static str,
+    pub write: &'static str,
+}
+
+/// Every kind the kernel knows. The theme's are the settings group's own
+/// (`GET /api/settings/theme` checks `settings:read`; `settings.update`
+/// and the theme routes check `settings:write`).
+pub const KINDS: &[KindAccess] = &[
+    KindAccess {
+        kind: PAGE,
+        read: "page:read",
+        write: "page:write",
+    },
+    KindAccess {
+        kind: THEME,
+        read: "settings:read",
+        write: "settings:write",
+    },
+];
+
+/// The permissions of `kind`, or `None` for a kind the kernel does not know.
+pub fn access(kind: &str) -> Option<&'static KindAccess> {
+    KINDS.iter().find(|k| k.kind == kind)
+}
 
 /// The document kind of a settings group that keeps versions, or `None`.
 /// Only the theme does; every other group is unversioned.

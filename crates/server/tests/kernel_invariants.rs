@@ -79,11 +79,14 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
 /// `job.list`: the state of each job, read-only.
+/// `document.history`, `document.get`: a document's versions, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
     "job.list",
+    "document.history",
+    "document.get",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -771,6 +774,23 @@ async fn create(w: &World, type_: &str) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A page saved twice (versions 1 and 2), made by the owner (setup).
+async fn page_v2(w: &World) -> String {
+    let id = create(w, "page").await;
+    let mut data = sample("page", 1);
+    data["title"] = json!("صفحه دوم");
+    w.state
+        .commands
+        .run(
+            &w.owner,
+            "page.update",
+            json!({"id": id, "version": 1, "data": data}),
+        )
+        .await
+        .unwrap();
+    id
+}
+
 /// A `fleet_site_request` row in `state`, made by the owner (setup).
 async fn site_request(w: &World, state: &str) -> String {
     let mut data = sample("fleet_site_request", 1);
@@ -839,6 +859,26 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        // A page at version 2, put back to version 1.
+        "document.revert" => {
+            let id = page_v2(w).await;
+            json!({"kind": "page", "id": id, "version": 1, "base": 2})
+        }
+        "document.history" => json!({"kind": "page", "id": page_v2(w).await}),
+        "document.get" => json!({"kind": "page", "id": page_v2(w).await, "version": 1}),
+        "document.pin" => {
+            json!({"kind": "page", "id": create(w, "page").await, "version": 1, "label": "خوب"})
+        }
+        // An existing pin, removed.
+        "document.unpin" => {
+            let input = json!({"kind": "page", "id": create(w, "page").await, "version": 1});
+            w.state
+                .commands
+                .run(&w.owner, "document.pin", input.clone())
+                .await
+                .unwrap();
+            input
+        }
         // Two proposals past their expiry and one settled row older than 30
         // days that still holds text: the pass writes three events in one
         // transaction.
@@ -1744,6 +1784,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "notify.link_code",
     // Read only on a snapshot; writes nothing (listed in READS).
     "job.list",
+    // Read only; write nothing (listed in READS).
+    "document.history",
+    "document.get",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",
@@ -1812,7 +1855,12 @@ async fn k1_document_versions_are_written_under_the_owners_event() {
     for t in UNDER_OWNER_EVENT {
         assert!(is_business(t), "{t} must be business data for K1 to see it");
     }
-    for name in ["page.update", "page.change", "settings.update"] {
+    for name in [
+        "page.update",
+        "page.change",
+        "settings.update",
+        "document.revert",
+    ] {
         let run = run_ok(name).await;
         assert!(
             run.business.contains("document_version"),
