@@ -609,6 +609,59 @@ fn style_ops_set_and_clear_steps() {
     );
 }
 
+// ---- UI primitives stage 6a: motion steps ----
+
+#[test]
+fn a_motion_step_is_set_and_cleared_by_a_style_op() {
+    let h = home();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    let rise = apply(&h, &style("t1", json!({"enter": "rise"})), None).unwrap();
+    let v = serde_json::to_value(&rise).unwrap();
+    assert_eq!(
+        v["doc"]["sections"][1]["blocks"][0]["style"],
+        json!({"enter": "rise"})
+    );
+    let both = apply(&rise, &style("t1", json!({"hover": "lift"})), None).unwrap();
+    let v = serde_json::to_value(&both).unwrap();
+    assert_eq!(
+        v["doc"]["sections"][1]["blocks"][0]["style"],
+        json!({"enter": "rise", "hover": "lift"})
+    );
+    let back = apply(
+        &both,
+        &style("t1", json!({"enter": null, "hover": null})),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_vec(&back).unwrap(),
+        serde_json::to_vec(&h).unwrap()
+    );
+}
+
+#[test]
+fn a_raw_motion_value_is_refused() {
+    let h = home();
+    for bad in [
+        json!({"enter": "300ms"}),
+        json!({"enter": "slide"}),
+        json!({"hover": {"base": "lift"}}),
+    ] {
+        assert_eq!(
+            err(&h, json!([{"op": "style", "id": "t1", "style": bad}])),
+            one("/ops/0/style", "style.value"),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "section-1", "style": {"enter": "fade"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
+    );
+}
+
 // ---- UI primitives stage 4a: bind ----
 
 #[test]

@@ -9,8 +9,8 @@ use super::composition::{self, Region};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
-    Align, Columns, Direction, HeightStep, Justify, RadiusStep, Responsive, Screen, Scrim,
-    SpaceStep, Tracks, WidthStep,
+    Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
+    Scrim, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -110,6 +110,12 @@ pub struct Style {
     /// A box with a backdrop: the veil that keeps its text readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrim: Option<Scrim>,
+    /// A page block: how it comes into view (UI primitives stage 6a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter: Option<Enter>,
+    /// A page block: what it does under a pointer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<Hover>,
 }
 
 /// The style keys a section takes, in form order.
@@ -123,8 +129,12 @@ pub const SECTION_STYLE: [&str; 6] = [
 ];
 /// The style keys a page block takes, in form order.
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
-/// Every style key: a section's, then `space_after`, then a container's own.
-pub const STYLE_KEYS: [&str; 16] = [
+/// The motion keys every page block takes, in form order (stage 6a); served
+/// as their own kind so the section and block forms stay as they were.
+pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
+/// Every style key: a section's, then `space_after`, then a container's own,
+/// then the motion keys.
+pub const STYLE_KEYS: [&str; 18] = [
     "surface",
     "space_block",
     "gap",
@@ -141,6 +151,8 @@ pub const STYLE_KEYS: [&str; 16] = [
     "radius",
     "height",
     "scrim",
+    "enter",
+    "hover",
 ];
 
 impl Style {
@@ -256,15 +268,16 @@ pub fn page_accepts(parent: &str, child: &str) -> bool {
 }
 
 /// Which style keys a node type may carry: a section [`SECTION_STYLE`], a
-/// page block (built in or module) [`BLOCK_STYLE`] plus its entry's own
-/// keys (a container's, stage 5b), the root none.
+/// page block (built in or module) [`BLOCK_STYLE`], [`MOTION_STYLE`] and
+/// its entry's own keys (a container's, stage 5b), the root none.
 pub fn style_allowed(type_: &str, key: &str) -> bool {
     match type_ {
         PAGE => false,
         SECTION => SECTION_STYLE.contains(&key),
         t => {
             let own = || style_of(t).is_some_and(|s| s.contains(&key));
-            page_accepts(SECTION, t) && (BLOCK_STYLE.contains(&key) || own())
+            let block = BLOCK_STYLE.contains(&key) || MOTION_STYLE.contains(&key);
+            page_accepts(SECTION, t) && (block || own())
         }
     }
 }
@@ -275,8 +288,9 @@ fn style_fits(type_: &str, style: &Option<Style>) -> bool {
 }
 
 /// The style keys per node kind with their steps, for the editor and the
-/// assistant: `{"section": .., "block": .., "<container type>": ..}`;
-/// "section" and "block" as before stage 5b, then one entry per base type
+/// assistant: `{"section": .., "block": .., "motion": .., "<container type>": ..}`;
+/// "section" and "block" as before stage 5b, "motion" the keys every page
+/// block takes besides (stage 6a, with a hint), then one entry per base type
 /// with keys of its own ([`BLOCK_STYLE`] then its own). Every key optional,
 /// `null` (labelled «پیش‌فرض») to clear it; a key that changes by screen is
 /// `anyOf: [<its steps>, {base, tablet, desktop}]`.
@@ -324,7 +338,12 @@ pub fn style_schema() -> Value {
             .collect();
         json!({"type": "object", "additionalProperties": false, "x-order": keys, "properties": props})
     };
-    let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)});
+    let mut motion = kind(&MOTION_STYLE);
+    for k in MOTION_STYLE {
+        motion["properties"][k]["x-hint"] = json!(MOTION_HINT);
+    }
+    let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE),
+        "motion": motion});
     for b in builtin_blocks()
         .iter()
         .filter(|b| !b.layout.style.is_empty())
@@ -335,7 +354,10 @@ pub fn style_schema() -> Value {
     out
 }
 
-const STYLE_LABELS: [(&str, &str); 16] = [
+const MOTION_HINT: &str =
+    "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
+
+const STYLE_LABELS: [(&str, &str); 18] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -352,6 +374,8 @@ const STYLE_LABELS: [(&str, &str); 16] = [
     ("radius", "گردی گوشه"),
     ("height", "کمترین بلندی"),
     ("scrim", "پردهٔ روی تصویر"),
+    ("enter", "ورود به دید"),
+    ("hover", "زیر نشانگر"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or

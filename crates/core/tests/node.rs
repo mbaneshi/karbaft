@@ -635,6 +635,76 @@ fn style_keys_by_node_kind() {
     assert_eq!(keys("block"), ["hide_below", "hide_from", "space_after"]);
 }
 
+// ---- UI primitives stage 6a: motion as named steps ----
+
+#[test]
+fn motion_keys_are_allowed_on_every_page_block_only() {
+    use karb_core::site::{Slot, builtin_blocks};
+    karb_module_blocks::install();
+    let page_blocks: Vec<&str> = builtin_blocks()
+        .iter()
+        .filter(|b| b.slot == Slot::Page)
+        .map(|b| b.type_)
+        .collect();
+    for t in ["text", "hero", "stack", "grid", "box", "heading", "image"] {
+        assert!(page_blocks.contains(&t), "{t}");
+    }
+    for t in &page_blocks {
+        for k in ["enter", "hover"] {
+            assert!(node::style_allowed(t, k), "{t} {k}");
+        }
+    }
+    for t in [SECTION, PAGE, "header", "footer", node::SLOT] {
+        for k in ["enter", "hover"] {
+            assert!(!node::style_allowed(t, k), "{t} {k}");
+        }
+    }
+    // A stored section has no style object: an `enter` beside its keys is
+    // not a key it holds, so it is dropped on read and never rendered.
+    let stored = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [
+        {"enter": "fade", "blocks": [{"id": "t", "type": "text", "props": {"markdown": "x"},
+        "style": {"enter": "fade", "hover": "lift"}}]}]}});
+    assert!(
+        Page::check(&stored).is_empty(),
+        "{:?}",
+        Page::check(&stored)
+    );
+    let p: Page = serde_json::from_value(stored).unwrap();
+    let v = serde_json::to_value(&p).unwrap();
+    assert!(v["doc"]["sections"][0].get("enter").is_none());
+    assert_eq!(
+        v["doc"]["sections"][0]["blocks"][0]["style"],
+        json!({"enter": "fade", "hover": "lift"})
+    );
+}
+
+#[test]
+fn the_motion_form_lists_its_steps() {
+    karb_module_blocks::install();
+    let s = node::style_schema();
+    let m = &s["motion"];
+    assert_eq!(m["x-order"], json!(["enter", "hover"]));
+    assert_eq!(m["additionalProperties"], json!(false));
+    assert_eq!(m["type"], json!("object"));
+    let enter = &m["properties"]["enter"];
+    assert_eq!(enter["enum"], json!(["fade", "rise", "zoom", null]));
+    assert_eq!(
+        enter["x-labels"],
+        json!(["پیدا شدن", "بالا آمدن", "بزرگ شدن", "پیش‌فرض"])
+    );
+    let hover = &m["properties"]["hover"];
+    assert_eq!(hover["enum"], json!(["lift", "glow", null]));
+    assert_eq!(hover["x-labels"], json!(["برخاستن", "درخشش", "پیش‌فرض"]));
+    for k in ["enter", "hover"] {
+        let p = &m["properties"][k];
+        assert!(p["x-label"].is_string(), "{k}");
+        assert!(p["x-hint"].is_string(), "{k}");
+        assert!(p.get("description").is_none(), "{k}");
+    }
+    assert_eq!(karb_core::definition::check_schema(m), vec![]);
+    assert!(s["block"]["properties"].get("enter").is_none());
+}
+
 // ---- UI primitives stage 4a: a binding on a block that reads ----
 
 #[test]

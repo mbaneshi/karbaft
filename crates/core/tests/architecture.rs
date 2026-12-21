@@ -154,7 +154,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// +64 (twins install with the catalogue: 32,024 to 32,088), +28 (an empty
 /// optional path drops the key; list items behind a ref: 32,088 to 32,116),
 /// +7 (the assistant places and converts twins: 32,116 to 32,123).
-const CORE_LINE_BUDGET: usize = 32_128;
+/// Motion as data (UI primitives stage 6a, `core-change`, #670) moves it by
+/// what each commit adds: +38 (entrance and hover as named steps: 32,123 to
+/// 32,161).
+const CORE_LINE_BUDGET: usize = 32_166;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
