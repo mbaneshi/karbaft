@@ -679,3 +679,194 @@ async fn every_fact_on_a_proof_page_comes_from_a_source() {
         );
     }
 }
+
+// ---- Task 5: houshkar.ir at version 2 ------------------------------------------
+
+/// The pages version 2 arranges; the others are the same in both versions.
+const HOUSHKAR_PAGES: [&str; 3] = ["/", "/about", "/contact"];
+
+/// Every block of a pack page, at every depth, by id.
+fn block_ids(page: &Value) -> Vec<(String, Value)> {
+    let mut out = vec![];
+    let mut stack: Vec<&Value> = page["doc"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["blocks"].as_array().unwrap())
+        .collect();
+    while let Some(b) = stack.pop() {
+        out.push((b["id"].as_str().unwrap().to_owned(), b.clone()));
+        stack.extend(b["children"].as_array().into_iter().flatten());
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+const HOUSHKAR_KNOWN: &[Known] = &[(
+    "/",
+    "the FAQ beside the form",
+    "version 2 sets the FAQ and the request form side by side in one band, the FAQ first \
+     (start_wide); today the form comes before the FAQ",
+    |items| {
+        let form = items
+            .iter()
+            .position(|i| *i == Item::Text("نمونهٔ رایگان خودتان را درخواست کنید".to_owned()))
+            .unwrap()
+            - 1;
+        let faq = items
+            .iter()
+            .position(|i| *i == Item::Text("پرسش‌های متداول".to_owned()))
+            .unwrap()
+            - 1;
+        assert!(form < faq);
+        let moved: Vec<Item> = items.drain(faq..).collect();
+        items.splice(form..form, moved);
+    },
+)];
+
+#[tokio::test]
+async fn houshkar_v2_keeps_every_text_link_and_form_of_today() {
+    let (v1, v2) = (pack_json(&houshkar_v1()), pack_json(&houshkar_v2()));
+    assert_eq!(v1["version"], 1);
+    assert_eq!(v2["version"], 2);
+    for key in ["id", "theme", "site", "chrome", "posts", "plans"] {
+        assert_eq!(v1[key], v2[key], "{key}");
+    }
+    let pages = |v: &Value| -> Vec<Value> { v["pages"].as_array().unwrap().clone() };
+    for (a, b) in pages(&v1).iter().zip(&pages(&v2)) {
+        assert_eq!(a["slug"], b["slug"]);
+        let ids_b = block_ids(b);
+        for (id, block) in block_ids(a) {
+            let (_, twin) = ids_b
+                .iter()
+                .find(|(i, _)| *i == id)
+                .unwrap_or_else(|| panic!("{}: {id} is gone", a["slug"]));
+            assert_eq!(block["props"], twin["props"], "{id}: the same props");
+            assert_eq!(block["type"], twin["type"], "{id}");
+        }
+        if !["home", "about", "contact"].contains(&a["slug"].as_str().unwrap()) {
+            assert_eq!(a, b, "{} is unchanged", a["slug"]);
+        }
+    }
+    let today = site().await;
+    today.apply(&houshkar_v1()).await;
+    let mut before = vec![];
+    for uri in HOUSHKAR_PAGES {
+        before.push(today.html(uri).await);
+    }
+    drop(today);
+    let data = site().await;
+    data.apply(&houshkar_v2()).await;
+    for (uri, html) in HOUSHKAR_PAGES.iter().zip(&before) {
+        let after = data.html(uri).await;
+        assert_ne!(html, &after, "{uri} is arranged differently");
+        let mut want = reduce(main_of(html));
+        let got = reduce(main_of(&after));
+        let used = known_for(HOUSHKAR_KNOWN, uri, &mut want);
+        assert_eq!(
+            show(&got),
+            show(&want),
+            "{uri} (known differences applied: {used:?})"
+        );
+        // Every form posts where it did.
+        for (k, _) in html.match_indices("action=\"/f/") {
+            let action = &html[k..k + html[k..].find("\" ").unwrap()];
+            assert!(after.contains(action), "{uri}: {action}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn houshkar_v2_on_a_v1_site_changes_no_page() {
+    let s = site().await;
+    s.apply(&houshkar_v1()).await;
+    let pages_sql = "SELECT data FROM site_page ORDER BY id";
+    let rows = s.rows(pages_sql).await;
+    let mut html = vec![];
+    for uri in HOUSHKAR_PAGES {
+        html.push(s.html(uri).await);
+    }
+    let changes = s.apply(&houshkar_v2()).await;
+    assert_eq!(s.rows(pages_sql).await, rows, "no stored page moved");
+    // privacy, terms and refund are drafts in both versions (not shown).
+    for (uri, before) in HOUSHKAR_PAGES.iter().zip(&html) {
+        assert_eq!(&s.html(uri).await, before, "{uri}");
+    }
+    let added: Vec<&String> = changes.iter().filter(|c| c.starts_with('+')).collect();
+    for a in &added {
+        assert!(
+            a.contains("lib_form_panel") || a.contains("layout"),
+            "only the piece and the layout switch are new: {added:?}"
+        );
+    }
+    assert!(
+        added.iter().any(|a| a.contains("lib_form_panel")),
+        "{changes:?}"
+    );
+}
+
+#[tokio::test]
+async fn houshkar_v2_forms_post_from_the_panel() {
+    let s = site().await;
+    s.apply(&houshkar_v2()).await;
+    let home = s.html("/").await;
+    let main = main_of(&home);
+    let panel = main.find("id=\"start-panel").expect("the panel");
+    let form = main
+        .find("action=\"/f/home/start\"")
+        .expect("the form keeps its address");
+    assert!(panel < form, "the form sits in the panel");
+    let (status, body) = s
+        .post_form(
+            "/f/home/start",
+            &[("name", "مریم"), ("phone", "02112345678")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let main = main_of(&body);
+    let panel = main.find("id=\"start-panel").expect("the panel");
+    let error = main
+        .find("class=\"field-error\"")
+        .unwrap_or_else(|| panic!("the errors: {main}"));
+    assert!(panel < error, "the error is shown inside the panel");
+    let good = [
+        ("name", "مریم"),
+        ("phone", "۰۹۱۲ ۳۴۵ ۶۷۸۹"),
+        ("consent", "1"),
+        ("website", ""),
+    ];
+    let (status, _) = s.post_form("/f/home/start", &good).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let (status, _) = s.post_form("/f/contact/contact-form", &good).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(s.rows("SELECT data FROM leads_lead").await.len(), 2);
+}
+
+#[tokio::test]
+async fn houshkar_v2_ships_one_piece_and_pins_it() {
+    let s = site().await;
+    let plan = s.dry_run(&houshkar_v2()).await;
+    assert!(
+        plan.iter().any(|l| l == "+ piece lib_form_panel@1"),
+        "{plan:?}"
+    );
+    s.apply(&houshkar_v2()).await;
+    let pieces = s
+        .rows(
+            "SELECT json_extract(data, '$.type') || '@' || json_extract(data, '$.version') \
+             FROM site_composition",
+        )
+        .await;
+    assert_eq!(pieces, ["lib_form_panel@1"]);
+    let pages = pack_json(&houshkar_v2())["pages"].clone();
+    let mut pinned = 0;
+    for page in pages.as_array().unwrap() {
+        for (_, b) in block_ids(page) {
+            if b["type"] == "lib_form_panel" {
+                assert_eq!(b["version"], 1);
+                pinned += 1;
+            }
+        }
+    }
+    assert_eq!(pinned, 2, "the home and Contact");
+}

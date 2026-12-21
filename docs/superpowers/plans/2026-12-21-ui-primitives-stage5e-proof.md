@@ -311,8 +311,10 @@ The content is neutral Persian and English placeholders on a generic subject (fo
 
 **Files:** Create `crates/server/tests/fixtures/proof/houshkar-v1/pack.json` (`cp sites/houshkar.ir/pack.json`, byte for byte, committed first); modify `sites/houshkar.ir/pack.json` (`"version": 2`, `"layout": true`, `"compositions": [lib_form_panel]`, pages `home`, `about`, `contact` arranged as E9, every block id, text and prop kept; `privacy`, `terms`, `refund`, the chrome, the plans and the site settings unchanged); `proof_site.rs` tests.
 
-- [ ] **Step 1: Freeze first.** Copy, `cmp`, commit: `test(site): freeze houshkar.ir's pack before it moves to version 2 (#670)`.
-- [ ] **Step 2: Write the tests:**
+> **Changed at build time (founder's session, 2026-12-21):** `sites/houshkar.ir/pack.json` is the live site's data and is not edited. Version 2 lives in the test fixture `crates/server/tests/fixtures/proof/houshkar/pack.json`; the repository file itself is version 1, so no frozen copy is made. The form block renders its own title, so `lib_form_panel` has no props (the fallback the Interfaces name).
+
+- [x] **Step 1: Freeze first.** Copy, `cmp`, commit: `test(site): freeze houshkar.ir's pack before it moves to version 2 (#670)`.
+- [x] **Step 2: Write the tests:**
 
 ```rust
 #[tokio::test] async fn houshkar_v2_keeps_every_text_link_and_form_of_today() {
@@ -334,8 +336,8 @@ The content is neutral Persian and English placeholders on a generic subject (fo
 }
 ```
 
-- [ ] **Step 3: Write the pack** (or E9's fallback, from Task 0 Step 4.1). **Step 4: Run** `cargo test -p karb-server --test proof_site houshkar && cargo test -p karb-server --test demo_packs --test cli`.
-- [ ] **Step 5: Commit.** `content(site): houshkar.ir's pack at version 2, its own skeleton and its first piece, same content (#670)`.
+- [x] **Step 3: Write the pack** (or E9's fallback, from Task 0 Step 4.1). **Step 4: Run** `cargo test -p karb-server --test proof_site houshkar && cargo test -p karb-server --test demo_packs --test cli`.
+- [x] **Step 5: Commit.** `content(site): houshkar.ir's pack at version 2, its own skeleton and its first piece, same content (#670)`.
 
 ## Task 6: The content tests read cleanly
 
