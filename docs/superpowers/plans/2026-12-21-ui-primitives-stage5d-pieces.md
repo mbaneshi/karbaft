@@ -515,7 +515,7 @@ What each pack's home arranges (the builder may change steps while looking at Ta
 
 **Files:** Modify `crates/server/tests/demo_packs.rs` (`pack_v2_applied_on_a_v1_site_changes_no_page`), `crates/server/tests/cli.rs` (`pack_v2_dry_run_on_a_v1_site_lists_only_the_switch`).
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
 
 ```rust
 #[tokio::test] async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
@@ -531,8 +531,8 @@ What each pack's home arranges (the builder may change steps while looking at Ta
 }
 ```
 
-- [ ] **Step 2: Run them and every test that applies a pack.** `cargo test -p karb-server --test demo_packs --test cli --test onboarding --test booking_flow --test fleet_jobs --test kernel_invariants --test pack_targets --test pack_vars --test s1_exit --test s2_exit --test compositions --test layout_render`. Expected: pass. A test that asserts the professional home's markup (not its content) and now fails is changed to read the frozen copy, named in the commit with the reason; a test that asserts content must pass as it is (content did not change).
-- [ ] **Step 3: Commit.** `test(packs): version 2 on a site that applied version 1 changes no page (#670)`.
+- [x] **Step 2: Run them and every test that applies a pack.** `cargo test -p karb-server --test demo_packs --test cli --test onboarding --test booking_flow --test fleet_jobs --test kernel_invariants --test pack_targets --test pack_vars --test s1_exit --test s2_exit --test compositions --test layout_render`. Expected: pass. A test that asserts the professional home's markup (not its content) and now fails is changed to read the frozen copy, named in the commit with the reason; a test that asserts content must pass as it is (content did not change).
+- [x] **Step 3: Commit.** `test(packs): version 2 on a site that applied version 1 changes no page (#670)`.
 
 ### Task 15: The version 2 pack homes in right-to-left at 360 px
 

@@ -810,6 +810,52 @@ async fn pack_dry_run_lists_new_pieces() {
     assert_eq!(n, 0);
 }
 
+/// Version 2 of a pack on a site that applied version 1 (UI primitives
+/// stage 5d-2): the dry run lists the page builder switch as the only
+/// addition, no page and no piece, and writes nothing.
+#[tokio::test]
+async fn pack_v2_dry_run_on_a_v1_site_lists_only_the_switch() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let v1 = root.join("tests/fixtures/packs-before-stage5/dental");
+    let v2 = root.join("../../packs/dental");
+    let apply = |pack: &Path, dry: bool| {
+        let mut cmd = karb();
+        cmd.args(["pack", "apply", "--config"])
+            .arg(&cfg)
+            .arg("--pack")
+            .arg(pack);
+        if dry {
+            cmd.arg("--dry-run");
+        }
+        let out = cmd.assert().success().get_output().clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    apply(&v1, false);
+    let config = Config::load(&cfg).unwrap();
+    let pool = db::open(&config.data_dir).await.unwrap();
+    let rows = || async {
+        let pages: Vec<(String, i64, String)> =
+            sqlx::query_as("SELECT id, version, data FROM site_page ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let settings: i64 = sqlx::query_scalar("SELECT count(*) FROM settings")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        (pages, settings)
+    };
+    let before = rows().await;
+    let out = apply(&v2, true);
+    let added: Vec<&str> = out.lines().filter(|l| l.starts_with("+ ")).collect();
+    assert_eq!(added, ["+ layout layout"], "{out}");
+    assert!(out.contains("= page home"), "{out}");
+    assert!(!out.contains("+ page") && !out.contains("+ piece"), "{out}");
+    assert_eq!(rows().await, before, "the dry run wrote nothing");
+}
+
 /// A site with the page builder on, pieces `lib_row` (price_row) and
 /// `lib_outer` (a stack placing lib_row v1), and page `a` holding an
 /// instance of each; page `b` holds none. The state is closed.
