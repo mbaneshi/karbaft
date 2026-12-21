@@ -6,10 +6,11 @@
     "preset": "custom",
     "primary": "#2E4057",
     "accent": "#E07A1F",
+    "look": "minimal",
     "type_pair": "vazirmatn",
     "roundness": "sharp",
-    "density": "comfortable",
-    "motion": "subtle",
+    "density": "compact",
+    "motion": "none",
     "derivation_version": 1
   },
   "brain": {
@@ -114,7 +115,8 @@
                   "subtitle": "نقشه‌برداری، طراحی و نظارت ساختمان در {{city|شهر شما}}",
                   "cta_label": "درخواست بازدید",
                   "cta_href": "/contact"
-                }
+                },
+                "variant": "plain"
               }
             ]
           },
@@ -139,11 +141,13 @@
                       "body": "تا تأیید در ثبت و شهرداری همراه شما هستیم."
                     }
                   ]
-                }
+                },
+                "variant": "strip"
               }
             ]
           },
           {
+            "band": "muted",
             "blocks": [
               {
                 "id": "steps",
@@ -164,7 +168,8 @@
                       "body": "نقشه یا گزارش را در زمان گفته‌شده می‌گیرید."
                     }
                   ]
-                }
+                },
+                "variant": "list"
               }
             ]
           },

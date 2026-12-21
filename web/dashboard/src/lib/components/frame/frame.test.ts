@@ -10,6 +10,7 @@ import VersionIndicator from './VersionIndicator.svelte';
 import { colorMode, MODE_KEY } from '../mode.svelte';
 import { NAV_KEY, RAIL_KEY, navSections } from './navSections.svelte';
 import { version } from '$lib/api/site';
+import { GUIDES } from '$lib/messages/guides';
 
 describe('SideNav', () => {
 	it('links every entry under the base and marks the current one', async () => {
@@ -30,6 +31,22 @@ describe('SideNav', () => {
 		expect(screen.getByRole('link', { name: 'حساب کاربری', hidden: true })).not.toHaveAttribute('aria-current');
 		await fireEvent.click(posts);
 		expect(onnavigate).toHaveBeenCalled();
+	});
+
+	it('describes each entry in one line to screen readers (#177)', () => {
+		render(SideNav, {
+			items: [
+				{ label: 'کسب‌وکارها', href: '/e/crm_business', order: 20, section: 'audience' },
+				{ label: 'بی‌راهنما', href: '/nowhere', order: 21, section: 'audience' }
+			],
+			path: '/e/crm_business',
+			base: '/admin',
+			label: 'منو'
+		});
+		const link = screen.getByRole('link', { name: 'کسب‌وکارها' });
+		expect(link).toHaveAccessibleDescription(GUIDES['/e/crm_business'].why);
+		// the tooltip on hover and focus is checked in the browser (e2e/frame.spec.ts)
+		expect(screen.getByRole('link', { name: 'بی‌راهنما' })).not.toHaveAttribute('aria-describedby');
 	});
 });
 

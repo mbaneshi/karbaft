@@ -31,6 +31,8 @@ export const KIT = bilingual({
 	off: 'خاموش',
 	noMatches: 'موردی پیدا نشد.',
 	pickDate: 'انتخاب تاریخ',
+	chooseFile: 'انتخاب فایل',
+	noFile: 'فایلی انتخاب نشده',
 	pickRange: 'انتخاب بازهٔ تاریخ',
 	prevMonth: 'ماه قبل',
 	nextMonth: 'ماه بعد',

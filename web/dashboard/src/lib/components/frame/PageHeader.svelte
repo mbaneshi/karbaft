@@ -20,7 +20,7 @@
 	</div>
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 </header>
-{#if guide}<ScreenGuide {path} text={guide} />{/if}
+{#if guide}<ScreenGuide {path} text={guide} shown={description} />{/if}
 
 <style>
 	.page-header {
