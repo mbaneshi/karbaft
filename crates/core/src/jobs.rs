@@ -28,6 +28,28 @@ use std::time::Duration;
 
 const MAX_WAIT_SECS: i64 = 60;
 
+/// A lane is one dispatcher: jobs in a lane run one at a time, and a slow job
+/// in one lane does not delay another lane's jobs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lane {
+    Default,
+    Network,
+    Heavy,
+}
+
+impl Lane {
+    pub const ALL: [Lane; 3] = [Lane::Default, Lane::Network, Lane::Heavy];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Lane::Default => "default",
+            Lane::Network => "network",
+            Lane::Heavy => "heavy",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobDecl {
     /// 1 to 64 of `a-z`, `0-9`, `_`, `.`; unique across the site.
@@ -36,6 +58,7 @@ pub struct JobDecl {
     pub command: &'static str,
     pub every: Duration,
     pub perms: &'static [&'static str],
+    pub lane: Lane,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, sqlx::FromRow)]
@@ -51,6 +74,8 @@ pub struct JobState {
     pub last_outcome: Option<String>,
     pub failures: i64,
     pub paused: bool,
+    /// "default", "network" or "heavy".
+    pub lane: String,
 }
 
 #[derive(Clone)]
@@ -123,17 +148,18 @@ impl Jobs {
         let mut tx = self.pool.begin().await?;
         for (name, (module, d, every)) in self.decls.iter() {
             sqlx::query(
-                "INSERT INTO job_state (name, module, command, every_secs, next_due_at)
-                 VALUES (?, ?, ?, ?, ?)
+                "INSERT INTO job_state (name, module, command, every_secs, next_due_at, lane)
+                 VALUES (?, ?, ?, ?, ?, ?)
                  ON CONFLICT(name) DO UPDATE SET
                    module = excluded.module, command = excluded.command,
-                   every_secs = excluded.every_secs",
+                   every_secs = excluded.every_secs, lane = excluded.lane",
             )
             .bind(name)
             .bind(module)
             .bind(d.command)
             .bind(every)
             .bind(&now)
+            .bind(d.lane.as_str())
             .execute(&mut *tx)
             .await?;
         }
@@ -150,12 +176,13 @@ impl Jobs {
         Ok(())
     }
 
-    /// The unpaused, declared jobs' rows, by name.
-    async fn live_rows(&self) -> anyhow::Result<Vec<Row>> {
+    /// The unpaused, declared jobs' rows of one lane, by name.
+    async fn live_rows(&self, lane: Lane) -> anyhow::Result<Vec<Row>> {
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT name, next_due_at, every_secs FROM job_state
-             WHERE paused = 0 ORDER BY name",
+             WHERE paused = 0 AND lane = ? ORDER BY name",
         )
+        .bind(lane.as_str())
         .fetch_all(&self.pool)
         .await?;
         Ok(rows
@@ -173,10 +200,20 @@ impl Jobs {
         Ok(at <= now || at > now + ChronoDuration::seconds(every))
     }
 
-    /// Runs every due, unpaused job once and returns how many ran.
+    /// Runs every due, unpaused job once, lane by lane, and returns how many ran.
     pub async fn run_due(&self) -> anyhow::Result<usize> {
+        let mut ran = 0;
+        for lane in Lane::ALL {
+            ran += self.run_due_in(lane).await?;
+        }
+        Ok(ran)
+    }
+
+    /// Runs one lane's due, unpaused jobs once, one after another, and returns
+    /// how many ran. The server runs one of these per lane, side by side.
+    pub async fn run_due_in(&self, lane: Lane) -> anyhow::Result<usize> {
         let mut due = Vec::new();
-        for (name, was_due, every) in self.live_rows().await? {
+        for (name, was_due, every) in self.live_rows(lane).await? {
             if self.is_due(&was_due, every)? {
                 due.push((name, was_due));
             }
@@ -258,11 +295,21 @@ impl Jobs {
         Ok(ran)
     }
 
-    /// Time until the nearest unpaused job is due: at least 1 second, at most 60.
+    /// Time until the nearest unpaused job of any lane is due.
     pub async fn next_wait(&self) -> anyhow::Result<std::time::Duration> {
+        let mut wait = Duration::from_secs(MAX_WAIT_SECS.unsigned_abs());
+        for lane in Lane::ALL {
+            wait = wait.min(self.next_wait_in(lane).await?);
+        }
+        Ok(wait)
+    }
+
+    /// Time until the nearest unpaused job of one lane is due: at least 1
+    /// second, at most 60.
+    pub async fn next_wait_in(&self, lane: Lane) -> anyhow::Result<std::time::Duration> {
         let now = self.clock.now();
         let mut secs = MAX_WAIT_SECS;
-        for (_, next, every) in self.live_rows().await? {
+        for (_, next, every) in self.live_rows(lane).await? {
             let ms = if self.is_due(&next, every)? {
                 0
             } else {
@@ -282,7 +329,7 @@ impl Jobs {
 pub async fn list_states(pool: &SqlitePool) -> anyhow::Result<Vec<JobState>> {
     Ok(sqlx::query_as(
         "SELECT name, module, command, every_secs, next_due_at, last_started_at,
-         last_finished_at, last_outcome, failures, paused FROM job_state ORDER BY name",
+         last_finished_at, last_outcome, failures, paused, lane FROM job_state ORDER BY name",
     )
     .fetch_all(pool)
     .await?)

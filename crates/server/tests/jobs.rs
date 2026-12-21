@@ -1,5 +1,6 @@
 //! The jobs dispatcher at boot: the server holds a `Jobs` value and one
-//! supervised task named `jobs` drives it.
+//! supervised task per lane (`jobs-default`, `jobs-network`, `jobs-heavy`)
+//! drives it.
 
 use chrono::{DateTime, Utc};
 use karb_core::auth::{Actor, ActorKind};
@@ -50,10 +51,12 @@ async fn the_kernel_jobs_are_listed() {
 }
 
 #[tokio::test]
-async fn the_jobs_task_is_started() {
+async fn one_task_per_lane_is_started() {
     let dir = tempfile::tempdir().unwrap();
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
-    assert!(state.tasks.is_started("jobs"));
+    for name in ["jobs-default", "jobs-network", "jobs-heavy"] {
+        assert!(state.tasks.is_started(name), "{name}");
+    }
 }
 
 /// The dispatcher itself runs a pass at boot: every listed job finishes once

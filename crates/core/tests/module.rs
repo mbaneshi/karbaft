@@ -754,6 +754,7 @@ const TICK: JobDecl = JobDecl {
     command: "t.tick",
     every: std::time::Duration::from_secs(60),
     perms: &["t:system"],
+    lane: karb_core::sdk::Lane::Default,
 };
 
 fn declare_tick(m: &mut ModuleBuilder) {

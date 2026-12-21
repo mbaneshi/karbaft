@@ -263,19 +263,21 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
 
 /// The kernel's own jobs, under the module name `kernel`.
 fn kernel_jobs() -> Vec<(String, karb_core::jobs::JobDecl)> {
-    use karb_core::jobs::JobDecl;
+    use karb_core::jobs::{JobDecl, Lane};
     [
         JobDecl {
             name: "proposal.sweep",
             command: "proposal.sweep",
             every: Duration::from_secs(600),
             perms: &["proposal:system"],
+            lane: Lane::Default,
         },
         JobDecl {
             name: "inbox.notice",
             command: "inbox.notice",
             every: Duration::from_secs(1800),
             perms: &["inbox:system"],
+            lane: Lane::Default,
         },
     ]
     .into_iter()
@@ -448,28 +450,39 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
 /// The wait after a failed pass or a failed `next_wait`.
 const JOBS_FALLBACK_WAIT: Duration = Duration::from_secs(60);
 
-/// The one dispatcher for module jobs (#628): run what is due, sleep until
-/// the next job is due (a minute if that cannot be read), repeat. A failed
-/// pass is logged and retried after a minute; a panic restarts the task.
+/// One dispatcher per lane for module jobs (#628, #702): each runs what is
+/// due in its lane, sleeps until the next job of that lane is due (a minute if
+/// that cannot be read), and repeats, so a slow job holds up only its own
+/// lane. A failed pass is logged and retried after a minute; a panic restarts
+/// the task.
 fn spawn_jobs(state: &AppState) {
-    let jobs = state.jobs.clone();
-    supervise_on(&state.tasks, "jobs", move || {
-        let jobs = jobs.clone();
-        async move {
-            loop {
-                // After a failed pass, back off: an overdue row would otherwise
-                // make `next_wait` answer one second, every second.
-                let wait = match jobs.run_due().await {
-                    Ok(_) => jobs.next_wait().await.unwrap_or(JOBS_FALLBACK_WAIT),
-                    Err(e) => {
-                        tracing::warn!(error = %e, "jobs pass failed; will retry");
-                        JOBS_FALLBACK_WAIT
-                    }
-                };
-                tokio::time::sleep(wait).await;
+    use karb_core::jobs::Lane;
+    for lane in Lane::ALL {
+        let jobs = state.jobs.clone();
+        let name: &'static str = match lane {
+            Lane::Default => "jobs-default",
+            Lane::Network => "jobs-network",
+            Lane::Heavy => "jobs-heavy",
+        };
+        supervise_on(&state.tasks, name, move || {
+            let jobs = jobs.clone();
+            async move {
+                loop {
+                    // After a failed pass, back off: an overdue row would
+                    // otherwise make `next_wait_in` answer one second, every
+                    // second.
+                    let wait = match jobs.run_due_in(lane).await {
+                        Ok(_) => jobs.next_wait_in(lane).await.unwrap_or(JOBS_FALLBACK_WAIT),
+                        Err(e) => {
+                            tracing::warn!(error = %e, lane = lane.as_str(), "jobs pass failed; will retry");
+                            JOBS_FALLBACK_WAIT
+                        }
+                    };
+                    tokio::time::sleep(wait).await;
+                }
             }
-        }
-    });
+        });
+    }
 }
 
 /// The test seam: the module list and capabilities are injected.

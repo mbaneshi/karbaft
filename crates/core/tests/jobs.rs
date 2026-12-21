@@ -4,7 +4,7 @@ use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
-use karb_core::jobs::{JobDecl, Jobs, counts};
+use karb_core::jobs::{JobDecl, Jobs, Lane, counts};
 use karb_core::policy::RolePolicy;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -36,7 +36,15 @@ enum Mode {
     Off,
     /// Reads the job's own row while it runs.
     Peek,
+    /// Waits on `GATE` before it finishes.
+    Gate,
+    /// Counts how many runs overlap, in `ACTIVE` and `MAX_ACTIVE`.
+    Overlap,
 }
+
+static GATE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static MAX_ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 #[derive(Clone)]
 struct Probe {
@@ -60,6 +68,18 @@ impl Probe {
             Mode::Fail => Err(CommandError::Other(anyhow::anyhow!("failed"))),
             Mode::Panic => panic!("boom"),
             Mode::Off => Err(CommandError::ModuleDisabled),
+            Mode::Gate => {
+                GATE.notified().await;
+                Ok(json!({"n": 1}))
+            }
+            Mode::Overlap => {
+                use std::sync::atomic::Ordering::SeqCst;
+                let now = ACTIVE.fetch_add(1, SeqCst) + 1;
+                MAX_ACTIVE.fetch_max(now, SeqCst);
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                ACTIVE.fetch_sub(1, SeqCst);
+                Ok(json!({"n": 1}))
+            }
             Mode::Peek => {
                 let o: Option<String> = sqlx::query_scalar(
                     "SELECT last_outcome FROM job_state WHERE name = 'test.count'",
@@ -148,8 +168,14 @@ fn decl(name: &'static str, command: &'static str, secs: u64) -> (String, JobDec
             command,
             every: Duration::from_secs(secs),
             perms: &["test:system"],
+            lane: Lane::Default,
         },
     )
+}
+
+fn decl_in(name: &'static str, command: &'static str, secs: u64, lane: Lane) -> (String, JobDecl) {
+    let (m, d) = decl(name, command, secs);
+    (m, JobDecl { lane, ..d })
 }
 
 fn build(t: &T, decls: Vec<(String, JobDecl)>) -> anyhow::Result<Jobs> {
@@ -597,4 +623,90 @@ async fn building_the_jobs_writes_no_row_and_a_leftover_row_is_ignored() {
     assert_eq!(ran(&t.seen_b), 0);
     assert_eq!(jobs.next_wait().await.unwrap(), Duration::from_secs(60));
     assert_eq!(jobs.states().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn the_lane_is_kept_in_the_state_row() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    let jobs = boot(
+        &t,
+        vec![
+            decl("test.a1", "test.a", 300),
+            decl_in("test.b1", "test.b", 300, Lane::Heavy),
+        ],
+    )
+    .await
+    .unwrap();
+    let lanes: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, lane FROM job_state ORDER BY name")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        lanes,
+        vec![
+            ("test.a1".into(), "default".into()),
+            ("test.b1".into(), "heavy".into())
+        ]
+    );
+    let s = jobs.states().await.unwrap();
+    assert_eq!(s[1].lane, "heavy");
+    let out = serde_json::to_value(&s).unwrap();
+    assert_eq!(out[0]["lane"], "default");
+    // A pass over one lane leaves the other lane's job alone.
+    assert_eq!(jobs.run_due_in(Lane::Network).await.unwrap(), 0);
+    assert_eq!(jobs.run_due_in(Lane::Heavy).await.unwrap(), 1);
+    assert_eq!(ran(&t.seen_b), 1);
+    assert_eq!(ran(&t.seen_a), 0);
+}
+
+#[tokio::test]
+async fn a_slow_job_does_not_hold_up_another_lane() {
+    let t = setup(Mode::Count, Mode::Gate).await;
+    let jobs = boot(
+        &t,
+        vec![
+            decl_in("test.slow", "test.b", 300, Lane::Heavy),
+            decl("test.fast", "test.a", 300),
+        ],
+    )
+    .await
+    .unwrap();
+    let slow = {
+        let jobs = jobs.clone();
+        tokio::spawn(async move { jobs.run_due_in(Lane::Heavy).await })
+    };
+    // Wait until the slow job has started.
+    for _ in 0..200 {
+        if ran(&t.seen_b) == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(ran(&t.seen_b), 1);
+    let fast = tokio::time::timeout(Duration::from_secs(5), jobs.run_due_in(Lane::Default))
+        .await
+        .expect("the default lane is not held up")
+        .unwrap();
+    assert_eq!(fast, 1);
+    assert!(!slow.is_finished());
+    GATE.notify_one();
+    assert_eq!(slow.await.unwrap().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_lane_runs_one_job_at_a_time() {
+    let t = setup(Mode::Overlap, Mode::Overlap).await;
+    let jobs = boot(
+        &t,
+        vec![
+            decl_in("test.one", "test.a", 300, Lane::Network),
+            decl_in("test.two", "test.b", 300, Lane::Network),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(jobs.run_due_in(Lane::Network).await.unwrap(), 2);
+    use std::sync::atomic::Ordering::SeqCst;
+    assert_eq!(MAX_ACTIVE.load(SeqCst), 1);
 }

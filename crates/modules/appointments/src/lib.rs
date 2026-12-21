@@ -20,7 +20,7 @@ mod staff;
 pub mod switches;
 pub mod tracking;
 
-use karb_core::sdk::{JobDecl, Module, ModuleBuilder};
+use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 use std::time::Duration;
 
@@ -59,6 +59,7 @@ impl Module for Appointments {
             command: "appointment.run_due",
             every: Duration::from_secs(5 * 60),
             perms: &["appointment:system"],
+            lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
