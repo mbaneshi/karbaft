@@ -1,6 +1,6 @@
 //! Holds and reminders as run-once jobs (#702, Task 5): placing a hold
 //! schedules its expiry, a booking that is `booked` or `confirmed` schedules
-//! its reminder, a cancel or a move cancels or moves the job, and the daily
+//! its reminder, a cancel or a move cancels or moves the job, and the hourly
 //! `appointment.run_due` still catches anything without a job.
 //!
 //! The test site has no job runner; [`run_jobs`] does what the kernel's lane
@@ -417,7 +417,7 @@ async fn bookings_from_before_the_upgrade_are_still_reminded() {
     let c = clinic(&s).await;
     let id = book(&s, &c, now()).await;
     lose_jobs(&s, true).await;
-    // The daily pass runs at whatever hour the upgrade set: here 10:00,
+    // The hourly pass that runs after the upgrade: here at 10:00,
     // outside the 18:00 to midnight reminder window.
     assert_eq!(run_due(&s, at(15, "10:00")).await["reminded"], 0);
     assert_eq!(run_jobs(&s, at(15, "18:00")).await, 1);
@@ -426,7 +426,7 @@ async fn bookings_from_before_the_upgrade_are_still_reminded() {
 }
 
 #[tokio::test]
-async fn a_booking_without_its_job_gets_one_from_the_daily_pass() {
+async fn a_booking_without_its_job_gets_one_from_the_hourly_pass() {
     let s = site().await;
     let c = clinic(&s).await;
     let id = book(&s, &c, now()).await;
@@ -438,7 +438,7 @@ async fn a_booking_without_its_job_gets_one_from_the_daily_pass() {
         pending(&s, &key).await,
         Some(("appointment.remind".to_owned(), db(at(15, "18:00"))))
     );
-    // A second daily pass keeps the one job.
+    // A second hourly pass keeps the one job.
     run_due(&s, at(15, "11:00")).await;
     assert_eq!(
         jobs_of(&s, &key)
@@ -563,7 +563,7 @@ async fn a_booking_moved_while_its_reminder_runs_still_gets_one() {
     .unwrap();
     // The running job ends without sending (not its day).
     mark(&s, &key, "running", "done").await;
-    // The next daily pass gives the booking its job at the new time.
+    // The next hourly pass gives the booking its job at the new time.
     run_due(&s, at(17, "10:00")).await;
     assert_eq!(
         pending(&s, &key).await,
@@ -574,7 +574,7 @@ async fn a_booking_moved_while_its_reminder_runs_still_gets_one() {
 }
 
 #[tokio::test]
-async fn the_daily_pass_forgets_jobs_whose_booking_is_gone() {
+async fn the_hourly_pass_forgets_jobs_whose_booking_is_gone() {
     let s = site().await;
     let c = clinic(&s).await;
     let id = book(&s, &c, now()).await;
@@ -591,9 +591,9 @@ async fn the_daily_pass_forgets_jobs_whose_booking_is_gone() {
 }
 
 /// A booking whose time has passed while it was never reminded (its job lost
-/// or not yet run) wants no reminder any more: the daily pass drops the record.
+/// or not yet run) wants no reminder any more: the hourly pass drops the record.
 #[tokio::test]
-async fn the_daily_pass_forgets_the_reminder_of_a_booking_already_past() {
+async fn the_hourly_pass_forgets_the_reminder_of_a_booking_already_past() {
     let s = site().await;
     let c = clinic(&s).await;
     let id = book(&s, &c, now()).await;

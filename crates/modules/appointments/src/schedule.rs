@@ -4,7 +4,7 @@
 //! [`sync`] on every write, inside the write's own transaction, so placing a
 //! hold, booking, confirming, cancelling, moving (a reschedule or an edit)
 //! and deleting all keep the jobs in step, whatever path wrote the booking.
-//! The daily `appointment.run_due` calls [`sync`] too, for every booking
+//! The hourly `appointment.run_due` calls [`sync`] too, for every booking
 //! that still wants a job, so one without (made before the upgrade, written
 //! around the hooks, or whose job was lost) gets one; and [`forget`] drops
 //! the records of bookings that no longer want one.
@@ -146,7 +146,7 @@ pub(crate) async fn forget(conn: &mut SqliteConnection, now: &str) -> anyhow::Re
 /// or, when that job has finished, schedules a fresh one. The record moves
 /// to a new time only when `at` returned a job other than the recorded one:
 /// a recorded job still running holds the key, so the new time is left for
-/// the next write or the daily pass. Returns whether it changed anything.
+/// the next write or the hourly pass. Returns whether it changed anything.
 async fn put(
     conn: &mut SqliteConnection,
     ctx: &Ctx,

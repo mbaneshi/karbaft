@@ -1,4 +1,4 @@
-//! `appointment.run_due`: the daily safety pass (the module's declared job
+//! `appointment.run_due`: the hourly safety pass (the module's declared job
 //! `appointments.due`). Each hold and each reminder has its own run-once job
 //! (`schedule`); this pass catches any booking without one, such as those
 //! made before the jobs existed: it expires lapsed holds and sends the
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 /// Rows handled per run; the rest wait for the next run.
 const BATCH: i64 = 500;
-/// Bookings the daily pass checks for a missing job per run, nearest first.
+/// Bookings the hourly pass checks for a missing job per run, nearest first.
 const BACKFILL: i64 = 5_000;
 
 /// One row per local day on which the "slots running short" alert went out,

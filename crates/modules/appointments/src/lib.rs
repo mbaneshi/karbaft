@@ -57,11 +57,12 @@ impl Module for Appointments {
         m.command_with(|db| due::LowSlots { db });
         m.command_with(|db| cancel::CancelByLink { db });
         // Each hold and reminder has its own run-once job (`schedule`); this
-        // daily pass catches any booking without one (made before them).
+        // hourly pass catches any booking without one (made before them, or
+        // whose job failed), so a failed or cut-short pass costs an hour.
         m.job(JobDecl {
             name: "appointments.due",
             command: "appointment.run_due",
-            every: Duration::from_secs(86_400),
+            every: Duration::from_secs(3_600),
             perms: &["appointment:system"],
             lane: Lane::Default,
         });

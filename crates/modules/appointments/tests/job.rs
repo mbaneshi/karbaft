@@ -14,7 +14,7 @@ async fn the_module_declares_its_due_job() {
         .expect("the due job is declared");
     assert_eq!(module, "appointments");
     assert_eq!(job.command, "appointment.run_due");
-    assert_eq!(job.every, Duration::from_secs(86_400));
+    assert_eq!(job.every, Duration::from_secs(3_600));
     assert_eq!(job.perms, &["appointment:system"]);
 }
 

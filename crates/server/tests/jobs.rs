@@ -19,7 +19,7 @@ async fn the_server_boots_with_the_declared_jobs() {
     #[cfg_attr(not(feature = "appointments"), allow(unused_mut))]
     let mut expected = vec![("crm.pulse", 600)];
     #[cfg(feature = "appointments")]
-    expected.push(("appointments.due", 86_400));
+    expected.push(("appointments.due", 3_600));
     for (name, every_secs) in expected {
         let job = jobs
             .iter()
@@ -239,7 +239,7 @@ async fn a_lapsed_hold_expires_through_the_job() {
     first_pass_done(&state).await;
     let id = lapsed_hold(&state).await;
     // The hold's own run-once job would expire it too (cause `once:<id>`);
-    // stop it while it waits, so only the daily pass can expire the hold.
+    // stop it while it waits, so only the hourly pass can expire the hold.
     let job: String =
         sqlx::query_scalar("SELECT id FROM job_once WHERE module = 'appointments' AND key = ?")
             .bind(format!("hold:{id}"))
