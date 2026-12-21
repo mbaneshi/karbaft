@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ErrorPanel, Link, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { entryById } from '$lib/components/catalog';
+	import { entryById, fixtureAttrs, fixtureView } from '$lib/components/catalog';
 	import Gate from '../Gate.svelte';
 
 	/** One catalog entry, rendered only from its description: facts, then every fixture. */
@@ -14,7 +14,6 @@
 	{#if !entry}
 		<ErrorPanel title="پیدا نشد" message="این جزء در فهرست نیست." />
 	{:else}
-		{@const E = entry.component}
 		<PageHeader title={entry.title} description="{faDigits(entry.fixtures.length)} نمونه، ساخته‌شده فقط از توصیف این جزء.">
 			{#snippet actions()}<Link href="{base}/dev-kit/catalog">همهٔ اجزا</Link>{/snippet}
 		</PageHeader>
@@ -66,9 +65,10 @@
 		</details>
 
 		{#each entry.fixtures as f (f.id)}
-			<section class="fixture" aria-labelledby="fx-{f.id}" data-fixture={f.id}>
+			{@const V = fixtureView(entry, f)}
+			<section class="fixture" aria-labelledby="fx-{f.id}" {...fixtureAttrs(f)}>
 				<h2 id="fx-{f.id}">{f.label}</h2>
-				<E {...f.props} />
+				<V {...f.props} />
 			</section>
 		{/each}
 	{/if}
