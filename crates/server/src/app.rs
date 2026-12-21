@@ -290,9 +290,20 @@ const PAYMENT_JOB: JobDecl = JobDecl {
     lane: Lane::Heavy,
 };
 
+/// Releases any wallet hold past its expiry, every hour: the safety net for
+/// a hold whose own run-once job used up its attempts (the 60 s loop before
+/// #702 retried forever). Declared on every site.
+const HOLD_SWEEP_JOB: JobDecl = JobDecl {
+    name: "wallet.hold.sweep",
+    command: "wallet.hold.sweep",
+    every: Duration::from_secs(3600),
+    perms: &["wallet:system"],
+    lane: Lane::Default,
+};
+
 /// The kernel's own every-N jobs, under the module name `kernel`: the
-/// proposal sweep and the inbox notice on every site, and the jobs for this
-/// site's providers.
+/// proposal sweep, the inbox notice and the hold sweep on every site, and
+/// the jobs for this site's providers.
 fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
     let mut jobs = vec![
         (
@@ -315,6 +326,7 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
                 lane: Lane::Default,
             },
         ),
+        (KERNEL.to_owned(), HOLD_SWEEP_JOB),
     ];
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
@@ -407,6 +419,7 @@ fn spawn_retention_sweep(
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
                         user_codes = r.user_codes,
+                        run_once_jobs = r.run_once_jobs,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -654,6 +667,7 @@ async fn build_parts(
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
     ));
     commands.register(wallet::ExpireHold::new(pool.clone()));
+    commands.register(wallet::SweepHolds::new(pool.clone()));
     commands.register(karb_core::translation::SetTranslation::new(pool.clone()));
     commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));

@@ -1226,8 +1226,9 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap();
             json!({})
         }
-        // #702: a hold taken 20 minutes ago, past its expiry.
-        "wallet.hold.expire" => {
+        // #702: a hold taken 20 minutes ago, past its expiry, for the expiry
+        // job (by id) and the hourly sweep (every expired hold).
+        "wallet.hold.expire" | "wallet.hold.sweep" => {
             let past = Ctx {
                 clock: Arc::new(karb_core::clock::FixedClock(
                     w.state.clock.now() - chrono::Duration::minutes(20),
@@ -1241,7 +1242,11 @@ async fn prepare(w: &World, name: &str) -> Value {
             let id = karb_core::wallet::hold(&w2, "ai", "k1-hold", 400)
                 .await
                 .unwrap();
-            json!({"id": id.0})
+            if name == "wallet.hold.sweep" {
+                json!({})
+            } else {
+                json!({"id": id.0})
+            }
         }
         // A pending proposal for a registered `Ask` command. K1 exercises
         // only the reject path: an approval commits the approved command

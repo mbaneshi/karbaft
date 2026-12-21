@@ -648,13 +648,6 @@ pub async fn topup_tx(
 /// how many. Run once at the server's start, for holds taken before each
 /// hold had its own job (#702); [`ExpireHold`] does it per hold since.
 pub async fn release_expired(pool: &SqlitePool, clock: Arc<dyn Clock>) -> anyhow::Result<usize> {
-    let now = to_db(clock.now());
-    let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM wallet_hold WHERE state = 'open' AND expires_at <= ? ORDER BY id",
-    )
-    .bind(&now)
-    .fetch_all(pool)
-    .await?;
     let ctx = Ctx {
         lang: None,
         actor: crate::auth::Actor::system(),
@@ -662,7 +655,19 @@ pub async fn release_expired(pool: &SqlitePool, clock: Arc<dyn Clock>) -> anyhow
         ids: Arc::new(crate::ids::UuidV7),
         cause: Some("wallet.hold_expired".to_owned()),
     };
-    let w = WalletCtx::new(pool, &ctx);
+    release_expired_as(pool, &ctx).await
+}
+
+/// [`release_expired`] as `ctx`'s actor, with its cause.
+async fn release_expired_as(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<usize> {
+    let now = to_db(ctx.clock.now());
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM wallet_hold WHERE state = 'open' AND expires_at <= ? ORDER BY id",
+    )
+    .bind(&now)
+    .fetch_all(pool)
+    .await?;
+    let w = WalletCtx::new(pool, ctx);
     for id in &ids {
         release(&w, HoldId(*id))
             .await
@@ -743,6 +748,42 @@ impl Command for ExpireHold {
             .await
             .map_err(|e| CommandError::Other(anyhow!("releasing hold {}: {e}", input.id)))?;
         Ok(json!({ "released": 1 }))
+    }
+}
+
+/// `wallet.hold.sweep`: releases every open hold past its expiry and returns
+/// how many. The hourly safety net behind each hold's own job, for a hold
+/// whose job used up its attempts.
+pub struct SweepHolds {
+    pool: SqlitePool,
+}
+
+impl SweepHolds {
+    pub fn new(pool: SqlitePool) -> SweepHolds {
+        SweepHolds { pool }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SweepHoldsInput {}
+
+#[async_trait]
+impl Command for SweepHolds {
+    const NAME: &'static str = "wallet.hold.sweep";
+    const DESCRIPTION: &'static str = "Release every wallet hold whose time has run out.";
+    const PERMISSION: &'static str = "wallet:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SweepHoldsInput;
+    type Output = serde_json::Value;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        _input: SweepHoldsInput,
+    ) -> Result<serde_json::Value, CommandError> {
+        let released = release_expired_as(&self.pool, ctx).await?;
+        Ok(json!({ "released": released }))
     }
 }
 

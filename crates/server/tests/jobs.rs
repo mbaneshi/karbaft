@@ -635,6 +635,9 @@ mod moved {
     async fn a_hold_is_released_by_its_own_job_at_its_expiry() {
         let dir = tempfile::tempdir().unwrap();
         let state = boot(dir.path(), Capabilities::default()).await;
+        // The boot pass runs the hourly sweep once; let it finish first, or
+        // it may release the old hold before its own job does.
+        first_pass_done(&state).await;
         let ctx = system_at(Utc::now());
         let w = WalletCtx::new(&state.pool, &ctx);
         wallet::topup(&w, 1000, "p1").await.unwrap();
@@ -706,6 +709,47 @@ mod moved {
             .unwrap();
         assert_eq!(out["released"], 0);
         assert_eq!(hold_state(&state, fresh).await, "open");
+    }
+
+    #[tokio::test]
+    async fn a_hold_whose_job_failed_is_released_by_the_hourly_sweep() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = boot(dir.path(), Capabilities::default()).await;
+        // The boot pass's own sweep must not take the hold before the test does.
+        first_pass_done(&state).await;
+        let job = job_state(&state, "wallet.hold.sweep").await;
+        assert_eq!((job.every_secs, job.lane.as_str()), (3600, "default"));
+        assert_eq!(job.module, "kernel");
+        let ctx = system_at(Utc::now());
+        wallet::topup(&WalletCtx::new(&state.pool, &ctx), 1000, "p1")
+            .await
+            .unwrap();
+        let old = system_at(Utc::now() - chrono::Duration::minutes(20));
+        let HoldId(id) = wallet::hold(&WalletCtx::new(&state.pool, &old), "ai", "r-f", 400)
+            .await
+            .unwrap();
+        // Its own job used up its attempts.
+        sqlx::query(
+            "UPDATE job_once SET status = 'failed', attempts = 5, finished_at = run_at
+             WHERE module = 'kernel' AND key = ?",
+        )
+        .bind(format!("hold:{id}"))
+        .execute(&state.pool)
+        .await
+        .unwrap();
+        assert_eq!(hold_state(&state, id).await, "open");
+        let out = state
+            .commands
+            .run(
+                &Ctx::system(Actor::job(&["wallet:system"])),
+                "wallet.hold.sweep",
+                serde_json::json!({}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out["released"], 1);
+        assert_eq!(hold_state(&state, id).await, "released");
+        assert_eq!(held(&state).await, 0);
     }
 
     #[tokio::test]
