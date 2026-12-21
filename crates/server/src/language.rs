@@ -3,9 +3,9 @@
 //! links between them.
 
 use crate::app::AppState;
-use crate::public::lenient_page;
 use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
+use karb_core::site::node::doc_blocks_mut;
 use karb_core::site::translatable::{
     apply_chrome, apply_page, apply_post, apply_site, chrome_fields, merge, page_fields,
     post_fields, site_fields,
@@ -138,16 +138,15 @@ fn localize_markdown(prefix: &str, md: &str) -> String {
 }
 
 fn localize_page(page: &mut Value, prefix: &str) {
-    for s in page["doc"]["sections"].as_array_mut().into_iter().flatten() {
-        for b in s["blocks"].as_array_mut().into_iter().flatten() {
-            for k in ["cta_href", "markdown"] {
-                if let Some(v) = b["props"][k].as_str() {
-                    b["props"][k] = if k == "markdown" {
-                        localize_markdown(prefix, v).into()
-                    } else {
-                        localize(prefix, v).into()
-                    };
-                }
+    let blocks = page.get_mut("doc").map(doc_blocks_mut);
+    for b in blocks.into_iter().flatten() {
+        for k in ["cta_href", "markdown"] {
+            if let Some(v) = b["props"][k].as_str() {
+                b["props"][k] = if k == "markdown" {
+                    localize_markdown(prefix, v).into()
+                } else {
+                    localize(prefix, v).into()
+                };
             }
         }
     }
@@ -513,5 +512,5 @@ pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option
     let m = merge(&page_fields(&page), &tr);
     apply_page(&mut page, &m);
     localize_page(&mut page, &format!("/{}", lang.as_str()));
-    lenient_page(&page)
+    Page::lenient(&page)
 }
