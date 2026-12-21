@@ -788,9 +788,9 @@ What the owner gets (switch on, or a container on the page):
 
 ### Task 16: Records, the limit, the draft pull request
 
-- [ ] **Step 1: The ADR of 5b-1 gains a section** "The switch and the editor" (B13 to B17), or a new ADR if the founder's review asked for one per pull request.
-- [ ] **Step 2: Ledger.** `KERNEL.md`: the `Change` row's kinds (ten) and the `layout` settings group under the settings row.
-- [ ] **Step 3: The limit.** Count A2; `CORE_LINE_BUDGET` = L2 + (A2 − B2), with both counts.
+- [x] **Step 1: The ADR of 5b-1 gains a section** "The switch and the editor" (B13 to B17), or a new ADR if the founder's review asked for one per pull request.
+- [x] **Step 2: Ledger.** `KERNEL.md`: the `Change` row's kinds (ten) and the `layout` settings group under the settings row.
+- [x] **Step 3: The limit.** Count A2; `CORE_LINE_BUDGET` = L2 + (A2 − B2), with both counts.
 - [ ] **Step 4: The whole set once:** as Task 9 Step 5, plus `cargo test -p karb-core --test settings --test settings_form --test changeset` and the vitest suite.
 - [ ] **Step 5: Push and open the draft** with `--base feat/ui-layout --head feat/ui-layout-edit`, title `feat(dashboard): arrange a page: the page builder switch, wrap and the outline (UI primitives stage 5b-2) (#670)`; the body as Task 9's, with the `settings.json` diff summary and B13 to B17.
 
