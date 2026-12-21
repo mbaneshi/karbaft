@@ -53,6 +53,9 @@
 
 	/** The form as typed, for the live preview of a page. */
 	let live = $state<Record<string, unknown> | null>(null);
+	/** The form differs from what was saved or loaded: a revert would drop these edits. */
+	let liveBase = $state<string | null>(null);
+	const formDirty = $derived(restored || (live !== null && liveBase !== null && JSON.stringify(live) !== liveBase));
 	let sheet = $state(false);
 	/** Which way in is shown; both stay mounted so typing in the form survives a switch. */
 	let way = $state<'talk' | 'form'>('talk');
@@ -102,6 +105,7 @@
 			draftStart = saved;
 			journal.reset(docOf(saved));
 			formKey++;
+			liveBase = null;
 			info = found;
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -160,6 +164,7 @@
 			restored = false;
 			journal.reset(docOf(saved));
 			formKey++;
+			liveBase = null;
 			void loadHistory();
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -188,6 +193,7 @@
 		saved = r.data;
 		restored = false;
 		journal.reset(docOf(saved));
+		liveBase = live === null ? null : JSON.stringify(live);
 		toasts.show(ENTITIES.saved, 'success');
 		void loadHistory();
 	}
@@ -203,6 +209,7 @@
 		restored = true;
 		journal.reset(docOf(saved));
 		formKey++;
+			liveBase = null;
 	}
 
 	const title = $derived.by(() => {
@@ -271,7 +278,10 @@
 					{ondeleted}
 					oncancel={() => goto(listHref)}
 					onreload={load}
-					onchange={(d) => (live = d)}
+					onchange={(d) => {
+						if (liveBase === null) liveBase = JSON.stringify(d);
+						live = d;
+					}}
 				/>
 			{/key}
 			</div>
@@ -316,7 +326,7 @@
 
 {#snippet historyPanel()}
 	{#if type === 'page'}
-		<DocHistory kind="page" {id} head={version} onreverted={() => load()} older={{ revisions: history, onrestore: restore }} />
+		<DocHistory kind="page" {id} head={version} dirty={formDirty} onreverted={() => load()} older={{ revisions: history, onrestore: restore }} />
 	{:else}
 		<Revisions revisions={history} onrestore={restore} />
 	{/if}

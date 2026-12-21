@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { jalali } from './jalali';
+	import { whoActed } from './actors';
 	import { Button, Dialog, Ltr, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { Problem, NETWORK_ERROR } from '$lib/api';
@@ -20,16 +22,20 @@
 		id,
 		head,
 		onreverted,
+		dirty = false,
 		older
 	}: {
 		kind: string;
 		id: string;
 		head: number;
 		onreverted: (version: number) => void;
+		/** The form holds edits that are not saved; a revert would drop them. */
+		dirty?: boolean;
 		older?: { revisions: Revision[]; onrestore: (data: Record<string, unknown>) => void };
 	} = $props();
 
 	const PAGE = 20;
+	const MAX = 100;
 	let items = $state<DocVersionMeta[]>([]);
 	let more = $state(false);
 	let failure = $state('');
@@ -39,41 +45,47 @@
 	let target = $state<number | null>(null);
 	let confirming = $state(false);
 	let showOlder = $state(false);
+	let region = $state<HTMLElement | null>(null);
+	let problem = $state('');
+	const staleText = $derived(kind === 'settings:theme' ? DOC_HISTORY.staleTheme : DOC_HISTORY.stale);
 
 	const fail = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
-	async function load(before?: number) {
+	let latest = 0;
+	/** Loads a page of versions; an answer older than the latest request is ignored. */
+	async function load(before?: number, limit = PAGE) {
+		const mine = ++latest;
 		try {
-			const r = await documentHistory(kind, id, before === undefined ? { limit: PAGE } : { before, limit: PAGE });
+			const r = await documentHistory(kind, id, before === undefined ? { limit } : { before, limit });
+			if (mine !== latest) return;
 			items = before === undefined ? r.items : [...items, ...r.items];
-			more = r.items.length === PAGE;
+			more = r.items.length === limit;
 			failure = '';
 		} catch (e) {
+			if (mine !== latest) return;
 			failure = fail(e) || DOC_HISTORY.loadFailed;
 		}
 	}
+
+	/** Reloads what is on screen: as many versions as are loaded, not just the first page. */
+	const reload = () => load(undefined, Math.min(MAX, Math.max(PAGE, items.length)));
 
 	$effect(() => {
 		void kind;
 		void id;
 		void head;
 		stale = false;
+		problem = '';
 		viewing = null;
 		void load();
 	});
-
-	/** The author as a person: a system, assistant or visitor gets a Persian label, a person their name. */
-	function who(a: string): { label?: string; name?: string } {
-		if (a === 'system') return { label: DOC_HISTORY.actors.system };
-		if (a.startsWith('agent:')) return { label: DOC_HISTORY.actors.agent };
-		if (a === 'visitor') return { label: DOC_HISTORY.actors.visitor };
-		return { name: a };
-	}
 
 	async function view(v: number) {
 		try {
 			const r = await documentGet(kind, id, v);
 			viewing = { version: v, text: JSON.stringify(r.body, null, 2) };
+			await tick();
+			region?.querySelector('button')?.focus();
 		} catch (e) {
 			toasts.show(fail(e), 'danger', 0);
 		}
@@ -91,12 +103,14 @@
 			const r = await documentRevert(kind, id, target, head);
 			confirming = false;
 			stale = false;
+			problem = '';
 			toasts.show(DOC_HISTORY.reverted, 'success');
 			onreverted(r.version);
+			await reload();
 		} catch (e) {
 			confirming = false;
 			if (e instanceof Problem && e.code === 'entity.conflict') stale = true;
-			else toasts.show(fail(e), 'danger', 0);
+			else problem = fail(e);
 		} finally {
 			busy = false;
 		}
@@ -107,7 +121,7 @@
 			if (m.pinned) await documentUnpin(kind, id, m.version);
 			else await documentPin(kind, id, m.version);
 			toasts.show(m.pinned ? DOC_HISTORY.unkept_toast : DOC_HISTORY.kept_toast, 'success');
-			await load();
+			await reload();
 		} catch (e) {
 			toasts.show(fail(e), 'danger', 0);
 		}
@@ -117,7 +131,8 @@
 <section class="doc-history" aria-labelledby="doc-history-title">
 	<h2 id="doc-history-title">{DOC_HISTORY.title}</h2>
 	<p class="intro">{DOC_HISTORY.intro}</p>
-	{#if stale}<p class="alert" role="alert">{DOC_HISTORY.stale}</p>{/if}
+	{#if stale}<p class="alert" role="alert">{staleText}</p>{/if}
+	{#if problem}<p class="alert" role="alert">{problem}</p>{/if}
 	{#if failure}
 		<p class="alert" role="alert">{failure}</p>
 	{:else if items.length === 0}
@@ -125,7 +140,7 @@
 	{:else}
 		<ol>
 			{#each items as m (m.version)}
-				{@const by = who(m.author)}
+				{@const by = whoActed({ actor: m.author, actor_kind: m.author_kind, actor_name: m.author_name })}
 				<li>
 					<div class="what" id="doc-v-{m.version}">
 						<span class="version">{DOC_HISTORY.version(faDigits(String(m.version)))}</span>
@@ -151,7 +166,7 @@
 		{#if more}<Button variant="quiet" onclick={() => load(items[items.length - 1].version)}>{DOC_HISTORY.more}</Button>{/if}
 	{/if}
 	{#if viewing}
-		<div class="viewing">
+		<div class="viewing" role="region" aria-label={DOC_HISTORY.viewRegion} bind:this={region}>
 			<p class="muted">{DOC_HISTORY.viewing(faDigits(String(viewing.version)))}</p>
 			<pre dir="ltr">{viewing.text}</pre>
 			<Button variant="quiet" onclick={() => (viewing = null)}>{DOC_HISTORY.close}</Button>
@@ -166,6 +181,7 @@
 </section>
 
 <Dialog bind:open={confirming} title={DOC_HISTORY.revertTitle} description={DOC_HISTORY.revertText}>
+	{#if dirty}<p class="alert">{DOC_HISTORY.unsaved}</p>{/if}
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (confirming = false)}>{DOC_HISTORY.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={revert}>{DOC_HISTORY.revertConfirm}</Button>
