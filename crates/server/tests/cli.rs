@@ -809,3 +809,138 @@ async fn pack_dry_run_lists_new_pieces() {
         .unwrap();
     assert_eq!(n, 0);
 }
+
+/// A site with the page builder on, pieces `lib_row` (price_row) and
+/// `lib_outer` (a stack placing lib_row v1), and page `a` holding an
+/// instance of each; page `b` holds none. The state is closed.
+async fn seed_pieces(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into(), "settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let run = |name: &'static str, input: serde_json::Value| {
+        let (state, ctx) = (state.clone(), ctx.clone());
+        async move { state.commands.run(&ctx, name, input).await.unwrap() }
+    };
+    run(
+        "settings.update",
+        json!({"group": "layout", "value": {"enabled": true}, "version": 0}),
+    )
+    .await;
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/pieces/price_row.json"
+    ))
+    .unwrap();
+    let mut row: serde_json::Value = serde_json::from_str(&text).unwrap();
+    row["type"] = json!("lib_row");
+    run(
+        "composition.save",
+        json!({"piece": row.clone(), "base_version": 0}),
+    )
+    .await;
+    let mut outer = row;
+    outer["type"] = json!("lib_outer");
+    outer["slots"] = json!([]);
+    outer["variants"][0]["body"] = json!({"id": "wrap", "type": "stack", "props": {}, "children": [
+        {"id": "in", "type": "lib_row", "version": 1, "props": {"title": "{{props.title}}", "body": "درون"}}]});
+    run(
+        "composition.save",
+        json!({"piece": outer, "base_version": 0}),
+    )
+    .await;
+    let image = json!({"id": "i1", "type": "image",
+        "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}});
+    let a = json!({"sections": [{"blocks": [
+        {"id": "pr1", "type": "lib_row", "version": 1, "props": {"title": "یک", "body": "متن"},
+         "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [image]}]},
+        {"id": "o1", "type": "lib_outer", "version": 1, "props": {"title": "دو"}}
+    ]}]});
+    let b = json!({"sections": [{"blocks": [
+        {"id": "t2", "type": "text", "props": {"markdown": "ساده"}}
+    ]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": slug, "published": true, "doc": doc});
+        run("page.create", json!({"data": page})).await;
+    }
+    state.pool.close().await;
+    cfg
+}
+
+/// Page `slug`'s `<main>` with every `id="…"` taken out.
+async fn main_without_ids(cfg: &Path, slug: &str) -> String {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let (app, state) = build_app(Config::load(cfg).unwrap()).await.unwrap();
+    let mut req = axum::http::Request::builder()
+        .uri(format!("/{slug}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        "127.0.0.1:1".parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(body.to_vec()).unwrap();
+    state.pool.close().await;
+    let main = &html[html.find("<main").unwrap()..html.find("</main>").unwrap()];
+    let mut out = String::new();
+    let mut rest = main;
+    while let Some(k) = rest.find(" id=\"") {
+        out.push_str(&rest[..k]);
+        let tail = &rest[k + 5..];
+        rest = &tail[tail.find('"').unwrap() + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[tokio::test]
+async fn detach_all_leaves_plain_nodes_that_render_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_pieces(dir.path()).await;
+    let before = main_without_ids(&cfg, "a").await;
+    assert!(before.contains("درون") && before.contains("یک"), "{before}");
+    karb()
+        .args(["pages", "detach-all", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: detached 3\n");
+    let rows = pages(&cfg).await;
+    let (_, a, va) = &rows[0];
+    let (_, _, vb) = &rows[1];
+    assert_eq!((*va, *vb), (2, 1), "one new version for a, none for b");
+    assert!(!a.contains("\"version\"") && !a.contains("\"slot\""), "{a}");
+    assert_eq!(main_without_ids(&cfg, "a").await, before);
+}
+
+#[tokio::test]
+async fn detach_all_dry_run_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_pieces(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "detach-all", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: detached 3\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!(pages(&cfg).await, before);
+}

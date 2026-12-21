@@ -642,8 +642,8 @@ Kernel lines (estimate): about +35 (library.rs `install_batch`). Server: `pack.r
 
 **Files:** Modify `crates/server/src/pages_cli.rs` (`DetachedAll::Page { slug, detached }`, `detach_all(state, dry_run)` in the shape of `flatten`: every page holding an instance, one `page.change` of `detach` ops, outermost first, as the system actor with `page:write`), `crates/server/src/main.rs` (`PagesCommand::DetachAll { config, dry_run }`); tests in `crates/server/tests/cli.rs`.
 
-- [ ] **Step 1: Write the failing tests:** `detach_all_leaves_plain_nodes_that_render_the_same` (a page with two instances, one nested in a piece; the body HTML before and after differs only in ids of the detached nodes: compare with ids stripped; no stored block has `version` or a `slot` child; one revision per page); `detach_all_dry_run_writes_nothing` (same seed, `--dry-run`: the line per page and "dry run: nothing written"; the stored doc is byte for byte the same).
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-server --test cli`. **Step 5: Commit** `feat(cli): karb pages detach-all to back pieces out (#670)`.
+- [x] **Step 1: Write the failing tests:** `detach_all_leaves_plain_nodes_that_render_the_same` (a page with two instances, one nested in a piece; the body HTML before and after differs only in ids of the detached nodes: compare with ids stripped; no stored block has `version` or a `slot` child; one revision per page); `detach_all_dry_run_writes_nothing` (same seed, `--dry-run`: the line per page and "dry run: nothing written"; the stored doc is byte for byte the same).
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-server --test cli`. **Step 5: Commit** `feat(cli): karb pages detach-all to back pieces out (#670)`.
 
 Server lines (estimate): about +70.
 
