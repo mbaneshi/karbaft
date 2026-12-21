@@ -27,7 +27,7 @@ CREATE TABLE document_pin (
     id TEXT NOT NULL,
     version INTEGER NOT NULL,
     label TEXT CHECK (label IS NULL OR length(label) <= 60),
-    by TEXT NOT NULL,
+    pinned_by TEXT NOT NULL,
     at TEXT NOT NULL,
     PRIMARY KEY (kind, id, version)
 );

@@ -27,15 +27,20 @@ type MetaRow = (
     Option<String>,
 );
 
-const COLS: &str = "v.version, v.hash, v.author, v.at, v.ops IS NOT NULL, p.label, p.by, p.at";
+const COLS: &str =
+    "v.version, v.hash, v.author, v.at, v.ops IS NOT NULL, p.label, p.pinned_by, p.at";
 const FROM: &str = "FROM document_version v
                     LEFT JOIN document_pin p
                       ON p.kind = v.kind AND p.id = v.id AND p.version = v.version";
 
 fn meta(r: MetaRow) -> VersionMeta {
-    let (version, hash, author, at, has_ops, label, by, pin_at) = r;
-    let pinned = match (by, pin_at) {
-        (Some(by), Some(at)) => Some(Pin { label, by, at }),
+    let (version, hash, author, at, has_ops, label, pinned_by, pin_at) = r;
+    let pinned = match (pinned_by, pin_at) {
+        (Some(pinned_by), Some(at)) => Some(Pin {
+            label,
+            pinned_by,
+            at,
+        }),
         _ => None,
     };
     VersionMeta {
@@ -79,28 +84,16 @@ pub(super) async fn has_version<'c>(
     Ok(n > 0)
 }
 
-/// Inserts the version, then creates the document row (`new`) or moves its
-/// head.
+/// Creates the document row (`new`) or moves its head, then inserts the
+/// version.
 pub(super) async fn insert_version(
     conn: &mut SqliteConnection,
     new: bool,
     v: &NewVersion<'_>,
 ) -> anyhow::Result<()> {
-    sqlx::query(
-        "INSERT INTO document_version (kind, id, version, body, ops, hash, author, cause, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(v.kind)
-    .bind(v.id)
-    .bind(v.version)
-    .bind(&v.body)
-    .bind(&v.ops)
-    .bind(&v.hash)
-    .bind(v.author)
-    .bind(v.cause)
-    .bind(v.at)
-    .execute(&mut *conn)
-    .await?;
+    // The head moves first and the version row is written last: a refused
+    // head move leaves nothing behind. A failed version insert after it
+    // leaves the moved head, which the caller's rollback undoes.
     if new {
         sqlx::query("INSERT INTO document (kind, id, head, created_at) VALUES (?, ?, ?, ?)")
             .bind(v.kind)
@@ -127,6 +120,21 @@ pub(super) async fn insert_version(
             v.id
         );
     }
+    sqlx::query(
+        "INSERT INTO document_version (kind, id, version, body, ops, hash, author, cause, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(v.kind)
+    .bind(v.id)
+    .bind(v.version)
+    .bind(&v.body)
+    .bind(&v.ops)
+    .bind(&v.hash)
+    .bind(v.author)
+    .bind(v.cause)
+    .bind(v.at)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -160,19 +168,19 @@ pub(super) async fn pin(
     id: &str,
     version: i64,
     label: Option<&str>,
-    by: &str,
+    pinned_by: &str,
     at: &str,
 ) -> anyhow::Result<()> {
     sqlx::query(
-        "INSERT INTO document_pin (kind, id, version, label, by, at) VALUES (?, ?, ?, ?, ?, ?)
+        "INSERT INTO document_pin (kind, id, version, label, pinned_by, at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (kind, id, version) DO UPDATE SET label = excluded.label,
-             by = excluded.by, at = excluded.at",
+             pinned_by = excluded.pinned_by, at = excluded.at",
     )
     .bind(kind)
     .bind(id)
     .bind(version)
     .bind(label)
-    .bind(by)
+    .bind(pinned_by)
     .bind(at)
     .execute(conn)
     .await?;
@@ -202,18 +210,19 @@ pub(super) async fn prune(
     cutoff: &str,
     keep: i64,
 ) -> anyhow::Result<u64> {
+    // Versions are contiguous up to `head` (record_in accepts only head + 1
+    // and prune never removes the newest), so "among the newest `keep`" is
+    // `version > head - keep`. The `at` index narrows the scan.
     Ok(sqlx::query(
         "DELETE FROM document_version
-         WHERE (kind, id, version) IN (
-             SELECT r.kind, r.id, r.version FROM (
-                 SELECT kind, id, version, at,
-                        ROW_NUMBER() OVER (PARTITION BY kind, id ORDER BY version DESC) AS rn
-                 FROM document_version
-             ) r
-             WHERE r.rn > ?2 AND r.at < ?1
-               AND NOT EXISTS (SELECT 1 FROM document_pin p
-                               WHERE p.kind = r.kind AND p.id = r.id AND p.version = r.version)
-         )",
+         WHERE at < ?1
+           AND version <= (SELECT d.head FROM document d
+                           WHERE d.kind = document_version.kind
+                             AND d.id = document_version.id) - ?2
+           AND NOT EXISTS (SELECT 1 FROM document_pin p
+                           WHERE p.kind = document_version.kind
+                             AND p.id = document_version.id
+                             AND p.version = document_version.version)",
     )
     .bind(cutoff)
     .bind(keep)

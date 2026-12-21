@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 use karb_core::auth::Actor;
 use karb_core::clock::Clock;
 use karb_core::ctx::Ctx;
-use karb_core::document::{self, DocWrite, Documents};
+use karb_core::document::{self, DocError, DocWrite, Documents};
 use karb_core::ids::UuidV7;
 use karb_core::proposal::canonical_hash;
 use serde_json::{Value, json};
@@ -139,9 +139,17 @@ async fn ops_are_kept_when_given() {
 async fn a_gap_or_repeat_is_refused() {
     let t = setup().await;
     record(&t, "p1", 1).await.unwrap();
-    assert!(record(&t, "p1", 3).await.is_err());
-    assert!(record(&t, "p1", 1).await.is_err());
-    assert!(record(&t, "p2", 0).await.is_err());
+    for (id, v, head) in [("p1", 3, Some(1)), ("p1", 1, Some(1)), ("p2", 0, None)] {
+        let err = record(&t, id, v).await.unwrap_err();
+        match err.downcast_ref::<DocError>() {
+            Some(DocError::OutOfOrder {
+                head: h, version, ..
+            }) => {
+                assert_eq!((*h, *version), (head, v));
+            }
+            other => panic!("{id} v{v}: expected OutOfOrder, got {other:?} ({err})"),
+        }
+    }
     assert_eq!(versions(&t, "p1").await, [1]);
     assert_eq!(t.docs.head("page", "p1").await.unwrap(), Some(1));
 }
@@ -218,7 +226,7 @@ async fn pins_are_shown_and_labels_are_short() {
     let hist = t.docs.history("page", "p1", None, 100).await.unwrap();
     let pin = hist[0].pinned.as_ref().unwrap();
     assert_eq!(pin.label.as_deref(), Some("launch"));
-    assert_eq!(pin.by, Actor::system().sub);
+    assert_eq!(pin.pinned_by, Actor::system().sub);
 
     let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     document::unpin_in(&mut tx, "page", "p1", 1).await.unwrap();
@@ -243,7 +251,23 @@ async fn prune_keeps_pinned_newest_and_recent() {
     for v in 1..=5 {
         record(&t, "p2", v).await.unwrap();
     }
+    // Thirty versions, all younger than 90 days: none goes, though only 20
+    // are the newest.
+    *t.clock.0.lock().unwrap() = start() - Duration::days(89);
+    for v in 1..=30 {
+        record(&t, "p3", v).await.unwrap();
+    }
+    // The boundary: version 1 just past 90 days goes, version 2 exactly at
+    // 90 days stays; 3 to 22 are the newest 20.
+    let cutoff = start() - Duration::days(90);
+    *t.clock.0.lock().unwrap() = cutoff - Duration::milliseconds(1);
+    record(&t, "p4", 1).await.unwrap();
+    *t.clock.0.lock().unwrap() = cutoff;
+    record(&t, "p4", 2).await.unwrap();
     *t.clock.0.lock().unwrap() = start();
+    for v in 3..=22 {
+        record(&t, "p4", v).await.unwrap();
+    }
 
     let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     document::pin_in(&mut tx, &t.ctx, "page", "p1", 3, None)
@@ -253,8 +277,8 @@ async fn prune_keeps_pinned_newest_and_recent() {
     tx.commit().await.unwrap();
 
     // Kept: pinned (3), the newest 20 (21 to 40), younger than 90 days
-    // (31 to 40). Gone: 1, 2 and 4 to 20.
-    assert_eq!(gone, 19);
+    // (31 to 40). Gone: 1, 2 and 4 to 20 of p1, and 1 of p4.
+    assert_eq!(gone, 20);
     let mut kept = versions(&t, "p1").await;
     kept.reverse();
     let mut want = vec![3];
@@ -262,6 +286,10 @@ async fn prune_keeps_pinned_newest_and_recent() {
     assert_eq!(kept, want);
     assert_eq!(versions(&t, "p2").await, [5, 4, 3, 2, 1]);
     assert_eq!(t.docs.head("page", "p1").await.unwrap(), Some(40));
+    assert_eq!(versions(&t, "p3").await.len(), 30);
+    let p4 = versions(&t, "p4").await;
+    assert_eq!(p4.len(), 21);
+    assert_eq!(p4.last(), Some(&2));
 }
 
 #[tokio::test]
