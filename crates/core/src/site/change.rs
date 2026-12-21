@@ -4,7 +4,7 @@
 //! editor and the assistant both edit a page through it
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
-use super::blocks::reads_of;
+use super::blocks::{acts_of, reads_of};
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
 use super::page::{Block, Page, PageDoc};
 use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
@@ -55,10 +55,18 @@ pub enum ChangeOp {
         #[serde(default)]
         bind: Option<Value>,
     },
+    /// Replaces what a block that acts runs; `None` (null) clears it.
+    On {
+        id: String,
+        #[serde(default)]
+        on: Option<Value>,
+    },
 }
 
 /// The kinds, in this order; the shared case file lists the same.
-pub const KINDS: [&str; 7] = ["add", "remove", "move", "set", "style", "variant", "bind"];
+pub const KINDS: [&str; 8] = [
+    "add", "remove", "move", "set", "style", "variant", "bind", "on",
+];
 
 pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     let mut e = FieldErrors::default();
@@ -86,8 +94,8 @@ fn merge(into: &Value, patch: &Map<String, Value>) -> Value {
 }
 
 /// A new node and everything inside it: ids well formed and free, nesting
-/// accepted, `bind` only on a block that reads, no `on`, style only where
-/// allowed, props objects.
+/// accepted, `bind` only on a block that reads, `on` only on one that acts,
+/// style only where allowed, props objects.
 fn check_new(
     tree: &Node,
     parent: &str,
@@ -111,8 +119,8 @@ fn check_new(
             ("node.taken", "/id", "this id is already used on the page")
         } else if n.bind.is_some() && reads_of(&n.type_).is_none() {
             ("node.bind", "", "only a block that reads may bind")
-        } else if n.on.is_some() {
-            ("node.on", "", "on waits for map stage 4")
+        } else if n.on.is_some() && acts_of(&n.type_).is_none() {
+            ("node.on", "", "only a block that acts may carry on")
         } else if !fits(n) {
             (
                 "style.not_allowed",
@@ -320,6 +328,17 @@ fn apply_one(
             }
             tree.at_mut(&path).expect("path").bind = bind.clone().filter(|b| !b.is_null());
         }
+        ChangeOp::On { id, on } => {
+            let (path, n) = found(tree, id, at, "id")?;
+            if acts_of(&n.type_).is_none() {
+                return Err(one(
+                    &format!("{at}/on"),
+                    "node.on",
+                    "only a block that acts may carry on",
+                ));
+            }
+            tree.at_mut(&path).expect("path").on = on.clone().filter(|o| !o.is_null());
+        }
     }
     Ok(())
 }
@@ -458,6 +477,7 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
     );
     leaf.style = block.style;
     leaf.bind = block.bind.clone();
+    leaf.on = block.on.clone();
     section.children = vec![leaf];
     let op = ChangeOp::Add {
         parent: node::ROOT_ID.to_owned(),
@@ -579,7 +599,7 @@ struct AddBlock(Store);
 #[async_trait]
 impl Command for PageChange {
     const NAME: &'static str = "page.change";
-    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind), applied in order and checked once; optimistic lock by version.";
+    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on), applied in order and checked once; optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = PageChangeInput;

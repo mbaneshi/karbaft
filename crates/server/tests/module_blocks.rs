@@ -133,6 +133,7 @@ impl Module for Mod {
                         default_limit: 1,
                         where_props: &[],
                     }),
+                    acts: None,
                 },
             },
             group_label: "گروه",

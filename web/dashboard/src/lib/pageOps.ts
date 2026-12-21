@@ -16,6 +16,8 @@ export interface PageBlock {
 	style?: Record<string, unknown>;
 	/** What a block that reads shows (stage 4a); absent: its props decide. */
 	bind?: Record<string, unknown>;
+	/** What a block that acts runs (stage 4b); absent: its props decide. */
+	on?: Record<string, unknown>;
 }
 
 export interface DocSection {
@@ -47,6 +49,7 @@ export interface PageNode {
 	props: Record<string, unknown>;
 	style?: Record<string, unknown>;
 	bind?: Record<string, unknown>;
+	on?: Record<string, unknown>;
 	children?: PageNode[];
 }
 
@@ -57,9 +60,10 @@ export type PageOp =
 	| { op: 'set'; id: string; props: Record<string, unknown> }
 	| { op: 'style'; id: string; style: Record<string, unknown> }
 	| { op: 'variant'; id: string; variant: string | null }
-	| { op: 'bind'; id: string; bind: Record<string, unknown> | null };
+	| { op: 'bind'; id: string; bind: Record<string, unknown> | null }
+	| { op: 'on'; id: string; on: Record<string, unknown> | null };
 
-export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind'];
+export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on'];
 
 /** The page itself, as a parent. */
 const ROOT = '';
@@ -127,7 +131,8 @@ const sectionStyle = (s: DocSection): Record<string, unknown> => {
 function blockNode(b: PageBlock): PageNode {
 	const style = b.style && Object.keys(b.style).length ? { style: b.style } : {};
 	const bind = b.bind ? { bind: b.bind } : {};
-	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), props: b.props ?? {}, ...style, ...bind };
+	const on = b.on ? { on: b.on } : {};
+	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), props: b.props ?? {}, ...style, ...bind, ...on };
 }
 
 function sectionNode(s: DocSection, blocks: PageBlock[]): PageNode {
@@ -149,7 +154,7 @@ function sectionNode(s: DocSection, blocks: PageBlock[]): PageNode {
  * copy, an `add` for a new node (a new section carries its new blocks) and
  * a `move` when a node's parent or previous sibling differs; (3) for each
  * node kept, in document order: `variant`, then `style`, then `set`, then
- * `bind` (the whole binding, or null to clear it).
+ * `bind` (the whole binding, or null to clear it), then `on` (likewise).
  */
 export function diffDoc(before: Doc, after: Doc): PageOp[] {
 	const ops: PageOp[] = [];
@@ -256,6 +261,7 @@ export function diffDoc(before: Doc, after: Doc): PageOp[] {
 			const props = changed(was.props ?? {}, b.props ?? {});
 			if (Object.keys(props).length) ops.push({ op: 'set', id: b.id, props });
 			if (!equal(was.bind ?? null, b.bind ?? null)) ops.push({ op: 'bind', id: b.id, bind: b.bind ?? null });
+			if (!equal(was.on ?? null, b.on ?? null)) ops.push({ op: 'on', id: b.id, on: b.on ?? null });
 		}
 	}
 	return ops;

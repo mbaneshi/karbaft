@@ -115,6 +115,7 @@ pub fn products_section() -> ModuleBlock {
                     default_limit: 6,
                     where_props: &[("category", "category")],
                 }),
+                acts: None,
             },
         },
         group_label: "فروشگاه",

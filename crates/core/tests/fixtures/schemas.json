@@ -28,6 +28,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "on": {
+            "description": "What the block runs instead of its Definition's default (map stage\n4); stored and checked like `bind`."
+          },
           "props": true,
           "style": {
             "anyOf": [
@@ -317,6 +320,7 @@
     "properties": {
       "doc": {
         "$ref": "#/$defs/PageDoc",
+        "x-actions": [],
         "x-block-groups": [
           {
             "id": "intro",
@@ -2024,6 +2028,18 @@
             "version": 1
           },
           {
+            "acts": {
+              "consent_variants": [
+                "compact"
+              ],
+              "posts": [
+                "name",
+                "phone",
+                "message",
+                "consent"
+              ],
+              "target_prop": "target"
+            },
             "description": "The contact form: name, phone and message, saved as a lead. Needs the leads module.",
             "fixtures": [
               {

@@ -99,6 +99,7 @@ fn bat_block(type_: &'static str, source: &'static str) -> ModuleBlock {
                     default_limit: 1,
                     where_props: &[],
                 }),
+                acts: None,
             },
         },
         group_label: "آزمون",

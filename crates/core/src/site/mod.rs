@@ -1,6 +1,7 @@
 //! The site model: pages built from blocks, blog posts and theme tokens.
 //! A kernel module (compile-time like any other) the public renderer reads.
 
+pub mod action;
 pub mod blocks;
 pub mod change;
 pub mod chrome;
@@ -12,9 +13,9 @@ pub mod theme;
 pub mod translatable;
 
 pub use blocks::{
-    BlockData, BlockDef, GROUPS, ModuleBlock, Slot, Variant, all_blocks, block_def, block_errors,
-    builtin_blocks, module_block, module_block_catalogue, module_block_groups, props_valid,
-    reads_of,
+    BlockData, BlockDef, GROUPS, ModuleBlock, Slot, Variant, acts_of, all_blocks, block_def,
+    block_errors, builtin_blocks, module_block, module_block_catalogue, module_block_groups,
+    props_valid, reads_of,
 };
 pub use chrome::ChromeSettings;
 pub use node::{Node, Style};

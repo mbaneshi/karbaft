@@ -11,6 +11,7 @@
 //! performance or security fixes. Variants are never removed while a page
 //! may use one; `deprecated` hides one from the catalogue instead.
 
+use super::action::BlockAct;
 use super::source::BlockRead;
 use crate::definition::{Definition, Kind, Translatable, VariantInfo, translatable};
 use schemars::JsonSchema;
@@ -69,15 +70,20 @@ pub struct BlockDef {
     pub data: BlockData,
 }
 
-/// What a block reads beside its props (map stage 4).
+/// What a block reads and runs beside its props (map stage 4).
 #[derive(Debug, Clone, Copy)]
 pub struct BlockData {
     /// The source it reads and how its props make the default binding.
     pub reads: Option<BlockRead>,
+    /// What it runs when a visitor submits it, and what its template posts.
+    pub acts: Option<BlockAct>,
 }
 
 impl BlockData {
-    pub const NONE: BlockData = BlockData { reads: None };
+    pub const NONE: BlockData = BlockData {
+        reads: None,
+        acts: None,
+    };
 }
 
 impl Slot {
@@ -132,6 +138,10 @@ impl BlockDef {
             reads: self.data.reads.map(|r| {
                 json!({"source": r.source, "limit_prop": r.limit_prop,
                        "default_limit": r.default_limit, "where_props": r.where_props})
+            }),
+            acts: self.data.acts.map(|a| {
+                json!({"target_prop": a.target_prop, "posts": a.posts,
+                       "consent_variants": a.consent_variants})
             }),
         }
     }
@@ -288,6 +298,15 @@ pub fn reads_of(type_: &str) -> Option<BlockRead> {
     match all_blocks().iter().find(|b| b.type_ == type_) {
         Some(b) => b.data.reads,
         None => module_block(type_)?.0.data.reads,
+    }
+}
+
+/// What a block type runs (built in or from a module); `None` for a type
+/// that runs nothing and for an unknown type.
+pub fn acts_of(type_: &str) -> Option<BlockAct> {
+    match all_blocks().iter().find(|b| b.type_ == type_) {
+        Some(b) => b.data.acts,
+        None => module_block(type_)?.0.data.acts,
     }
 }
 
@@ -984,6 +1003,7 @@ pub fn all_blocks() -> &'static [BlockDef] {
                         default_limit: 3,
                         where_props: &[],
                     }),
+                    acts: None,
                 },
             },
             BlockDef {
@@ -1000,7 +1020,14 @@ pub fn all_blocks() -> &'static [BlockDef] {
                 ],
                 slot: Slot::Page,
                 version: 1,
-                data: BlockData::NONE,
+                data: BlockData {
+                    reads: None,
+                    acts: Some(BlockAct {
+                        target_prop: "target",
+                        posts: &["name", "phone", "message", "consent"],
+                        consent_variants: &["compact"],
+                    }),
+                },
             },
             BlockDef {
                 type_: "booking",

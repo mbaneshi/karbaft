@@ -685,6 +685,8 @@ The body follows `.github/pull_request_template.md`: what and why, `Part of #670
 
 Create the worktree `.worktrees/ui-stage4-action` on a new branch `feat/ui-binding-action` from `origin/feat/ui-binding` (copy `.sid-identity` and `.envrc`, `direnv allow .`, add the lane to `~/.local/share/karbaft-ops/lanes.tsv`). Raise `CORE_LINE_BUDGET` by 500 as working room ("Task 15 sets the measured number") and commit it alone. Run `cargo test -p karb-server --test binding_snapshots --test forms --test module_pages`; expected: all pass.
 
+(Done: the worktree was made from part 4a's head and the three test binaries passed. The working-room commit was skipped by the brief: the limit rises by exactly the lines each commit adds.)
+
 ### Task 10: `on` in the kernel: the shape, the paths, the intake registry, the check
 
 **Files:**
@@ -769,7 +771,7 @@ pub const KINDS: [&str; 8] = ["add", "remove", "move", "set", "style", "variant"
 
 Edits of earlier tests: `crates/core/tests/node.rs: from_node_refuses_what_todays_shape_cannot_hold`: the `on` on `children[0].children[0]` (the hero `h1` of `two_level`, which does not act) stays `node.on`; add an `on` on a form block, which `from_node` accepts. `crates/core/tests/page_change.rs: the_errors_name_the_op`: the `add` of a text node with `on` stays `node.on`.
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/action.rs` (a test module with an intake entity `t_lead`, `INTAKE_FIELDS` `["name", "phone", "message", "consent", "page"]`, and a non-intake entity `t_note`, booted with the `boot` helper copied from `crates/core/tests/module_blocks.rs`)
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/action.rs` (a test module with an intake entity `t_lead`, `INTAKE_FIELDS` `["name", "phone", "message", "consent", "page"]`, and a non-intake entity `t_note`, booted with the `boot` helper copied from `crates/core/tests/module_blocks.rs`)
 
 ```rust
 #[test] fn an_expression_that_is_not_a_path_is_refused() { /* the thirteen strings of row 3, each with its code */ }
@@ -793,11 +795,11 @@ Edits of earlier tests: `crates/core/tests/node.rs: from_node_refuses_what_today
 
 Add to `page_ops.json`: `"on"` at the end of `kinds`, and two cases: "narrow a form" (`[{op: "on", id: "contact-form", on: {submit: {command: "lead.intake", input: {name: "{{form.name}}", phone: "{{form.phone}}"}}}}]`) and "clear an action" (`on: null`).
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test action --test node --test page_change --test definition`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Refresh `schemas.json` on purpose**, as in Task 3: only `Block.on`, the form entry's `acts` and `x-actions`, page half only.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test action --test source --test node --test page_change --test definition --test site --test site_edit --test changeset --test theme_scale --test public_pages --test module && cargo test -p karb-server --test binding_snapshots --test page_snapshots --test forms --test module_pages --test pack_targets --test h0_safety`. Expected: all pass; every golden unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test action --test node --test page_change --test definition`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Refresh `schemas.json` on purpose**, as in Task 3: only `Block.on`, the form entry's `acts` and `x-actions`, page half only.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test action --test source --test node --test page_change --test definition --test site --test site_edit --test changeset --test theme_scale --test public_pages --test module && cargo test -p karb-server --test binding_snapshots --test page_snapshots --test forms --test module_pages --test pack_targets --test h0_safety`. Expected: all pass; every golden unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): a form may carry an action: an intake command with its input as paths, checked at save (#670)"
