@@ -1,0 +1,2 @@
+{%- set l = block.props.level if block.props.level in [1, 2, 3, 4] else 2 -%}
+<h{{ l }} id="{{ block.id }}" class="block l-heading">{{ block.props.text }}</h{{ l }}>

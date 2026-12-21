@@ -198,3 +198,39 @@ fn a_layout_style_key_must_be_known() {
         assert!(e.contains("base block text") && e.contains(why), "{e}");
     }
 }
+
+#[test]
+fn the_primitives_declare_their_layout() {
+    karb_module_blocks::install();
+    let def = |t: &str| {
+        builtin_blocks()
+            .into_iter()
+            .find(|b| b.type_ == t)
+            .unwrap_or_else(|| panic!("{t} is in the catalogue"))
+    };
+    for (t, own) in [
+        ("stack", &["direction", "gap", "align", "justify"][..]),
+        ("grid", &["columns", "tracks", "gap", "align"][..]),
+        (
+            "box",
+            &[
+                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+            ][..],
+        ),
+    ] {
+        let b = def(t);
+        assert_eq!(b.group, "layout", "{t}");
+        assert_eq!(b.layout.accepts, Accepts::PageBlocks, "{t}");
+        assert_eq!(b.layout.style, own, "{t}");
+    }
+    for t in ["heading", "button", "divider"] {
+        let b = def(t);
+        assert_eq!(b.group, "layout", "{t}");
+        assert_eq!(b.layout.accepts, Accepts::Nothing, "{t}");
+        assert!(b.layout.style.is_empty(), "{t}");
+        assert!(b.describe().get("accepts").is_none(), "{t}");
+    }
+    let d = def("stack").describe();
+    assert_eq!(d["accepts"], json!("page"));
+    assert_eq!(d["style"], json!(["direction", "gap", "align", "justify"]));
+}

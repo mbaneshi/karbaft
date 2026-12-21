@@ -206,5 +206,48 @@ fn every_catalogue_template_is_in_the_default_theme() {
             n += 1;
         }
     }
-    assert_eq!(n, 39, "every variant of the 19 built-in types");
+    assert_eq!(n, 45, "every variant of the 25 built-in types");
+}
+
+/// The six layout primitives (UI primitives stage 5b, decision B11): each
+/// entry as `the_catalogue_is_unchanged` describes one, with its whole
+/// Definition, and its validation lines as `block_validation_is_unchanged`
+/// writes them.
+#[tokio::test]
+async fn the_layout_catalogue_is_stable() {
+    let (_app, _dir, _state) = booted().await;
+    let layout: Vec<_> = all_blocks()
+        .into_iter()
+        .filter(|b| b.group == "layout")
+        .collect();
+    assert_eq!(layout.len(), 6);
+    let mut entries = vec![];
+    let mut lines = String::new();
+    for b in layout {
+        let variants: Vec<Value> = b
+            .variants
+            .iter()
+            .map(|v| json!({"id": v.id, "template": v.template, "deprecated": v.deprecated}))
+            .collect();
+        entries.push(json!({
+            "type": b.type_,
+            "slot": b.slot.name(),
+            "version": b.version,
+            "variants": variants,
+            "translatable": translatable(b.type_),
+            "fixture": b.fixture(),
+            "definition": b.describe(),
+        }));
+        let (t, fixture) = (b.type_, b.fixture());
+        lines += &format!("{t} fixture {}\n", errors(t, fixture));
+        lines += &format!("{t} empty {}\n", errors(t, &json!({})));
+        let mut unknown = fixture.clone();
+        unknown["zz_unknown"] = json!(1);
+        lines += &format!("{t} unknown {}\n", errors(t, &unknown));
+    }
+    golden(
+        "layout_catalogue.json",
+        &(serde_json::to_string_pretty(&entries).unwrap() + "\n"),
+    );
+    golden("layout_block_errors.txt", &lines);
 }
