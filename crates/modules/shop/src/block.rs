@@ -4,7 +4,7 @@
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
-    BlockData, BlockDef, BlockRead, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
+    BlockData, BlockDef, BlockRead, Lang, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
     SourceQuery, Value, Variant, json,
 };
 use schemars::JsonSchema;
@@ -51,7 +51,9 @@ const VARIANTS: &[Variant] = &[
     },
 ];
 
-/// The fields of a product a visitor sees, as `/products` shows them.
+/// The fields of a product a visitor sees, as `/products` shows them, then
+/// four made from them for a repeated card (UI primitives stage 5e, #670):
+/// `href`, `image`, `price` and `stock_note` (see [`with_ready_fields`]).
 const FIELDS: &[&str] = &[
     "slug",
     "name",
@@ -60,6 +62,10 @@ const FIELDS: &[&str] = &[
     "in_stock",
     "photo",
     "category",
+    "href",
+    "image",
+    "price",
+    "stock_note",
 ];
 
 /// Published products of published categories, newest first, optionally of
@@ -77,8 +83,53 @@ fn products<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             after: None,
         };
         let data = load_catalogue(read.conn(), &input).await?;
-        Ok(data["products"].clone())
+        let prefix = match q.lang {
+            Some(l) if l != Lang::Fa => format!("/{}", l.as_str()),
+            _ => String::new(),
+        };
+        let items = data["products"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| with_ready_fields(p.clone(), &prefix))
+            .collect();
+        Ok(Value::Array(items))
     })
+}
+
+/// A product with the values a repeated card shows as they are: `href`
+/// (its page, under the language prefix), `image` (its first photo at card
+/// width; absent without one), `price` (Toman text; absent when the price
+/// is 0) and `stock_note` («ناموجود»; absent when in stock). An absent
+/// field leaves the node that shows it out of the card.
+fn with_ready_fields(mut p: Value, prefix: &str) -> Value {
+    let slug = p["slug"].as_str().unwrap_or_default().to_owned();
+    p["href"] = json!(format!("{prefix}/products/{slug}"));
+    if let Some(photo) = p["photo"].as_str().filter(|s| !s.is_empty()) {
+        p["image"] = json!(format!("/media/{photo}?w=640"));
+    }
+    let rial = p["price_rial"].as_i64().unwrap_or(0);
+    if rial > 0 {
+        p["price"] = json!(toman(rial));
+    }
+    if p["in_stock"] == json!(false) {
+        p["stock_note"] = json!("ناموجود");
+    }
+    p
+}
+
+/// Whole rials as Toman text with Persian digits and «٬» every three
+/// digits: what the server's `toman` filter writes.
+fn toman(rial: i64) -> String {
+    let digits = (rial / 10).to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push('٬');
+        }
+        out.push(c);
+    }
+    format!("{} تومان", karb_core::sdk::jalali::persian_digits(&out))
 }
 
 /// `shop.products`: the public read the product section shows.
@@ -121,5 +172,31 @@ pub fn products_section() -> ModuleBlock {
         },
         group_label: "فروشگاه",
         fixture: json!({"limit": 6}),
+    }
+}
+
+#[cfg(test)]
+mod ready_field_tests {
+    use super::*;
+
+    /// The same strings the server's `plans::toman` gives for these values
+    /// (its own test `numbers_and_money`).
+    #[test]
+    fn toman_reads_like_the_server() {
+        assert_eq!(toman(1_500_000), "۱۵۰٬۰۰۰ تومان");
+        assert_eq!(toman(120), "۱۲ تومان");
+        assert_eq!(toman(10_000_000_000), "۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان");
+    }
+
+    #[test]
+    fn absent_values_stay_absent() {
+        let p = with_ready_fields(
+            json!({"slug": "a", "price_rial": 0, "in_stock": true, "photo": null}),
+            "",
+        );
+        assert_eq!(p["href"], "/products/a");
+        for k in ["image", "price", "stock_note"] {
+            assert!(p.get(k).is_none(), "{k}");
+        }
     }
 }

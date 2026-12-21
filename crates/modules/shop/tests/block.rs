@@ -136,6 +136,12 @@ async fn the_source_is_declared_and_public_fields_only() {
         "in_stock",
         "photo",
         "category",
+        // Made from the fields above (UI primitives stage 5e); image, price
+        // and stock_note are absent when there is nothing to show.
+        "href",
+        "image",
+        "price",
+        "stock_note",
     ];
     assert_eq!(d.fields, fields);
     assert_eq!((d.filters, d.max_limit), (&["category"][..], 24));
@@ -147,9 +153,9 @@ async fn the_source_is_declared_and_public_fields_only() {
             .keys()
             .map(String::as_str)
             .collect();
-        keys.sort_unstable();
-        let mut want = fields.to_vec();
-        want.sort_unstable();
-        assert_eq!(keys, want, "{item}");
+        assert!(keys.iter().all(|k| fields.contains(k)), "{item}");
+        for always in &fields[..8] {
+            assert!(keys.contains(always), "{always}: {item}");
+        }
     }
 }

@@ -485,7 +485,9 @@ async fn module_public_pages_are_reviewed() {
 /// visitor. A new source fails `public_sources_are_reviewed` until it is
 /// added here with a reason.
 const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
-    // Published products of published categories; the same fields /products shows.
+    // Published products of published categories; the same fields /products shows,
+    // then four made from them on the server (stage 5e): the page address, the
+    // first photo's address, the Toman text of the price, the out-of-stock note.
     (
         "shop",
         "shop.products",
@@ -498,15 +500,28 @@ const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
             "in_stock",
             "photo",
             "category",
+            "href",
+            "image",
+            "price",
+            "stock_note",
         ],
         cfg!(feature = "shop"),
     ),
-    // Published posts; the same text /blog shows.
+    // Published posts; the same text /blog shows, then three made from it on the
+    // server (stage 5e): the post's address, its day, its first-line summary.
     (
         "site",
         "site.posts",
         "post",
-        &["slug", "title", "body", "published_at"],
+        &[
+            "slug",
+            "title",
+            "body",
+            "published_at",
+            "href",
+            "date",
+            "excerpt",
+        ],
         true,
     ),
 ];

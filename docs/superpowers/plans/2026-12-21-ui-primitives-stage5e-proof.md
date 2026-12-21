@@ -214,10 +214,10 @@ An absent field makes `{{item.<field>}}` empty, so `expand::fill_item` leaves th
 
 No code changes.
 
-- [ ] **Step 1: The worktree.** `git fetch origin`; create `/Users/bm/svelte-rust-stack/.worktrees/ui-stage5e-proof` on a new branch `feat/ui-proof` from `origin/feat/ui-pieces-packs`; copy `.sid-identity` and `.envrc`, `direnv allow .`; append `ui-stage5e-proof<TAB>feat/ui-proof` to `~/.local/share/karbaft-ops/lanes.tsv`. Commit this plan as `docs/superpowers/plans/<the day it is committed>-ui-primitives-stage5e-proof.md` as the first commit.
-- [ ] **Step 2: Confirm the base.** `df -h /` first. `cargo test -p karb-core --test architecture --test composition --test layout --test page_change --test sdk_boundary --test theme_scale && cargo test -p karb-server --test page_snapshots --test scale_snapshots --test binding_snapshots --test catalogue_snapshots --test language_public --test layout_render --test compositions --test twins --test h0_safety --test demo_packs --test cli`. Expected: all pass without `UPDATE_GOLDEN`. A failure is the base's: stop and report.
-- [ ] **Step 3: Record B (kernel lines) and L (the limit).** This plan read B = 32,123, L = 32,128. Both must be the same at the end.
-- [ ] **Step 4: Settle the facts this plan could not read, each written into the pull request:**
+- [x] **Step 1: The worktree.** `git fetch origin`; create `/Users/bm/svelte-rust-stack/.worktrees/ui-stage5e-proof` on a new branch `feat/ui-proof` from `origin/feat/ui-pieces-packs`; copy `.sid-identity` and `.envrc`, `direnv allow .`; append `ui-stage5e-proof<TAB>feat/ui-proof` to `~/.local/share/karbaft-ops/lanes.tsv`. Commit this plan as `docs/superpowers/plans/<the day it is committed>-ui-primitives-stage5e-proof.md` as the first commit.
+- [x] **Step 2: Confirm the base.** `df -h /` first. `cargo test -p karb-core --test architecture --test composition --test layout --test page_change --test sdk_boundary --test theme_scale && cargo test -p karb-server --test page_snapshots --test scale_snapshots --test binding_snapshots --test catalogue_snapshots --test language_public --test layout_render --test compositions --test twins --test h0_safety --test demo_packs --test cli`. Expected: all pass without `UPDATE_GOLDEN`. A failure is the base's: stop and report.
+- [x] **Step 3: Record B (kernel lines) and L (the limit).** This plan read B = 32,123, L = 32,128. Both must be the same at the end.
+- [x] **Step 4: Settle the facts this plan could not read, each written into the pull request:**
   1. A `form` placed in a piece's slot posts and shows its errors (5c's `a_form_inside_a_grid_posts_and_shows_its_errors` covers a grid, not a slot): read `composition.rs: check_instance` (slot `accepts`), `expand.rs` (slot fills), `public.rs: bound_data` and the form route `forms::submit` (it finds the block by id after expansion?). If not, E9's fallback.
   2. How a pack's seed row writes a product photo (`pack.rs` media rewriting makes a whole-string `media/<file>` into `/media/<id>`; `catalogue.rs` builds `/media/{{ p.photo }}`, so `photo` must be the bare id): if a seeded photo would hold `/media/<id>`, the `image` field strips a leading `/media/` before building the address, and a test says so.
   3. `catalogue` and `journal` are free slugs (not in `page::RESERVED`, not a module public prefix: grep `PUBLIC_PREFIXES` registrations).
@@ -229,7 +229,7 @@ No code changes.
 
 **Files:** Modify `crates/server/src/posts_source.rs`, `crates/modules/shop/src/block.rs` (`FIELDS`), `crates/modules/shop/src/catalogue.rs` (the read that `products` calls; fill the four values per item where it builds `json!({.. "photo": photo, ..})`); create `crates/server/tests/proof_sources.rs` (`#![cfg(all(feature = "leads", feature = "appointments"))]` like the other page tests; boots as `binding_snapshots.rs` does); named refresh in `crates/server/tests/h0_safety.rs: public_sources_are_reviewed`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[tokio::test] async fn posts_give_href_date_and_excerpt() {
@@ -252,11 +252,11 @@ No code changes.
 #[tokio::test] async fn an_out_of_stock_note_appears_only_when_out_of_stock() {}
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --test proof_sources`.
-- [ ] **Step 3: Implement** as the Interfaces say. The Toman text: `persian_digits` of the toman value with «٬» every three digits, then « تومان» (the same output `plans::toman` gives; the shop crate cannot call the server, so it is written once in the shop crate with a unit test that compares a few values with the strings `plans::toman` returns in a server test).
-- [ ] **Step 4: The named refresh.** Edit the reviewed lists in `public_sources_are_reviewed` by hand (it compares declared fields with a list in the test); read the diff: only the seven new names.
-- [ ] **Step 5: Run them and the guards.** `cargo test -p karb-server --test proof_sources --test h0_safety --test binding_snapshots --test page_snapshots --test language_public && cargo test -p karb-module-shop`. Expected: pass; `bound_blocks.txt` untouched (no existing template prints the new fields).
-- [ ] **Step 6: Commit.** `feat(site): public sources give a repeat its links, images, prices and dates ready made (#670)`. Kernel lines: 0.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --test proof_sources`.
+- [x] **Step 3: Implement** as the Interfaces say. The Toman text: `persian_digits` of the toman value with «٬» every three digits, then « تومان» (the same output `plans::toman` gives; the shop crate cannot call the server, so it is written once in the shop crate with a unit test that compares a few values with the strings `plans::toman` returns in a server test).
+- [x] **Step 4: The named refresh.** Edit the reviewed lists in `public_sources_are_reviewed` by hand (it compares declared fields with a list in the test); read the diff: only the seven new names.
+- [x] **Step 5: Run them and the guards.** `cargo test -p karb-server --test proof_sources --test h0_safety --test binding_snapshots --test page_snapshots --test language_public && cargo test -p karb-module-shop`. Expected: pass; `bound_blocks.txt` untouched (no existing template prints the new fields).
+- [x] **Step 6: Commit.** `feat(site): public sources give a repeat its links, images, prices and dates ready made (#670)`. Kernel lines: 0.
 
 ## Task 2: A box places its content on the block axis (no kernel line)
 
