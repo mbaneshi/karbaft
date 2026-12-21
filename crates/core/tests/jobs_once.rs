@@ -386,18 +386,147 @@ async fn the_job_runs_as_the_system_with_the_given_permissions_and_cause() {
     assert_eq!(first.1, ActorKind::System);
     assert_eq!(first.2, ["test:system", "test:other"]);
     assert_eq!(first.3, Some(format!("once:{id}")));
+}
 
-    // Without the permission the command needs, the run is refused.
+#[tokio::test]
+async fn a_job_without_the_permission_it_needs_fails_without_retry() {
+    let t = setup().await;
+    let input = json!({});
     let mut o = once("nope", "test.ok", &input, t.clock.now());
-    o.perms = &[];
-    o.attempts = 1;
+    o.perms = &["test:other"];
     let nope = schedule(&t, o).await;
-    t.jobs.run_due_in(Lane::Default).await.unwrap();
-    assert_eq!(ran(&t), 1);
-    let (status, _, outcome, _) = row(&t, &nope).await;
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 1);
+    t.clock.advance(Cd::days(1));
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+    assert_eq!(ran(&t), 0);
+    let (status, attempts, outcome, _) = row(&t, &nope).await;
     assert_eq!(
-        (status.as_str(), outcome.as_deref()),
-        ("failed", Some("auth.forbidden"))
+        (status.as_str(), attempts, outcome.as_deref()),
+        ("failed", 1, Some("auth.forbidden"))
+    );
+}
+
+/// Scheduling `o` is refused and writes neither a row nor an event.
+async fn refused(t: &T, o: Once<'_>) {
+    let mut conn = t.pool.acquire().await.unwrap();
+    assert!(at(&mut conn, &ctx(t), "test", o).await.is_err());
+    let written: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM job_once)
+              + (SELECT COUNT(*) FROM event_log WHERE entity_type = 'job_once')",
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(written, 0);
+}
+
+#[tokio::test]
+async fn a_job_cannot_be_scheduled_with_a_wildcard_permission() {
+    let t = setup().await;
+    let input = json!({});
+    for perms in [&["*:*"][..], &["crm:*"], &["test:system", "*"]] {
+        refused(
+            &t,
+            Once {
+                perms,
+                ..once("k", "test.ok", &input, t.clock.now())
+            },
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn a_malformed_or_empty_permission_list_is_refused() {
+    let t = setup().await;
+    let input = json!({});
+    let nine: &'static [&'static str] = &[
+        "a:a", "a:b", "a:c", "a:d", "a:e", "a:f", "a:g", "a:h", "a:i",
+    ];
+    for perms in [
+        &[][..],
+        nine,
+        &["test"],
+        &[":system"],
+        &["test:"],
+        &["Test:system"],
+        &["test:sys tem"],
+        &["test:system:x"],
+    ] {
+        refused(
+            &t,
+            Once {
+                perms,
+                ..once("k", "test.ok", &input, t.clock.now())
+            },
+        )
+        .await;
+    }
+    // Eight well-formed permissions are accepted.
+    let eight: &'static [&'static str] = &[
+        "a:a",
+        "a:b",
+        "a:c",
+        "a:d",
+        "a:e",
+        "a.b:c_d",
+        "a:g",
+        "test:system",
+    ];
+    schedule(
+        &t,
+        Once {
+            perms: eight,
+            ..once("k", "test.ok", &input, t.clock.now())
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_key_with_other_characters_is_refused() {
+    let t = setup().await;
+    let input = json!({});
+    let long = "k".repeat(129);
+    for key in [
+        "",
+        long.as_str(),
+        "09121234567 ",
+        "Remind:b-1",
+        "remind:علی",
+        "a/b",
+        "a b",
+    ] {
+        refused(&t, once(key, "test.ok", &input, t.clock.now())).await;
+    }
+    schedule(&t, once("hold:ref-1.2_x", "test.ok", &input, t.clock.now())).await;
+}
+
+#[tokio::test]
+async fn a_run_cut_short_at_its_last_attempt_is_not_run_again() {
+    let t = setup().await;
+    let input = json!({});
+    let mut o = once("k", "test.ok", &input, t.clock.now());
+    o.attempts = 2;
+    let id = schedule(&t, o).await;
+    // The last attempt was claimed, then the process stopped.
+    sqlx::query(
+        "UPDATE job_once SET status = 'running', attempts = 2, lease_until = ? WHERE id = ?",
+    )
+    .bind(karb_core::clock::to_db(t.clock.now() + Cd::minutes(10)))
+    .bind(&id)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    t.clock.advance(Cd::minutes(10));
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+    t.clock.advance(Cd::hours(1));
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+    assert_eq!(ran(&t), 0);
+    let (status, attempts, outcome, _) = row(&t, &id).await;
+    assert_eq!(
+        (status.as_str(), attempts, outcome.as_deref()),
+        ("failed", 2, Some("interrupted"))
     );
 }
 

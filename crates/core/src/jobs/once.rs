@@ -27,20 +27,47 @@ const LEASE_SECS: i64 = 600;
 /// The wait after a failed attempt 1, 2, 3, 4 (S3a-3).
 const BACKOFF_SECS: [i64; 4] = [30, 120, 600, 3600];
 
+/// A command to run once at a set time; see [`at`].
+///
+/// The command must be safe to run twice: a run cut short by a restart runs
+/// again after its lease. It can tell its runs of one job apart from others by
+/// its cause, `once:<id>`, which stays the same for every attempt of a job.
 pub struct Once<'a> {
-    /// Unique per module while a job with it is pending or running.
+    /// 1 to 128 of `a-z`, `0-9`, `_`, `.`, `:`, `-`; unique per module while a
+    /// job with it is pending or running. Names an entity by id: never
+    /// personal data (a phone number, a name), since keys are logged.
     pub key: &'a str,
     pub command: &'a str,
     pub input: &'a Value,
-    pub perms: &'a [&'a str],
+    /// Code literals, as `JobDecl::perms`: 1 to 8 of `group:action`, each part
+    /// `a-z`, `0-9`, `_`, `.`; no wildcard.
+    pub perms: &'static [&'static str],
     pub at: DateTime<Utc>,
     pub lane: Lane,
     /// 1 to 5; 5 unless the caller asks for fewer (S3a-3).
     pub attempts: u8,
 }
 
+const MAX_PERMS: usize = 8;
+
 fn name_ok(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_NAME
+}
+
+fn key_ok(s: &str) -> bool {
+    name_ok(s)
+        && s.bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b':' | b'-'))
+}
+
+/// Exactly `group:action`, both parts non-empty of `a-z`, `0-9`, `_`, `.`.
+fn perm_ok(p: &str) -> bool {
+    let part = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.'))
+    };
+    p.split_once(':').is_some_and(|(g, a)| part(g) && part(a))
 }
 
 /// The event's `after`: names and the time, never the input.
@@ -51,34 +78,40 @@ fn shown(module: &str, key: &str, command: &str, lane: &str, run_at: &str) -> Va
 /// Schedules `once` on the caller's transaction and returns the job id. While
 /// a job of `module` with the same key is pending or running, returns that
 /// job's id and writes nothing.
+///
+/// Call it inside the write (`BEGIN IMMEDIATE`) transaction of the change
+/// that asks for the job, so the job is committed exactly with it. The
+/// command must be safe to run twice; its cause `once:<id>` is stable across
+/// attempts and can serve to deduplicate. The key must hold no personal data.
 pub async fn at(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
     module: &str,
     once: Once<'_>,
 ) -> anyhow::Result<String> {
-    if !name_ok(module) || !name_ok(once.key) || !name_ok(once.command) {
-        bail!("a run-once job needs a module, key and command of 1 to 128 bytes");
+    if !name_ok(module) || !name_ok(once.command) {
+        bail!("a run-once job needs a module and command of 1 to 128 bytes");
+    }
+    if !key_ok(once.key) {
+        bail!("a run-once job key is 1 to 128 of a-z, 0-9, _, ., :, -");
     }
     if !(1..=5).contains(&once.attempts) {
         bail!("a run-once job has 1 to 5 attempts");
     }
-    let live: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM job_once WHERE module = ? AND key = ? AND status IN ('pending','running')",
-    )
-    .bind(module)
-    .bind(once.key)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if let Some(id) = live {
-        return Ok(id);
+    if once.perms.is_empty() || once.perms.len() > MAX_PERMS {
+        bail!("a run-once job holds 1 to {MAX_PERMS} permissions");
+    }
+    if let Some(bad) = once.perms.iter().find(|p| !perm_ok(p)) {
+        bail!("a run-once job permission must be group:action without a wildcard, not {bad:?}");
     }
     let id = ctx.ids.new_id();
     let run_at = to_db(once.at);
     let lane = once.lane.as_str();
-    sqlx::query(
-        "INSERT INTO job_once (id, module, key, command, input, perms, lane, status, run_at,
-                               max_attempts, created_at)
+    // OR IGNORE: a live job with the same key wins (the partial unique
+    // index), even on a connection that is not in a write transaction.
+    let inserted = sqlx::query(
+        "INSERT OR IGNORE INTO job_once (id, module, key, command, input, perms, lane, status,
+                                         run_at, max_attempts, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
     )
     .bind(&id)
@@ -92,7 +125,19 @@ pub async fn at(
     .bind(i64::from(once.attempts))
     .bind(to_db(ctx.clock.now()))
     .execute(&mut *conn)
-    .await?;
+    .await?
+    .rows_affected();
+    if inserted != 1 {
+        let live: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM job_once
+             WHERE module = ? AND key = ? AND status IN ('pending','running')",
+        )
+        .bind(module)
+        .bind(once.key)
+        .fetch_optional(&mut *conn)
+        .await?;
+        return live.ok_or_else(|| anyhow::anyhow!("run-once job not written"));
+    }
     eventlog::append(
         conn,
         ctx,
@@ -271,7 +316,8 @@ impl Jobs {
                 _ => "skipped",
             };
             let finished = self.clock.now();
-            let retry = !matches!(outcome, "ok" | "skipped") && attempt < max;
+            // Skipped and forbidden runs would end the same way again.
+            let retry = !matches!(outcome, "ok" | "skipped" | "auth.forbidden") && attempt < max;
             let (status, run_at, finished_at) = match outcome {
                 "ok" => ("done", None, Some(to_db(finished))),
                 _ if retry => {
@@ -294,8 +340,11 @@ impl Jobs {
             .bind(attempt)
             .execute(&self.pool)
             .await;
-            match written {
+            match written.map(|r| r.rows_affected()) {
                 Err(_) => tracing::warn!(job_once = %id, "result not recorded"),
+                // The row moved while the command ran (its lease lapsed and
+                // another pass took it): this run's result is not recorded.
+                Ok(0) => tracing::warn!(job_once = %id, outcome, "result not recorded: row moved"),
                 Ok(_) if outcome == "ok" => {
                     tracing::info!(job_once = %id, module = %module, key = %key,
                         command = %command, lane = lane.as_str(), outcome, "run-once job ran");
