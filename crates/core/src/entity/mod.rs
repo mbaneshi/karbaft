@@ -48,6 +48,10 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// only that an event happened. List only non-personal fields; an
     /// entity's revision history shows exactly these fields.
     const AUDIT_VALUES: &'static [&'static str] = &[];
+    /// The version of this record's Definition. Raise it only with a
+    /// migration of stored rows; the migration hook arrives with the first
+    /// record that needs one.
+    const VERSION: u32 = 1;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -135,6 +139,8 @@ pub struct EntityDef {
     pub label_plural: String,
     pub title_field: String,
     pub schema: Value,
+    /// See [`Entity::VERSION`].
+    pub version: u32,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
     pub retention_days: Option<u32>,
@@ -169,6 +175,29 @@ fn is_identifier(s: &str) -> bool {
 }
 
 impl EntityDef {
+    /// This record type's Definition: the menu keywords of its schema give
+    /// its description, icon and group.
+    pub fn definition(&self) -> crate::definition::Definition {
+        let word = |k: &str| self.schema[k].as_str().map(str::to_owned);
+        crate::definition::Definition {
+            kind: crate::definition::Kind::Record,
+            type_: self.type_.clone(),
+            version: self.version,
+            label: self.label.clone(),
+            hint: String::new(),
+            description: word("x-description").unwrap_or_default(),
+            icon: word("x-icon"),
+            group: word("x-section"),
+            region: None,
+            schema: self.schema.clone(),
+            variants: Vec::new(),
+            slots: Vec::new(),
+            fixtures: Vec::new(),
+            reads: None,
+            acts: None,
+        }
+    }
+
     /// Panics on an invalid module or type name: a wiring bug, caught at startup.
     pub fn of<E: Entity>(module: &str) -> EntityDef {
         assert!(
@@ -199,6 +228,7 @@ impl EntityDef {
             label_plural: E::LABEL_PLURAL.to_owned(),
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
+            version: E::VERSION,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),

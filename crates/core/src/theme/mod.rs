@@ -18,6 +18,7 @@
 pub mod color;
 mod derive;
 mod presets;
+pub mod scale;
 
 pub use color::{Oklch, Rgb, contrast, shown as shown_ratio};
 pub use derive::{
@@ -31,23 +32,39 @@ use serde::{Deserialize, Serialize};
 /// The derivation every new or re-saved theme gets.
 pub const CURRENT_DERIVATION: u32 = 1;
 
-/// The type pair: heading and body faces from the vendored set. Only
-/// Vazirmatn is vendored today, so the pairs differ in weight and in
-/// whether the body uses the visitor's system face.
+// Each choice below is a preset over the scales (ADR 0035): its serde id
+// selects a row of `design/tokens/site-scales.json`. They carry no `///`
+// comments, because schemars would then write a description, or a `oneOf`
+// of `const` values instead of the `enum` the settings form reads; the
+// labels (`x-labels`, in `enum` order) are the form's.
+
+// The type pair: heading and body faces from the vendored set
+// (`themes/default/static/FONTS.md`). A page loads only its pair's faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(inline, extend("x-labels" = [
+    "وزیرمتن", "وزیرمتن با تیتر پررنگ", "وزیرمتن با فونت دستگاه", "مرکزی (نسخ، رسمی)",
+    "استعداد (ساده و امروزی)", "تیتر لاله‌زار با متن وزیرمتن"
+]))]
 pub enum TypePair {
-    /// Vazirmatn for headings (800) and body.
+    // Vazirmatn for headings (800) and body.
     #[default]
     Vazirmatn,
-    /// Vazirmatn black (900) headings, Vazirmatn body.
+    // Vazirmatn black (900) headings, Vazirmatn body.
     VazirmatnDisplay,
-    /// Vazirmatn bold (700) headings, the system face for body text.
+    // Vazirmatn bold (700) headings, the system face for body text.
     VazirmatnSystem,
+    // Markazi Text, a naskh text face, for headings (700) and body.
+    Markazi,
+    // Estedad, a sans with another skeleton, for headings (800) and body.
+    Estedad,
+    // Lalezar display headings (its one weight), Vazirmatn body.
+    LalezarVazirmatn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(inline, extend("x-labels" = ["تیز", "نرم", "گرد"]))]
 pub enum Roundness {
     Sharp,
     #[default]
@@ -80,6 +97,7 @@ impl Roundness {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(inline, extend("x-labels" = ["جمع‌وجور", "راحت"]))]
 pub enum Density {
     Compact,
     #[default]
@@ -88,6 +106,7 @@ pub enum Density {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(inline, extend("x-labels" = ["بدون حرکت", "ملایم", "پرجنب‌وجوش"]))]
 pub enum Motion {
     None,
     #[default]
@@ -97,7 +116,7 @@ pub enum Motion {
 
 /// Everything the derivation reads, colours already resolved from a preset
 /// or the owner's custom pair.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub primary: Rgb,
     pub accent: Rgb,
@@ -105,6 +124,12 @@ pub struct Input {
     pub roundness: Roundness,
     pub density: Density,
     pub motion: Motion,
+    /// The site's own step values, applied over the choices' rows.
+    pub scales: scale::ScaleValues,
+    /// A face id that replaces the pair's heading face.
+    pub heading_face: Option<String>,
+    /// A face id that replaces the pair's body face.
+    pub body_face: Option<String>,
     pub version: u32,
 }
 
@@ -118,6 +143,9 @@ impl Input {
             roundness: Roundness::default(),
             density: Density::default(),
             motion: Motion::default(),
+            scales: scale::ScaleValues::default(),
+            heading_face: None,
+            body_face: None,
             version: CURRENT_DERIVATION,
         }
     }

@@ -303,6 +303,39 @@ test('theme form by keyboard: the preview follows each change; custom shows the 
 	expect(saved).toMatchObject({ version: 1, value: { preset: 'custom', density: 'compact', derivation_version: 1 } });
 });
 
+test('theme: own sizes are a closed group that opens and keeps its values', async ({ page, external }) => {
+	void external;
+	const derived: Record<string, unknown>[] = [];
+	await mock(page, derived);
+	await open(page, '/settings/theme', 'light');
+	await settle(page, 'theme');
+	const group = page.locator('details[data-group="scales"]');
+	const summary = group.locator(':scope > summary');
+	await expect(summary).toHaveText('اندازه‌های خود سایت');
+	await expect(group).not.toHaveAttribute('open');
+	await summary.click();
+	await expect(group).toHaveAttribute('open');
+	await group.locator('details[data-group="space"] > summary').click();
+	const m = page.locator('#f-scales-f-space-f-m');
+	await m.fill('۱٫۱۲۵');
+	await m.blur();
+	await expect.poll(() => ((derived.at(-1)?.scales as Record<string, Record<string, unknown>>)?.space ?? {}).m).toBe(1.125);
+	// Closing and opening the group keeps what was typed.
+	await summary.click();
+	await expect(group).not.toHaveAttribute('open');
+	await summary.click();
+	await expect(m).toHaveValue('۱٫۱۲۵');
+	let saved: { value?: { scales?: { space?: Record<string, unknown> } } } | undefined;
+	await page.route('**/v1/settings/theme', (route) => {
+		if (route.request().method() !== 'PUT') return route.fallback();
+		saved = route.request().postDataJSON();
+		return route.fulfill({ json: { version: 2 } });
+	});
+	await page.getByRole('button', { name: 'ذخیره' }).click();
+	await expect(page.getByText('ذخیره شد')).toBeVisible();
+	expect(saved?.value?.scales?.space?.m).toBe(1.125);
+});
+
 test('notifications: get a connection code, see it with copy and the time left', async ({ page, external }) => {
 	void external;
 	await mock(page);

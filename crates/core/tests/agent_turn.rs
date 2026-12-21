@@ -22,6 +22,7 @@ struct T {
     deps: AgentDeps,
     fake: Arc<FakeAi>,
     agent: Ctx,
+    human: Ctx,
     owner_sub: String,
     page_id: String,
 }
@@ -103,6 +104,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
         deps,
         fake,
         agent: Ctx::system(Actor::agent_for(&owner)),
+        human,
         owner_sub: owner.sub.clone(),
         page_id: out["id"].as_str().unwrap().to_owned(),
     }
@@ -243,6 +245,7 @@ async fn turn_includes_brain_and_tools() {
         "read__page",
         "read__brain",
         "page__set_block",
+        "page__change",
     ] {
         assert!(names.contains(&n), "{n} missing from {names:?}");
     }
@@ -256,6 +259,7 @@ async fn turn_includes_brain_and_tools() {
     for n in &writes {
         assert!(
             [
+                "page__change",
                 "page__set_block",
                 "page__add_block",
                 "page__update",
@@ -1267,4 +1271,218 @@ async fn panicked_turn_clears_its_running_row() {
         .await
         .unwrap();
     assert_eq!(out.reply, "باشه.");
+}
+
+// Change (UI primitives stage 2b, #670): the assistant and the editor have
+// the same operations.
+
+/// A second page: one section holding a hero and two texts.
+async fn about(t: &T) -> String {
+    let page = json!({"slug": "about", "title": "دربارهٔ ما", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "intro", "type": "hero", "props": {"title": "ما"}},
+            {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+            {"id": "t2", "type": "text", "props": {"markdown": "دو"}}]}]}});
+    let out = t
+        .deps
+        .commands
+        .run(&t.human, "page.create", json!({"data": page}))
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn the_assistant_can_move_and_remove_a_block() {
+    let t = setup(vec![]).await;
+    let page_id = about(&t).await;
+    let change = json!({"page_id": page_id, "ops": [
+        {"op": "move", "id": "t2", "parent": "section-1", "after": null},
+        {"op": "remove", "id": "t1"}
+    ]})
+    .to_string();
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": page_id}).to_string()),
+        call("page__change", &change),
+        text("جابه‌جا و حذف کردم."),
+    ]);
+    let out = run_turn(
+        &t.deps,
+        &t.agent,
+        None,
+        "بند دوم را اول بگذار و بند اول را بردار",
+    )
+    .await
+    .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.ops.len(), 1);
+    assert_eq!(view.ops[0].command, "page.change");
+    assert_eq!(view.ops[0].input["version"], 1, "the loop set the version");
+    let ids: Vec<&str> = view.changes[0]
+        .after
+        .doc
+        .blocks()
+        .map(|b| b.id.as_str())
+        .collect();
+    assert_eq!(ids, ["t2", "intro"]);
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert_eq!(tools[1].content, "queued for owner approval");
+}
+
+/// The `op` tags of a tool's `ops` parameter.
+fn op_tags(params: &Value) -> Vec<String> {
+    let resolve = |v: &Value| -> Value {
+        match v["$ref"].as_str() {
+            Some(r) => params.pointer(r.trim_start_matches('#')).unwrap().clone(),
+            None => v.clone(),
+        }
+    };
+    let item = resolve(&params["properties"]["ops"]["items"]);
+    item["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            resolve(v)["properties"]["op"]["const"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_assistant_and_the_editor_offer_the_same_ops() {
+    let t = setup(vec![text("سلام!")]).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    let tool = seen[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "page__change")
+        .expect("page__change is offered");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/page_ops.json");
+    let shared: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    // The dashboard's diff is held to the same list (pageOps.test.ts).
+    let kinds: Vec<String> = serde_json::from_value(shared["kinds"].clone()).unwrap();
+    assert_eq!(op_tags(&tool.parameters), kinds);
+    assert!(tool.parameters["properties"].get("version").is_none());
+    assert!(tool.parameters["properties"]["ops"]["x-blocks"].is_array());
+    let system = &seen[0].messages[0].content;
+    assert!(system.contains("page__change"), "{system}");
+}
+
+#[tokio::test]
+async fn read_page_shows_every_section_id() {
+    let t = setup(vec![]).await;
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": t.page_id}).to_string()),
+        text("خواندم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "صفحه را بخوان")
+        .await
+        .unwrap();
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    let row: Value = serde_json::from_str(&tools[0].content).unwrap();
+    assert_eq!(row["data"]["doc"]["sections"][0]["id"], "section-1");
+    // Stored as before: no id was written.
+    let data: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&t.page_id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert!(!data.contains("section-1"), "{data}");
+}
+
+// ---- UI primitives stage 3b: style by step name ----
+
+#[tokio::test]
+async fn the_assistant_can_set_a_section_gap() {
+    let t = setup(vec![]).await;
+    let change = json!({"page_id": t.page_id,
+        "ops": [{"op": "style", "id": "section-1", "style": {"gap": "l"}}]});
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": t.page_id}).to_string()),
+        call("page__change", &change.to_string()),
+        text("فاصلهٔ بلوک‌ها را بیشتر کردم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "بلوک‌ها از هم دورتر باشند")
+        .await
+        .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.ops.len(), 1);
+    assert_eq!(view.ops[0].command, "page.change");
+    assert_eq!(
+        view.changes[0].after.doc.sections[0].gap,
+        Some(karb_core::theme::scale::SpaceStep::L)
+    );
+}
+
+/// The variant of a tagged-enum schema whose `op` is `tag`, anywhere in `v`.
+fn op_variant<'a>(v: &'a Value, tag: &str) -> Option<&'a Value> {
+    let op = &v["properties"]["op"];
+    if op["const"] == tag || op["enum"] == json!([tag]) {
+        return Some(v);
+    }
+    match v {
+        Value::Object(o) => o.values().find_map(|x| op_variant(x, tag)),
+        Value::Array(a) => a.iter().find_map(|x| op_variant(x, tag)),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn the_style_schema_the_assistant_sees_lists_every_step() {
+    let t = setup(vec![text("سلام!")]).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    let change = seen[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "page__change")
+        .unwrap();
+    let style = op_variant(&change.parameters, "style").expect("the style op");
+    let gap: Vec<Value> = style["properties"]["style"]["properties"]["gap"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| !v.is_null())
+        .cloned()
+        .collect();
+    assert_eq!(
+        gap,
+        ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl"].map(|s| json!(s))
+    );
+    let keys = style["properties"]["style"]["properties"]
+        .as_object()
+        .unwrap();
+    for k in [
+        "surface",
+        "space_block",
+        "gap",
+        "width",
+        "space_after",
+        "hide_below",
+        "hide_from",
+    ] {
+        assert!(keys.contains_key(k), "{k}");
+    }
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("named steps, never sizes")
+    );
 }

@@ -15,9 +15,12 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox::{Call, InboxItem, InboxSource};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
-use crate::site::edit::{AddBlockInput, SetBlockInput, add_block, set_block};
+use crate::site::change::{
+    AddBlockInput, PageChangeInput, SetBlockInput, add_block, apply, set_block,
+};
 use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;
@@ -32,7 +35,8 @@ use tokio::sync::Mutex;
 
 /// The commands a changeset may queue: exactly the ops simulation replays,
 /// so the preview shows everything approval will do.
-pub const SIMULATED_COMMANDS: [&str; 4] = [
+pub const SIMULATED_COMMANDS: [&str; 5] = [
+    "page.change",
     "page.set_block",
     "page.add_block",
     "page.update",
@@ -455,6 +459,19 @@ impl Changesets {
         Ok(out)
     }
 
+    /// Proposed changesets, oldest first, at most `limit`, as stored: no
+    /// preview is built, so reading costs nothing beyond the rows.
+    async fn oldest_proposed(&self, limit: u32) -> anyhow::Result<Vec<ChangesetView>> {
+        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM changeset WHERE status = 'proposed'
+             ORDER BY created_at ASC, id ASC LIMIT ?"
+        )))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(stored).collect()
+    }
+
     async fn view(
         &self,
         conn: &mut SqliteConnection,
@@ -713,6 +730,27 @@ impl Changesets {
                     self.replay_settings(conn, &mut settings, n, &op.input)
                         .await?;
                 }
+                ("page.change", Some(def)) => {
+                    let i: PageChangeInput = parse(n, &op.input)?;
+                    let d = self
+                        .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
+                        .await?;
+                    let page =
+                        apply(&drafts[d].page, &i.ops, i.page.as_ref()).map_err(|e| at(n, e))?;
+                    let page = Self::canonical(def, n, json!(page), lang)?;
+                    if i.page.as_ref().is_some_and(|f| f.slug.is_some())
+                        && self
+                            .slug_taken(conn, def, &drafts, &page.slug, &i.page_id)
+                            .await?
+                    {
+                        return Err(at(
+                            n,
+                            one("/page/slug", "slug.taken", "slug is already taken"),
+                        ));
+                    }
+                    drafts[d].page = page;
+                    drafts[d].version += 1;
+                }
                 ("page.set_block", Some(def)) => {
                     let i: SetBlockInput = parse(n, &op.input)?;
                     let d = self
@@ -952,6 +990,12 @@ impl Changesets {
         // Block edits save through the page update, so their events carry
         // `page.update`, as when `page.set_block` runs on its own.
         let (id, data, version) = match op.command.as_str() {
+            "page.change" => {
+                let i: PageChangeInput = input(op)?;
+                let page = Self::load_page(tx, def, &i.page_id).await?;
+                let page = apply(&page, &i.ops, i.page.as_ref()).map_err(CommandError::Invalid)?;
+                (i.page_id, json!(page), i.version)
+            }
             "page.set_block" => {
                 let i: SetBlockInput = input(op)?;
                 let page = Self::load_page(tx, def, &i.page_id).await?;
@@ -1073,5 +1117,66 @@ impl Command for Reject {
 
     async fn execute(&self, ctx: &Ctx, input: DecideInput) -> Result<Value, CommandError> {
         self.0.reject(ctx, &input.id).await
+    }
+}
+
+#[async_trait]
+impl InboxSource for Changesets {
+    fn name(&self) -> &'static str {
+        "changeset"
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if !ctx.actor.can("changeset:read") {
+            return Ok(Vec::new());
+        }
+        // The rows first, then one connection for the previews: never two at once.
+        let proposed = self.oldest_proposed(limit).await?;
+        let mut conn = self.pool.acquire().await?;
+        let mut out = Vec::new();
+        for stored in proposed {
+            let id = stored.id.clone();
+            // One unreadable changeset is still listed, without its preview;
+            // the log names its id only.
+            let v = match self.view(&mut conn, stored.clone()).await {
+                Ok(v) => v,
+                Err(_) => {
+                    tracing::warn!(changeset = %id, "changeset preview failed");
+                    stored
+                }
+            };
+            out.push(v);
+        }
+        // Each call only for a reader who holds its command's permission.
+        let call = |command: &str, permission: &str, id: &str| {
+            ctx.actor.can(permission).then(|| Call {
+                command: command.to_owned(),
+                input: json!({"id": id}),
+            })
+        };
+        Ok(out
+            .into_iter()
+            .map(|v| InboxItem {
+                source: "changeset",
+                approve: call(Approve::NAME, Approve::PERMISSION, &v.id),
+                reject: call(Reject::NAME, Reject::PERMISSION, &v.id),
+                detail: json!({
+                    "stale": v.stale,
+                    "pages": v.changes.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>(),
+                }),
+                id: v.id,
+                summary: v.summary,
+                created_at: v.created_at,
+                expires_at: None,
+                href: "/agent",
+            })
+            .collect())
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changeset WHERE status = 'proposed'")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(u64::try_from(n)?)
     }
 }

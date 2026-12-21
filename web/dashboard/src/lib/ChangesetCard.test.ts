@@ -10,6 +10,7 @@ import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
 import ChangesetCard from './ChangesetCard.svelte';
 import type { ChangesetView } from './types';
+import { UI } from '$lib/messages/ui';
 
 const page = (title: string) => ({
 	slug: 'home',
@@ -122,5 +123,70 @@ describe('ChangesetCard', () => {
 	it('shows the stale message up front', () => {
 		render(ChangesetCard, { changeset: view({ stale: true }) });
 		expect(screen.getByRole('alert')).toBeInTheDocument();
+	});
+
+	it('shows a removed and a moved block of a page change', () => {
+		const t = (id: string) => ({ id, type: 'text', props: { markdown: id } });
+		const before = { ...page('یکسان'), doc: { sections: [{ blocks: [t('a'), t('b'), t('c')] }] } };
+		const after = { ...page('یکسان'), doc: { sections: [{ blocks: [t('c'), t('a')] }] } };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [{ command: 'page.change', input: { page_id: 'p1', version: 1, ops: [] } }],
+				changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before, after }]
+			})
+		});
+		const items = [...document.querySelectorAll('.blocks li')].map((li) => li.textContent ?? '');
+		expect(items.find((x) => x.includes('b'))).toContain('حذف‌شده');
+		expect(items.find((x) => x.includes('c'))).toContain('جابه‌جاشده');
+		expect(items.some((x) => x.includes('a'))).toBe(false);
+	});
+
+	it('counts a page.change op as shown when its page is in the changes', () => {
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [
+					{ command: 'page.change', input: { page_id: 'p1', version: 1, ops: [] } },
+					{ command: 'page.change', input: { page_id: 'gone', version: 1, ops: [] } }
+				]
+			})
+		});
+		const other = screen.getByTestId('other-ops');
+		expect(other.querySelectorAll('li')).toHaveLength(1);
+	});
+
+	it('a binding change is shown on the card', () => {
+		const grid = (bind?: Record<string, unknown>) => ({
+			slug: 'home',
+			title: 'خانه',
+			published: true,
+			doc: { sections: [{ blocks: [{ id: 'grid', type: 'shop_products', props: {}, ...(bind ? { bind } : {}) }] }] }
+		});
+		render(ChangesetCard, {
+			changeset: view({
+				changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: grid(), after: grid({ from: 'shop.products', limit: 2 }) }]
+			})
+		});
+		const row = screen.getByTestId('bind-grid');
+		expect(row).toHaveTextContent('داده‌ها');
+		expect(row).toHaveTextContent('{"from":"shop.products","limit":2}');
+	});
+
+	it('an action change is shown on the card', () => {
+		const contact = (on?: Record<string, unknown>) => ({
+			slug: 'contact',
+			title: 'تماس',
+			published: true,
+			doc: { sections: [{ blocks: [{ id: 'f', type: 'form', props: { target: 'lead' }, ...(on ? { on } : {}) }] }] }
+		});
+		const on = { submit: { command: 'lead.intake', input: { name: '{{form.name}}' } } };
+		render(ChangesetCard, {
+			changeset: view({
+				changes: [{ page_id: 'p1', slug: 'contact', base_version: 1, before: contact(), after: contact(on) }]
+			})
+		});
+		const row = screen.getByTestId('on-f');
+		expect(row).toHaveTextContent(UI.actData);
+		expect(row).toHaveTextContent('lead.intake');
+		expect(row).toHaveTextContent('{{form.name}}');
 	});
 });

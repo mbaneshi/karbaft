@@ -6,7 +6,7 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::edit::{add_block, set_block};
+use karb_core::site::change::{add_block, set_block};
 use karb_core::site::{Block, Page, SiteModule};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -30,6 +30,9 @@ fn form(id: &str) -> Block {
         type_: "form".into(),
         variant: None,
         props: json!({"target": "lead"}),
+        style: None,
+        bind: None,
+        on: None,
     }
 }
 
@@ -90,6 +93,9 @@ fn add_block_errors() {
         type_: "video".into(),
         variant: None,
         props: json!({}),
+        style: None,
+        bind: None,
+        on: None,
     };
     let e = add_block(&home(), None, &bad).unwrap_err();
     assert_eq!(codes(e), [("/block/type".into(), "block.type".into())]);

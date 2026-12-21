@@ -14,7 +14,7 @@ use karb_core::{
     auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
-    command::{CommandError, Commands},
+    command::Commands,
     config::Config,
     ctx::Ctx,
     db,
@@ -26,6 +26,7 @@ use karb_core::{
     outbox,
     payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
+    proposal::Proposals,
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
@@ -56,6 +57,8 @@ pub struct AppState {
     pub live: Arc<Live>,
     pub renderer: Arc<Renderer>,
     pub commands: Arc<Commands>,
+    /// Durable background work declared by modules (#628).
+    pub jobs: Arc<karb_core::jobs::Jobs>,
     pub policy: Arc<dyn Policy>,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
@@ -64,6 +67,9 @@ pub struct AppState {
     pub entities: EntityStore,
     /// Queued agent writes awaiting a person's approval.
     pub changesets: Changesets,
+    pub proposals: Proposals,
+    /// Everything waiting for a person: proposals, changesets and module sources.
+    pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
@@ -255,6 +261,28 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
     )
 }
 
+/// The kernel's own jobs, under the module name `kernel`.
+fn kernel_jobs() -> Vec<(String, karb_core::jobs::JobDecl)> {
+    use karb_core::jobs::JobDecl;
+    [
+        JobDecl {
+            name: "proposal.sweep",
+            command: "proposal.sweep",
+            every: Duration::from_secs(600),
+            perms: &["proposal:system"],
+        },
+        JobDecl {
+            name: "inbox.notice",
+            command: "inbox.notice",
+            every: Duration::from_secs(1800),
+            perms: &["inbox:system"],
+        },
+    ]
+    .into_iter()
+    .map(|d| ("kernel".to_owned(), d))
+    .collect()
+}
+
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const OUTBOX_BATCH: u32 = 20;
 
@@ -417,118 +445,28 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
-const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
+/// The wait after a failed pass or a failed `next_wait`.
+const JOBS_FALLBACK_WAIT: Duration = Duration::from_secs(60);
 
-/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
-/// expire and day-before reminders are queued (the outbox sends them). A
-/// build or site without the appointments module skips quietly; a failure
-/// is retried next tick, a panic restarts the task.
-fn spawn_appointments_due(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "appointments-due", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
+/// The one dispatcher for module jobs (#628): run what is due, sleep until
+/// the next job is due (a minute if that cannot be read), repeat. A failed
+/// pass is logged and retried after a minute; a panic restarts the task.
+fn spawn_jobs(state: &AppState) {
+    let jobs = state.jobs.clone();
+    supervise_on(&state.tasks, "jobs", move || {
+        let jobs = jobs.clone();
         async move {
-            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["appointment:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
-                };
-                match commands
-                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        if n("expired") + n("reminded") > 0 {
-                            tracing::info!(
-                                expired = n("expired"),
-                                reminded = n("reminded"),
-                                "appointments due run"
-                            );
-                        }
+                // After a failed pass, back off: an overdue row would otherwise
+                // make `next_wait` answer one second, every second.
+                let wait = match jobs.run_due().await {
+                    Ok(_) => jobs.next_wait().await.unwrap_or(JOBS_FALLBACK_WAIT),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "jobs pass failed; will retry");
+                        JOBS_FALLBACK_WAIT
                     }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
-                }
-            }
-        }
-    });
-}
-
-const CRM_PULSE_EVERY: Duration = Duration::from_secs(10 * 60);
-
-/// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups and
-/// referral asks are drafted and stale opportunities flagged (the command itself checks that
-/// the owner switched the pulse on). A build or site without the CRM module
-/// skips quietly; a failure is retried next tick, a panic restarts the task.
-/// The log line carries counts only, never names, numbers or bodies.
-fn spawn_crm_pulse(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "crm-pulse", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
-        async move {
-            let mut tick = tokio::time::interval(CRM_PULSE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["crm:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
                 };
-                match commands
-                    .run(&ctx, "crm.pulse.run", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        let total = n("drafted")
-                            + n("referrals_drafted")
-                            + n("stale_marked")
-                            + n("stale_cleared");
-                        if total > 0 {
-                            tracing::info!(
-                                drafted = n("drafted"),
-                                referrals_drafted = n("referrals_drafted"),
-                                stale_marked = n("stale_marked"),
-                                stale_cleared = n("stale_cleared"),
-                                "crm pulse run"
-                            );
-                        }
-                    }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "crm pulse run failed; will retry"),
-                }
+                tokio::time::sleep(wait).await;
             }
         }
     });
@@ -584,8 +522,9 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
-    spawn_appointments_due(&state);
-    spawn_crm_pulse(&state);
+    // Only the server's start writes the job rows; one-shot commands do not.
+    state.jobs.sync().await?;
+    spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
@@ -648,6 +587,8 @@ async fn build_parts(
     let mut commands = Commands::new(policy.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
+    // The kernel's own public source; checked with the modules' at boot.
+    karb_core::site::source::register("site", crate::posts_source::decl())?;
     let modules = ModuleRegistry::build(
         modules,
         pool.clone(),
@@ -668,6 +609,8 @@ async fn build_parts(
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
+    commands.register(karb_core::jobs::Pause::new(pool.clone()));
+    commands.register(karb_core::jobs::List::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),
@@ -684,18 +627,37 @@ async fn build_parts(
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
-    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids).await?;
+    let proposals = Proposals::new(pool.clone(), clock.clone());
+    proposals.register_commands(&mut commands);
+    let engine =
+        crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids, &proposals).await?;
     register_engine_commands(
         &mut commands,
         engine.approvals.clone(),
         engine.control.clone(),
         engine.budgets.clone(),
     );
+    // Two sources of the kernel's own, then whatever modules declare. A
+    // duplicate source name stops the boot with the kernel's message.
+    let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
+        vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
+    sources.extend(modules.inbox_sources());
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
+    karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
     let commands = Arc::new(commands);
+    // A broken job declaration stops the boot with its message. This only
+    // checks: `build_app_with` writes the rows.
+    let jobs = Arc::new(karb_core::jobs::Jobs::new(
+        pool.clone(),
+        clock.clone(),
+        ids.clone(),
+        commands.clone(),
+        kernel_jobs().into_iter().chain(modules.jobs()).collect(),
+    )?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
-    // An approved engine command runs through the registry too.
-    engine.bind(&commands);
+    // An approved proposal runs its command through the registry too.
+    proposals.bind(&commands);
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
@@ -758,6 +720,7 @@ async fn build_parts(
         live,
         renderer,
         commands,
+        jobs,
         policy,
         clock,
         ids,
@@ -765,6 +728,8 @@ async fn build_parts(
         modules: Arc::new(modules),
         entities,
         changesets,
+        proposals,
+        inbox,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),

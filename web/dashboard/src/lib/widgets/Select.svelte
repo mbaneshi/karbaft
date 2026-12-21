@@ -14,12 +14,17 @@
 		id: string;
 		label: string;
 		field: FieldSchema;
-		value: string | number;
+		value: string | number | null;
 		error?: string;
 	} = $props();
 
 	const options = $derived(enumOptions(field));
-	const pick = (v: string) => (value = (field.enum ?? []).find((e) => String(e) === v) ?? v);
+	const pick = (v: string) => {
+		const i = (field.enum ?? []).findIndex((e) => String(e) === v);
+		value = i === -1 ? v : field.enum![i];
+	};
+	/** An optional choice with a «none» option (`null` in `enum`) shows it while nothing is chosen. */
+	const shown = $derived(value == null ? ((field.enum ?? []).includes(null) ? 'null' : '') : String(value));
 </script>
 
-<Select {id} {label} {options} hint={field['x-hint']} value={value == null ? '' : String(value)} {error} onchange={pick} />
+<Select {id} {label} {options} hint={field['x-hint']} value={shown} {error} onchange={pick} />

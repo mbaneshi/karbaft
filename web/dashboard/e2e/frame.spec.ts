@@ -47,6 +47,22 @@ test('desktop shows the side menu, marks the current page and has breadcrumbs', 
 	await expect(crumbs.getByRole('link', { name: 'کافه نمونه' })).toHaveAttribute('href', '/admin/');
 });
 
+test('each menu entry describes itself in one line on hover and keyboard focus (#177)', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/wallet', 'light');
+	const nav = page.getByRole('navigation', { name: 'منوی اصلی' });
+	const wallet = nav.getByRole('link', { name: 'کیف پول' });
+	await expect(wallet).toHaveAccessibleDescription('اعتبار پیش‌پرداخت سرویس‌ها.');
+	await wallet.hover();
+	await expect(page.locator('.kit-tooltip')).toHaveText('اعتبار پیش‌پرداخت سرویس‌ها.');
+	await expect(page).toHaveScreenshot('menu-tip-1280-light.png');
+	await page.mouse.move(640, 600);
+	await expect(page.locator('.kit-tooltip')).toBeHidden();
+	await nav.getByRole('link', { name: 'خانه' }).focus();
+	await expect(page.locator('.kit-tooltip')).toHaveText('نمای کلی امروز کارتان.');
+});
+
 test('menu sections open and close by keyboard, remember their state, and the current one opens', async ({ page, external }) => {
 	void external;
 	await page.setViewportSize({ width: 1280, height: 860 });

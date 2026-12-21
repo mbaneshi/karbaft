@@ -2,7 +2,8 @@ export interface FieldSchema {
 	type?: string | string[];
 	items?: FieldSchema;
 	$ref?: string;
-	enum?: (string | number)[];
+	/** A trailing `null` is the «none» choice of an optional field. */
+	enum?: (string | number | null)[];
 	maxLength?: number;
 	minLength?: number;
 	pattern?: string;
@@ -29,6 +30,16 @@ export interface FieldSchema {
 	'x-blocks'?: BlockDef[];
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */
 	'x-block-groups'?: { id: string; label: string }[];
+	/** On a `blocks` field: the style keys a section and a page block take, each a choice of steps. */
+	'x-style'?: { section: ObjectSchema; block: ObjectSchema };
+	/** On a `blocks` field: the public sources a block that reads may name (UI primitives stage 4a). */
+	'x-sources'?: SourceInfo[];
+	/** On a `blocks` field: the intake commands a form may run (UI primitives stage 4b). */
+	'x-actions'?: ActionInfo[];
+	/** An object field's own fields: the form shows them as a group. */
+	properties?: Record<string, FieldSchema>;
+	/** On an object field: its fields in form order. */
+	'x-order'?: string[];
 }
 
 export interface BlockVariant {
@@ -51,6 +62,39 @@ export interface BlockDef {
 	hint?: string;
 	/** English, for the agent. */
 	description?: string;
+	/** What the block reads (UI primitives stage 4a): its source and how its props make the default. */
+	reads?: BlockReads;
+	/** What the block runs when a visitor submits it (UI primitives stage 4b). */
+	acts?: BlockActs;
+}
+
+/** An intake command a form may run, with its record's label. */
+export interface ActionInfo {
+	command: string;
+	label: string;
+}
+
+export interface BlockActs {
+	/** The prop naming the intake record (`target` on the form). */
+	target_prop: string;
+	/** The fields the block's template posts. */
+	posts: string[];
+	consent_variants: string[];
+}
+
+/** A public source a block may read: its filters and its maximum. */
+export interface SourceInfo {
+	name: string;
+	label: string;
+	filters: string[];
+	max_limit: number;
+}
+
+export interface BlockReads {
+	source: string;
+	limit_prop: string | null;
+	default_limit: number;
+	where_props: [string, string][];
 }
 
 export interface ObjectSchema {
@@ -124,6 +168,7 @@ export interface Revision {
 export interface PageBlock {
 	id: string;
 	type: string;
+	variant?: string;
 	props: Record<string, unknown>;
 }
 
@@ -131,7 +176,7 @@ export interface PageDoc {
 	slug: string;
 	title: string;
 	published: boolean;
-	doc: { sections: { blocks: PageBlock[] }[] };
+	doc: { sections: { id?: string; band?: string; spacing?: string; anchor?: string; blocks: PageBlock[] }[] };
 }
 
 export interface ChangesetChange {
@@ -166,6 +211,12 @@ export interface ChangesetView {
 export interface ChatMessage {
 	role: string;
 	content: string;
+}
+
+/** What a chat turn is about, checked by the server (`POST /v1/agent/chat`). */
+export interface ChatContext {
+	type: 'page';
+	id: string;
 }
 
 export interface ChatReply {

@@ -2,9 +2,11 @@
 	import { approveChangeset, previewUrl, rejectChangeset } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { AGENT } from '$lib/messages/agent';
+	import { UI } from '$lib/messages/ui';
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
-	import type { ChangesetChange, ChangesetOp, ChangesetView, PageBlock } from './types';
+	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
+	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
 	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
 		$props();
@@ -17,26 +19,40 @@
 	const current = $derived(status || changeset.status);
 	const isStale = $derived(stale || (changeset.stale && current === 'proposed'));
 
-	type Diff = { id: string; kind: 'added' | 'changed'; props: { key: string; before: string; after: string }[] };
+	type Diff = {
+		id: string;
+		kind: 'added' | 'changed' | 'removed' | 'moved';
+		moved: boolean;
+		props: { key: string; before: string; after: string }[];
+		/** What a block that reads shows, when it changes (UI primitives stage 4a). */
+		bind?: { before: string; after: string };
+		/** What a block that acts runs, when it changes (UI primitives stage 4b). */
+		on?: { before: string; after: string };
+	};
 
 	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+	/** A block's `bind` as the card shows it; none is an empty line. */
+	const showBind = (v: unknown) => (v === undefined || v === null ? '' : JSON.stringify(v));
+	const bindOf = (before: unknown, after: unknown) =>
+		showBind(before) === showBind(after) ? undefined : { before: showBind(before), after: showBind(after) };
 
-	function blocks(p: ChangesetChange['before']): Map<string, PageBlock> {
-		const m = new Map<string, PageBlock>();
-		for (const s of p?.doc.sections ?? []) for (const b of s.blocks) m.set(b.id, b);
-		return m;
-	}
-
+	/** Added, changed, moved and removed blocks; a move is one the page's operations would make. */
 	function diff(c: ChangesetChange): Diff[] {
-		const before = blocks(c.before);
+		const before = pageBlocks(c.before?.doc);
+		const moves = c.before ? diffDoc(withSectionIds(c.before.doc), withSectionIds(c.after.doc)) : [];
+		const moved = new Set(moves.flatMap((o) => (o.op === 'move' ? [o.id] : [])));
 		const out: Diff[] = [];
-		for (const b of blocks(c.after).values()) {
+		const after = pageBlocks(c.after.doc);
+		for (const b of after.values()) {
 			const old = before.get(b.id);
 			if (!old) {
 				out.push({
 					id: b.id,
 					kind: 'added',
-					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) }))
+					moved: false,
+					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) })),
+					bind: bindOf(undefined, b.bind),
+					on: bindOf(undefined, b.on)
 				});
 				continue;
 			}
@@ -44,8 +60,13 @@
 			const props = [...keys]
 				.filter((k) => JSON.stringify(old.props[k]) !== JSON.stringify(b.props[k]))
 				.map((key) => ({ key, before: show(old.props[key]), after: show(b.props[key]) }));
-			if (props.length) out.push({ id: b.id, kind: 'changed', props });
+			const isMoved = moved.has(b.id);
+			const bind = bindOf(old.bind, b.bind);
+			const on = bindOf(old.on, b.on);
+			const changed = props.length > 0 || bind !== undefined || on !== undefined;
+			if (changed || isMoved) out.push({ id: b.id, kind: changed ? 'changed' : 'moved', moved: isMoved, props, bind, on });
 		}
+		for (const b of before.values()) if (!after.has(b.id)) out.push({ id: b.id, kind: 'removed', moved: false, props: [] });
 		return out;
 	}
 
@@ -71,6 +92,7 @@
 	function shown(op: ChangesetOp, n: number, changes: ChangesetChange[]): boolean {
 		const has = (id: unknown) => changes.some((c) => c.page_id === id);
 		switch (op.command) {
+			case 'page.change':
 			case 'page.set_block':
 			case 'page.add_block':
 				return has(op.input.page_id);
@@ -132,12 +154,26 @@
 					<li>
 						<Ltr code text={d.id} />
 						{#if d.kind === 'added'}<Badge tone="success">{AGENT.added}</Badge>{/if}
+						{#if d.kind === 'removed'}<Badge tone="danger">{AGENT.removed}</Badge>{/if}
+						{#if d.moved}<Badge tone="info">{AGENT.moved}</Badge>{/if}
 						{#each d.props as p (p.key)}
 							<div class="prop"><Ltr code text={p.key} />
 								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <span dir="auto">{p.before}</span></div>{/if}
 								<div class="after">{AGENT.after}: <span dir="auto">{p.after}</span></div>
 							</div>
 						{/each}
+						{#if d.bind}
+							<div class="prop" data-testid="bind-{d.id}"><strong>{UI.bindData}</strong>
+								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <Ltr code text={d.bind.before} /></div>{/if}
+								<div class="after">{AGENT.after}: <Ltr code text={d.bind.after} /></div>
+							</div>
+						{/if}
+						{#if d.on}
+							<div class="prop" data-testid="on-{d.id}"><strong>{UI.actData}</strong>
+								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <Ltr code text={d.on.before} /></div>{/if}
+								<div class="after">{AGENT.after}: <Ltr code text={d.on.after} /></div>
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>

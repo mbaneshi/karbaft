@@ -89,7 +89,33 @@ fn core_sources() -> Vec<PathBuf> {
 /// about 80 lines; core is about 26,975 with both.
 /// Raised to 27,100 by `SmsProvider::send_code` and `[[sms]] template` for
 /// Kavenegar one-time codes (`core-change`): about 80 lines with their tests.
-const CORE_LINE_BUDGET: usize = 27_100;
+/// Raised to 27,441 by the Definition vocabulary and record (UI primitives
+/// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
+/// Raised to 27,838 by Node, one envelope for anything visible (UI primitives
+/// stage 2a, `core-change`, #670): about 397 lines (27,436 before, 27,833 after).
+/// Raised to 28,271 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,833 before, 28,266 after).
+/// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
+/// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
+/// `theme::derive` with a test, and their Persian labels. Kernel because the
+/// pairs are a theme choice and the derivation lives here.
+/// Raised to 28,305 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
+/// Raised to 28,741 by jobs, durable background work (`core-change`, #628):
+/// 436 lines (28,300 before, 28,736 after).
+/// Raised to 29,017 by Scale as data, the design values of derivation v1 as
+/// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
+/// (28,736 before, 29,012 after).
+/// Raised to 29,641 by Scale opened, a site's own step values and style that
+/// names steps (UI primitives stage 3b, `core-change`, #670): about 624 lines
+/// (29,012 before, 29,636 after).
+/// Raised to 30,131 by Binding, public sources a page block reads (UI primitives
+/// stage 4a, `core-change`, #670): about 490 lines (29,636 before, 30,126 after).
+/// Raised to 30,462 by Action, what a page block runs (UI primitives stage 4b,
+/// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
+/// Raised to 31,976 by proposals and the inbox (`core-change`, #685): 1,514
+/// lines (30,457 before, 31,971 after); about 650 of them left the engine.
+const CORE_LINE_BUDGET: usize = 31_976;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

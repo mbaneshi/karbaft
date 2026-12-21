@@ -15,6 +15,10 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'changeset.not_found': 'This suggestion was not found.',
 	'changeset.decided': 'A decision was already made on this suggestion.',
 	'changeset.stale': 'The page changed after this suggestion; ask the assistant again.',
+	'approval.decided': 'This item has already been decided.',
+	'approval.expired': 'This item expired before a decision was made.',
+	'approval.stale': 'This is no longer needed; what was waiting for it has ended.',
+	'approval.held': 'Held by an emergency stop; try again once it is lifted.',
 	'agent.unavailable': 'The AI assistant is unavailable right now.',
 	'agent.conversation_not_found': 'This conversation was not found.',
 	'block.not_found': 'This block was not found.',
@@ -31,10 +35,8 @@ export const BASE_PROBLEMS: Record<string, string> = {
 export const PROBLEM_FALLBACK = 'Something went wrong. Try again.';
 
 export const FIELDS: Record<string, string> = {
-	maxLength: 'Longer than allowed.',
 	pattern: 'The format is not right.',
 	type: 'The type of value is not right.',
-	required: 'This field is required.',
 	additionalProperties: 'Unknown field.',
 	enum: 'Choose one of the options.',
 	minimum: 'Smaller than allowed.',
@@ -44,14 +46,26 @@ export const FIELDS: Record<string, string> = {
 	contrast: 'This colour is hard to read on its background; pick another.',
 	slug: 'An address may only contain lowercase English letters, digits and hyphens, and must not be a reserved address.',
 	'slug.taken': 'This address is already in use.',
-	phone: 'The mobile number is not valid.',
 	ref: 'The selected item was not found; choose again.',
 	'block.id': 'A block id may only contain lowercase English letters, digits and hyphens.',
 	'block.unknown': 'This block type is not known.',
 	'block.duplicate_id': 'This block id is a duplicate.',
-	'block.variant': 'This layout does not exist for this block.'
+	'block.variant': 'This layout does not exist for this block.',
+	'scale.order': 'The steps are out of order: each step must be larger than the one before it.',
+	'bind.shape': "This block's data settings are not right.",
+	'bind.source': 'This data source does not exist for this block.',
+	'bind.where': 'This filter is not right for this data source.',
+	'bind.limit': "The number is outside this data source's limit.",
+	'bind.count': 'A page may hold at most eight blocks that read data.',
+	'node.bind': 'This block reads no data and takes no data settings.',
+	'on.shape': "This form's action settings are not right.",
+	'on.command': 'A form may only record a request a visitor sends.',
+	'on.target': "The form's action must be the form's own destination.",
+	'on.input': 'The form cannot send this field; the site sets the page and the consent itself.',
+	'expr.path': 'This must be one plain path such as {{form.name}}.',
+	'expr.root': 'This path may only name a box of this form.',
+	'expr.field': 'This box is not on the form.',
+	'node.on': 'This block runs nothing and takes no action settings.'
 };
 
-export const FIELD_FALLBACK = 'The value is not right.';
-export const MIN_LENGTH_EMPTY = 'This field must not be empty.';
 export const MIN_LENGTH_SHORT = 'Shorter than allowed.';

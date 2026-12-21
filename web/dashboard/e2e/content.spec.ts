@@ -23,6 +23,40 @@ const POST_SCHEMA = {
 	},
 	required: ['slug', 'title', 'body', 'published']
 };
+/** The style keys of a section and a page block, each a choice of steps (the kernel's `node::style_schema`). */
+const STEPS = ['0', '2xs', 'xs', 's', 'm', 'l', 'xl', '2xl', '3xl'];
+const STEP_LABELS = ['صفر', 'بسیار بسیار کم', 'بسیار کم', 'کم', 'معمولی', 'زیاد', 'بسیار زیاد', 'بسیار بسیار زیاد', 'بیشترین'];
+const SCREEN_STEPS = ['small', 'tablet', 'desktop'];
+const SCREEN_LABELS = ['گوشی کوچک', 'تبلت', 'رایانه'];
+const choice = (label: string, values: string[], labels: string[]) => ({
+	type: ['string', 'null'],
+	enum: [...values, null],
+	'x-label': label,
+	'x-labels': [...labels, 'پیش‌فرض']
+});
+const X_STYLE = {
+	section: {
+		type: 'object',
+		'x-order': ['surface', 'space_block', 'gap', 'width', 'hide_below', 'hide_from'],
+		properties: {
+			surface: choice('رنگ زمینه', ['light', 'muted', 'brand', 'inverse'], ['روشن', 'ملایم', 'رنگ برند', 'معکوس']),
+			space_block: choice('فاصلهٔ بالا و پایین', ['tight', 'normal', 'loose'], ['کم', 'معمولی', 'زیاد']),
+			gap: choice('فاصلهٔ میان بلوک‌ها', STEPS, STEP_LABELS),
+			width: choice('پهنای محتوا', ['narrow'], ['باریک، برای خواندن']),
+			hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', SCREEN_STEPS, SCREEN_LABELS),
+			hide_from: choice('پنهان از این اندازه به بالا', SCREEN_STEPS, SCREEN_LABELS)
+		}
+	},
+	block: {
+		type: 'object',
+		'x-order': ['space_after', 'hide_below', 'hide_from'],
+		properties: {
+			space_after: choice('فاصلهٔ پس از بلوک', STEPS, STEP_LABELS),
+			hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', SCREEN_STEPS, SCREEN_LABELS),
+			hide_from: choice('پنهان از این اندازه به بالا', SCREEN_STEPS, SCREEN_LABELS)
+		}
+	}
+};
 const PAGE_SCHEMA = {
 	type: 'object',
 	'x-order': ['title', 'slug', 'doc', 'published'],
@@ -33,6 +67,7 @@ const PAGE_SCHEMA = {
 			type: 'object',
 			'x-label': 'محتوا',
 			'x-widget': 'blocks',
+			'x-style': X_STYLE,
 			'x-block-groups': [
 				{ id: 'intro', label: 'معرفی' },
 				{ id: 'content', label: 'محتوا' },
@@ -490,6 +525,97 @@ test('keyboard: entity list → editor → save', async ({ page, external }) => 
 	await expect(page.getByText('ذخیره شد.')).toBeVisible();
 });
 
+test('an empty list says what goes here and offers one button for the first one (#177)', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/e/faq_item', 'light');
+	await settle(page);
+	const header = page.locator('.page-header');
+	await expect(header).toContainText('پرسش‌هایی که مشتری زیاد می‌پرسد.');
+	// the guide below the header does not repeat that line (the menu's own copy is for screen readers)
+	await expect(page.locator('#main').getByText('پرسش‌هایی که مشتری زیاد می‌پرسد.')).toHaveCount(1);
+	await expect(page.getByText('نمونه: «ایمپلنت درد دارد؟» و پاسخ کوتاه آن.', { exact: false }).last()).toBeVisible();
+	await expect(page.getByRole('button', { name: /^اولین .+ را اضافه کنید$/ })).toBeVisible();
+});
+
+test('Esc on the entity editor: a popover first, then cancel, asking when the form changed (#176)', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/e/post/tax-1405', 'light');
+	await settle(page);
+	const title = page.getByLabel('عنوان', { exact: false }).first();
+	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵');
+
+	// Esc in the open date picker closes only the picker.
+	await page.getByRole('button', { name: 'زمان انتشار' }).click();
+	await expect(page.getByRole('grid')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('grid')).toBeHidden();
+	// Esc in the open hour list closes only the list.
+	await page.getByRole('combobox', { name: 'ساعت' }).click();
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
+
+	// Changed: Esc asks; «ادامهٔ ویرایش» (and Esc in the question) keeps the text.
+	await title.focus();
+	await page.keyboard.press('End');
+	await page.keyboard.type(' (پیش‌نویس)');
+	await page.keyboard.press('Escape');
+	const ask = page.getByRole('dialog', { name: 'تغییرات ذخیره نشده‌اند' });
+	await expect(ask).toBeVisible();
+	await ask.getByRole('button', { name: 'ادامهٔ ویرایش' }).click();
+	await expect(ask).toBeHidden();
+	await expect(title).toHaveValue('راهنمای مالیات ۱۴۰۵ (پیش‌نویس)');
+	await title.focus();
+	await page.keyboard.press('Escape');
+	await expect(ask).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(ask).toBeHidden();
+	await expect(page).toHaveURL(/\/admin\/e\/post\/tax-1405$/);
+	await title.focus();
+	await page.keyboard.press('Escape');
+	await ask.getByRole('button', { name: 'بستن بدون ذخیره' }).click();
+	await expect(page).toHaveURL(/\/admin\/e\/post$/);
+});
+
+test('Esc on an unchanged new entity form goes straight back to the list (#176)', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/e/post/new', 'light');
+	await settle(page);
+	await page.getByLabel('عنوان', { exact: false }).first().focus();
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL(/\/admin\/e\/post$/);
+});
+
+/** The time selects of a `datetime` field look like every other kit select (#176). */
+for (const mode of MODES) {
+	test(`datetime selects: hover, open and waiting for a day, ${mode}`, async ({ page, external }) => {
+		void external;
+		await mock(page);
+		await page.setViewportSize({ width: 1280, height: 860 });
+		await open(page, '/e/post/tax-1405', mode);
+		await settle(page);
+		const field = page.locator('.datetime');
+		const hour = page.getByRole('combobox', { name: 'ساعت' });
+		await hour.hover();
+		await expect(field).toHaveScreenshot(`datetime-hover-1280-${mode}.png`);
+		await hour.click();
+		await expect(page.getByRole('listbox')).toBeVisible();
+		await expect(page).toHaveScreenshot(`datetime-open-1280-${mode}.png`);
+		await page.keyboard.press('Escape');
+
+		await open(page, '/e/post/new', mode);
+		await settle(page);
+		await expect(page.getByRole('combobox', { name: 'ساعت' })).toBeDisabled();
+		await expect(page.getByText('به وقت ایران. اول روز را انتخاب کنید، بعد ساعت را.')).toBeVisible();
+		await expect(page.locator('.datetime')).toHaveScreenshot(`datetime-empty-1280-${mode}.png`);
+	});
+}
+
 test('the last-changed column sorts on the server', async ({ page, external }) => {
 	void external;
 	await mock(page);
@@ -556,6 +682,8 @@ test('page editor: add a block from the visual picker; page blocks only', async 
 	await mock(page);
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
+	// The conversation is the first way in; the block editor is under «فرم».
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
 	await expect(dialog.getByText('عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.')).toBeVisible();
@@ -566,6 +694,181 @@ test('page editor: add a block from the visual picker; page blocks only', async 
 	await expect(page.getByRole('group', { name: 'بخش ۲' }).getByRole('heading', { level: 3, name: 'کارت‌ها' })).toHaveCount(2);
 });
 
+test('page editor: saving sends operations, not the page', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	let put = false;
+	await page.route('**/v1/entities/page/about', (route) => {
+		if (route.request().method() === 'PUT') put = true;
+		return route.fallback();
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await page.getByRole('group', { name: 'بخش ۱' }).getByRole('radio', { name: 'رنگ برند' }).check();
+	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
+	await dialog.getByRole('button', { name: /کارت‌ها/ }).click();
+	await expect(dialog).toBeHidden();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [
+			// The block form fills the cards list as empty: the editor sends what it holds.
+			{ op: 'add', parent: 'section-2', after: 'b-cards', node: { id: expect.any(String), type: 'cards', props: { items: [] } } },
+			{ op: 'style', id: 'section-1', style: { surface: 'brand' } }
+		]
+	});
+	await expect(page.getByText('ذخیره شد.')).toBeVisible();
+	expect(put).toBe(false);
+});
+
+test('page editor: a section gap is sent as a style operation', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const section = page.getByRole('group', { name: 'بخش ۱' });
+	const fold = section.locator('details', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	const gap = fold.getByRole('combobox', { name: /فاصلهٔ میان بلوک‌ها/ });
+	await gap.click();
+	await page.getByRole('option', { name: 'معمولی', exact: true }).click();
+	await expect(gap).toContainText('معمولی');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'section-1', style: { gap: 'm' } }] });
+});
+
+test('page editor: a binding is sent as a bind operation', async ({ page, external }) => {
+	void external;
+	// A page with the latest posts, and a catalogue that says the posts block reads `site.posts`.
+	const posts = {
+		type: 'posts',
+		label: 'آخرین نوشته‌ها',
+		hint: 'آخرین نوشته‌های وبلاگ سایت.',
+		icon: 'article',
+		group: 'content',
+		variants: [{ id: 'list', label: 'فهرست', hint: 'عنوان نوشته‌ها با تاریخ.', description: '' }],
+		reads: { source: 'site.posts', limit_prop: 'count', default_limit: 3, where_props: [] },
+		schema: { type: 'object', properties: { title: { type: ['string', 'null'], 'x-label': 'عنوان' } } }
+	};
+	const doc = PAGE_SCHEMA.properties.doc;
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: {
+			...PAGE_SCHEMA.properties,
+			doc: {
+				...doc,
+				'x-blocks': [...doc['x-blocks'], posts],
+				'x-sources': [{ name: 'site.posts', label: 'نوشته‌های وبلاگ', filters: [], max_limit: 12 }]
+			}
+		}
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	const about = structuredClone(ABOUT);
+	about.doc.sections[1].blocks.push({ id: 'b-news', type: 'posts', props: { title: 'تازه‌ها' } } as never);
+	await mock(page, {
+		'GET /v1/modules': modules,
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const fold = page.locator('details.bind').first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	await fold.getByLabel('تعداد').fill('2');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [{ op: 'bind', id: 'b-news', bind: { from: 'site.posts', limit: 2 } }]
+	});
+});
+
+test('page editor: an action is sent as an on operation', async ({ page, external }) => {
+	void external;
+	// A page with a contact form, and a catalogue that says the form runs an intake command.
+	const form = {
+		type: 'form',
+		label: 'فرم',
+		hint: 'فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.',
+		icon: 'file',
+		group: 'content',
+		variants: [{ id: 'default', label: 'معمولی', hint: 'خانه‌های فرم زیر هم، روی کادر.', description: '' }],
+		acts: { target_prop: 'target', posts: ['name', 'phone', 'message', 'consent'], consent_variants: ['compact'] },
+		schema: { type: 'object', properties: { target: { type: 'string', 'x-label': 'مقصد' } } }
+	};
+	const doc = PAGE_SCHEMA.properties.doc;
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: {
+			...PAGE_SCHEMA.properties,
+			doc: {
+				...doc,
+				'x-blocks': [...doc['x-blocks'], form],
+				'x-actions': [{ command: 'lead.intake', label: 'سرنخ' }]
+			}
+		}
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	const about = structuredClone(ABOUT);
+	about.doc.sections[1].blocks.push({ id: 'b-form', type: 'form', props: { target: 'lead' } } as never);
+	await mock(page, {
+		'GET /v1/modules': modules,
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const fold = page.locator('details.act').first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	await fold.getByRole('combobox', { name: /کاری که فرم انجام می‌دهد/ }).click();
+	await page.getByRole('option', { name: 'سرنخ', exact: true }).click();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [{ op: 'on', id: 'b-form', on: { submit: { command: 'lead.intake' } } }]
+	});
+});
+
 test('entity list: each row has an edit button that opens it', async ({ page, external }) => {
 	void external;
 	await mock(page);
@@ -574,4 +877,35 @@ test('entity list: each row has an edit button that opens it', async ({ page, ex
 	await expect(page.getByText('برای ویرایش روی هر ردیف')).toHaveCount(0);
 	await page.getByRole('button', { name: 'ویرایش «دفتر تازهٔ ما در شیراز»' }).click();
 	await expect(page).toHaveURL(/\/admin\/e\/post\/new-office$/);
+});
+
+test('page editor: a turn about this page shows its proposal in the preview frame, with approve and reject there', async ({ page, external }) => {
+	void external;
+	await mock(page, { 'GET /v1/changesets/cs1': { ...CHANGESET, changes: [{ ...CHANGESET.changes[0], page_id: 'about' }] } });
+	let sent: Record<string, unknown> = {};
+	await page.route('**/v1/agent/chat', (route) => {
+		sent = route.request().postDataJSON();
+		return route.fulfill({ json: API['POST /v1/agent/chat'] });
+	});
+	await page.route('**/v1/changesets/cs1/preview/about', (route) =>
+		route.fulfill({
+			contentType: 'text/html',
+			body: '<!doctype html><html lang="fa" dir="rtl"><body style="font-family:sans-serif;margin:1.5rem"><h1>ما را بشناسید</h1><p>پیشنهاد دستیار برای این صفحه.</p></body></html>'
+		})
+	);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	const ways = page.getByRole('group', { name: 'شیوهٔ ویرایش' });
+	await expect(ways.getByRole('button', { name: 'گفت‌وگو' })).toHaveAttribute('aria-pressed', 'true');
+	const box = page.getByRole('textbox', { name: 'پیام شما' });
+	await box.fill('عنوان این صفحه را گرم‌تر کن');
+	await box.press('Enter');
+	await expect.poll(() => sent.context).toEqual({ type: 'page', id: 'about' });
+	await expect(page.getByRole('heading', { name: 'پیشنهاد دستیار' })).toBeVisible();
+	await page.frameLocator('iframe[data-preview-mode]').getByRole('heading', { name: 'ما را بشناسید' }).waitFor();
+	await expect(page.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'رد', exact: true })).toBeVisible();
+	await expect(page).toHaveScreenshot('page-editor-proposal-1280-light.png', { fullPage: true });
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

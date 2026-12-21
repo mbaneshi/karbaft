@@ -17,8 +17,9 @@
 //! SMS fails the hold is released at once. Wrong codes are limited per
 //! client address.
 
+use crate::action::{self, field_message};
 use crate::app::AppState;
-use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter, field_message_in};
+use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
 use crate::public::{FormState, base_ctx, load_page, server_error};
 use crate::wording::t;
@@ -97,6 +98,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route("/b/{slug}/{block_id}/done/{booking}", get(done_page))
+        .route("/b/{slug}/{block_id}/ticket/{booking}", get(ticket_page))
         .route(
             "/b/cancel/{token}",
             get(cancel_page)
@@ -115,6 +117,10 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/{lang}/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route("/{lang}/b/{slug}/{block_id}/done/{booking}", get(done_page))
+        .route(
+            "/{lang}/b/{slug}/{block_id}/ticket/{booking}",
+            get(ticket_page),
+        )
         .route(
             "/{lang}/b/cancel/{token}",
             get(cancel_page)
@@ -449,9 +455,7 @@ async fn booking_block(
     };
     let block = page
         .doc
-        .sections
-        .iter()
-        .flat_map(|s| s.blocks.iter())
+        .blocks()
         .find(|b| b.id == block_id && b.type_ == "booking")
         .cloned();
     Ok(block.map(|b| (page, b)))
@@ -670,21 +674,15 @@ async fn questions(state: &AppState, service: Option<&str>) -> Vec<serde_json::V
         .unwrap_or_default()
 }
 
-/// Hold's field errors as `{form field: Persian message}`: `/data/name`,
-/// `/data/mobile` and `/data/answers/<key>` (shown on `q_<i>`).
+/// Hold's field errors as `{form field: message}`: `/data/name`,
+/// `/data/mobile` and `/data/answers/<key>` (shown on `q_<i>`), worded by
+/// the one table.
 fn field_errors(e: &FieldErrors, keys: &[String]) -> BTreeMap<String, String> {
-    e.codes
-        .iter()
-        .filter_map(|(pointer, code)| {
-            let rest = pointer.strip_prefix("/data/")?;
-            let field = match rest.split_once('/') {
-                Some(("answers", key)) => format!("q_{}", keys.iter().position(|k| k == key)?),
-                None if rest == "name" || rest == "mobile" => rest.to_owned(),
-                _ => return None,
-            };
-            Some((field, field_message_in(cur(), code).to_owned()))
-        })
-        .collect()
+    action::field_errors(e, cur(), |rest| match rest.split_once('/') {
+        Some(("answers", key)) => Some(format!("q_{}", keys.iter().position(|k| k == key)?)),
+        None if rest == "name" || rest == "mobile" => Some(rest.to_owned()),
+        _ => None,
+    })
 }
 
 pub async fn hold(
@@ -764,8 +762,7 @@ pub async fn hold(
         } else {
             "maxLength"
         };
-        let errors =
-            BTreeMap::from([("name".to_owned(), field_message_in(cur(), code).to_owned())]);
+        let errors = BTreeMap::from([("name".to_owned(), field_message(cur(), code).to_owned())]);
         return crate::forms::render_in_lang(&state, &page, &rerender(errors), cur()).await;
     }
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
@@ -1212,6 +1209,7 @@ pub async fn done_page(
             service,
             day,
             time,
+            ticket => href(format!("/b/{slug}/{block_id}/ticket/{booking}")),
             home => href(page_path(&slug)),
         },
     )
@@ -1309,6 +1307,63 @@ async fn run_cancel(state: &AppState, token: &str, client: &str, cancel: bool) -
     );
     h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
     res
+}
+
+/// The printable ticket: the clinic, the provider, the service, the Jalali
+/// day and time, the status and the tracking code, on one page. Like the done
+/// page it never shows the patient's name or mobile (K6); a ticket with the
+/// patient's name is the reception's printout from the dashboard.
+pub async fn ticket_page(
+    State(state): State<AppState>,
+    Path(p): Path<HashMap<String, String>>,
+) -> Response {
+    let (slug, block_id, booking) = (
+        p["slug"].clone(),
+        p["block_id"].clone(),
+        p["booking"].clone(),
+    );
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
+    match booking_block(&state, &slug, &block_id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return closed(&state).await,
+        Err(res) => return res,
+    }
+    let Some(row) = booking_row(&state, &booking).await else {
+        return not_found(&state).await;
+    };
+    let status = row["status"].as_str().unwrap_or_default();
+    if status == "held" {
+        return see_other(&state, code_url(&slug, &block_id, &booking));
+    }
+    let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
+        return not_found(&state).await;
+    };
+    let Summary { service, day, time } = summary(&state, &row).await;
+    let s = |k: &str| row[k].as_str().unwrap_or_default().to_owned();
+    let provider = row_field(&state, "appointments_provider", &s("provider"), "name").await;
+    let provider_title = row_field(&state, "appointments_provider", &s("provider"), "title").await;
+    let place = row_field(&state, "appointments_location", &s("location"), "name").await;
+    let address = row_field(&state, "appointments_location", &s("location"), "address").await;
+    page_ctx(
+        &state,
+        StatusCode::OK,
+        "booking/ticket.html",
+        context! {
+            tracking_code,
+            status_label => status_label(status),
+            service,
+            day,
+            time,
+            provider,
+            provider_title,
+            place,
+            address,
+            done => href(format!("/b/{slug}/{block_id}/done/{booking}")),
+        },
+    )
+    .await
 }
 
 #[cfg(test)]
