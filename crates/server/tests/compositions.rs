@@ -680,3 +680,168 @@ async fn a_pack_piece_declared_differently_is_refused() {
     .unwrap_err();
     assert!(format!("{e:#}").contains("declared differently"), "{e:#}");
 }
+
+// --- adopt (part 5c-2, Task 13) ----------------------------------------------
+
+impl T {
+    async fn get_auth(&self, uri: &str) -> (StatusCode, String) {
+        let req = Request::builder()
+            .uri(uri)
+            .header(header::COOKIE, self.cookie().await)
+            .body(Body::empty())
+            .unwrap();
+        self.send(req).await
+    }
+}
+
+/// `price_row` at version 2: the same props, one more literal text.
+fn row_v2(ty: &str) -> Value {
+    let mut p = fixture("price_row", ty);
+    let children = p["variants"][0]["body"]["children"].as_array_mut().unwrap();
+    children.push(json!({"id": "v2", "type": "text", "props": {"markdown": "نسخهٔ دو"}}));
+    p
+}
+
+/// Three pages pin `ty` v1, a fourth places nothing; v2 is saved.
+async fn three_pages(t: &T, ty: &str) -> Vec<String> {
+    t.save(fixture("price_row", ty), 0).await;
+    let mut ids = vec![];
+    for slug in ["a", "b", "c"] {
+        let props = json!({"title": format!("صفحهٔ {slug}")});
+        ids.push(t.page(slug, section(vec![row(ty, props)])).await);
+    }
+    let text = json!({"id": "t1", "type": "text", "props": {"markdown": "تنها"}});
+    ids.push(t.page("d", section(vec![text])).await);
+    t.save(row_v2(ty), 1).await;
+    ids
+}
+
+async fn bodies(t: &T) -> Vec<String> {
+    let mut out = vec![];
+    for slug in ["a", "b", "c", "d"] {
+        out.push(t.html(&format!("/{slug}")).await);
+    }
+    out
+}
+
+async fn adopt(t: &T, ty: &str, to: u32) -> (StatusCode, Value) {
+    t.post(&format!("/v1/compositions/{ty}/adopt"), json!({"to": to}))
+        .await
+}
+
+#[tokio::test]
+async fn a_linked_piece_changes_pages_only_through_adopt() {
+    let t = setup().await;
+    let ty = "lib_adopt_only";
+    three_pages(&t, ty).await;
+    let saved = bodies(&t).await;
+    assert!(saved.iter().all(|b| !b.contains("نسخهٔ دو")));
+    let (status, cs) = adopt(&t, ty, 2).await;
+    assert_eq!(status, StatusCode::OK, "{cs}");
+    assert_eq!(cs["status"], "proposed");
+    assert_eq!(bodies(&t).await, saved, "nothing moves before approval");
+    t.run("changeset.approve", json!({"id": cs["id"]})).await;
+    let after = bodies(&t).await;
+    for b in &after[..3] {
+        assert!(main_of(b).contains("نسخهٔ دو"), "{b}");
+    }
+    assert_eq!(after[3], saved[3], "a page with no use is untouched");
+}
+
+#[tokio::test]
+async fn adopt_previews_every_affected_page() {
+    let t = setup().await;
+    let ty = "lib_adopt_preview";
+    let ids = three_pages(&t, ty).await;
+    let (_, uses) = t.get_auth(&format!("/v1/compositions/{ty}/uses")).await;
+    let uses: Value = serde_json::from_str(&uses).unwrap();
+    assert_eq!(uses["items"].as_array().unwrap().len(), 3, "{uses}");
+    assert_eq!(uses["items"][0]["version"], 1);
+    let (_, cs) = adopt(&t, ty, 2).await;
+    let changes = cs["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 3, "{cs}");
+    for op in cs["ops"].as_array().unwrap() {
+        assert_eq!(op["command"], "page.change");
+        assert_eq!(
+            op["input"]["ops"],
+            json!([{"op": "pin", "id": "pr1", "version": 2}])
+        );
+    }
+    let id = cs["id"].as_str().unwrap();
+    for page in &ids[..3] {
+        let (status, html) = t
+            .get_auth(&format!("/v1/changesets/{id}/preview/{page}"))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains("نسخهٔ دو"), "{html}");
+        assert!(html.contains("پیش‌نمایش — هنوز منتشر نشده"), "{html}");
+    }
+    let (status, _) = t
+        .get_auth(&format!("/v1/changesets/{id}/preview/{}", ids[3]))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn adopt_can_be_undone_by_pinning_back() {
+    let t = setup().await;
+    let ty = "lib_adopt_undo";
+    three_pages(&t, ty).await;
+    let saved = bodies(&t).await;
+    let (_, cs) = adopt(&t, ty, 2).await;
+    t.run("changeset.approve", json!({"id": cs["id"]})).await;
+    let (status, back) = adopt(&t, ty, 1).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(back["changes"].as_array().unwrap().len(), 3);
+    t.run("changeset.approve", json!({"id": back["id"]})).await;
+    assert_eq!(bodies(&t).await, saved);
+    // Nothing left to move: 409.
+    let (status, body) = adopt(&t, ty, 1).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "composition.none", "{body}");
+    // A version that does not exist is refused.
+    let (status, _) = adopt(&t, ty, 9).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn declining_adopt_changes_nothing() {
+    let t = setup().await;
+    let ty = "lib_adopt_decline";
+    three_pages(&t, ty).await;
+    let saved = bodies(&t).await;
+    let pieces = count(&t, "site_composition").await;
+    let (_, cs) = adopt(&t, ty, 2).await;
+    t.run("changeset.reject", json!({"id": cs["id"]})).await;
+    assert_eq!(bodies(&t).await, saved);
+    assert_eq!(count(&t, "site_composition").await, pieces);
+}
+
+#[tokio::test]
+async fn a_detached_use_is_not_moved() {
+    let t = setup().await;
+    let ty = "lib_adopt_detached";
+    let ids = three_pages(&t, ty).await;
+    let detach = json!({"page_id": ids[0], "version": 1,
+                        "ops": [{"op": "detach", "id": "pr1"}]});
+    t.run("page.change", detach).await;
+    let (_, uses) = t.get_auth(&format!("/v1/compositions/{ty}/uses")).await;
+    let uses: Value = serde_json::from_str(&uses).unwrap();
+    let pages: Vec<&str> = uses["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["page_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(pages.len(), 2, "{uses}");
+    assert!(!pages.contains(&ids[0].as_str()), "{uses}");
+    let (_, cs) = adopt(&t, ty, 2).await;
+    let changed: Vec<&str> = cs["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["page_id"].as_str().unwrap())
+        .collect();
+    assert!(!changed.contains(&ids[0].as_str()), "{cs}");
+    assert_eq!(changed.len(), 2);
+}

@@ -212,6 +212,39 @@ pub async fn uses(conn: &mut SqliteConnection, type_: &str) -> anyhow::Result<Ve
     Ok(out)
 }
 
+/// Adopt: one `page.change` op per page with a linked use of `type_` at a
+/// version other than `to`, a `pin` per use, for one changeset.
+pub async fn adopt_ops(
+    conn: &mut SqliteConnection,
+    type_: &str,
+    to: u32,
+) -> anyhow::Result<Vec<crate::changeset::Op>> {
+    let mut by_page: Vec<(String, Vec<Value>)> = vec![];
+    for u in uses(conn, type_)
+        .await?
+        .into_iter()
+        .filter(|u| u.version != to)
+    {
+        let pin = json!({"op": "pin", "id": u.instance, "version": to});
+        match by_page.iter_mut().find(|(p, _)| *p == u.page_id) {
+            Some((_, pins)) => pins.push(pin),
+            None => by_page.push((u.page_id, vec![pin])),
+        }
+    }
+    let mut out = vec![];
+    for (page_id, ops) in by_page {
+        let q = "SELECT version FROM site_page WHERE id = ?";
+        let version: i64 = sqlx::query_scalar(q)
+            .bind(&page_id)
+            .fetch_one(&mut *conn)
+            .await?;
+        let input = json!({"page_id": page_id, "version": version, "ops": ops});
+        let command = "page.change".to_owned();
+        out.push(crate::changeset::Op { command, input });
+    }
+    Ok(out)
+}
+
 /// Whether a page or another stored piece places `type_` at `version`.
 async fn pinned(conn: &mut SqliteConnection, t: &str, version: u32) -> anyhow::Result<bool> {
     if uses(conn, t).await?.iter().any(|u| u.version == version) {

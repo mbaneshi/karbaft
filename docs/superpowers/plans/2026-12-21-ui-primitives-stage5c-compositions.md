@@ -685,7 +685,7 @@ Kernel lines (estimate): about +70.
 
 **Files:** Modify `crates/core/src/site/library.rs` (`uses`, `adopt_ops`); create `crates/server/src/api/compositions.rs` (`GET /v1/compositions/{type}/uses` with `page:read`: `[{page_id, slug, title, instance, version}]`; `POST /v1/compositions/{type}/adopt` with `page:write`, body `{"to": N}`: `adopt_ops` then `state.changesets.propose(ctx, summary, ops, None)`; 409 `composition.none` when no use moves), `crates/server/src/api/mod.rs` (the routes); tests in `crates/server/tests/compositions.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[tokio::test] async fn a_linked_piece_changes_pages_only_through_adopt() {
@@ -703,7 +703,7 @@ Kernel lines (estimate): about +70.
 #[tokio::test] async fn a_detached_use_is_not_moved() { /* a page that detached lib_p is not in uses() or the changeset */ }
 ```
 
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** `uses` scans `site_page` rows (`json_extract` cannot see nested children, so it reads each page through `Page::lenient` and `walk`, keeping instances whose type matches). **Step 4: Run** `cargo test -p karb-server --test compositions --test changesets_api`. **Step 5: Limit and commit** `feat(site): adopt: one changeset pins every linked use to a new version, previewed page by page (#670)`.
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** `uses` scans `site_page` rows (`json_extract` cannot see nested children, so it reads each page through `Page::lenient` and `walk`, keeping instances whose type matches). **Step 4: Run** `cargo test -p karb-server --test compositions --test changesets_api`. **Step 5: Limit and commit** `feat(site): adopt: one changeset pins every linked use to a new version, previewed page by page (#670)`.
 
 Kernel lines (estimate): about +60. Server: `api/compositions.rs` about +70.
 

@@ -15,6 +15,7 @@ pub mod bazdid;
 pub mod bot;
 pub mod changesets;
 pub mod commands;
+pub mod compositions;
 pub mod daftar;
 pub mod end_users;
 pub mod entities;
@@ -40,6 +41,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     analytics::routes,
     agent::routes,
     changesets::routes,
+    compositions::routes,
     settings::routes,
     commands::routes,
     modules::routes,
