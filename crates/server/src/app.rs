@@ -701,7 +701,10 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
         commands.clone(),
-        kernel_jobs(&caps).into_iter().chain(modules.jobs()).collect(),
+        kernel_jobs(&caps)
+            .into_iter()
+            .chain(modules.jobs())
+            .collect(),
     )?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
