@@ -433,3 +433,258 @@ fn no_layout_template_has_a_script() {
         assert_eq!(styles, allowed, "{t}: style= only for the box's backdrop");
     }
 }
+
+// ---- Task 6: layout CSS from the site's scales ----
+
+fn page_style(html: &str) -> Option<&str> {
+    let start = html.find("<style data-page-style>")? + "<style data-page-style>".len();
+    Some(&html[start..start + html[start..].find("</style>")?])
+}
+
+#[tokio::test]
+async fn a_page_without_layout_has_no_layout_rule() {
+    let mut t1 = text("t1");
+    t1["style"] = json!({"hide_below": "tablet"});
+    let doc = json!({"sections": [{"gap": "m", "blocks": [t1, text("t2")]}]});
+    let t = setup(doc).await;
+    let body = t.html("/a").await;
+    let css = page_style(&body).expect("the section's and the block's rules");
+    for no in [".l>", ".l-", ".l[", "data-columns"] {
+        assert!(!css.contains(no), "{no} in {css}");
+    }
+    assert!(!body.contains(" l-"), "{body}");
+    assert!(!body.contains("class=\"block l "), "{body}");
+}
+
+#[tokio::test]
+async fn layout_css_is_shared_not_per_node() {
+    let grids = (0..5)
+        .map(|i| {
+            let style = json!({"columns": "3"});
+            holder(
+                &format!("g{i}"),
+                "grid",
+                style,
+                vec![text(&format!("t{i}"))],
+            )
+        })
+        .collect();
+    let t = setup(section(grids)).await;
+    let body = t.html("/a").await;
+    let css = page_style(&body).unwrap();
+    for once in [
+        r#".l-grid[data-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}"#,
+        ".l-grid{",
+        ".l>.block{margin-block:0}",
+    ] {
+        assert_eq!(css.matches(once).count(), 1, "{once} in {css}");
+    }
+    assert_eq!(
+        body.matches(r#"class="block l l-grid" data-columns="3""#)
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn layout_css_uses_logical_properties_only() {
+    use karb_core::site::theme::ThemeSettings;
+    use karb_server::style::{StyleUse, node_css};
+    let scales = ThemeSettings::default().scales();
+    let mut uses = vec![];
+    let space = karb_core::theme::scale::SPACE_STEPS;
+    let keys: [(&str, &str, &[&str]); 11] = [
+        ("stack", "direction", &["column", "row"]),
+        ("grid", "columns", &["1", "2", "3", "4", "5", "6"]),
+        ("grid", "tracks", &["equal", "start_wide", "end_wide"]),
+        ("box", "align", &["start", "center", "end", "stretch"]),
+        ("stack", "justify", &["start", "center", "end", "between"]),
+        ("box", "pad", &space),
+        ("box", "radius", &["none", "control", "card", "pill"]),
+        ("box", "height", &["auto", "half", "tall", "screen"]),
+        ("box", "scrim", &["soft", "strong"]),
+        ("stack", "gap", &space),
+        ("box", "surface", &["light", "muted", "brand", "inverse"]),
+    ];
+    for (type_, key, steps) in keys {
+        for step in steps {
+            for screen in ["", "tablet", "desktop"] {
+                uses.push(StyleUse::Layout {
+                    type_,
+                    key,
+                    screen,
+                    step,
+                });
+            }
+        }
+    }
+    for type_ in ["stack", "grid", "box", "heading", "button", "divider"] {
+        uses.push(StyleUse::Primitive { type_ });
+    }
+    for step in space {
+        uses.push(StyleUse::Nested {
+            id: "t1",
+            key: "space_after",
+            step,
+        });
+    }
+    for step in ["small", "tablet", "desktop"] {
+        for key in ["hide_below", "hide_from"] {
+            uses.push(StyleUse::Nested {
+                id: "t1",
+                key,
+                step,
+            });
+        }
+    }
+    let css = node_css(&scales, &uses);
+    assert!(
+        css.contains(".l-grid{") && css.contains(".l-box[data-scrim"),
+        "{css}"
+    );
+    // Physical sides and sizes, as node_style.rs refuses them, except that
+    // `height` is refused as a property (`height:`): `data-height` is the
+    // name of a box's key. `inset:0` (all four sides alike) is allowed.
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height:",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
+    assert!(!css.contains('<'), "{css}");
+}
+
+#[tokio::test]
+async fn responsive_rules_use_the_sites_screens() {
+    let grid = holder(
+        "g1",
+        "grid",
+        json!({"columns": {"base": "1", "tablet": "2", "desktop": "4"}}),
+        vec![text("t1"), text("t2")],
+    );
+    let t = setup(section(vec![grid])).await;
+    t.set_theme(json!({"scales": {"screen": {"tablet": 44}}}))
+        .await;
+    let body = t.html("/a").await;
+    assert!(body.contains(
+        r#"<div id="g1" class="block l l-grid" data-columns="1" data-columns-tablet="2" data-columns-desktop="4">"#
+    ), "{body}");
+    let css = page_style(&body).unwrap();
+    in_order(
+        css,
+        &[
+            r#".l-grid[data-columns="1"]{grid-template-columns:repeat(1,minmax(0,1fr))}"#,
+            r#"@media (min-width:44rem){.l-grid[data-columns-tablet="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}}"#,
+            r#"@media (min-width:48rem){.l-grid[data-columns-desktop="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}}"#,
+        ],
+    );
+}
+
+#[tokio::test]
+async fn nested_block_style_reaches_the_nested_block() {
+    let mut t1 = text("t1");
+    t1["style"] = json!({"space_after": "l", "hide_below": "tablet"});
+    let t = setup(section(vec![holder(
+        "s1",
+        "stack",
+        Value::Null,
+        vec![t1, text("t2")],
+    )]))
+    .await;
+    let css = page_style(&t.html("/a").await).unwrap().to_owned();
+    assert!(
+        css.contains(r#".l>.block[id="t1"]{margin-block-end:1.25rem}"#),
+        "{css}"
+    );
+    assert!(
+        css.contains(r#"@media not all and (min-width:40rem){.l>.block[id="t1"]{display:none}}"#),
+        "{css}"
+    );
+    // The nested rule comes after the shared `.l>.block` reset, so it wins.
+    in_order(
+        &css,
+        &[".l>.block{margin-block:0}", r#".l>.block[id="t1"]"#],
+    );
+    assert!(!css.contains(r#"section>.block[id="t1"]"#), "{css}");
+}
+
+/// The words of a page's `<main>`, tags left out.
+fn words(html: &str) -> Vec<String> {
+    let main = main_of(html);
+    let mut out = String::new();
+    let mut tag = false;
+    for c in main.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => {
+                tag = false;
+                out.push(' ');
+            }
+            c if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().map(str::to_owned).collect()
+}
+
+#[tokio::test]
+async fn two_sites_with_the_same_content_and_different_layouts_differ() {
+    use karb_server::pack::{self, PackVars};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/professional");
+    let p = pack::from_path(&dir).unwrap();
+    let vars = PackVars {
+        business_name: Some("نمونهٔ کاربافت".into()),
+        city: Some("شیراز".into()),
+    };
+    let (a, b) = (setup(section(vec![])).await, setup(section(vec![])).await);
+    for s in [&a, &b] {
+        pack::apply(&s.state, &p, &vars, false).await.unwrap();
+    }
+    let (id, version): (String, i64) = sqlx::query_as(
+        "SELECT id, version FROM site_page WHERE json_extract(data, '$.slug') = 'home'",
+    )
+    .fetch_one(&b.state.pool)
+    .await
+    .unwrap();
+    let ops = json!([
+        {"op": "add", "parent": "section-1", "after": "hero", "node": {"id": "x1", "type": "box",
+            "props": {"backdrop": "/static/samples/room.svg"},
+            "style": {"surface": "inverse", "scrim": "strong", "height": "screen"}}},
+        {"op": "move", "id": "hero", "parent": "x1"},
+        {"op": "add", "parent": "section-2", "after": "services", "node": {"id": "g1", "type": "grid",
+            "props": {}, "style": {"columns": {"base": "1", "tablet": "3"}}}},
+        {"op": "move", "id": "services", "parent": "g1"},
+    ]);
+    b.run(
+        "page.change",
+        json!({"page_id": id, "version": version, "ops": ops}),
+    )
+    .await;
+    let (ha, hb) = (a.html("/").await, b.html("/").await);
+    assert_ne!(main_of(&ha), main_of(&hb));
+    assert!(
+        hb.contains(r#"<div id="x1" class="block l l-box" data-band="inverse""#),
+        "{hb}"
+    );
+    // HTML-escaped inside the attribute; the browser reads the site path.
+    assert!(hb.contains(
+        "data-backdrop style=\"background-image:url('&#x2f;static&#x2f;samples&#x2f;room.svg')\""
+    ));
+    assert!(hb.contains(
+        r#"<div id="g1" class="block l l-grid" data-columns="1" data-columns-tablet="3">"#
+    ));
+    let wb = words(&hb);
+    for w in words(&ha) {
+        assert!(wb.contains(&w), "{w} is on the first site's home only");
+    }
+    for s in [&a, &b] {
+        let theme: Option<String> =
+            sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'theme'"#)
+                .fetch_optional(&s.state.pool)
+                .await
+                .unwrap();
+        let theme: karb_core::site::theme::ThemeSettings = theme
+            .map(|v| serde_json::from_str(&v).unwrap())
+            .unwrap_or_default();
+        assert!(theme.derive().unwrap().all_pass());
+    }
+}

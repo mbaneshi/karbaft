@@ -68,12 +68,95 @@ pub enum StyleUse<'a> {
         key: &'static str,
         step: &'static str,
     },
+    /// A block inside a container (stage 5b): `.l>.block[id="<id>"]`, so it
+    /// wins over the shared `.l>.block` reset.
+    Nested {
+        id: &'a str,
+        key: &'static str,
+        step: &'static str,
+    },
+    /// A container's layout key at a screen ("" for the base): one rule
+    /// shared by every node of the page that uses it.
+    Layout {
+        type_: &'static str,
+        key: &'static str,
+        screen: &'static str,
+        step: &'static str,
+    },
+    /// The base rule of a primitive the page uses (`backdrop`: a box's
+    /// background image), once.
+    Primitive { type_: &'static str },
+}
+
+/// The base rules of a primitive the page uses.
+fn primitive(type_: &str) -> &'static [&'static str] {
+    const RESET: &str = ".l>.block{margin-block:0}";
+    match type_ {
+        "stack" => &[
+            RESET,
+            ".l-stack{display:flex;flex-direction:column;gap:var(--space-gap-stack)}",
+        ],
+        "grid" => &[
+            RESET,
+            ".l-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-gap-stack)}",
+        ],
+        "box" => &[
+            RESET,
+            ".l-box{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding-block:var(--space-inset-card);padding-inline:var(--space-inset-card)}",
+        ],
+        "divider" => {
+            &[".l-divider{border:0;border-block-start:1px solid var(--color-border-default)}"]
+        }
+        "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
+        _ => &[],
+    }
+}
+
+/// The rules of one container key at one step, on selector `sel`.
+fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec<String>> {
+    let space = |s: &str| scales.space.get(s).map(Css::as_str);
+    let body = match (key, step) {
+        ("direction", "row") => "flex-direction:row;flex-wrap:wrap".to_owned(),
+        ("direction", "column") => "flex-direction:column".to_owned(),
+        ("columns", "1" | "2" | "3" | "4" | "5" | "6") => {
+            format!("grid-template-columns:repeat({step},minmax(0,1fr))")
+        }
+        ("tracks", "equal") => "grid-template-columns:minmax(0,1fr) minmax(0,1fr)".to_owned(),
+        ("tracks", "start_wide") => "grid-template-columns:minmax(0,2fr) minmax(0,1fr)".to_owned(),
+        ("tracks", "end_wide") => "grid-template-columns:minmax(0,1fr) minmax(0,2fr)".to_owned(),
+        ("gap", s) => format!("gap:{}", space(s)?),
+        ("align", "start") => "align-items:start;text-align:start".to_owned(),
+        ("align", "center") => "align-items:center;text-align:center".to_owned(),
+        ("align", "end") => "align-items:end;text-align:end".to_owned(),
+        ("align", "stretch") => "align-items:stretch".to_owned(),
+        ("justify", "start" | "center" | "end") => format!("justify-content:{step}"),
+        ("justify", "between") => "justify-content:space-between".to_owned(),
+        ("pad", s) => format!("padding-block:{0};padding-inline:{0}", space(s)?),
+        ("radius", "none") => "border-radius:0".to_owned(),
+        ("radius", "control" | "card" | "pill") => format!("border-radius:var(--radius-{step})"),
+        ("height", "half") => "min-block-size:50svh".to_owned(),
+        ("height", "tall") => "min-block-size:75svh".to_owned(),
+        ("height", "screen") => "min-block-size:100svh".to_owned(),
+        ("scrim", "soft" | "strong") => {
+            let opacity = if step == "soft" { ".55" } else { ".75" };
+            return Some(vec![
+                format!("{sel}{{position:relative;isolation:isolate}}"),
+                format!(
+                    "{sel}::before{{content:\"\";position:absolute;inset:0;z-index:-1;background:var(--color-surface-page);opacity:{opacity}}}"
+                ),
+            ]);
+        }
+        _ => return None,
+    };
+    Some(vec![format!("{sel}{{{body}}}")])
 }
 
 /// The rules for exactly the uses given, deduplicated, section rules before
 /// block rules (a block's own spacing wins over its section's gap), with
 /// values from the site's scales; "" when there are none. An unknown key or
-/// step writes nothing.
+/// step writes nothing. Then, for layout (stage 5b): the primitives' base
+/// rules, the layout rules at the base, from the tablet screen up, from the
+/// desktop screen up, and last the nested blocks' own rules.
 pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let screen = |step: &str| -> Option<&Css> {
         match step {
@@ -114,6 +197,8 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     };
     let mut sections = BTreeSet::new();
     let mut blocks = BTreeSet::new();
+    let (mut prims, mut nested) = (BTreeSet::new(), BTreeSet::new());
+    let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     for u in uses {
         match *u {
             StyleUse::Section { key, step } => {
@@ -126,7 +211,48 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 blocks.extend(rule(sel, key, step));
             }
             StyleUse::Block { .. } => {}
+            StyleUse::Nested { id, key, step } if id_ok(id) => {
+                let sel = format!(".l>.block[id=\"{id}\"]");
+                nested.extend(rule(sel, key, step));
+            }
+            StyleUse::Nested { .. } => {}
+            StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
+            StyleUse::Layout {
+                type_,
+                key,
+                screen,
+                step,
+            } => {
+                if !["stack", "grid", "box"].contains(&type_) {
+                    continue;
+                }
+                let on = if ["gap", "align", "justify"].contains(&key) {
+                    ".l".to_owned()
+                } else {
+                    format!(".l-{type_}")
+                };
+                let sel = format!("{on}[{}=\"{step}\"]", layout_attr(key, screen));
+                let group = match (key, screen) {
+                    ("tracks", _) | (_, "tablet") => &mut tablet,
+                    (_, "desktop") => &mut desktop,
+                    _ => &mut base,
+                };
+                group.extend(layout_rules(scales, key, step, &sel).into_iter().flatten());
+            }
         }
     }
-    sections.into_iter().chain(blocks).collect()
+    let media = |at: &Css, rules: BTreeSet<String>| -> String {
+        if rules.is_empty() {
+            return String::new();
+        }
+        let inner: String = rules.into_iter().collect();
+        format!("@media (min-width:{}){{{inner}}}", at.as_str())
+    };
+    let mut out: String = sections.into_iter().chain(blocks).collect();
+    out.extend(prims.into_iter().map(str::to_owned));
+    out.extend(base);
+    out += &media(&scales.screen.tablet, tablet);
+    out += &media(&scales.screen.desktop, desktop);
+    out.extend(nested);
+    out
 }

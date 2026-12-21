@@ -563,7 +563,7 @@ Server lines (estimate): about +110 in `public.rs`. Kernel: 0.
 
 **Files:** Modify `crates/server/src/style.rs`, `crates/server/src/public.rs` (pushes the new uses); tests in `layout_render.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[tokio::test] async fn a_page_without_layout_has_no_layout_rule() {
@@ -597,10 +597,10 @@ Server lines (estimate): about +110 in `public.rs`. Kernel: 0.
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** the CSS table above in `node_css`: today's two `BTreeSet`s first, unchanged; then `primitives`, `layout_base`, `layout_tablet`, `layout_desktop`, `nested` sets in that order; the two media groups each wrapped once (`@media (min-width:<screen>){` + rules + `}`). `render_node` pushes `Primitive` once per type used, `Layout` per key, value and screen, `Nested` for a nested block's `space_after`, `hide_below`, `hide_from`; a section's own blocks keep `StyleUse::Block`.
-- [ ] **Step 4: Run.** `cargo test -p karb-server --test layout_render --test node_style --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public`. Expected: pass; goldens untouched; `node_css_uses_logical_properties_only` unchanged.
-- [ ] **Step 5: Commit.** `git commit -am "feat(public): layout CSS from the site's scales, only what a page uses (#670)"`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** the CSS table above in `node_css`: today's two `BTreeSet`s first, unchanged; then `primitives`, `layout_base`, `layout_tablet`, `layout_desktop`, `nested` sets in that order; the two media groups each wrapped once (`@media (min-width:<screen>){` + rules + `}`). `render_node` pushes `Primitive` once per type used, `Layout` per key, value and screen, `Nested` for a nested block's `space_after`, `hide_below`, `hide_from`; a section's own blocks keep `StyleUse::Block`.
+- [x] **Step 4: Run.** `cargo test -p karb-server --test layout_render --test node_style --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public`. Expected: pass; goldens untouched; `node_css_uses_logical_properties_only` unchanged.
+- [x] **Step 5: Commit.** `git commit -am "feat(public): layout CSS from the site's scales, only what a page uses (#670)"`.
 
 Server lines (estimate): about +170 in `style.rs`, +25 in `public.rs`. Kernel: 0.
 
