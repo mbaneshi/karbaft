@@ -704,7 +704,7 @@ Shared cases added to `page_ops.json` (each with `before`, `after`, `ops`; those
 | set a box's pad by screen and clear its radius | `[{"op": "style", "id": "b1", "style": {"pad": {"base": "s", "desktop": "xl"}, "radius": null}}]` | diff |
 | a prop of a nested heading | `[{"op": "set", "id": "h2", "props": {"text": "تازه"}}]` | diff |
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // page_change.rs
@@ -732,10 +732,10 @@ Shared cases added to `page_ops.json` (each with `before`, `after`, `ops`; those
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `Wrap` (checks in this order: `ids` non-empty and found, one parent, contiguous and in order, else `wrap.siblings`; the node a container with no children, else `wrap.container`; `check_new(tree, parent_type, node, ..)` for id, acceptance by the parent and style; each wrapped node accepted by the container, else `node.parent` at `/ops/n/ids/k`; then the node is inserted at the first id's index holding the nodes); the gate as a walk over each `Add`'s node and every `Wrap` before `apply_one` when `!rules.layout`; `apply_with`; `apply` delegates with `layout: false`. `PageChange::execute` reads `settings::layout_on_in(&mut *self.0.store.pool().acquire().await?)`. The changeset's replay and approval read it on the connection they hold (`conn`, `tx`).
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test page_change --test layout --test changeset --test changeset_theme --test agent_turn && cargo test -p karb-server --test changesets_api --test agent_api && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass with ten kinds everywhere; the vitest diff test fails on the four new "diff" cases: Task 13 makes it pass. If Tasks 11 and 13 cannot go in one sitting, commit with the vitest named red in the message.
-- [ ] **Step 5: Limit and commit.** `git commit -am "feat(site): wrap, and the page builder switch gates new containers (#670)"`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** `Wrap` (checks in this order: `ids` non-empty and found, one parent, contiguous and in order, else `wrap.siblings`; the node a container with no children, else `wrap.container`; `check_new(tree, parent_type, node, ..)` for id, acceptance by the parent and style; each wrapped node accepted by the container, else `node.parent` at `/ops/n/ids/k`; then the node is inserted at the first id's index holding the nodes); the gate as a walk over each `Add`'s node and every `Wrap` before `apply_one` when `!rules.layout`; `apply_with`; `apply` delegates with `layout: false`. `PageChange::execute` reads `settings::layout_on_in(&mut *self.0.store.pool().acquire().await?)`. The changeset's replay and approval read it on the connection they hold (`conn`, `tx`).
+- [x] **Step 4: Run.** `cargo test -p karb-core --test page_change --test layout --test changeset --test changeset_theme --test agent_turn && cargo test -p karb-server --test changesets_api --test agent_api && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass with ten kinds everywhere; the vitest diff test fails on the four new "diff" cases: Task 13 makes it pass. If Tasks 11 and 13 cannot go in one sitting, commit with the vitest named red in the message.
+- [x] **Step 5: Limit and commit.** `git commit -am "feat(site): wrap, and the page builder switch gates new containers (#670)"`.
 
 Kernel lines (estimate): about +130 (change.rs +110, changeset.rs +15, entity +4).
 

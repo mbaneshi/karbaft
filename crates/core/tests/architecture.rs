@@ -128,8 +128,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// measured size plus the old headroom of 5.
 /// Arranging a page (UI primitives stage 5b-2, `core-change`, #670) moves it
 /// by what each commit adds: +41 (the page builder's switch: 29,896 to
-/// 29,937).
-const CORE_LINE_BUDGET: usize = 29_942;
+/// 29,937), +121 (wrap and the switch's gate: 29,937 to 30,058).
+const CORE_LINE_BUDGET: usize = 30_063;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

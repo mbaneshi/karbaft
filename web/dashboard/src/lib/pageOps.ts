@@ -62,9 +62,10 @@ export type PageOp =
 	| { op: 'variant'; id: string; variant: string | null }
 	| { op: 'bind'; id: string; bind: Record<string, unknown> | null }
 	| { op: 'on'; id: string; on: Record<string, unknown> | null }
-	| { op: 'unwrap'; id: string };
+	| { op: 'unwrap'; id: string }
+	| { op: 'wrap'; ids: string[]; node: PageNode };
 
-export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on', 'unwrap'];
+export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on', 'unwrap', 'wrap'];
 
 /** The page itself, as a parent. */
 const ROOT = '';

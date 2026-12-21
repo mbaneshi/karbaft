@@ -11,7 +11,7 @@ use karb_core::sdk::{
     Accepts, BlockData, BlockDef, Entity, Layout, ModuleBlock, ModuleBuilder, Slot, Variant, json,
 };
 use karb_core::settings::Registry;
-use karb_core::site::change::{ChangeOp, apply_tree};
+use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_tree, apply_with};
 use karb_core::site::node::{Style, page_accepts, style_allowed, style_schema};
 use karb_core::site::translatable::{apply_page, merge, page_fields, untranslatable_blocks};
 use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
@@ -661,4 +661,57 @@ fn a_base_alone_is_refused() {
     ));
     g["style"] = json!({"columns": {"base": "1", "tablet": "2"}});
     assert_eq!(checks(&page_of(json!([g]))), []);
+}
+
+// ---- the switch (UI primitives stage 5b-2) ----
+
+#[test]
+fn the_layout_switch_gates_new_containers_only() {
+    karb_module_blocks::install();
+    let stored = json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": [{"blocks": [
+        {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+        {"id": "s1", "type": "stack", "props": {}, "children": [
+            {"id": "h1", "type": "heading", "props": {"text": "تیتر"}}]}
+    ]}]}});
+    let p: Page = serde_json::from_value(stored).unwrap();
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    let refused = |v: Value| -> Vec<(String, String)> {
+        apply(&p, &ops(v), None)
+            .unwrap_err()
+            .codes
+            .into_iter()
+            .collect()
+    };
+    let one = |ptr: &str| vec![(ptr.to_owned(), "layout.off".to_owned())];
+    assert_eq!(
+        refused(json!([{"op": "add", "parent": "section-1", "after": "t1",
+                        "node": {"id": "s2", "type": "stack", "props": {}}}])),
+        one("/ops/0/node/type")
+    );
+    assert_eq!(
+        refused(json!([{"op": "add", "parent": "page", "after": "section-1",
+                        "node": {"id": "x", "type": "section", "props": {}, "children": [
+                            {"id": "g1", "type": "grid", "props": {}}]}}])),
+        one("/ops/0/node/children/0/type")
+    );
+    let wrap =
+        json!([{"op": "wrap", "ids": ["t1"], "node": {"id": "b1", "type": "box", "props": {}}}]);
+    assert_eq!(refused(wrap.clone()), one("/ops/0"));
+    assert!(apply_with(&p, &ops(wrap), None, ApplyRules { layout: true }).is_ok());
+    for allowed in [
+        json!([{"op": "add", "parent": "section-1", "after": "t1",
+                "node": {"id": "h2", "type": "heading", "props": {"text": "دو"}}}]),
+        json!([{"op": "add", "parent": "s1", "after": "h1",
+                "node": {"id": "b2", "type": "button", "props": {"label": "برو", "href": "/x"}}}]),
+        json!([{"op": "add", "parent": "section-1", "node": {"id": "d1", "type": "divider", "props": {}}}]),
+        json!([{"op": "set", "id": "h1", "props": {"text": "نو"}}]),
+        json!([{"op": "style", "id": "s1", "style": {"direction": "row"}}]),
+        json!([{"op": "variant", "id": "s1", "variant": null}]),
+        json!([{"op": "move", "id": "t1", "parent": "s1", "after": "h1"}]),
+        json!([{"op": "unwrap", "id": "s1"}]),
+        json!([{"op": "remove", "id": "s1"}]),
+    ] {
+        let r = apply(&p, &ops(allowed.clone()), None);
+        assert!(r.is_ok(), "{allowed}: {:?}", r.err());
+    }
 }

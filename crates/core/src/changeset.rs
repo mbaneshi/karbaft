@@ -18,7 +18,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::change::{
-    AddBlockInput, PageChangeInput, SetBlockInput, add_block, apply, set_block,
+    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, add_block, apply_with, set_block,
 };
 use crate::text::Lang;
 use anyhow::anyhow;
@@ -703,6 +703,12 @@ impl Changesets {
         Ok(())
     }
 
+    /// The page builder's switch on the caller's connection.
+    async fn rules(conn: &mut SqliteConnection) -> anyhow::Result<ApplyRules> {
+        let layout = crate::settings::layout_on_in(conn).await?;
+        Ok(ApplyRules { layout })
+    }
+
     async fn replay(&self, conn: &mut SqliteConnection, ops: &[Op]) -> Result<Simulation, Fail> {
         let lang = crate::settings::base_lang_in(conn)
             .await
@@ -721,8 +727,9 @@ impl Changesets {
                     let d = self
                         .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
-                    let page =
-                        apply(&drafts[d].page, &i.ops, i.page.as_ref()).map_err(|e| at(n, e))?;
+                    let rules = Self::rules(conn).await.map_err(Fail::Other)?;
+                    let page = apply_with(&drafts[d].page, &i.ops, i.page.as_ref(), rules)
+                        .map_err(|e| at(n, e))?;
                     let page = Self::canonical(def, n, json!(page), lang)?;
                     if i.page.as_ref().is_some_and(|f| f.slug.is_some())
                         && self
@@ -979,7 +986,9 @@ impl Changesets {
             "page.change" => {
                 let i: PageChangeInput = input(op)?;
                 let page = Self::load_page(tx, def, &i.page_id).await?;
-                let page = apply(&page, &i.ops, i.page.as_ref()).map_err(CommandError::Invalid)?;
+                let rules = Self::rules(tx).await?;
+                let page = apply_with(&page, &i.ops, i.page.as_ref(), rules)
+                    .map_err(CommandError::Invalid)?;
                 (i.page_id, json!(page), i.version)
             }
             "page.set_block" => {
