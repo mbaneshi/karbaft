@@ -1,0 +1,88 @@
+{
+  "type": "view-stack",
+  "label": "پشتهٔ نما",
+  "hint": "",
+  "description": "Views under each other, or side by side from the tablet screen up.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "gap",
+      "direction"
+    ],
+    "required": [],
+    "additionalProperties": false,
+    "properties": {
+      "gap": {
+        "type": "string",
+        "x-label": "فاصله",
+        "enum": [
+          "s",
+          "m",
+          "l"
+        ],
+        "default": "m",
+        "x-labels": [
+          "کم",
+          "میانه",
+          "زیاد"
+        ]
+      },
+      "direction": {
+        "type": "string",
+        "x-label": "جهت",
+        "enum": [
+          "column",
+          "row-from-tablet"
+        ],
+        "default": "column",
+        "x-labels": [
+          "زیر هم",
+          "کنار هم از تبلت"
+        ]
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "stack",
+      "label": "پشته",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "views",
+  "fixtures": [
+    {
+      "id": "two-cards",
+      "label": "دو کارت زیر هم",
+      "node": {
+        "id": "two-cards",
+        "type": "view-stack",
+        "props": {
+          "gap": "m"
+        },
+        "children": [
+          {
+            "id": "visitors",
+            "type": "stat-card",
+            "props": {
+              "label": "بازدیدکنندگان",
+              "value": 2086,
+              "previous": 1740
+            }
+          },
+          {
+            "id": "views",
+            "type": "stat-card",
+            "props": {
+              "label": "بازدیدها",
+              "value": 3410,
+              "previous": 3020
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

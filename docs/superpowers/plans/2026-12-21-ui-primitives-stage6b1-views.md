@@ -539,7 +539,7 @@ ReadDecl { name: "daftar.row", label: "یک ردیف", shape: Shape::Records,
 - `GET /views` → `{"views": view::views_json(), "reads": view::reads_json()}`.
 - `GET /sources/{name}?where=<JSON object, URL-escaped>&limit=<n>` → `{"items": [...]}`: 404 `source.not_found` when the source is not registered or its owner module is disabled (`state.modules.is_enabled`, as `public.rs` does); 422 `bind.where` / `bind.limit` with the field errors of `source::bind_errors`-equivalent checks; else `Read::begin(&state.read_pool)` and `source::read(r, &bind, None)` under the same two-second limit as `public.rs` (`SOURCE_READ_LIMIT`; make it `pub(crate)`), returning the items under `"items"`.
 
-- [ ] **Step 1: Write the failing tests** (`crates/server/tests/views.rs`, with the `setup` and signed-in helpers the other API tests use, e.g. `bazdid.rs`):
+- [x] **Step 1: Write the failing tests** (`crates/server/tests/views.rs`, with the `setup` and signed-in helpers the other API tests use, e.g. `bazdid.rs`):
 
 ```rust
 #[tokio::test] async fn the_views_route_lists_every_view_as_a_definition() {
@@ -569,10 +569,10 @@ ReadDecl { name: "daftar.row", label: "یک ردیف", shape: Shape::Records,
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --test views`.
-- [ ] **Step 3: Implement** the ten JSON files, `views.rs` (`pub const DEFINITIONS: [(&str, &str); 10]` of `(type, include_str!("views/<type>.json"))`; `install()`: `register_read` each read, then parse and `register("server", ..)` each Definition, the error naming the file), `api/views.rs`, the three wiring lines.
-- [ ] **Step 4: Generate the copy, read it, and run.** `UPDATE_FIXTURES=1 cargo test -p karb-server --test views the_dashboard_copy`; open `web/dashboard/e2e/fixtures/views.json` and read it whole (ten views, three reads, no row value). Then without the variable: `cargo test -p karb-server --test views --test bot_api --test vocabulary --test docker_embeds --test daftar --test bazdid --test field_messages --test page_snapshots --test catalogue_snapshots`. Expected: pass; `bot_token_works_only_on_chat` sweeps the two new routes and finds them closed to anonymous callers and bot tokens.
-- [ ] **Step 5: Commit.** `feat(server): the dashboard's views as Definitions, three dashboard reads, GET /v1/views and GET /v1/sources/{name} (#670)`. Kernel lines: 0.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --test views`.
+- [x] **Step 3: Implement** the ten JSON files, `views.rs` (`pub const DEFINITIONS: [(&str, &str); 10]` of `(type, include_str!("views/<type>.json"))`; `install()`: `register_read` each read, then parse and `register("server", ..)` each Definition, the error naming the file), `api/views.rs`, the three wiring lines.
+- [x] **Step 4: Generate the copy, read it, and run.** `UPDATE_FIXTURES=1 cargo test -p karb-server --test views the_dashboard_copy`; open `web/dashboard/e2e/fixtures/views.json` and read it whole (ten views, three reads, no row value). Then without the variable: `cargo test -p karb-server --test views --test bot_api --test vocabulary --test docker_embeds --test daftar --test bazdid --test field_messages --test page_snapshots --test catalogue_snapshots`. Expected: pass; `bot_token_works_only_on_chat` sweeps the two new routes and finds them closed to anonymous callers and bot tokens.
+- [x] **Step 5: Commit.** `feat(server): the dashboard's views as Definitions, three dashboard reads, GET /v1/views and GET /v1/sources/{name} (#670)`. Kernel lines: 0.
 
 ### Task 6: The dashboard's renderer
 

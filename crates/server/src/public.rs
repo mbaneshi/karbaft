@@ -543,7 +543,7 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
 }
 
 /// How long a source's read may take before its block is skipped.
-const SOURCE_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+pub(crate) const SOURCE_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// What every block that reads shows, by block id, from one read-only
 /// snapshot: each node of the page's tree at any depth, with its binding

@@ -126,7 +126,7 @@ impl Problem {
         }
     }
 
-    fn invalid(errors: FieldErrors) -> Problem {
+    pub(crate) fn invalid(errors: FieldErrors) -> Problem {
         Problem {
             errors: Some(errors),
             ..Problem::new(
