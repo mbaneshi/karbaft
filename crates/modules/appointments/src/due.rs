@@ -1,5 +1,5 @@
-//! `appointment.run_due`: the periodic system task (every 5 minutes, from
-//! the server). It expires lapsed holds and sends the day-before reminder,
+//! `appointment.run_due`: the periodic system task (every 5 minutes, run by
+//! the module's declared job `appointments.due`). It expires lapsed holds and sends the day-before reminder,
 //! once, in each location's own timezone. Hold correctness never depends
 //! on it: a lapsed hold already frees its cells for every reader (§5.4);
 //! this only tidies the status and drops the code.
