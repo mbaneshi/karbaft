@@ -199,3 +199,92 @@ describe('reordering blocks', () => {
 		expect(ids(value)).toEqual(['a', 'b', 'c']);
 	});
 });
+
+describe('section and block style (UI primitives stage 3b)', () => {
+	const steps = ['0', '2xs', 'xs', 's', 'm', 'l', 'xl', '2xl', '3xl'];
+	const choice = (label: string, values: string[]) => ({
+		type: ['string', 'null'],
+		enum: [...values, null],
+		'x-label': label,
+		'x-labels': [...values, 'پیش‌فرض']
+	});
+	const xStyle = {
+		section: {
+			type: 'object',
+			'x-order': ['surface', 'space_block', 'gap', 'width', 'hide_below', 'hide_from'],
+			properties: {
+				surface: choice('رنگ زمینه', ['light', 'muted', 'brand', 'inverse']),
+				space_block: choice('فاصلهٔ بالا و پایین', ['tight', 'normal', 'loose']),
+				gap: choice('فاصلهٔ میان بلوک‌ها', steps),
+				width: choice('پهنای محتوا', ['narrow']),
+				hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', ['small', 'tablet', 'desktop']),
+				hide_from: choice('پنهان از این اندازه به بالا', ['small', 'tablet', 'desktop'])
+			}
+		},
+		block: {
+			type: 'object',
+			'x-order': ['space_after', 'hide_below', 'hide_from'],
+			properties: {
+				space_after: choice('فاصلهٔ پس از بلوک', steps),
+				hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', ['small', 'tablet', 'desktop']),
+				hide_from: choice('پنهان از این اندازه به بالا', ['small', 'tablet', 'desktop'])
+			}
+		}
+	};
+	const styled = { ...field, 'x-style': xStyle };
+
+	/** Opens the select labelled `label` (inside `within`) and picks the option `name`. */
+	async function choose(label: string, name: string, at = 0) {
+		const trigger = screen.getAllByRole('combobox', { name: new RegExp(label) })[at];
+		await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		const option = await screen.findByRole('option', { name });
+		await fireEvent.pointerDown(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.click(option);
+	}
+
+	it('a section gap is set from the section style form', async () => {
+		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] as Record<string, unknown>[] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		const fold = screen.getByText(UI.sectionStyle).closest('details')!;
+		expect(fold.open).toBe(false);
+		await fireEvent.click(screen.getByText(UI.sectionStyle));
+		await choose('فاصلهٔ میان بلوک‌ها', 'm');
+		expect(value.sections[0].gap).toBe('m');
+		await choose('فاصلهٔ میان بلوک‌ها', 'پیش‌فرض');
+		expect('gap' in value.sections[0]).toBe(false);
+	});
+
+	it('opening and closing a style form changes nothing', async () => {
+		const before = { sections: [{ band: 'muted', spacing: 'loose', gap: 's', blocks: [block('b-aaaaaaaa', 'text', { markdown: 'متن' })] }] };
+		const value = reactive(structuredClone(before));
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		for (const name of [UI.sectionStyle, UI.blockStyle]) {
+			const summary = screen.getByText(name);
+			await fireEvent.click(summary);
+			await fireEvent.click(summary);
+		}
+		expect(JSON.parse(JSON.stringify(value))).toEqual(before);
+		// A section that holds a style shows its fold open; the block's stays closed.
+		expect(screen.getByText(UI.sectionStyle).closest('details')!.open).toBe(true);
+		expect(screen.getByText(UI.blockStyle).closest('details')!.open).toBe(false);
+	});
+
+	it('a block style is written under style and removed when cleared', async () => {
+		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		await fireEvent.click(screen.getByText(UI.blockStyle));
+		await choose('فاصلهٔ پس از بلوک', 'l');
+		expect(value.sections[0].blocks[0].style).toEqual({ space_after: 'l' });
+		await choose('فاصلهٔ پس از بلوک', 'پیش‌فرض');
+		expect('style' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('the section form has no surface (the swatches) and shows spacing', () => {
+		const value = reactive({ sections: [{ spacing: 'tight', blocks: [] as never[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		expect(screen.queryByRole('combobox', { name: /رنگ زمینه/ })).toBeNull();
+		expect(screen.getByRole('combobox', { name: /فاصلهٔ بالا و پایین/ })).toHaveTextContent('tight');
+	});
+});

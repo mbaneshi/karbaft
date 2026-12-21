@@ -7,6 +7,7 @@
 use super::blocks::{Slot, builtin_blocks, module_block};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
+use crate::theme::scale::{Screen, SpaceStep, WidthStep};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -44,16 +45,66 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
-/// A section's look, in today's two choices. Map stage 3 opens the other keys.
+/// A node's look, as steps the site's scales size: never a raw value
+/// (rungs 1 and 2 of value freedom, ADR 0035). [`style_allowed`] says
+/// which key each node kind takes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Style {
-    /// Today's section `band`.
+    /// A section's `band`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<Band>,
-    /// Today's section `spacing`.
+    /// A section's `spacing`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_block: Option<Spacing>,
+    /// A section: room between its blocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap: Option<SpaceStep>,
+    /// A section: its content's measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<WidthStep>,
+    /// A page block: room after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_after: Option<SpaceStep>,
+    /// A section or a page block: hidden on screens narrower than this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_below: Option<Screen>,
+    /// A section or a page block: hidden on screens this wide and wider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_from: Option<Screen>,
+}
+
+/// The style keys a section takes, in form order.
+pub const SECTION_STYLE: [&str; 6] = [
+    "surface",
+    "space_block",
+    "gap",
+    "width",
+    "hide_below",
+    "hide_from",
+];
+/// The style keys a page block takes, in form order.
+pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
+
+impl Style {
+    /// The keys set, by name.
+    pub fn keys(&self) -> Vec<String> {
+        let v = serde_json::to_value(self).expect("style serializes");
+        v.as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
+}
+
+/// A block's stored style, read leniently: what does not read is dropped.
+pub(crate) fn lenient_style<'de, D>(d: D) -> Result<Option<Style>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).ok())
 }
 
 /// Child indices from the root; the root's path is empty.
@@ -118,9 +169,86 @@ pub fn page_accepts(parent: &str, child: &str) -> bool {
     }
 }
 
-/// Whether a node of this type may carry `style`: a section only, in this stage.
-pub fn styled(type_: &str) -> bool {
-    type_ == SECTION
+/// Which style keys a node type may carry: a section [`SECTION_STYLE`], a
+/// page block (built in or module) [`BLOCK_STYLE`], the root none.
+pub fn style_allowed(type_: &str, key: &str) -> bool {
+    match type_ {
+        PAGE => false,
+        SECTION => SECTION_STYLE.contains(&key),
+        t => BLOCK_STYLE.contains(&key) && page_accepts(SECTION, t),
+    }
+}
+
+/// Whether every key of `style` is allowed on a node of this type.
+fn style_fits(type_: &str, style: &Option<Style>) -> bool {
+    style.is_none_or(|s| s.keys().iter().all(|k| style_allowed(type_, k)))
+}
+
+/// The style keys per node kind with their steps, for the editor and the
+/// assistant: `{"section": <object schema>, "block": <object schema>}`;
+/// every key optional, `null` (labelled «پیش‌فرض») to clear it.
+pub fn style_schema() -> Value {
+    let all = schemars::generate::SchemaSettings::default()
+        .with(|s| s.inline_subschemas = true)
+        .into_generator()
+        .into_root_schema_for::<Style>();
+    let all = serde_json::to_value(all).expect("schema");
+    let kind = |keys: &[&str]| {
+        let props: Map<String, Value> = keys
+            .iter()
+            .map(|k| {
+                let mut p = all["properties"][*k].clone();
+                for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
+                    if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
+                        && a.last() != Some(&last)
+                    {
+                        a.push(last);
+                    }
+                }
+                let label = STYLE_LABELS.iter().find(|(n, _)| n == k).map(|(_, l)| *l);
+                p["x-label"] = json!(label);
+                p.as_object_mut().map(|o| o.remove("description"));
+                (k.to_string(), p)
+            })
+            .collect();
+        json!({"type": "object", "additionalProperties": false, "x-order": keys, "properties": props})
+    };
+    json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)})
+}
+
+const STYLE_LABELS: [(&str, &str); 7] = [
+    ("surface", "رنگ زمینه"),
+    ("space_block", "فاصلهٔ بالا و پایین"),
+    ("gap", "فاصلهٔ میان بلوک‌ها"),
+    ("width", "پهنای محتوا"),
+    ("space_after", "فاصلهٔ پس از بلوک"),
+    ("hide_below", "پنهان در صفحه‌های کوچک‌تر از"),
+    ("hide_from", "پنهان از این اندازه به بالا"),
+];
+
+/// Style a stored page holds that no screen would show (`hide_from` at or
+/// below `hide_below`: `style.value`) or a key its block does not take
+/// (`style.not_allowed`), with whole-page pointers.
+pub fn check_style(doc: &Value) -> Vec<(String, String)> {
+    let screen = |v: &Value, k: &str| serde_json::from_value::<Screen>(v[k].clone()).ok();
+    let nowhere = |v: &Value| matches!((screen(v, "hide_below"), screen(v, "hide_from")), (Some(b), Some(f)) if f <= b);
+    let mut out = vec![];
+    let sections = doc["sections"].as_array().into_iter().flatten();
+    for (i, _) in sections.enumerate().filter(|(_, s)| nowhere(s)) {
+        out.push((format!("/doc/sections/{i}/hide_from"), "style.value".into()));
+    }
+    for (ptr, b) in doc_blocks(doc) {
+        let (style, type_) = (&b["style"], b["type"].as_str().unwrap_or(""));
+        for k in style.as_object().into_iter().flatten().map(|(k, _)| k) {
+            if !style_allowed(type_, k) {
+                out.push((format!("/doc{ptr}/style/{k}"), "style.not_allowed".into()));
+            }
+        }
+        if nowhere(style) {
+            out.push((format!("/doc{ptr}/style/hide_from"), "style.value".into()));
+        }
+    }
+    out
 }
 
 /// Depth, node count and children per node, as `("/doc", code)` with codes
@@ -198,11 +326,11 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     if n.on.is_some() {
         return Err(refused("node.on", &n.id, "on waits for map stage 4"));
     }
-    if n.style.is_some() && !styled(&n.type_) {
+    if !style_fits(&n.type_, &n.style) {
         return Err(refused(
             "style.not_allowed",
             &n.id,
-            "only a section has a style",
+            "a style key this node does not take",
         ));
     }
     Ok(())
@@ -220,16 +348,24 @@ impl PageDoc {
                 props.insert("anchor".into(), json!(a));
             }
             let mut n = Node::leaf(&id, SECTION, None, Value::Object(props));
-            if s.band.is_some() || s.spacing.is_some() {
-                n.style = Some(Style {
-                    surface: s.band,
-                    space_block: s.spacing,
-                });
-            }
+            let style = Style {
+                surface: s.band,
+                space_block: s.spacing,
+                gap: s.gap,
+                width: s.width,
+                hide_below: s.hide_below,
+                hide_from: s.hide_from,
+                space_after: None,
+            };
+            n.style = (style != Style::default()).then_some(style);
             n.children = s
                 .blocks
                 .iter()
-                .map(|b| Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone()))
+                .map(|b| {
+                    let mut leaf = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
+                    leaf.style = b.style.filter(|s| *s != Style::default());
+                    leaf
+                })
                 .collect();
             root.children.push(n);
         }
@@ -278,6 +414,7 @@ impl PageDoc {
                     type_: b.type_.clone(),
                     variant: b.variant.clone(),
                     props: b.props.clone(),
+                    style: b.style.filter(|s| *s != Style::default()),
                 });
             }
             let style = s.style.unwrap_or_default();
@@ -286,6 +423,10 @@ impl PageDoc {
                 band: style.surface,
                 spacing: style.space_block,
                 anchor,
+                gap: style.gap,
+                width: style.width,
+                hide_below: style.hide_below,
+                hide_from: style.hide_from,
                 blocks,
             });
         }

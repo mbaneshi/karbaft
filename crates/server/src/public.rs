@@ -1,5 +1,6 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
+use crate::style::StyleUse;
 use crate::{
     analytics::{self, Visit},
     app::AppState,
@@ -19,6 +20,7 @@ use karb_core::site::{
     Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
+use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -731,11 +733,41 @@ pub(crate) async fn render_page_in(
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
     };
+    let mut uses = vec![];
     let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
         .map(|s| {
+            let gap = s.gap.map(SpaceStep::name);
+            let width = s.width.map(WidthStep::name);
+            let (below, from) = (
+                s.hide_below.map(Screen::name),
+                s.hide_from.map(Screen::name),
+            );
+            for (key, step) in [
+                ("gap", gap),
+                ("width", width),
+                ("hide_below", below),
+                ("hide_from", from),
+            ] {
+                uses.extend(step.map(|step| StyleUse::Section { key, step }));
+            }
+            for b in &s.blocks {
+                let st = b.style.unwrap_or_default();
+                let keys = [
+                    ("space_after", st.space_after.map(SpaceStep::name)),
+                    ("hide_below", st.hide_below.map(Screen::name)),
+                    ("hide_from", st.hide_from.map(Screen::name)),
+                ];
+                for (key, step) in keys {
+                    uses.extend(step.map(|step| StyleUse::Block {
+                        id: &b.id,
+                        key,
+                        step,
+                    }));
+                }
+            }
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
@@ -757,14 +789,22 @@ pub(crate) async fn render_page_in(
                 band => s.band.map(Band::name),
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
+                gap, width, hide_below => below, hide_from => from,
                 blocks => blocks,
             }
         })
         .collect();
-    let (site, theme) = base_ctx_in(state, theme, site_draft, pl).await;
+    let resolved = match theme {
+        Some(t) => t.clone(),
+        None => self::theme(state).await,
+    };
+    // Only the style this page uses, sized by the site's own scales.
+    let page_css = crate::style::node_css(&resolved.scales(), &uses);
+    let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
+    let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
         "page.html",
-        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },
+        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
     ) {
         Ok(html) if preview => (
             [

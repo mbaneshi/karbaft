@@ -36,7 +36,7 @@ In the kernel with two consumers; interface may still change. Each row carries i
 | Definition | One checked table of `x-` keywords; blocks and records described in one format, each with a version ([ADR 0032](docs/adr/0032-definition-vocabulary.md), #670) | page blocks (`site`, `shop`) and records (every entity module) | 2027-02-18 |
 | Node | One envelope for anything visible, walked one way; a page stays stored as sections holding blocks ([ADR 0033](docs/adr/0033-node.md), #670) | page sections and blocks; the header and footer slots | 2027-02-18 |
 | Change | One list of operations on a page, applied and checked on the server ([ADR 0034](docs/adr/0034-change.md), #670) | the dashboard page editor; the assistant's changesets | 2027-02-18 |
-| Scale | Design values as named steps, per site ([ADR 0035](docs/adr/0035-scale.md), #670) | the derivation (every site); the ten looks; the breakpoints of `base.html` | 2027-02-18 |
+| Scale | Design values as named steps, per site ([ADR 0035](docs/adr/0035-scale.md), #670) | the derivation (every site); the ten looks; the breakpoints of `base.html`; section and block style (stage 3b) | 2027-02-18 |
 
 Moved from Candidates on 2026-12-07 with the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`). None is `admitted` yet: module-qualified identifiers (ADR 0022) and the SDK boundary (baseline §7) will still change their interfaces in H1.
 

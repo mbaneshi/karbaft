@@ -12,7 +12,7 @@ use crate::theme::{
     self, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb, Roundness,
     TypePair, scale,
 };
-use scale::Scales;
+use scale::{ScaleValues, Scales};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -47,10 +47,13 @@ impl BrandPreset {
     }
 }
 
-/// Theme keys a later binary writes (stage 3b's own values and faces). A
-/// theme denies unknown keys, so without this a reverted binary would fall
-/// back to the default theme and lose the brand colours.
-pub const LATER_KEYS: [&str; 3] = ["scales", "heading_face", "body_face"];
+/// Theme keys a later binary writes, stripped on read. A theme denies
+/// unknown keys, so without this a reverted binary would fall back to the
+/// default theme and lose the brand colours. Empty: this binary reads every
+/// key it knows (stage 3b's `scales`, `heading_face` and `body_face` were
+/// listed here in 3a); the next stage that adds a theme key lists it in the
+/// binary before it.
+pub const LATER_KEYS: [&str; 0] = [];
 
 /// The label of the `custom` preset.
 pub const CUSTOM_PRESET_LABEL: &str = "رنگ‌های خودم";
@@ -79,7 +82,8 @@ fn preset_labels(schema: &mut schemars::Schema) {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
-    "preset", "primary", "accent", "look", "type_pair", "roundness", "density", "motion"
+    "preset", "primary", "accent", "look", "type_pair", "roundness", "density", "motion",
+    "heading_face", "body_face", "scales"
 ]))]
 pub struct ThemeSettings {
     #[schemars(extend(
@@ -135,6 +139,28 @@ pub struct ThemeSettings {
         "x-hint" = "جلوه‌های حرکتی کوچک، مثل نرم باز شدن منو و دکمه‌ها."
     ))]
     pub motion: Motion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "optional_face", extend(
+        "x-label" = "فونت عنوان‌ها",
+        "x-hint" = "به جای فونت عنوان‌های «فونت» بالا؛ خالی یعنی همان."
+    ))]
+    pub heading_face: Option<FaceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "optional_face", extend(
+        "x-label" = "فونت متن",
+        "x-hint" = "به جای فونت متن «فونت» بالا؛ خالی یعنی همان."
+    ))]
+    pub body_face: Option<FaceId>,
+    /// The site's own step values (rung 2), within the platform's ranges.
+    #[serde(default, skip_serializing_if = "ScaleValues::is_empty")]
+    #[schemars(
+        schema_with = "crate::theme::scale::values_schema",
+        extend(
+            "x-label" = "اندازه‌های خود سایت",
+            "x-hint" = "فاصله‌ها، گوشه‌ها، اندازهٔ نوشته‌ها و پهناها به دلخواه شما؛ خالی یعنی اندازهٔ پیش‌فرض."
+        )
+    )]
+    pub scales: ScaleValues,
     /// The derivation this site is pinned to (a platform update that
     /// changes derivation never changes a published look by itself).
     #[schemars(range(min = 1), extend("x-label" = "نسخهٔ طراحی", "x-hidden" = true))]
@@ -194,6 +220,66 @@ impl JsonSchema for LookId {
     }
 }
 
+/// A vendored face (`scale::data().faces`), stored as its id; an unknown id
+/// is refused when read. Inlined like [`LookId`]: the ids in id order, one
+/// Persian label each.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct FaceId(String);
+
+impl FaceId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for FaceId {
+    type Error = String;
+    fn try_from(id: String) -> Result<FaceId, String> {
+        match scale::face(&id) {
+            Some(_) => Ok(FaceId(id)),
+            None => Err(format!("unknown face {id:?}")),
+        }
+    }
+}
+
+impl From<FaceId> for String {
+    fn from(f: FaceId) -> String {
+        f.0
+    }
+}
+
+impl JsonSchema for FaceId {
+    fn inline_schema() -> bool {
+        true
+    }
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "FaceId".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let faces = &scale::data().faces;
+        let ids: Vec<&String> = faces.keys().collect();
+        let labels: Vec<&String> = faces.values().map(|f| &f.label).collect();
+        schemars::json_schema!({"type": "string", "enum": ids, "x-labels": labels})
+    }
+}
+
+/// An optional face: [`FaceId`]'s choices plus `null`, labelled as the
+/// type pair's own face, so the form's select can go back to it.
+fn optional_face(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let mut s = FaceId::json_schema(g);
+    s.insert("type".into(), json!(["string", "null"]));
+    for (key, last) in [
+        ("enum", Value::Null),
+        ("x-labels", json!("همان فونتِ «فونت»")),
+    ] {
+        if let Some(Value::Array(a)) = s.get_mut(key) {
+            a.push(last);
+        }
+    }
+    s
+}
+
 impl Default for ThemeSettings {
     fn default() -> Self {
         ThemeSettings {
@@ -205,6 +291,9 @@ impl Default for ThemeSettings {
             roundness: Roundness::default(),
             density: Density::default(),
             motion: Motion::default(),
+            heading_face: None,
+            body_face: None,
+            scales: ScaleValues::default(),
             derivation_version: CURRENT_DERIVATION,
         }
     }
@@ -220,7 +309,11 @@ impl ThemeSettings {
     }
 
     pub fn input(&self) -> Option<Input> {
-        let (primary, accent) = self.colors()?;
+        self.input_with(self.colors())
+    }
+
+    fn input_with(&self, colors: Option<(Rgb, Rgb)>) -> Option<Input> {
+        let (primary, accent) = colors?;
         Some(Input {
             primary,
             accent,
@@ -228,6 +321,9 @@ impl ThemeSettings {
             roundness: self.roundness,
             density: self.density,
             motion: self.motion,
+            scales: self.scales.clone(),
+            heading_face: self.heading_face.clone().map(String::from),
+            body_face: self.body_face.clone().map(String::from),
             version: self.derivation_version,
         })
     }
@@ -250,18 +346,22 @@ impl ThemeSettings {
     /// The resolved scales for this theme's choices. Scales never read a
     /// colour, so a theme whose colours do not parse still has them.
     pub fn scales(&self) -> Scales {
-        Scales::of(&Input {
-            type_pair: self.type_pair,
-            roundness: self.roundness,
-            density: self.density,
-            motion: self.motion,
-            ..Input::with_colors(Rgb(0, 0, 0), Rgb(0, 0, 0))
-        })
+        Scales::of(&self.choices())
     }
 
-    /// The faces a page loads: its type pair's.
+    /// The derivation's input with placeholder colours: everything but colour.
+    fn choices(&self) -> Input {
+        let colors = Some((Rgb(0, 0, 0), Rgb(0, 0, 0)));
+        self.input_with(colors).expect("colours given")
+    }
+
+    /// The faces a page loads: its type pair's, or its own heading and body face.
     pub fn fonts(&self) -> scale::Fonts {
-        scale::fonts_for(self.type_pair)
+        scale::fonts_for(
+            self.type_pair,
+            self.heading_face.as_ref().map(FaceId::as_str),
+            self.body_face.as_ref().map(FaceId::as_str),
+        )
     }
 
     /// The value part of the look's rule:
@@ -271,12 +371,23 @@ impl ThemeSettings {
         let Some(look) = scale::look(self.look.as_str()).filter(|l| !l.set.is_empty()) else {
             return String::new();
         };
+        // A site's own value beats the look's (its step, as the derivation wrote it).
+        let statics = self.scales().statics();
+        let own = |token: &str| match token {
+            "radius.card" => self.scales.get("radius", "card"),
+            "radius.control" => self.scales.get("radius", "control"),
+            _ => self.scales.get("type", "heading_weight"),
+        };
         let values: Vec<String> = scale::LOOK_TOKENS
             .iter()
             .filter_map(|k| {
+                let v = match own(k) {
+                    Some(_) => statics.get(k)?.as_str(),
+                    None => look.set.get(*k)?.as_str(),
+                };
                 look.set
-                    .get(*k)
-                    .map(|v| format!("{}:{}", theme::css_name(k), v.as_str()))
+                    .contains_key(*k)
+                    .then(|| format!("{}:{v}", theme::css_name(k)))
             })
             .collect();
         format!("html[data-look=\"{}\"]{{{}}}", look.id, values.join(";"))
@@ -295,6 +406,22 @@ impl ThemeSettings {
                 .collect();
             if !gone.is_empty() {
                 tracing::warn!(keys = ?gone, "theme keys from a later version ignored");
+            }
+        }
+        // The form sends every field: a face or a step left to the platform
+        // is null. Absent means the same, so it is stored absent.
+        if let Value::Object(o) = &mut v {
+            o.retain(|k, x| !(x.is_null() && ["heading_face", "body_face"].contains(&k.as_str())));
+            if let Some(Value::Object(scales)) = o.get_mut("scales") {
+                for steps in scales.values_mut().filter_map(Value::as_object_mut) {
+                    steps.retain(|_, x| !x.is_null());
+                }
+                scales.retain(|_, f| f.as_object().is_none_or(|s| !s.is_empty()));
+            }
+            if o.get("scales")
+                .is_some_and(|s| s.as_object().is_some_and(|s| s.is_empty()))
+            {
+                o.remove("scales");
             }
         }
         let Value::Object(o) = &v else { return v };
@@ -330,6 +457,9 @@ impl SettingsGroup for ThemeSettings {
         "roundness",
         "density",
         "motion",
+        "heading_face",
+        "body_face",
+        "scales",
         "derivation_version",
     ];
 
@@ -348,6 +478,13 @@ impl SettingsGroup for ThemeSettings {
                 "maximum".to_owned(),
                 format!("this build derives versions 1 to {CURRENT_DERIVATION}"),
             );
+            return Err(errors);
+        }
+        for (at, code) in scale::check_order(&self.choices()) {
+            let why = "each step must be larger than the one before it";
+            errors.insert(at, code, why.to_owned());
+        }
+        if !errors.codes.is_empty() {
             return Err(errors);
         }
         match self.derive() {

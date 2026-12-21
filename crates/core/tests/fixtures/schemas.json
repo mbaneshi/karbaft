@@ -26,6 +26,17 @@
             "type": "string"
           },
           "props": true,
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Style"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Steps of the site's scales (`space_after`, `hide_below`,\n`hide_from`); absent when none is set. Read leniently: a style this\nbinary cannot read is dropped, never the block."
+          },
           "type": {
             "type": "string"
           },
@@ -58,6 +69,19 @@
         ],
         "type": "object"
       },
+      "Screen": {
+        "enum": [
+          "small",
+          "tablet",
+          "desktop"
+        ],
+        "type": "string",
+        "x-labels": [
+          "گوشی کوچک",
+          "تبلت",
+          "رایانه"
+        ]
+      },
       "Section": {
         "description": "A layout band of blocks. `band` and `spacing` are optional: a section\nwithout them renders exactly as a v1 section.",
         "properties": {
@@ -84,6 +108,39 @@
             },
             "type": "array"
           },
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpaceStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Room between its blocks, a space step."
+          },
+          "hide_below": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hidden on screens narrower than this one."
+          },
+          "hide_from": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hidden on screens this wide and wider."
+          },
           "id": {
             "description": "Stable within the page (`[a-z0-9-]`, 1..=40, unique with block ids).\nAbsent on pages saved before UI stage 2: the id is then derived\n(`node::section_ids`).",
             "maxLength": 40,
@@ -102,12 +159,48 @@
                 "type": "null"
               }
             ]
+          },
+          "width": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WidthStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its content's measure, a width step."
           }
         },
         "required": [
           "blocks"
         ],
         "type": "object"
+      },
+      "SpaceStep": {
+        "enum": [
+          "0",
+          "2xs",
+          "xs",
+          "s",
+          "m",
+          "l",
+          "xl",
+          "2xl",
+          "3xl"
+        ],
+        "type": "string",
+        "x-labels": [
+          "صفر",
+          "بسیار بسیار کم",
+          "بسیار کم",
+          "کم",
+          "معمولی",
+          "زیاد",
+          "بسیار زیاد",
+          "بسیار بسیار زیاد",
+          "بیشترین"
+        ]
       },
       "Spacing": {
         "description": "Vertical room around a section.",
@@ -121,6 +214,99 @@
           "کم",
           "معمولی",
           "زیاد"
+        ]
+      },
+      "Style": {
+        "additionalProperties": false,
+        "description": "A node's look, as steps the site's scales size: never a raw value\n(rungs 1 and 2 of value freedom, ADR 0035). [`style_allowed`] says\nwhich key each node kind takes.",
+        "properties": {
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpaceStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section: room between its blocks."
+          },
+          "hide_below": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section or a page block: hidden on screens narrower than this."
+          },
+          "hide_from": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Screen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section or a page block: hidden on screens this wide and wider."
+          },
+          "space_after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpaceStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: room after it."
+          },
+          "space_block": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Spacing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section's `spacing`."
+          },
+          "surface": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Band"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section's `band`."
+          },
+          "width": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WidthStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section: its content's measure."
+          }
+        },
+        "type": "object"
+      },
+      "WidthStep": {
+        "enum": [
+          "narrow"
+        ],
+        "type": "string",
+        "x-labels": [
+          "باریک، برای خواندن"
         ]
       }
     },
@@ -1961,6 +2147,226 @@
           }
         ],
         "x-label": "محتوا",
+        "x-style": {
+          "block": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from"
+            ]
+          },
+          "section": {
+            "additionalProperties": false,
+            "properties": {
+              "gap": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ میان بلوک‌ها",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_block": {
+                "enum": [
+                  "tight",
+                  "normal",
+                  "loose",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ بالا و پایین",
+                "x-labels": [
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "پیش‌فرض"
+                ]
+              },
+              "surface": {
+                "enum": [
+                  "light",
+                  "muted",
+                  "brand",
+                  "inverse",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ زمینه",
+                "x-labels": [
+                  "روشن",
+                  "ملایم",
+                  "رنگ برند",
+                  "معکوس",
+                  "پیش‌فرض"
+                ]
+              },
+              "width": {
+                "enum": [
+                  "narrow",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پهنای محتوا",
+                "x-labels": [
+                  "باریک، برای خواندن",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "surface",
+              "space_block",
+              "gap",
+              "width",
+              "hide_below",
+              "hide_from"
+            ]
+          }
+        },
         "x-widget": "blocks"
       },
       "published": {
@@ -2011,6 +2417,30 @@
         },
         "x-widget": "color"
       },
+      "body_face": {
+        "enum": [
+          "estedad",
+          "lalezar",
+          "markazi",
+          "system",
+          "vazirmatn",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hint": "به جای فونت متن «فونت» بالا؛ خالی یعنی همان.",
+        "x-label": "فونت متن",
+        "x-labels": [
+          "استعداد (ساده و امروزی)",
+          "لاله‌زار (تیتر)",
+          "مرکزی (نسخ، رسمی)",
+          "فونت دستگاه",
+          "وزیرمتن",
+          "همان فونتِ «فونت»"
+        ]
+      },
       "density": {
         "enum": [
           "compact",
@@ -2031,6 +2461,30 @@
         "type": "integer",
         "x-hidden": true,
         "x-label": "نسخهٔ طراحی"
+      },
+      "heading_face": {
+        "enum": [
+          "estedad",
+          "lalezar",
+          "markazi",
+          "system",
+          "vazirmatn",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-hint": "به جای فونت عنوان‌های «فونت» بالا؛ خالی یعنی همان.",
+        "x-label": "فونت عنوان‌ها",
+        "x-labels": [
+          "استعداد (ساده و امروزی)",
+          "لاله‌زار (تیتر)",
+          "مرکزی (نسخ، رسمی)",
+          "فونت دستگاه",
+          "وزیرمتن",
+          "همان فونتِ «فونت»"
+        ]
       },
       "look": {
         "default": "classic",
@@ -2127,6 +2581,331 @@
           "گرد"
         ]
       },
+      "scales": {
+        "additionalProperties": false,
+        "description": "The site's own step values (rung 2), within the platform's ranges.",
+        "properties": {
+          "motion": {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "maximum": 600.0,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 600 ms",
+                "x-label": "حرکت معمولی"
+              },
+              "distance": {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 8 px",
+                "x-label": "دامنهٔ حرکت"
+              },
+              "fast": {
+                "maximum": 400.0,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 400 ms",
+                "x-label": "حرکت تند"
+              }
+            },
+            "type": "object",
+            "x-label": "پویانمایی",
+            "x-order": [
+              "fast",
+              "base",
+              "distance"
+            ]
+          },
+          "radius": {
+            "additionalProperties": false,
+            "properties": {
+              "card": {
+                "maximum": 3.0,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 3 rem",
+                "x-label": "کادرها"
+              },
+              "control": {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2 rem",
+                "x-label": "دکمه‌ها و خانه‌های فرم"
+              }
+            },
+            "type": "object",
+            "x-label": "گردی گوشه‌ها",
+            "x-order": [
+              "control",
+              "card"
+            ]
+          },
+          "screen": {
+            "additionalProperties": false,
+            "properties": {
+              "desktop": {
+                "maximum": 80.0,
+                "minimum": 40.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "40 تا 80 rem",
+                "x-label": "رایانه"
+              },
+              "small": {
+                "maximum": 26.0,
+                "minimum": 18.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "18 تا 26 rem",
+                "x-label": "گوشی کوچک"
+              },
+              "tablet": {
+                "maximum": 56.0,
+                "minimum": 30.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "30 تا 56 rem",
+                "x-label": "تبلت"
+              }
+            },
+            "type": "object",
+            "x-label": "اندازهٔ صفحه‌نمایش‌ها",
+            "x-order": [
+              "small",
+              "tablet",
+              "desktop"
+            ]
+          },
+          "space": {
+            "additionalProperties": false,
+            "properties": {
+              "2xl": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "بسیار بسیار زیاد"
+              },
+              "2xs": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "بسیار بسیار کم"
+              },
+              "3xl": {
+                "maximum": 6.0,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 6 rem",
+                "x-label": "بیشترین"
+              },
+              "l": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "زیاد"
+              },
+              "m": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "معمولی"
+              },
+              "s": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "کم"
+              },
+              "xl": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "بسیار زیاد"
+              },
+              "xs": {
+                "maximum": 2.75,
+                "minimum": 0.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0 تا 2.75 rem",
+                "x-label": "بسیار کم"
+              }
+            },
+            "type": "object",
+            "x-label": "فاصله‌ها",
+            "x-order": [
+              "2xs",
+              "xs",
+              "s",
+              "m",
+              "l",
+              "xl",
+              "2xl",
+              "3xl"
+            ]
+          },
+          "type": {
+            "additionalProperties": false,
+            "properties": {
+              "display": {
+                "maximum": 6.0,
+                "minimum": 2.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "2 تا 6 rem",
+                "x-label": "بزرگ‌ترین عنوان"
+              },
+              "heading_weight": {
+                "maximum": 900.0,
+                "minimum": 300.0,
+                "multipleOf": 100.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "300 تا 900",
+                "x-label": "ضخامت عنوان‌ها"
+              },
+              "lg": {
+                "maximum": 2.0,
+                "minimum": 1.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "1 تا 2 rem",
+                "x-label": "نوشتهٔ درشت"
+              },
+              "sm": {
+                "maximum": 1.0,
+                "minimum": 0.75,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "0.75 تا 1 rem",
+                "x-label": "نوشتهٔ کوچک"
+              },
+              "xl": {
+                "maximum": 3.0,
+                "minimum": 1.125,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "1.125 تا 3 rem",
+                "x-label": "عنوان‌های میانی"
+              }
+            },
+            "type": "object",
+            "x-label": "اندازهٔ نوشته‌ها",
+            "x-order": [
+              "sm",
+              "lg",
+              "xl",
+              "display",
+              "heading_weight"
+            ]
+          },
+          "width": {
+            "additionalProperties": false,
+            "properties": {
+              "narrow": {
+                "maximum": 56.0,
+                "minimum": 24.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "24 تا 56 rem",
+                "x-label": "متن‌های خواندنی"
+              },
+              "page": {
+                "maximum": 90.0,
+                "minimum": 40.0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "40 تا 90 rem",
+                "x-label": "کل صفحه"
+              }
+            },
+            "type": "object",
+            "x-label": "پهنای متن و صفحه",
+            "x-order": [
+              "narrow",
+              "page"
+            ]
+          }
+        },
+        "type": "object",
+        "x-hint": "فاصله‌ها، گوشه‌ها، اندازهٔ نوشته‌ها و پهناها به دلخواه شما؛ خالی یعنی اندازهٔ پیش‌فرض.",
+        "x-label": "اندازه‌های خود سایت",
+        "x-order": [
+          "space",
+          "radius",
+          "type",
+          "width",
+          "screen",
+          "motion"
+        ]
+      },
       "type_pair": {
         "enum": [
           "vazirmatn",
@@ -2169,7 +2948,10 @@
       "type_pair",
       "roundness",
       "density",
-      "motion"
+      "motion",
+      "heading_face",
+      "body_face",
+      "scales"
     ]
   }
 }

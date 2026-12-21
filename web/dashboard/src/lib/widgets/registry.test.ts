@@ -36,7 +36,7 @@ describe('widget registry', () => {
 	});
 
 	it('built-in and reserved names cannot be taken', () => {
-		for (const name of ['text', 'select', 'blocks', 'items', 'boolean', 'bale_link'])
+		for (const name of ['text', 'select', 'blocks', 'items', 'boolean', 'bale_link', 'group'])
 			expect(() => registerWidget(name, EchoWidget), name).toThrow(/built in/);
 	});
 

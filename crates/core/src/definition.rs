@@ -63,6 +63,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-show-when", Field, Object, "shown only while other fields hold given values";
     "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
     "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
+    "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
     "x-timezone", Field, String, "the site's timezone (added by the server)";
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
 ];

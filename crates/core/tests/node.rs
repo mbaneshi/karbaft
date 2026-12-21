@@ -8,6 +8,7 @@ use karb_core::site::node::{
 };
 use karb_core::site::translatable::page_fields;
 use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing};
+use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -17,6 +18,7 @@ fn block(id: &str, type_: &str) -> Block {
         type_: type_.into(),
         variant: None,
         props: json!({}),
+        style: None,
     }
 }
 
@@ -71,14 +73,16 @@ fn a_two_level_page_is_a_three_level_tree() {
         root.children[0].style,
         Some(Style {
             surface: Some(Band::Muted),
-            space_block: None
+            space_block: None,
+            ..Style::default()
         })
     );
     assert_eq!(
         root.children[1].style,
         Some(Style {
             surface: None,
-            space_block: Some(Spacing::Loose)
+            space_block: Some(Spacing::Loose),
+            ..Style::default()
         })
     );
     assert_eq!(ids(&root.children[1]), ["t1", "t2"]);
@@ -166,7 +170,20 @@ fn from_node_refuses_what_todays_shape_cannot_hold() {
     assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.parent"]);
 
     let mut r = base.clone();
-    r.children[0].children[0].style = Some(Style::default());
+    r.children[0].children[0].style = Some(Style {
+        gap: Some(SpaceStep::M),
+        ..Style::default()
+    });
+    assert_eq!(
+        codes(PageDoc::from_node(&r).unwrap_err()),
+        ["style.not_allowed"]
+    );
+
+    let mut r = base.clone();
+    r.children[0].style = Some(Style {
+        space_after: Some(SpaceStep::M),
+        ..Style::default()
+    });
     assert_eq!(
         codes(PageDoc::from_node(&r).unwrap_err()),
         ["style.not_allowed"]
@@ -271,8 +288,10 @@ fn section_ids_do_not_touch_translation_paths() {
 }
 
 #[test]
-fn a_style_has_only_todays_two_keys() {
-    assert!(serde_json::from_value::<Style>(json!({"gap": "m"})).is_err());
+fn a_style_has_only_the_known_keys() {
+    assert!(serde_json::from_value::<Style>(json!({"shadow": "m"})).is_err());
+    let s: Style = serde_json::from_value(json!({"gap": "m"})).unwrap();
+    assert_eq!(s.gap, Some(SpaceStep::M));
     let s: Style = serde_json::from_value(json!({"surface": "brand"})).unwrap();
     assert_eq!(s.surface, Some(Band::Brand));
 }
@@ -286,7 +305,7 @@ fn an_anchor_is_a_section_prop() {
     assert_eq!(root.children[0].props, json!({"anchor": "contact"}));
     assert_eq!(root.children[0].id, "section-1");
     assert_eq!(PageDoc::from_node(&root).unwrap(), doc);
-    let _ = node::styled(SECTION);
+    let _ = node::style_allowed(SECTION, "gap");
 }
 
 #[test]
@@ -318,6 +337,10 @@ fn before(v: &Value) -> Option<Page> {
             band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
             spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
             anchor: s["anchor"].as_str().map(str::to_owned),
+            gap: None,
+            width: None,
+            hide_below: None,
+            hide_from: None,
             blocks: s["blocks"]
                 .as_array()
                 .into_iter()
@@ -417,4 +440,164 @@ fn no_walker_knows_the_two_levels_by_hand() {
         1,
         "public.rs: only the render loop walks .sections"
     );
+}
+
+// ---- UI primitives stage 3b: style that names steps ----
+
+#[test]
+fn section_style_round_trips_through_the_tree() {
+    let mut s = Section::of(vec![block("h1", "hero"), block("t1", "text")]);
+    s.gap = Some(SpaceStep::M);
+    s.width = Some(WidthStep::Narrow);
+    s.hide_below = Some(Screen::Tablet);
+    s.blocks[1].style = Some(Style {
+        space_after: Some(SpaceStep::L),
+        ..Style::default()
+    });
+    let doc = PageDoc { sections: vec![s] };
+    let root = doc.to_node();
+    assert_eq!(
+        root.children[0].style,
+        Some(Style {
+            gap: Some(SpaceStep::M),
+            width: Some(WidthStep::Narrow),
+            hide_below: Some(Screen::Tablet),
+            ..Style::default()
+        })
+    );
+    assert_eq!(
+        root.children[0].children[1]
+            .style
+            .and_then(|s| s.space_after),
+        Some(SpaceStep::L)
+    );
+    assert_eq!(root.children[0].children[0].style, None);
+    assert_eq!(PageDoc::from_node(&root).unwrap(), doc);
+    let v = serde_json::to_value(&doc).unwrap();
+    let section = &v["sections"][0];
+    assert_eq!(section["gap"], "m");
+    assert_eq!(section["width"], "narrow");
+    assert_eq!(section["hide_below"], "tablet");
+    assert!(section.get("style").is_none());
+    assert_eq!(section["blocks"][1]["style"], json!({"space_after": "l"}));
+}
+
+#[test]
+fn a_block_without_style_is_stored_as_before() {
+    fn no_style(v: &Value) -> bool {
+        match v {
+            Value::Object(o) => !o.contains_key("style") && o.values().all(no_style),
+            Value::Array(a) => a.iter().all(no_style),
+            _ => true,
+        }
+    }
+    for (pack, page) in pack_pages() {
+        let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+        let back = serde_json::to_value(PageDoc::from_node(&doc.to_node()).unwrap()).unwrap();
+        assert!(no_style(&back), "{pack}/{}", page["slug"]);
+        assert_eq!(back, page["doc"], "{pack}/{}", page["slug"]);
+    }
+}
+
+#[test]
+fn a_raw_value_in_a_style_is_refused() {
+    assert!(serde_json::from_value::<Style>(json!({"gap": "13px"})).is_err());
+    assert!(serde_json::from_value::<Style>(json!({"gap": 12})).is_err());
+    assert!(serde_json::from_value::<Style>(json!({"hide_below": "640px"})).is_err());
+    let page = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [
+        {"gap": "13px", "blocks": []}]}});
+    let def = karb_core::entity::EntityDef::of::<Page>("site");
+    let schema = jsonschema::validator_for(&def.schema).unwrap();
+    assert!(!schema.is_valid(&page));
+}
+
+#[test]
+fn hidden_everywhere_is_refused() {
+    let page = |sections: Value| json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": sections}});
+    let section = page(json!([{"hide_below": "desktop", "hide_from": "tablet", "blocks": []}]));
+    assert_eq!(
+        Page::check(&section),
+        [(
+            "/doc/sections/0/hide_from".to_owned(),
+            "style.value".to_owned()
+        )]
+    );
+    let block = page(
+        json!([{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "x"},
+        "style": {"hide_below": "tablet", "hide_from": "tablet"}}]}]),
+    );
+    assert_eq!(
+        Page::check(&block),
+        [(
+            "/doc/sections/0/blocks/0/style/hide_from".to_owned(),
+            "style.value".to_owned()
+        )]
+    );
+    let fine = page(json!([{"hide_below": "tablet", "hide_from": "desktop", "blocks": []}]));
+    assert!(Page::check(&fine).is_empty());
+    let gap_on_block = page(json!([{"blocks": [{"id": "t", "type": "text",
+        "props": {"markdown": "x"}, "style": {"gap": "m"}}]}]));
+    assert_eq!(
+        Page::check(&gap_on_block),
+        [(
+            "/doc/sections/0/blocks/0/style/gap".to_owned(),
+            "style.not_allowed".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn section_and_block_schemas_allow_unknown_keys() {
+    let schema = karb_core::entity::EntityDef::of::<Page>("site").schema;
+    for def in ["Section", "Block"] {
+        let d = &schema["$defs"][def];
+        assert!(d.is_object(), "{def}");
+        assert_ne!(d["additionalProperties"], json!(false), "{def}");
+    }
+    assert!(schema["$defs"]["Section"]["properties"]["gap"].is_object());
+    assert!(schema["$defs"]["Block"]["properties"]["style"].is_object());
+}
+
+#[test]
+fn style_keys_by_node_kind() {
+    for k in [
+        "surface",
+        "space_block",
+        "gap",
+        "width",
+        "hide_below",
+        "hide_from",
+    ] {
+        assert!(node::style_allowed(SECTION, k), "{k}");
+    }
+    assert!(!node::style_allowed(SECTION, "space_after"));
+    for k in ["space_after", "hide_below", "hide_from"] {
+        assert!(node::style_allowed("text", k), "{k}");
+    }
+    assert!(!node::style_allowed("text", "gap"));
+    assert!(!node::style_allowed(PAGE, "hide_below"));
+    assert!(!node::style_allowed("header", "hide_below"));
+    let s = node::style_schema();
+    let keys = |kind: &str| {
+        let mut k: Vec<String> = s[kind]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        k.sort();
+        k
+    };
+    assert_eq!(
+        keys("section"),
+        [
+            "gap",
+            "hide_below",
+            "hide_from",
+            "space_block",
+            "surface",
+            "width"
+        ]
+    );
+    assert_eq!(keys("block"), ["hide_below", "hide_from", "space_after"]);
 }

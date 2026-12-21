@@ -5,6 +5,7 @@ import siteSchema from './fixtures/site-schema.json';
 import settingsFixture from '../../e2e/fixtures/settings.json';
 import { SETTINGS } from './messages/settings';
 import type { ObjectSchema } from './types';
+import { settingsValue } from './entityPayload';
 
 const value = { name: 'سایت من', tagline: '', primary_color: '#16235A', show_tagline: true };
 
@@ -91,12 +92,17 @@ describe('SchemaForm color widget', () => {
 
 describe('SchemaForm annotations (#107)', () => {
 	const theme = settingsFixture.schema.groups.find((g) => g.group === 'theme')!.schema as unknown as ObjectSchema;
-	const themeValue = () => ({ ...settingsFixture.defaults.theme });
+	// As the settings page loads it: a field the stored default lacks is filled (settingsValue).
+	const themeValue = () => settingsValue(theme, { ...settingsFixture.defaults.theme });
 
 	it('shows fields in x-order and never the hidden design version', () => {
 		const { container } = render(SchemaForm, { schema: theme, value: themeValue() });
-		const ids = [...container.querySelectorAll('[id^="f-"]')].map((e) => e.id).filter((id) => !id.includes('-pick') && !id.endsWith('-hint'));
-		expect(ids).toEqual(['f-preset', 'f-look', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion']);
+		// Top-level fields only: the own sizes group nests its fields under `f-scales-`.
+		const ids = [...container.querySelectorAll('[id^="f-"]')]
+			.map((e) => e.id)
+			.filter((id) => !id.includes('-pick') && !id.endsWith('-hint') && !id.startsWith('f-scales-'));
+		expect(ids).toEqual(['f-preset', 'f-look', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion', 'f-heading_face', 'f-body_face']);
+		expect(container.querySelector('details[data-group="scales"]')).not.toBeNull();
 		expect(screen.queryByText('نسخهٔ طراحی')).toBeNull();
 	});
 
@@ -114,7 +120,7 @@ describe('SchemaForm annotations (#107)', () => {
 
 	it('shows the colours only for the custom brand, main colour before accent', () => {
 		const { container } = render(SchemaForm, { schema: theme, value: { ...themeValue(), preset: 'custom' } });
-		const ids = [...container.querySelectorAll('input[id^="f-"]:not([type=color])')].map((e) => e.id);
+		const ids = [...container.querySelectorAll('input[id^="f-"]:not([type=color]):not([id^="f-scales-"])')].map((e) => e.id);
 		expect(ids).toEqual(['f-primary', 'f-accent']);
 		expect(screen.getByLabelText('رنگ اصلی')).toBeInTheDocument();
 	});
@@ -176,5 +182,57 @@ describe('SchemaForm generic entity form (notes 48–50)', () => {
 		expect(container.querySelector('#f-position')).toBeNull();
 		expect(screen.getByLabelText('پاسخ').tagName).toBe('TEXTAREA');
 		expect(screen.queryByText('ترتیب')).toBeNull();
+	});
+});
+
+describe('SchemaForm group (UI primitives stage 3b)', () => {
+	const schema: ObjectSchema = {
+		properties: {
+			scales: {
+				type: 'object',
+				'x-label': 'اندازه‌های خود سایت',
+				properties: {
+					space: {
+						type: 'object',
+						'x-label': 'فاصله‌ها',
+						properties: { m: { type: ['number', 'null'], 'x-label': 'معمولی', minimum: 0, maximum: 6 } }
+					}
+				}
+			}
+		}
+	};
+
+	it('renders an object field as a group of its fields', () => {
+		const { container } = render(SchemaForm, { schema, value: { scales: {} } });
+		const m = screen.getByLabelText('معمولی');
+		expect(m.closest('details')).not.toBeNull();
+		const summaries = [...container.querySelectorAll('summary')].map((s) => s.textContent?.trim());
+		expect(summaries).toEqual(['اندازه‌های خود سایت', 'فاصله‌ها']);
+	});
+
+	it('a group stays closed while it is empty and opens when it has a value', () => {
+		const empty = render(SchemaForm, { schema, value: { scales: {} } });
+		expect(empty.container.querySelector('details')!.open).toBe(false);
+		empty.unmount();
+		const set = render(SchemaForm, { schema, value: { scales: { space: { m: 1.5 } } } });
+		expect(set.container.querySelector('details')!.open).toBe(true);
+	});
+
+	it('the theme form shows its own sizes as a closed group and sends nothing for them', async () => {
+		const theme = settingsFixture.schema.groups.find((g) => g.group === 'theme')!.schema as unknown as ObjectSchema;
+		let sent: Record<string, unknown> | undefined;
+		const { container } = render(SchemaForm, {
+			schema: theme,
+			value: settingsValue(theme, { ...settingsFixture.defaults.theme }),
+			onsubmit: (v: Record<string, unknown>) => (sent = v)
+		});
+		const group = container.querySelector('details')!;
+		expect(group.querySelector('summary')?.textContent).toContain('اندازه‌های خود سایت');
+		expect(group.open).toBe(false);
+		await fireEvent.click(screen.getByRole('button', { name: SETTINGS.save }));
+		const steps = Object.values(sent?.scales as Record<string, Record<string, unknown>>).flatMap((f) => Object.values(f));
+		expect(steps.length).toBeGreaterThan(20);
+		expect(steps.every((v) => v === null)).toBe(true);
+		expect(sent?.heading_face).toBeNull();
 	});
 });

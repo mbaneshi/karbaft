@@ -23,6 +23,40 @@ const POST_SCHEMA = {
 	},
 	required: ['slug', 'title', 'body', 'published']
 };
+/** The style keys of a section and a page block, each a choice of steps (the kernel's `node::style_schema`). */
+const STEPS = ['0', '2xs', 'xs', 's', 'm', 'l', 'xl', '2xl', '3xl'];
+const STEP_LABELS = ['صفر', 'بسیار بسیار کم', 'بسیار کم', 'کم', 'معمولی', 'زیاد', 'بسیار زیاد', 'بسیار بسیار زیاد', 'بیشترین'];
+const SCREEN_STEPS = ['small', 'tablet', 'desktop'];
+const SCREEN_LABELS = ['گوشی کوچک', 'تبلت', 'رایانه'];
+const choice = (label: string, values: string[], labels: string[]) => ({
+	type: ['string', 'null'],
+	enum: [...values, null],
+	'x-label': label,
+	'x-labels': [...labels, 'پیش‌فرض']
+});
+const X_STYLE = {
+	section: {
+		type: 'object',
+		'x-order': ['surface', 'space_block', 'gap', 'width', 'hide_below', 'hide_from'],
+		properties: {
+			surface: choice('رنگ زمینه', ['light', 'muted', 'brand', 'inverse'], ['روشن', 'ملایم', 'رنگ برند', 'معکوس']),
+			space_block: choice('فاصلهٔ بالا و پایین', ['tight', 'normal', 'loose'], ['کم', 'معمولی', 'زیاد']),
+			gap: choice('فاصلهٔ میان بلوک‌ها', STEPS, STEP_LABELS),
+			width: choice('پهنای محتوا', ['narrow'], ['باریک، برای خواندن']),
+			hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', SCREEN_STEPS, SCREEN_LABELS),
+			hide_from: choice('پنهان از این اندازه به بالا', SCREEN_STEPS, SCREEN_LABELS)
+		}
+	},
+	block: {
+		type: 'object',
+		'x-order': ['space_after', 'hide_below', 'hide_from'],
+		properties: {
+			space_after: choice('فاصلهٔ پس از بلوک', STEPS, STEP_LABELS),
+			hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', SCREEN_STEPS, SCREEN_LABELS),
+			hide_from: choice('پنهان از این اندازه به بالا', SCREEN_STEPS, SCREEN_LABELS)
+		}
+	}
+};
 const PAGE_SCHEMA = {
 	type: 'object',
 	'x-order': ['title', 'slug', 'doc', 'published'],
@@ -33,6 +67,7 @@ const PAGE_SCHEMA = {
 			type: 'object',
 			'x-label': 'محتوا',
 			'x-widget': 'blocks',
+			'x-style': X_STYLE,
 			'x-block-groups': [
 				{ id: 'intro', label: 'معرفی' },
 				{ id: 'content', label: 'محتوا' },
@@ -694,6 +729,31 @@ test('page editor: saving sends operations, not the page', async ({ page, extern
 	});
 	await expect(page.getByText('ذخیره شد.')).toBeVisible();
 	expect(put).toBe(false);
+});
+
+test('page editor: a section gap is sent as a style operation', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const section = page.getByRole('group', { name: 'بخش ۱' });
+	const fold = section.locator('details', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	const gap = fold.getByRole('combobox', { name: /فاصلهٔ میان بلوک‌ها/ });
+	await gap.click();
+	await page.getByRole('option', { name: 'معمولی', exact: true }).click();
+	await expect(gap).toContainText('معمولی');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'section-1', style: { gap: 'm' } }] });
 });
 
 test('entity list: each row has an edit button that opens it', async ({ page, external }) => {

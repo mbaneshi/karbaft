@@ -6,7 +6,7 @@
  * Registry seam: a module or a pack screen adds a widget with
  * `registerWidget` before its form renders; `SchemaForm` does not change.
  * The widgets with their own contract (`blocks`, `items`, `boolean`,
- * `bale_link`) stay inside `SchemaForm`.
+ * `bale_link`, `group`) stay inside `SchemaForm`.
  */
 import type { Component } from 'svelte';
 import type { FieldSchema } from '$lib/types';
@@ -53,7 +53,7 @@ const BUILT_IN: Record<string, WidgetComponent> = {
 };
 
 /** Names `SchemaForm` renders itself; a registration may not take them either. */
-const RESERVED = ['blocks', 'items', 'boolean', 'bale_link'];
+const RESERVED = ['blocks', 'items', 'boolean', 'bale_link', 'group'];
 
 const added = new Map<string, WidgetComponent>();
 

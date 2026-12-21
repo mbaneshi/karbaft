@@ -28,6 +28,7 @@ pub mod seo;
 pub mod sms_alarm;
 pub mod status;
 pub mod storage;
+pub mod style;
 pub mod supervise;
 pub mod tokens;
 pub mod translations_import;

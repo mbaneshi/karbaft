@@ -116,7 +116,7 @@ pub enum Motion {
 
 /// Everything the derivation reads, colours already resolved from a preset
 /// or the owner's custom pair.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub primary: Rgb,
     pub accent: Rgb,
@@ -124,6 +124,12 @@ pub struct Input {
     pub roundness: Roundness,
     pub density: Density,
     pub motion: Motion,
+    /// The site's own step values, applied over the choices' rows.
+    pub scales: scale::ScaleValues,
+    /// A face id that replaces the pair's heading face.
+    pub heading_face: Option<String>,
+    /// A face id that replaces the pair's body face.
+    pub body_face: Option<String>,
     pub version: u32,
 }
 
@@ -137,6 +143,9 @@ impl Input {
             roundness: Roundness::default(),
             density: Density::default(),
             motion: Motion::default(),
+            scales: scale::ScaleValues::default(),
+            heading_face: None,
+            body_face: None,
             version: CURRENT_DERIVATION,
         }
     }

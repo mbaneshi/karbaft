@@ -77,5 +77,95 @@
 			"motion": "subtle",
 			"derivation_version": 1
 		}
+	},
+	"scales": {
+		"port": 4307,
+		"theme": {
+			"preset": "custom",
+			"primary": "#11262D",
+			"accent": "#F2B84B",
+			"type_pair": "vazirmatn",
+			"roundness": "soft",
+			"density": "comfortable",
+			"motion": "subtle",
+			"derivation_version": 1,
+			"scales": {
+				"space": {
+					"2xs": 2.69,
+					"xs": 2.7,
+					"s": 2.71,
+					"m": 2.72,
+					"l": 2.73,
+					"xl": 2.74,
+					"2xl": 2.75,
+					"3xl": 6
+				},
+				"radius": {
+					"control": 2,
+					"card": 3
+				},
+				"type": {
+					"sm": 1,
+					"lg": 2,
+					"xl": 3,
+					"display": 6,
+					"heading_weight": 900
+				},
+				"width": {
+					"narrow": 56,
+					"page": 90
+				},
+				"screen": {
+					"small": 18,
+					"tablet": 30,
+					"desktop": 40
+				}
+			}
+		}
+	},
+	"scales-compact": {
+		"port": 4308,
+		"theme": {
+			"preset": "custom",
+			"primary": "#11262D",
+			"accent": "#F2B84B",
+			"type_pair": "vazirmatn",
+			"roundness": "soft",
+			"density": "compact",
+			"motion": "subtle",
+			"derivation_version": 1,
+			"scales": {
+				"space": {
+					"2xs": 2.69,
+					"xs": 2.7,
+					"s": 2.71,
+					"m": 2.72,
+					"l": 2.73,
+					"xl": 2.74,
+					"2xl": 2.75,
+					"3xl": 6
+				},
+				"radius": {
+					"control": 2,
+					"card": 3
+				},
+				"type": {
+					"sm": 1,
+					"lg": 2,
+					"xl": 3,
+					"display": 6,
+					"heading_weight": 900
+				},
+				"width": {
+					"narrow": 56,
+					"page": 90
+				},
+				"screen": {
+					"small": 18,
+					"tablet": 30,
+					"desktop": 40
+				}
+			}
+		}
 	}
 }

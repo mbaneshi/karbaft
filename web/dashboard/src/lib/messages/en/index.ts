@@ -49,7 +49,8 @@ export const FIELDS: Record<string, string> = {
 	'block.id': 'A block id may only contain lowercase English letters, digits and hyphens.',
 	'block.unknown': 'This block type is not known.',
 	'block.duplicate_id': 'This block id is a duplicate.',
-	'block.variant': 'This layout does not exist for this block.'
+	'block.variant': 'This layout does not exist for this block.',
+	'scale.order': 'The steps are out of order: each step must be larger than the one before it.'
 };
 
 export const FIELD_FALLBACK = 'The value is not right.';

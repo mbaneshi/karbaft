@@ -2,7 +2,8 @@ export interface FieldSchema {
 	type?: string | string[];
 	items?: FieldSchema;
 	$ref?: string;
-	enum?: (string | number)[];
+	/** A trailing `null` is the «none» choice of an optional field. */
+	enum?: (string | number | null)[];
 	maxLength?: number;
 	minLength?: number;
 	pattern?: string;
@@ -29,6 +30,12 @@ export interface FieldSchema {
 	'x-blocks'?: BlockDef[];
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */
 	'x-block-groups'?: { id: string; label: string }[];
+	/** On a `blocks` field: the style keys a section and a page block take, each a choice of steps. */
+	'x-style'?: { section: ObjectSchema; block: ObjectSchema };
+	/** An object field's own fields: the form shows them as a group. */
+	properties?: Record<string, FieldSchema>;
+	/** On an object field: its fields in form order. */
+	'x-order'?: string[];
 }
 
 export interface BlockVariant {

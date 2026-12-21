@@ -12,6 +12,8 @@ export interface PageBlock {
 	/** Absent: the type's default layout. */
 	variant?: string;
 	props: Record<string, unknown>;
+	/** Steps of the site's scales (UI primitives stage 3b); absent when none is set. */
+	style?: Record<string, unknown>;
 }
 
 export interface DocSection {
@@ -20,8 +22,16 @@ export interface DocSection {
 	band?: string;
 	spacing?: string;
 	anchor?: string;
+	/** Style keys stored flat on a section, each a step name (stage 3b). */
+	gap?: string;
+	width?: string;
+	hide_below?: string;
+	hide_from?: string;
 	blocks: PageBlock[];
 }
+
+/** A section's style keys that keep their names in the tree. */
+const SECTION_KEYS = ['gap', 'width', 'hide_below', 'hide_from'] as const;
 
 export interface Doc {
 	sections: DocSection[];
@@ -106,11 +116,13 @@ const sectionStyle = (s: DocSection): Record<string, unknown> => {
 	const style: Record<string, unknown> = {};
 	if (s.band) style.surface = s.band;
 	if (s.spacing) style.space_block = s.spacing;
+	for (const k of SECTION_KEYS) if (s[k]) style[k] = s[k];
 	return style;
 };
 
 function blockNode(b: PageBlock): PageNode {
-	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), props: b.props ?? {} };
+	const style = b.style && Object.keys(b.style).length ? { style: b.style } : {};
+	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), props: b.props ?? {}, ...style };
 }
 
 function sectionNode(s: DocSection, blocks: PageBlock[]): PageNode {
@@ -233,6 +245,8 @@ export function diffDoc(before: Doc, after: Doc): PageOp[] {
 			const was = beforeBlock.get(b.id);
 			if (!was || added.has(b.id)) continue;
 			if ((was.variant ?? null) !== (b.variant ?? null)) ops.push({ op: 'variant', id: b.id, variant: b.variant ?? null });
+			const style = changed(was.style ?? {}, b.style ?? {});
+			if (Object.keys(style).length) ops.push({ op: 'style', id: b.id, style });
 			const props = changed(was.props ?? {}, b.props ?? {});
 			if (Object.keys(props).length) ops.push({ op: 'set', id: b.id, props });
 		}

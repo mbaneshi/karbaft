@@ -532,7 +532,7 @@ Create the worktree `.worktrees/ui-stage3b-style` on a new branch `feat/ui-scale
 - Test: `crates/core/tests/theme_scale.rs`, `crates/server/tests/node_style.rs` (create; the face test)
 
 **The ranges** (`v1.ranges`, family to step to `[unit, min, max]`; a step not listed is not a site value):
-- `space`: `2xs` to `3xl`, rem, each `[0, 6]`.
+- `space`: rem; `2xs` to `2xl` each `[0, 2.75]`, `3xl` `[0, 6]`. (Written as `[0, 6]` for every step at first; the phone check of Task 13 measured that every step up to `2xl` at 2.75rem together fits a 360 px phone in both densities and 2.875rem does not. `3xl` is vertical room only.)
 - `radius`: `control` `[0, 2]`, `card` `[0, 3]`, rem (`pill` is not a site value).
 - `type`: `sm` `[0.75, 1]`, `lg` `[1, 2]`, `xl` `[1.125, 3]`, rem; `display` `[2, 6]`, rem, the largest heading size (emitted as `clamp(2rem, 6vw, <v>rem)`); `heading_weight` `[300, 900]`, no unit, a multiple of 100. `md` is not a site value: body size 1rem is a platform guarantee (Rangnameh Part 1; the visitor sets text size).
 - `width`: `narrow` `[24, 56]`, `page` `[40, 90]`, rem.
@@ -575,7 +575,7 @@ pub body_face: Option<FaceId>,
 
 `FaceId` is to faces what `LookId` is to looks (Task 4): a checked id with an inline `enum` and Persian `x-labels` (add a `label` to each face in the data). With a face set, `font.heading` or `font.body` take that face's stack and `fonts` loads it; with neither set, `fonts_for` is Task 6's. A site's own value beats the look's: `look_css` writes the site's value for a token the look sets, and `Scales::of` applies site values last. Type sizes `sm`, `lg`, `xl` are emitted in the derived `:root` (`font.size.*`, after the static `site.css`) only when they differ from `site.css`, so a site with none emits nothing new. `ThemeSettings::check` adds `check_order`'s errors before the derivation runs; the derivation's contrast verdict is unchanged because no value here is a colour. `x-order` gains `heading_face`, `body_face`, `scales` after `motion`. `AUDIT_VALUES` gains the three. `LATER_KEYS` becomes empty (keep the function, so the next stage has the pattern).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/theme_scale.rs
@@ -613,11 +613,11 @@ pub body_face: Option<FaceId>,
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale && cargo test -p karb-server --test node_style`. Expected: `ScaleValues` not found.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Refresh the dashboard fixture on purpose.** `cargo test -p karb-core --test settings_form` fails naming `settings.json`; regenerate it with `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`, then read the diff: only the theme group's `scales`, `heading_face`, `body_face`, its `x-order` and nothing else. In the same step refresh the theme half of `schemas.json` (`UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged`) and read its diff the same way: the `page` half must not move. Commit both in this task.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --test theme_look --test settings_form --test settings --test changeset_theme --lib && cargo test -p karb-server --test node_style --test scale_snapshots --test page_snapshots --test language_public --test theme_preview --test looks`. Expected: all pass; every snapshot of Task 1 unchanged (no stored site sets the new keys).
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test theme_scale && cargo test -p karb-server --test node_style`. Expected: `ScaleValues` not found.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Refresh the dashboard fixture on purpose.** `cargo test -p karb-core --test settings_form` fails naming `settings.json`; regenerate it with `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`, then read the diff: only the theme group's `scales`, `heading_face`, `body_face`, its `x-order` and nothing else. In the same step refresh the theme half of `schemas.json` (`UPDATE_GOLDEN=1 cargo test -p karb-core --test theme_scale the_page_and_theme_schemas_are_unchanged`) and read its diff the same way: the `page` half must not move. Commit both in this task.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test theme_scale --test theme_look --test settings_form --test settings --test changeset_theme --lib && cargo test -p karb-server --test node_style --test scale_snapshots --test page_snapshots --test language_public --test theme_preview --test looks`. Expected: all pass; every snapshot of Task 1 unchanged (no stored site sets the new keys).
+- [x] **Step 6: Commit**
 
 ```bash
 git add design crates web/dashboard/e2e/fixtures && git commit -m "feat(theme): a site may set its own step values and its heading and body face (#670)"
@@ -668,7 +668,7 @@ Edits of earlier tests, each because this stage changes the rule it pinned (neve
 - `node.rs: from_node_refuses_what_todays_shape_cannot_hold`: "style on a block" becomes "style `{gap}` on a block -> `style.not_allowed`"; add "`space_after` on a section -> `style.not_allowed`".
 - `crates/core/tests/page_change.rs: the_errors_name_the_op`: `style {"gap":"m"} -> style.unknown` becomes `style {"shadow":"m"}`; "style on a block -> style.not_allowed" becomes "style `{"gap":"m"}` on a block"; `a_move_four_levels_down_works`' closure becomes `|_, _| false`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/node.rs
@@ -698,11 +698,11 @@ Edits of earlier tests, each because this stage changes the rule it pinned (neve
 
 Add to `crates/core/tests/fixtures/page_ops.json` three cases: "set a section gap" (ops `[{op: "style", id: "section-1", style: {gap: "m"}}]`), "hide a block on phones" (`{op: "style", id: "<block>", style: {hide_below: "tablet"}}`), "clear a section width" (`style: {width: null}`). The dashboard's diff (Task 12) must emit exactly these.
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test node --test page_change --test definition`. Expected: does not compile (`SpaceStep` not found).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Refresh `schemas.json` on purpose.** `cargo test -p karb-core --test theme_scale the_page_and_theme_schemas` fails; regenerate with `UPDATE_GOLDEN=1` for that test only and read the diff: only the new Section fields, the Block `style`, the `Style` keys and `x-style`, all in the `page` half; the `theme` half must not move. Commit it in this task.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test node --test page_change --test definition --test site --test site_edit --test changeset --test translatable --test theme_scale && cargo test -p karb-server --test page_snapshots --test language_public --test demo_packs --test pack_targets --test kernel_invariants`. Expected: all pass; the goldens and `packs.txt` unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test node --test page_change --test definition`. Expected: does not compile (`SpaceStep` not found).
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Refresh `schemas.json` on purpose.** `cargo test -p karb-core --test theme_scale the_page_and_theme_schemas` fails; regenerate with `UPDATE_GOLDEN=1` for that test only and read the diff: only the new Section fields, the Block `style`, the `Style` keys and `x-style`, all in the `page` half; the `theme` half must not move. Commit it in this task.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test node --test page_change --test definition --test site --test site_edit --test changeset --test translatable --test theme_scale && cargo test -p karb-server --test page_snapshots --test language_public --test demo_packs --test pack_targets --test kernel_invariants`. Expected: all pass; the goldens and `packs.txt` unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): a section's and a block's style name steps of the site's scales (#670)"
@@ -736,7 +736,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String;
 
 `page.html`'s section tag gains, after the `data-space` attribute and only when set: ` data-gap="{{ section.gap }}"`, ` data-width="{{ section.width }}"`, ` data-hide-below="{{ section.hide_below }}"`, ` data-hide-from="{{ section.hide_from }}"`; and `{% block head_style %}{% if page_css %}<style>{{ page_css }}</style>{% endif %}{% endblock %}` (with `page_css` a safe string: every part is a step name, a checked value or a block id `[a-z0-9-]`). A block's style needs no template change: every block template's root carries `id="{{ block.id }}"` and the class `block` (checked by the test below). Pages rendered from a built storefront package (`themes/active`) keep their old copy of `base.html` until the package is rebuilt, so on those sites node style renders its attributes and no rule; say so in the pull request.
 
-- [ ] **Step 1: Write the failing tests** in `crates/server/tests/node_style.rs` (setup as `crates/server/tests/looks.rs` does, a page created with `page.create`)
+- [x] **Step 1: Write the failing tests** in `crates/server/tests/node_style.rs` (setup as `crates/server/tests/looks.rs` does, a page created with `page.create`)
 
 ```rust
 #[tokio::test] async fn a_page_without_style_has_no_style_rule() {
@@ -765,10 +765,10 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String;
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test node_style`. Expected: `style` module not found.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test node_style --test page_snapshots --test scale_snapshots --test language_public --test changesets_api --test theme_preview --test looks --test public_site`. Expected: all pass; every golden and snapshot unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test node_style`. Expected: `style` module not found.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test node_style --test page_snapshots --test scale_snapshots --test language_public --test changesets_api --test theme_preview --test looks --test public_site`. Expected: all pass; every golden and snapshot unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates themes && git commit -m "feat(site): the style a page uses is drawn from the site's scales, and only that (#670)"
@@ -781,7 +781,7 @@ git add crates themes && git commit -m "feat(site): the style a page uses is dra
 
 The sentence: "Style values are named steps, never sizes: a section takes gap, width, hide_below and hide_from, a block takes space_after, hide_below and hide_from; the site decides how large each step is." The operation schema already lists the keys and their steps (Task 9). The assistant never writes a raw value: there is none to write (`a_raw_value_in_a_style_is_refused`).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 // crates/core/tests/agent_turn.rs
@@ -794,8 +794,8 @@ The sentence: "Style values are named steps, never sizes: a section takes gap, w
 }
 ```
 
-- [ ] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test agent_api --test s2_exit`. Expected: all pass; `chat_roundtrip_returns_reply_and_changeset` unchanged.
-- [ ] **Step 3: Commit**
+- [x] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test agent_api --test s2_exit`. Expected: all pass; `chat_roundtrip_returns_reply_and_changeset` unchanged.
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates && git commit -m "feat(agent): the assistant styles a section or a block by step name (#670)"
@@ -814,7 +814,7 @@ What each part does:
 - **The diff.** `diffDoc`'s style step: a section's `gap`, `width`, `hide_below`, `hide_from` compare like `band` (same key names in `style`); a block's `style` object compares key by key; a removed key is `null`.
 - **Messages.** `scale.order`: «ترتیب اندازه‌ها درست نیست: هر پله باید از پلهٔ پیش از خود بزرگ‌تر باشد.» / "The steps are out of order: each step must be larger than the one before it."
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // SchemaForm.test.ts
@@ -839,11 +839,11 @@ test('page editor: a section gap is sent as a style operation', async ({ page })
 test('theme: own sizes are a closed group that opens and keeps its values', async ({ page }) => { ... });
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `pnpm -C web/dashboard test -- SchemaForm entityPayload Blocks pageOps`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass.** `pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles && cargo test -p karb-core --test page_change`. Expected: all pass.
-- [ ] **Step 5: Screenshots.** The theme form (`settings-theme-*`, `settings-theme-custom-360-light`) and the page editor (`page-editor-*`) gain closed `<details>` rows, so their baselines change. CI's `dashboard-e2e` job regenerates nothing by itself: regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, then open every changed image and check that the only difference is the new closed rows; list them in the pull request. No `site-e2e` baseline may change.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `pnpm -C web/dashboard test -- SchemaForm entityPayload Blocks pageOps`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass.** `pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles && cargo test -p karb-core --test page_change`. Expected: all pass.
+- [x] **Step 5: Screenshots.** The theme form (`settings-theme-*`, `settings-theme-custom-360-light`) and the page editor (`page-editor-*`) gain closed `<details>` rows, so their baselines change. CI's `dashboard-e2e` job regenerates nothing by itself: regenerate them with `pnpm -C web/dashboard e2e:update` under the Docker lock of the brief's rules, then open every changed image and check that the only difference is the new closed rows; list them in the pull request. No `site-e2e` baseline may change.
+- [x] **Step 6: Commit**
 
 ```bash
 git add web/dashboard && git commit -m "feat(dashboard): own sizes in the theme form; section and block style in the page editor (#670)"
@@ -862,8 +862,8 @@ test('extreme scales: no horizontal scroll at 360 px, axe clean, no foreign requ
 });
 ```
 
-- [ ] **Step 1:** Write it; it runs in CI's `site-e2e` job. Run it locally only under the Docker lock and only if asked.
-- [ ] **Step 2: Commit**
+- [x] **Step 1:** Write it; it runs in CI's `site-e2e` job. Run it locally only under the Docker lock and only if asked.
+- [x] **Step 2: Commit**
 
 ```bash
 git add web/dashboard/e2e-site && git commit -m "test(site-e2e): a site at the extreme scale values still fits a phone (#670)"
@@ -874,11 +874,11 @@ git add web/dashboard/e2e-site && git commit -m "test(site-e2e): a site at the e
 **Files:**
 - Modify: `docs/adr/0035-scale.md` (an amendment section), `KERNEL.md`, `crates/core/tests/architecture.rs`
 
-- [ ] **Step 1: Set the limit to what 3b added**, as in Task 7, against `origin/feat/ui-scale` and its limit. Comment: "Raised to N by Scale opened, a site's own step values and style that names steps (UI primitives stage 3b, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 2: Amend the ADR.** A site may set its own step values within platform ranges (rung 2) and its heading and body face; a section takes `gap`, `width`, `hide_below`, `hide_from` and a page block `space_after`, `hide_below`, `hide_from`, each naming a step; the rule for them is emitted per page and only for what the page uses; raw values are refused. Consequences: rung 3 waits for the fenced module; per-screen values and layout wait for map stage 5; shadow waits (S8).
-- [ ] **Step 3: Ledger.** Add "section and block style" to the consumers of the Scale row; add `x-style` to the vocabulary row if it lists keywords.
-- [ ] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test theme_scale --test node --test page_change --test definition`. Expected: all pass.
-- [ ] **Step 5: Commit, push, open the draft**
+- [x] **Step 1: Set the limit to what 3b added**, as in Task 7, against `origin/feat/ui-scale` and its limit. Comment: "Raised to N by Scale opened, a site's own step values and style that names steps (UI primitives stage 3b, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 2: Amend the ADR.** A site may set its own step values within platform ranges (rung 2) and its heading and body face; a section takes `gap`, `width`, `hide_below`, `hide_from` and a page block `space_after`, `hide_below`, `hide_from`, each naming a step; the rule for them is emitted per page and only for what the page uses; raw values are refused. Consequences: rung 3 waits for the fenced module; per-screen values and layout wait for map stage 5; shadow waits (S8).
+- [x] **Step 3: Ledger.** Add "section and block style" to the consumers of the Scale row; add `x-style` to the vocabulary row if it lists keywords.
+- [x] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test theme_scale --test node --test page_change --test definition`. Expected: all pass.
+- [x] **Step 5: Commit, push, open the draft**
 
 ```bash
 git add docs KERNEL.md crates/core/tests/architecture.rs

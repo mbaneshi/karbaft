@@ -597,6 +597,30 @@
               },
               "x-widget": "color"
             },
+            "body_face": {
+              "enum": [
+                "estedad",
+                "lalezar",
+                "markazi",
+                "system",
+                "vazirmatn",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "به جای فونت متن «فونت» بالا؛ خالی یعنی همان.",
+              "x-label": "فونت متن",
+              "x-labels": [
+                "استعداد (ساده و امروزی)",
+                "لاله‌زار (تیتر)",
+                "مرکزی (نسخ، رسمی)",
+                "فونت دستگاه",
+                "وزیرمتن",
+                "همان فونتِ «فونت»"
+              ]
+            },
             "density": {
               "enum": [
                 "compact",
@@ -617,6 +641,30 @@
               "type": "integer",
               "x-hidden": true,
               "x-label": "نسخهٔ طراحی"
+            },
+            "heading_face": {
+              "enum": [
+                "estedad",
+                "lalezar",
+                "markazi",
+                "system",
+                "vazirmatn",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "به جای فونت عنوان‌های «فونت» بالا؛ خالی یعنی همان.",
+              "x-label": "فونت عنوان‌ها",
+              "x-labels": [
+                "استعداد (ساده و امروزی)",
+                "لاله‌زار (تیتر)",
+                "مرکزی (نسخ، رسمی)",
+                "فونت دستگاه",
+                "وزیرمتن",
+                "همان فونتِ «فونت»"
+              ]
             },
             "look": {
               "default": "classic",
@@ -713,6 +761,331 @@
                 "گرد"
               ]
             },
+            "scales": {
+              "additionalProperties": false,
+              "description": "The site's own step values (rung 2), within the platform's ranges.",
+              "properties": {
+                "motion": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "base": {
+                      "maximum": 600.0,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 600 ms",
+                      "x-label": "حرکت معمولی"
+                    },
+                    "distance": {
+                      "maximum": 8.0,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 8 px",
+                      "x-label": "دامنهٔ حرکت"
+                    },
+                    "fast": {
+                      "maximum": 400.0,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 400 ms",
+                      "x-label": "حرکت تند"
+                    }
+                  },
+                  "type": "object",
+                  "x-label": "پویانمایی",
+                  "x-order": [
+                    "fast",
+                    "base",
+                    "distance"
+                  ]
+                },
+                "radius": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "card": {
+                      "maximum": 3.0,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 3 rem",
+                      "x-label": "کادرها"
+                    },
+                    "control": {
+                      "maximum": 2.0,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2 rem",
+                      "x-label": "دکمه‌ها و خانه‌های فرم"
+                    }
+                  },
+                  "type": "object",
+                  "x-label": "گردی گوشه‌ها",
+                  "x-order": [
+                    "control",
+                    "card"
+                  ]
+                },
+                "screen": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "desktop": {
+                      "maximum": 80.0,
+                      "minimum": 40.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "40 تا 80 rem",
+                      "x-label": "رایانه"
+                    },
+                    "small": {
+                      "maximum": 26.0,
+                      "minimum": 18.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "18 تا 26 rem",
+                      "x-label": "گوشی کوچک"
+                    },
+                    "tablet": {
+                      "maximum": 56.0,
+                      "minimum": 30.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "30 تا 56 rem",
+                      "x-label": "تبلت"
+                    }
+                  },
+                  "type": "object",
+                  "x-label": "اندازهٔ صفحه‌نمایش‌ها",
+                  "x-order": [
+                    "small",
+                    "tablet",
+                    "desktop"
+                  ]
+                },
+                "space": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "2xl": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "بسیار بسیار زیاد"
+                    },
+                    "2xs": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "بسیار بسیار کم"
+                    },
+                    "3xl": {
+                      "maximum": 6.0,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 6 rem",
+                      "x-label": "بیشترین"
+                    },
+                    "l": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "زیاد"
+                    },
+                    "m": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "معمولی"
+                    },
+                    "s": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "کم"
+                    },
+                    "xl": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "بسیار زیاد"
+                    },
+                    "xs": {
+                      "maximum": 2.75,
+                      "minimum": 0.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0 تا 2.75 rem",
+                      "x-label": "بسیار کم"
+                    }
+                  },
+                  "type": "object",
+                  "x-label": "فاصله‌ها",
+                  "x-order": [
+                    "2xs",
+                    "xs",
+                    "s",
+                    "m",
+                    "l",
+                    "xl",
+                    "2xl",
+                    "3xl"
+                  ]
+                },
+                "type": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "display": {
+                      "maximum": 6.0,
+                      "minimum": 2.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "2 تا 6 rem",
+                      "x-label": "بزرگ‌ترین عنوان"
+                    },
+                    "heading_weight": {
+                      "maximum": 900.0,
+                      "minimum": 300.0,
+                      "multipleOf": 100.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "300 تا 900",
+                      "x-label": "ضخامت عنوان‌ها"
+                    },
+                    "lg": {
+                      "maximum": 2.0,
+                      "minimum": 1.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "1 تا 2 rem",
+                      "x-label": "نوشتهٔ درشت"
+                    },
+                    "sm": {
+                      "maximum": 1.0,
+                      "minimum": 0.75,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "0.75 تا 1 rem",
+                      "x-label": "نوشتهٔ کوچک"
+                    },
+                    "xl": {
+                      "maximum": 3.0,
+                      "minimum": 1.125,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "1.125 تا 3 rem",
+                      "x-label": "عنوان‌های میانی"
+                    }
+                  },
+                  "type": "object",
+                  "x-label": "اندازهٔ نوشته‌ها",
+                  "x-order": [
+                    "sm",
+                    "lg",
+                    "xl",
+                    "display",
+                    "heading_weight"
+                  ]
+                },
+                "width": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "narrow": {
+                      "maximum": 56.0,
+                      "minimum": 24.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "24 تا 56 rem",
+                      "x-label": "متن‌های خواندنی"
+                    },
+                    "page": {
+                      "maximum": 90.0,
+                      "minimum": 40.0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-hint": "40 تا 90 rem",
+                      "x-label": "کل صفحه"
+                    }
+                  },
+                  "type": "object",
+                  "x-label": "پهنای متن و صفحه",
+                  "x-order": [
+                    "narrow",
+                    "page"
+                  ]
+                }
+              },
+              "type": "object",
+              "x-hint": "فاصله‌ها، گوشه‌ها، اندازهٔ نوشته‌ها و پهناها به دلخواه شما؛ خالی یعنی اندازهٔ پیش‌فرض.",
+              "x-label": "اندازه‌های خود سایت",
+              "x-order": [
+                "space",
+                "radius",
+                "type",
+                "width",
+                "screen",
+                "motion"
+              ]
+            },
             "type_pair": {
               "enum": [
                 "vazirmatn",
@@ -755,7 +1128,10 @@
             "type_pair",
             "roundness",
             "density",
-            "motion"
+            "motion",
+            "heading_face",
+            "body_face",
+            "scales"
           ]
         }
       },

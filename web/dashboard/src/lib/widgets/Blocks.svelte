@@ -9,7 +9,8 @@
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import BlockPicker from './BlockPicker.svelte';
 	import LessonHint from './LessonHint.svelte';
-	import type { BlockDef, Errors, FieldSchema } from '$lib/types';
+	import StyleFields from './StyleFields.svelte';
+	import type { BlockDef, Errors, FieldSchema, ObjectSchema } from '$lib/types';
 
 	interface Block {
 		id: string;
@@ -17,11 +18,23 @@
 		/** Absent: the type's default layout. */
 		variant?: string;
 		props: Record<string, unknown>;
+		/** Steps of the site's scales: `space_after`, `hide_below`, `hide_from`. */
+		style?: Record<string, unknown>;
 	}
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
 	type Band = keyof typeof BAND_LABELS;
+	interface Section {
+		id?: string;
+		band?: Band;
+		spacing?: string;
+		gap?: string;
+		width?: string;
+		hide_below?: string;
+		hide_from?: string;
+		blocks: Block[];
+	}
 	interface Doc {
-		sections: { id?: string; band?: Band; spacing?: string; blocks: Block[] }[];
+		sections: Section[];
 	}
 	/** Section backgrounds, «همرنگ صفحه» (none) first; each shown with a colour chip. */
 	const BANDS: ('' | Band)[] = ['', ...(Object.keys(BAND_LABELS) as Band[])];
@@ -30,6 +43,20 @@
 	function setBand(i: number, band: string) {
 		if (band) value.sections[i].band = band as Band;
 		else delete value.sections[i].band;
+	}
+	/** A section's style keys are stored flat on it; `space_block` is its `spacing`. */
+	const sectionKey = (k: string) => (k === 'space_block' ? 'spacing' : k);
+	function sectionWrite(section: Section, k: string, v: unknown) {
+		const s = section as unknown as Record<string, unknown>;
+		if (v === undefined) delete s[sectionKey(k)];
+		else s[sectionKey(k)] = v;
+	}
+	function blockWrite(block: Block, k: string, v: unknown) {
+		const style = { ...(block.style ?? {}) };
+		if (v === undefined) delete style[k];
+		else style[k] = v;
+		if (Object.keys(style).length) block.style = style;
+		else delete block.style;
 	}
 	function setVariant(block: Block, def: BlockDef, v: string) {
 		// The default layout is stored as no variant (v1 shape).
@@ -46,6 +73,14 @@
 		errorCodes = {}
 	}: { id: string; label: string; field: FieldSchema; value: Doc; errorCodes?: Errors } = $props();
 
+	/** The section's style form: the swatches above already set its surface. */
+	const sectionStyle = $derived.by((): ObjectSchema | undefined => {
+		const s = field['x-style']?.section;
+		if (!s) return undefined;
+		const properties = Object.fromEntries(Object.entries(s.properties ?? {}).filter(([k]) => k !== 'surface'));
+		return { ...s, properties, 'x-order': (s['x-order'] ?? []).filter((k) => k !== 'surface') };
+	});
+	const blockStyle = $derived(field['x-style']?.block);
 	/** Every type the page sections may hold (chrome blocks fill the site's slots, never a section). */
 	const defs = $derived((field['x-blocks'] ?? []).filter((d) => d.group !== 'chrome'));
 	/** The picker's options by purpose group, in catalogue order; ungrouped types last. */
@@ -148,6 +183,17 @@
 				</div>
 				<LessonHint id="bands" />
 			</fieldset>
+			{#if sectionStyle}
+				{#key section}
+					<StyleFields
+						idPrefix="{id}-{i}-style-"
+						label={UI.sectionStyle}
+						schema={sectionStyle}
+						read={(k) => (section as unknown as Record<string, unknown>)[sectionKey(k)]}
+						write={(k, v) => sectionWrite(section, k, v)}
+					/>
+				{/key}
+			{/if}
 			{#each section.blocks as block, j (block.id)}
 				{@const def = defs.find((d) => d.type === block.type)}
 				<div class="block" role="group" aria-label={def?.label ?? block.type}>
@@ -200,6 +246,15 @@
 							schema={def.schema}
 							bind:value={block.props}
 							errorCodes={under(errorCodes, `/sections/${i}/blocks/${j}/props`)}
+						/>
+					{/if}
+					{#if blockStyle}
+						<StyleFields
+							idPrefix="{id}-{i}-{j}-style-"
+							label={UI.blockStyle}
+							schema={blockStyle}
+							read={(k) => block.style?.[k]}
+							write={(k, v) => blockWrite(block, k, v)}
 						/>
 					{/if}
 				</div>
