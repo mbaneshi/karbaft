@@ -35,6 +35,8 @@ export const ENTITIES = bilingual({
 	colActions: 'کارها',
 	emptyTitle: (label: string) => `هنوز ${indefinite(label)} نساخته‌اید`,
 	emptyText: 'اولین مورد را بسازید؛ پس از ذخیره، این‌جا فهرست می‌شود.',
+	/** The empty list's one button (#177): «اولین کسب‌وکار را اضافه کنید». */
+	createFirst: (label: string) => `اولین ${label} را اضافه کنید`,
 	noMatch: (q: string) => `نتیجه‌ای برای «${q}» پیدا نشد`,
 	noMatchText: 'عبارت دیگری را امتحان کنید یا جست‌وجو را پاک کنید.',
 	clearSearch: 'پاک کردن جست‌وجو',

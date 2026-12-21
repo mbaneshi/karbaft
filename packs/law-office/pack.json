@@ -6,10 +6,11 @@
     "preset": "custom",
     "primary": "#1F3A5F",
     "accent": "#B8893A",
-    "type_pair": "vazirmatn",
+    "look": "editorial",
+    "type_pair": "vazirmatn-system",
     "roundness": "sharp",
     "density": "comfortable",
-    "motion": "subtle",
+    "motion": "none",
     "derivation_version": 1
   },
   "brain": {
@@ -89,7 +90,9 @@
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
-    ]
+    ],
+    "header_variant": "centered",
+    "footer_variant": "columns"
   },
   "pages": [
     {
@@ -110,6 +113,7 @@
             ]
           },
           {
+            "spacing": "loose",
             "blocks": [
               {
                 "id": "hero",
@@ -119,7 +123,8 @@
                   "subtitle": "وکالت و مشاورهٔ حقوقی در {{city|شهر شما}}؛ نوبت مشاوره را آنلاین بگیرید",
                   "cta_label": "نوبت مشاوره",
                   "cta_href": "/nobat"
-                }
+                },
+                "variant": "plain"
               }
             ]
           },
@@ -144,11 +149,13 @@
                       "body": "زمان خالی را ببینید و بدون تماس نوبت بگیرید."
                     }
                   ]
-                }
+                },
+                "variant": "list"
               }
             ]
           },
           {
+            "band": "inverse",
             "blocks": [
               {
                 "id": "team",
@@ -184,7 +191,8 @@
                       "answer": "بله؛ رازداری بخشی از تعهد حرفه‌ای وکیل است."
                     }
                   ]
-                }
+                },
+                "variant": "open"
               }
             ]
           },
