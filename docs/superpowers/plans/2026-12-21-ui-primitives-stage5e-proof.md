@@ -273,10 +273,10 @@ No code changes.
 
 The content is neutral Persian and English placeholders on a generic subject (for example a furniture maker's range); no place, person, brand or contact detail.
 
-- [ ] **Step 1: Write the tests:** `the_overlay_pack_applies_on_the_default_theme` (apply `pack/` to a fresh site with no `themes/active`; the home, `/blog` and `/products` return 200; each section's heading is present); `the_overlay_has_no_client_text` (every string in the overlay's files is either in the pack's own text list or in a small allowed list in the test; the test fails on an e-mail address, a phone number other than `02100000000`, a domain other than `example.com`, or any term of `leakcheck.txt`).
-- [ ] **Step 2: Run.** `cargo test -p karb-server --test proof_site the_overlay`. A failure is a data bug: fix the fixture.
-- [ ] **Step 3: Build it once with the package's own tool** to prove the fixture is a valid overlay: `python3 /Users/bm/svelte-rust-stack/.worktrees/ui-stage5e-proof/themes/storefront/tools/build.py --engine-themes <worktree>/themes/default --site <worktree>/crates/server/tests/fixtures/storefront-overlay --out $TMPDIR/karb-proof/package`. Expected: `ok: N files`. Nothing is written inside the repository.
-- [ ] **Step 4: Commit.** `test(site): a neutral storefront overlay, today's side of the proof (#670)`.
+- [x] **Step 1: Write the tests:** `the_overlay_pack_applies_on_the_default_theme` (apply `pack/` to a fresh site with no `themes/active`; the home, `/blog` and `/products` return 200; each section's heading is present); `the_overlay_has_no_client_text` (every string in the overlay's files is either in the pack's own text list or in a small allowed list in the test; the test fails on an e-mail address, a phone number other than `02100000000`, a domain other than `example.com`, or any term of `leakcheck.txt`).
+- [x] **Step 2: Run.** `cargo test -p karb-server --test proof_site the_overlay`. A failure is a data bug: fix the fixture.
+- [x] **Step 3: Build it once with the package's own tool** to prove the fixture is a valid overlay: `python3 /Users/bm/svelte-rust-stack/.worktrees/ui-stage5e-proof/themes/storefront/tools/build.py --engine-themes <worktree>/themes/default --site <worktree>/crates/server/tests/fixtures/storefront-overlay --out $TMPDIR/karb-proof/package`. Expected: `ok: N files`. Nothing is written inside the repository.
+- [x] **Step 4: Commit.** `test(site): a neutral storefront overlay, today's side of the proof (#670)`.
 
 ## Task 4: The storefront as data, with no theme package
 
