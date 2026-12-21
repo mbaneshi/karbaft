@@ -199,6 +199,7 @@ pub fn refresh_catalogue(schema: &mut Value) {
         .and_then(Value::as_object_mut)
     {
         doc.extend(catalogue().map(|(k, v)| (k.to_owned(), v)));
+        doc.insert("x-style".into(), node::style_schema());
     }
 }
 
@@ -334,6 +335,7 @@ impl Entity for Page {
             let tree = page.doc.to_node();
             out.extend(node::check_limits(&tree));
             out.extend(node::check_nesting(&tree));
+            out.extend(super::layout::check_layout(&tree));
             out.extend(super::source::check_binds(&tree));
             out.extend(super::action::check_ons(&tree));
         }

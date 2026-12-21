@@ -477,7 +477,7 @@ Kernel lines (estimate): about +150 (page.rs +45, node.rs +90, translatable.rs +
 
 **Files:** Modify `crates/core/src/site/node.rs` (`style_allowed`, `style_schema`), `crates/core/src/site/change.rs` (`Style` op knows every key; `ops_schema`'s union covers every kind), `crates/core/src/site/page.rs` (calls `check_layout`), `crates/core/src/site/mod.rs`; create `crates/core/src/site/layout.rs`.
 
-- [ ] **Step 1: Write the failing tests** in `layout.rs`:
+- [x] **Step 1: Write the failing tests** in `layout.rs`:
 
 ```rust
 #[test] fn style_keys_follow_the_type() {
@@ -504,10 +504,10 @@ Kernel lines (estimate): about +150 (page.rs +45, node.rs +90, translatable.rs +
 #[test] fn a_base_alone_is_refused() { /* {"columns": {"base": "2"}}: (".../style/columns", "style.value") */ }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** `style_allowed`: `PAGE` none; `SECTION` `SECTION_STYLE`; any other type: `BLOCK_STYLE` or its `style_of(type)` keys, if `page_accepts(SECTION, type)` (as today) or the type is a container. `style_schema`: today's two entries built exactly as today (the section's `gap` and `surface` from the same properties), then one entry per base type with own keys (`builtin_blocks()` order). `change.rs`: `known` becomes `node::STYLE_KEYS.contains(k)`; `known_keys()` iterates `STYLE_KEYS`; `ops_schema`'s union adds every entry's properties. `layout.rs: check_layout`. `page.rs: Page::check` extends with `check_layout(&tree)`. `refresh_catalogue` also rewrites `x-style` (a site whose page schema was built before the catalogue was installed gets the container entries).
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test layout --test node --test page_change --test theme_scale -- --skip the_page_and_theme_schemas_are_unchanged && cargo test -p karb-server --test node_style --test catalogue_snapshots`. Expected: pass; `node_style.rs` unchanged; `catalogue.json` unchanged (it holds `x-blocks` and groups, not `x-style`).
-- [ ] **Step 5: Limit and commit.** `git commit -am "feat(site): style keys by type, per-screen schemas, the backdrop and tracks rules (#670)"`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** `style_allowed`: `PAGE` none; `SECTION` `SECTION_STYLE`; any other type: `BLOCK_STYLE` or its `style_of(type)` keys, if `page_accepts(SECTION, type)` (as today) or the type is a container. `style_schema`: today's two entries built exactly as today (the section's `gap` and `surface` from the same properties), then one entry per base type with own keys (`builtin_blocks()` order). `change.rs`: `known` becomes `node::STYLE_KEYS.contains(k)`; `known_keys()` iterates `STYLE_KEYS`; `ops_schema`'s union adds every entry's properties. `layout.rs: check_layout`. `page.rs: Page::check` extends with `check_layout(&tree)`. `refresh_catalogue` also rewrites `x-style` (a site whose page schema was built before the catalogue was installed gets the container entries).
+- [x] **Step 4: Run.** `cargo test -p karb-core --test layout --test node --test page_change --test theme_scale -- --skip the_page_and_theme_schemas_are_unchanged && cargo test -p karb-server --test node_style --test catalogue_snapshots`. Expected: pass; `node_style.rs` unchanged; `catalogue.json` unchanged (it holds `x-blocks` and groups, not `x-style`).
+- [x] **Step 5: Limit and commit.** `git commit -am "feat(site): style keys by type, per-screen schemas, the backdrop and tracks rules (#670)"`.
 
 Kernel lines (estimate): about +150 (node.rs +55, layout.rs +70, change.rs +15, page.rs +5, mod.rs +5).
 

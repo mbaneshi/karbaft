@@ -11,7 +11,8 @@ use karb_core::sdk::{
     Accepts, BlockData, BlockDef, Entity, Layout, ModuleBlock, ModuleBuilder, Slot, Variant, json,
 };
 use karb_core::settings::Registry;
-use karb_core::site::node::{Style, page_accepts};
+use karb_core::site::change::{ChangeOp, apply_tree};
+use karb_core::site::node::{Style, page_accepts, style_allowed, style_schema};
 use karb_core::site::translatable::{apply_page, merge, page_fields, untranslatable_blocks};
 use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
 use karb_core::theme::scale::{Columns, Responsive};
@@ -515,4 +516,149 @@ fn binds_and_ons_are_checked_at_any_depth() {
     let at = "/doc/sections/0/blocks/0/children/0/children/0";
     assert!(has(&page, &format!("{at}/bind"), "node.bind"));
     assert!(has(&page, &format!("{at}/on"), "node.on"));
+}
+
+// --- style per type and the layout rules (Task 4) ----------------------------
+
+#[test]
+fn style_keys_follow_the_type() {
+    karb_module_blocks::install();
+    for (t, k) in [
+        ("stack", "direction"),
+        ("grid", "columns"),
+        ("box", "scrim"),
+        ("box", "surface"),
+        ("stack", "space_after"),
+    ] {
+        assert!(style_allowed(t, k), "{t} takes {k}");
+    }
+    for (t, k) in [
+        ("text", "direction"),
+        ("stack", "columns"),
+        ("section", "columns"),
+        ("heading", "gap"),
+    ] {
+        assert!(!style_allowed(t, k), "{t} refuses {k}");
+    }
+    let page = page_of(json!([node("g1", "grid", vec![]), text("t1")]));
+    let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+    let root = doc.to_node();
+    let style = |id: &str, v: Value| ChangeOp::Style {
+        id: id.into(),
+        style: v,
+    };
+    let run = |op: ChangeOp| apply_tree(&root, &[op], &page_accepts, &style_allowed);
+    let ok = run(style("g1", json!({"columns": "3"}))).unwrap();
+    let g = ok.find("g1").unwrap().1;
+    assert_eq!(
+        serde_json::to_value(g.style).unwrap(),
+        json!({"columns": "3"})
+    );
+    let code = |e: karb_core::command::FieldErrors| e.codes.into_values().collect::<Vec<_>>();
+    assert_eq!(
+        code(run(style("t1", json!({"columns": "3"}))).unwrap_err()),
+        ["style.not_allowed"]
+    );
+    assert_eq!(
+        code(run(style("g1", json!({"shadow": "m"}))).unwrap_err()),
+        ["style.unknown"]
+    );
+}
+
+const SECTION_FORM: &str = r#"{"additionalProperties": false, "properties": {"gap": {"enum": ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl", null], "type": ["string", "null"], "x-label": "فاصلهٔ میان بلوک‌ها", "x-labels": ["صفر", "بسیار بسیار کم", "بسیار کم", "کم", "معمولی", "زیاد", "بسیار زیاد", "بسیار بسیار زیاد", "بیشترین", "پیش‌فرض"]}, "hide_below": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان در صفحه‌های کوچک‌تر از", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "hide_from": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان از این اندازه به بالا", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "space_block": {"enum": ["tight", "normal", "loose", null], "type": ["string", "null"], "x-label": "فاصلهٔ بالا و پایین", "x-labels": ["کم", "معمولی", "زیاد", "پیش‌فرض"]}, "surface": {"enum": ["light", "muted", "brand", "inverse", null], "type": ["string", "null"], "x-label": "رنگ زمینه", "x-labels": ["روشن", "ملایم", "رنگ برند", "معکوس", "پیش‌فرض"]}, "width": {"enum": ["narrow", null], "type": ["string", "null"], "x-label": "پهنای محتوا", "x-labels": ["باریک، برای خواندن", "پیش‌فرض"]}}, "type": "object", "x-order": ["surface", "space_block", "gap", "width", "hide_below", "hide_from"]}"#;
+const BLOCK_FORM: &str = r#"{"additionalProperties": false, "properties": {"hide_below": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان در صفحه‌های کوچک‌تر از", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "hide_from": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان از این اندازه به بالا", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "space_after": {"enum": ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl", null], "type": ["string", "null"], "x-label": "فاصلهٔ پس از بلوک", "x-labels": ["صفر", "بسیار بسیار کم", "بسیار کم", "کم", "معمولی", "زیاد", "بسیار زیاد", "بسیار بسیار زیاد", "بیشترین", "پیش‌فرض"]}}, "type": "object", "x-order": ["space_after", "hide_below", "hide_from"]}"#;
+
+#[test]
+fn the_section_and_block_style_forms_are_unchanged() {
+    karb_module_blocks::install();
+    let s = style_schema();
+    let lit = |t: &str| serde_json::from_str::<Value>(t).unwrap();
+    assert_eq!(s["section"], lit(SECTION_FORM));
+    assert_eq!(s["block"], lit(BLOCK_FORM));
+    for (t, own) in [
+        ("stack", &["direction", "gap", "align", "justify"][..]),
+        ("grid", &["columns", "tracks", "gap", "align"][..]),
+        (
+            "box",
+            &[
+                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+            ][..],
+        ),
+    ] {
+        let mut order = vec!["space_after", "hide_below", "hide_from"];
+        order.extend(own);
+        assert_eq!(s[t]["x-order"], json!(order), "{t}");
+        assert_eq!(s[t]["additionalProperties"], json!(false), "{t}");
+    }
+    let cols = &s["grid"]["properties"]["columns"];
+    let arms = cols["anyOf"].as_array().expect("columns is an anyOf");
+    assert_eq!(arms.len(), 2);
+    assert_eq!(arms[0]["enum"], json!(["1", "2", "3", "4", "5", "6", null]));
+    assert_eq!(arms[1]["type"], json!("object"));
+    assert_eq!(arms[1]["required"], json!(["base"]));
+    assert_eq!(arms[1]["additionalProperties"], json!(false));
+    let by: Vec<&String> = arms[1]["properties"].as_object().unwrap().keys().collect();
+    assert_eq!(by, ["base", "desktop", "tablet"]);
+    assert_eq!(cols["x-label"], json!("شمار ستون‌ها"));
+    for t in ["heading", "button", "divider", "text"] {
+        assert!(s.get(t).is_none(), "{t} has no form of its own");
+    }
+}
+
+fn boxed(props: Value, style: Value) -> Value {
+    let mut b = node("b1", "box", vec![text("t1")]);
+    b["props"] = props;
+    if !style.is_null() {
+        b["style"] = style;
+    }
+    page_of(json!([b]))
+}
+
+#[test]
+fn a_backdrop_needs_inverse_and_a_scrim() {
+    let at = "/doc/sections/0/blocks/0";
+    let room = json!({"backdrop": "/static/samples/room.svg"});
+    let bare = boxed(room.clone(), Value::Null);
+    assert!(has(&bare, &format!("{at}/style/surface"), "style.value"));
+    assert!(has(&bare, &format!("{at}/style/scrim"), "style.value"));
+    let good = boxed(room, json!({"surface": "inverse", "scrim": "strong"}));
+    assert_eq!(checks(&good), []);
+    let muted = boxed(
+        json!({"backdrop": "/static/samples/room.svg"}),
+        json!({"surface": "muted", "scrim": "strong"}),
+    );
+    assert!(has(&muted, &format!("{at}/style/surface"), "style.value"));
+    let foreign = boxed(
+        json!({"backdrop": "https://example.com/a.jpg"}),
+        json!({"surface": "inverse", "scrim": "strong"}),
+    );
+    assert!(has(&foreign, &format!("{at}/props/backdrop"), "pattern"));
+}
+
+#[test]
+fn tracks_and_columns_do_not_mix() {
+    let mut g = node("g1", "grid", vec![text("t1")]);
+    g["style"] = json!({"tracks": "start_wide", "columns": "2"});
+    let page = page_of(json!([g.clone()]));
+    assert!(has(
+        &page,
+        "/doc/sections/0/blocks/0/style/tracks",
+        "style.value"
+    ));
+    g["style"] = json!({"tracks": "start_wide"});
+    assert_eq!(checks(&page_of(json!([g]))), []);
+}
+
+#[test]
+fn a_base_alone_is_refused() {
+    let mut g = node("g1", "grid", vec![text("t1")]);
+    g["style"] = json!({"columns": {"base": "2"}});
+    let page = page_of(json!([g.clone()]));
+    assert!(has(
+        &page,
+        "/doc/sections/0/blocks/0/style/columns",
+        "style.value"
+    ));
+    g["style"] = json!({"columns": {"base": "1", "tablet": "2"}});
+    assert_eq!(checks(&page_of(json!([g]))), []);
 }

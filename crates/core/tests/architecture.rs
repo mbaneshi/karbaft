@@ -122,8 +122,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// SDK's doc paragraph).
 /// Layout primitives (UI primitives stage 5b-1, `core-change`, #670) move it
 /// by what each commit adds: +198 (the layout vocabulary: 29,505 to 29,703),
-/// +76 (nesting at any depth: 29,703 to 29,779).
-const CORE_LINE_BUDGET: usize = 29_784;
+/// +76 (nesting at any depth: 29,703 to 29,779), +90 (style by type and the
+/// layout rules: 29,779 to 29,869).
+const CORE_LINE_BUDGET: usize = 29_874;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

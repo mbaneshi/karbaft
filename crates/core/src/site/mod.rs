@@ -5,6 +5,7 @@ pub mod action;
 pub mod blocks;
 pub mod change;
 pub mod chrome;
+pub mod layout;
 pub mod node;
 pub mod page;
 pub mod post;

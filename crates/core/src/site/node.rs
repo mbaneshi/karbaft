@@ -4,7 +4,9 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of};
+use super::blocks::{
+    Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of, style_of,
+};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
@@ -243,12 +245,16 @@ pub fn page_accepts(parent: &str, child: &str) -> bool {
 }
 
 /// Which style keys a node type may carry: a section [`SECTION_STYLE`], a
-/// page block (built in or module) [`BLOCK_STYLE`], the root none.
+/// page block (built in or module) [`BLOCK_STYLE`] plus its entry's own
+/// keys (a container's, stage 5b), the root none.
 pub fn style_allowed(type_: &str, key: &str) -> bool {
     match type_ {
         PAGE => false,
         SECTION => SECTION_STYLE.contains(&key),
-        t => BLOCK_STYLE.contains(&key) && page_accepts(SECTION, t),
+        t => {
+            let own = || style_of(t).is_some_and(|s| s.contains(&key));
+            page_accepts(SECTION, t) && (BLOCK_STYLE.contains(&key) || own())
+        }
     }
 }
 
@@ -258,35 +264,64 @@ fn style_fits(type_: &str, style: &Option<Style>) -> bool {
 }
 
 /// The style keys per node kind with their steps, for the editor and the
-/// assistant: `{"section": <object schema>, "block": <object schema>}`;
-/// every key optional, `null` (labelled «پیش‌فرض») to clear it.
+/// assistant: `{"section": .., "block": .., "<container type>": ..}`;
+/// "section" and "block" as before stage 5b, then one entry per base type
+/// with keys of its own ([`BLOCK_STYLE`] then its own). Every key optional,
+/// `null` (labelled «پیش‌فرض») to clear it; a key that changes by screen is
+/// `anyOf: [<its steps>, {base, tablet, desktop}]`.
 pub fn style_schema() -> Value {
     let all = schemars::generate::SchemaSettings::default()
         .with(|s| s.inline_subschemas = true)
         .into_generator()
         .into_root_schema_for::<Style>();
     let all = serde_json::to_value(all).expect("schema");
+    let steps = |p: &mut Value| {
+        for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
+            if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
+                && a.last() != Some(&last)
+            {
+                a.push(last);
+            }
+        }
+        if p["type"] == "string" && p["enum"].is_array() {
+            p["type"] = json!(["string", "null"]);
+        }
+        p.as_object_mut().map(|o| o.remove("description"));
+    };
     let kind = |keys: &[&str]| {
         let props: Map<String, Value> = keys
             .iter()
             .map(|k| {
                 let mut p = all["properties"][*k].clone();
-                for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
-                    if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
-                        && a.last() != Some(&last)
-                    {
-                        a.push(last);
+                let arms = p["anyOf"].as_array().map(|a| {
+                    let a = a.iter().filter(|x| x["type"] != "null");
+                    let one: Vec<Value> = a.cloned().collect();
+                    match &one[..] {
+                        [inner] if inner["anyOf"].is_array() => inner["anyOf"].clone(),
+                        _ => Value::Array(one),
                     }
+                });
+                if let Some(mut arms) = arms {
+                    arms.as_array_mut().into_iter().flatten().for_each(steps);
+                    p = json!({"anyOf": arms});
                 }
+                steps(&mut p);
                 let label = STYLE_LABELS.iter().find(|(n, _)| n == k).map(|(_, l)| *l);
                 p["x-label"] = json!(label);
-                p.as_object_mut().map(|o| o.remove("description"));
                 (k.to_string(), p)
             })
             .collect();
         json!({"type": "object", "additionalProperties": false, "x-order": keys, "properties": props})
     };
-    json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)})
+    let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)});
+    for b in builtin_blocks()
+        .iter()
+        .filter(|b| !b.layout.style.is_empty())
+    {
+        let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
+        out[b.type_] = kind(&keys);
+    }
+    out
 }
 
 const STYLE_LABELS: [(&str, &str); 16] = [
