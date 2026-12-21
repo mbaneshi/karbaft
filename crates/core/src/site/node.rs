@@ -7,7 +7,10 @@
 use super::blocks::{Slot, acts_of, builtin_blocks, module_block, reads_of};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
-use crate::theme::scale::{Screen, SpaceStep, WidthStep};
+use crate::theme::scale::{
+    Align, Columns, Direction, HeightStep, Justify, RadiusStep, Responsive, Screen, Scrim,
+    SpaceStep, Tracks, WidthStep,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -74,6 +77,33 @@ pub struct Style {
     /// A section or a page block: hidden on screens this wide and wider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hide_from: Option<Screen>,
+    /// A stack: its children under each other or side by side (stage 5b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Responsive<Direction>>,
+    /// A grid: how many equal columns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Responsive<Columns>>,
+    /// A grid: two unequal columns from the tablet screen up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<Tracks>,
+    /// A container: its children on the cross axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<Responsive<Align>>,
+    /// A stack: its children along its direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub justify: Option<Responsive<Justify>>,
+    /// A box: room inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad: Option<Responsive<SpaceStep>>,
+    /// A box: its corners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<RadiusStep>,
+    /// A box: its least height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<HeightStep>,
+    /// A box with a backdrop: the veil that keeps its text readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrim: Option<Scrim>,
 }
 
 /// The style keys a section takes, in form order.
@@ -87,6 +117,25 @@ pub const SECTION_STYLE: [&str; 6] = [
 ];
 /// The style keys a page block takes, in form order.
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
+/// Every style key: a section's, then `space_after`, then a container's own.
+pub const STYLE_KEYS: [&str; 16] = [
+    "surface",
+    "space_block",
+    "gap",
+    "width",
+    "hide_below",
+    "hide_from",
+    "space_after",
+    "direction",
+    "columns",
+    "tracks",
+    "align",
+    "justify",
+    "pad",
+    "radius",
+    "height",
+    "scrim",
+];
 
 impl Style {
     /// The keys set, by name.
@@ -218,7 +267,7 @@ pub fn style_schema() -> Value {
     json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)})
 }
 
-const STYLE_LABELS: [(&str, &str); 7] = [
+const STYLE_LABELS: [(&str, &str); 16] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -226,6 +275,15 @@ const STYLE_LABELS: [(&str, &str); 7] = [
     ("space_after", "فاصلهٔ پس از بلوک"),
     ("hide_below", "پنهان در صفحه‌های کوچک‌تر از"),
     ("hide_from", "پنهان از این اندازه به بالا"),
+    ("direction", "جهت چیدن"),
+    ("columns", "شمار ستون‌ها"),
+    ("tracks", "پهنای ستون‌ها"),
+    ("align", "تراز"),
+    ("justify", "پخش در راستا"),
+    ("pad", "فاصلهٔ درون کادر"),
+    ("radius", "گردی گوشه"),
+    ("height", "کمترین بلندی"),
+    ("scrim", "پردهٔ روی تصویر"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
@@ -365,7 +423,7 @@ impl PageDoc {
                 width: s.width,
                 hide_below: s.hide_below,
                 hide_from: s.hide_from,
-                space_after: None,
+                ..Style::default()
             };
             n.style = (style != Style::default()).then_some(style);
             n.children = s

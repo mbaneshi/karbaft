@@ -4,8 +4,8 @@
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
-    BlockData, BlockDef, BlockRead, ModuleBlock, PageFuture, Read, Slot, SourceDecl, SourceQuery,
-    Value, Variant, json,
+    BlockData, BlockDef, BlockRead, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
+    SourceQuery, Value, Variant, json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -108,6 +108,7 @@ pub fn products_section() -> ModuleBlock {
             variants: VARIANTS,
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData {
                 reads: Some(BlockRead {
                     source: "shop.products",

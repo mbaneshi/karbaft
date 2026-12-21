@@ -10,7 +10,9 @@
 mod props;
 
 use karb_core::sdk::catalogue::Catalogue;
-use karb_core::sdk::{BlockAct, BlockData, BlockDef, BlockRead, ModuleBlock, Slot, Value, Variant};
+use karb_core::sdk::{
+    BlockAct, BlockData, BlockDef, BlockRead, Layout, ModuleBlock, Slot, Value, Variant,
+};
 use props::*;
 use schemars::JsonSchema;
 
@@ -53,6 +55,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -69,6 +72,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -86,6 +90,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -102,6 +107,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -118,6 +124,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -134,6 +141,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -150,6 +158,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -166,6 +175,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -182,6 +192,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -198,6 +209,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -214,6 +226,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -230,6 +243,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -246,6 +260,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -262,6 +277,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         BlockDef {
@@ -278,6 +294,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData {
                 reads: Some(BlockRead {
                     source: "site.posts",
@@ -302,6 +319,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData {
                 reads: None,
                 acts: Some(BlockAct {
@@ -324,6 +342,7 @@ pub fn catalogue() -> Catalogue {
             ],
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
     ];

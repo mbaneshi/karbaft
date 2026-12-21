@@ -13,7 +13,7 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    BlockData, BlockDef, Entity, ModuleBlock, ModuleBuilder, Slot, Variant, json,
+    BlockData, BlockDef, Entity, Layout, ModuleBlock, ModuleBuilder, Slot, Variant, json,
 };
 use karb_core::settings::Registry;
 use karb_core::site::{
@@ -62,6 +62,7 @@ fn copy(b: &BlockDef) -> BlockDef {
         variants: b.variants,
         slot: b.slot,
         version: b.version,
+        layout: b.layout,
         data: b.data,
     }
 }
@@ -289,6 +290,7 @@ fn note(type_: &'static str, group: &'static str, tpl: &'static str) -> ModuleBl
             }])),
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",

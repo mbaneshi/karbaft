@@ -120,7 +120,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// crates/modules/blocks. Its commits moved the limit by what each changed:
 /// +218 (one table for every block), -741 (the page blocks leave), +7 (the
 /// SDK's doc paragraph).
-const CORE_LINE_BUDGET: usize = 29_510;
+/// Layout primitives (UI primitives stage 5b-1, `core-change`, #670) move it
+/// by what each commit adds: +198 (the layout vocabulary: 29,505 to 29,703).
+const CORE_LINE_BUDGET: usize = 29_708;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
