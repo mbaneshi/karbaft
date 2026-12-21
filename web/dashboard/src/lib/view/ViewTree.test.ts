@@ -114,6 +114,19 @@ describe('ViewTree', () => {
 		expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
 	});
 
+	it('shows a failed read instead of silently omitting the node', async () => {
+		const reads: ReadProvider = { ...galleryReads, item: () => Promise.reject(new Error('خواندن داده نشد')) };
+		const node: ViewNode = {
+			id: 'failed',
+			type: 'stat-card',
+			props: { label: 'بازدیدکنندگان', value: '{{item.visitors}}', compare: false },
+			bind: { from: 'bazdid.overview' }
+		};
+		const { container } = render(ViewTree, { props: { root: root(node), reads } });
+		await settle();
+		expect(container.querySelector('[role="alert"]')).toHaveTextContent('خواندن داده نشد');
+	});
+
 	it('apiReads calls the existing routes', async () => {
 		const urls: string[] = [];
 		const answer = (url: string): unknown => {

@@ -357,7 +357,7 @@ struct Place<'a> {
 
 fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, String)> {
     let at = |p: &str, c: &str| vec![(p.to_owned(), c.to_owned())];
-    let empty = root.props.is_null() || root.props.as_object().is_some_and(|o| o.is_empty());
+    let empty = root.props.as_object().is_some_and(|o| o.is_empty());
     let clean = root.bind.is_none()
         && root.style.is_none()
         && root.on.is_none()

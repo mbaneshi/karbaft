@@ -145,7 +145,11 @@ describe('pipeline and follow-ups', () => {
 	});
 
 	it('the pipeline is in the menu only with the CRM on', () => {
-		const ctx = (types: string[]) => ({ groups: [], perms: [], entities: types.map((type) => ({ type, label: '', label_plural: '', title_field: '', schema: {} })) });
+	const ctx = (types: string[]) => ({
+		groups: [],
+		perms: [],
+		entities: types.map((type) => ({ kind: 'record' as const, type, version: 1, label: '', hint: '', description: '', label_plural: '', title_field: '', schema: {} }))
+	});
 		expect(typeof menu === 'function' && menu(ctx(['crm_opportunity']))).toMatchObject([{ href: '/crm', section: 'audience' }]);
 		expect(typeof menu === 'function' && menu(ctx(['lead']))).toEqual([]);
 	});

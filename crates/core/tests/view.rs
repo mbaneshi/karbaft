@@ -335,6 +335,7 @@ fn a_view_tree_is_checked_like_a_page() {
         json!({"id": "", "type": "page", "props": {}}),
         json!({"id": "x", "type": "view", "props": {}}),
         json!({"id": "", "type": "view", "props": {"a": 1}}),
+        json!({"id": "", "type": "view", "props": null}),
     ] {
         assert_eq!(
             check_view(&node(root), Writer::Person),
