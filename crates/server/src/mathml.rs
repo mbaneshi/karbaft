@@ -219,68 +219,67 @@ pub(crate) fn sanitize(src: &str) -> Option<String> {
     let mut seen_root = false;
     while i < src.len() {
         let rest = &src[i..];
-        if rest.starts_with('<') {
-            if let Some((tag, used)) = read_tag(rest) {
-                i += used;
-                let Some(name) = TAGS.iter().find(|t| **t == tag.name) else {
-                    // Not allowed: the tag is dropped and its text stays text,
-                    // except for elements whose content is not for reading.
-                    if !tag.close && !tag.self_closing && DROP_CONTENT.contains(&tag.name.as_str())
-                    {
-                        let closer = format!("</{}", tag.name);
-                        let lower = src[i..].to_ascii_lowercase();
-                        match lower.find(&closer) {
-                            Some(at) => {
-                                let after = i + at;
-                                i = src[after..].find('>').map_or(src.len(), |e| after + e + 1);
-                            }
-                            None => i = src.len(),
+        if rest.starts_with('<')
+            && let Some((tag, used)) = read_tag(rest)
+        {
+            i += used;
+            let Some(name) = TAGS.iter().find(|t| **t == tag.name) else {
+                // Not allowed: the tag is dropped and its text stays text,
+                // except for elements whose content is not for reading.
+                if !tag.close && !tag.self_closing && DROP_CONTENT.contains(&tag.name.as_str()) {
+                    let closer = format!("</{}", tag.name);
+                    let lower = src[i..].to_ascii_lowercase();
+                    match lower.find(&closer) {
+                        Some(at) => {
+                            let after = i + at;
+                            i = src[after..].find('>').map_or(src.len(), |e| after + e + 1);
                         }
-                    }
-                    continue;
-                };
-                if tag.close {
-                    if let Some(pos) = stack.iter().rposition(|t| t == name) {
-                        while stack.len() > pos {
-                            let t = stack.pop().unwrap_or("math");
-                            out.push_str(&format!("</{t}>"));
-                        }
-                    }
-                    if stack.is_empty() {
-                        return Some(out); // the root closed: nothing outside it
-                    }
-                    continue;
-                }
-                if *name == "math" {
-                    if seen_root {
-                        continue; // one root only
-                    }
-                    seen_root = true;
-                } else if !seen_root {
-                    continue;
-                }
-                if stack.len() >= MAX_DEPTH {
-                    return None;
-                }
-                out.push('<');
-                out.push_str(name);
-                if *name == "math" {
-                    out.push_str(" xmlns=\"http://www.w3.org/1998/Math/MathML\"");
-                }
-                for (k, v) in &tag.attrs {
-                    let v = decode(v);
-                    if ATTRS.contains(&k.as_str()) && value_ok(&v) {
-                        out.push_str(&format!(" {k}=\"{v}\""));
+                        None => i = src.len(),
                     }
                 }
-                out.push('>');
-                if tag.self_closing {
-                    out.push_str(&format!("</{name}>"));
-                } else {
-                    stack.push(name);
+                continue;
+            };
+            if tag.close {
+                if let Some(pos) = stack.iter().rposition(|t| t == name) {
+                    while stack.len() > pos {
+                        let t = stack.pop().unwrap_or("math");
+                        out.push_str(&format!("</{t}>"));
+                    }
+                }
+                if stack.is_empty() {
+                    return Some(out); // the root closed: nothing outside it
                 }
                 continue;
             }
+            if *name == "math" {
+                if seen_root {
+                    continue; // one root only
+                }
+                seen_root = true;
+            } else if !seen_root {
+                continue;
+            }
+            if stack.len() >= MAX_DEPTH {
+                return None;
+            }
+            out.push('<');
+            out.push_str(name);
+            if *name == "math" {
+                out.push_str(" xmlns=\"http://www.w3.org/1998/Math/MathML\"");
+            }
+            for (k, v) in &tag.attrs {
+                let v = decode(v);
+                if ATTRS.contains(&k.as_str()) && value_ok(&v) {
+                    out.push_str(&format!(" {k}=\"{v}\""));
+                }
+            }
+            out.push('>');
+            if tag.self_closing {
+                out.push_str(&format!("</{name}>"));
+            } else {
+                stack.push(name);
+            }
+            continue;
         }
         // Text up to the next `<` (or this lone `<`).
         // Past the first character (which may be several bytes), to the next `<`.
