@@ -640,6 +640,7 @@ async fn build_parts(
     registry.register::<ThemeSettings>();
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
+    registry.register::<karb_core::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<NotifySettings>();
     if config.control_room.is_some() {

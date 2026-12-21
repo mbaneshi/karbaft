@@ -126,7 +126,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// layout rules: 29,779 to 29,869), +27 (unwrap: 29,869 to 29,896). Part
 /// 5b-1 in all: 29,505 before, 29,896 after (+391); the limit is the
 /// measured size plus the old headroom of 5.
-const CORE_LINE_BUDGET: usize = 29_901;
+/// Arranging a page (UI primitives stage 5b-2, `core-change`, #670) moves it
+/// by what each commit adds: +41 (the page builder's switch: 29,896 to
+/// 29,937).
+const CORE_LINE_BUDGET: usize = 29_942;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
