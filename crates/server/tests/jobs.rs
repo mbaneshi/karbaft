@@ -264,6 +264,55 @@ async fn a_lapsed_hold_expires_through_the_job() {
     );
 }
 
+/// The hold's own run-once job, through the kernel's real lane pass: the
+/// hold expires with the job's cause and the job ends done.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn a_lapsed_hold_expires_through_its_run_once_job_in_the_lane_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    first_pass_done(&state).await;
+    let id = lapsed_hold(&state).await;
+    let (job, command): (String, String) = sqlx::query_as(
+        "SELECT id, command FROM job_once
+         WHERE module = 'appointments' AND key = ? AND status = 'pending'",
+    )
+    .bind(format!("hold:{id}"))
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(command, "appointment.hold.expire");
+
+    state
+        .jobs
+        .run_due_in(karb_core::jobs::Lane::Default)
+        .await
+        .unwrap();
+    wait_until("the hold's job is done", || async {
+        let st: String = sqlx::query_scalar("SELECT status FROM job_once WHERE id = ?")
+            .bind(&job)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+        st == "done"
+    })
+    .await;
+    assert_eq!(status_of(&state, &id).await, "expired");
+    let causes: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT cause FROM event_log WHERE entity_type = 'booking' AND entity_id = ?",
+    )
+    .bind(&id)
+    .fetch_all(&state.pool)
+    .await
+    .unwrap();
+    assert!(
+        causes
+            .iter()
+            .any(|c| c.as_deref() == Some(format!("once:{job}").as_str())),
+        "causes: {causes:?}"
+    );
+}
+
 #[cfg(feature = "appointments")]
 #[tokio::test]
 async fn with_appointments_switched_off_the_job_is_skipped() {

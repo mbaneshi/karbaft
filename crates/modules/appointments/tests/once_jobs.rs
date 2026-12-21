@@ -366,22 +366,289 @@ async fn a_reminder_run_twice_sends_once() {
     assert_eq!(reminders(&s).await, 1);
 }
 
+/// Forgets every run-once job of the module, as for a booking made before
+/// the upgrade (no job, and no record of one) or a job lost to a race.
+async fn lose_jobs(s: &Site, records_too: bool) {
+    sqlx::query("DELETE FROM job_once WHERE module = 'appointments'")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    if records_too {
+        sqlx::query("DELETE FROM appointments_job_at")
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+}
+
+async fn run_due(s: &Site, when: DateTime<Utc>) -> Value {
+    s.run_at(&system(), "appointment.run_due", json!({}), when)
+        .await
+        .unwrap()
+}
+
+async fn job_records(s: &Site, key: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM appointments_job_at WHERE key = ?")
+        .bind(key)
+        .fetch_one(s.pool())
+        .await
+        .unwrap()
+}
+
+/// Sets the job with `key` as the lane pass leaves it: `running` (claimed)
+/// or `done`.
+async fn mark(s: &Site, key: &str, from: &str, to: &str) {
+    let n = sqlx::query(
+        "UPDATE job_once SET status = ? WHERE module = 'appointments' AND key = ? AND status = ?",
+    )
+    .bind(to)
+    .bind(key)
+    .bind(from)
+    .execute(s.pool())
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(n, 1, "{key}: no {from} job");
+}
+
 #[tokio::test]
 async fn bookings_from_before_the_upgrade_are_still_reminded() {
     let s = site().await;
     let c = clinic(&s).await;
     let id = book(&s, &c, now()).await;
-    // Made before the upgrade: no job exists for it.
-    sqlx::query("DELETE FROM job_once WHERE module = 'appointments'")
+    lose_jobs(&s, true).await;
+    // The daily pass runs at whatever hour the upgrade set: here 10:00,
+    // outside the 18:00 to midnight reminder window.
+    assert_eq!(run_due(&s, at(15, "10:00")).await["reminded"], 0);
+    assert_eq!(run_jobs(&s, at(15, "18:00")).await, 1);
+    assert_eq!(reminders(&s).await, 1);
+    assert!(s.get("booking", &id).await.unwrap()["data"]["reminded_at"].is_string());
+}
+
+#[tokio::test]
+async fn a_booking_without_its_job_gets_one_from_the_daily_pass() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    lose_jobs(&s, false).await;
+    assert_eq!(pending(&s, &key).await, None);
+    run_due(&s, at(15, "10:00")).await;
+    assert_eq!(
+        pending(&s, &key).await,
+        Some(("appointment.remind".to_owned(), db(at(15, "18:00"))))
+    );
+    // A second daily pass keeps the one job.
+    run_due(&s, at(15, "11:00")).await;
+    assert_eq!(
+        jobs_of(&s, &key)
+            .await
+            .iter()
+            .filter(|(_, st, _)| st == "pending")
+            .count(),
+        1
+    );
+    assert_eq!(run_jobs(&s, at(15, "18:00")).await, 1);
+    assert_eq!(reminders(&s).await, 1);
+}
+
+#[tokio::test]
+async fn deleting_a_booking_cancels_both_its_jobs() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let booked = book(&s, &c, now()).await;
+    let t = slot_token(&c.svc, Some(&c.p1), at(16, "11:00"));
+    let held = s
+        .run_at(
+            &visitor(),
+            "appointment.hold",
+            json!({"token": t, "name": NAME, "mobile": MOBILE, "answers": {}}),
+            now(),
+        )
+        .await
+        .unwrap()["booking"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (hk, rk) = (format!("hold:{held}"), format!("remind:{booked}"));
+    assert!(pending(&s, &hk).await.is_some());
+    assert!(pending(&s, &rk).await.is_some());
+    for id in [&held, &booked] {
+        let v = s.get("booking", id).await.unwrap()["version"].clone();
+        s.run_at(
+            s.owner(),
+            "booking.delete",
+            json!({"id": id, "version": v}),
+            now(),
+        )
+        .await
+        .unwrap();
+    }
+    for key in [&hk, &rk] {
+        assert_eq!(pending(&s, key).await, None, "{key}");
+        assert!(
+            jobs_of(&s, key)
+                .await
+                .iter()
+                .all(|(_, st, _)| st == "cancelled"),
+            "{key}"
+        );
+        assert_eq!(job_records(&s, key).await, 0, "{key}");
+    }
+}
+
+#[tokio::test]
+async fn a_job_for_a_deleted_booking_ends_done_and_sends_nothing() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    let (command, _) = pending(&s, &key).await.unwrap();
+    // Claimed by the lane pass, then the booking is deleted while it runs.
+    mark(&s, &key, "pending", "running").await;
+    let v = s.get("booking", &id).await.unwrap()["version"].clone();
+    s.run_at(
+        s.owner(),
+        "booking.delete",
+        json!({"id": id, "version": v}),
+        now(),
+    )
+    .await
+    .unwrap();
+    // The run succeeds (so the lane pass records it done) and sends nothing.
+    let out = s
+        .run_at(
+            &Actor::job(&["appointment:system"]),
+            &command,
+            json!({"booking": id}),
+            at(15, "18:00"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["reminded"], false);
+    let out = s
+        .run_at(
+            &Actor::job(&["appointment:system"]),
+            "appointment.hold.expire",
+            json!({"booking": id}),
+            at(15, "18:00"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["expired"], false);
+    assert_eq!(reminders(&s).await, 0);
+}
+
+#[tokio::test]
+async fn a_booking_moved_while_its_reminder_runs_still_gets_one() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    // The lane pass has claimed its job (early, say after a clock change).
+    mark(&s, &key, "pending", "running").await;
+    // Meanwhile the booking moves to Saturday 19 Dec.
+    let b = s.get("booking", &id).await.unwrap();
+    let mut data = b["data"].clone();
+    data["start_at"] = json!(db(at(19, "10:00")));
+    data["end_at"] = json!(db(at(19, "10:30")));
+    data["local_date"] = json!("2026-12-19");
+    s.run_at(
+        s.owner(),
+        "booking.update",
+        json!({"id": id, "data": data, "version": b["version"]}),
+        now(),
+    )
+    .await
+    .unwrap();
+    // The running job ends without sending (not its day).
+    mark(&s, &key, "running", "done").await;
+    // The next daily pass gives the booking its job at the new time.
+    run_due(&s, at(17, "10:00")).await;
+    assert_eq!(
+        pending(&s, &key).await,
+        Some(("appointment.remind".to_owned(), db(at(18, "18:00"))))
+    );
+    assert_eq!(run_jobs(&s, at(18, "18:00")).await, 1);
+    assert_eq!(reminders(&s).await, 1);
+}
+
+#[tokio::test]
+async fn the_daily_pass_forgets_jobs_whose_booking_is_gone() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    assert_eq!(job_records(&s, &key).await, 1);
+    // A row removed without the entity hooks (as a raw retention purge).
+    sqlx::query("DELETE FROM appointments_booking WHERE id = ?")
+        .bind(&id)
         .execute(s.pool())
         .await
         .unwrap();
-    assert_eq!(run_jobs(&s, at(15, "18:00")).await, 0);
-    let out = s
-        .run_at(&system(), "appointment.run_due", json!({}), at(15, "18:00"))
+    run_due(&s, at(13, "10:00")).await;
+    assert_eq!(job_records(&s, &key).await, 0);
+}
+
+/// Europe/Berlin moves its clocks from 02:00 to 03:00 on 28 March 2027: a
+/// reminder hour of 2 that day falls in the gap and goes out at 03:00.
+#[tokio::test]
+async fn a_reminder_hour_in_a_dst_gap_moves_to_the_next_valid_time() {
+    let s = site().await;
+    let loc = s
+        .create(
+            "location",
+            json!({"name": "Praxis", "timezone": "Europe/Berlin"}),
+        )
         .await
         .unwrap();
-    assert_eq!(out["reminded"], 1);
+    let svc = s
+        .create(
+            "service",
+            json!({"name": "Termin", "duration_min": 30, "location": loc}),
+        )
+        .await
+        .unwrap();
+    let p = s
+        .create("provider", json!({"name": "Dr", "location": loc}))
+        .await
+        .unwrap();
+    s.create(
+        "availability_rule",
+        json!({"provider": p, "weekday": "mon", "start": "09:00", "end": "12:00"}),
+    )
+    .await
+    .unwrap();
+    s.create("provider_service", json!({"provider": p, "service": svc}))
+        .await
+        .unwrap();
+    s.create(
+        "booking_settings",
+        json!({"key": "site", "reminder_hour": 2}),
+    )
+    .await
+    .unwrap();
+    let when: DateTime<Utc> = "2027-03-25T08:00:00Z".parse().unwrap();
+    // Monday 29 March 10:00 CEST (08:00 UTC).
+    let start: DateTime<Utc> = "2027-03-29T08:00:00Z".parse().unwrap();
+    let made = s
+        .run_at(
+            s.owner(),
+            "appointment.book",
+            json!({"service": svc, "provider": p, "start": start.to_rfc3339(),
+                   "name": NAME, "mobile": MOBILE, "answers": {},
+                   "idempotency_key": "dst-1", "notify": false}),
+            when,
+        )
+        .await
+        .unwrap();
+    let id = made["booking"].as_str().unwrap();
+    // 03:00 CEST on Sunday 28 March is 01:00 UTC.
+    let due: DateTime<Utc> = "2027-03-28T01:00:00Z".parse().unwrap();
+    assert_eq!(
+        pending(&s, &format!("remind:{id}")).await,
+        Some(("appointment.remind".to_owned(), db(due)))
+    );
+    assert_eq!(run_jobs(&s, due).await, 1);
     assert_eq!(reminders(&s).await, 1);
-    assert!(s.get("booking", &id).await.unwrap()["data"]["reminded_at"].is_string());
 }

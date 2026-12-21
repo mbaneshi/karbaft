@@ -12,7 +12,7 @@
 
 use crate::messages::{location_tz, queue_reminder};
 use crate::occupancy::db_time;
-use crate::schedule::REMINDED;
+use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
@@ -23,6 +23,8 @@ use serde::{Deserialize, Serialize};
 
 /// Rows handled per run; the rest wait for the next run.
 const BATCH: i64 = 500;
+/// Bookings the daily pass checks for a missing job per run, nearest first.
+const BACKFILL: i64 = 5_000;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
@@ -113,6 +115,43 @@ impl Command for RunDue {
             if remind_one(&mut tx, ctx, now, &id, data, version).await? {
                 reminded += 1;
             }
+        }
+        // 3. Backfill: every booking that still wants a job gets one, at
+        // whatever hour this pass runs (a reminder is sent by its own job at
+        // its own time); then the records of finished keys go.
+        let live: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, data FROM appointments_booking
+             WHERE (json_extract(data, '$.status') = 'held'
+                    AND json_extract(data, '$.hold_expires_at') > ?1)
+                OR (json_extract(data, '$.status') IN ('booked', 'confirmed')
+                    AND json_extract(data, '$.reminded_at') IS NULL
+                    AND json_extract(data, '$.start_at') > ?1)
+             ORDER BY json_extract(data, '$.start_at'), id LIMIT ?2",
+        )
+        .bind(&now_db)
+        .bind(BACKFILL)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        let mut scheduled = false;
+        for (id, text) in live {
+            let data: Value = serde_json::from_str(&text).map_err(other)?;
+            scheduled |= schedule::sync(tx.conn(), ctx, &id, &data)
+                .await
+                .map_err(other)?;
+        }
+        let forgot = schedule::forget(tx.conn()).await.map_err(other)?;
+        if scheduled || forgot > 0 {
+            tx.audit(
+                ctx,
+                karb_core::sdk::Audit {
+                    entity_type: "booking_jobs",
+                    entity_id: "daily",
+                    event: "booking_jobs.synced",
+                    changed: &["jobs"],
+                },
+            )
+            .await?;
         }
         // Kept here as well: the alert goes out at most once a local day.
         let slot_alerts = low_slots(&mut tx, ctx, now).await?;

@@ -637,7 +637,8 @@ impl Entity for Booking {
         data: &Value,
     ) -> anyhow::Result<()> {
         occupancy::sync(tx, id, data, ctx.clock.now()).await?;
-        crate::schedule::sync(tx, ctx, id, data).await
+        crate::schedule::sync(tx, ctx, id, data).await?;
+        Ok(())
     }
 
     /// Re-claims the cells from the new data (a move, a status change) and
@@ -649,7 +650,8 @@ impl Entity for Booking {
         data: &Value,
     ) -> anyhow::Result<()> {
         occupancy::sync(tx, id, data, ctx.clock.now()).await?;
-        crate::schedule::sync(tx, ctx, id, data).await
+        crate::schedule::sync(tx, ctx, id, data).await?;
+        Ok(())
     }
 
     /// Frees the cells, drops any pending hold code and cancels its jobs.

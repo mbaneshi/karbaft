@@ -4,14 +4,18 @@
 //! [`sync`] on every write, inside the write's own transaction, so placing a
 //! hold, booking, confirming, cancelling, moving (a reschedule or an edit)
 //! and deleting all keep the jobs in step, whatever path wrote the booking.
-//! The daily `appointment.run_due` still catches a booking without a job.
+//! The daily `appointment.run_due` calls [`sync`] too, for every booking
+//! that still wants a job, so one without (made before the upgrade, written
+//! around the hooks, or whose job was lost) gets one; and [`forget`] drops
+//! the records of bookings that no longer want one.
 //!
 //! Keys hold the booking id only (a UUID), never personal data.
 
 use crate::messages::location_tz;
 use crate::occupancy::db_time;
 use crate::switches::Effective;
-use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono_tz::Tz;
 use karb_core::sdk::{
     Ctx, Lane, Once, SqliteConnection, Value, anyhow, at, cancel_key, json, sqlx,
 };
@@ -22,10 +26,10 @@ const PERMS: &[&str] = &["appointment:system"];
 pub(crate) const EXPIRE: &str = "appointment.hold.expire";
 pub(crate) const REMIND: &str = "appointment.remind";
 
-/// The time each live key was last scheduled for, so a rewrite that does not
-/// move it leaves its job alone, and one that does cancels and reschedules.
-pub const SETUP: &str =
-    "CREATE TABLE IF NOT EXISTS appointments_job_at (key TEXT PRIMARY KEY, run_at TEXT NOT NULL);";
+/// The time each live key was last scheduled for and the job that holds it,
+/// so a rewrite that does not move it leaves its job alone, and one that does
+/// cancels and reschedules.
+pub const SETUP: &str = "CREATE TABLE IF NOT EXISTS appointments_job_at (key TEXT PRIMARY KEY, run_at TEXT NOT NULL, job_id TEXT NOT NULL);";
 
 /// The statuses that get the day-before reminder (as `run_due` always had).
 pub(crate) const REMINDED: &[&str] = &["booked", "confirmed"];
@@ -34,6 +38,19 @@ fn time(v: &Value) -> Option<DateTime<Utc>> {
     v.as_str()
         .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
         .map(|t| t.with_timezone(&Utc))
+}
+
+/// A local wall-clock time in `tz` as UTC. In a gap (clocks moved forward)
+/// it is the same wall time one hour later, the first valid time after the
+/// gap for a one-hour shift; when the clock repeats, the first occurrence.
+fn local_to_utc(tz: Tz, t: NaiveDateTime) -> Option<DateTime<Utc>> {
+    let at = match tz.from_local_datetime(&t) {
+        LocalResult::Single(a) | LocalResult::Ambiguous(a, _) => a,
+        LocalResult::None => tz
+            .from_local_datetime(&(t + Duration::hours(1)))
+            .earliest()?,
+    };
+    Some(at.with_timezone(&Utc))
 }
 
 /// When a held booking's hold lapses.
@@ -68,32 +85,27 @@ pub(crate) async fn reminder_at(
         .as_str()
         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())?;
     let tz = location_tz(conn, data["location"].as_str().unwrap_or_default()).await;
-    let day_start = tz
-        .from_local_datetime(&day.and_hms_opt(0, 0, 0)?)
-        .earliest()?
-        .with_timezone(&Utc);
+    let day_start = local_to_utc(tz, day.and_hms_opt(0, 0, 0)?)?;
     if now >= day_start {
         return None;
     }
     let local = (day - Duration::days(1)).and_hms_opt(u32::from(eff.reminder_hour), 0, 0)?;
-    Some(
-        tz.from_local_datetime(&local)
-            .earliest()?
-            .with_timezone(&Utc),
-    )
+    local_to_utc(tz, local)
 }
 
-/// Brings the booking's two jobs in line with its data.
+/// Brings the booking's two jobs in line with its data. Returns whether it
+/// changed anything.
 pub(crate) async fn sync(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
     id: &str,
     data: &Value,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     let hold = hold_at(data);
-    put(conn, ctx, &format!("hold:{id}"), EXPIRE, id, hold).await?;
+    let a = put(conn, ctx, &format!("hold:{id}"), EXPIRE, id, hold).await?;
     let remind = reminder_at(conn, data, ctx.clock.now()).await;
-    put(conn, ctx, &format!("remind:{id}"), REMIND, id, remind).await
+    let b = put(conn, ctx, &format!("remind:{id}"), REMIND, id, remind).await?;
+    Ok(a || b)
 }
 
 /// Cancels both jobs of a deleted booking.
@@ -103,11 +115,35 @@ pub(crate) async fn drop_all(
     id: &str,
 ) -> anyhow::Result<()> {
     put(conn, ctx, &format!("hold:{id}"), EXPIRE, id, None).await?;
-    put(conn, ctx, &format!("remind:{id}"), REMIND, id, None).await
+    put(conn, ctx, &format!("remind:{id}"), REMIND, id, None).await?;
+    Ok(())
+}
+
+/// Drops the record of every key whose booking is gone or no longer wants
+/// that job (its job finished, or the row was removed around the hooks).
+/// Returns how many it dropped. Reads only the module's own tables.
+pub(crate) async fn forget(conn: &mut SqliteConnection) -> anyhow::Result<u64> {
+    Ok(sqlx::query(
+        "DELETE FROM appointments_job_at
+         WHERE NOT EXISTS (
+           SELECT 1 FROM appointments_booking b
+           WHERE b.id = substr(appointments_job_at.key, instr(appointments_job_at.key, ':') + 1)
+             AND CASE WHEN appointments_job_at.key LIKE 'hold:%'
+                      THEN json_extract(b.data, '$.status') = 'held'
+                      ELSE json_extract(b.data, '$.status') IN ('booked', 'confirmed')
+                           AND json_extract(b.data, '$.reminded_at') IS NULL END)",
+    )
+    .execute(&mut *conn)
+    .await?
+    .rows_affected())
 }
 
 /// One key: none wanted cancels it; a new time cancels the pending job and
-/// schedules the new one; the same time keeps the live job (`at` returns it).
+/// schedules the new one; the same time keeps the live job (`at` returns it)
+/// or, when that job has finished, schedules a fresh one. The record moves
+/// to a new time only when `at` returned a job other than the recorded one:
+/// a recorded job still running holds the key, so the new time is left for
+/// the next write or the daily pass. Returns whether it changed anything.
 async fn put(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
@@ -115,27 +151,30 @@ async fn put(
     command: &str,
     id: &str,
     want: Option<DateTime<Utc>>,
-) -> anyhow::Result<()> {
-    let recorded: Option<String> =
-        sqlx::query_scalar("SELECT run_at FROM appointments_job_at WHERE key = ?")
+) -> anyhow::Result<bool> {
+    let recorded: Option<(String, String)> =
+        sqlx::query_as("SELECT run_at, job_id FROM appointments_job_at WHERE key = ?")
             .bind(key)
             .fetch_optional(&mut *conn)
             .await?;
     let Some(t) = want else {
-        if recorded.is_some() {
-            cancel_key(conn, ctx, MODULE, key).await?;
-            sqlx::query("DELETE FROM appointments_job_at WHERE key = ?")
-                .bind(key)
-                .execute(&mut *conn)
-                .await?;
+        if recorded.is_none() {
+            return Ok(false);
         }
-        return Ok(());
+        cancel_key(conn, ctx, MODULE, key).await?;
+        sqlx::query("DELETE FROM appointments_job_at WHERE key = ?")
+            .bind(key)
+            .execute(&mut *conn)
+            .await?;
+        return Ok(true);
     };
     let run_at = db_time(t);
-    if recorded.as_deref() != Some(run_at.as_str()) {
-        cancel_key(conn, ctx, MODULE, key).await?;
+    let same_time = recorded.as_ref().is_some_and(|(r, _)| *r == run_at);
+    let mut changed = false;
+    if !same_time {
+        changed = cancel_key(conn, ctx, MODULE, key).await?;
     }
-    at(
+    let job = at(
         conn,
         ctx,
         MODULE,
@@ -150,15 +189,19 @@ async fn put(
         },
     )
     .await?;
-    if recorded.as_deref() != Some(run_at.as_str()) {
-        sqlx::query(
-            "INSERT INTO appointments_job_at (key, run_at) VALUES (?1, ?2)
-             ON CONFLICT(key) DO UPDATE SET run_at = ?2",
-        )
-        .bind(key)
-        .bind(&run_at)
-        .execute(&mut *conn)
-        .await?;
+    if recorded.as_ref().is_some_and(|(_, j)| *j == job) {
+        // The recorded job is still live: at this time it is the right one;
+        // at another, it is running and the new time waits.
+        return Ok(changed);
     }
-    Ok(())
+    sqlx::query(
+        "INSERT INTO appointments_job_at (key, run_at, job_id) VALUES (?1, ?2, ?3)
+         ON CONFLICT(key) DO UPDATE SET run_at = ?2, job_id = ?3",
+    )
+    .bind(key)
+    .bind(&run_at)
+    .bind(&job)
+    .execute(&mut *conn)
+    .await?;
+    Ok(true)
 }
