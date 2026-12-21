@@ -1,4 +1,4 @@
-# 0035 — Proposals and the inbox: one store for what waits for a person · two-way
+# 0036 — Proposals and the inbox: one store for what waits for a person · two-way
 
 **Status.** Accepted 2026-12-21. Built in #685 (plan: `docs/superpowers/plans/2026-12-20-primitives-stage2-proposals.md`). Amends ADR 0025 in one point: the approval store is the kernel's.
 
