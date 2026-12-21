@@ -57,10 +57,16 @@ fn translatable(type_: &str) -> Value {
     }
 }
 
+/// The catalogue keys, without the layout primitives (their own golden is
+/// `layout_catalogue.json`, decision B11).
 fn pick(v: &Value) -> Value {
     let mut out = serde_json::Map::new();
     for k in KEYS {
-        out.insert(k.to_owned(), v[k].clone());
+        let mut v = v[k].clone();
+        if let Some(a) = v.as_array_mut() {
+            a.retain(|e| e["group"] != "layout" && e["id"] != "layout");
+        }
+        out.insert(k.to_owned(), v);
     }
     Value::Object(out)
 }
@@ -69,6 +75,7 @@ fn pick(v: &Value) -> Value {
 fn every_type() -> Vec<(String, Value)> {
     let mut out: Vec<(String, Value)> = all_blocks()
         .iter()
+        .filter(|b| b.group != "layout")
         .map(|b| (b.type_.to_owned(), b.fixture().clone()))
         .collect();
     for m in module_block_catalogue() {
@@ -86,6 +93,7 @@ async fn the_catalogue_is_unchanged() {
     let change = serde_json::to_value(schemars::schema_for!(PageChangeInput)).unwrap();
     let mut blocks: Vec<Value> = all_blocks()
         .iter()
+        .filter(|b| b.group != "layout")
         .map(|b| {
             let variants: Vec<Value> = b
                 .variants
