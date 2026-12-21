@@ -119,7 +119,9 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "height": "half"
+                  "surface": "brand",
+                  "pad": "l",
+                  "radius": "card"
                 },
                 "children": [
                   {

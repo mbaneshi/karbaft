@@ -152,7 +152,7 @@
                     "type": "grid",
                     "props": {},
                     "style": {
-                      "tracks": "start_wide",
+                      "tracks": "end_wide",
                       "gap": "l"
                     },
                     "children": [
