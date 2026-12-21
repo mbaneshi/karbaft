@@ -1053,6 +1053,29 @@ test('page editor: placing a piece sends one add with a version', async ({ page,
 	});
 });
 
+test('page editor: converting a hero sends one pin', async ({ page, external }) => {
+	void external;
+	await mock(page, {
+		'GET /v1/modules': withLayout(),
+		'GET /v1/settings/layout': { value: { enabled: true }, version: 1 },
+		'GET /v1/entities/composition': { items: [], next: null },
+		'GET /v1/compositions/shipped': [{ type: 'hero', version: 2, label: 'بنر بالای صفحه', variants: ['centered', 'split', 'plain'] }]
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await page.getByRole('button', { name: 'نسخهٔ چیدمانی' }).click();
+	await expect(page.getByRole('button', { name: 'بازگشت به قالب' })).toBeVisible();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'pin', id: 'b-hero', version: 2 }] });
+});
+
 test('page editor: with the page builder off no piece is offered', async ({ page, external }) => {
 	void external;
 	let listed = false;
