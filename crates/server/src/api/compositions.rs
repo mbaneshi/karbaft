@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/compositions/shipped", get(shipped))
         .route("/compositions/{type}/uses", get(uses))
         .route("/compositions/{type}/adopt", post(adopt))
 }
@@ -29,6 +30,25 @@ fn require(state: &AppState, user: &Actor, perm: &str) -> Result<(), Problem> {
         Decision::Allow => Ok(()),
         Decision::Deny { .. } => Err(Problem::forbidden()),
     }
+}
+
+/// `[{type, version, label, variants}]`: the latest version of each piece
+/// whose type has a template block, the base catalogue's twins (stage 5d),
+/// for the editor's picker and its convert.
+async fn shipped(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Value>, Problem> {
+    require(&state, &user, "page:read")?;
+    let twins = composition::latest_each().into_iter();
+    let twins = twins.filter(|p| composition::has_template(&p.type_));
+    let items: Vec<Value> = twins
+        .map(|p| {
+            let variants: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
+            json!({"type": p.type_, "version": p.version, "label": p.label, "variants": variants})
+        })
+        .collect();
+    Ok(Json(Value::Array(items)))
 }
 
 /// `{items: [{page_id, slug, title, instance, version}]}`: every linked use.

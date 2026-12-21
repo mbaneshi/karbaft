@@ -511,8 +511,7 @@ async fn no_twin_reads_a_source() {
     }
 }
 
-/// Kept for Task 7's route test: an authenticated request.
-#[allow(dead_code)]
+/// A logged-in session cookie.
 async fn cookie(t: &T) -> String {
     let body = json!({"username": "admin", "password": t.password});
     let req = Request::builder()
@@ -528,4 +527,40 @@ async fn cookie(t: &T) -> String {
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
     let c = res.headers()[header::SET_COOKIE].to_str().unwrap();
     c.split(';').next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn the_shipped_route_lists_the_twins() {
+    let t = setup().await;
+    let path = format!(
+        "{}/../core/tests/fixtures/pieces/price_row.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut row: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    row["type"] = json!("lib_twins_route_row");
+    t.run("composition.save", json!({"piece": row, "base_version": 0}))
+        .await;
+    let get = |cookie: Option<String>| {
+        let mut req = Request::builder().uri("/v1/compositions/shipped");
+        if let Some(c) = cookie {
+            req = req.header(header::COOKIE, c);
+        }
+        req.body(Body::empty()).unwrap()
+    };
+    let (status, _) = t.send(get(None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, body) = t.send(get(Some(cookie(&t).await))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items: Vec<Value> = serde_json::from_str(&body).unwrap();
+    let types: Vec<&str> = items.iter().map(|i| i["type"].as_str().unwrap()).collect();
+    let mut want = TWINS.to_vec();
+    want.sort_unstable();
+    assert_eq!(types, want);
+    for i in &items {
+        let b = block_def(i["type"].as_str().unwrap()).unwrap();
+        let variants: Vec<&str> = b.variants.iter().map(|v| v.id).collect();
+        assert_eq!(i["version"], 2);
+        assert_eq!(i["label"], b.label);
+        assert_eq!(i["variants"], json!(variants));
+    }
 }

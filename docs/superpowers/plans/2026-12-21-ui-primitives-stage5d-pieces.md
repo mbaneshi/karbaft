@@ -423,9 +423,9 @@ The content reducer (in the test file; no new dependency): from an HTML fragment
 
 **Files:** Modify `crates/server/src/api/compositions.rs` (`.route("/compositions/shipped", get(shipped))`; `page:read`; `composition::latest_each()` filtered by `has_template`), `crates/server/src/pages_cli.rs` (`untwin(state, dry_run)` in the shape of `detach_all`: per page, one `page.change` of `pin {id, version: 1}` for every block where `is_instance` and `has_template`; prints `page <slug>: untwinned <n>` and "dry run: nothing written"), `crates/server/src/main.rs` (`PagesCommand::Untwin { config, dry_run }`); tests in `twins.rs` and `cli.rs`.
 
-- [ ] **Step 1: Write the failing tests:** `the_shipped_route_lists_the_twins` (eight entries, each version 2, variants as the block's; 401 without a session; a lib piece is not listed); `untwin_puts_every_twin_back_to_its_template` (a page with two twins, one inside a stack: after untwin the stored doc has no `version` and the HTML equals a page that never had twins); `untwin_dry_run_writes_nothing`.
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-server --test twins --test cli --test h0_safety`. Expected: pass; `compositions_add_no_public_route` unchanged (the route sits under `/v1/`, behind a session).
-- [ ] **Step 5: Commit.** `feat(server): the shipped twins for the editor; karb pages untwin to back twins out (#670)`. Server lines (estimate): about +70.
+- [x] **Step 1: Write the failing tests:** `the_shipped_route_lists_the_twins` (eight entries, each version 2, variants as the block's; 401 without a session; a lib piece is not listed); `untwin_puts_every_twin_back_to_its_template` (a page with two twins, one inside a stack: after untwin the stored doc has no `version` and the HTML equals a page that never had twins); `untwin_dry_run_writes_nothing`.
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-server --test twins --test cli --test h0_safety`. Expected: pass; `compositions_add_no_public_route` unchanged (the route sits under `/v1/`, behind a session).
+- [x] **Step 5: Commit.** `feat(server): the shipped twins for the editor; karb pages untwin to back twins out (#670)`. Server lines (estimate): about +70.
 
 ### Task 8: The assistant
 
