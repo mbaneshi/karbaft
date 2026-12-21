@@ -83,8 +83,27 @@ const READS: &[&str] = &[
 /// is redirected now, so it cannot wait for the outbox). The call happens
 /// only after the intent and its event commit, which the recorder checks,
 /// and a failure is recorded by a later audited transaction (K7).
-const PROVIDER_CALL_ALLOWED: &[(&str, &str)] =
-    &[("wallet.topup_request", "payments.request committed=1")];
+/// `outbox.send` and `payment.reconcile` (#702) are the kernel's delivery
+/// and reconcile jobs as commands: calling the provider is what they are for,
+/// and each call follows a committed outbox row or intent.
+const PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[
+    ("wallet.topup_request", "payments.request committed=1"),
+    ("outbox.send", "messenger.send"),
+    ("payment.reconcile", "payments.inquire"),
+    ("payment.reconcile", "payments.verify"),
+];
+
+/// Passes that, by design, count a failed write as "left for the next pass"
+/// and succeed: K1 still requires the database exactly as before.
+/// `payment.reconcile` (#702): a credit that cannot be written leaves the
+/// intent open (`retry`), as the reconcile loop always did.
+const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
+
+/// Infrastructure runs as commands: they change only infrastructure tables
+/// and write no event (K2), so K1's fault injection has nothing to bite on.
+/// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
+/// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
+const INFRA_RUNS: &[&str] = &["outbox.send"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -1168,6 +1187,62 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"id": "k1-once"})
         }
+        // #702: one queued message for the delivery pass to send.
+        "outbox.send" => {
+            let mut tx = w.state.pool.begin().await.unwrap();
+            outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            json!({})
+        }
+        // #702: a top-up opened an hour ago and paid at the gateway, never
+        // called back, so the reconcile asks, verifies and credits it.
+        "payment.reconcile" => {
+            let start = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "wallet.topup_request",
+                    json!({"amount_rial": 100_000}),
+                )
+                .await
+                .unwrap();
+            let track: String =
+                sqlx::query_scalar("SELECT track_id FROM payment_intent ORDER BY at DESC LIMIT 1")
+                    .fetch_one(&w.state.pool)
+                    .await
+                    .unwrap();
+            assert!(start.is_object());
+            w.payments.inner.pay(&track);
+            sqlx::query("UPDATE payment_intent SET at = ? WHERE track_id = ?")
+                .bind(karb_core::clock::to_db(
+                    w.state.clock.now() - chrono::Duration::hours(1),
+                ))
+                .bind(&track)
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            json!({})
+        }
+        // #702: a hold taken 20 minutes ago, past its expiry.
+        "wallet.hold.expire" => {
+            let past = Ctx {
+                clock: Arc::new(karb_core::clock::FixedClock(
+                    w.state.clock.now() - chrono::Duration::minutes(20),
+                )),
+                ..Ctx::system(Actor::system())
+            };
+            let w2 = karb_core::wallet::WalletCtx::new(&w.state.pool, &past);
+            karb_core::wallet::topup(&w2, 1000, "k1-topup")
+                .await
+                .unwrap();
+            let id = karb_core::wallet::hold(&w2, "ai", "k1-hold", 400)
+                .await
+                .unwrap();
+            json!({"id": id.0})
+        }
         // A pending proposal for a registered `Ask` command. K1 exercises
         // only the reject path: an approval commits the approved command
         // first and marks the row after, by design (a crash between the two
@@ -1481,7 +1556,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let out = w.state.commands.run(&w.owner, name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
-        out.is_err(),
+        out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
         "{name}: a failure at {target} insert #{at} was swallowed: {out:?}"
     );
     let after = snapshot(&w.state.pool).await;
@@ -1504,6 +1579,14 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
             assert!(
                 run.business.is_empty() && run.events == 0 && run.outbox == 0,
                 "{name} is listed as a read but wrote"
+            );
+            continue;
+        }
+        if INFRA_RUNS.contains(&name.as_str()) {
+            assert!(
+                run.business.is_empty() && run.events == 0 && run.outbox == 0,
+                "{name} is listed as an infrastructure run but changed {:?} or wrote events",
+                run.business
             );
             continue;
         }
@@ -1579,6 +1662,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "inbox.notice",
     // Cancels or flags a job_once row (infrastructure) and appends its event.
     "job.stop",
+    // Delivers outbox rows (infrastructure) and writes no event (#702).
+    "outbox.send",
 ];
 
 /// K1 companion: a command that changes business data writes at least one

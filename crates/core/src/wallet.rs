@@ -23,17 +23,58 @@
 use crate::auth::ActorKind;
 use crate::capability::AiUsage;
 use crate::clock::{Clock, to_db};
+use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::jobs::{self, Lane, Once};
 use crate::policy::{Decision, Policy, RolePolicy};
 use anyhow::anyhow;
+use async_trait::async_trait;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::sync::Arc;
 
-/// An open hold lives this long; then the expiry task releases it.
+/// An open hold lives this long; then its run-once job releases it.
 pub const HOLD_MINUTES: i64 = 15;
+
+/// The command a hold's run-once job runs at its expiry.
+pub const EXPIRE_COMMAND: &str = "wallet.hold.expire";
+/// The permission that job holds.
+const EXPIRE_PERMS: &[&str] = &["wallet:system"];
+/// Run-once jobs of the wallet are the kernel's own.
+const JOB_MODULE: &str = "kernel";
+
+/// The run-once job key of hold `id`. By row id: a hold's `ref` is free text.
+fn job_key(id: i64) -> String {
+    format!("hold:{id}")
+}
+
+/// Schedules hold `id`'s expiry job on the caller's transaction.
+async fn schedule_expiry(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    id: i64,
+    at: chrono::DateTime<chrono::Utc>,
+) -> anyhow::Result<()> {
+    jobs::at(
+        tx,
+        ctx,
+        JOB_MODULE,
+        Once {
+            key: &job_key(id),
+            command: EXPIRE_COMMAND,
+            input: &json!({ "id": id }),
+            perms: EXPIRE_PERMS,
+            at,
+            lane: Lane::Default,
+            attempts: 5,
+        },
+    )
+    .await?;
+    Ok(())
+}
 
 /// The largest single top-up or hold, so sums stay far from `i64::MAX`.
 pub const MAX_AMOUNT_RIAL: i64 = 1_000_000_000_000_000;
@@ -237,7 +278,8 @@ pub async fn hold(
     }
     let now_t = w.ctx.clock.now();
     let now = to_db(now_t);
-    let expires = to_db(now_t + chrono::Duration::minutes(HOLD_MINUTES));
+    let expires_t = now_t + chrono::Duration::minutes(HOLD_MINUTES);
+    let expires = to_db(expires_t);
     let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
     let existing: Option<i64> = sqlx::query_scalar("SELECT id FROM wallet_hold WHERE ref = ?")
         .bind(reference)
@@ -277,6 +319,7 @@ pub async fn hold(
     .bind(free)
     .fetch_one(&mut *tx)
     .await?;
+    schedule_expiry(&mut tx, w.ctx, id, expires_t).await?;
     append_ledger(
         &mut tx,
         w.ctx,
@@ -361,6 +404,7 @@ pub async fn capture(
         .bind(hold.0)
         .execute(&mut *tx)
         .await?;
+    jobs::cancel_key(&mut tx, w.ctx, JOB_MODULE, &job_key(hold.0)).await?;
     let (charged, adjusted, excess) = if h.free {
         (0, 0, 0)
     } else {
@@ -472,6 +516,8 @@ pub async fn release(w: &WalletCtx<'_>, hold: HoldId) -> Result<(), WalletError>
         .bind(hold.0)
         .execute(&mut *tx)
         .await?;
+    // Released by its own job, the job is running and this finds nothing.
+    jobs::cancel_key(&mut tx, w.ctx, JOB_MODULE, &job_key(hold.0)).await?;
     if !h.free {
         sqlx::query(
             "UPDATE wallet SET held_rial = held_rial - ?, version = version + 1 WHERE id = 1",
@@ -599,7 +645,8 @@ pub async fn topup_tx(
 }
 
 /// Releases every open hold past its expiry, as the System actor; returns
-/// how many. Run by the supervised `wallet-hold-expiry` task.
+/// how many. Run once at the server's start, for holds taken before each
+/// hold had its own job (#702); [`ExpireHold`] does it per hold since.
 pub async fn release_expired(pool: &SqlitePool, clock: Arc<dyn Clock>) -> anyhow::Result<usize> {
     let now = to_db(clock.now());
     let ids: Vec<i64> = sqlx::query_scalar(
@@ -622,6 +669,81 @@ pub async fn release_expired(pool: &SqlitePool, clock: Arc<dyn Clock>) -> anyhow
             .map_err(|e| anyhow!("releasing expired hold {id}: {e}"))?;
     }
     Ok(ids.len())
+}
+
+/// Schedules the expiry job of every open hold that has none pending or
+/// running (holds taken before #702), on one transaction; returns how many
+/// were written. Run at the server's start after [`release_expired`]; a
+/// second run writes nothing.
+pub async fn schedule_open_holds(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<usize> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let open: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT h.id, h.expires_at FROM wallet_hold h
+         WHERE h.state = 'open' AND NOT EXISTS (
+           SELECT 1 FROM job_once j WHERE j.module = ? AND j.key = 'hold:' || h.id
+             AND j.status IN ('pending', 'running'))
+         ORDER BY h.id",
+    )
+    .bind(JOB_MODULE)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (id, expires) in &open {
+        let at = chrono::DateTime::parse_from_rfc3339(expires)?.with_timezone(&chrono::Utc);
+        schedule_expiry(&mut tx, ctx, *id, at).await?;
+    }
+    tx.commit().await?;
+    Ok(open.len())
+}
+
+/// `wallet.hold.expire`: releases hold `id` if it is still open and past its
+/// expiry, and does nothing otherwise, so running it twice is safe. Run by
+/// the hold's own run-once job.
+pub struct ExpireHold {
+    pool: SqlitePool,
+}
+
+impl ExpireHold {
+    pub fn new(pool: SqlitePool) -> ExpireHold {
+        ExpireHold { pool }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExpireHoldInput {
+    pub id: i64,
+}
+
+#[async_trait]
+impl Command for ExpireHold {
+    const NAME: &'static str = "wallet.hold.expire";
+    const DESCRIPTION: &'static str = "Release a wallet hold whose time has run out.";
+    const PERMISSION: &'static str = "wallet:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ExpireHoldInput;
+    type Output = serde_json::Value;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        input: ExpireHoldInput,
+    ) -> Result<serde_json::Value, CommandError> {
+        let due: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM wallet_hold WHERE id = ? AND state = 'open' AND expires_at <= ?",
+        )
+        .bind(input.id)
+        .bind(to_db(ctx.clock.now()))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CommandError::Other(e.into()))?;
+        if due.is_none() {
+            return Ok(json!({ "released": 0 }));
+        }
+        release(&WalletCtx::new(&self.pool, ctx), HoldId(input.id))
+            .await
+            .map_err(|e| CommandError::Other(anyhow!("releasing hold {}: {e}", input.id)))?;
+        Ok(json!({ "released": 1 }))
+    }
 }
 
 // ---- reading -------------------------------------------------------------
