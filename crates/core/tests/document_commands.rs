@@ -536,14 +536,189 @@ async fn events_carry_no_body() {
         ["document.reverted", "document.pinned", "document.unpinned"]
     );
     let body = row(&t, &id).await.1;
-    let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
-    for (event, entity_type, before, after) in &rows {
+    let mut strings = Vec::new();
+    leaves(&body, &mut strings);
+    assert!(!strings.is_empty());
+    let expected: [&[&str]; 3] = [
+        &["from", "hash", "id", "kind", "to"],
+        &["hash", "id", "kind", "label", "version"],
+        &["id", "kind", "version"],
+    ];
+    for ((event, entity_type, before, after), keys) in rows.iter().zip(expected) {
         assert_eq!(entity_type, "document");
-        for text in [before, after].into_iter().flatten() {
-            let v: Value = serde_json::from_str(text).unwrap();
-            for k in &keys {
-                assert!(v.get(k.as_str()).is_none(), "{event} carries {k}: {v}");
-            }
+        assert_eq!(before, &None, "{event} has a before");
+        let text = after.as_deref().expect("an after");
+        let v: Value = serde_json::from_str(text).unwrap();
+        let mut got: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+        got.sort();
+        assert_eq!(got, keys, "{event}: {v}");
+        for s in &strings {
+            assert!(!text.contains(s.as_str()), "{event} carries {s:?}: {text}");
         }
     }
+}
+
+/// Every string value in `v`.
+fn leaves(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) => out.push(s.clone()),
+        Value::Array(a) => a.iter().for_each(|x| leaves(x, out)),
+        Value::Object(o) => o.values().for_each(|x| leaves(x, out)),
+        _ => {}
+    }
+}
+
+/// Rows in the document tables and the event log.
+async fn counts(t: &T) -> [i64; 3] {
+    let mut out = [0; 3];
+    for (n, table) in ["document_version", "document_pin", "event_log"]
+        .iter()
+        .enumerate()
+    {
+        out[n] = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    }
+    out
+}
+
+async fn two_themes(t: &T) {
+    for (primary, version) in [("#112233", 0), ("#445566", 1)] {
+        run(
+            t,
+            &t.human,
+            "settings.update",
+            json!({"group": "theme", "version": version, "value": theme(primary)}),
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn theme_writes_need_settings_write() {
+    let t = setup().await;
+    two_themes(&t).await;
+    let before = counts(&t).await;
+    let who = person(&["page:write", "settings:read"]);
+    let r = run(
+        &t,
+        &who,
+        "document.revert",
+        json!({"kind": "settings:theme", "id": "theme", "version": 1, "base": 2}),
+    )
+    .await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })), "{r:?}");
+    let r = run(
+        &t,
+        &who,
+        "document.pin",
+        json!({"kind": "settings:theme", "id": "theme", "version": 1}),
+    )
+    .await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })), "{r:?}");
+    assert_eq!(counts(&t).await, before);
+}
+
+#[tokio::test]
+async fn missing_versions_are_not_found() {
+    let t = setup().await;
+    // A pruned version.
+    let id = create(&t, "long").await;
+    for n in 2..=25 {
+        update(&t, &id, "title", &format!("نسخه {n}")).await;
+    }
+    let later = chrono::Utc::now() + chrono::Duration::days(200);
+    let mut conn = t.pool.acquire().await.unwrap();
+    document::prune(&mut conn, later).await.unwrap();
+    drop(conn);
+    assert!(!versions(&t, "page", &id).await.contains(&1));
+    let before = counts(&t).await;
+    let r = revert(&t, &t.human, &id, 1, 25).await;
+    assert!(matches!(r, Err(CommandError::EntityNotFound)), "{r:?}");
+    // A version above head.
+    let r = revert(&t, &t.human, &id, 26, 25).await;
+    assert!(matches!(r, Err(CommandError::EntityNotFound)), "{r:?}");
+    assert_eq!(counts(&t).await, before);
+    // A deleted page's version.
+    let gone = create(&t, "gone").await;
+    run(
+        &t,
+        &t.human,
+        "page.delete",
+        json!({"id": gone, "version": 1}),
+    )
+    .await
+    .unwrap();
+    let before = counts(&t).await;
+    let r = run(
+        &t,
+        &t.human,
+        "document.pin",
+        json!({"kind": "page", "id": gone, "version": 1}),
+    )
+    .await;
+    assert!(matches!(r, Err(CommandError::EntityNotFound)), "{r:?}");
+    assert_eq!(counts(&t).await, before);
+}
+
+#[tokio::test]
+async fn pin_labels_are_trimmed_and_checked() {
+    let t = setup().await;
+    let id = three(&t).await;
+    let pin = |version: i64, label: &str| json!({"kind": "page", "id": id, "version": version, "label": label});
+    run(&t, &t.human, "document.pin", pin(1, "  نسخه خوب \t"))
+        .await
+        .unwrap();
+    let meta = t.docs.version("page", &id, 1).await.unwrap().unwrap().meta;
+    assert_eq!(meta.pinned.unwrap().label.as_deref(), Some("نسخه خوب"));
+    // Empty after trimming: kept with no label, and the event has none.
+    run(&t, &t.human, "document.pin", pin(2, "   "))
+        .await
+        .unwrap();
+    let meta = t.docs.version("page", &id, 2).await.unwrap().unwrap().meta;
+    assert_eq!(meta.pinned.unwrap().label, None);
+    let after: String = sqlx::query_scalar(
+        "SELECT after FROM event_log WHERE event = 'document.pinned' ORDER BY seq DESC LIMIT 1",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    let after: Value = serde_json::from_str(&after).unwrap();
+    assert!(after.get("label").is_none(), "{after}");
+    let before = counts(&t).await;
+    for bad in [
+        "a\u{202E}b",
+        "a\u{2066}b",
+        "a\u{202A}b",
+        "a\nb",
+        "a\u{0007}b",
+    ] {
+        let r = run(&t, &t.human, "document.pin", pin(3, bad)).await;
+        let Err(CommandError::Invalid(e)) = &r else {
+            panic!("{bad:?} must be refused: {r:?}")
+        };
+        assert_eq!(
+            e.codes.get("/label").map(String::as_str),
+            Some("label.invalid")
+        );
+    }
+    assert_eq!(counts(&t).await, before);
+}
+
+#[tokio::test]
+async fn reverting_to_the_head_is_refused() {
+    let t = setup().await;
+    let id = three(&t).await;
+    let before = counts(&t).await;
+    let r = revert(&t, &t.human, &id, 3, 3).await;
+    let Err(CommandError::Invalid(e)) = &r else {
+        panic!("expected version.is_head: {r:?}")
+    };
+    assert_eq!(
+        e.codes.get("/version").map(String::as_str),
+        Some("version.is_head")
+    );
+    assert_eq!(counts(&t).await, before);
 }
