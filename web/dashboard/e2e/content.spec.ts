@@ -490,6 +490,19 @@ test('keyboard: entity list → editor → save', async ({ page, external }) => 
 	await expect(page.getByText('ذخیره شد.')).toBeVisible();
 });
 
+test('an empty list says what goes here and offers one button for the first one (#177)', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	await open(page, '/e/faq_item', 'light');
+	await settle(page);
+	const header = page.locator('.page-header');
+	await expect(header).toContainText('پرسش‌هایی که مشتری زیاد می‌پرسد.');
+	// the guide below the header does not repeat that line (the menu's own copy is for screen readers)
+	await expect(page.locator('#main').getByText('پرسش‌هایی که مشتری زیاد می‌پرسد.')).toHaveCount(1);
+	await expect(page.getByText('نمونه: «ایمپلنت درد دارد؟» و پاسخ کوتاه آن.', { exact: false }).last()).toBeVisible();
+	await expect(page.getByRole('button', { name: /^اولین .+ را اضافه کنید$/ })).toBeVisible();
+});
+
 test('Esc on the entity editor: a popover first, then cancel, asking when the form changed (#176)', async ({ page, external }) => {
 	void external;
 	await mock(page);

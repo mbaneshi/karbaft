@@ -16,6 +16,7 @@ export const ENTITIES = {
 	colActions: 'Actions',
 	emptyTitle: (label: string) => `No ${label} yet`,
 	emptyText: 'Create the first one; after you save it, it is listed here.',
+	createFirst: (label: string) => `Add your first ${label}`,
 	noMatch: (q: string) => `Nothing found for "${q}"`,
 	noMatchText: 'Try another phrase or clear the search.',
 	clearSearch: 'Clear search',
