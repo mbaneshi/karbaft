@@ -72,7 +72,7 @@
   - `a_gap_or_repeat_is_refused`: after version 1, writing version 3, or version 1 again, is an error.
   - `a_rolled_back_write_leaves_nothing`: `record_in` inside a transaction that is dropped, then `head` is `None`.
   - `history_pages_newest_first`: 130 versions, `limit 100`, then `before` gives the next 30.
-  - `prune_keeps_pinned_newest_and_recent`: 40 versions, the first 30 at 200 days old, version 3 pinned. After `prune`, the kept versions are 3 and 11 to 40.
+  - `prune_keeps_pinned_newest_and_recent`: 40 versions, the first 30 at 200 days old, version 3 pinned. After `prune`, the kept versions are 3 and 21 to 40.
   - `erase_removes_versions_and_pins`.
 - [ ] **Step 2: Run** `cargo test -p karb-core --test document`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement** the migration, then `document.rs` and `document/sqlite.rs` to the interfaces above. `head`, `history` and `version` are on `Documents`. Writers are `*_in` functions only.
@@ -137,7 +137,7 @@
 - Modify: `crates/core/src/retention.rs` (a `document_versions` field in `Report`; the sweep calls `prune`)
 - Test: `crates/core/tests/retention.rs` (one case)
 
-- [ ] **Step 1: Write the failing test** `retention_prunes_document_versions`: the Task 1 prune case run through `retention::sweep`, with the report counting 26.
+- [ ] **Step 1: Write the failing test** `retention_prunes_document_versions`: the Task 1 prune case run through `retention::sweep`, with the report counting 19.
 - [ ] **Step 2: Run** `cargo test -p karb-core --test retention`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same command. Expected: PASS.
