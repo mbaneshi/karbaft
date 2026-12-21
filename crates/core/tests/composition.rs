@@ -1056,26 +1056,11 @@ use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_with};
 use karb_core::site::composition::{has_template, is_instance};
 use karb_core::site::translatable::{page_fields, untranslatable_blocks};
 
-/// A `hero` twin (version 2) in the registry. From Task 5 on the blocks
-/// crate installs the real twin with the catalogue; until then this stand-in
-/// of the same type and version is installed, never both (the real one
-/// first if it is there, so the two never clash).
+/// The `hero` twin (version 2): the blocks crate installs it with the
+/// base catalogue (UI primitives stage 5d).
 fn hero_twin() {
-    blocks();
-    if piece("hero", 2).is_some() {
-        return;
-    }
-    let def = karb_core::site::blocks::block_def("hero").unwrap();
-    let body = json!({"id": "title", "type": "heading",
-                      "props": {"text": "{{props.title}}", "level": 1}});
-    let variants: Vec<Value> = def
-        .variants
-        .iter()
-        .map(|v| json!({"id": v.id, "label": v.label, "body": body}))
-        .collect();
-    let p = json!({"type": "hero", "version": 2, "label": def.label, "region": "page",
-                   "schema": def.schema, "variants": variants, "fixtures": [def.fixture()]});
-    install(PieceOwner::Base, serde_json::from_value(p).unwrap()).unwrap();
+    karb_module_blocks::install();
+    assert!(piece("hero", 2).is_some());
 }
 
 fn hero(id: &str, version: Option<u32>) -> Value {
@@ -1163,7 +1148,7 @@ fn the_instance_test_is_the_same_everywhere() {
         .iter()
         .map(|b| format!("{}:{}", b.id, b.type_))
         .collect();
-    assert_eq!(kids, ["h1:hero", "h2-title:heading"]);
+    assert_eq!(kids, ["h1:hero", "h2-panel:box"]);
     // repeat_errors: a template inside a list repeat is allowed, a twin is not.
     let repeat = |child: Value| {
         node(json!({"id": "r", "type": "stack", "props": {},

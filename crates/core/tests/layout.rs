@@ -775,27 +775,11 @@ fn the_layout_switch_gates_new_pieces_only() {
 
 // --- twins (UI primitives stage 5d, #670) -------------------------------------
 
-/// A `hero` twin (version 2). From Task 5 on the blocks crate installs the
-/// real twin with the catalogue; until then this stand-in of the same type
-/// and version is installed, never both.
+/// The `hero` twin (version 2): the blocks crate installs it with the
+/// base catalogue (UI primitives stage 5d).
 fn hero_twin() {
-    use karb_core::site::composition;
     karb_module_blocks::install();
-    if composition::piece("hero", 2).is_some() {
-        return;
-    }
-    let def = karb_core::site::blocks::block_def("hero").unwrap();
-    let body = json!({"id": "title", "type": "heading",
-                      "props": {"text": "{{props.title}}", "level": 1}});
-    let variants: Vec<Value> = def
-        .variants
-        .iter()
-        .map(|v| json!({"id": v.id, "label": v.label, "body": body}))
-        .collect();
-    let p = json!({"type": "hero", "version": 2, "label": def.label, "region": "page",
-                   "schema": def.schema, "variants": variants, "fixtures": [def.fixture()]});
-    let p = serde_json::from_value(p).unwrap();
-    composition::install(composition::PieceOwner::Base, p).unwrap();
+    assert!(karb_core::site::composition::piece("hero", 2).is_some());
 }
 
 #[test]

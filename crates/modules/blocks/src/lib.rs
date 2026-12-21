@@ -19,6 +19,21 @@ use karb_core::sdk::{
 use props::*;
 use schemars::JsonSchema;
 
+/// Version 2 of eight layout blocks as pieces built from the layout
+/// primitives (UI primitives stage 5d): the same props as the block, a look
+/// that is data. Data only: the kernel builds each from its block and checks
+/// it when the catalogue installs.
+const PIECES: [&str; 8] = [
+    include_str!("pieces/hero.json"),
+    include_str!("pieces/cards.json"),
+    include_str!("pieces/image_text.json"),
+    include_str!("pieces/services.json"),
+    include_str!("pieces/team.json"),
+    include_str!("pieces/testimonials.json"),
+    include_str!("pieces/actions.json"),
+    include_str!("pieces/before_after.json"),
+];
+
 /// Purpose groups of the page blocks, in catalogue order: `(id, label)`.
 pub const GROUPS: [(&str, &str); 6] = [
     ("intro", "معرفی"),
@@ -361,7 +376,10 @@ pub fn catalogue() -> Catalogue {
                 group_label: "",
             })
             .collect(),
-        twins: vec![],
+        twins: PIECES
+            .iter()
+            .map(|s| serde_json::from_str(s).expect("twin parses"))
+            .collect(),
     }
 }
 

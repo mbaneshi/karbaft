@@ -372,10 +372,10 @@ Kernel lines (estimate): about +20 (expand.rs +14, composition.rs +6).
 
 **Files:** Create `crates/modules/blocks/src/pieces/{hero,cards,image_text,services,team,testimonials,actions,before_after}.json` (each as "The eight twins" table says, with a minimal and, where the block has optional parts, a full fixture); modify `crates/modules/blocks/src/lib.rs` (`twins: PIECES.iter().map(|s| serde_json::from_str(s).expect("twin parses")).collect()`, with `const PIECES: [&str; 8] = [include_str!("pieces/hero.json"), ..]`); replace Task 2's test twin helper by the real install.
 
-- [ ] **Step 1: Write the files**, one per block. Body ids short (`panel`, `title`, `sub`, `cta`, `img`, `list`, `card`), so expanded ids stay well under 84 characters.
-- [ ] **Step 2: Boot and the checks.** `cargo test -p karb-module-blocks && cargo test -p karb-core --test composition --test catalogue` (the install panics with the first bad twin's pointer and code; fix the data, never the checks). Count the nodes of each twin's worst case (the largest list at its `maxItems`: `services` 30 items) against 400 in the commit message.
-- [ ] **Step 3: Run the guards.** `cargo test -p karb-core && cargo test -p karb-server --test page_snapshots --test language_public --test catalogue_snapshots --test layout_render --test compositions --test node_style --test scale_snapshots --test binding_snapshots`. Expected: pass; no golden touched (no stored page carries a version).
-- [ ] **Step 4: Commit.** `feat(blocks): version 2 of hero, cards, image and text, services, team, testimonials, actions and before and after, built from layout primitives (#670)`. Kernel lines: 0.
+- [x] **Step 1: Write the files**, one per block. Body ids short (`panel`, `title`, `sub`, `cta`, `img`, `list`, `card`), so expanded ids stay well under 84 characters.
+- [x] **Step 2: Boot and the checks.** `cargo test -p karb-module-blocks && cargo test -p karb-core --test composition --test catalogue` (the install panics with the first bad twin's pointer and code; fix the data, never the checks). Count the nodes of each twin's worst case (the largest list at its `maxItems`: `services` 30 items) against 400 in the commit message.
+- [x] **Step 3: Run the guards.** `cargo test -p karb-core && cargo test -p karb-server --test page_snapshots --test language_public --test catalogue_snapshots --test layout_render --test compositions --test node_style --test scale_snapshots --test binding_snapshots`. Expected: pass; no golden touched (no stored page carries a version).
+- [x] **Step 4: Commit.** `feat(blocks): version 2 of hero, cards, image and text, services, team, testimonials, actions and before and after, built from layout primitives (#670)`. Kernel lines: 0.
 
 ### Task 6: Same content: the twins test
 

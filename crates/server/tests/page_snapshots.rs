@@ -247,6 +247,9 @@ async fn every_pack_page_renders_unchanged() {
 
 #[tokio::test]
 async fn every_pack_page_translates_to_the_same_paths() {
+    // The block table is read here: install it rather than rely on another
+    // test of this binary having booted a site first (stage 5d).
+    karb_modules::install_catalogue();
     let mut lines = vec![];
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();

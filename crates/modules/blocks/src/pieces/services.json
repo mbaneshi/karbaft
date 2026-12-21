@@ -1,0 +1,198 @@
+{
+  "type": "services",
+  "version": 2,
+  "variants": [
+    {
+      "id": "list",
+      "body": {
+        "id": "services",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "intro",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+              "text": "{{props.intro}}"
+            }
+          },
+          {
+            "id": "list",
+            "type": "stack",
+            "props": {},
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "row",
+                "type": "stack",
+                "props": {},
+                "style": {
+                  "direction": "row",
+                  "justify": "between",
+                  "align": "start"
+                },
+                "children": [
+                  {
+                    "id": "what",
+                    "type": "stack",
+                    "props": {},
+                    "children": [
+                      {
+                        "id": "name",
+                        "type": "heading",
+                        "props": {
+                          "text": "{{item.name}}",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "desc",
+                        "type": "paragraph",
+                        "variant": "muted",
+                        "props": {
+                          "text": "{{item.description}}"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "price",
+                    "type": "paragraph",
+                    "variant": "price",
+                    "props": {
+                      "text": "{{item.price}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "note",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+              "text": "{{props.note}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "cards",
+      "body": {
+        "id": "services",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "intro",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+              "text": "{{props.intro}}"
+            }
+          },
+          {
+            "id": "list",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "columns": {
+                "base": "1",
+                "tablet": "3"
+              }
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "card",
+                "type": "box",
+                "variant": "card",
+                "props": {},
+                "children": [
+                  {
+                    "id": "name",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{item.name}}",
+                      "level": 3
+                    }
+                  },
+                  {
+                    "id": "desc",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.description}}"
+                    }
+                  },
+                  {
+                    "id": "price",
+                    "type": "paragraph",
+                    "variant": "price",
+                    "props": {
+                      "text": "{{item.price}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "note",
+            "type": "paragraph",
+            "variant": "muted",
+            "props": {
+              "text": "{{props.note}}"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "items": [
+        {
+          "name": "معاینه"
+        }
+      ]
+    },
+    {
+      "title": "خدمات",
+      "intro": "قیمت‌ها تقریبی است.",
+      "items": [
+        {
+          "name": "معاینه",
+          "description": "معاینهٔ کامل",
+          "price": "۳۰۰ هزار تومان"
+        },
+        {
+          "name": "جرم‌گیری"
+        }
+      ],
+      "note": "پرداخت با کارت"
+    }
+  ]
+}
