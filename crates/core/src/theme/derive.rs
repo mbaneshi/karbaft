@@ -581,10 +581,16 @@ fn statics(input: &Input) -> BTreeMap<&'static str, String> {
     s.insert("space.gap.section", section.to_owned());
     let vazir = "'Vazirmatn', system-ui, sans-serif";
     let system = "system-ui, 'Vazirmatn', sans-serif";
+    let markazi = "'Markazi Text', 'Vazirmatn', serif";
+    let estedad = "'Estedad', 'Vazirmatn', sans-serif";
+    let lalezar = "'Lalezar', 'Vazirmatn', sans-serif";
     let (body, heading, weight) = match input.type_pair {
         TypePair::Vazirmatn => (vazir, vazir, "800"),
         TypePair::VazirmatnDisplay => (vazir, vazir, "900"),
         TypePair::VazirmatnSystem => (system, vazir, "700"),
+        TypePair::Markazi => (markazi, markazi, "700"),
+        TypePair::Estedad => (estedad, estedad, "800"),
+        TypePair::LalezarVazirmatn => (vazir, lalezar, "400"),
     };
     s.insert("font.body", body.to_owned());
     s.insert("font.heading", heading.to_owned());
@@ -1007,5 +1013,25 @@ mod tests {
             assert!(css.contains(needle), "{needle}");
         }
         assert!(!css.contains("</"), "no tag-breaking text in CSS");
+    }
+
+    #[test]
+    fn each_type_pair_names_its_faces() {
+        for (pair, body, heading, weight) in [
+            (TypePair::Markazi, "Markazi Text", "Markazi Text", "700"),
+            (TypePair::Estedad, "Estedad", "Estedad", "800"),
+            (TypePair::LalezarVazirmatn, "Vazirmatn", "Lalezar", "400"),
+        ] {
+            let i = Input {
+                type_pair: pair,
+                ..input(&PRESETS[0])
+            };
+            let css = derive(&i).unwrap().css();
+            assert!(css.contains(&format!("--font-body:'{body}',")), "{pair:?}");
+            assert!(css.contains(&format!("--font-heading:'{heading}',")));
+            assert!(css.contains(&format!("--font-heading-weight:{weight};")));
+            // Every stack falls back to the vendored Vazirmatn, never a foreign font.
+            assert!(css.contains("'Vazirmatn'"), "{pair:?}");
+        }
     }
 }
