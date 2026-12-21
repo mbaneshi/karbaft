@@ -31,7 +31,7 @@ use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -869,4 +869,65 @@ async fn houshkar_v2_ships_one_piece_and_pins_it() {
         }
     }
     assert_eq!(pinned, 2, "the home and Contact");
+}
+
+// ---- Task 7: stable renders ----------------------------------------------------
+
+/// `/media/<id>` addresses are new on every upload: written as `/media/*`
+/// (also where a style attribute escapes the slashes).
+fn media_ids_out(html: &str) -> String {
+    let html = html.replace("&#x2f;media&#x2f;", "/media/");
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html.as_str();
+    while let Some(k) = rest.find("/media/") {
+        out.push_str(&rest[..k + "/media/".len()]);
+        rest = &rest[k + "/media/".len()..];
+        let id = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .unwrap_or(rest.len());
+        out.push('*');
+        rest = &rest[id..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn golden(file: &str, body: &str) {
+    let path = fixtures().join("golden").join(file);
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, body).unwrap();
+    }
+    let want = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("missing {}; run with UPDATE_GOLDEN=1", path.display()));
+    assert_eq!(
+        body, want,
+        "{file} changed. Refresh it on purpose only: \
+         `UPDATE_GOLDEN=1 cargo test -p karb-server --test proof_site every_proof_page_renders_stable`"
+    );
+}
+
+/// Status and hash of every proof page (media ids written as `*`).
+#[tokio::test]
+async fn every_proof_page_renders_stable() {
+    let mut lines = vec![];
+    for (name, dir, uris) in [
+        (
+            "storefront",
+            storefront_proof(),
+            ["/", "/journal", "/catalogue"],
+        ),
+        ("houshkar", houshkar_v2(), HOUSHKAR_PAGES),
+    ] {
+        let s = site().await;
+        s.apply(&dir).await;
+        for uri in uris {
+            let (status, body) = s.get(uri).await;
+            let hash: String = Sha256::digest(media_ids_out(&body).as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            lines.push(format!("{name}{uri} {} {hash}", status.as_u16()));
+        }
+    }
+    golden("proof.txt", &(lines.join("\n") + "\n"));
 }

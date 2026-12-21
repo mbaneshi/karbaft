@@ -341,13 +341,13 @@ The content is neutral Persian and English placeholders on a generic subject (fo
 
 ## Task 6: The content tests read cleanly
 
-- [ ] **Step 1:** Run `cargo test -p karb-server --test proof_site` (all). For every row added to `STOREFRONT_KNOWN` or `HOUSHKAR_KNOWN` while building, check it loses no text, link or image; if one does, fix the data instead. **Step 2: Commit** only if the tables changed: `test(site): the proof's known differences, each with its reason (#670)`.
+- [x] **Step 1:** Run `cargo test -p karb-server --test proof_site` (all). For every row added to `STOREFRONT_KNOWN` or `HOUSHKAR_KNOWN` while building, check it loses no text, link or image; if one does, fix the data instead. **Step 2: Commit** only if the tables changed: `test(site): the proof's known differences, each with its reason (#670)`.
 
 ## Task 7: Stable renders
 
 **Files:** `proof_site.rs: every_proof_page_renders_stable` (status and sha256 of `/`, `/journal`, `/catalogue` of the storefront proof and `/`, `/about`, `/contact` of houshkar v2 into `crates/server/tests/fixtures/golden/proof.txt`, new; the form pages without a submitted state).
 
-- [ ] **Step 1:** Write it; `UPDATE_GOLDEN=1 cargo test -p karb-server --test proof_site every_proof_page_renders_stable` once; then without it. **Step 2: Commit.** `test(site): the proof pages' renders, pinned (#670)`.
+- [x] **Step 1:** Write it; `UPDATE_GOLDEN=1 cargo test -p karb-server --test proof_site every_proof_page_renders_stable` once; then without it. **Step 2: Commit.** `test(site): the proof pages' renders, pinned (#670)`.
 
 ## Task 8: The proof on screen, in right-to-left
 
