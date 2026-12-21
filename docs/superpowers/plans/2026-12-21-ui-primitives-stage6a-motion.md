@@ -365,14 +365,14 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 
 **Files:** Create `web/dashboard/e2e-site/motion.spec.ts`, modelled on `layout.spec.ts` (pages created through the API with the admin user `serve.mjs` makes; brands `karbaft` (motion «ملایم») and `light-accent` («پرجنب‌وجوش») from `brands.json`); the page is Task 3's fixture page, published under the slug `motion`.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
   - `under reduced motion no animation runs`: for each of the two brands, at 360 and 1280, `reducedMotion: 'reduce'`: open `/motion` and `/`, scroll to the end in steps, `document.getAnimations().length` is 0 on both; every block with `enter` has computed `animationName` `none` and `opacity` `1`; hovering the lift block leaves its computed `transform` `none`.
   - `with motion an entrance plays on scroll and ends visible`: `reducedMotion: 'no-preference'`: the hero's computed `animationName` is `karb-enter-rise` and its `animationTimeline` names `view`; scroll each entering block fully into view: computed `opacity` is `1`.
   - `hover lifts by the site's distance`: hover the cards block, wait longer than `--motion-fast`: its `transform` matrix moves it up by 2px on `karbaft` and 6px on `light-accent`; hover the glow box: `boxShadow` contains `2px`.
   - `the motion page in RTL at 360 and 1280`: light and dark: no horizontal scroll, axe clean, no request to another host. No screenshot (M10).
-- [ ] **Step 2: Run under the lock** (`... bash web/dashboard/scripts/e2e-site-docker.sh motion.spec.ts ...`). Expected: pass. Then every site spec without `--update-snapshots`: `git status` shows no PNG changed.
-- [ ] **Step 3: The founder's video** (local, not committed, not a CI gate): a throwaway Playwright script under the scratch directory that opens `/motion` for each brand at 360 px with `recordVideo`, scrolls slowly and hovers the lift and glow blocks; save the two `.webm` files under `/Users/bm/svelte-rust-stack/.claude-drafts/ui-program/motion/`, open one and confirm it shows the entrances; name both paths in the pull request and the report.
-- [ ] **Step 4: Commit.** `test(site): motion in a browser: reduced motion, entrance on scroll, hover by the site's distance (#670)`.
+- [x] **Step 2: Run under the lock** (`... bash web/dashboard/scripts/e2e-site-docker.sh motion.spec.ts ...`). Expected: pass. Then every site spec without `--update-snapshots`: `git status` shows no PNG changed.
+- [x] **Step 3: The founder's video** (local, not committed, not a CI gate): a throwaway Playwright script under the scratch directory that opens `/motion` for each brand at 360 px with `recordVideo`, scrolls slowly and hovers the lift and glow blocks; save the two `.webm` files under `/Users/bm/svelte-rust-stack/.claude-drafts/ui-program/motion/`, open one and confirm it shows the entrances; name both paths in the pull request and the report.
+- [x] **Step 4: Commit.** `test(site): motion in a browser: reduced motion, entrance on scroll, hover by the site's distance (#670)`.
 
 ### Task 8: The back-out tool
 
