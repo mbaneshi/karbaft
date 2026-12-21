@@ -1,6 +1,7 @@
 {
   "id": "restaurant",
-  "version": 1,
+  "version": 2,
+  "layout": true,
   "modules": ["appointments", "shop", "leads"],
   "theme": {
     "preset": "custom",
@@ -106,7 +107,8 @@
                   "subtitle": "غذای خانگی ایرانی در {{city|شهر شما}}؛ منو را ببینید و میز را آنلاین رزرو کنید",
                   "cta_label": "رزرو میز",
                   "cta_href": "/rezerv"
-                }
+                },
+                "version": 2
               }
             ]
           },
@@ -132,7 +134,8 @@
                     }
                   ]
                 },
-                "variant": "strip"
+                "variant": "strip",
+                "version": 2
               }
             ]
           },
@@ -141,50 +144,69 @@
             "spacing": "loose",
             "blocks": [
               {
-                "id": "hours",
-                "type": "text",
-                "props": {
-                  "markdown": "## ساعت کار\n\n- **ناهار:** هر روز ۱۲ تا ۱۶\n- **شام:** هر روز ۱۹ تا ۲۳"
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "faq",
-                "type": "faq",
-                "props": {
-                  "title": "پرسش‌های متداول",
-                  "items": [
-                    {
-                      "question": "رزرو هزینه دارد؟",
-                      "answer": "نه؛ رزرو میز رایگان است. اگر نمی‌آیید لطفاً تماس بگیرید."
-                    },
-                    {
-                      "question": "بیرون‌بر دارید؟",
-                      "answer": "بله؛ از صفحهٔ «منو» غذا را انتخاب کنید و درخواست سفارش بفرستید تا با شما تماس بگیریم."
-                    },
-                    {
-                      "question": "برای جشن تولد چه کنم؟",
-                      "answer": "در «رزرو میز» خدمت «جشن تولد و دورهمی» را انتخاب کنید؛ جزئیات را تلفنی هماهنگ می‌کنیم."
-                    }
-                  ]
+                "id": "hours-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "tracks": "end_wide",
+                  "gap": "xl"
                 },
-                "variant": "open"
+                "children": [
+                  {
+                    "id": "hours",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## ساعت کار\n\n- **ناهار:** هر روز ۱۲ تا ۱۶\n- **شام:** هر روز ۱۹ تا ۲۳"
+                    }
+                  },
+                  {
+                    "id": "faq",
+                    "type": "faq",
+                    "props": {
+                      "title": "پرسش‌های متداول",
+                      "items": [
+                        {
+                          "question": "رزرو هزینه دارد؟",
+                          "answer": "نه؛ رزرو میز رایگان است. اگر نمی‌آیید لطفاً تماس بگیرید."
+                        },
+                        {
+                          "question": "بیرون‌بر دارید؟",
+                          "answer": "بله؛ از صفحهٔ «منو» غذا را انتخاب کنید و درخواست سفارش بفرستید تا با شما تماس بگیریم."
+                        },
+                        {
+                          "question": "برای جشن تولد چه کنم؟",
+                          "answer": "در «رزرو میز» خدمت «جشن تولد و دورهمی» را انتخاب کنید؛ جزئیات را تلفنی هماهنگ می‌کنیم."
+                        }
+                      ]
+                    },
+                    "variant": "open"
+                  }
+                ]
               }
             ]
           },
           {
             "blocks": [
               {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "پیام یا سفارش ویژه",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "control"
+                },
+                "children": [
+                  {
+                    "id": "contact",
+                    "type": "form",
+                    "props": {
+                      "title": "پیام یا سفارش ویژه",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -241,24 +263,32 @@
           {
             "blocks": [
               {
-                "id": "intro",
-                "type": "text",
-                "props": {
-                  "markdown": "**ساعت کار:** هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳\n\nبرای میز از [رزرو میز](/rezerv) استفاده کنید؛ برای سفارش ویژه یا پرسش، فرم زیر را پر کنید."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "form",
-                "type": "form",
-                "props": {
-                  "title": "پیام به رستوران",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "**ساعت کار:** هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳\n\nبرای میز از [رزرو میز](/rezerv) استفاده کنید؛ برای سفارش ویژه یا پرسش، فرم زیر را پر کنید."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "پیام به رستوران",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
+                  }
+                ]
               }
             ]
           }

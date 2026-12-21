@@ -288,3 +288,174 @@ async fn every_pack_page_translates_to_the_same_paths() {
     }
     golden("pack_fields.txt", &(lines.join("\n") + "\n"));
 }
+
+#[path = "common/content.rs"]
+mod content;
+
+/// Every page of a pack applied to a fresh demo site: `(slug, status,
+/// HTML)`, slugs sorted.
+async fn render_pack(dir: &Path) -> Vec<(String, StatusCode, String)> {
+    let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+    let p = pack::from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let (app, _d, state) = demo_site().await;
+    pack::apply(&state, &p, &vars(), false)
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let mut slugs: Vec<String> = p.pages.iter().map(|pg| pg.slug.clone()).collect();
+    slugs.sort();
+    let mut out = vec![];
+    for slug in slugs {
+        let uri = if slug == "home" {
+            "/".to_owned()
+        } else {
+            format!("/{slug}")
+        };
+        let (status, body) = get(&app, &uri).await;
+        out.push((slug, status, body));
+    }
+    out
+}
+
+/// The packs as shipped (version 2 since stage 5d-2, #670): status and hash
+/// of every page, so a later change to a pack or the renderer is seen.
+/// Refreshed on purpose only, like the other snapshots here.
+#[tokio::test]
+async fn every_pack_v2_page_renders_stable() {
+    let mut lines = vec![];
+    for dir in live_pack_dirs() {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        for (slug, status, body) in render_pack(&dir).await {
+            if UNSTABLE.contains(&(name.as_str(), slug.as_str())) {
+                lines.push(format!(
+                    "{name}/{slug} {} skipped booking ids and clock",
+                    status.as_u16()
+                ));
+                continue;
+            }
+            lines.push(format!(
+                "{name}/{slug} {} {}",
+                status.as_u16(),
+                sha256_hex(&body)
+            ));
+        }
+    }
+    golden("packs_v2.txt", &(lines.join("\n") + "\n"));
+}
+
+/// Translatable `(path, value)` of every page of a pack, by slug, filled
+/// with the test's vars.
+fn pack_fields_of(dir: &Path) -> Vec<(String, Vec<(String, String)>)> {
+    let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+    let p = pack::from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let p = pack::fill(&p, &vars()).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let mut pages: Vec<Value> = p
+        .pages
+        .iter()
+        .map(|pg| serde_json::to_value(pg).unwrap())
+        .collect();
+    pages.sort_by(|a, b| a["slug"].as_str().cmp(&b["slug"].as_str()));
+    pages
+        .iter()
+        .map(|page| (page["slug"].as_str().unwrap().to_owned(), page_fields(page)))
+        .collect()
+}
+
+/// Version 2 of a pack keeps every page, block id and text of version 1: the
+/// translatable paths and their values are the same, in the same order.
+#[tokio::test]
+async fn pack_v2_keeps_every_translatable_path_of_v1() {
+    karb_modules::install_catalogue();
+    let (frozen, live) = (pack_dirs(), live_pack_dirs());
+    let names = |d: &[PathBuf]| -> Vec<String> {
+        d.iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    assert_eq!(names(&frozen), names(&live), "the same eight packs");
+    let mut paths = 0;
+    for (v1, v2) in frozen.iter().zip(&live) {
+        let name = v1.file_name().unwrap().to_string_lossy().into_owned();
+        let (a, b) = (pack_fields_of(v1), pack_fields_of(v2));
+        assert_eq!(
+            a.iter().map(|(s, _)| s).collect::<Vec<_>>(),
+            b.iter().map(|(s, _)| s).collect::<Vec<_>>(),
+            "{name}: the same pages"
+        );
+        for ((slug, f1), (_, f2)) in a.iter().zip(&b) {
+            assert_eq!(f1, f2, "{name}/{slug}: the same paths and values");
+            paths += f1.len();
+        }
+    }
+    // As many as pack_fields.txt lists (computed from the frozen copies).
+    let listed = std::fs::read_to_string(format!(
+        "{}/tests/fixtures/golden/pack_fields.txt",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .lines()
+    .count();
+    assert_eq!(paths, listed);
+}
+
+/// Each page of version 2 shows what version 1 showed: the same text runs,
+/// link targets, images with alt and heading levels, in order, inside
+/// `<main>`. The packs place only `hero`, `cards` and `services` twins,
+/// none of which has a row in the twins' known differences, so the two
+/// lists must be equal as they are.
+#[tokio::test]
+async fn every_pack_v2_page_shows_the_v1_content() {
+    use content::{KNOWN_DIFFERENCES, main_of, reduce};
+    let mut compared = 0;
+    for (v1, v2) in pack_dirs().iter().zip(live_pack_dirs().iter()) {
+        let name = v1.file_name().unwrap().to_string_lossy().into_owned();
+        let live: Value =
+            serde_json::from_str(&std::fs::read_to_string(v2.join("pack.json")).unwrap()).unwrap();
+        for page in live["pages"].as_array().unwrap() {
+            let mut stack: Vec<&Value> = page["doc"]["sections"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|s| s["blocks"].as_array().unwrap())
+                .collect();
+            while let Some(b) = stack.pop() {
+                let t = b["type"].as_str().unwrap();
+                assert!(
+                    !KNOWN_DIFFERENCES.iter().any(|(k, ..)| *k == t),
+                    "{name}: {t} has a known difference; apply it here"
+                );
+                stack.extend(b["children"].as_array().into_iter().flatten());
+            }
+        }
+        let (a, b) = (render_pack(v1).await, render_pack(v2).await);
+        assert_eq!(a.len(), b.len(), "{name}");
+        for ((slug, s1, h1), (_, s2, h2)) in a.iter().zip(&b) {
+            assert_eq!(s1, s2, "{name}/{slug}");
+            if UNSTABLE.contains(&(name.as_str(), slug.as_str())) {
+                // A booking page: its buttons carry new row ids on every
+                // seed; it holds no twin in either version.
+                continue;
+            }
+            if slug == "home" {
+                // The comparison is not empty-handed: version 2's home is
+                // arranged differently and holds its twins.
+                assert_ne!(h1, h2, "{name}/home");
+                assert!(h2.contains("l-box") && !h1.contains("l-box"), "{name}/home");
+                assert!(
+                    h2.contains("id=\"hero-panel\"") || h2.contains("id=\"hero-words\""),
+                    "{name}/home: the hero twin"
+                );
+            }
+            let (want, got) = (reduce(main_of(h1)), reduce(main_of(h2)));
+            assert!(!want.is_empty(), "{name}/{slug}");
+            assert_eq!(
+                got,
+                want,
+                "{name}/{slug}:\nv1: {}\nv2: {}",
+                main_of(h1),
+                main_of(h2)
+            );
+            compared += 1;
+        }
+    }
+    assert_eq!(compared, 37, "every page but the four booking pages");
+}

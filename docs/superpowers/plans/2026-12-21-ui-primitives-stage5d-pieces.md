@@ -489,7 +489,7 @@ Words: «نسخهٔ چیدمانی» / "Layout version"; hint «همان محت�
 
 What each pack's home arranges (the builder may change steps while looking at Task 15's screenshots, not the content): the hero twin's variant as version 1 had it; the services or cards beside a short text in a `grid` with `tracks: start_wide` from the tablet screen; the contact form and its text in a `box` (`surface: muted`); one pack per look family uses a `box` with `height: half` around its hero (dental, salon) so two packs never share a skeleton. The other pages keep their order, with the twins in place of the eight types.
 
-- [ ] **Step 1: Write the tests** in `page_snapshots.rs`:
+- [x] **Step 1: Write the tests** in `page_snapshots.rs`:
 
 ```rust
 #[tokio::test] async fn every_pack_v2_page_renders_stable() {
@@ -507,9 +507,9 @@ What each pack's home arranges (the builder may change steps while looking at Ta
 }
 ```
 
-- [ ] **Step 2: Run and see the first fail** (no golden yet) and the other two fail before the packs change only if a helper is wrong.
-- [ ] **Step 3: Edit the eight packs.** Then `UPDATE_GOLDEN=1 cargo test -p karb-server --test page_snapshots every_pack_v2_page_renders_stable` once; then without it: `cargo test -p karb-server --test page_snapshots` (all six). Expected: pass; `packs.txt` and `pack_fields.txt` untouched.
-- [ ] **Step 4: Commit.** `content(packs): the eight industry packs at version 2, on twins and containers, same content (#670)`.
+- [x] **Step 2: Run and see the first fail** (no golden yet) and the other two fail before the packs change only if a helper is wrong.
+- [x] **Step 3: Edit the eight packs.** Then `UPDATE_GOLDEN=1 cargo test -p karb-server --test page_snapshots every_pack_v2_page_renders_stable` once; then without it: `cargo test -p karb-server --test page_snapshots` (all six). Expected: pass; `packs.txt` and `pack_fields.txt` untouched.
+- [x] **Step 4: Commit.** `content(packs): the eight industry packs at version 2, on twins and containers, same content (#670)`.
 
 ### Task 14: Applying version 2, and every test that applies a pack
 

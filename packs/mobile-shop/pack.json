@@ -1,6 +1,7 @@
 {
   "id": "mobile-shop",
-  "version": 1,
+  "version": 2,
+  "layout": true,
   "modules": ["shop", "leads"],
   "theme": {
     "preset": "custom",
@@ -100,7 +101,8 @@
                   "subtitle": "گوشی نو با گارانتی، لوازم جانبی اصل و تعمیر سریع در {{city|شهر شما}}",
                   "cta_label": "دیدن محصولات",
                   "cta_href": "/products"
-                }
+                },
+                "version": 2
               }
             ]
           },
@@ -126,18 +128,8 @@
                       "body": "تعویض صفحه و باتری بیشتر مدل‌ها همان روز انجام می‌شود."
                     }
                   ]
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "how",
-                "type": "text",
-                "props": {
-                  "markdown": "## چطور بخرم؟\n\nکالای مورد نظرتان را در صفحهٔ [محصولات](/products) پیدا کنید و «درخواست خرید» را بزنید. همکاران ما تماس می‌گیرند، موجودی و رنگ را تأیید می‌کنند و زمان تحویل را هماهنگ می‌کنند."
-                }
+                },
+                "version": 2
               }
             ]
           },
@@ -145,13 +137,47 @@
             "band": "muted",
             "blocks": [
               {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "سؤالی دارید؟",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "how-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l",
+                  "align": "center"
+                },
+                "children": [
+                  {
+                    "id": "how",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## چطور بخرم؟\n\nکالای مورد نظرتان را در صفحهٔ [محصولات](/products) پیدا کنید و «درخواست خرید» را بزنید. همکاران ما تماس می‌گیرند، موجودی و رنگ را تأیید می‌کنند و زمان تحویل را هماهنگ می‌کنند."
+                    }
+                  },
+                  {
+                    "id": "contact-box",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "l",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "contact",
+                        "type": "form",
+                        "props": {
+                          "title": "سؤالی دارید؟",
+                          "target": "lead",
+                          "submit_label": "ارسال پیام"
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
@@ -187,20 +213,32 @@
           {
             "blocks": [
               {
-                "id": "intro",
-                "type": "text",
-                "props": {
-                  "markdown": "برای پرسش دربارهٔ قیمت، موجودی یا تعمیر، فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم.\n\n**ساعت کار:** شنبه تا پنجشنبه، ۱۰ تا ۲۱"
-                }
-              },
-              {
-                "id": "form",
-                "type": "form",
-                "props": {
-                  "title": "پیام به فروشگاه",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "برای پرسش دربارهٔ قیمت، موجودی یا تعمیر، فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم.\n\n**ساعت کار:** شنبه تا پنجشنبه، ۱۰ تا ۲۱"
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "پیام به فروشگاه",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
+                  }
+                ]
               }
             ]
           }
