@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from '$lib/api';
 import { reactive } from '$lib/testing/reactive.svelte';
-import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, pinDoc, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
+import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, pinDoc, replay, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
 
 // The case file the kernel's apply is tested against
 // (crates/core/tests/page_change.rs): one contract, two sides.
@@ -125,6 +125,20 @@ describe('pageOps', () => {
 		const saved = { doc: { sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] } };
 		expect(journalled(saved, { op: 'wrap', ids: ['t1', 'new-1'], node: { id: 's1', type: 'stack', props: {} } })).toBe(false);
 		expect(journalled(saved, { op: 'unwrap', id: 's9' })).toBe(false);
+	});
+
+	it('the journal replays a pin', () => {
+		// A pin is not seen by the diff (a version is not a prop): the editor journals it (stage 5c-2).
+		const doc = withSectionIds({ sections: [{ blocks: [{ id: 'pr1', type: 'lib_x', version: 1, props: { title: 'a' } }] }] });
+		const journal = new PageJournal(doc);
+		const pin: PageOp = { op: 'pin', id: 'pr1', version: 2 };
+		journal.record(pin);
+		journal.record({ op: 'pin', id: 'nowhere', version: 2 });
+		expect(journal.ops).toEqual([pin]);
+		expect(replay(doc, journal.ops).sections[0].blocks[0].version).toBe(2);
+		const saved = { slug: 'a', title: 'a', published: true, doc };
+		const edited = { ...saved, doc: pinDoc(doc, 'pr1', 2) };
+		expect(pageChange(saved, edited, journal.ops)).toEqual({ ops: [pin] });
 	});
 
 	it('asFormProblem puts page pointers under /data and keeps /ops ones', () => {

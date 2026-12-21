@@ -351,13 +351,15 @@ export function pinDoc(doc: Doc, id: string, version: number): Doc {
 	return out;
 }
 
-/** Applies a journal of wraps and unwraps to `doc`. */
+/** Applies a journal of wraps, unwraps and pins to `doc`. */
 export function replay(doc: Doc, journal: PageOp[]): Doc {
-	return journal.reduce((d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : d), doc);
+	const one = (d: Doc, op: PageOp) =>
+		op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version) : d;
+	return journal.reduce(one, doc);
 }
 
 /**
- * Whether the editor sends `op` (a wrap or an unwrap) itself: it applies to
+ * Whether the editor sends `op` (a wrap, an unwrap or a pin) itself: it applies to
  * `saved` (a saved page, or the doc the journal has made so far) as it is,
  * so a wrap names saved blocks that sit there side by side in this order. Any
  * other wrap (of blocks not yet saved, or moved since) is left to the diff:
@@ -369,6 +371,8 @@ export function journalled(saved: PageData | Doc, op: PageOp): boolean {
 	const have = pageBlocks(doc);
 	if (op.op === 'wrap') return !have.has(op.node.id) && pageBlocks(wrapDoc(doc, op.ids, op.node)).has(op.node.id);
 	if (op.op === 'unwrap') return have.has(op.id);
+	// A pin is never seen by the diff (stage 5c-2): kept when it names a saved instance.
+	if (op.op === 'pin') return have.get(op.id)?.version !== undefined;
 	return false;
 }
 
@@ -378,8 +382,8 @@ type PageData = Record<string, unknown>;
 export const PAGE_JOURNAL = Symbol('page journal');
 
 /**
- * The wraps and unwraps the outline made on saved blocks since the last
- * save (decision B16), sent before the diff of everything else. One per
+ * The wraps, unwraps and pins the outline made on saved blocks since the
+ * last save (decision B16), sent before the diff of everything else. One per
  * page editor, shared with the outline through `PAGE_JOURNAL`.
  */
 export class PageJournal {
