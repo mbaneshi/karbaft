@@ -1,0 +1,46 @@
+{
+  "type": "lib_t_card_list",
+  "version": 1,
+  "label": "فهرست کارت‌ها",
+  "hint": "چند کارت در یک شبکه.",
+  "description": "A grid of cards, one per item of the list prop cards.",
+  "region": "page",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["cards"],
+    "properties": {
+      "cards": {
+        "type": "array",
+        "maxItems": 12,
+        "x-label": "کارت‌ها",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title"],
+          "properties": {
+            "title": {"type": "string", "maxLength": 160, "x-label": "عنوان", "x-translatable": true}
+          }
+        }
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "grid",
+      "label": "شبکه",
+      "body": {
+        "id": "list",
+        "type": "grid",
+        "props": {},
+        "bind": {"each": "{{props.cards}}"},
+        "children": [
+          {"id": "card", "type": "box", "props": {}, "children": [
+            {"id": "title", "type": "heading", "props": {"text": "{{item.title}}", "level": 3}}
+          ]}
+        ]
+      }
+    }
+  ],
+  "fixtures": [{"cards": [{"title": "یک"}, {"title": "دو"}]}]
+}

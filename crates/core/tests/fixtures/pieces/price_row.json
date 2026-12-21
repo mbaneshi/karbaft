@@ -1,0 +1,36 @@
+{
+  "type": "lib_t_price_row",
+  "version": 1,
+  "label": "ردیف قیمت",
+  "hint": "یک کادر با تیتر، متن و یک تصویر.",
+  "description": "A panel holding a heading, a text and one image the page chooses.",
+  "region": "page",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "x-order": ["title", "body"],
+    "required": ["title"],
+    "properties": {
+      "title": {"type": "string", "maxLength": 160, "x-label": "عنوان", "x-translatable": true},
+      "body": {"type": "string", "maxLength": 2000, "x-label": "متن", "x-widget": "markdown"}
+    }
+  },
+  "variants": [
+    {
+      "id": "card",
+      "label": "کارت",
+      "body": {
+        "id": "box",
+        "type": "box",
+        "props": {},
+        "children": [
+          {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 3}},
+          {"id": "body", "type": "text", "props": {"markdown": "{{props.body}}"}},
+          {"id": "media", "type": "slot", "props": {"name": "media"}}
+        ]
+      }
+    }
+  ],
+  "slots": [{"name": "media", "label": "تصویر", "accepts": ["image"], "max": 1}],
+  "fixtures": [{"title": "قیمت‌ها", "body": "متن"}]
+}

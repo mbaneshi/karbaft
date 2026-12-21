@@ -329,7 +329,7 @@ Kernel lines (estimate): about +60 (definition.rs +25, page.rs +8, node.rs +12, 
 
 Test helper (in `composition.rs`, a comment says why): every test installs its pieces under a type name unique to the test (`lib_t_<test>_<name>`), because the registry is process-wide (one process serves one database, ADR 0020) and tests in one binary share it.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[test] fn a_piece_round_trips_and_describes_itself() {
@@ -354,10 +354,10 @@ Test helper (in `composition.rs`, a comment says why): every test installs its p
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test composition`.
-- [ ] **Step 3: Implement** `PieceDef`, `PieceVariant`, `Region`, `PieceOwner`, `PieceDef::definition`, the registry (`RwLock<Vec<Entry>>` of `Arc<PieceDef>` with owner and a signature, like `source.rs`'s `SOURCES`), `install`, `remove`, `replace_library`, `piece`, `latest`, `versions`, `is_piece`, `with_drafts` (a `thread_local!` `RefCell<Vec<Arc<PieceDef>>>` and a guard that restores the previous list on drop). In `node.rs`: `page_accepts` gains the three piece rules before its `match`; `style_allowed` takes a piece as a page block and `slot` as nothing; `check_nesting` skips a parent that `is_piece` or is `slot`. `refuse_common` needs no edit (it calls `page_accepts`).
-- [ ] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test node --test layout --test page_change --test catalogue`. Expected: pass; `page_accepts_only_todays_nesting` and `no_walker_knows_the_two_levels_by_hand` unchanged.
-- [ ] **Step 5: Limit and commit.** `feat(site): pieces: the format, a registry by type and version, a scoped overlay (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test composition`.
+- [x] **Step 3: Implement** `PieceDef`, `PieceVariant`, `Region`, `PieceOwner`, `PieceDef::definition`, the registry (`RwLock<Vec<Entry>>` of `Arc<PieceDef>` with owner and a signature, like `source.rs`'s `SOURCES`), `install`, `remove`, `replace_library`, `piece`, `latest`, `versions`, `is_piece`, `with_drafts` (a `thread_local!` `RefCell<Vec<Arc<PieceDef>>>` and a guard that restores the previous list on drop). In `node.rs`: `page_accepts` gains the three piece rules before its `match`; `style_allowed` takes a piece as a page block and `slot` as nothing; `check_nesting` skips a parent that `is_piece` or is `slot`. `refuse_common` needs no edit (it calls `page_accepts`).
+- [x] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test node --test layout --test page_change --test catalogue`. Expected: pass; `page_accepts_only_todays_nesting` and `no_walker_knows_the_two_levels_by_hand` unchanged.
+- [x] **Step 5: Limit and commit.** `feat(site): pieces: the format, a registry by type and version, a scoped overlay (#670)`.
 
 Kernel lines (estimate): about +170 (composition.rs +150, node.rs +15, mod.rs +5).
 
