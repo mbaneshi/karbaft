@@ -946,9 +946,9 @@ git add crates web/dashboard && git commit -m "feat(site): one table of field me
 
 No new mechanism: this task reads the whole write path once more and closes any hole it finds in the kernel or the server, never in a test.
 
-- [ ] **Step 1:** Run `cargo test -p karb-server --test h0_safety --test binding_action --test forms --test module_pages && cargo test -p karb-core --test action`. Expected: all pass.
-- [ ] **Step 2:** Read `crates/server/src/action.rs` against the five checks of row 2 (closed, honeypot, limit, consent, actor) and write in the pull request, for each, the line that does it and the test that proves it.
-- [ ] **Step 3:** Confirm by search that nothing else runs `<x>.intake` for a visitor: `grep -rn "\.intake\"" crates/server/src` lists only `action.rs` and the unchanged booking and end-user paths (which run their own reviewed visitor commands, not intake). Record the output in the pull request.
+- [x] **Step 1:** Run `cargo test -p karb-server --test h0_safety --test binding_action --test forms --test module_pages && cargo test -p karb-core --test action`. Expected: all pass.
+- [x] **Step 2:** Read `crates/server/src/action.rs` against the five checks of row 2 (closed, honeypot, limit, consent, actor) and write in the pull request, for each, the line that does it and the test that proves it.
+- [x] **Step 3:** Confirm by search that nothing else runs `<x>.intake` for a visitor: `grep -rn "\.intake\"" crates/server/src` lists only `action.rs` and the unchanged booking and end-user paths (which run their own reviewed visitor commands, not intake). Record the output in the pull request.
 
 ### Task 14: The assistant and the dashboard set an action
 
@@ -961,7 +961,7 @@ The sentence: "A form may carry on.submit {command, input}: command is <target>.
 - **Action form.** Under a block whose entry has `acts`, a closed `<details>` «عمل فرم» showing the command as a select over `x-actions` (only the entry whose record equals the block's `target`, so in practice one) and, read only, the current `input` as a list of «فیلد ← خانهٔ فرم» rows. Setting the command writes `on.submit.command`; clearing it removes `on`. Editing `input` in the editor waits for form fields as nodes (map stage 5); the editor keeps an `input` it did not write.
 - **The diff and the card** as in Task 7, for `on` (label «عمل»).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[tokio::test] async fn the_assistant_can_set_an_action() {
@@ -978,9 +978,9 @@ it('an action change is shown on the card', ...)
 test('page editor: an action is sent as an on operation', ...)
 ```
 
-- [ ] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
+- [x] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
 - [ ] **Step 3: Screenshots** as Task 7 Step 5, for page-editor baselines with a form block.
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates web/dashboard && git commit -m "feat(dashboard): the owner and the assistant set a form's action; the card shows it (#670)"

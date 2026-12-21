@@ -26,6 +26,8 @@
 		props: { key: string; before: string; after: string }[];
 		/** What a block that reads shows, when it changes (UI primitives stage 4a). */
 		bind?: { before: string; after: string };
+		/** What a block that acts runs, when it changes (UI primitives stage 4b). */
+		on?: { before: string; after: string };
 	};
 
 	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
@@ -49,7 +51,8 @@
 					kind: 'added',
 					moved: false,
 					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) })),
-					bind: bindOf(undefined, b.bind)
+					bind: bindOf(undefined, b.bind),
+					on: bindOf(undefined, b.on)
 				});
 				continue;
 			}
@@ -59,8 +62,9 @@
 				.map((key) => ({ key, before: show(old.props[key]), after: show(b.props[key]) }));
 			const isMoved = moved.has(b.id);
 			const bind = bindOf(old.bind, b.bind);
-			const changed = props.length > 0 || bind !== undefined;
-			if (changed || isMoved) out.push({ id: b.id, kind: changed ? 'changed' : 'moved', moved: isMoved, props, bind });
+			const on = bindOf(old.on, b.on);
+			const changed = props.length > 0 || bind !== undefined || on !== undefined;
+			if (changed || isMoved) out.push({ id: b.id, kind: changed ? 'changed' : 'moved', moved: isMoved, props, bind, on });
 		}
 		for (const b of before.values()) if (!after.has(b.id)) out.push({ id: b.id, kind: 'removed', moved: false, props: [] });
 		return out;
@@ -162,6 +166,12 @@
 							<div class="prop" data-testid="bind-{d.id}"><strong>{UI.bindData}</strong>
 								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <Ltr code text={d.bind.before} /></div>{/if}
 								<div class="after">{AGENT.after}: <Ltr code text={d.bind.after} /></div>
+							</div>
+						{/if}
+						{#if d.on}
+							<div class="prop" data-testid="on-{d.id}"><strong>{UI.actData}</strong>
+								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <Ltr code text={d.on.before} /></div>{/if}
+								<div class="after">{AGENT.after}: <Ltr code text={d.on.after} /></div>
 							</div>
 						{/if}
 					</li>

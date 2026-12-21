@@ -1179,3 +1179,74 @@ async fn a_form_inside_the_tree_is_found_by_its_id() {
     let with_message = all.iter().filter(|l| l["message"] == "سلام از فرم").count();
     assert_eq!((all.len(), with_message), (2, 1));
 }
+
+// ---- Task 14: the assistant proposes an action ----
+
+/// A site with a page holding the lead form `f`, and an assistant that sets
+/// its action to `command` with a narrowed input, then answers.
+async fn assistant_acts(command: &str) -> (Site, Arc<FakeAi>, String, (StatusCode, Value)) {
+    let f = Arc::new(FakeAi::default());
+    let s = site_with(Capabilities::default().with_ai(f.clone())).await;
+    let id = page(
+        &s,
+        "contact",
+        json!([block("f", "form", json!({"target": "lead"}))]),
+    )
+    .await;
+    let on = submit_on(
+        command,
+        json!({"name": "{{form.name}}", "phone": "{{form.phone}}"}),
+    );
+    f.script.lock().unwrap().extend([
+        Ok(AiResponse {
+            content: String::new(),
+            tool_calls: vec![ToolCall {
+                id: "c1".into(),
+                name: "page__change".into(),
+                arguments: json!({"page_id": id, "ops": [{"op": "on", "id": "f", "on": on}]})
+                    .to_string(),
+            }],
+            usage: None,
+        }),
+        Ok(AiResponse {
+            content: "انجام شد.".into(),
+            tool_calls: vec![],
+            usage: None,
+        }),
+    ]);
+    let cookie = owner_cookie(&s).await;
+    let answer = chat(&s, &cookie, "فرم فقط نام و تلفن بفرستد").await;
+    (s, f, id, answer)
+}
+
+#[tokio::test]
+async fn the_assistant_can_set_an_action() {
+    let (s, _f, id, (status, body)) = assistant_acts("lead.intake").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let changeset = body["changeset_id"].as_str().expect("a changeset");
+    let view = s.state.changesets.get(changeset).await.unwrap().unwrap();
+    assert_eq!(view.status, "proposed");
+    let after = &view.changes[0].after.doc.sections[0].blocks[0];
+    assert_eq!(
+        after.on,
+        Some(json!({"submit": {"command": "lead.intake",
+            "input": {"name": "{{form.name}}", "phone": "{{form.phone}}"}}}))
+    );
+    // Proposed, not applied.
+    let stored: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&s.state.pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains("\"on\""), "{stored}");
+}
+
+#[tokio::test]
+async fn the_assistant_cannot_set_an_owner_command() {
+    let (_s, f, _id, (status, body)) = assistant_acts("lead.delete").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["changeset_id"].is_null(), "{body}");
+    let seen = f.seen.lock().unwrap();
+    let after_tool = format!("{:?}", seen.last().unwrap());
+    assert!(after_tool.contains("on.command"), "{after_tool}");
+}

@@ -53,7 +53,15 @@ export const FIELDS: Record<string, string> = {
 	'bind.where': 'This filter is not right for this data source.',
 	'bind.limit': "The number is outside this data source's limit.",
 	'bind.count': 'A page may hold at most eight blocks that read data.',
-	'node.bind': 'This block reads no data and takes no data settings.'
+	'node.bind': 'This block reads no data and takes no data settings.',
+	'on.shape': "This form's action settings are not right.",
+	'on.command': 'A form may only record a request a visitor sends.',
+	'on.target': "The form's action must be the form's own destination.",
+	'on.input': 'The form cannot send this field; the site sets the page and the consent itself.',
+	'expr.path': 'This must be one plain path such as {{form.name}}.',
+	'expr.root': 'This path may only name a box of this form.',
+	'expr.field': 'This box is not on the form.',
+	'node.on': 'This block runs nothing and takes no action settings.'
 };
 
 export const MIN_LENGTH_SHORT = 'Shorter than allowed.';

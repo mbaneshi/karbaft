@@ -34,6 +34,8 @@ export interface FieldSchema {
 	'x-style'?: { section: ObjectSchema; block: ObjectSchema };
 	/** On a `blocks` field: the public sources a block that reads may name (UI primitives stage 4a). */
 	'x-sources'?: SourceInfo[];
+	/** On a `blocks` field: the intake commands a form may run (UI primitives stage 4b). */
+	'x-actions'?: ActionInfo[];
 	/** An object field's own fields: the form shows them as a group. */
 	properties?: Record<string, FieldSchema>;
 	/** On an object field: its fields in form order. */
@@ -62,6 +64,22 @@ export interface BlockDef {
 	description?: string;
 	/** What the block reads (UI primitives stage 4a): its source and how its props make the default. */
 	reads?: BlockReads;
+	/** What the block runs when a visitor submits it (UI primitives stage 4b). */
+	acts?: BlockActs;
+}
+
+/** An intake command a form may run, with its record's label. */
+export interface ActionInfo {
+	command: string;
+	label: string;
+}
+
+export interface BlockActs {
+	/** The prop naming the intake record (`target` on the form). */
+	target_prop: string;
+	/** The fields the block's template posts. */
+	posts: string[];
+	consent_variants: string[];
 }
 
 /** A public source a block may read: its filters and its maximum. */
