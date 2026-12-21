@@ -779,12 +779,12 @@ What the owner gets (switch on, or a container on the page):
 
 **Files:** Modify `web/dashboard/e2e/content.spec.ts`.
 
-- [ ] **Step 1: Write two tests,** each pressing «فرم» first (the editor opens on the conversation, #653):
+- [x] **Step 1: Write two tests,** each pressing «فرم» first (the editor opens on the conversation, #653):
   - `page editor: wrapping two blocks sends one wrap operation`: the mock answers `GET /v1/settings/layout` with `{"enabled": true}`; open `/e/page/about`; press «فرم»; in «بخش ۲» tick «انتخاب» on its two blocks; press «پشته» under «گذاشتن در»; save; the body sent to `page.change` is `{page_id: 'about', version: 2, ops: [{op: 'wrap', ids: [..the two ids..], node: {id: expect.any(String), type: 'stack', props: {}}}]}`.
   - `page editor: with the page builder off nothing new is offered`: the mock answers 404 for the layout group; press «فرم»; no «انتخاب» checkbox, no «گذاشتن در», and the picker in «بخش ۱» lists no «پشته», «شبکه», «کادر» (it lists «تیتر», «دکمه», «خط جداکننده», B13).
   Existing tests and their screenshots are untouched (the mock's catalogue fixture gains the six entries only if it is generated from the server; check where `mock(page)` gets `x-blocks` and, if it is a hand-written list, add the six there for the first test only).
-- [ ] **Step 2: Run under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; pnpm -C /Users/bm/svelte-rust-stack/.worktrees/ui-stage5b-layout-edit/web/dashboard exec playwright test e2e/content.spec.ts e2e/settings.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
-- [ ] **Step 3: Commit.** `test(dashboard): the outline sends wrap; nothing new with the builder off (#670)`.
+- [x] **Step 2: Run under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; pnpm -C /Users/bm/svelte-rust-stack/.worktrees/ui-stage5b-layout-edit/web/dashboard exec playwright test e2e/content.spec.ts e2e/settings.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
+- [x] **Step 3: Commit.** `test(dashboard): the outline sends wrap; nothing new with the builder off (#670)`.
 
 ### Task 16: Records, the limit, the draft pull request
 
