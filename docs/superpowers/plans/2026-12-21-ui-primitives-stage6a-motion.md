@@ -327,7 +327,7 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 
 **Files:** Modify `crates/server/tests/motion.rs`.
 
-- [ ] **Step 1: Write the test:**
+- [x] **Step 1: Write the test:**
 
 ```rust
 #[tokio::test] async fn motion_adds_no_script() {
@@ -337,9 +337,9 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 }
 ```
 
-- [ ] **Step 2: Run** `cargo test -p karb-server --test motion --test public`. Expected: pass.
-- [ ] **Step 3: The guards once more.** The whole list of the "Behaviour does not change" constraint: `cargo test -p karb-server --test language_public --test page_snapshots --test scale_snapshots --test binding_snapshots --test catalogue_snapshots --test layout_render --test node_style --test compositions --test twins` (`--test proof_site` on 5e); `cargo test -p karb-core --test theme_scale --test layout --test node`. `git status`: only the files of Tasks 1 to 4 changed, and among fixtures only `schemas.json`.
-- [ ] **Step 4: Commit.** `test(site): motion adds no script (#670)`.
+- [x] **Step 2: Run** `cargo test -p karb-server --test motion --test public`. Expected: pass.
+- [x] **Step 3: The guards once more.** The whole list of the "Behaviour does not change" constraint: `cargo test -p karb-server --test language_public --test page_snapshots --test scale_snapshots --test binding_snapshots --test catalogue_snapshots --test layout_render --test node_style --test compositions --test twins` (`--test proof_site` on 5e); `cargo test -p karb-core --test theme_scale --test layout --test node`. `git status`: only the files of Tasks 1 to 4 changed, and among fixtures only `schemas.json`.
+- [x] **Step 4: Commit.** `test(site): motion adds no script (#670)`.
 
 ### Task 5: The assistant
 

@@ -247,3 +247,30 @@ async fn every_motion_step_passes_the_reduced_motion_check() {
         }
     }
 }
+
+/// Script on a page: the number of `<script` and the bytes of decorative
+/// script (the measure of `public.rs: public_chrome_icon_switch_and_script_budget`).
+fn scripts(html: &str) -> (usize, usize) {
+    let decorative = html
+        .split("<script")
+        .skip(1)
+        .filter(|s| !s.starts_with(" data-bazdid"))
+        .map(|s| s.find("</script>").unwrap())
+        .sum();
+    (html.matches("<script").count(), decorative)
+}
+
+#[tokio::test]
+async fn motion_adds_no_script() {
+    let moving = setup(fixture_page(true)).await;
+    let still = setup(fixture_page(false)).await;
+    for motion in ["subtle", "expressive"] {
+        moving.set_theme(json!({"motion": motion})).await;
+        still.set_theme(json!({"motion": motion})).await;
+        let a = moving.get("/motion").await;
+        let b = still.get("/motion").await;
+        assert!(a.contains("karb-enter-rise"), "the motion page moves");
+        assert_eq!(scripts(&a), scripts(&b), "{motion}");
+        assert!(scripts(&a).1 < 2048, "{:?}", scripts(&a));
+    }
+}
