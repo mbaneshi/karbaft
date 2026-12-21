@@ -20,7 +20,9 @@
 
 	const tz = $derived(knownTz(field['x-timezone']));
 	const local = $derived(toLocal(value, tz));
-	const hint = $derived(tz === 'Asia/Tehran' ? UI.timeInIran : timeIn(tz));
+	const zone = $derived(tz === 'Asia/Tehran' ? UI.timeInIran : timeIn(tz));
+	// Hour and minute wait for a day (#176): say so, instead of two silent disabled selects.
+	const hint = $derived(local ? zone : `${zone}. ${UI.dayFirst}`);
 
 	const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: two(h) }));
 	// Five-minute steps, plus the stored minute when it falls between them.
