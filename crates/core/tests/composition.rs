@@ -996,9 +996,9 @@ async fn a_used_version_cannot_be_removed() {
             .is_err()
     );
     assert_eq!(rows(&s).await.len(), 1);
-    let del_page = json!({"id": page, "version": 1});
+    let detach = json!({"page_id": page, "version": 1, "ops": [{"op": "detach", "id": "pr1"}]});
     s.commands
-        .run(&s.owner, "page.delete", del_page)
+        .run(&s.owner, "page.change", detach)
         .await
         .unwrap();
     s.commands

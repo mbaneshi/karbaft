@@ -736,3 +736,38 @@ fn a_version_round_trips_and_is_absent_by_default() {
         assert!(!any_key(&back, "version"), "{pack}/{}", page["slug"]);
     }
 }
+
+#[test]
+fn the_layout_switch_gates_new_pieces_only() {
+    karb_module_blocks::install();
+    let t = "lib_t_switch_row";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/pieces/price_row.json");
+    let mut p: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    p["type"] = json!(t);
+    let owner = karb_core::site::composition::PieceOwner::Module("t".into());
+    karb_core::site::composition::install(owner, serde_json::from_value(p).unwrap()).unwrap();
+    let inst = json!({"id": "pr1", "type": t, "version": 1, "props": {"title": "x"}});
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    let empty: Page = serde_json::from_value(page_of(json!([text("t1")]))).unwrap();
+    let add =
+        ops(json!([{"op": "add", "parent": "section-1", "after": "t1", "node": inst.clone()}]));
+    let e = apply(&empty, &add, None).unwrap_err();
+    let got: Vec<(String, String)> = e.codes.into_iter().collect();
+    assert_eq!(
+        got,
+        [("/ops/0/node/type".to_owned(), "layout.off".to_owned())]
+    );
+    let stored: Page = serde_json::from_value(page_of(json!([text("t1"), inst]))).unwrap();
+    for op in [
+        json!({"op": "pin", "id": "pr1", "version": 1}),
+        json!({"op": "set", "id": "pr1", "props": {"title": "y"}}),
+        json!({"op": "style", "id": "pr1", "style": {"space_after": "l"}}),
+        json!({"op": "move", "id": "pr1", "parent": "section-1", "after": null}),
+        json!({"op": "detach", "id": "pr1"}),
+        json!({"op": "remove", "id": "pr1"}),
+    ] {
+        let r = apply(&stored, &ops(json!([op.clone()])), None);
+        assert!(r.is_ok(), "{op}: {:?}", r.err().map(|e| e.codes));
+    }
+}

@@ -537,7 +537,7 @@ Shared cases (`page_ops.json`; the file gains `"pieces": [ .. ]`, test pieces th
 
 The index's case "pin a stored hero to its version 2" needs 5d's twins; it moves to 5d.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // page_change.rs
@@ -558,10 +558,10 @@ The index's case "pin a stored hero to its version 2" needs 5d's twins; it moves
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `Pin` (found, `is_piece`, the version known through `composition::piece`, set), `Detach` (found, `is_piece`, `expand::detached`, replaced in place; with the registry missing the version: `composition.version`); `check_new` refuses `version` on a non-piece and requires it on a piece (`composition.version` at `/version`), and accepts `slot` children only under a piece; the gate refuses an `add` whose node or descendants `is_piece` (P13); `Bind` op allowed on a `stack` or `grid` (the content is checked by `repeat_errors` at the end); `KINDS` twelve in `change.rs`, `page_ops.json` and `pageOps.ts`; `PageChange::DESCRIPTION` and the `INSTRUCTIONS` kinds list name twelve; `pinDoc` in TypeScript (sets `version` on the instance).
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test page_change --test layout --test agent_turn --test composition && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass; `the_kinds_are_the_shared_kinds`, `every_kind_has_a_case`, `the_assistant_and_the_editor_offer_the_same_ops` and the vitest kinds test agree on twelve; the three "diff" cases pass `diffDoc` (an instance is a block with children and a `version`: `diffDoc` must carry `version` on a new node; add that in the same step if the case fails).
-- [ ] **Step 5: Limit and commit.** `feat(site): pin and detach; placing a piece is an add with a version (#670)`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** `Pin` (found, `is_piece`, the version known through `composition::piece`, set), `Detach` (found, `is_piece`, `expand::detached`, replaced in place; with the registry missing the version: `composition.version`); `check_new` refuses `version` on a non-piece and requires it on a piece (`composition.version` at `/version`), and accepts `slot` children only under a piece; the gate refuses an `add` whose node or descendants `is_piece` (P13); `Bind` op allowed on a `stack` or `grid` (the content is checked by `repeat_errors` at the end); `KINDS` twelve in `change.rs`, `page_ops.json` and `pageOps.ts`; `PageChange::DESCRIPTION` and the `INSTRUCTIONS` kinds list name twelve; `pinDoc` in TypeScript (sets `version` on the instance).
+- [x] **Step 4: Run.** `cargo test -p karb-core --test page_change --test layout --test agent_turn --test composition && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass; `the_kinds_are_the_shared_kinds`, `every_kind_has_a_case`, `the_assistant_and_the_editor_offer_the_same_ops` and the vitest kinds test agree on twelve; the three "diff" cases pass `diffDoc` (an instance is a block with children and a `version`: `diffDoc` must carry `version` on a new node; add that in the same step if the case fails).
+- [x] **Step 5: Limit and commit.** `feat(site): pin and detach; placing a piece is an add with a version (#670)`.
 
 Kernel lines (estimate): about +90 (change.rs +85, turn.rs +2).
 
