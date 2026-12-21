@@ -26,6 +26,10 @@ pub struct Block {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
     pub props: Value,
+    /// The piece version an instance is linked to (UI primitives stage 5c);
+    /// absent on every other block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     /// Steps of the site's scales (`space_after`, `hide_below`,
     /// `hide_from`); absent when none is set. Read leniently: a style this
     /// binary cannot read is dropped, never the block.

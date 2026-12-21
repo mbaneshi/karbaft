@@ -22,6 +22,8 @@ use std::collections::HashSet;
 pub const ROOT_ID: &str = "";
 pub const PAGE: &str = "page";
 pub const SECTION: &str = "section";
+/// A piece instance's child that fills one of its slots (stage 5c).
+pub const SLOT: &str = "slot";
 /// RFC §5.4 limits, checked by [`check_limits`].
 pub const MAX_DEPTH: usize = 8;
 pub const MAX_NODES: usize = 400;
@@ -38,6 +40,9 @@ pub struct Node {
     /// An object; `{}` for the root and a section without an anchor.
     #[serde(default)]
     pub props: Value,
+    /// The piece version an instance is linked to (stage 5c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
     /// What a block that reads shows (map stage 4); refused on any other
@@ -191,6 +196,7 @@ impl Node {
             type_: type_.to_owned(),
             variant,
             props,
+            version: None,
             style: None,
             bind: None,
             on: None,
@@ -481,6 +487,7 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
 /// A stored block and its children as nodes.
 fn block_node(b: &Block) -> Node {
     let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
+    n.version = b.version;
     n.style = b.style.filter(|s| *s != Style::default());
     n.bind = b.bind.clone();
     n.on = b.on.clone();
@@ -498,6 +505,7 @@ fn node_block(parent: &str, b: &Node) -> Result<Block, FieldErrors> {
         type_: b.type_.clone(),
         variant: b.variant.clone(),
         props: b.props.clone(),
+        version: b.version,
         style: b.style.filter(|s| *s != Style::default()),
         bind: b.bind.clone(),
         on: b.on.clone(),

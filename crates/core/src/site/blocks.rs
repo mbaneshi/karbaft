@@ -161,6 +161,7 @@ impl BlockDef {
                     label: v.label.to_owned(),
                     hint: v.hint.to_owned(),
                     description: v.description.to_owned(),
+                    body: None,
                 })
                 .collect(),
             slots: Vec::new(),
@@ -242,7 +243,7 @@ static TABLE: RwLock<Table> = RwLock::new(Table {
 });
 
 /// Types the kernel keeps: its chrome blocks and the page tree's nodes.
-const KERNEL_TYPES: [&str; 4] = ["header", "footer", "page", "section"];
+const KERNEL_TYPES: [&str; 5] = ["header", "footer", "page", "section", "slot"];
 
 fn entry(owner: Owner, b: ModuleBlock) -> Entry {
     let signature = describe_entry(&b.def, &b.fixture).to_string() + b.group_label;

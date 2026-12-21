@@ -152,6 +152,7 @@ fn boxed(id: &str, children: Vec<Node>) -> Node {
         type_: "box".into(),
         variant: None,
         props: json!({}),
+        version: None,
         style: None,
         bind: None,
         on: None,

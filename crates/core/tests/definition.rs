@@ -526,3 +526,22 @@ fn the_catalogue_says_what_a_form_runs() {
     let errors = check_schema(&schema);
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+#[test]
+fn a_slot_declares_name_label_accepts_and_max() {
+    use karb_core::definition::SlotDecl;
+    let v = json!({"name": "media", "label": "تصویر", "accepts": ["image"], "max": 1});
+    let s: SlotDecl = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(
+        s,
+        SlotDecl {
+            name: "media".into(),
+            label: "تصویر".into(),
+            accepts: vec!["image".into()],
+            max: 1
+        }
+    );
+    assert_eq!(serde_json::to_value(&s).unwrap(), v);
+    let extra = json!({"name": "media", "label": "تصویر", "accepts": ["image"], "max": 1, "x": 1});
+    assert!(serde_json::from_value::<SlotDecl>(extra).is_err());
+}

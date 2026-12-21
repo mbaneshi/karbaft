@@ -715,3 +715,24 @@ fn the_layout_switch_gates_new_containers_only() {
         assert!(r.is_ok(), "{allowed}: {:?}", r.err());
     }
 }
+
+// --- pieces (UI primitives stage 5c, #670) -----------------------------------
+
+#[test]
+fn a_version_round_trips_and_is_absent_by_default() {
+    karb_module_blocks::install();
+    let b = json!({"id": "pr1", "type": "text", "version": 3, "props": {"markdown": "x"}});
+    let doc_v = json!({"sections": [{"blocks": [b]}]});
+    let doc: PageDoc = serde_json::from_value(doc_v.clone()).unwrap();
+    assert_eq!(doc.sections[0].blocks[0].version, Some(3));
+    assert_eq!(serde_json::to_value(&doc).unwrap(), doc_v);
+    let tree = doc.to_node();
+    assert_eq!(tree.find("pr1").unwrap().1.version, Some(3));
+    let back = PageDoc::from_node(&tree).unwrap();
+    assert_eq!(serde_json::to_value(back).unwrap(), doc_v);
+    for (pack, page) in pack_pages() {
+        let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+        let back = serde_json::to_value(PageDoc::from_node(&doc.to_node()).unwrap()).unwrap();
+        assert!(!any_key(&back, "version"), "{pack}/{}", page["slug"]);
+    }
+}
