@@ -284,7 +284,10 @@ fn an_unknown_version_expands_to_none() {
 #[test]
 fn expanded_is_the_identity_without_pieces() {
     blocks();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5");
     let mut n = 0;
     for d in std::fs::read_dir(root).unwrap() {
         let f = d.unwrap().path().join("pack.json");
@@ -1083,7 +1086,10 @@ fn a_templated_type_without_a_version_is_its_template() {
     assert!(!is_instance("hero", false) && is_instance("hero", true));
     assert!(!has_template("lib_t_none") && !is_instance("text", true));
     // Every pack page checks as it did: the heroes there carry no version.
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5");
     let mut n = 0;
     for d in std::fs::read_dir(root).unwrap() {
         let Ok(text) = std::fs::read_to_string(d.unwrap().path().join("pack.json")) else {

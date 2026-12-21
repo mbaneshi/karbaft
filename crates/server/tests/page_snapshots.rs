@@ -9,6 +9,13 @@
 //! template, the markdown renderer, a pack) refreshes them with
 //! `UPDATE_GOLDEN=1 cargo test -p karb-server --test page_snapshots` and
 //! says so in its pull request.
+//!
+//! The pack snapshots read `tests/fixtures/packs-before-stage5/`: byte for
+//! byte copies of the eight pack files as they were before stage 5d-2 moved
+//! the packs to version 2 (#670). Those copies are never edited: they are
+//! the stored data of every site that applied a pack before, and keep
+//! `packs.txt` and `pack_fields.txt` guarding the renderer. The live packs
+//! have their own snapshot, `packs_v2.txt`.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use axum::{
@@ -57,9 +64,20 @@ async fn demo_site() -> (Router, tempfile::TempDir, karb_server::app::AppState) 
     (app, dir, state)
 }
 
+/// Today's pack files, frozen before the packs moved to version 2 (stage
+/// 5d-2): what sites that applied a pack hold, so the three snapshots above
+/// keep guarding the renderer.
 fn pack_dirs() -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
+    dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/packs-before-stage5"))
+}
+
+/// The packs as shipped now, under `packs/` (version 2 since stage 5d-2).
+fn live_pack_dirs() -> Vec<PathBuf> {
+    dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"))
+}
+
+fn dirs_under(root: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.join("pack.json").is_file())

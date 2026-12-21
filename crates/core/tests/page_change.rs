@@ -321,7 +321,10 @@ fn the_end_check_reports_page_pointers() {
 #[test]
 fn a_props_change_stores_the_page_exactly_as_before() {
     karb_module_blocks::install();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental/pack.json");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5/dental/pack.json");
     let pack: Value = serde_json::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
     let home: Page = serde_json::from_value(pack["pages"][0].clone()).unwrap();
     let first = home.doc.blocks().next().unwrap().id.clone();

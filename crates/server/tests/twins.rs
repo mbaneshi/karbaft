@@ -379,7 +379,10 @@ async fn a_stored_block_without_a_version_renders_its_template() {
 #[tokio::test]
 async fn pinning_a_block_to_its_twin_and_back_is_lossless() {
     let t = setup().await;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental");
+    // Today's dental pack, frozen before the packs moved to version 2 (stage
+    // 5d-2): its hero and cards are templates, as on a site that applied it.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/packs-before-stage5/dental");
     let pack = karb_server::pack::from_path(&dir).unwrap();
     let vars = karb_server::pack::PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),

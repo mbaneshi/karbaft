@@ -629,7 +629,10 @@ fn words(html: &str) -> Vec<String> {
 #[tokio::test]
 async fn two_sites_with_the_same_content_and_different_layouts_differ() {
     use karb_server::pack::{self, PackVars};
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/professional");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/packs-before-stage5/professional");
     let p = pack::from_path(&dir).unwrap();
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
