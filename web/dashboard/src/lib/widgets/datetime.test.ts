@@ -44,5 +44,7 @@ describe('DateTime widget', () => {
 	it('has no time to pick before a day is chosen', () => {
 		render(DateTime, { id: 'f-at', label: 'زمان انتشار', field, value: '' });
 		expect(screen.getByLabelText(UI.hour)).toBeDisabled();
+		// and says why, instead of two silent disabled selects (#176)
+		expect(screen.getByText(`${UI.timeInIran}. ${UI.dayFirst}`)).toBeInTheDocument();
 	});
 });
