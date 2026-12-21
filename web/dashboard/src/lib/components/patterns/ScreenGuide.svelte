@@ -2,8 +2,13 @@
 	import Button from '../Button.svelte';
 	import { GUIDE_UI, type ScreenGuideText } from '$lib/messages/guides';
 
-	/** Why this screen exists, an example and three steps. Closed once, it stays closed for that address. */
-	let { path, text }: { path: string; text: ScreenGuideText } = $props();
+	/**
+	 * Why this screen exists, an example, how it links to the others (when it
+	 * is part of a family) and three steps. Closed once, it stays closed for
+	 * that address. `shown` is the line the page header already shows: the
+	 * guide does not repeat it.
+	 */
+	let { path, text, shown }: { path: string; text: ScreenGuideText; shown?: string } = $props();
 
 	const key = $derived(`karb.guide.${path}`);
 	function seen(k: string): boolean {
@@ -30,8 +35,9 @@
 
 {#if open}
 	<section class="guide" aria-label={GUIDE_UI.what}>
-		<p class="why">{text.why}</p>
+		{#if text.why !== shown}<p class="why">{text.why}</p>{/if}
 		<p class="example"><strong>{GUIDE_UI.example}</strong> <span>{text.example}</span></p>
+		{#if text.related}<p class="related">{text.related}</p>{/if}
 		<ol>
 			{#each text.steps as step (step)}<li>{step}</li>{/each}
 		</ol>

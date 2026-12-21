@@ -74,6 +74,7 @@ export const UI = {
 	hour: 'Hour',
 	minute: 'Minute',
 	timeInIran: 'Iran time',
+	dayFirst: 'Pick the day first, then the time.',
 	revisions: 'History',
 	restore: 'Restore',
 	restoredNotice: 'This version was restored but is not saved yet.'

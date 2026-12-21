@@ -77,6 +77,7 @@ export const UI = bilingual({
 	hour: 'ساعت',
 	minute: 'دقیقه',
 	timeInIran: 'به وقت ایران',
+	dayFirst: 'اول روز را انتخاب کنید، بعد ساعت را.',
 	revisions: 'تاریخچه',
 	restore: 'بازگردانی',
 	restoredNotice: 'این نسخه بازگردانده شد، اما هنوز ذخیره نشده است.'

@@ -101,6 +101,35 @@
 	});
 	let confirming = $state(false);
 
+	/**
+	 * Cancel and Esc (#176): a form nothing was typed into closes at once; a
+	 * changed one asks first. The baseline is the draft once the fields have
+	 * mounted (widgets may normalise it), and again after each save.
+	 */
+	let baseline = '';
+	const snapshot = () => JSON.stringify($state.snapshot(draft));
+	let discarding = $state(false);
+	function cancel() {
+		if (!oncancel) return;
+		if (snapshot() === baseline) oncancel();
+		else discarding = true;
+	}
+	/**
+	 * Esc acts like Cancel. An open list, menu or date picker owns Esc first:
+	 * its popup is portalled (the key never reaches the form) or its focused
+	 * control says `aria-expanded="true"`; a handled key is `defaultPrevented`.
+	 * Once the form takes Esc it stops there, so a sheet around the form
+	 * (whose Esc listener sits on the document) does not close as well. While
+	 * a question is open, Esc belongs to the question.
+	 */
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || e.defaultPrevented || !oncancel || busy || discarding || confirming) return;
+		if ((e.target as HTMLElement | null)?.closest?.('[aria-expanded="true"]')) return;
+		e.preventDefault();
+		e.stopPropagation();
+		cancel();
+	}
+
 	/** The command's `data`: the full original, with the form's fields on top; empty fields are left out. */
 	function payload(): Record<string, unknown> {
 		const form = $state.snapshot(draft) as Draft;
@@ -147,6 +176,7 @@
 			} else {
 				const r = await run(command, { id, data, version: ver });
 				ver = Number(r.version);
+				baseline = snapshot();
 				onsaved?.({ id: id!, version: ver, data });
 			}
 		} catch (err) {
@@ -174,6 +204,7 @@
 	}
 
 	onMount(() => {
+		baseline = snapshot();
 		if (autofocus && fieldNames[0]) document.getElementById(`${idPrefix}f-${fieldNames[0]}`)?.focus();
 	});
 
@@ -183,7 +214,9 @@
 	};
 </script>
 
-<form class="entity-form" novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit}>
+<!-- Esc from any field inside the form is Cancel; the fields stay the interactive elements. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<form class="entity-form" novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
 	{#if failure}
 		<div class="failure" role="alert">
 			<p>{failure}</p>
@@ -233,13 +266,28 @@
 
 	<div class="actions">
 		<Button type="submit" variant="primary" loading={busy} disabled={!command}>{PATTERNS.save}</Button>
-		{#if oncancel}<Button variant="quiet" onclick={oncancel}>{PATTERNS.cancel}</Button>{/if}
+		{#if oncancel}<Button variant="quiet" onclick={cancel}>{PATTERNS.cancel}</Button>{/if}
 		{#if !isNew && entity.commands.delete}
 			<span class="spacer"></span>
 			<Button variant="danger" disabled={busy} onclick={() => (confirming = true)}>{PATTERNS.delete}</Button>
 		{/if}
 	</div>
 </form>
+
+{#if oncancel}
+	<Dialog bind:open={discarding} title={PATTERNS.discardTitle} description={PATTERNS.discardText}>
+		{#snippet actions()}
+			<Button variant="primary" onclick={() => (discarding = false)}>{PATTERNS.keepEditing}</Button>
+			<Button
+				variant="quiet"
+				onclick={() => {
+					discarding = false;
+					oncancel?.();
+				}}>{PATTERNS.discard}</Button
+			>
+		{/snippet}
+	</Dialog>
+{/if}
 
 {#if !isNew && entity.commands.delete}
 	<Dialog bind:open={confirming} title={PATTERNS.confirmDelete(title || entity.label)} description={PATTERNS.confirmDeleteText}>
