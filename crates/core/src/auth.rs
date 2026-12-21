@@ -61,6 +61,14 @@ impl Actor {
         }
     }
 
+    /// The kernel running a declared job: the system actor holding exactly `perms`.
+    pub fn job(perms: &[&str]) -> Actor {
+        Actor {
+            perms: perms.iter().map(|p| (*p).to_owned()).collect(),
+            ..Actor::system()
+        }
+    }
+
     /// An anonymous public caller holding exactly `perms` (normally
     /// `ModuleRegistry::intake_perms`).
     pub fn visitor(perms: Vec<String>) -> Actor {

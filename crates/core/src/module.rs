@@ -10,6 +10,7 @@ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
+use crate::jobs::JobDecl;
 use crate::module_db::Db;
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
@@ -127,6 +128,7 @@ pub struct ModuleBuilder {
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
+    jobs: Vec<JobDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
 }
 
@@ -187,6 +189,11 @@ impl ModuleBuilder {
     /// A place for a built browser app (ADR 0027); checked at boot.
     pub fn app_mount(&mut self, mount: AppMount) {
         self.mounts.push(mount);
+    }
+
+    /// A job: a command run on a schedule, as the system actor.
+    pub fn job(&mut self, job: JobDecl) {
+        self.jobs.push(job);
     }
 
     /// `(name, source)`; every name starts `<module id>/`.
@@ -312,6 +319,7 @@ struct ModuleInfo {
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
+    jobs: Vec<JobDecl>,
 }
 
 struct Inner {
@@ -447,6 +455,7 @@ impl ModuleRegistry {
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
+                jobs: Vec::new(),
                 blocks: Vec::new(),
             };
             module.register(&mut builder);
@@ -655,6 +664,7 @@ impl ModuleRegistry {
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
+                jobs: builder.jobs,
             });
         }
 
@@ -757,6 +767,14 @@ impl ModuleRegistry {
     pub fn app_mounts(&self) -> Vec<(String, AppMount)> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.mounts.iter().map(|a| (m.manifest.id.clone(), *a)))
+            .collect()
+    }
+
+    /// Every module's jobs as `(module, job)`, enabled or not, like
+    /// [`Self::public_pages`].
+    pub fn jobs(&self) -> Vec<(String, JobDecl)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.jobs.iter().map(|j| (m.manifest.id.clone(), *j)))
             .collect()
     }
 

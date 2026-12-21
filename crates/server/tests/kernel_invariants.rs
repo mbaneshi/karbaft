@@ -45,6 +45,7 @@ const INFRASTRUCTURE: &[&str] = &[
     "notify_link_codes",
     "chat_link_code",
     "outbox",
+    "job_state",
     "agent_message",
     "bot_turn",
     "ai_invocation",
@@ -68,10 +69,12 @@ const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+/// `job.list`: the state of each job, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
+    "job.list",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -785,6 +788,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
+        "job.list" => json!({}),
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         // A staff booking into a free slot of its own clinic.
@@ -1069,6 +1073,19 @@ async fn prepare(w: &World, name: &str) -> Value {
             .await
             .unwrap();
             json!({"id": "k1-failed"})
+        }
+        // A declared job to pause; the table is infrastructure, so the
+        // fixture writes the row the boot would have written.
+        "job.pause" => {
+            sqlx::query(
+                "INSERT INTO job_state (name, module, command, every_secs, next_due_at)
+                 VALUES ('k1.job', 'k1', 'k1.noop', 60, ?)",
+            )
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"name": "k1.job", "on": true})
         }
         // The agent engine's human commands.
         // K1 exercises only the reject path here: approving runs another
@@ -1474,6 +1491,11 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Not read only: inserts a notify_link_codes row, classed as infrastructure,
     // so the probe cannot see it. The cause is unchecked.
     "notify.link_code",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    "job.list",
+    // Not read only: sets a flag in job_state, classed as infrastructure, and
+    // appends its event, so the probe sees no business change.
+    "job.pause",
 ];
 
 /// K1 companion: a command that changes business data writes at least one
