@@ -26,6 +26,7 @@ use karb_core::{
     outbox,
     payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
+    proposal::Proposals,
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
@@ -66,6 +67,9 @@ pub struct AppState {
     pub entities: EntityStore,
     /// Queued agent writes awaiting a person's approval.
     pub changesets: Changesets,
+    pub proposals: Proposals,
+    /// Everything waiting for a person: proposals, changesets and module sources.
+    pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
@@ -255,6 +259,28 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
         "bind is a loopback address but trust_proxy is false: behind a reverse proxy every \
          visitor shares one form rate limit; set trust_proxy = true",
     )
+}
+
+/// The kernel's own jobs, under the module name `kernel`.
+fn kernel_jobs() -> Vec<(String, karb_core::jobs::JobDecl)> {
+    use karb_core::jobs::JobDecl;
+    [
+        JobDecl {
+            name: "proposal.sweep",
+            command: "proposal.sweep",
+            every: Duration::from_secs(600),
+            perms: &["proposal:system"],
+        },
+        JobDecl {
+            name: "inbox.notice",
+            command: "inbox.notice",
+            every: Duration::from_secs(1800),
+            perms: &["inbox:system"],
+        },
+    ]
+    .into_iter()
+    .map(|d| ("kernel".to_owned(), d))
+    .collect()
 }
 
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
@@ -603,13 +629,23 @@ async fn build_parts(
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
-    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids).await?;
+    let proposals = Proposals::new(pool.clone(), clock.clone());
+    proposals.register_commands(&mut commands);
+    let engine =
+        crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids, &proposals).await?;
     register_engine_commands(
         &mut commands,
         engine.approvals.clone(),
         engine.control.clone(),
         engine.budgets.clone(),
     );
+    // Two sources of the kernel's own, then whatever modules declare. A
+    // duplicate source name stops the boot with the kernel's message.
+    let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
+        vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
+    sources.extend(modules.inbox_sources());
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
+    karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
     let commands = Arc::new(commands);
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
@@ -618,12 +654,12 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
         commands.clone(),
-        modules.jobs(),
+        kernel_jobs().into_iter().chain(modules.jobs()).collect(),
     )?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
-    // An approved engine command runs through the registry too.
-    engine.bind(&commands);
+    // An approved proposal runs its command through the registry too.
+    proposals.bind(&commands);
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
@@ -694,6 +730,8 @@ async fn build_parts(
         modules: Arc::new(modules),
         entities,
         changesets,
+        proposals,
+        inbox,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
