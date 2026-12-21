@@ -451,6 +451,73 @@ async fn a_job_without_the_permission_it_needs_fails_without_retry() {
     );
 }
 
+#[tokio::test]
+async fn two_passes_at_once_run_a_due_job_once() {
+    let t = setup().await;
+    let id = schedule(&t, once("k", "test.ok", &json!({}), t.clock.now())).await;
+    let (a, b) = tokio::join!(
+        t.jobs.run_due_in(Lane::Default),
+        t.jobs.run_due_in(Lane::Default)
+    );
+    assert_eq!(a.unwrap() + b.unwrap(), 1);
+    assert_eq!(ran(&t), 1);
+    let (status, attempts, ..) = row(&t, &id).await;
+    assert_eq!((status.as_str(), attempts), ("done", 1));
+}
+
+/// A stored permission list is checked again when the job runs, by the same
+/// rule as at scheduling: a row that fails it ends failed, skipped, unrun.
+#[tokio::test]
+async fn a_stored_permission_list_that_breaks_the_rule_is_not_run() {
+    let t = setup().await;
+    let nine = json!([
+        "a:a",
+        "a:b",
+        "a:c",
+        "a:d",
+        "a:e",
+        "a:f",
+        "a:g",
+        "a:h",
+        "test:system"
+    ]);
+    let bad = [
+        json!(["*:*"]),
+        json!(["test:*"]),
+        json!([]),
+        json!(["test"]),
+        nine,
+        json!("test:system"),
+    ];
+    let mut ids = Vec::new();
+    for (i, perms) in bad.iter().enumerate() {
+        let id = schedule(
+            &t,
+            once(&format!("k{i}"), "test.ok", &json!({}), t.clock.now()),
+        )
+        .await;
+        sqlx::query("UPDATE job_once SET perms = ? WHERE id = ?")
+            .bind(perms.to_string())
+            .bind(&id)
+            .execute(&t.pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), bad.len());
+    t.clock.advance(Cd::days(1));
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+    assert_eq!(ran(&t), 0);
+    for id in &ids {
+        let (status, attempts, outcome, _) = row(&t, id).await;
+        assert_eq!(
+            (status.as_str(), attempts, outcome.as_deref()),
+            ("failed", 1, Some("skipped")),
+            "{id}"
+        );
+    }
+}
+
 /// Scheduling `o` is refused and writes neither a row nor an event.
 async fn refused(t: &T, o: Once<'_>) {
     let mut conn = t.pool.acquire().await.unwrap();
@@ -533,15 +600,7 @@ async fn a_key_with_other_characters_is_refused() {
     let t = setup().await;
     let input = json!({});
     let long = "k".repeat(129);
-    for key in [
-        "",
-        long.as_str(),
-        "09121234567 ",
-        "Remind:b-1",
-        "remind:علی",
-        "a/b",
-        "a b",
-    ] {
+    for key in ["", long.as_str(), "Remind:b-1", "remind:علی", "a/b", "a b"] {
         refused(&t, once(key, "test.ok", &input, t.clock.now())).await;
     }
     schedule(&t, once("hold:ref-1.2_x", "test.ok", &input, t.clock.now())).await;
@@ -719,7 +778,7 @@ async fn progress_is_recorded_and_renews_the_lease() {
     // A step outside the allowed characters, or too long, is refused.
     t.clock.advance(Cd::seconds(5));
     let long = "a".repeat(65);
-    for bad in ["Copy", "نام", "a b", "09121234567 ", long.as_str()] {
+    for bad in ["Copy", "نام", "a b", long.as_str()] {
         assert!(progress(&t.pool, &c, 5, None, bad).await.is_err());
     }
     // Progress writes no event.

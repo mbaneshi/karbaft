@@ -72,6 +72,11 @@ fn perm_ok(p: &str) -> bool {
     p.split_once(':').is_some_and(|(g, a)| part(g) && part(a))
 }
 
+/// 1 to [`MAX_PERMS`] permissions, each [`perm_ok`].
+fn perms_ok<S: AsRef<str>>(perms: &[S]) -> bool {
+    (1..=MAX_PERMS).contains(&perms.len()) && perms.iter().all(|p| perm_ok(p.as_ref()))
+}
+
 /// The event's `after`: names and the time, never the input.
 fn shown(module: &str, key: &str, command: &str, lane: &str, run_at: &str) -> Value {
     json!({ "module": module, "key": key, "command": command, "lane": lane, "run_at": run_at })
@@ -100,11 +105,8 @@ pub async fn at(
     if !(1..=5).contains(&once.attempts) {
         bail!("a run-once job has 1 to 5 attempts");
     }
-    if once.perms.is_empty() || once.perms.len() > MAX_PERMS {
-        bail!("a run-once job holds 1 to {MAX_PERMS} permissions");
-    }
-    if let Some(bad) = once.perms.iter().find(|p| !perm_ok(p)) {
-        bail!("a run-once job permission must be group:action without a wildcard, not {bad:?}");
+    if !perms_ok(once.perms) {
+        bail!("a run-once job holds 1 to {MAX_PERMS} permissions of group:action, no wildcard");
     }
     let id = ctx.ids.new_id();
     let run_at = to_db(once.at);
@@ -309,7 +311,9 @@ impl Jobs {
                 serde_json::from_str::<Vec<String>>(&perms),
                 serde_json::from_str::<Value>(&input),
             ) {
-                (Ok(perms), Ok(input)) => {
+                // The stored list is held to the rule `at` applies; a row
+                // that breaks it is not run.
+                (Ok(perms), Ok(input)) if perms_ok(&perms) => {
                     let perms: Vec<&str> = perms.iter().map(String::as_str).collect();
                     let ctx = Ctx {
                         actor: Actor::job(&perms),

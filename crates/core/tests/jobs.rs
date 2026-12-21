@@ -661,6 +661,25 @@ async fn the_lane_is_kept_in_the_state_row() {
 }
 
 #[tokio::test]
+async fn a_changed_lane_moves_the_job_at_the_next_start() {
+    let t = setup(Mode::Count, Mode::Count).await;
+    boot(&t, vec![decl("test.a1", "test.a", 300)])
+        .await
+        .unwrap();
+    let jobs = boot(&t, vec![decl_in("test.a1", "test.a", 300, Lane::Heavy)])
+        .await
+        .unwrap();
+    let lane: String = sqlx::query_scalar("SELECT lane FROM job_state WHERE name = 'test.a1'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(lane, "heavy");
+    assert_eq!(jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+    assert_eq!(jobs.run_due_in(Lane::Heavy).await.unwrap(), 1);
+    assert_eq!(ran(&t.seen_a), 1);
+}
+
+#[tokio::test]
 async fn a_slow_job_does_not_hold_up_another_lane() {
     let t = setup(Mode::Count, Mode::Gate).await;
     let jobs = boot(

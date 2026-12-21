@@ -26,7 +26,9 @@ const MAX_TRACKED: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
     Go,
-    /// A person asked the job to stop: return soon; the job ends cancelled.
+    /// A person asked the job to stop: return soon. The job ends cancelled
+    /// only if the command returns an error; an `Ok` return records it done
+    /// with the outcome `ok_after_stop`.
     Stop,
 }
 
@@ -45,7 +47,9 @@ fn step_ok(s: &str) -> bool {
 /// `ctx.cause`, `once:<id>`), and returns [`Flow::Stop`] once a person has
 /// asked the job to stop. Writes at most once a second per job and renews the
 /// job's lease; a call in between still reads the stop request. Outside a
-/// run-once job it does nothing and returns [`Flow::Go`].
+/// run-once job it does nothing and returns [`Flow::Go`]. On [`Flow::Stop`],
+/// return an error to end the job cancelled; returning `Ok` records it done
+/// with the outcome `ok_after_stop`.
 ///
 /// `step` is at most 64 bytes of `a-z`, `0-9`, `_`, `.`, `-` (a stage name).
 /// Only the characters are checked, so digits are possible: never put a phone
