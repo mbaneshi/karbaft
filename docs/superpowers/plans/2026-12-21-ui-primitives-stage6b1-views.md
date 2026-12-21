@@ -600,14 +600,14 @@ The adapters per type: `stat-card`, the charts and `report-panel`: props as they
 
 **Files:** Modify `web/dashboard/src/lib/components/catalog.ts`, `catalog.test.ts`, `data/{StatCard,DataTable,LineChart,BarChart,DonutChart}.catalog.ts`, `patterns/{ReportPanel,ListDetail,EntityForm}.catalog.ts`; create `web/dashboard/src/lib/view/ViewStack.catalog.ts`, `ViewGrid.catalog.ts` (component `ViewTreeFixture`, fixtures `{ id, label, props: { node } }` with the Definition fixture's node, so gallery and tree are one drawing, Y4). The glob in `catalog.ts` (`./**/*.catalog.ts`) does not reach `src/lib/view/`: widen it to also import `../view/*.catalog.ts` (a second `import.meta.glob` merged into `CATALOG`).
 
-- [ ] **Step 1: The fixture printer, then the failing tests.** First a throwaway vitest (not committed) that prints, for each of the eight entries, `JSON.stringify` of every fixture's props without function values and without the props the read supplies; paste those into the Definition files of Task 5 if they differ (they were written from it). Then in `catalog.test.ts`:
+- [x] **Step 1: The fixture printer, then the failing tests.** First a throwaway vitest (not committed) that prints, for each of the eight entries, `JSON.stringify` of every fixture's props without function values and without the props the read supplies; paste those into the Definition files of Task 5 if they differ (they were written from it). Then in `catalog.test.ts`:
   - `every view definition has one catalog entry and a renderer`: for every view in `e2e/fixtures/views.json` exactly one entry has `definition === view.type`, `VIEWS[view.type]` exists, and the entry's id equals the type; every entry with `definition` names a view; an entry has `props` or `definition`, never both and never neither.
   - `each view fixture equals its gallery fixture`: for every entry with `definition`, the Definition's fixture ids equal the entry's fixture ids in order, and each fixture node's props deep-equal the gallery fixture's props without functions, snippets and read-supplied props (the list per type is the adapter's).
   - The existing two kit tests stay as they are (`ViewTreeFixture` is not a kit export).
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- catalog`.
-- [ ] **Step 3: Implement.** `definition?: string` and `props?: PropDoc[]` in `CatalogEntry` (doc comment: a composable entry points at its Definition, whose schema replaces the prose; U10); each of the eight files gains `definition: '<id>'` and loses `props` (nothing else; `version` is not bumped: nothing visible or behavioural changes); the two new entries (`kind: 'pattern'`, `surface: 'dashboard'`, version `1.0.0`, Persian titles «پشتهٔ نما» and «شبکهٔ نما», `phone`, `motion`, `reads` of their tokens, `permissions: []`).
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): composable catalog entries point at their view Definition (#670)`.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- catalog`.
+- [x] **Step 3: Implement.** `definition?: string` and `props?: PropDoc[]` in `CatalogEntry` (doc comment: a composable entry points at its Definition, whose schema replaces the prose; U10); each of the eight files gains `definition: '<id>'` and loses `props` (nothing else; `version` is not bumped: nothing visible or behavioural changes); the two new entries (`kind: 'pattern'`, `surface: 'dashboard'`, version `1.0.0`, Persian titles «پشتهٔ نما» and «شبکهٔ نما», `phone`, `motion`, `reads` of their tokens, `permissions: []`).
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): composable catalog entries point at their view Definition (#670)`.
 
 ### Task 8: U9: `describeRecord` and the schema in every `EntityDescription`
 

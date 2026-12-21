@@ -47,7 +47,7 @@
 				<dt>props</dt>
 				<dd>
 					<ul>
-						{#each entry.props as p (p.name)}<li><code>{p.name}{p.required ? '' : '?'}: {p.type}</code> — {p.doc}</li>{/each}
+						{#each entry.props ?? [] as p (p.name)}<li><code>{p.name}{p.required ? '' : '?'}: {p.type}</code> — {p.doc}</li>{/each}
 					</ul>
 				</dd>
 				<dt>variants</dt>

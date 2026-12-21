@@ -61,7 +61,13 @@ export interface CatalogEntry {
 	title: string;
 	summary: string;
 	component: Component<any>;
-	props: PropDoc[];
+	/**
+	 * A composable entry points at its view Definition (`GET /v1/views`),
+	 * whose schema replaces the prose props (UI primitives stage 6b-1, U10).
+	 */
+	definition?: string;
+	/** The props in words; an entry has these or a `definition`, never both. */
+	props?: PropDoc[];
 	/** The layout variants that are allowed. */
 	variants: string[];
 	/** Snippet props. */
@@ -84,9 +90,11 @@ export interface CatalogEntry {
 }
 
 const modules = import.meta.glob<CatalogEntry>('./**/*.catalog.ts', { eager: true, import: 'entry' });
+/** The layout views live beside `ViewTree` (stage 6b-1). */
+const views = import.meta.glob<CatalogEntry>('../view/*.catalog.ts', { eager: true, import: 'entry' });
 
 /** Every catalog entry, by id order. */
-export const CATALOG: CatalogEntry[] = Object.values(modules).sort((a, b) => a.id.localeCompare(b.id));
+export const CATALOG: CatalogEntry[] = [...Object.values(modules), ...Object.values(views)].sort((a, b) => a.id.localeCompare(b.id));
 
 export function entryById(id: string): CatalogEntry | undefined {
 	return CATALOG.find((e) => e.id === id);
