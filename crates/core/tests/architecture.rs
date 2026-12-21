@@ -98,41 +98,31 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
-/// pairs are a theme choice and the derivation lives here. Core is 27,112.
-/// Raised by 34 for three more Persian typefaces (#669), merged into the UI
-/// stage 3 base: 28,305.
-/// Raised to 28,581 by Scale as data, the design values of derivation v1 as
+/// pairs are a theme choice and the derivation lives here.
+/// Raised to 28,305 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
+/// Raised to 28,741 by jobs, durable background work (`core-change`, #628):
+/// 436 lines (28,300 before, 28,736 after).
+/// Raised to 29,017 by Scale as data, the design values of derivation v1 as
 /// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
-/// (28,300 before, 28,576 after).
-/// Raised to 29,205 by Scale opened, a site's own step values and style that
+/// (28,736 before, 29,012 after).
+/// Raised to 29,641 by Scale opened, a site's own step values and style that
 /// names steps (UI primitives stage 3b, `core-change`, #670): about 624 lines
-/// (28,576 before, 29,200 after).
-/// Raised to 29,695 by Binding, public sources a page block reads (UI
-/// primitives stage 4a, `core-change`, #670): about 490 lines (29,200
-/// before, 29,690 after).
-/// Raised to 30,026 by Action, a form's intake command as data (UI
-/// primitives stage 4b, `core-change`, #670): about 331 lines (29,690
-/// before, 30,021 after), 10 of them a binding's filter that cannot be
-/// used skipping its block.
-/// Lowered to 29,510 by the block catalogue leaving the kernel (UI
-/// primitives stage 5a, `core-change`, #670): about 516 lines (30,021
-/// before, 29,505 after); the seventeen page blocks are in
-/// crates/modules/blocks. Its commits moved the limit by what each changed:
-/// +218 (one table for every block), -741 (the page blocks leave), +7 (the
-/// SDK's doc paragraph).
-/// Layout primitives (UI primitives stage 5b-1, `core-change`, #670) move it
-/// by what each commit adds: +198 (the layout vocabulary: 29,505 to 29,703),
-/// +76 (nesting at any depth: 29,703 to 29,779), +90 (style by type and the
-/// layout rules: 29,779 to 29,869), +27 (unwrap: 29,869 to 29,896). Part
-/// 5b-1 in all: 29,505 before, 29,896 after (+391); the limit is the
-/// measured size plus the old headroom of 5.
-/// Arranging a page (UI primitives stage 5b-2, `core-change`, #670) moves it
-/// by what each commit adds: +41 (the page builder's switch: 29,896 to
-/// 29,937), +121 (wrap and the switch's gate: 29,937 to 30,058), +5 (the
-/// assistant's sentence: 30,058 to 30,063). Part 5b-2 in all: 29,896
-/// before, 30,063 after (+167); the limit is the measured size plus the old
-/// headroom of 5.
-const CORE_LINE_BUDGET: usize = 30_068;
+/// (29,012 before, 29,636 after).
+/// Raised to 30,131 by Binding, public sources a page block reads (UI primitives
+/// stage 4a, `core-change`, #670): about 490 lines (29,636 before, 30,126 after).
+/// Raised to 30,462 by Action, what a page block runs (UI primitives stage 4b,
+/// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
+/// Raised to 31,976 by proposals and the inbox (`core-change`, #685): 1,514
+/// lines (30,457 before, 31,971 after); about 650 of them left the engine.
+/// Lowered to 31,460 by the block catalogue leaving the kernel for
+/// `crates/modules/blocks` (UI primitives stage 5a, `core-change`, #670): about
+/// 516 lines fewer (31,971 before, 31,455 after).
+/// Raised to 31,851 by layout on the page (UI primitives stage 5b-1,
+/// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
+/// Raised to 32,018 by arranging a page: the switch, wrap and the outline
+/// (UI primitives stage 5b-2, `core-change`, #670): about 167 lines (31,846 before, 32,013 after).
+const CORE_LINE_BUDGET: usize = 32_018;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

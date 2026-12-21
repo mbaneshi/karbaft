@@ -15,6 +15,7 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
+use crate::inbox::{Call, InboxItem, InboxSource};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::change::{
@@ -456,6 +457,19 @@ impl Changesets {
             out.push(self.view(&mut conn, stored(r)?).await?);
         }
         Ok(out)
+    }
+
+    /// Proposed changesets, oldest first, at most `limit`, as stored: no
+    /// preview is built, so reading costs nothing beyond the rows.
+    async fn oldest_proposed(&self, limit: u32) -> anyhow::Result<Vec<ChangesetView>> {
+        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM changeset WHERE status = 'proposed'
+             ORDER BY created_at ASC, id ASC LIMIT ?"
+        )))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(stored).collect()
     }
 
     async fn view(
@@ -1112,5 +1126,66 @@ impl Command for Reject {
 
     async fn execute(&self, ctx: &Ctx, input: DecideInput) -> Result<Value, CommandError> {
         self.0.reject(ctx, &input.id).await
+    }
+}
+
+#[async_trait]
+impl InboxSource for Changesets {
+    fn name(&self) -> &'static str {
+        "changeset"
+    }
+
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if !ctx.actor.can("changeset:read") {
+            return Ok(Vec::new());
+        }
+        // The rows first, then one connection for the previews: never two at once.
+        let proposed = self.oldest_proposed(limit).await?;
+        let mut conn = self.pool.acquire().await?;
+        let mut out = Vec::new();
+        for stored in proposed {
+            let id = stored.id.clone();
+            // One unreadable changeset is still listed, without its preview;
+            // the log names its id only.
+            let v = match self.view(&mut conn, stored.clone()).await {
+                Ok(v) => v,
+                Err(_) => {
+                    tracing::warn!(changeset = %id, "changeset preview failed");
+                    stored
+                }
+            };
+            out.push(v);
+        }
+        // Each call only for a reader who holds its command's permission.
+        let call = |command: &str, permission: &str, id: &str| {
+            ctx.actor.can(permission).then(|| Call {
+                command: command.to_owned(),
+                input: json!({"id": id}),
+            })
+        };
+        Ok(out
+            .into_iter()
+            .map(|v| InboxItem {
+                source: "changeset",
+                approve: call(Approve::NAME, Approve::PERMISSION, &v.id),
+                reject: call(Reject::NAME, Reject::PERMISSION, &v.id),
+                detail: json!({
+                    "stale": v.stale,
+                    "pages": v.changes.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>(),
+                }),
+                id: v.id,
+                summary: v.summary,
+                created_at: v.created_at,
+                expires_at: None,
+                href: "/agent",
+            })
+            .collect())
+    }
+
+    async fn count(&self) -> anyhow::Result<u64> {
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM changeset WHERE status = 'proposed'")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(u64::try_from(n)?)
     }
 }

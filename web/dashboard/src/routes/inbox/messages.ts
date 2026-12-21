@@ -1,0 +1,36 @@
+import { bilingual } from '$lib/i18n';
+import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
+
+/** Copy for the approvals inbox. */
+export const INBOX = bilingual(
+	{
+		title: 'صندوق تأیید',
+		intro: 'هرچه منتظر تصمیم شماست، قدیمی‌ترین‌ها اول. تا تأیید نکنید، هیچ کاری انجام نمی‌شود.',
+		sources: {
+			proposal: 'پیشنهاد دستیار',
+			changeset: 'تغییر صفحه',
+			crm_outreach_draft: 'پیام آمادهٔ ارسال'
+		} as Record<string, string>,
+		approve: 'تأیید',
+		reject: 'رد',
+		review: 'باز کردن و بررسی',
+		filed: 'ثبت‌شده',
+		expires: 'مهلت',
+		untrusted: 'از محتوای بیرونی',
+		stale: 'صفحه پس از این پیشنهاد عوض شده',
+		empty: 'چیزی منتظر تصمیم شما نیست.',
+		emptyText: 'هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.',
+		refreshFailed: 'فهرست به‌روز نشد؛ صفحه را دوباره باز کنید.',
+		partial: 'بخشی از فهرست در دسترس نیست.',
+		notDoneHere: 'این مورد از اینجا انجام نشد؛ صفحهٔ خودش را باز کنید.',
+		command: 'فرمان',
+		input: 'ورودی',
+		pages: 'صفحه‌ها',
+		channel: 'کانال',
+		channels: { bale: 'بله', sms: 'پیامک', manual: 'دستی' } as Record<string, string>,
+		reason: 'دلیل',
+		listSep: '، ',
+		actionLabel: (action: string, source: string) => `${action}: ${source}`
+	},
+	EN_INBOX
+);

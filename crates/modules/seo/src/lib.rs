@@ -74,10 +74,10 @@ pub struct SeoMeta {
     #[schemars(length(min = 1, max = 500), extend("x-label" = "نشانی", "x-widget" = "text"))]
     pub address: String,
     #[serde(default)]
-    #[schemars(length(max = 200), extend("x-label" = "عنوان", "x-widget" = "text"))]
+    #[schemars(length(max = 300), extend("x-label" = "عنوان", "x-widget" = "text"))]
     pub title: String,
     #[serde(default)]
-    #[schemars(length(max = 320), extend("x-label" = "توضیح", "x-widget" = "textarea"))]
+    #[schemars(length(max = 600), extend("x-label" = "توضیح", "x-widget" = "textarea"))]
     pub description: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "تصویر اشتراک", "x-widget" = "image_file"))]

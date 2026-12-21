@@ -13,14 +13,15 @@ use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
+use karb_core::proposal::Proposals;
 use karb_core::wallet::{self, AiModelPrice, PriceList, WalletCtx};
 use karb_engine::credit::{Credit, CreditSource, CreditWatch, ExchangeRate};
 use karb_engine::gateway::Jitter;
 use karb_engine::{
     AgentDef, Alert, ApprovalStatus, ApprovalStore, BudgetGuard, Budgets, ConfigHash, ConfigStore,
-    Control, CostModel, EngineConfig, EngineDeps, FakeAlertSink, Gateway, GuardLimits, Guarded,
-    Journal, NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunStatus, RunStore, Runner,
-    Scheduler, StepKind, StepStatus, effect_key, schema,
+    Control, CostModel, EngineConfig, EngineDeps, EngineGuard, FakeAlertSink, Gateway, GuardLimits,
+    Guarded, Journal, NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunStatus, RunStore,
+    Runner, Scheduler, StepKind, StepStatus, effect_key, schema,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -256,6 +257,7 @@ struct T {
     runs: RunStore,
     journal: Journal,
     approvals: ApprovalStore,
+    proposals: Proposals,
     control: Control,
     sched: Scheduler,
     human: Ctx,
@@ -291,8 +293,14 @@ async fn setup(cost: FlatCost) -> T {
 
     let runs = RunStore::new(pool.clone(), clock.clone());
     let journal = Journal::new(pool.clone(), clock.clone());
-    let approvals = ApprovalStore::new(pool.clone(), clock.clone(), 20);
+    let proposals = Proposals::new(pool.clone(), clock.clone());
     let control = Control::new(pool.clone(), clock.clone());
+    proposals.limit("engine", 20);
+    proposals.guard(
+        "engine",
+        Arc::new(EngineGuard::new(pool.clone(), control.clone())),
+    );
+    let approvals = ApprovalStore::new(proposals.clone(), pool.clone());
     let budgets = BudgetGuard::new(
         pool.clone(),
         clock.clone(),
@@ -333,7 +341,7 @@ async fn setup(cost: FlatCost) -> T {
         pause_on_run: pause_on_run.clone(),
     });
     let commands = Arc::new(commands);
-    approvals.bind(&commands);
+    proposals.bind(&commands);
 
     let deps = EngineDeps {
         runs: runs.clone(),
@@ -361,6 +369,7 @@ async fn setup(cost: FlatCost) -> T {
         runs,
         journal,
         approvals,
+        proposals,
         control,
         sched,
         human,
@@ -497,7 +506,7 @@ async fn r3_tool_parks_then_runs_once_after_human_approval() {
 
     // Still parked: nothing to claim before the decision.
     assert_eq!(runner.work_once("w1").await.unwrap(), 0);
-    t.approvals.decide(&t.human, &approval, true).await.unwrap();
+    t.proposals.decide(&t.human, &approval, true).await.unwrap();
     assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
 
     assert_eq!(runner.work_once("w1").await.unwrap(), 1);
@@ -529,7 +538,7 @@ async fn approved_step_is_finished_without_calling_the_command_again() {
     let id = new_run(&t, 300_000).await;
     let approval = park_on_send(&t, &first, &id).await;
 
-    t.approvals.decide(&t.human, &approval, true).await.unwrap();
+    t.proposals.decide(&t.human, &approval, true).await.unwrap();
     assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
     // The first worker never works the run again.
     drop(first);
@@ -556,7 +565,7 @@ async fn r3_tool_does_not_run_after_rejection() {
     let id = new_run(&t, 300_000).await;
 
     let approval = park_on_send(&t, &runner, &id).await;
-    t.approvals
+    t.proposals
         .decide(&t.human, &approval, false)
         .await
         .unwrap();
@@ -589,12 +598,11 @@ async fn expired_approval_fails_the_step_and_tells_the_model() {
     assert_eq!(tool.status, StepStatus::Failed);
     assert_eq!(tool.attrs["error.type"], "approval.expired");
     assert!(last_tool_results(&t.p1)[0].contains("expired"));
-    let expired: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM event_log WHERE event = 'engine_approval.expired'",
-    )
-    .fetch_one(&t.pool)
-    .await
-    .unwrap();
+    let expired: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE event = 'proposal.expired'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
     assert_eq!(expired, 1);
 }
 
@@ -990,7 +998,7 @@ async fn run_uses_the_model_routing_of_its_pinned_config() {
 }
 
 async fn approvals_filed(t: &T) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM engine_approval")
+    sqlx::query_scalar("SELECT COUNT(*) FROM proposal")
         .fetch_one(&t.pool)
         .await
         .unwrap()
@@ -1087,7 +1095,7 @@ async fn an_approved_step_finishes_from_its_result_after_the_owner_lost_the_tool
     let first = Runner::new(t.deps.clone());
     let id = new_run(&t, 300_000).await;
     let approval = park_on_send(&t, &first, &id).await;
-    t.approvals.decide(&t.human, &approval, true).await.unwrap();
+    t.proposals.decide(&t.human, &approval, true).await.unwrap();
     assert_eq!(sent_events(&t).await, 1);
     assert_eq!(t.sched.tick().await.unwrap().resumed, 1);
 
@@ -1115,7 +1123,7 @@ async fn a_rejected_step_whose_tool_is_no_longer_offered_stays_denied() {
     let first = Runner::new(t.deps.clone());
     let id = new_run(&t, 300_000).await;
     let approval = park_on_send(&t, &first, &id).await;
-    t.approvals
+    t.proposals
         .decide(&t.human, &approval, false)
         .await
         .unwrap();

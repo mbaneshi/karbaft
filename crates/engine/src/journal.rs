@@ -9,7 +9,6 @@ use karb_core::clock::{Clock, to_db};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use sqlx::{Row, SqlitePool};
 use std::sync::Arc;
 
@@ -42,31 +41,7 @@ impl StepKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Provenance {
-    Trusted,
-    Internal,
-    Untrusted,
-}
-
-impl Provenance {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Provenance::Trusted => "trusted",
-            Provenance::Internal => "internal",
-            Provenance::Untrusted => "untrusted",
-        }
-    }
-
-    pub fn parse(s: &str) -> anyhow::Result<Provenance> {
-        Ok(match s {
-            "trusted" => Provenance::Trusted,
-            "internal" => Provenance::Internal,
-            "untrusted" => Provenance::Untrusted,
-            other => anyhow::bail!("unknown provenance {other:?}"),
-        })
-    }
-}
+pub use karb_core::proposal::Provenance;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepStatus {
@@ -108,44 +83,8 @@ pub struct StepRecord {
     pub attrs: Value,
 }
 
-/// Canonical JSON: object keys sorted at every depth, no whitespace.
-fn canonical(v: &Value, out: &mut String) {
-    match v {
-        Value::Object(m) => {
-            let mut keys: Vec<&String> = m.keys().collect();
-            keys.sort();
-            out.push('{');
-            for (i, k) in keys.into_iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                out.push_str(&Value::String(k.clone()).to_string());
-                out.push(':');
-                canonical(&m[k], out);
-            }
-            out.push('}');
-        }
-        Value::Array(a) => {
-            out.push('[');
-            for (i, x) in a.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                canonical(x, out);
-            }
-            out.push(']');
-        }
-        other => out.push_str(&other.to_string()),
-    }
-}
-
 pub(crate) fn input_hash(v: &Value) -> String {
-    let mut s = String::new();
-    canonical(v, &mut s);
-    Sha256::digest(s.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    karb_core::proposal::canonical_hash(v)
 }
 
 #[derive(Clone)]

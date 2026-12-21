@@ -1,6 +1,6 @@
 //! The engine's human-facing commands, registered in one place:
-//! approvals (`engine.approval.*`), control switches (`engine.pause_*`,
-//! `engine.hold_outbox`) and the daily cap raise (`engine.budget.raise_today`).
+//! approvals (`engine.approval.*`, aliases over the kernel's proposals),
+//! control switches (`engine.pause_*`, `engine.hold_outbox`) and the daily cap raise (`engine.budget.raise_today`).
 //! Every one is `Autonomy::Never`: no agent can call it.
 //!
 //! What phase A deliberately leaves out:

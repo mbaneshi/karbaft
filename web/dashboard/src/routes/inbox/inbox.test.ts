@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+
+import { runCommand } from '$lib/api/commands';
+import { canApprove, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { INBOX } from './messages';
+
+const item = (over: Partial<InboxItem> = {}): InboxItem => ({
+	source: 'proposal',
+	id: 'p1',
+	summary: 'یک پیشنهاد',
+	created_at: '2026-12-20T10:00:00.000Z',
+	expires_at: null,
+	href: '/inbox',
+	approve: { command: 'proposal.decide', input: { id: 'p1', approve: true } },
+	reject: { command: 'proposal.decide', input: { id: 'p1', approve: false } },
+	detail: { command: 'page.create', input: { n: 1 } },
+	...over
+});
+
+beforeEach(() => vi.resetAllMocks());
+
+describe('the approvals inbox logic', () => {
+	it('labels_each_known_source', () => {
+		expect(sourceLabel('proposal')).toBe(INBOX.sources.proposal);
+		expect(sourceLabel('changeset')).toBe(INBOX.sources.changeset);
+		expect(sourceLabel('crm_outreach_draft')).toBe(INBOX.sources.crm_outreach_draft);
+		expect(INBOX.sources.proposal).toBe('پیشنهاد دستیار');
+	});
+	it('an_unknown_source_falls_back_to_its_name', () => {
+		expect(sourceLabel('brand_new')).toBe('brand_new');
+	});
+	it('flags_untrusted_and_stale', () => {
+		expect(flags(item({ detail: { provenance: 'untrusted' } }))).toEqual(['untrusted']);
+		expect(flags(item({ source: 'changeset', detail: { stale: true, pages: ['home'] } }))).toEqual(['stale']);
+		expect(flags(item({ detail: { provenance: 'trusted' } }))).toEqual([]);
+		expect(flags(item({ source: 'changeset', detail: { stale: false } }))).toEqual([]);
+	});
+	it('decide_posts_the_items_own_call', async () => {
+		vi.mocked(runCommand).mockResolvedValue({});
+		const i = item();
+		await decide(i, true);
+		expect(runCommand).toHaveBeenLastCalledWith('proposal.decide', { id: 'p1', approve: true });
+		await decide(i, false);
+		expect(runCommand).toHaveBeenLastCalledWith('proposal.decide', { id: 'p1', approve: false });
+	});
+	it('an_item_without_calls_offers_only_the_link', async () => {
+		const i = item({ approve: null, reject: null });
+		await decide(i, true);
+		await decide(i, false);
+		expect(runCommand).not.toHaveBeenCalled();
+	});
+	it('a_proposal_item_has_no_link_to_the_inbox_itself', () => {
+		expect(hasOwnScreen(item({ href: '/inbox' }))).toBe(false);
+		expect(hasOwnScreen(item({ source: 'changeset', href: '/agent' }))).toBe(true);
+	});
+	it('a_stale_item_cannot_be_approved_from_the_inbox', () => {
+		expect(canApprove(item())).toBe(true);
+		expect(canApprove(item({ source: 'changeset', detail: { stale: true } }))).toBe(false);
+		expect(canApprove(item({ approve: null }))).toBe(false);
+	});
+	it('only_a_proposal_whose_card_shows_its_input_is_approved_here', () => {
+		const call = { command: 'x.approve', input: { id: 'x' } };
+		expect(canApprove(item({ detail: { command: 'page.create' } }))).toBe(false);
+		expect(canApprove(item({ source: 'changeset', approve: call, detail: { stale: false, pages: ['home'] } }))).toBe(false);
+		expect(canApprove(item({ source: 'crm_outreach_draft', approve: call, detail: { channel: 'bale', input: {} } }))).toBe(false);
+	});
+	it('each_card_shows_what_its_source_carries', () => {
+		expect(detailLines(item())).toEqual([
+			{ label: INBOX.command, text: 'page.create', code: true },
+			{ label: INBOX.input, text: '{"n":1}', code: true }
+		]);
+		expect(detailLines(item({ detail: { command: 'page.create' } }))).toEqual([{ label: INBOX.command, text: 'page.create', code: true }]);
+		expect(detailLines(item({ source: 'changeset', detail: { stale: false, pages: ['home', 'about'] } }))).toEqual([
+			{ label: INBOX.pages, text: `home${INBOX.listSep}about`, code: false }
+		]);
+		expect(detailLines(item({ source: 'crm_outreach_draft', detail: { channel: 'bale', reason: 'فرصت تازه', asset_tag: 't' } }))).toEqual([
+			{ label: INBOX.channel, text: INBOX.channels.bale, code: false },
+			{ label: INBOX.reason, text: 'فرصت تازه', code: false }
+		]);
+		expect(detailLines(item({ source: 'brand_new', detail: { secret: 'x' } }))).toEqual([]);
+	});
+	it('a_full_page_says_there_may_be_more', () => {
+		expect(countLabel(3)).toBe('۳');
+		expect(countLabel(100)).toBe('۱۰۰+');
+	});
+	it('a_channel_is_shown_in_plain_words_and_an_unknown_one_as_it_is', () => {
+		expect(channelLabel('bale')).toBe(INBOX.channels.bale);
+		expect(channelLabel('sms')).toBe(INBOX.channels.sms);
+		expect(channelLabel('manual')).toBe(INBOX.channels.manual);
+		expect(channelLabel('fax')).toBe('fax');
+		expect(INBOX.channels.bale).not.toBe('bale');
+	});
+	it('decide_returns_what_the_command_answered_and_spots_a_refusal', async () => {
+		vi.mocked(runCommand).mockResolvedValue({ refused: 'quiet_hours' });
+		const answer = await decide(item(), true);
+		expect(isRefusal(answer)).toBe(true);
+		expect(isRefusal({ state: 'queued' })).toBe(false);
+		expect(isRefusal(undefined)).toBe(false);
+		expect(isRefusal(null)).toBe(false);
+	});
+	it('a_failed_source_never_shows_the_empty_promise', () => {
+		expect(showEmpty({ items: [], failed: [] })).toBe(true);
+		expect(showEmpty({ items: [], failed: ['crm'] })).toBe(false);
+		expect(showEmpty({ items: [item()], failed: [] })).toBe(false);
+	});
+});
