@@ -250,7 +250,7 @@ Kernel lines (estimate): about +30 (scale.rs +8, node.rs +18, blocks.rs +4).
 
 **Files:** Modify `crates/server/src/style.rs` (`block_steps`, `motion_on`, the motion arms), `crates/server/src/public.rs` (`render_page_in` and `render_node` use `block_steps`); tests in `crates/server/tests/node_style.rs`.
 
-- [ ] **Step 1: Write the failing tests** in `node_style.rs` (its `setup`, `doc`, `theme` and `page_style` helpers):
+- [x] **Step 1: Write the failing tests** in `node_style.rs` (its `setup`, `doc`, `theme` and `page_style` helpers):
 
 ```rust
 #[tokio::test] async fn a_motion_step_emits_its_rules_once() {
@@ -278,10 +278,10 @@ Kernel lines (estimate): about +30 (scale.rs +8, node.rs +18, blocks.rs +4).
 
 Extend `node_css_uses_logical_properties_only`: push `StyleUse::Block` and `StyleUse::Nested` for every `enter` and `hover` step (ids `b1`, `n1`); the same banned list must hold.
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --test node_style`.
-- [ ] **Step 3: Implement.** `block_steps` returns the five keys in form order; replace the two hard-coded triples in `public.rs` (`render_page_in`'s block loop and `render_node`'s `nested` branch) with it, so a top-level block pushes `StyleUse::Block` and a nested one `StyleUse::Nested` for all five. In `node_css`, before calling `rule`, send `enter` and `hover` to `motion_rules(sel, key, step) -> Option<(Option<&'static str>, String)>` (the keyframe, if any, and the rule; `None` for an unknown step), collected into three `BTreeSet`s; after today's `out` is built, `if motion_on(scales)` append keyframes, entrances, hovers. `id_ok` still guards the id.
-- [ ] **Step 4: Run them and the guards.** `cargo test -p karb-server --test node_style --test layout_render --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test compositions --test twins` (and `--test proof_site` on 5e). Expected: pass, no golden touched.
-- [ ] **Step 5: Commit.** `feat(site): motion steps become CSS keyed by block id, gated by reduced motion and the site's choice (#670)`. Kernel lines: 0.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --test node_style`.
+- [x] **Step 3: Implement.** `block_steps` returns the five keys in form order; replace the two hard-coded triples in `public.rs` (`render_page_in`'s block loop and `render_node`'s `nested` branch) with it, so a top-level block pushes `StyleUse::Block` and a nested one `StyleUse::Nested` for all five. In `node_css`, before calling `rule`, send `enter` and `hover` to `motion_rules(sel, key, step) -> Option<(Option<&'static str>, String)>` (the keyframe, if any, and the rule; `None` for an unknown step), collected into three `BTreeSet`s; after today's `out` is built, `if motion_on(scales)` append keyframes, entrances, hovers. `id_ok` still guards the id.
+- [x] **Step 4: Run them and the guards.** `cargo test -p karb-server --test node_style --test layout_render --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test compositions --test twins` (and `--test proof_site` on 5e). Expected: pass, no golden touched.
+- [x] **Step 5: Commit.** `feat(site): motion steps become CSS keyed by block id, gated by reduced motion and the site's choice (#670)`. Kernel lines: 0.
 
 ### Task 3: Reduced motion as a check over every page's CSS
 

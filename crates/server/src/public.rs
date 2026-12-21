@@ -659,17 +659,12 @@ fn render_node<'a>(
     };
     if nested {
         let st = b.style.unwrap_or_default();
-        let keys = [
-            ("space_after", st.space_after.map(SpaceStep::name)),
-            ("hide_below", st.hide_below.map(Screen::name)),
-            ("hide_from", st.hide_from.map(Screen::name)),
-        ];
-        for (key, step) in keys {
-            uses.extend(step.map(|step| StyleUse::Nested {
+        for (key, step) in crate::style::block_steps(&st) {
+            uses.push(StyleUse::Nested {
                 id: &b.id,
                 key,
                 step,
-            }));
+            });
         }
     }
     Some(html)
@@ -930,17 +925,12 @@ pub(crate) async fn render_page_in(
             }
             for b in &s.blocks {
                 let st = b.style.unwrap_or_default();
-                let keys = [
-                    ("space_after", st.space_after.map(SpaceStep::name)),
-                    ("hide_below", st.hide_below.map(Screen::name)),
-                    ("hide_from", st.hide_from.map(Screen::name)),
-                ];
-                for (key, step) in keys {
-                    uses.extend(step.map(|step| StyleUse::Block {
+                for (key, step) in crate::style::block_steps(&st) {
+                    uses.push(StyleUse::Block {
                         id: &b.id,
                         key,
                         step,
-                    }));
+                    });
                 }
             }
             let blocks: Vec<Value> = s
