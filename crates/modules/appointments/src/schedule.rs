@@ -120,9 +120,10 @@ pub(crate) async fn drop_all(
 }
 
 /// Drops the record of every key whose booking is gone or no longer wants
-/// that job (its job finished, or the row was removed around the hooks).
-/// Returns how many it dropped. Reads only the module's own tables.
-pub(crate) async fn forget(conn: &mut SqliteConnection) -> anyhow::Result<u64> {
+/// that job (its job finished, the row was removed around the hooks, or a
+/// reminder's booking has started at `now`). Returns how many it dropped.
+/// Reads only the module's own tables.
+pub(crate) async fn forget(conn: &mut SqliteConnection, now: &str) -> anyhow::Result<u64> {
     Ok(sqlx::query(
         "DELETE FROM appointments_job_at
          WHERE NOT EXISTS (
@@ -131,8 +132,10 @@ pub(crate) async fn forget(conn: &mut SqliteConnection) -> anyhow::Result<u64> {
              AND CASE WHEN appointments_job_at.key LIKE 'hold:%'
                       THEN json_extract(b.data, '$.status') = 'held'
                       ELSE json_extract(b.data, '$.status') IN ('booked', 'confirmed')
-                           AND json_extract(b.data, '$.reminded_at') IS NULL END)",
+                           AND json_extract(b.data, '$.reminded_at') IS NULL
+                           AND json_extract(b.data, '$.start_at') > ?1 END)",
     )
+    .bind(now)
     .execute(&mut *conn)
     .await?
     .rows_affected())

@@ -140,7 +140,7 @@ impl Command for RunDue {
                 .await
                 .map_err(other)?;
         }
-        let forgot = schedule::forget(tx.conn()).await.map_err(other)?;
+        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
         if scheduled || forgot > 0 {
             tx.audit(
                 ctx,

@@ -590,6 +590,20 @@ async fn the_daily_pass_forgets_jobs_whose_booking_is_gone() {
     assert_eq!(job_records(&s, &key).await, 0);
 }
 
+/// A booking whose time has passed while it was never reminded (its job lost
+/// or not yet run) wants no reminder any more: the daily pass drops the record.
+#[tokio::test]
+async fn the_daily_pass_forgets_the_reminder_of_a_booking_already_past() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let id = book(&s, &c, now()).await;
+    let key = format!("remind:{id}");
+    assert_eq!(job_records(&s, &key).await, 1);
+    // Still booked and never stamped, but its start (16 Dec 10:00) is past.
+    run_due(&s, at(17, "10:00")).await;
+    assert_eq!(job_records(&s, &key).await, 0);
+}
+
 /// Europe/Berlin moves its clocks from 02:00 to 03:00 on 28 March 2027: a
 /// reminder hour of 2 that day falls in the gap and goes out at 03:00.
 #[tokio::test]
