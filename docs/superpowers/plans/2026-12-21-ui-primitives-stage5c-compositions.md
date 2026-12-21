@@ -409,7 +409,7 @@ Kernel lines (estimate): about +200 (expand.rs).
 
 **Files:** Modify `crates/core/src/site/composition.rs`, `crates/core/src/site/source.rs` (`BindSpec`, `repeat_errors`, `check_binds`), `crates/core/src/site/page.rs` (`Page::check`); tests in `composition.rs`.
 
-- [ ] **Step 1: Write the failing tests** (the index's names, plus the repeat and field tests):
+- [x] **Step 1: Write the failing tests** (the index's names, plus the repeat and field tests):
 
 ```rust
 #[test] fn a_composition_body_is_checked_like_a_page() {
@@ -473,13 +473,13 @@ Kernel lines (estimate): about +200 (expand.rs).
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.**
   - `source.rs`: `BindSpec`; `repeat_errors`; `check_binds` walks every node: a reading block as today; a `stack` or `grid` with a `bind` goes to `repeat_errors` and counts as one reading block; any other node with a `bind` is `node.bind` as today. `binding_of` is unchanged (reading blocks only).
   - `composition.rs`: `check_props_schema` (P7); `check_body` (shape, slots, paths through one walk of the body, repeats, then for each variant and fixture `expand` of a synthetic instance and `Page::check` of `{"slug": "piece-check", "title": "-", "published": false, "doc": {"sections": [{"blocks": [<expansion as a stored block>]}]}}`, keeping the errors under `/doc/sections/0/blocks/0` rewritten to `/variants/<i>/body`, and `worst_case` for the limits); `check_cycles` (depth-first over (type, version) with a visited set); `check_instance`; `check_page` (on `expand::expanded(page)`: `node::check_limits` with each source repeat's template counted `n` times via `worst_case`, the reading count, `derive`-style duplicate ids).
   - `page.rs`: in `Page::check`'s block loop, a block whose type `is_piece` goes to `composition::check_instance` (no `block.unknown`), a `slot` node is skipped there (its fills are blocks the loop sees); after `check_ons`, `composition::check_page(&page)` when the page holds an instance or a repeat (a page without either does no extra work, so its errors and their order are today's).
-- [ ] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test source --test action --test layout --test node --test page_change --test site --test translatable && cargo test -p karb-server --test binding_snapshots --test page_snapshots --test layout_render --test binding_action`. Expected: pass; the stage 4 source tests unchanged.
-- [ ] **Step 5: Limit and commit.** `feat(site): a piece is checked like a page: by expansion, with limits at the worst case (#670)`.
+- [x] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test source --test action --test layout --test node --test page_change --test site --test translatable && cargo test -p karb-server --test binding_snapshots --test page_snapshots --test layout_render --test binding_action`. Expected: pass; the stage 4 source tests unchanged.
+- [x] **Step 5: Limit and commit.** `feat(site): a piece is checked like a page: by expansion, with limits at the worst case (#670)`.
 
 Kernel lines (estimate): about +220 (composition.rs +170, source.rs +40, page.rs +10).
 

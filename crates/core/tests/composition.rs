@@ -294,3 +294,512 @@ fn expanded_is_the_identity_without_pieces() {
     }
     assert!(n > 20);
 }
+
+// --- the checks after expansion (Task 4) -------------------------------------
+
+use karb_core::entity::Entity;
+use karb_core::sdk::{PageFuture, Read};
+use karb_core::site::composition::{check_body, check_cycles};
+use karb_core::site::source::{self, SourceDecl, SourceQuery};
+
+fn nothing<'a>(_: &'a mut Read, _: &'a SourceQuery) -> PageFuture<'a> {
+    Box::pin(async { Ok(json!([])) })
+}
+
+/// `site.posts` as the server declares it, and `t.big` (at most 48 items).
+fn sources() {
+    blocks();
+    let posts = SourceDecl {
+        name: "site.posts",
+        record: "post",
+        label: "نوشته‌های وبلاگ",
+        key: "posts",
+        fields: &["slug", "title", "body", "published_at"],
+        filters: &[],
+        max_limit: 12,
+        read: nothing,
+    };
+    source::register("site", posts).unwrap();
+    let big = SourceDecl {
+        name: "t.big",
+        record: "post",
+        label: "بزرگ",
+        key: "items",
+        fields: &["title"],
+        filters: &[],
+        max_limit: 48,
+        read: nothing,
+    };
+    source::register("t", big).unwrap();
+}
+
+/// A piece of type `t` with props `title`, `name`, `c` (text) and `body`
+/// as its one variant's body, no slots, one fixture.
+fn with_body(t: &str, body: Value) -> PieceDef {
+    let mut p = fixture("price_row", t);
+    p.schema = json!({"type": "object", "additionalProperties": false, "properties": {
+        "title": {"type": "string", "maxLength": 160},
+        "name": {"type": "string", "maxLength": 40},
+        "c": {"type": "string", "maxLength": 40}}});
+    p.fixtures = vec![json!({"title": "x", "name": "n", "c": "c"})];
+    p.slots.clear();
+    p.variants[0].body = node(body);
+    p
+}
+
+fn has(errors: &[(String, String)], ptr: &str, code: &str) -> bool {
+    errors.contains(&(ptr.to_owned(), code.to_owned()))
+}
+
+fn heading_with(text: &str) -> Value {
+    json!({"id": "h", "type": "heading", "props": {"text": text, "level": 2}})
+}
+
+fn boxed(children: Vec<Value>) -> Value {
+    json!({"id": "b", "type": "box", "props": {}, "children": children})
+}
+
+const B: &str = "/variants/0/body";
+
+#[test]
+fn a_composition_body_is_checked_like_a_page() {
+    sources();
+    let body = boxed(vec![
+        json!({"id": "u", "type": "nope", "props": {}}),
+        json!({"id": "t", "type": "text", "props": {}}),
+        json!({"id": "h", "type": "heading", "props": {"text": "x", "level": 9}}),
+        json!({"id": "d", "type": "divider", "props": {}}),
+        json!({"id": "d", "type": "divider", "props": {}}),
+        json!({"id": "leaf", "type": "heading", "props": {"text": "x", "level": 2},
+               "children": [{"id": "in", "type": "divider", "props": {}}]}),
+        json!({"id": "bd", "type": "box", "props": {"backdrop": "/static/x.png"}}),
+    ]);
+    let got = check_body(&with_body("lib_t_like_page", body.clone()));
+    let page = json!({"slug": "p", "title": "p", "published": true,
+                      "doc": {"sections": [{"blocks": [body]}]}});
+    let on_page: Vec<(String, String)> = karb_core::site::Page::check(&page)
+        .into_iter()
+        .map(|(p, c)| (p.replacen("/doc/sections/0/blocks/0", B, 1), c))
+        .collect();
+    assert!(!on_page.is_empty());
+    for e in &on_page {
+        assert!(got.contains(e), "{e:?} missing from {got:?}");
+    }
+    let at = |s: &str| format!("{B}/children/{s}");
+    assert!(has(&got, &at("0/type"), "block.unknown"), "{got:?}");
+    assert!(has(&got, &at("1/props/markdown"), "required"), "{got:?}");
+    assert!(
+        got.iter().any(|(p, _)| p.starts_with(&at("2/props/level"))),
+        "{got:?}"
+    );
+    assert!(has(&got, &at("4/id"), "block.duplicate_id"), "{got:?}");
+    assert!(has(&got, &at("5/children/0"), "node.parent"), "{got:?}");
+    assert!(has(&got, &at("6/style/scrim"), "style.value"), "{got:?}");
+}
+
+#[test]
+fn a_raw_style_inside_a_composition_is_refused() {
+    sources();
+    for style in [json!({"pad": "13px"}), json!({"shadow": "m"})] {
+        let mut v = serde_json::to_value(with_body("lib_t_raw_style", boxed(vec![]))).unwrap();
+        v["variants"][0]["body"]["style"] = style.clone();
+        assert!(serde_json::from_value::<PieceDef>(v).is_err(), "{style}");
+    }
+    let mut b = boxed(vec![]);
+    b["style"] = json!({"columns": "2"});
+    let got = check_body(&with_body("lib_t_raw_style", b));
+    assert!(
+        has(&got, &format!("{B}/style/columns"), "style.not_allowed"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_bind_inside_a_composition_names_a_public_source() {
+    sources();
+    let posts = json!({"id": "p", "type": "posts", "props": {"count": 3},
+                       "bind": {"from": "t.unknown"}});
+    let got = check_body(&with_body("lib_t_bind_src", boxed(vec![posts])));
+    assert!(
+        has(&got, &format!("{B}/children/0/bind/from"), "bind.source"),
+        "{got:?}"
+    );
+    let grid = json!({"id": "g", "type": "grid", "props": {}, "bind": {"from": "site.posts", "limit": 3},
+                      "children": [heading_with("{{item.title}}")]});
+    assert_eq!(check_body(&with_body("lib_t_bind_ok", grid)), []);
+    let grid = json!({"id": "g", "type": "grid", "props": {},
+                      "bind": {"from": "site.posts", "where": {"x": "{{props.c}}"}},
+                      "children": [heading_with("{{item.title}}")]});
+    let got = check_body(&with_body("lib_t_bind_where", grid));
+    assert!(
+        has(&got, &format!("{B}/bind/where/x"), "bind.where"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn an_on_inside_a_composition_names_an_intake_command() {
+    sources();
+    let form = json!({"id": "f", "type": "form", "props": {"target": "lead"},
+                      "on": {"submit": {"command": "page.change"}}});
+    let got = check_body(&with_body("lib_t_on_cmd", boxed(vec![form])));
+    assert!(
+        has(
+            &got,
+            &format!("{B}/children/0/on/submit/command"),
+            "on.command"
+        ),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn props_flow_by_path_only() {
+    sources();
+    for (text, code) in [
+        ("سلام {{props.name}}", "expr.path"),
+        ("{{props.missing}}", "composition.prop"),
+        ("{{ props.name }}", "expr.path"),
+        ("{{props.a.b}}", "expr.path"),
+        ("{{site.name}}", "expr.root"),
+        ("{{item.title}}", "expr.root"),
+        ("{{form.name}}", "expr.root"),
+    ] {
+        let got = check_body(&with_body("lib_t_paths", boxed(vec![heading_with(text)])));
+        assert!(
+            has(&got, &format!("{B}/children/0/props/text"), code),
+            "{text}: {got:?}"
+        );
+    }
+    let ok = check_body(&with_body(
+        "lib_t_paths",
+        boxed(vec![heading_with("{{props.name}}")]),
+    ));
+    assert_eq!(ok, []);
+}
+
+#[test]
+fn an_item_path_names_a_declared_field() {
+    sources();
+    let grid = |text: &str| {
+        json!({"id": "g", "type": "grid", "props": {}, "bind": {"from": "site.posts"},
+               "children": [heading_with(text)]})
+    };
+    assert_eq!(
+        check_body(&with_body("lib_t_item_ok", grid("{{item.title}}"))),
+        []
+    );
+    let got = check_body(&with_body("lib_t_item_bad", grid("{{item.author_phone}}")));
+    assert!(
+        has(&got, &format!("{B}/children/0/props/text"), "repeat.field"),
+        "{got:?}"
+    );
+    let mut p = fixture("card_list", "lib_t_item_list");
+    p.variants[0].body.children[0].children[0].props["text"] = json!("{{item.nope}}");
+    let got = check_body(&p);
+    let at = format!("{B}/children/0/children/0/props/text");
+    assert!(has(&got, &at, "repeat.field"), "{got:?}");
+}
+
+#[test]
+fn a_repeat_holds_one_child_and_no_repeat() {
+    sources();
+    let list = |children: Vec<Value>| {
+        let mut p = fixture("card_list", "lib_t_repeat_rules");
+        p.variants[0].body.children = children.into_iter().map(node).collect();
+        check_body(&p)
+    };
+    let title =
+        json!({"id": "t", "type": "heading", "props": {"text": "{{item.title}}", "level": 3}});
+    let got = list(vec![
+        title.clone(),
+        json!({"id": "t2", "type": "divider", "props": {}}),
+    ]);
+    assert!(
+        has(&got, &format!("{B}/children"), "repeat.child"),
+        "{got:?}"
+    );
+    let inner = json!({"id": "in", "type": "stack", "props": {}, "bind": {"each": "{{props.cards}}"},
+                       "children": [title.clone()]});
+    let got = list(vec![boxed(vec![inner])]);
+    assert!(
+        has(
+            &got,
+            &format!("{B}/children/0/children/0/bind"),
+            "repeat.nested"
+        ),
+        "{got:?}"
+    );
+    for inside in [
+        json!({"id": "f", "type": "form", "props": {"target": "lead"}}),
+        json!({"id": "bk", "type": "booking", "props": {}}),
+        json!({"id": "ps", "type": "posts", "props": {"count": 3}}),
+    ] {
+        let got = list(vec![boxed(vec![title.clone(), inside.clone()])]);
+        assert!(
+            has(&got, &format!("{B}/children/0/children/1"), "repeat.inside"),
+            "{inside}: {got:?}"
+        );
+    }
+    let row = "lib_t_repeat_inner_row";
+    install(PieceOwner::Library, fixture("price_row", row)).unwrap();
+    let inst = json!({"id": "r", "type": row, "version": 1, "props": {"title": "x"}});
+    let got = list(vec![boxed(vec![title.clone(), inst])]);
+    assert!(
+        has(&got, &format!("{B}/children/0/children/1"), "repeat.inside"),
+        "{got:?}"
+    );
+    // On a page: `each` belongs to a piece; a leaf never binds.
+    let grid = json!({"id": "g", "type": "grid", "props": {}, "bind": {"each": "{{props.cards}}"},
+                      "children": [title.clone()]});
+    let mut leaf = heading_with("x");
+    leaf["bind"] = json!({"from": "site.posts"});
+    let page = json!({"slug": "p", "title": "p", "published": true,
+                      "doc": {"sections": [{"blocks": [grid, leaf]}]}});
+    let got = karb_core::site::Page::check(&page);
+    assert!(
+        has(&got, "/doc/sections/0/blocks/0/bind/each", "repeat.each"),
+        "{got:?}"
+    );
+    assert!(
+        has(&got, "/doc/sections/0/blocks/1/bind", "node.bind"),
+        "{got:?}"
+    );
+}
+
+/// A page holding `blocks` in one section.
+fn page_with(blocks: Vec<Value>) -> Value {
+    json!({"slug": "p", "title": "p", "published": true, "doc": {"sections": [{"blocks": blocks}]}})
+}
+
+const P: &str = "/doc/sections/0/blocks/0";
+
+#[test]
+fn a_slot_accepts_only_its_declared_types() {
+    sources();
+    let t = "lib_t_slot_types";
+    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    let fill = |name: &str, kids: Vec<Value>| json!({"id": format!("f-{name}"), "type": "slot", "props": {"name": name}, "children": kids});
+    let inst = |fills: Vec<Value>| json!({"id": "pr1", "type": t, "version": 1, "props": {"title": "x"}, "children": fills});
+    let ok = karb_core::site::Page::check(&page_with(vec![inst(vec![fill(
+        "media",
+        vec![image("i1")],
+    )])]));
+    assert_eq!(ok, []);
+    let text = json!({"id": "t1", "type": "text", "props": {"markdown": "x"}});
+    let got = karb_core::site::Page::check(&page_with(vec![inst(vec![fill("media", vec![text])])]));
+    assert!(
+        has(
+            &got,
+            &format!("{P}/children/0/children/0"),
+            "composition.slot"
+        ),
+        "{got:?}"
+    );
+    let two = vec![image("i1"), image("i2")];
+    let got = karb_core::site::Page::check(&page_with(vec![inst(vec![fill("media", two)])]));
+    assert!(
+        has(&got, &format!("{P}/children/0"), "composition.slot"),
+        "{got:?}"
+    );
+    let got = karb_core::site::Page::check(&page_with(vec![inst(vec![fill("other", vec![])])]));
+    assert!(
+        has(&got, &format!("{P}/children/0"), "composition.slot"),
+        "{got:?}"
+    );
+    let stray = json!({"id": "s", "type": "slot", "props": {"name": "media"}});
+    let got = karb_core::site::Page::check(&page_with(vec![stray]));
+    assert!(has(&got, &format!("{P}/type"), "block.unknown"), "{got:?}");
+}
+
+/// A stack holding four stacks of 36 dividers each, then one more: 150 nodes.
+fn wide_body() -> Value {
+    let col = |i: usize| {
+        let kids: Vec<Value> = (0..36)
+            .map(|k| json!({"id": format!("d{i}-{k}"), "type": "divider", "props": {}}))
+            .collect();
+        json!({"id": format!("c{i}"), "type": "stack", "props": {}, "children": kids})
+    };
+    let mut kids: Vec<Value> = (0..4).map(col).collect();
+    kids.push(json!({"id": "last", "type": "divider", "props": {}}));
+    json!({"id": "w", "type": "stack", "props": {}, "children": kids})
+}
+
+fn instances(t: &str, n: usize) -> Vec<Value> {
+    (0..n)
+        .map(|i| json!({"id": format!("i{i}"), "type": t, "version": 1, "props": {}}))
+        .collect()
+}
+
+#[test]
+fn limits_hold_after_expansion() {
+    sources();
+    let t = "lib_t_limits_wide";
+    let p = with_body(t, wide_body());
+    assert_eq!(check_body(&p), []);
+    install(PieceOwner::Library, p).unwrap();
+    let got = karb_core::site::Page::check(&page_with(instances(t, 3)));
+    assert!(has(&got, "/doc", "node.count"), "{got:?}");
+    assert_eq!(
+        karb_core::site::Page::check(&page_with(instances(t, 2))),
+        []
+    );
+    let deep = "lib_t_limits_deep";
+    let chain = (0..5).rev().fold(json!({"id": "x", "type": "divider", "props": {}}), |inner, i| {
+        json!({"id": format!("s{i}"), "type": "stack", "props": {}, "children": [inner]})
+    });
+    let p = with_body(deep, chain);
+    assert_eq!(check_body(&p), []);
+    install(PieceOwner::Library, p).unwrap();
+    assert_eq!(
+        karb_core::site::Page::check(&page_with(instances(deep, 1))),
+        []
+    );
+    let nested = json!({"id": "o1", "type": "stack", "props": {}, "children": [
+        {"id": "o2", "type": "stack", "props": {}, "children": instances(deep, 1)}]});
+    let got = karb_core::site::Page::check(&page_with(vec![nested]));
+    assert!(has(&got, "/doc", "node.depth"), "{got:?}");
+}
+
+#[test]
+fn the_bound_count_is_counted_after_expansion() {
+    sources();
+    let t = "lib_t_bound_three";
+    let posts = |i: usize| json!({"id": format!("p{i}"), "type": "posts", "props": {"count": 3}});
+    let p = with_body(t, boxed((0..3).map(posts).collect()));
+    assert_eq!(check_body(&p), []);
+    install(PieceOwner::Library, p).unwrap();
+    let got = karb_core::site::Page::check(&page_with(instances(t, 3)));
+    assert!(has(&got, "/doc", "bind.count"), "{got:?}");
+    assert_eq!(
+        karb_core::site::Page::check(&page_with(instances(t, 2))),
+        []
+    );
+}
+
+/// card_list with `maxItems` on its list and a template of `n` nodes.
+fn list_of(t: &str, max_items: u64, n: usize) -> PieceDef {
+    let mut p = fixture("card_list", t);
+    p.schema["properties"]["cards"]["maxItems"] = json!(max_items);
+    let card = &mut p.variants[0].body.children[0];
+    for k in 1..n.saturating_sub(1) {
+        card.children.push(node(
+            json!({"id": format!("x{k}"), "type": "divider", "props": {}}),
+        ));
+    }
+    p
+}
+
+#[test]
+fn a_repeat_over_a_list_prop_is_bounded_by_its_schema() {
+    sources();
+    let got = check_body(&list_of("lib_t_list_49", 49, 2));
+    assert!(
+        has(&got, "/schema/properties/cards", "composition.prop"),
+        "{got:?}"
+    );
+    let got = check_body(&list_of("lib_t_list_48", 48, 9));
+    assert!(has(&got, B, "node.count"), "{got:?}");
+    assert_eq!(check_body(&list_of("lib_t_list_20", 20, 9)), []);
+}
+
+#[test]
+fn a_repeat_over_a_source_is_bounded_by_its_limit() {
+    sources();
+    let grid = |bind: Value| {
+        let kids: Vec<Value> = (0..8)
+            .map(|k| json!({"id": format!("x{k}"), "type": "divider", "props": {}}))
+            .collect();
+        json!({"id": "g", "type": "grid", "props": {}, "bind": bind,
+               "children": [{"id": "card", "type": "box", "props": {}, "children": kids}]})
+    };
+    let got = check_body(&with_body("lib_t_src_48", grid(json!({"from": "t.big"}))));
+    assert!(has(&got, B, "node.count"), "{got:?}");
+    let ok = check_body(&with_body(
+        "lib_t_src_6",
+        grid(json!({"from": "t.big", "limit": 6})),
+    ));
+    assert_eq!(ok, []);
+}
+
+#[test]
+fn a_composition_that_contains_itself_is_refused() {
+    sources();
+    let t = "lib_t_self";
+    let p = with_body(
+        t,
+        boxed(vec![
+            json!({"id": "me", "type": t, "version": 1, "props": {}}),
+        ]),
+    );
+    let got = check_cycles(&p, &[]);
+    assert!(
+        has(&got, &format!("{B}/children/0"), "composition.cycle"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_cycle_through_another_composition_is_refused() {
+    sources();
+    let (a, b) = ("lib_t_cycle_a", "lib_t_cycle_b");
+    let pa = with_body(
+        a,
+        boxed(vec![
+            json!({"id": "x", "type": b, "version": 1, "props": {}}),
+        ]),
+    );
+    let pb = with_body(
+        b,
+        boxed(vec![
+            json!({"id": "y", "type": a, "version": 1, "props": {}}),
+        ]),
+    );
+    let batch = [pa.clone(), pb];
+    let got = check_cycles(&pa, &batch);
+    assert!(
+        has(&got, &format!("{B}/children/0"), "composition.cycle"),
+        "{got:?}"
+    );
+    let pb = with_body(b, boxed(vec![]));
+    assert_eq!(check_cycles(&pa, &[pa.clone(), pb]), []);
+}
+
+#[test]
+fn ids_must_stay_unique_after_expansion() {
+    sources();
+    let t = "lib_t_unique_row";
+    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    let clash = json!({"id": "pr1-title", "type": "heading", "props": {"text": "x", "level": 2}});
+    let inst = json!({"id": "pr1", "type": t, "version": 1, "props": {"title": "x"}});
+    let got = karb_core::site::Page::check(&page_with(vec![clash, inst]));
+    assert!(
+        has(&got, "/doc/sections/0/blocks/1/id", "block.duplicate_id"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn an_instance_must_name_an_existing_version() {
+    sources();
+    let t = "lib_t_version_row";
+    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    let check = |b: Value| karb_core::site::Page::check(&page_with(vec![b]));
+    let got = check(json!({"id": "pr1", "type": t, "props": {"title": "x"}}));
+    assert!(
+        has(&got, &format!("{P}/version"), "composition.version"),
+        "{got:?}"
+    );
+    let got = check(json!({"id": "pr1", "type": t, "version": 9, "props": {"title": "x"}}));
+    assert!(
+        has(&got, &format!("{P}/version"), "composition.version"),
+        "{got:?}"
+    );
+    let got = check(json!({"id": "t", "type": "text", "version": 2, "props": {"markdown": "x"}}));
+    assert!(
+        has(&got, &format!("{P}/version"), "composition.version"),
+        "{got:?}"
+    );
+    let got = check(json!({"id": "pr1", "type": t, "version": 1, "props": {"title": 3}}));
+    assert!(has(&got, &format!("{P}/props/title"), "type"), "{got:?}");
+}

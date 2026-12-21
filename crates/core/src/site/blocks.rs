@@ -601,7 +601,7 @@ pub fn catalogue_groups() -> Vec<(&'static str, &'static str)> {
 }
 
 /// Links a visitor can follow: in-page, site-relative, web, e-mail, phone, SMS.
-const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
+pub(crate) const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
 /// The eNamad trust seal's id (digits) and code, as eNamad issues them.
 pub(crate) const ENAMAD_ID: &str = "^[0-9]{1,12}$";
 pub(crate) const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
@@ -727,7 +727,7 @@ pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>>
 }
 
 /// `*_src` set and non-empty → `*_alt` must be non-blank (WCAG 1.1.1).
-fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
+pub(crate) fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
     match v {
         Value::Object(o) => {
             for (k, val) in o {

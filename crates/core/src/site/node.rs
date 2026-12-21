@@ -4,9 +4,7 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{
-    Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of, style_of,
-};
+use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, style_of};
 use super::composition::{self, Region};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
@@ -469,7 +467,7 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     if !page_accepts(parent, &n.type_) {
         return Err(refused("node.parent", &n.id, "not accepted by its parent"));
     }
-    if n.bind.is_some() && reads_of(&n.type_).is_none() {
+    if n.bind.is_some() && !super::source::may_bind(&n.type_) {
         return Err(refused(
             "node.bind",
             &n.id,

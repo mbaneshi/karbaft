@@ -8,6 +8,7 @@ use super::composition::{is_piece, piece};
 use super::node::{Node, SLOT, block_node};
 use super::page::{Block, Page};
 use serde_json::{Map, Value};
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 /// How deep pieces may sit inside pieces before expansion stops (a cycle
@@ -27,6 +28,8 @@ struct Cx<'a> {
     /// Expand instances inside (render) or leave them linked (detach).
     deep: bool,
     depth: usize,
+    /// Checking a piece: each node's id is `n<k>`, its body pointer `origins[k]`.
+    origins: Option<&'a RefCell<Vec<String>>>,
 }
 
 /// `value` with every path filled; `None` when a path names an absent, null
@@ -66,7 +69,7 @@ fn fill(v: &Value, props: Option<&Value>, item: Option<&Value>) -> Option<Value>
     })
 }
 
-fn body_nodes(n: &Node, cx: &Cx) -> Vec<Node> {
+fn body_nodes(n: &Node, at: &str, cx: &Cx) -> Vec<Node> {
     if n.type_ == SLOT {
         let name = &n.props["name"];
         let fill = cx
@@ -81,13 +84,21 @@ fn body_nodes(n: &Node, cx: &Cx) -> Vec<Node> {
         return vec![];
     };
     let suffix = cx.item.map(|(_, k)| format!("-{k}")).unwrap_or_default();
-    let name = |id: &str| match cx.prefix {
-        Some(p) => format!("{p}-{id}{suffix}"),
-        None => format!("{RAW}{id}{suffix}"),
+    let name = |id: &str, at: &str| match (cx.origins, cx.prefix) {
+        (Some(o), _) => {
+            o.borrow_mut().push(at.to_owned());
+            format!("n{}", o.borrow().len() - 1)
+        }
+        (None, Some(p)) => format!("{p}-{id}{suffix}"),
+        (None, None) => format!("{RAW}{id}{suffix}"),
     };
-    let kids = |c: &[Node]| c.iter().flat_map(|c| body_nodes(c, cx)).collect::<Vec<_>>();
+    let kids = |c: &[Node], at: &str| {
+        let each = c.iter().enumerate();
+        let all = each.flat_map(|(i, c)| body_nodes(c, &format!("{at}/children/{i}"), cx));
+        all.collect::<Vec<_>>()
+    };
     let mut out = Node {
-        id: name(&n.id),
+        id: name(&n.id, at),
         props,
         children: vec![],
         ..n.clone()
@@ -96,8 +107,9 @@ fn body_nodes(n: &Node, cx: &Cx) -> Vec<Node> {
     let each = n.bind.as_ref().and_then(|b| b["each"].as_str());
     if instance {
         // Its children are its own slot fills, whose blocks are this body's.
-        for f in &n.children {
-            let (id, children) = (name(&f.id), kids(&f.children));
+        for (i, f) in n.children.iter().enumerate() {
+            let at = format!("{at}/children/{i}");
+            let (id, children) = (name(&f.id, &at), kids(&f.children, &at));
             out.children.push(Node {
                 id,
                 children,
@@ -115,11 +127,12 @@ fn body_nodes(n: &Node, cx: &Cx) -> Vec<Node> {
                 ..*cx
             };
             let t = n.children.first();
+            let at = format!("{at}/children/0");
             out.children
-                .extend(t.map(|t| body_nodes(t, &cx)).unwrap_or_default());
+                .extend(t.map(|t| body_nodes(t, &at, &cx)).unwrap_or_default());
         }
     } else {
-        out.children = kids(&n.children);
+        out.children = kids(&n.children, at);
     }
     vec![out]
 }
@@ -147,8 +160,9 @@ fn expand_at(inst: &Node, depth: usize, deep: bool) -> Option<Vec<Node>> {
         item: None,
         deep,
         depth,
+        origins: None,
     };
-    let mut out = body_nodes(&variant.body, &cx);
+    let mut out = body_nodes(&variant.body, "", &cx);
     // The instance's own style (room after it, hidden on some screens) is
     // its body root's.
     if let (Some(root), Some(s)) = (out.first_mut(), inst.style) {
@@ -198,12 +212,34 @@ pub fn expanded(page: &Page) -> Page {
         item: None,
         deep: true,
         depth: 0,
+        origins: None,
     };
     for s in &mut out.doc.sections {
         let nodes = s.blocks.iter().flat_map(|b| deep(block_node(b), &cx));
         s.blocks = nodes.map(|n| plain_block(&n)).collect();
     }
     out
+}
+
+/// A piece's variant expanded with `props` to check it: ids `n<k>`, each
+/// node's pointer under the body at `k` of the list; pieces inside stay.
+pub(crate) fn for_check(
+    p: &super::composition::PieceDef,
+    body: &Node,
+    props: &Value,
+) -> (Vec<Node>, Vec<String>) {
+    let origins = RefCell::new(vec![]);
+    let cx = Cx {
+        prefix: Some(&p.type_),
+        props,
+        fills: &[],
+        item: None,
+        deep: false,
+        depth: 0,
+        origins: Some(&origins),
+    };
+    let out = body_nodes(body, "", &cx);
+    (out, origins.into_inner())
 }
 
 /// One source item into a repeat's template: `{{item.<field>}}` replaced,
