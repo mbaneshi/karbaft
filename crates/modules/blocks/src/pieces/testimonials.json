@@ -24,7 +24,7 @@
             "style": {
               "columns": {
                 "base": "1",
-                "tablet": "3"
+                "tablet": "2"
               }
             },
             "bind": {

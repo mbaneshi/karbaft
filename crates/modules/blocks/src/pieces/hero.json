@@ -54,10 +54,7 @@
             "type": "grid",
             "props": {},
             "style": {
-              "columns": {
-                "base": "1",
-                "tablet": "2"
-              },
+              "tracks": "start_wide",
               "align": "center"
             },
             "children": [
@@ -91,7 +88,10 @@
                       "kind": "primary"
                     }
                   }
-                ]
+                ],
+                "style": {
+                  "align": "start"
+                }
               },
               {
                 "id": "img",
@@ -138,7 +138,10 @@
               "kind": "primary"
             }
           }
-        ]
+        ],
+        "style": {
+          "align": "start"
+        }
       }
     }
   ],

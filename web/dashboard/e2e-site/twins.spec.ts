@@ -5,11 +5,11 @@ import brands from './brands.json' with { type: 'json' };
 /**
  * Twins (UI primitives stage 5d, #670): eight blocks have a version 2 built
  * from the layout primitives with the block's own props. One page shows,
- * for every twin and variant, the template block beside its twin (a grid of
- * two columns from the tablet screen up; before and after one under the
- * other, because its twin is already eight levels deep with the page and
- * the section), each filled with the block's fixture as the server
- * describes it. Under the three brands × light/dark × 360/1280 px: right to
+ * for every twin and variant, the template block and then its twin in one
+ * section, each at the page's full width as on a real page (the steps of a
+ * twin are chosen by screen, so a half-width comparison column would show
+ * it narrower than any page does), filled with the block's fixture as the
+ * server describes it. Under the three brands × light/dark × 360/1280 px: right to
  * left, no sideways scroll, axe clean, nothing loaded from another host.
  * Screenshots for the brand `karbaft` only (four new baselines), for the
  * founder to compare the twins with their templates by eye; the content is
@@ -68,8 +68,7 @@ async function ensureTwinsPage(request: APIRequestContext, site: string) {
 				{ id: `t-${name}`, type: s.type, variant, props: d.fixtures[0] },
 				{ id: `w-${name}`, type: s.type, variant, version: s.version, props: d.fixtures[0] }
 			];
-			if (s.type === 'before_after') return { blocks: pair };
-			return { blocks: [{ id: `g-${name}`, type: 'grid', props: {}, style: { columns: { base: '1', tablet: '2' }, gap: 'l' }, children: pair }] };
+			return { blocks: pair };
 		});
 	});
 	const res = await request.post(`${site}/v1/entities/page`, {
@@ -90,7 +89,7 @@ test.beforeAll(async ({ playwright }) => {
 
 for (const mode of ['light', 'dark'] as const)
 	for (const width of [360, 1280])
-		test(`each twin beside its template in RTL at 360 and 1280: ${mode}, ${width} px`, async ({ browser }) => {
+		test(`each twin with its template in RTL at 360 and 1280: ${mode}, ${width} px`, async ({ browser }) => {
 			for (const id of BRANDS) {
 				const context = await browser.newContext({
 					viewport: { width, height: 900 },
@@ -114,7 +113,7 @@ for (const mode of ['light', 'dark'] as const)
 				expect(await page.evaluate(() => document.documentElement.dir), `${id}: direction`).toBe('rtl');
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, `${id}: no sideways scroll`).toBeLessThanOrEqual(inner);
-				// Eighteen variants, each a template beside its twin.
+				// Eighteen variants, each a template with its twin.
 				const pairs = await page.evaluate(() =>
 					[...document.querySelectorAll('main [id^="t-"]')].map((t) => [t.id, !!document.querySelector(`[id^="w-${t.id.slice(2)}-"]`)])
 				);

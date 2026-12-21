@@ -53,7 +53,10 @@
                   "kind": "primary"
                 }
               }
-            ]
+            ],
+            "style": {
+              "align": "start"
+            }
           }
         ]
       }
@@ -101,7 +104,10 @@
                   "kind": "primary"
                 }
               }
-            ]
+            ],
+            "style": {
+              "align": "start"
+            }
           },
           {
             "id": "img",

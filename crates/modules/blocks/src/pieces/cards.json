@@ -24,7 +24,8 @@
             "style": {
               "columns": {
                 "base": "1",
-                "tablet": "3"
+                "tablet": "2",
+                "desktop": "3"
               }
             },
             "bind": {
@@ -168,7 +169,8 @@
             "props": {},
             "style": {
               "direction": "row",
-              "gap": "s"
+              "gap": "m",
+              "justify": "center"
             },
             "bind": {
               "each": "{{props.items}}"
@@ -201,9 +203,15 @@
                     "type": "paragraph",
                     "props": {
                       "text": "{{item.body}}"
-                    }
+                    },
+                    "variant": "muted"
                   }
-                ]
+                ],
+                "style": {
+                  "direction": "row",
+                  "gap": "xs",
+                  "align": "center"
+                }
               }
             ]
           }
