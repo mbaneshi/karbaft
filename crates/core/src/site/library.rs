@@ -1,0 +1,443 @@
+//! A site's piece library (UI primitives stage 5c, ADR 0039): the entity
+//! `composition`, one row per (type, version), never edited; the commands
+//! `composition.save` and `composition.remove`; the registry loaded from it.
+//! The generic `composition.create`, `.update` and `.delete` stay, made safe
+//! by the hooks: create is checked like save, update is refused, delete is
+//! refused while a page or a piece pins the version.
+
+use super::composition::{self, LIB_PREFIX, PieceDef, check_body, check_cycles};
+use super::page::Page;
+use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
+use crate::ctx::Ctx;
+use crate::entity::{self, Entity, EntityDef, EntityStore};
+use async_trait::async_trait;
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{SqliteConnection, SqlitePool};
+use std::borrow::Cow;
+use std::sync::Arc;
+
+/// One stored piece version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Composition(pub PieceDef);
+
+impl JsonSchema for Composition {
+    fn schema_name() -> Cow<'static, str> {
+        "Composition".into()
+    }
+    fn json_schema(g: &mut SchemaGenerator) -> Schema {
+        let mut s = PieceDef::json_schema(g);
+        s.insert(
+            "x-order".into(),
+            json!(["label", "type", "version", "region"]),
+        );
+        s.insert("x-icon".into(), json!("squares"));
+        // The editor reads the library; a piece is never edited as a record.
+        s.insert("x-menu".into(), json!(false));
+        let what = "قطعه‌هایی که یک بار ساخته و در چند صفحه به کار می‌روند.";
+        s.insert("x-description".into(), json!(what));
+        s
+    }
+}
+
+/// `composition.type`: a site's piece is `lib_<name>` and names no block.
+fn type_errors(t: &str) -> Vec<(String, String)> {
+    let name = t.strip_prefix(LIB_PREFIX).unwrap_or("");
+    let ident = name.bytes().next().is_some_and(|c| c.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
+    let block = super::blocks::block_def(t).is_some() || super::blocks::module_block(t).is_some();
+    if ident && t.len() <= 40 && !block {
+        vec![]
+    } else {
+        vec![("/type".to_owned(), "composition.type".to_owned())]
+    }
+}
+
+/// Every check a piece gets on every path that writes one.
+fn errors(p: &PieceDef, batch: &[PieceDef]) -> Vec<(String, String)> {
+    let mut out = type_errors(&p.type_);
+    // A cycle first: it is the reason the nodes it names fail the rest.
+    out.extend(composition::with_drafts(batch, || {
+        let mut e = check_cycles(p, batch);
+        e.extend(check_body(p));
+        e
+    }));
+    out
+}
+
+impl Entity for Composition {
+    const TYPE: &'static str = "composition";
+    const LABEL: &'static str = "قطعه";
+    const LABEL_PLURAL: &'static str = "قطعه‌ها";
+    const TITLE_FIELD: &'static str = "label";
+    /// Every field: a piece is not personal data.
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "type",
+        "version",
+        "label",
+        "hint",
+        "description",
+        "region",
+        "schema",
+        "variants",
+        "slots",
+        "fixtures",
+    ];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        match serde_json::from_value::<PieceDef>(data.clone()) {
+            Ok(p) => errors(&p, &[]),
+            Err(_) => vec![(String::new(), "composition.shape".to_owned())],
+        }
+    }
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            crate::settings::layout_on_in(tx).await?,
+            "layout.off: the page builder is off"
+        );
+        let t = data["type"].as_str().unwrap_or("");
+        let v = data["version"].as_u64().unwrap_or(0);
+        let others = stored_versions(tx, t, Some(id)).await?;
+        anyhow::ensure!(!others.contains(&v), "composition.taken: {t}@{v} exists");
+        let next = others.iter().max().map_or(1, |m| m + 1);
+        anyhow::ensure!(
+            v == next,
+            "composition.version: the next version of {t} is {next}"
+        );
+        Ok(())
+    }
+
+    async fn on_updated(
+        _tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        anyhow::bail!("composition.immutable: a piece version is never edited")
+    }
+
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        let before: Option<String> = sqlx::query_scalar(
+            "SELECT before FROM event_log WHERE entity_type = 'composition' AND entity_id = ?
+             ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .flatten();
+        let p = before.and_then(|b| serde_json::from_str::<PieceDef>(&b).ok());
+        let Some(p) = p else { return Ok(()) };
+        anyhow::ensure!(
+            !pinned(tx, &p.type_, p.version).await?,
+            "composition.used: {}@{} is still placed",
+            p.type_,
+            p.version
+        );
+        Ok(())
+    }
+}
+
+async fn stored_versions(
+    conn: &mut SqliteConnection,
+    t: &str,
+    except: Option<&str>,
+) -> anyhow::Result<Vec<u64>> {
+    let rows: Vec<i64> = sqlx::query_scalar(
+        "SELECT json_extract(data, '$.version') FROM site_composition
+         WHERE json_extract(data, '$.type') = ? AND id != ?",
+    )
+    .bind(t)
+    .bind(except.unwrap_or(""))
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(|v| v.max(0) as u64).collect())
+}
+
+/// One linked use of a piece on a page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Use {
+    pub page_id: String,
+    pub slug: String,
+    pub title: String,
+    pub instance: String,
+    pub version: u32,
+}
+
+/// Every instance of `type_` on every page, with the version it pins.
+pub async fn uses(conn: &mut SqliteConnection, type_: &str) -> anyhow::Result<Vec<Use>> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM site_page ORDER BY id")
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut out = vec![];
+    for (id, data) in rows {
+        let Some(page) = serde_json::from_str(&data)
+            .ok()
+            .and_then(|v| Page::lenient(&v))
+        else {
+            continue;
+        };
+        for b in page.doc.blocks().filter(|b| b.type_ == type_) {
+            out.push(Use {
+                page_id: id.clone(),
+                slug: page.slug.clone(),
+                title: page.title.clone(),
+                instance: b.id.clone(),
+                version: b.version.unwrap_or(0),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Whether a page or another stored piece places `type_` at `version`.
+async fn pinned(conn: &mut SqliteConnection, t: &str, version: u32) -> anyhow::Result<bool> {
+    if uses(conn, t).await?.iter().any(|u| u.version == version) {
+        return Ok(true);
+    }
+    let places = |p: &PieceDef| {
+        let mut nodes = p
+            .variants
+            .iter()
+            .flat_map(|v| v.body.walk().map(|(_, n)| n.clone()).collect::<Vec<_>>());
+        nodes.any(|n| n.type_ == t && n.version == Some(version))
+    };
+    Ok(read_all(conn).await?.iter().any(places))
+}
+
+async fn read_all(conn: &mut SqliteConnection) -> anyhow::Result<Vec<PieceDef>> {
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM site_composition ORDER BY id")
+        .fetch_all(&mut *conn)
+        .await?;
+    let read = |d: &String| match serde_json::from_str::<PieceDef>(d) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            tracing::warn!(error = %e, "stored piece does not read; skipped");
+            None
+        }
+    };
+    Ok(rows.iter().filter_map(read).collect())
+}
+
+/// The registry's library becomes the table's rows (after every write).
+pub async fn sync(conn: &mut SqliteConnection) -> anyhow::Result<()> {
+    composition::replace_library(read_all(conn).await?);
+    Ok(())
+}
+
+/// At boot, once the module registry has made the table (absent when the
+/// site module is not in the build: then the library is empty).
+pub async fn load(pool: &SqlitePool) -> anyhow::Result<()> {
+    let mut conn = pool.acquire().await?;
+    let q = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'site_composition'";
+    let n: i64 = sqlx::query_scalar(q).fetch_one(&mut *conn).await?;
+    if n == 0 {
+        composition::replace_library(vec![]);
+        return Ok(());
+    }
+    sync(&mut conn).await
+}
+
+fn invalid(errors: Vec<(String, String)>, under: &str) -> CommandError {
+    let mut e = FieldErrors::default();
+    for (p, c) in errors {
+        e.insert(format!("{under}{p}"), c.clone(), c);
+    }
+    CommandError::Invalid(e)
+}
+
+fn one(at: &str, code: &str) -> CommandError {
+    invalid(vec![(at.to_owned(), code.to_owned())], "")
+}
+
+/// Writes pieces a pack carries, after checking the whole batch: each
+/// missing (type, version) is written with the version given; one that is
+/// stored with another declaration is refused. Nothing is written when one
+/// fails. Returns `(type, version, added)` per piece. The caller syncs.
+pub async fn install_batch(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    pieces: &[PieceDef],
+) -> Result<Vec<(String, u32, bool)>, CommandError> {
+    for (i, p) in pieces.iter().enumerate() {
+        let e = errors(p, pieces);
+        if !e.is_empty() {
+            return Err(invalid(e, &format!("/compositions/{i}")));
+        }
+    }
+    let def = Arc::new(EntityDef::of::<Composition>("site"));
+    let stored = read_all(conn).await?;
+    let mut out = vec![];
+    sqlx::query("SAVEPOINT pieces")
+        .execute(&mut *conn)
+        .await
+        .map_err(anyhow::Error::from)?;
+    for p in pieces {
+        let old = stored
+            .iter()
+            .find(|s| s.type_ == p.type_ && s.version == p.version);
+        let added = match old {
+            Some(o) if o == p => false,
+            Some(_) => {
+                let at = format!("piece {}@{} is declared differently", p.type_, p.version);
+                sqlx::query("ROLLBACK TO pieces")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(anyhow::Error::from)?;
+                return Err(CommandError::Other(anyhow::anyhow!(at)));
+            }
+            None => {
+                let data = serde_json::to_value(p).map_err(anyhow::Error::from)?;
+                let wrote = entity::create_in(conn, ctx, &def, data, "composition.create").await;
+                if let Err(e) = wrote {
+                    sqlx::query("ROLLBACK TO pieces")
+                        .execute(&mut *conn)
+                        .await
+                        .map_err(anyhow::Error::from)?;
+                    return Err(e);
+                }
+                true
+            }
+        };
+        out.push((p.type_.clone(), p.version, added));
+    }
+    sqlx::query("RELEASE pieces")
+        .execute(&mut *conn)
+        .await
+        .map_err(anyhow::Error::from)?;
+    Ok(out)
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SaveInput {
+    /// The new piece; `version` is set by the command (latest + 1, or 1).
+    pub piece: Value,
+    /// The latest version the caller saw; 0 for a new type.
+    pub base_version: u32,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct RemoveInput {
+    #[serde(rename = "type")]
+    #[schemars(rename = "type")]
+    pub type_: String,
+    pub version: u32,
+}
+
+struct Store {
+    store: EntityStore,
+    def: Arc<EntityDef>,
+}
+
+struct Save(Store);
+struct Remove(Store);
+
+#[async_trait]
+impl Command for Save {
+    const NAME: &'static str = "composition.save";
+    const DESCRIPTION: &'static str = "Save a new piece, or a new version of one (base_version: the latest version seen, 0 for a new type). A saved version is never edited, and saving moves no page: each use stays on its version until it is pinned to another.";
+    const PERMISSION: &'static str = "page:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = SaveInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: SaveInput) -> Result<Value, CommandError> {
+        let mut piece = i.piece;
+        let t = piece["type"].as_str().unwrap_or("").to_owned();
+        let mut tx = self.0.store.begin().await?;
+        if !crate::settings::layout_on_in(&mut tx).await? {
+            return Err(one("/piece", "layout.off"));
+        }
+        let latest = stored_versions(&mut tx, &t, None)
+            .await?
+            .into_iter()
+            .max()
+            .unwrap_or(0);
+        if latest != u64::from(i.base_version) {
+            return Err(CommandError::EntityConflict {
+                current: latest as i64,
+            });
+        }
+        piece["version"] = json!(latest + 1);
+        let command = "composition.save";
+        let (id, _) = entity::create_in(&mut tx, ctx, &self.0.def, piece, command).await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        self.0.store.changed(&self.0.def, &id, "created");
+        sync(
+            &mut *self
+                .0
+                .store
+                .pool()
+                .acquire()
+                .await
+                .map_err(anyhow::Error::from)?,
+        )
+        .await?;
+        Ok(json!({"type": t, "version": latest + 1}))
+    }
+}
+
+#[async_trait]
+impl Command for Remove {
+    const NAME: &'static str = "composition.remove";
+    const DESCRIPTION: &'static str =
+        "Remove one version of a piece that no page and no piece places.";
+    const PERMISSION: &'static str = "page:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = RemoveInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: RemoveInput) -> Result<Value, CommandError> {
+        let mut tx = self.0.store.begin().await?;
+        let row: Option<(String, i64)> = sqlx::query_as(
+            "SELECT id, version FROM site_composition
+             WHERE json_extract(data, '$.type') = ? AND json_extract(data, '$.version') = ?",
+        )
+        .bind(&i.type_)
+        .bind(i.version)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        let Some((id, row_version)) = row else {
+            return Err(CommandError::EntityNotFound);
+        };
+        if pinned(&mut tx, &i.type_, i.version).await? {
+            return Err(one("/version", "composition.used"));
+        }
+        let command = "composition.remove";
+        entity::delete_in(&mut tx, ctx, &self.0.def, &id, row_version, command).await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        self.0.store.changed(&self.0.def, &id, "deleted");
+        sync(
+            &mut *self
+                .0
+                .store
+                .pool()
+                .acquire()
+                .await
+                .map_err(anyhow::Error::from)?,
+        )
+        .await?;
+        Ok(json!({}))
+    }
+}
+
+/// "composition.save", "composition.remove"; `defs` must hold the entity.
+pub fn commands(store: &EntityStore, defs: &[Arc<EntityDef>]) -> Vec<Box<dyn ErasedCommand>> {
+    let def = defs.iter().find(|d| d.type_ == Composition::TYPE);
+    let def = def.expect("composition entity registered").clone();
+    let s = || Store {
+        store: store.clone(),
+        def: def.clone(),
+    };
+    vec![Box::new(Save(s())), Box::new(Remove(s()))]
+}

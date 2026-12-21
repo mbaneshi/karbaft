@@ -27,6 +27,12 @@ fn blocks() {
     karb_module_blocks::install();
 }
 
+/// The owner of the pieces a test installs by hand: not the library, whose
+/// entries `library::sync` replaces with a test database's rows.
+fn t_owner() -> PieceOwner {
+    PieceOwner::Module("t".into())
+}
+
 #[test]
 fn a_piece_round_trips_and_describes_itself() {
     let p = fixture("price_row", "lib_t_round_row");
@@ -51,15 +57,15 @@ fn the_registry_keys_by_type_and_version() {
     let v1 = fixture("price_row", t);
     let mut v2 = v1.clone();
     v2.version = 2;
-    install(PieceOwner::Library, v1.clone()).unwrap();
-    install(PieceOwner::Library, v2).unwrap();
+    install(t_owner(), v1.clone()).unwrap();
+    install(t_owner(), v2).unwrap();
     assert!(piece(t, 1).is_some() && piece(t, 2).is_some());
     assert_eq!(latest(t).unwrap().version, 2);
     assert_eq!(versions(t), [1, 2]);
-    install(PieceOwner::Library, v1.clone()).unwrap();
+    install(t_owner(), v1.clone()).unwrap();
     let mut other = v1;
     other.label = "دیگر".into();
-    let e = install(PieceOwner::Library, other).unwrap_err();
+    let e = install(t_owner(), other).unwrap_err();
     assert!(e.to_string().contains("declared differently"), "{e}");
     assert!(piece(t, 3).is_none());
     assert!(!is_piece("text"));
@@ -86,11 +92,11 @@ fn the_overlay_is_seen_only_inside_its_call() {
 fn a_piece_is_accepted_where_a_page_block_is() {
     blocks();
     let t = "lib_t_accept_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let tpl = "lib_t_accept_tpl";
     let mut p = fixture("price_row", tpl);
     p.region = Region::PageTemplate;
-    install(PieceOwner::Library, p).unwrap();
+    install(t_owner(), p).unwrap();
     assert!(page_accepts("section", t));
     assert!(page_accepts("stack", t));
     assert!(!page_accepts("section", tpl));
@@ -138,7 +144,7 @@ fn ids(nodes: &[Node]) -> Vec<String> {
 fn an_instance_expands_with_its_props() {
     blocks();
     let t = "lib_t_expand_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let inst = node(row("pr1", t, json!({"title": "قیمت‌ها", "body": "متن"})));
     let out = expand(&inst).unwrap();
     assert_eq!(out.len(), 1);
@@ -154,7 +160,7 @@ fn an_instance_expands_with_its_props() {
 fn a_node_whose_path_is_empty_renders_nothing() {
     blocks();
     let t = "lib_t_empty_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     for props in [
         json!({"title": "x"}),
         json!({"title": "x", "body": ""}),
@@ -169,7 +175,7 @@ fn a_node_whose_path_is_empty_renders_nothing() {
 fn a_list_repeat_unrolls_with_item_paths() {
     blocks();
     let t = "lib_t_unroll_list";
-    install(PieceOwner::Library, fixture("card_list", t)).unwrap();
+    install(t_owner(), fixture("card_list", t)).unwrap();
     let inst = json!({"id": "c1", "type": t, "version": 1,
                       "props": {"cards": [{"title": "a"}, {"title": "b"}]}});
     let out = expand(&node(inst)).unwrap();
@@ -203,7 +209,7 @@ fn posts_grid(t: &str) -> PieceDef {
 fn a_source_repeat_is_left_for_the_renderer() {
     blocks();
     let t = "lib_t_source_grid";
-    install(PieceOwner::Library, posts_grid(t)).unwrap();
+    install(t_owner(), posts_grid(t)).unwrap();
     let out = expand(&node(
         json!({"id": "g", "type": t, "version": 1, "props": {}}),
     ))
@@ -228,13 +234,13 @@ fn a_source_repeat_is_left_for_the_renderer() {
 fn pieces_inside_pieces_expand_with_their_own_pins() {
     blocks();
     let inner = "lib_t_nest_row";
-    install(PieceOwner::Library, fixture("price_row", inner)).unwrap();
+    install(t_owner(), fixture("price_row", inner)).unwrap();
     let outer = "lib_t_nest_outer";
     let mut p = fixture("price_row", outer);
     p.slots.clear();
     p.variants[0].body = node(json!({"id": "wrap", "type": "stack", "props": {},
         "children": [{"id": "in", "type": inner, "version": 1, "props": {"title": "{{props.title}}"}}]}));
-    install(PieceOwner::Library, p).unwrap();
+    install(t_owner(), p).unwrap();
     let page = Page::lenient(&json!({"slug": "p", "title": "p", "published": true,
         "doc": {"sections": [{"blocks": [{"id": "o1", "type": outer, "version": 1, "props": {"title": "t"}}]}]}}))
     .unwrap();
@@ -248,7 +254,7 @@ fn pieces_inside_pieces_expand_with_their_own_pins() {
 fn detach_gives_plain_nodes_with_free_ids() {
     blocks();
     let t = "lib_t_detach_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let page = Page::lenient(&json!({"slug": "p", "title": "p", "published": true,
         "doc": {"sections": [{"blocks": [
             {"id": "title", "type": "heading", "props": {"text": "x", "level": 2}},
@@ -269,7 +275,7 @@ fn detach_gives_plain_nodes_with_free_ids() {
 fn an_unknown_version_expands_to_none() {
     blocks();
     let t = "lib_t_unknown_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let mut v = row("pr1", t, json!({"title": "x"}));
     v["version"] = json!(9);
     assert!(expand(&node(v)).is_none());
@@ -542,7 +548,7 @@ fn a_repeat_holds_one_child_and_no_repeat() {
         );
     }
     let row = "lib_t_repeat_inner_row";
-    install(PieceOwner::Library, fixture("price_row", row)).unwrap();
+    install(t_owner(), fixture("price_row", row)).unwrap();
     let inst = json!({"id": "r", "type": row, "version": 1, "props": {"title": "x"}});
     let got = list(vec![boxed(vec![title.clone(), inst])]);
     assert!(
@@ -578,7 +584,7 @@ const P: &str = "/doc/sections/0/blocks/0";
 fn a_slot_accepts_only_its_declared_types() {
     sources();
     let t = "lib_t_slot_types";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let fill = |name: &str, kids: Vec<Value>| json!({"id": format!("f-{name}"), "type": "slot", "props": {"name": name}, "children": kids});
     let inst = |fills: Vec<Value>| json!({"id": "pr1", "type": t, "version": 1, "props": {"title": "x"}, "children": fills});
     let ok = karb_core::site::Page::check(&page_with(vec![inst(vec![fill(
@@ -637,7 +643,7 @@ fn limits_hold_after_expansion() {
     let t = "lib_t_limits_wide";
     let p = with_body(t, wide_body());
     assert_eq!(check_body(&p), []);
-    install(PieceOwner::Library, p).unwrap();
+    install(t_owner(), p).unwrap();
     let got = karb_core::site::Page::check(&page_with(instances(t, 3)));
     assert!(has(&got, "/doc", "node.count"), "{got:?}");
     assert_eq!(
@@ -650,7 +656,7 @@ fn limits_hold_after_expansion() {
     });
     let p = with_body(deep, chain);
     assert_eq!(check_body(&p), []);
-    install(PieceOwner::Library, p).unwrap();
+    install(t_owner(), p).unwrap();
     assert_eq!(
         karb_core::site::Page::check(&page_with(instances(deep, 1))),
         []
@@ -668,7 +674,7 @@ fn the_bound_count_is_counted_after_expansion() {
     let posts = |i: usize| json!({"id": format!("p{i}"), "type": "posts", "props": {"count": 3}});
     let p = with_body(t, boxed((0..3).map(posts).collect()));
     assert_eq!(check_body(&p), []);
-    install(PieceOwner::Library, p).unwrap();
+    install(t_owner(), p).unwrap();
     let got = karb_core::site::Page::check(&page_with(instances(t, 3)));
     assert!(has(&got, "/doc", "bind.count"), "{got:?}");
     assert_eq!(
@@ -769,7 +775,7 @@ fn a_cycle_through_another_composition_is_refused() {
 fn ids_must_stay_unique_after_expansion() {
     sources();
     let t = "lib_t_unique_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let clash = json!({"id": "pr1-title", "type": "heading", "props": {"text": "x", "level": 2}});
     let inst = json!({"id": "pr1", "type": t, "version": 1, "props": {"title": "x"}});
     let got = karb_core::site::Page::check(&page_with(vec![clash, inst]));
@@ -783,7 +789,7 @@ fn ids_must_stay_unique_after_expansion() {
 fn an_instance_must_name_an_existing_version() {
     sources();
     let t = "lib_t_version_row";
-    install(PieceOwner::Library, fixture("price_row", t)).unwrap();
+    install(t_owner(), fixture("price_row", t)).unwrap();
     let check = |b: Value| karb_core::site::Page::check(&page_with(vec![b]));
     let got = check(json!({"id": "pr1", "type": t, "props": {"title": "x"}}));
     assert!(
@@ -802,4 +808,244 @@ fn an_instance_must_name_an_existing_version() {
     );
     let got = check(json!({"id": "pr1", "type": t, "version": 1, "props": {"title": 3}}));
     assert!(has(&got, &format!("{P}/props/title"), "type"), "{got:?}");
+}
+
+// --- the library (Task 5) ----------------------------------------------------
+
+use karb_core::auth::{ActorKind, create_user};
+use karb_core::command::{CommandError, Commands};
+use karb_core::ctx::Ctx;
+use karb_core::module::{Capabilities, ModuleRegistry};
+use karb_core::policy::RolePolicy;
+use karb_core::settings::Registry;
+use karb_core::site::{SiteModule, library};
+
+/// The library tests replace the process-wide library from their own
+/// database, so they run one at a time.
+static LIB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+struct Site {
+    _dir: tempfile::TempDir,
+    pool: sqlx::SqlitePool,
+    commands: Commands,
+    owner: Ctx,
+}
+
+async fn site(layout: bool) -> Site {
+    sources();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let pw = format!("pw-{}-{}", std::process::id(), chrono_free_nanos());
+    let admin = create_user(&pool, "admin", &pw, "admin").await.unwrap();
+    assert_eq!(admin.kind, ActorKind::Human);
+    let mut commands = Commands::new(std::sync::Arc::new(RolePolicy));
+    ModuleRegistry::build(
+        vec![Box::new(SiteModule)],
+        pool.clone(),
+        &mut Registry::new(),
+        &mut commands,
+        &Capabilities::default(),
+        std::sync::Arc::new(karb_core::clock::SystemClock),
+        std::sync::Arc::new(karb_core::ids::UuidV7),
+        karb_core::events::Bus::new(),
+    )
+    .await
+    .unwrap();
+    if layout {
+        sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('layout', '{"enabled":true}', 1)"#)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    library::load(&pool).await.unwrap();
+    Site {
+        _dir: dir,
+        pool,
+        commands,
+        owner: Ctx::system(admin),
+    }
+}
+
+/// Nanoseconds of the clock, for a password made at run time.
+fn chrono_free_nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+}
+
+async fn save(s: &Site, p: &PieceDef, base: u32) -> Result<Value, CommandError> {
+    let input = json!({"piece": p, "base_version": base});
+    s.commands.run(&s.owner, "composition.save", input).await
+}
+
+fn codes(e: &CommandError) -> Vec<(String, String)> {
+    match e {
+        CommandError::Invalid(f) => f
+            .codes
+            .iter()
+            .map(|(p, c)| (p.clone(), c.clone()))
+            .collect(),
+        other => vec![(String::new(), other.to_string())],
+    }
+}
+
+async fn place(s: &Site, slug: &str, t: &str, version: u32) -> String {
+    let doc = json!({"sections": [{"blocks": [row("pr1", t, json!({"title": "x"}))]}]});
+    let mut doc = doc;
+    doc["sections"][0]["blocks"][0]["version"] = json!(version);
+    let data = json!({"slug": slug, "title": "p", "published": true, "doc": doc});
+    let out = s
+        .commands
+        .run(&s.owner, "page.create", json!({"data": data}))
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
+async fn rows(s: &Site) -> Vec<(String, i64, String)> {
+    sqlx::query_as("SELECT id, version, data FROM site_composition ORDER BY data")
+        .fetch_all(&s.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn save_makes_the_next_version_and_moves_nothing() {
+    let _l = LIB.lock().await;
+    let s = site(true).await;
+    let t = "lib_save_row";
+    let p = fixture("price_row", t);
+    let out = save(&s, &p, 0).await.unwrap();
+    assert_eq!(out, json!({"type": t, "version": 1}));
+    assert_eq!(versions(t), [1]);
+    let page = place(&s, "a", t, 1).await;
+    let out = save(&s, &p, 1).await.unwrap();
+    assert_eq!(out["version"], 2);
+    assert_eq!(versions(t), [1, 2]);
+    let e = save(&s, &p, 1).await.unwrap_err();
+    assert!(
+        matches!(e, CommandError::EntityConflict { current: 2 }),
+        "{e:?}"
+    );
+    let (data,): (String,) = sqlx::query_as("SELECT data FROM site_page WHERE id = ?")
+        .bind(&page)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    assert!(data.contains(r#""version":1"#), "{data}");
+}
+
+#[tokio::test]
+async fn saving_a_piece_waits_for_the_page_builder() {
+    let _l = LIB.lock().await;
+    let s = site(false).await;
+    let e = save(&s, &fixture("price_row", "lib_off_row"), 0)
+        .await
+        .unwrap_err();
+    assert!(codes(&e).iter().any(|(_, c)| c == "layout.off"), "{e:?}");
+    assert!(rows(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_version_is_immutable() {
+    let _l = LIB.lock().await;
+    let s = site(true).await;
+    let t = "lib_immutable_row";
+    save(&s, &fixture("price_row", t), 0).await.unwrap();
+    let (id, version, data) = rows(&s).await.remove(0);
+    let mut changed: Value = serde_json::from_str(&data).unwrap();
+    changed["label"] = json!("دیگر");
+    let input = json!({"id": id, "version": version, "data": changed});
+    let e = s
+        .commands
+        .run(&s.owner, "composition.update", input)
+        .await
+        .unwrap_err();
+    assert!(
+        e.to_string().contains("never edited") || format!("{e:?}").contains("never edited"),
+        "{e:?}"
+    );
+    assert_eq!(rows(&s).await[0].2, data);
+    assert_eq!(piece(t, 1).unwrap().label, fixture("price_row", t).label);
+}
+
+#[tokio::test]
+async fn a_used_version_cannot_be_removed() {
+    let _l = LIB.lock().await;
+    let s = site(true).await;
+    let t = "lib_used_row";
+    save(&s, &fixture("price_row", t), 0).await.unwrap();
+    let page = place(&s, "used", t, 1).await;
+    let remove = json!({"type": t, "version": 1});
+    let e = s
+        .commands
+        .run(&s.owner, "composition.remove", remove.clone())
+        .await
+        .unwrap_err();
+    assert!(
+        codes(&e).iter().any(|(_, c)| c == "composition.used"),
+        "{e:?}"
+    );
+    let (id, version, _) = rows(&s).await.remove(0);
+    let del = json!({"id": id, "version": version});
+    assert!(
+        s.commands
+            .run(&s.owner, "composition.delete", del)
+            .await
+            .is_err()
+    );
+    assert_eq!(rows(&s).await.len(), 1);
+    let del_page = json!({"id": page, "version": 1});
+    s.commands
+        .run(&s.owner, "page.delete", del_page)
+        .await
+        .unwrap();
+    s.commands
+        .run(&s.owner, "composition.remove", remove)
+        .await
+        .unwrap();
+    assert!(rows(&s).await.is_empty());
+    assert!(piece(t, 1).is_none());
+}
+
+#[tokio::test]
+async fn composition_paths_are_the_only_writers_of_pieces() {
+    let _l = LIB.lock().await;
+    let s = site(true).await;
+    let mut bad = fixture("price_row", "lib_bad_row");
+    bad.variants[0].body.type_ = "nope".into();
+    let e = save(&s, &bad, 0).await.unwrap_err();
+    let at = |e: &CommandError| {
+        codes(e)
+            .iter()
+            .any(|(p, c)| p.ends_with("/variants/0/body/type") && c == "block.unknown")
+    };
+    assert!(at(&e), "{e:?}");
+    let e = s
+        .commands
+        .run(&s.owner, "composition.create", json!({"data": bad}))
+        .await
+        .unwrap_err();
+    assert!(at(&e), "{e:?}");
+    let mut conn = s.pool.acquire().await.unwrap();
+    let e = library::install_batch(&mut conn, &s.owner, std::slice::from_ref(&bad))
+        .await
+        .unwrap_err();
+    assert!(at(&e), "{e:?}");
+    drop(conn);
+    assert!(rows(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_library_loads_at_boot() {
+    let _l = LIB.lock().await;
+    let s = site(true).await;
+    let t = "lib_boot_row";
+    save(&s, &fixture("price_row", t), 0).await.unwrap();
+    save(&s, &fixture("price_row", t), 1).await.unwrap();
+    composition::replace_library(vec![]);
+    assert!(versions(t).is_empty());
+    library::load(&s.pool).await.unwrap();
+    assert_eq!(versions(t), [1, 2]);
 }

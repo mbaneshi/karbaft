@@ -8,6 +8,7 @@ pub mod chrome;
 pub mod composition;
 pub mod expand;
 pub mod layout;
+pub mod library;
 pub mod node;
 pub mod page;
 pub mod post;
@@ -45,6 +46,8 @@ impl Module for SiteModule {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Page>();
         m.entity::<Post>();
+        m.entity::<library::Composition>();
         m.store_commands(change::commands);
+        m.store_commands(library::commands);
     }
 }

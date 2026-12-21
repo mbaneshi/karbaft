@@ -487,7 +487,7 @@ Kernel lines (estimate): about +220 (composition.rs +170, source.rs +40, page.rs
 
 **Files:** Create `crates/core/src/site/library.rs`; modify `crates/core/src/site/mod.rs` (`SiteModule::register`: `m.entity::<Composition>()`, `m.store_commands(library::commands)`), `crates/core/src/module.rs` (P21: a module id `lib` is refused with the other manifest checks), `crates/server/src/app.rs` (`karb_core::site::library::load(&pool).await?` after `ModuleRegistry::build`); tests in `crates/core/tests/composition.rs` and `crates/server/tests/compositions.rs` (create, first part: boots like `crates/server/tests/layout_render.rs`, creates pages through `page.create`).
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // crates/core/tests/composition.rs
@@ -514,10 +514,10 @@ Kernel lines (estimate): about +220 (composition.rs +170, source.rs +40, page.rs
 #[tokio::test] async fn the_generic_create_is_checked_like_save() { /* POST /v1/entities/composition with a cycle: refused */ }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `library.rs`: `Composition` (transparent over `PieceDef`), `Entity` with `check` = `check_body` + `check_cycles` + the type rule (`lib_` and a free name: not a block type, not a module block); `on_created` (SQL over `site_composition`: no row with this type and version, and the version is the highest plus one or 1); `on_updated` bails; `on_deleted` bails while `uses` finds a pin or another piece's body pins it. `composition.save` (sets `version`, runs `entity::create_in` in one `BEGIN IMMEDIATE`, commits, `sync`); `composition.remove` (finds the row by type and version, `entity::delete_in`, commits, `sync`). `load` and `sync` read every row through `PieceDef` (a row that does not read is skipped with a warning) and call `composition::replace_library`. The switch (P13): `composition.save` reads `settings::layout_on_in` and refuses with `layout.off` while off.
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test composition --test entity --test module --test definition && cargo test -p karb-server --test compositions --test vocabulary --test entities_api --test h0_safety`. Expected: pass; `every_schema_the_server_serves_passes_the_vocabulary` covers the new record; `f1_agent_default_deny_over_every_command` covers the new commands (both `Ask`).
-- [ ] **Step 5: Limit and commit.** `feat(site): the piece library: immutable versions, save and remove, loaded at boot (#670)`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** `library.rs`: `Composition` (transparent over `PieceDef`), `Entity` with `check` = `check_body` + `check_cycles` + the type rule (`lib_` and a free name: not a block type, not a module block); `on_created` (SQL over `site_composition`: no row with this type and version, and the version is the highest plus one or 1); `on_updated` bails; `on_deleted` bails while `uses` finds a pin or another piece's body pins it. `composition.save` (sets `version`, runs `entity::create_in` in one `BEGIN IMMEDIATE`, commits, `sync`); `composition.remove` (finds the row by type and version, `entity::delete_in`, commits, `sync`). `load` and `sync` read every row through `PieceDef` (a row that does not read is skipped with a warning) and call `composition::replace_library`. The switch (P13): `composition.save` reads `settings::layout_on_in` and refuses with `layout.off` while off.
+- [x] **Step 4: Run.** `cargo test -p karb-core --test composition --test entity --test module --test definition && cargo test -p karb-server --test compositions --test vocabulary --test entities_api --test h0_safety`. Expected: pass; `every_schema_the_server_serves_passes_the_vocabulary` covers the new record; `f1_agent_default_deny_over_every_command` covers the new commands (both `Ask`).
+- [x] **Step 5: Limit and commit.** `feat(site): the piece library: immutable versions, save and remove, loaded at boot (#670)`.
 
 Kernel lines (estimate): about +190 (library.rs +180, mod.rs +4, module.rs +6).
 
