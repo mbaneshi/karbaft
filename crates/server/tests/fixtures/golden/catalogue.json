@@ -1,0 +1,4697 @@
+{
+  "blocks": [
+    {
+      "fixture": {
+        "cta_href": "tel:02100000000",
+        "cta_label": "نوبت بگیرید",
+        "image_alt": "اتاق درمان روشن با یونیت دندان‌پزشکی",
+        "image_src": "/static/samples/room.svg",
+        "subtitle": "معاینه، درمان ریشه، ایمپلنت و زیبایی دندان در محیطی آرام",
+        "title": "کلینیک دندان‌پزشکی نمونه"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "title",
+          "subtitle",
+          "cta_label",
+          "image_alt"
+        ]
+      },
+      "type": "hero",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "centered",
+          "template": "blocks/hero.html"
+        },
+        {
+          "deprecated": false,
+          "id": "split",
+          "template": "blocks/hero.html"
+        },
+        {
+          "deprecated": false,
+          "id": "plain",
+          "template": "blocks/hero.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "markdown": "ما از سال ۱۳۹۰ در خدمت خانواده‌های محله هستیم. **هر درمان** پیش از شروع با شما مرور می‌شود و هزینه‌اش روشن است."
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "markdown"
+        ]
+      },
+      "type": "text",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "default",
+          "template": "blocks/text.html"
+        },
+        {
+          "deprecated": false,
+          "id": "lead",
+          "template": "blocks/text.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "items": [
+          {
+            "body": "بی‌حسی موضعی دقیق و حوصلهٔ کافی.",
+            "title": "بدون درد"
+          },
+          {
+            "body": "پیش از درمان، برآورد مکتوب می‌گیرید.",
+            "title": "هزینهٔ روشن"
+          },
+          {
+            "body": "معمولاً همان هفته نوبت دارید.",
+            "title": "نوبت سریع"
+          }
+        ],
+        "title": "چرا ما"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "title",
+              "body"
+            ]
+          ]
+        ],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "cards",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "grid",
+          "template": "blocks/cards.html"
+        },
+        {
+          "deprecated": false,
+          "id": "list",
+          "template": "blocks/cards.html"
+        },
+        {
+          "deprecated": false,
+          "id": "strip",
+          "template": "blocks/cards.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "cta_href": "/about",
+        "cta_label": "دربارهٔ دندان‌پزشکی کودکان",
+        "image_alt": "لبخند کودک پس از معاینه",
+        "image_src": "/static/samples/smile.svg",
+        "markdown": "اتاق انتظار کودکان و دندان‌پزشک کودک داریم تا اولین تجربهٔ فرزندتان خوشایند باشد.",
+        "title": "محیطی آرام برای کودکان"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "title",
+          "markdown",
+          "image_alt",
+          "cta_label"
+        ]
+      },
+      "type": "image_text",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "image-start",
+          "template": "blocks/image_text.html"
+        },
+        {
+          "deprecated": false,
+          "id": "image-end",
+          "template": "blocks/image_text.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "caption": "اتاق درمان شمارهٔ یک",
+        "image_alt": "نمای اتاق درمان",
+        "image_src": "/static/samples/room.svg"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "image_alt",
+          "caption"
+        ]
+      },
+      "type": "image",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "contained",
+          "template": "blocks/image.html"
+        },
+        {
+          "deprecated": false,
+          "id": "wide",
+          "template": "blocks/image.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "items": [
+          {
+            "caption": "اتاق درمان",
+            "image_alt": "یونیت دندان‌پزشکی کنار پنجره",
+            "image_src": "/static/samples/room.svg"
+          },
+          {
+            "caption": "پس از درمان",
+            "image_alt": "لبخند پس از درمان",
+            "image_src": "/static/samples/smile.svg"
+          },
+          {
+            "caption": "مراقبت روزانه",
+            "image_alt": "طرح یک دندان سالم",
+            "image_src": "/static/samples/tooth.svg"
+          },
+          {
+            "caption": "اتاق انتظار",
+            "image_alt": "صندلی‌های اتاق انتظار",
+            "image_src": "/static/samples/room.svg"
+          }
+        ],
+        "title": "فضای کلینیک"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "image_alt",
+              "caption"
+            ]
+          ]
+        ],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "gallery",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "grid",
+          "template": "blocks/gallery.html"
+        },
+        {
+          "deprecated": false,
+          "id": "scroll",
+          "template": "blocks/gallery.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "intro": "قیمت‌ها تقریبی است و پس از معاینه قطعی می‌شود.",
+        "items": [
+          {
+            "description": "معاینهٔ کامل و برنامهٔ درمان",
+            "name": "معاینه و مشاوره",
+            "price": "۳۰۰ هزار تومان"
+          },
+          {
+            "description": "جرم‌گیری و بروساژ",
+            "name": "جرم‌گیری",
+            "price": "۸۰۰ هزار تومان"
+          },
+          {
+            "name": "درمان ریشه",
+            "price": "از ۳ میلیون تومان"
+          },
+          {
+            "description": "با پایهٔ اروپایی",
+            "name": "ایمپلنت",
+            "price": "تماس بگیرید"
+          }
+        ],
+        "note": "بیمه‌های تکمیلی طرف قرارداد را از پذیرش بپرسید.",
+        "title": "خدمات و تعرفه‌ها"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "name",
+              "description",
+              "price"
+            ]
+          ]
+        ],
+        "props": [
+          "title",
+          "intro",
+          "note"
+        ]
+      },
+      "type": "services",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "list",
+          "template": "blocks/services.html"
+        },
+        {
+          "deprecated": false,
+          "id": "cards",
+          "template": "blocks/services.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "items": [
+          {
+            "bio": "پانزده سال تجربه در درمان ریشه.",
+            "name": "دکتر سارا نمونه",
+            "photo_alt": "چهرهٔ دکتر سارا نمونه",
+            "photo_src": "/static/samples/person.svg",
+            "role": "متخصص درمان ریشه"
+          },
+          {
+            "bio": "با حوصله و مهربان با کودکان.",
+            "name": "دکتر رضا نمونه",
+            "role": "دندان‌پزشک کودکان"
+          }
+        ],
+        "title": "کادر درمان"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "name",
+              "role",
+              "photo_alt",
+              "bio"
+            ]
+          ]
+        ],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "team",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "grid",
+          "template": "blocks/team.html"
+        },
+        {
+          "deprecated": false,
+          "id": "list",
+          "template": "blocks/team.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "items": [
+          {
+            "detail": "درمان ریشه",
+            "name": "مریم",
+            "quote": "برای اولین بار از دندان‌پزشکی نترسیدم."
+          },
+          {
+            "detail": "ایمپلنت",
+            "name": "علی",
+            "quote": "هزینه همان شد که از اول گفته بودند."
+          }
+        ],
+        "title": "نظر مراجعان"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "quote",
+              "name",
+              "detail"
+            ]
+          ]
+        ],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "testimonials",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "cards",
+          "template": "blocks/testimonials.html"
+        },
+        {
+          "deprecated": false,
+          "id": "quote",
+          "template": "blocks/testimonials.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "items": [
+          {
+            "answer": "بله، بیشتر بیمه‌های تکمیلی را می‌پذیریم.",
+            "question": "آیا بیمه می‌پذیرید؟"
+          },
+          {
+            "answer": "بله، **شنبه‌ها و سه‌شنبه‌ها** نوبت ویژهٔ کودکان است.",
+            "question": "برای کودکان هم نوبت دارید؟"
+          }
+        ],
+        "title": "پرسش‌های متداول"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "question",
+              "answer"
+            ]
+          ]
+        ],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "faq",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "accordion",
+          "template": "blocks/faq.html"
+        },
+        {
+          "deprecated": false,
+          "id": "open",
+          "template": "blocks/faq.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "note": "در تعطیلات رسمی تعطیل هستیم.",
+        "rows": [
+          {
+            "days": "شنبه تا چهارشنبه",
+            "hours": "۹ تا ۱۳ و ۱۶ تا ۲۰"
+          },
+          {
+            "days": "پنجشنبه",
+            "hours": "۹ تا ۱۳"
+          },
+          {
+            "days": "جمعه",
+            "hours": "تعطیل"
+          }
+        ],
+        "title": "ساعت کاری"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "rows",
+            [
+              "days",
+              "hours"
+            ]
+          ]
+        ],
+        "props": [
+          "title",
+          "note"
+        ]
+      },
+      "type": "hours",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "table",
+          "template": "blocks/hours.html"
+        },
+        {
+          "deprecated": false,
+          "id": "compact",
+          "template": "blocks/hours.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "address": "تهران، خیابان نمونه، پلاک ۱، طبقهٔ دوم",
+        "bale": "https://ble.ir/example",
+        "email": "info@example.com",
+        "map_href": "https://example.com/map",
+        "mobile": "0900-000-0000",
+        "note": "پارکینگ عمومی در نزدیکی کلینیک هست.",
+        "phone": "021-00000000",
+        "title": "نشانی و تماس"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "title",
+          "address",
+          "note"
+        ]
+      },
+      "type": "contact",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "card",
+          "template": "blocks/contact.html"
+        },
+        {
+          "deprecated": false,
+          "id": "split",
+          "template": "blocks/contact.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "buttons": [
+          {
+            "href": "tel:02100000000",
+            "kind": "call",
+            "label": "تماس تلفنی"
+          },
+          {
+            "href": "https://ble.ir/example",
+            "kind": "bale",
+            "label": "پیام در بله"
+          }
+        ],
+        "text": "تماس بگیرید یا در بله پیام بدهید.",
+        "title": "نوبت می‌خواهید؟"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "buttons",
+            [
+              "label"
+            ]
+          ]
+        ],
+        "props": [
+          "title",
+          "text"
+        ]
+      },
+      "type": "actions",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "band",
+          "template": "blocks/actions.html"
+        },
+        {
+          "deprecated": false,
+          "id": "inline",
+          "template": "blocks/actions.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "items": [
+          {
+            "after_alt": "لبخند پس از سفید کردن",
+            "after_src": "/static/samples/smile.svg",
+            "before_alt": "دندان پیش از سفید کردن",
+            "before_src": "/static/samples/tooth.svg",
+            "caption": "سفید کردن دندان در دو جلسه"
+          }
+        ],
+        "title": "نمونهٔ کار"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "before_alt",
+              "after_alt",
+              "caption"
+            ]
+          ]
+        ],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "before_after",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "side-by-side",
+          "template": "blocks/before_after.html"
+        },
+        {
+          "deprecated": false,
+          "id": "stacked",
+          "template": "blocks/before_after.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "count": 3,
+        "title": "آخرین نوشته‌ها"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "title"
+        ]
+      },
+      "type": "posts",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "list",
+          "template": "blocks/posts.html"
+        },
+        {
+          "deprecated": false,
+          "id": "cards",
+          "template": "blocks/posts.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "submit_label": "ارسال درخواست",
+        "target": "lead",
+        "title": "درخواست نوبت"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "title",
+          "submit_label"
+        ]
+      },
+      "type": "form",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "default",
+          "template": "blocks/form.html"
+        },
+        {
+          "deprecated": false,
+          "id": "compact",
+          "template": "blocks/form.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "submit_label": "گرفتن نوبت",
+        "title": "نوبت آنلاین"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "title",
+          "submit_label"
+        ]
+      },
+      "type": "booking",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "default",
+          "template": "blocks/booking.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "cta_href": "tel:02100000000",
+        "cta_label": "تماس"
+      },
+      "slot": "header",
+      "translatable": null,
+      "type": "header",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "bar",
+          "template": "blocks/header.html"
+        },
+        {
+          "deprecated": false,
+          "id": "centered",
+          "template": "blocks/header.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "note": "کلینیک دندان‌پزشکی نمونه، از ۱۳۹۰."
+      },
+      "slot": "footer",
+      "translatable": null,
+      "type": "footer",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "simple",
+          "template": "blocks/footer.html"
+        },
+        {
+          "deprecated": false,
+          "id": "columns",
+          "template": "blocks/footer.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "limit": 6
+      },
+      "slot": "page",
+      "translatable": null,
+      "type": "shop_products",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "grid",
+          "template": "shop/products_block.html"
+        },
+        {
+          "deprecated": false,
+          "id": "strip",
+          "template": "shop/products_block.html"
+        }
+      ],
+      "version": 1
+    }
+  ],
+  "change_ops_catalogue": {
+    "x-actions": [
+      {
+        "command": "lead.intake",
+        "label": "سرنخ"
+      },
+      {
+        "command": "shop_request.intake",
+        "label": "درخواست خرید"
+      }
+    ],
+    "x-block-groups": [
+      {
+        "id": "intro",
+        "label": "معرفی"
+      },
+      {
+        "id": "content",
+        "label": "محتوا"
+      },
+      {
+        "id": "media",
+        "label": "تصویر"
+      },
+      {
+        "id": "trust",
+        "label": "اعتماد"
+      },
+      {
+        "id": "contact",
+        "label": "تماس و اقدام"
+      },
+      {
+        "id": "chrome",
+        "label": "سربرگ و پانویس"
+      },
+      {
+        "id": "shop",
+        "label": "فروشگاه"
+      }
+    ],
+    "x-blocks": [
+      {
+        "description": "The opening of a page: one big heading (the page's h1), a short subtitle and an optional call-to-action button. Use once, first on the page.",
+        "fixtures": [
+          {
+            "cta_href": "tel:02100000000",
+            "cta_label": "نوبت بگیرید",
+            "image_alt": "اتاق درمان روشن با یونیت دندان‌پزشکی",
+            "image_src": "/static/samples/room.svg",
+            "subtitle": "معاینه، درمان ریشه، ایمپلنت و زیبایی دندان در محیطی آرام",
+            "title": "کلینیک دندان‌پزشکی نمونه"
+          }
+        ],
+        "group": "intro",
+        "hint": "عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.",
+        "icon": "megaphone",
+        "kind": "block",
+        "label": "بنر بالای صفحه",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "cta_href": {
+              "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند دکمه",
+              "x-widget": "link"
+            },
+            "cta_label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن دکمه",
+              "x-translatable": true
+            },
+            "image_alt": {
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "توضیح تصویر برای نابینایان",
+              "x-translatable": true
+            },
+            "image_src": {
+              "pattern": "^(/|https://)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "نشانی تصویر",
+              "x-widget": "image"
+            },
+            "subtitle": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "زیرعنوان",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string",
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "title": "HeroProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "subtitle",
+            "cta_label",
+            "cta_href",
+            "image_src",
+            "image_alt"
+          ]
+        },
+        "slots": [],
+        "type": "hero",
+        "variants": [
+          {
+            "description": "Heading and button centred on a raised panel; the classic opening.",
+            "hint": "عنوان و دکمه وسط، روی کادر.",
+            "id": "centered",
+            "label": "وسط‌چین"
+          },
+          {
+            "description": "Text on the start side, an image on the end side (stacked on phones). Needs an image.",
+            "hint": "متن یک طرف، تصویر طرف دیگر.",
+            "id": "split",
+            "label": "با تصویر"
+          },
+          {
+            "description": "Start-aligned text with no panel, for quiet, text-led sites.",
+            "hint": "متن ساده از راست، بدون کادر.",
+            "id": "plain",
+            "label": "ساده"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Free text in Markdown: paragraphs, subheadings, lists, links and tables.",
+        "fixtures": [
+          {
+            "markdown": "ما از سال ۱۳۹۰ در خدمت خانواده‌های محله هستیم. **هر درمان** پیش از شروع با شما مرور می‌شود و هزینه‌اش روشن است."
+          }
+        ],
+        "group": "content",
+        "hint": "چند بند نوشته، با تیتر و فهرست.",
+        "icon": "article",
+        "kind": "block",
+        "label": "متن",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "markdown": {
+              "type": "string",
+              "x-label": "متن",
+              "x-translatable": true,
+              "x-widget": "markdown"
+            }
+          },
+          "required": [
+            "markdown"
+          ],
+          "title": "TextProps",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "text",
+        "variants": [
+          {
+            "description": "Body text at the normal size.",
+            "hint": "اندازهٔ معمولی متن.",
+            "id": "default",
+            "label": "معمولی"
+          },
+          {
+            "description": "Larger, narrower text for an introduction or a key statement.",
+            "hint": "متن درشت‌تر، برای مقدمه یا جملهٔ مهم.",
+            "id": "lead",
+            "label": "درشت"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A set of short items, each a title and a sentence: features, reasons to choose you, steps.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "body": "بی‌حسی موضعی دقیق و حوصلهٔ کافی.",
+                "title": "بدون درد"
+              },
+              {
+                "body": "پیش از درمان، برآورد مکتوب می‌گیرید.",
+                "title": "هزینهٔ روشن"
+              },
+              {
+                "body": "معمولاً همان هفته نوبت دارید.",
+                "title": "نوبت سریع"
+              }
+            ],
+            "title": "چرا ما"
+          }
+        ],
+        "group": "content",
+        "hint": "چند کارت کوتاه، مثل ویژگی‌ها یا مراحل کار.",
+        "icon": "squares",
+        "kind": "block",
+        "label": "کارت‌ها",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "CardItem": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح",
+                  "x-translatable": true,
+                  "x-widget": "textarea"
+                },
+                "href": {
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "پیوند کارت",
+                  "x-widget": "link"
+                },
+                "image_alt": {
+                  "maxLength": 200,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح تصویر برای نابینایان"
+                },
+                "image_src": {
+                  "pattern": "^(/|https://)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "تصویر",
+                  "x-widget": "image"
+                },
+                "marker": {
+                  "maxLength": 8,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نشانگر (مثلاً ۰۱)"
+                },
+                "title": {
+                  "type": "string",
+                  "x-label": "عنوان",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object",
+              "x-order": [
+                "title",
+                "body",
+                "href",
+                "image_src",
+                "image_alt",
+                "marker"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/CardItem"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "کارت‌ها"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "CardsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "cards",
+        "variants": [
+          {
+            "description": "Cards in a responsive grid.",
+            "hint": "کارت‌ها کنار هم در چند ستون.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One card per row, numbered; suits steps in order.",
+            "hint": "هر کارت در یک ردیف، شماره‌دار.",
+            "id": "list",
+            "label": "فهرست"
+          },
+          {
+            "description": "A slim single row of short points, a few words each; for reassurance under an opening.",
+            "hint": "یک ردیف باریک از چند نکتهٔ کوتاه.",
+            "id": "strip",
+            "label": "نوار"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "An image beside a block of text with an optional button: introduce the practice, a service or the space.",
+        "fixtures": [
+          {
+            "cta_href": "/about",
+            "cta_label": "دربارهٔ دندان‌پزشکی کودکان",
+            "image_alt": "لبخند کودک پس از معاینه",
+            "image_src": "/static/samples/smile.svg",
+            "markdown": "اتاق انتظار کودکان و دندان‌پزشک کودک داریم تا اولین تجربهٔ فرزندتان خوشایند باشد.",
+            "title": "محیطی آرام برای کودکان"
+          }
+        ],
+        "group": "content",
+        "hint": "یک تصویر کنار یک متن.",
+        "icon": "image",
+        "kind": "block",
+        "label": "تصویر و متن",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "cta_href": {
+              "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند دکمه",
+              "x-widget": "link"
+            },
+            "cta_label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن دکمه",
+              "x-translatable": true
+            },
+            "image_alt": {
+              "maxLength": 200,
+              "type": "string",
+              "x-label": "توضیح تصویر برای نابینایان",
+              "x-translatable": true
+            },
+            "image_src": {
+              "pattern": "^(/|https://)",
+              "type": "string",
+              "x-label": "نشانی تصویر",
+              "x-widget": "image"
+            },
+            "markdown": {
+              "type": "string",
+              "x-label": "متن",
+              "x-translatable": true,
+              "x-widget": "markdown"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "markdown",
+            "image_src",
+            "image_alt"
+          ],
+          "title": "ImageTextProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "markdown",
+            "image_src",
+            "image_alt",
+            "cta_label",
+            "cta_href"
+          ]
+        },
+        "slots": [],
+        "type": "image_text",
+        "variants": [
+          {
+            "description": "Image on the start (right) side, text on the end side.",
+            "hint": "تصویر سمت راست، متن سمت چپ.",
+            "id": "image-start",
+            "label": "تصویر در آغاز"
+          },
+          {
+            "description": "Text on the start side, image on the end (left) side.",
+            "hint": "متن سمت راست، تصویر سمت چپ.",
+            "id": "image-end",
+            "label": "تصویر در پایان"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "One image with an optional caption.",
+        "fixtures": [
+          {
+            "caption": "اتاق درمان شمارهٔ یک",
+            "image_alt": "نمای اتاق درمان",
+            "image_src": "/static/samples/room.svg"
+          }
+        ],
+        "group": "media",
+        "hint": "یک تصویر تنها، با زیرنویس.",
+        "icon": "image",
+        "kind": "block",
+        "label": "تصویر",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "caption": {
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "زیرنویس",
+              "x-translatable": true
+            },
+            "image_alt": {
+              "maxLength": 200,
+              "type": "string",
+              "x-label": "توضیح تصویر برای نابینایان",
+              "x-translatable": true
+            },
+            "image_src": {
+              "pattern": "^(/|https://)",
+              "type": "string",
+              "x-label": "نشانی تصویر",
+              "x-widget": "image"
+            }
+          },
+          "required": [
+            "image_src",
+            "image_alt"
+          ],
+          "title": "ImageProps",
+          "type": "object",
+          "x-order": [
+            "image_src",
+            "image_alt",
+            "caption"
+          ]
+        },
+        "slots": [],
+        "type": "image",
+        "variants": [
+          {
+            "description": "Within the text column, rounded.",
+            "hint": "در عرض متن، با گوشه‌های گرد.",
+            "id": "contained",
+            "label": "در کادر"
+          },
+          {
+            "description": "Full width of the content area, for a striking photo.",
+            "hint": "تمام‌عرض، برای عکسی چشمگیر.",
+            "id": "wide",
+            "label": "پهن"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Several images: the clinic, the work, the team at work.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "caption": "اتاق درمان",
+                "image_alt": "یونیت دندان‌پزشکی کنار پنجره",
+                "image_src": "/static/samples/room.svg"
+              },
+              {
+                "caption": "پس از درمان",
+                "image_alt": "لبخند پس از درمان",
+                "image_src": "/static/samples/smile.svg"
+              },
+              {
+                "caption": "مراقبت روزانه",
+                "image_alt": "طرح یک دندان سالم",
+                "image_src": "/static/samples/tooth.svg"
+              },
+              {
+                "caption": "اتاق انتظار",
+                "image_alt": "صندلی‌های اتاق انتظار",
+                "image_src": "/static/samples/room.svg"
+              }
+            ],
+            "title": "فضای کلینیک"
+          }
+        ],
+        "group": "media",
+        "hint": "چند تصویر کنار هم.",
+        "icon": "images",
+        "kind": "block",
+        "label": "گالری",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "GalleryItem": {
+              "additionalProperties": false,
+              "properties": {
+                "caption": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "زیرنویس",
+                  "x-translatable": true
+                },
+                "image_alt": {
+                  "maxLength": 200,
+                  "type": "string",
+                  "x-label": "توضیح تصویر برای نابینایان",
+                  "x-translatable": true
+                },
+                "image_src": {
+                  "pattern": "^(/|https://)",
+                  "type": "string",
+                  "x-label": "نشانی تصویر",
+                  "x-widget": "image"
+                }
+              },
+              "required": [
+                "image_src",
+                "image_alt"
+              ],
+              "type": "object",
+              "x-order": [
+                "image_src",
+                "image_alt",
+                "caption"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/GalleryItem"
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "تصویرها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "GalleryProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "gallery",
+        "variants": [
+          {
+            "description": "All images in a grid.",
+            "hint": "همهٔ تصویرها در چند ستون.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).",
+            "hint": "یک ردیف که با کشیدن جابه‌جا می‌شود.",
+            "id": "scroll",
+            "label": "نوار لغزان"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The services offered, each with an optional short description and price (free text). Use for a price list or a menu of treatments.",
+        "fixtures": [
+          {
+            "intro": "قیمت‌ها تقریبی است و پس از معاینه قطعی می‌شود.",
+            "items": [
+              {
+                "description": "معاینهٔ کامل و برنامهٔ درمان",
+                "name": "معاینه و مشاوره",
+                "price": "۳۰۰ هزار تومان"
+              },
+              {
+                "description": "جرم‌گیری و بروساژ",
+                "name": "جرم‌گیری",
+                "price": "۸۰۰ هزار تومان"
+              },
+              {
+                "name": "درمان ریشه",
+                "price": "از ۳ میلیون تومان"
+              },
+              {
+                "description": "با پایهٔ اروپایی",
+                "name": "ایمپلنت",
+                "price": "تماس بگیرید"
+              }
+            ],
+            "note": "بیمه‌های تکمیلی طرف قرارداد را از پذیرش بپرسید.",
+            "title": "خدمات و تعرفه‌ها"
+          }
+        ],
+        "group": "content",
+        "hint": "فهرست خدمات با توضیح و قیمت.",
+        "icon": "list-checks",
+        "kind": "block",
+        "label": "خدمات و تعرفه‌ها",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "ServiceItem": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 300,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح",
+                  "x-translatable": true
+                },
+                "name": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام خدمت",
+                  "x-translatable": true
+                },
+                "price": {
+                  "description": "Free text, so \"از ۲ میلیون تومان\" or \"تماس بگیرید\" fit.",
+                  "maxLength": 60,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "قیمت",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "name",
+                "description",
+                "price"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "intro": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "مقدمه",
+              "x-translatable": true
+            },
+            "items": {
+              "items": {
+                "$ref": "#/$defs/ServiceItem"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "خدمات"
+            },
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت پایانی",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "ServicesProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "intro",
+            "items",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "services",
+        "variants": [
+          {
+            "description": "A price list: name and description on the start side, price on the end side.",
+            "hint": "نام و توضیح در راست، قیمت در چپ.",
+            "id": "list",
+            "label": "فهرست قیمت"
+          },
+          {
+            "description": "One card per service with the price at the bottom.",
+            "hint": "هر خدمت در یک کارت، قیمت پایین آن.",
+            "id": "cards",
+            "label": "کارت‌ها"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The people: name, role or speciality, an optional photo and a short bio.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "bio": "پانزده سال تجربه در درمان ریشه.",
+                "name": "دکتر سارا نمونه",
+                "photo_alt": "چهرهٔ دکتر سارا نمونه",
+                "photo_src": "/static/samples/person.svg",
+                "role": "متخصص درمان ریشه"
+              },
+              {
+                "bio": "با حوصله و مهربان با کودکان.",
+                "name": "دکتر رضا نمونه",
+                "role": "دندان‌پزشک کودکان"
+              }
+            ],
+            "title": "کادر درمان"
+          }
+        ],
+        "group": "trust",
+        "hint": "معرفی افراد با عکس و سمت.",
+        "icon": "users",
+        "kind": "block",
+        "label": "کارکنان",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "TeamMember": {
+              "additionalProperties": false,
+              "properties": {
+                "bio": {
+                  "maxLength": 400,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "معرفی کوتاه",
+                  "x-translatable": true
+                },
+                "name": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام",
+                  "x-translatable": true
+                },
+                "photo_alt": {
+                  "maxLength": 200,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح عکس برای نابینایان",
+                  "x-translatable": true
+                },
+                "photo_src": {
+                  "pattern": "^(/|https://)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نشانی عکس",
+                  "x-widget": "image"
+                },
+                "role": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "سمت یا تخصص",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "name",
+                "role",
+                "photo_src",
+                "photo_alt",
+                "bio"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/TeamMember"
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "افراد"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "TeamProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "team",
+        "variants": [
+          {
+            "description": "Portrait cards in a grid.",
+            "hint": "کارت‌های عکس‌دار در چند ستون.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One person per row with the bio beside the photo.",
+            "hint": "هر نفر در یک ردیف، معرفی کنار عکس.",
+            "id": "list",
+            "label": "فهرست"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Quotes from clients or patients with their name. Only publish real quotes with permission.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "detail": "درمان ریشه",
+                "name": "مریم",
+                "quote": "برای اولین بار از دندان‌پزشکی نترسیدم."
+              },
+              {
+                "detail": "ایمپلنت",
+                "name": "علی",
+                "quote": "هزینه همان شد که از اول گفته بودند."
+              }
+            ],
+            "title": "نظر مراجعان"
+          }
+        ],
+        "group": "trust",
+        "hint": "جمله‌هایی از مشتریان راضی.",
+        "icon": "quotes",
+        "kind": "block",
+        "label": "نظر مراجعان",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "Testimonial": {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح (مثلاً نوع خدمت)",
+                  "x-translatable": true
+                },
+                "name": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام",
+                  "x-translatable": true
+                },
+                "quote": {
+                  "maxLength": 600,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "متن نظر",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "quote",
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "quote",
+                "name",
+                "detail"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Testimonial"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "نظرها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "TestimonialsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "testimonials",
+        "variants": [
+          {
+            "description": "Quotes in a grid of cards.",
+            "hint": "نظرها در کارت‌های کنار هم.",
+            "id": "cards",
+            "label": "کارت‌ها"
+          },
+          {
+            "description": "Large quotes stacked, for one to three strong ones.",
+            "hint": "نقل‌قول‌های بزرگ زیر هم؛ برای یک تا سه نظر.",
+            "id": "quote",
+            "label": "نقل‌قول بزرگ"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Questions and answers (answers in Markdown). Works without script.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "answer": "بله، بیشتر بیمه‌های تکمیلی را می‌پذیریم.",
+                "question": "آیا بیمه می‌پذیرید؟"
+              },
+              {
+                "answer": "بله، **شنبه‌ها و سه‌شنبه‌ها** نوبت ویژهٔ کودکان است.",
+                "question": "برای کودکان هم نوبت دارید؟"
+              }
+            ],
+            "title": "پرسش‌های متداول"
+          }
+        ],
+        "group": "content",
+        "hint": "پرسش‌ها و پاسخ‌هایشان.",
+        "icon": "question",
+        "kind": "block",
+        "label": "پرسش‌های متداول",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "FaqEntry": {
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "maxLength": 4000,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "پاسخ",
+                  "x-translatable": true,
+                  "x-widget": "markdown"
+                },
+                "question": {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "پرسش",
+                  "x-translatable": true,
+                  "x-widget": "text"
+                }
+              },
+              "required": [
+                "question",
+                "answer"
+              ],
+              "type": "object",
+              "x-order": [
+                "question",
+                "answer"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/FaqEntry"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "پرسش‌ها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "FaqProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "faq",
+        "variants": [
+          {
+            "description": "Each answer opens under its question.",
+            "hint": "پاسخ با زدن روی پرسش باز می‌شود.",
+            "id": "accordion",
+            "label": "بازشونده"
+          },
+          {
+            "description": "Every answer shown; for a short list.",
+            "hint": "همهٔ پاسخ‌ها پیدا؛ برای فهرست کوتاه.",
+            "id": "open",
+            "label": "همه باز"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Opening hours as rows of days and hours (free text), with an optional note on holidays.",
+        "fixtures": [
+          {
+            "note": "در تعطیلات رسمی تعطیل هستیم.",
+            "rows": [
+              {
+                "days": "شنبه تا چهارشنبه",
+                "hours": "۹ تا ۱۳ و ۱۶ تا ۲۰"
+              },
+              {
+                "days": "پنجشنبه",
+                "hours": "۹ تا ۱۳"
+              },
+              {
+                "days": "جمعه",
+                "hours": "تعطیل"
+              }
+            ],
+            "title": "ساعت کاری"
+          }
+        ],
+        "group": "contact",
+        "hint": "روزها و ساعت‌های کاری.",
+        "icon": "clock",
+        "kind": "block",
+        "label": "ساعت کاری",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "HoursRow": {
+              "additionalProperties": false,
+              "properties": {
+                "days": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "روزها",
+                  "x-translatable": true
+                },
+                "hours": {
+                  "description": "Free text: \"۹ تا ۱۳ و ۱۶ تا ۲۰\", \"تعطیل\".",
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "ساعت‌ها",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "days",
+                "hours"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت (مثلاً تعطیلات رسمی)",
+              "x-translatable": true
+            },
+            "rows": {
+              "items": {
+                "$ref": "#/$defs/HoursRow"
+              },
+              "maxItems": 14,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "ردیف‌ها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "rows"
+          ],
+          "title": "HoursProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "rows",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "hours",
+        "variants": [
+          {
+            "description": "A two-column table on a card.",
+            "hint": "جدول دوستونه روی کارت.",
+            "id": "table",
+            "label": "جدول"
+          },
+          {
+            "description": "Plain rows, for a sidebar-like spot or a short schedule.",
+            "hint": "ردیف‌های ساده، برای برنامهٔ کوتاه.",
+            "id": "compact",
+            "label": "فشرده"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Address, phone numbers, e-mail, Bale and a link out to a map service (no embedded map). Phone numbers are tap-to-call.",
+        "fixtures": [
+          {
+            "address": "تهران، خیابان نمونه، پلاک ۱، طبقهٔ دوم",
+            "bale": "https://ble.ir/example",
+            "email": "info@example.com",
+            "map_href": "https://example.com/map",
+            "mobile": "0900-000-0000",
+            "note": "پارکینگ عمومی در نزدیکی کلینیک هست.",
+            "phone": "021-00000000",
+            "title": "نشانی و تماس"
+          }
+        ],
+        "group": "contact",
+        "hint": "نشانی، تلفن و راه‌های تماس.",
+        "icon": "map-pin",
+        "kind": "block",
+        "label": "نشانی و تماس",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "نشانی",
+              "x-translatable": true
+            },
+            "bale": {
+              "description": "A Bale address (`https://ble.ir/…`).",
+              "pattern": "^https://ble\\.ir/",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند بله"
+            },
+            "email": {
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "ایمیل"
+            },
+            "map_href": {
+              "description": "Link out to a map service; no map tiles are embedded.",
+              "pattern": "^https://",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند نقشه (نشان، بلد و …)"
+            },
+            "mobile": {
+              "pattern": "^[0-9+\\- ]{4,20}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تلفن همراه"
+            },
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت",
+              "x-translatable": true
+            },
+            "phone": {
+              "pattern": "^[0-9+\\- ]{4,20}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تلفن ثابت"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "title": "ContactProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "address",
+            "phone",
+            "mobile",
+            "email",
+            "bale",
+            "map_href",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "contact",
+        "variants": [
+          {
+            "description": "Everything on one card.",
+            "hint": "همه‌چیز روی یک کارت.",
+            "id": "card",
+            "label": "کارت"
+          },
+          {
+            "description": "Address and map link on the start side, ways to reach you on the end side.",
+            "hint": "نشانی در راست، راه‌های تماس در چپ.",
+            "id": "split",
+            "label": "دو ستون"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A short prompt and one to four buttons: call, SMS, Bale, e-mail or a link. Use to end a page with a clear next step.",
+        "fixtures": [
+          {
+            "buttons": [
+              {
+                "href": "tel:02100000000",
+                "kind": "call",
+                "label": "تماس تلفنی"
+              },
+              {
+                "href": "https://ble.ir/example",
+                "kind": "bale",
+                "label": "پیام در بله"
+              }
+            ],
+            "text": "تماس بگیرید یا در بله پیام بدهید.",
+            "title": "نوبت می‌خواهید؟"
+          }
+        ],
+        "group": "contact",
+        "hint": "چند دکمه برای تماس، پیامک یا بله.",
+        "icon": "phone",
+        "kind": "block",
+        "label": "دکمه‌های اقدام",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "ActionButton": {
+              "additionalProperties": false,
+              "properties": {
+                "href": {
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": "string",
+                  "x-label": "پیوند (tel:، sms:، ble.ir و …)",
+                  "x-widget": "link"
+                },
+                "kind": {
+                  "description": "What a button does; picks its icon and how assistive tech names it.",
+                  "enum": [
+                    "call",
+                    "sms",
+                    "bale",
+                    "email",
+                    "link"
+                  ],
+                  "type": "string",
+                  "x-label": "نوع",
+                  "x-labels": [
+                    "تماس تلفنی",
+                    "پیامک",
+                    "بله",
+                    "ایمیل",
+                    "پیوند"
+                  ]
+                },
+                "label": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "متن دکمه",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "label",
+                "kind",
+                "href"
+              ],
+              "type": "object",
+              "x-order": [
+                "label",
+                "kind",
+                "href"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "buttons": {
+              "items": {
+                "$ref": "#/$defs/ActionButton"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "دکمه‌ها"
+            },
+            "text": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "buttons"
+          ],
+          "title": "ActionsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "text",
+            "buttons"
+          ]
+        },
+        "slots": [],
+        "type": "actions",
+        "variants": [
+          {
+            "description": "Centred on a raised panel; a call-to-action band.",
+            "hint": "دکمه‌ها وسط، روی نوار برجسته.",
+            "id": "band",
+            "label": "نوار برجسته"
+          },
+          {
+            "description": "Start-aligned buttons without a panel.",
+            "hint": "دکمه‌ها از راست، بدون کادر.",
+            "id": "inline",
+            "label": "در متن"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Pairs of images showing a result, each labelled before and after. Only with the client's consent.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "after_alt": "لبخند پس از سفید کردن",
+                "after_src": "/static/samples/smile.svg",
+                "before_alt": "دندان پیش از سفید کردن",
+                "before_src": "/static/samples/tooth.svg",
+                "caption": "سفید کردن دندان در دو جلسه"
+              }
+            ],
+            "title": "نمونهٔ کار"
+          }
+        ],
+        "group": "media",
+        "hint": "دو تصویر قبل و بعد از کار شما.",
+        "icon": "columns",
+        "kind": "block",
+        "label": "قبل و بعد",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "BeforeAfterPair": {
+              "additionalProperties": false,
+              "properties": {
+                "after_alt": {
+                  "maxLength": 200,
+                  "type": "string",
+                  "x-label": "توضیح تصویر بعد",
+                  "x-translatable": true
+                },
+                "after_src": {
+                  "pattern": "^(/|https://)",
+                  "type": "string",
+                  "x-label": "تصویر بعد",
+                  "x-widget": "image"
+                },
+                "before_alt": {
+                  "maxLength": 200,
+                  "type": "string",
+                  "x-label": "توضیح تصویر قبل",
+                  "x-translatable": true
+                },
+                "before_src": {
+                  "pattern": "^(/|https://)",
+                  "type": "string",
+                  "x-label": "تصویر قبل",
+                  "x-widget": "image"
+                },
+                "caption": {
+                  "maxLength": 160,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "زیرنویس",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "before_src",
+                "before_alt",
+                "after_src",
+                "after_alt"
+              ],
+              "type": "object",
+              "x-order": [
+                "before_src",
+                "before_alt",
+                "after_src",
+                "after_alt",
+                "caption"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/BeforeAfterPair"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "نمونه‌ها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "BeforeAfterProps",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "before_after",
+        "variants": [
+          {
+            "description": "Before and after side by side (stacked on narrow phones).",
+            "hint": "قبل و بعد کنار هم.",
+            "id": "side-by-side",
+            "label": "کنار هم"
+          },
+          {
+            "description": "Before above after, full width.",
+            "hint": "قبل بالا، بعد پایین، تمام‌عرض.",
+            "id": "stacked",
+            "label": "زیر هم"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The newest published blog posts with links, newest first.",
+        "fixtures": [
+          {
+            "count": 3,
+            "title": "آخرین نوشته‌ها"
+          }
+        ],
+        "group": "content",
+        "hint": "آخرین نوشته‌های وبلاگ سایت.",
+        "icon": "article",
+        "kind": "block",
+        "label": "آخرین نوشته‌ها",
+        "reads": {
+          "default_limit": 3,
+          "limit_prop": "count",
+          "source": "site.posts",
+          "where_props": []
+        },
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "default": 3,
+              "format": "uint32",
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer",
+              "x-label": "تعداد"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "title": "PostsProps",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "posts",
+        "variants": [
+          {
+            "description": "Titles with their dates.",
+            "hint": "عنوان نوشته‌ها با تاریخ.",
+            "id": "list",
+            "label": "فهرست"
+          },
+          {
+            "description": "One card per post.",
+            "hint": "هر نوشته در یک کارت.",
+            "id": "cards",
+            "label": "کارت‌ها"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "acts": {
+          "consent_variants": [
+            "compact"
+          ],
+          "posts": [
+            "name",
+            "phone",
+            "message",
+            "consent"
+          ],
+          "target_prop": "target"
+        },
+        "description": "The contact form: name, phone and message, saved as a lead. Needs the leads module.",
+        "fixtures": [
+          {
+            "submit_label": "ارسال درخواست",
+            "target": "lead",
+            "title": "درخواست نوبت"
+          }
+        ],
+        "group": "contact",
+        "hint": "فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.",
+        "icon": "file",
+        "kind": "block",
+        "label": "فرم",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "submit_label": {
+              "default": "ارسال",
+              "type": "string",
+              "x-label": "متن دکمه ارسال",
+              "x-translatable": true
+            },
+            "target": {
+              "description": "The intake entity type the form submits to.",
+              "type": "string",
+              "x-label": "مقصد"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "title": "FormProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "target",
+            "submit_label"
+          ]
+        },
+        "slots": [],
+        "type": "form",
+        "variants": [
+          {
+            "description": "Fields stacked on a raised panel.",
+            "hint": "خانه‌های فرم زیر هم، روی کادر.",
+            "id": "default",
+            "label": "معمولی"
+          },
+          {
+            "description": "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.",
+            "hint": "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.",
+            "id": "compact",
+            "label": "فشرده"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Online booking: service, provider, day and time, then name and mobile. Needs the appointments module.",
+        "fixtures": [
+          {
+            "submit_label": "گرفتن نوبت",
+            "title": "نوبت آنلاین"
+          }
+        ],
+        "group": "contact",
+        "hint": "بازدیدکننده خدمت، فرد، روز و ساعت را برمی‌گزیند و نوبت می‌گیرد.",
+        "icon": "calendar",
+        "kind": "block",
+        "label": "نوبت آنلاین",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "service": {
+              "description": "A service id: fixes the service, so the visitor skips step one.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "خالی: بازدیدکننده خدمت را خودش انتخاب می‌کند.",
+              "x-label": "خدمت ثابت"
+            },
+            "submit_label": {
+              "default": "گرفتن نوبت",
+              "type": "string",
+              "x-label": "متن دکمه",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "title": "BookingProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "service",
+            "submit_label"
+          ]
+        },
+        "slots": [],
+        "type": "booking",
+        "variants": [
+          {
+            "description": "Steps one under another on a raised panel; every choice is a button.",
+            "hint": "گام‌ها زیر هم، روی کادر.",
+            "id": "default",
+            "label": "معمولی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A grid or row of the shop's published products, optionally from one category. Use on a home or landing page to show what is for sale.",
+        "fixtures": [
+          {
+            "limit": 6
+          }
+        ],
+        "group": "shop",
+        "hint": "چند کالای فروشگاه، با عکس و قیمت.",
+        "icon": "package",
+        "kind": "block",
+        "label": "کالاهای فروشگاه",
+        "reads": {
+          "default_limit": 6,
+          "limit_prop": "limit",
+          "source": "shop.products",
+          "where_props": [
+            [
+              "category",
+              "category"
+            ]
+          ]
+        },
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "default": null,
+              "description": "The slug of a published category; empty means every category.\nRead by the kernel's default binding (the filter `category`).",
+              "maxLength": 100,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "خالی یعنی همهٔ دسته‌ها.",
+              "x-label": "دسته (نشانی انگلیسی)"
+            },
+            "limit": {
+              "default": null,
+              "description": "How many products to show (the binding's limit).",
+              "format": "uint32",
+              "maximum": 24,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ],
+              "x-label": "تعداد کالا"
+            },
+            "title": {
+              "default": null,
+              "description": "A heading above the grid.\nRead by the template.",
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان بالای فهرست"
+            }
+          },
+          "title": "Props",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "shop_products",
+        "variants": [
+          {
+            "description": "Product cards in a responsive grid; the default.",
+            "hint": "کارت‌های کالا در شبکه.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One horizontal row of product cards that scrolls sideways; good for a few featured products.",
+            "hint": "یک ردیف که می‌شود کشید.",
+            "id": "strip",
+            "label": "ردیف افقی"
+          }
+        ],
+        "version": 1
+      }
+    ],
+    "x-sources": [
+      {
+        "filters": [
+          "category"
+        ],
+        "label": "کالاهای فروشگاه",
+        "max_limit": 24,
+        "name": "shop.products"
+      },
+      {
+        "filters": [],
+        "label": "نوشته‌های وبلاگ",
+        "max_limit": 12,
+        "name": "site.posts"
+      }
+    ]
+  },
+  "module_groups": [
+    {
+      "id": "shop",
+      "label": "فروشگاه"
+    }
+  ],
+  "page_schema_catalogue": {
+    "x-actions": [
+      {
+        "command": "lead.intake",
+        "label": "سرنخ"
+      },
+      {
+        "command": "shop_request.intake",
+        "label": "درخواست خرید"
+      }
+    ],
+    "x-block-groups": [
+      {
+        "id": "intro",
+        "label": "معرفی"
+      },
+      {
+        "id": "content",
+        "label": "محتوا"
+      },
+      {
+        "id": "media",
+        "label": "تصویر"
+      },
+      {
+        "id": "trust",
+        "label": "اعتماد"
+      },
+      {
+        "id": "contact",
+        "label": "تماس و اقدام"
+      },
+      {
+        "id": "chrome",
+        "label": "سربرگ و پانویس"
+      },
+      {
+        "id": "shop",
+        "label": "فروشگاه"
+      }
+    ],
+    "x-blocks": [
+      {
+        "description": "The opening of a page: one big heading (the page's h1), a short subtitle and an optional call-to-action button. Use once, first on the page.",
+        "fixtures": [
+          {
+            "cta_href": "tel:02100000000",
+            "cta_label": "نوبت بگیرید",
+            "image_alt": "اتاق درمان روشن با یونیت دندان‌پزشکی",
+            "image_src": "/static/samples/room.svg",
+            "subtitle": "معاینه، درمان ریشه، ایمپلنت و زیبایی دندان در محیطی آرام",
+            "title": "کلینیک دندان‌پزشکی نمونه"
+          }
+        ],
+        "group": "intro",
+        "hint": "عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.",
+        "icon": "megaphone",
+        "kind": "block",
+        "label": "بنر بالای صفحه",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "cta_href": {
+              "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند دکمه",
+              "x-widget": "link"
+            },
+            "cta_label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن دکمه",
+              "x-translatable": true
+            },
+            "image_alt": {
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "توضیح تصویر برای نابینایان",
+              "x-translatable": true
+            },
+            "image_src": {
+              "pattern": "^(/|https://)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "نشانی تصویر",
+              "x-widget": "image"
+            },
+            "subtitle": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "زیرعنوان",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string",
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "title": "HeroProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "subtitle",
+            "cta_label",
+            "cta_href",
+            "image_src",
+            "image_alt"
+          ]
+        },
+        "slots": [],
+        "type": "hero",
+        "variants": [
+          {
+            "description": "Heading and button centred on a raised panel; the classic opening.",
+            "hint": "عنوان و دکمه وسط، روی کادر.",
+            "id": "centered",
+            "label": "وسط‌چین"
+          },
+          {
+            "description": "Text on the start side, an image on the end side (stacked on phones). Needs an image.",
+            "hint": "متن یک طرف، تصویر طرف دیگر.",
+            "id": "split",
+            "label": "با تصویر"
+          },
+          {
+            "description": "Start-aligned text with no panel, for quiet, text-led sites.",
+            "hint": "متن ساده از راست، بدون کادر.",
+            "id": "plain",
+            "label": "ساده"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Free text in Markdown: paragraphs, subheadings, lists, links and tables.",
+        "fixtures": [
+          {
+            "markdown": "ما از سال ۱۳۹۰ در خدمت خانواده‌های محله هستیم. **هر درمان** پیش از شروع با شما مرور می‌شود و هزینه‌اش روشن است."
+          }
+        ],
+        "group": "content",
+        "hint": "چند بند نوشته، با تیتر و فهرست.",
+        "icon": "article",
+        "kind": "block",
+        "label": "متن",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "markdown": {
+              "type": "string",
+              "x-label": "متن",
+              "x-translatable": true,
+              "x-widget": "markdown"
+            }
+          },
+          "required": [
+            "markdown"
+          ],
+          "title": "TextProps",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "text",
+        "variants": [
+          {
+            "description": "Body text at the normal size.",
+            "hint": "اندازهٔ معمولی متن.",
+            "id": "default",
+            "label": "معمولی"
+          },
+          {
+            "description": "Larger, narrower text for an introduction or a key statement.",
+            "hint": "متن درشت‌تر، برای مقدمه یا جملهٔ مهم.",
+            "id": "lead",
+            "label": "درشت"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A set of short items, each a title and a sentence: features, reasons to choose you, steps.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "body": "بی‌حسی موضعی دقیق و حوصلهٔ کافی.",
+                "title": "بدون درد"
+              },
+              {
+                "body": "پیش از درمان، برآورد مکتوب می‌گیرید.",
+                "title": "هزینهٔ روشن"
+              },
+              {
+                "body": "معمولاً همان هفته نوبت دارید.",
+                "title": "نوبت سریع"
+              }
+            ],
+            "title": "چرا ما"
+          }
+        ],
+        "group": "content",
+        "hint": "چند کارت کوتاه، مثل ویژگی‌ها یا مراحل کار.",
+        "icon": "squares",
+        "kind": "block",
+        "label": "کارت‌ها",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "CardItem": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح",
+                  "x-translatable": true,
+                  "x-widget": "textarea"
+                },
+                "href": {
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "پیوند کارت",
+                  "x-widget": "link"
+                },
+                "image_alt": {
+                  "maxLength": 200,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح تصویر برای نابینایان"
+                },
+                "image_src": {
+                  "pattern": "^(/|https://)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "تصویر",
+                  "x-widget": "image"
+                },
+                "marker": {
+                  "maxLength": 8,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نشانگر (مثلاً ۰۱)"
+                },
+                "title": {
+                  "type": "string",
+                  "x-label": "عنوان",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object",
+              "x-order": [
+                "title",
+                "body",
+                "href",
+                "image_src",
+                "image_alt",
+                "marker"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/CardItem"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "کارت‌ها"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "CardsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "cards",
+        "variants": [
+          {
+            "description": "Cards in a responsive grid.",
+            "hint": "کارت‌ها کنار هم در چند ستون.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One card per row, numbered; suits steps in order.",
+            "hint": "هر کارت در یک ردیف، شماره‌دار.",
+            "id": "list",
+            "label": "فهرست"
+          },
+          {
+            "description": "A slim single row of short points, a few words each; for reassurance under an opening.",
+            "hint": "یک ردیف باریک از چند نکتهٔ کوتاه.",
+            "id": "strip",
+            "label": "نوار"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "An image beside a block of text with an optional button: introduce the practice, a service or the space.",
+        "fixtures": [
+          {
+            "cta_href": "/about",
+            "cta_label": "دربارهٔ دندان‌پزشکی کودکان",
+            "image_alt": "لبخند کودک پس از معاینه",
+            "image_src": "/static/samples/smile.svg",
+            "markdown": "اتاق انتظار کودکان و دندان‌پزشک کودک داریم تا اولین تجربهٔ فرزندتان خوشایند باشد.",
+            "title": "محیطی آرام برای کودکان"
+          }
+        ],
+        "group": "content",
+        "hint": "یک تصویر کنار یک متن.",
+        "icon": "image",
+        "kind": "block",
+        "label": "تصویر و متن",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "cta_href": {
+              "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند دکمه",
+              "x-widget": "link"
+            },
+            "cta_label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن دکمه",
+              "x-translatable": true
+            },
+            "image_alt": {
+              "maxLength": 200,
+              "type": "string",
+              "x-label": "توضیح تصویر برای نابینایان",
+              "x-translatable": true
+            },
+            "image_src": {
+              "pattern": "^(/|https://)",
+              "type": "string",
+              "x-label": "نشانی تصویر",
+              "x-widget": "image"
+            },
+            "markdown": {
+              "type": "string",
+              "x-label": "متن",
+              "x-translatable": true,
+              "x-widget": "markdown"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "markdown",
+            "image_src",
+            "image_alt"
+          ],
+          "title": "ImageTextProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "markdown",
+            "image_src",
+            "image_alt",
+            "cta_label",
+            "cta_href"
+          ]
+        },
+        "slots": [],
+        "type": "image_text",
+        "variants": [
+          {
+            "description": "Image on the start (right) side, text on the end side.",
+            "hint": "تصویر سمت راست، متن سمت چپ.",
+            "id": "image-start",
+            "label": "تصویر در آغاز"
+          },
+          {
+            "description": "Text on the start side, image on the end (left) side.",
+            "hint": "متن سمت راست، تصویر سمت چپ.",
+            "id": "image-end",
+            "label": "تصویر در پایان"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "One image with an optional caption.",
+        "fixtures": [
+          {
+            "caption": "اتاق درمان شمارهٔ یک",
+            "image_alt": "نمای اتاق درمان",
+            "image_src": "/static/samples/room.svg"
+          }
+        ],
+        "group": "media",
+        "hint": "یک تصویر تنها، با زیرنویس.",
+        "icon": "image",
+        "kind": "block",
+        "label": "تصویر",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "caption": {
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "زیرنویس",
+              "x-translatable": true
+            },
+            "image_alt": {
+              "maxLength": 200,
+              "type": "string",
+              "x-label": "توضیح تصویر برای نابینایان",
+              "x-translatable": true
+            },
+            "image_src": {
+              "pattern": "^(/|https://)",
+              "type": "string",
+              "x-label": "نشانی تصویر",
+              "x-widget": "image"
+            }
+          },
+          "required": [
+            "image_src",
+            "image_alt"
+          ],
+          "title": "ImageProps",
+          "type": "object",
+          "x-order": [
+            "image_src",
+            "image_alt",
+            "caption"
+          ]
+        },
+        "slots": [],
+        "type": "image",
+        "variants": [
+          {
+            "description": "Within the text column, rounded.",
+            "hint": "در عرض متن، با گوشه‌های گرد.",
+            "id": "contained",
+            "label": "در کادر"
+          },
+          {
+            "description": "Full width of the content area, for a striking photo.",
+            "hint": "تمام‌عرض، برای عکسی چشمگیر.",
+            "id": "wide",
+            "label": "پهن"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Several images: the clinic, the work, the team at work.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "caption": "اتاق درمان",
+                "image_alt": "یونیت دندان‌پزشکی کنار پنجره",
+                "image_src": "/static/samples/room.svg"
+              },
+              {
+                "caption": "پس از درمان",
+                "image_alt": "لبخند پس از درمان",
+                "image_src": "/static/samples/smile.svg"
+              },
+              {
+                "caption": "مراقبت روزانه",
+                "image_alt": "طرح یک دندان سالم",
+                "image_src": "/static/samples/tooth.svg"
+              },
+              {
+                "caption": "اتاق انتظار",
+                "image_alt": "صندلی‌های اتاق انتظار",
+                "image_src": "/static/samples/room.svg"
+              }
+            ],
+            "title": "فضای کلینیک"
+          }
+        ],
+        "group": "media",
+        "hint": "چند تصویر کنار هم.",
+        "icon": "images",
+        "kind": "block",
+        "label": "گالری",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "GalleryItem": {
+              "additionalProperties": false,
+              "properties": {
+                "caption": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "زیرنویس",
+                  "x-translatable": true
+                },
+                "image_alt": {
+                  "maxLength": 200,
+                  "type": "string",
+                  "x-label": "توضیح تصویر برای نابینایان",
+                  "x-translatable": true
+                },
+                "image_src": {
+                  "pattern": "^(/|https://)",
+                  "type": "string",
+                  "x-label": "نشانی تصویر",
+                  "x-widget": "image"
+                }
+              },
+              "required": [
+                "image_src",
+                "image_alt"
+              ],
+              "type": "object",
+              "x-order": [
+                "image_src",
+                "image_alt",
+                "caption"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/GalleryItem"
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "تصویرها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "GalleryProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "gallery",
+        "variants": [
+          {
+            "description": "All images in a grid.",
+            "hint": "همهٔ تصویرها در چند ستون.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One row the visitor swipes or scrolls through (CSS scroll snapping, no script).",
+            "hint": "یک ردیف که با کشیدن جابه‌جا می‌شود.",
+            "id": "scroll",
+            "label": "نوار لغزان"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The services offered, each with an optional short description and price (free text). Use for a price list or a menu of treatments.",
+        "fixtures": [
+          {
+            "intro": "قیمت‌ها تقریبی است و پس از معاینه قطعی می‌شود.",
+            "items": [
+              {
+                "description": "معاینهٔ کامل و برنامهٔ درمان",
+                "name": "معاینه و مشاوره",
+                "price": "۳۰۰ هزار تومان"
+              },
+              {
+                "description": "جرم‌گیری و بروساژ",
+                "name": "جرم‌گیری",
+                "price": "۸۰۰ هزار تومان"
+              },
+              {
+                "name": "درمان ریشه",
+                "price": "از ۳ میلیون تومان"
+              },
+              {
+                "description": "با پایهٔ اروپایی",
+                "name": "ایمپلنت",
+                "price": "تماس بگیرید"
+              }
+            ],
+            "note": "بیمه‌های تکمیلی طرف قرارداد را از پذیرش بپرسید.",
+            "title": "خدمات و تعرفه‌ها"
+          }
+        ],
+        "group": "content",
+        "hint": "فهرست خدمات با توضیح و قیمت.",
+        "icon": "list-checks",
+        "kind": "block",
+        "label": "خدمات و تعرفه‌ها",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "ServiceItem": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 300,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح",
+                  "x-translatable": true
+                },
+                "name": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام خدمت",
+                  "x-translatable": true
+                },
+                "price": {
+                  "description": "Free text, so \"از ۲ میلیون تومان\" or \"تماس بگیرید\" fit.",
+                  "maxLength": 60,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "قیمت",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "name",
+                "description",
+                "price"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "intro": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "مقدمه",
+              "x-translatable": true
+            },
+            "items": {
+              "items": {
+                "$ref": "#/$defs/ServiceItem"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "خدمات"
+            },
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت پایانی",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "ServicesProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "intro",
+            "items",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "services",
+        "variants": [
+          {
+            "description": "A price list: name and description on the start side, price on the end side.",
+            "hint": "نام و توضیح در راست، قیمت در چپ.",
+            "id": "list",
+            "label": "فهرست قیمت"
+          },
+          {
+            "description": "One card per service with the price at the bottom.",
+            "hint": "هر خدمت در یک کارت، قیمت پایین آن.",
+            "id": "cards",
+            "label": "کارت‌ها"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The people: name, role or speciality, an optional photo and a short bio.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "bio": "پانزده سال تجربه در درمان ریشه.",
+                "name": "دکتر سارا نمونه",
+                "photo_alt": "چهرهٔ دکتر سارا نمونه",
+                "photo_src": "/static/samples/person.svg",
+                "role": "متخصص درمان ریشه"
+              },
+              {
+                "bio": "با حوصله و مهربان با کودکان.",
+                "name": "دکتر رضا نمونه",
+                "role": "دندان‌پزشک کودکان"
+              }
+            ],
+            "title": "کادر درمان"
+          }
+        ],
+        "group": "trust",
+        "hint": "معرفی افراد با عکس و سمت.",
+        "icon": "users",
+        "kind": "block",
+        "label": "کارکنان",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "TeamMember": {
+              "additionalProperties": false,
+              "properties": {
+                "bio": {
+                  "maxLength": 400,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "معرفی کوتاه",
+                  "x-translatable": true
+                },
+                "name": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام",
+                  "x-translatable": true
+                },
+                "photo_alt": {
+                  "maxLength": 200,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح عکس برای نابینایان",
+                  "x-translatable": true
+                },
+                "photo_src": {
+                  "pattern": "^(/|https://)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نشانی عکس",
+                  "x-widget": "image"
+                },
+                "role": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "سمت یا تخصص",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "name",
+                "role",
+                "photo_src",
+                "photo_alt",
+                "bio"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/TeamMember"
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "افراد"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "TeamProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "team",
+        "variants": [
+          {
+            "description": "Portrait cards in a grid.",
+            "hint": "کارت‌های عکس‌دار در چند ستون.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One person per row with the bio beside the photo.",
+            "hint": "هر نفر در یک ردیف، معرفی کنار عکس.",
+            "id": "list",
+            "label": "فهرست"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Quotes from clients or patients with their name. Only publish real quotes with permission.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "detail": "درمان ریشه",
+                "name": "مریم",
+                "quote": "برای اولین بار از دندان‌پزشکی نترسیدم."
+              },
+              {
+                "detail": "ایمپلنت",
+                "name": "علی",
+                "quote": "هزینه همان شد که از اول گفته بودند."
+              }
+            ],
+            "title": "نظر مراجعان"
+          }
+        ],
+        "group": "trust",
+        "hint": "جمله‌هایی از مشتریان راضی.",
+        "icon": "quotes",
+        "kind": "block",
+        "label": "نظر مراجعان",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "Testimonial": {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "توضیح (مثلاً نوع خدمت)",
+                  "x-translatable": true
+                },
+                "name": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام",
+                  "x-translatable": true
+                },
+                "quote": {
+                  "maxLength": 600,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "متن نظر",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "quote",
+                "name"
+              ],
+              "type": "object",
+              "x-order": [
+                "quote",
+                "name",
+                "detail"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Testimonial"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "نظرها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "TestimonialsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "testimonials",
+        "variants": [
+          {
+            "description": "Quotes in a grid of cards.",
+            "hint": "نظرها در کارت‌های کنار هم.",
+            "id": "cards",
+            "label": "کارت‌ها"
+          },
+          {
+            "description": "Large quotes stacked, for one to three strong ones.",
+            "hint": "نقل‌قول‌های بزرگ زیر هم؛ برای یک تا سه نظر.",
+            "id": "quote",
+            "label": "نقل‌قول بزرگ"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Questions and answers (answers in Markdown). Works without script.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "answer": "بله، بیشتر بیمه‌های تکمیلی را می‌پذیریم.",
+                "question": "آیا بیمه می‌پذیرید؟"
+              },
+              {
+                "answer": "بله، **شنبه‌ها و سه‌شنبه‌ها** نوبت ویژهٔ کودکان است.",
+                "question": "برای کودکان هم نوبت دارید؟"
+              }
+            ],
+            "title": "پرسش‌های متداول"
+          }
+        ],
+        "group": "content",
+        "hint": "پرسش‌ها و پاسخ‌هایشان.",
+        "icon": "question",
+        "kind": "block",
+        "label": "پرسش‌های متداول",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "FaqEntry": {
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "maxLength": 4000,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "پاسخ",
+                  "x-translatable": true,
+                  "x-widget": "markdown"
+                },
+                "question": {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "پرسش",
+                  "x-translatable": true,
+                  "x-widget": "text"
+                }
+              },
+              "required": [
+                "question",
+                "answer"
+              ],
+              "type": "object",
+              "x-order": [
+                "question",
+                "answer"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/FaqEntry"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "پرسش‌ها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "FaqProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items"
+          ]
+        },
+        "slots": [],
+        "type": "faq",
+        "variants": [
+          {
+            "description": "Each answer opens under its question.",
+            "hint": "پاسخ با زدن روی پرسش باز می‌شود.",
+            "id": "accordion",
+            "label": "بازشونده"
+          },
+          {
+            "description": "Every answer shown; for a short list.",
+            "hint": "همهٔ پاسخ‌ها پیدا؛ برای فهرست کوتاه.",
+            "id": "open",
+            "label": "همه باز"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Opening hours as rows of days and hours (free text), with an optional note on holidays.",
+        "fixtures": [
+          {
+            "note": "در تعطیلات رسمی تعطیل هستیم.",
+            "rows": [
+              {
+                "days": "شنبه تا چهارشنبه",
+                "hours": "۹ تا ۱۳ و ۱۶ تا ۲۰"
+              },
+              {
+                "days": "پنجشنبه",
+                "hours": "۹ تا ۱۳"
+              },
+              {
+                "days": "جمعه",
+                "hours": "تعطیل"
+              }
+            ],
+            "title": "ساعت کاری"
+          }
+        ],
+        "group": "contact",
+        "hint": "روزها و ساعت‌های کاری.",
+        "icon": "clock",
+        "kind": "block",
+        "label": "ساعت کاری",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "HoursRow": {
+              "additionalProperties": false,
+              "properties": {
+                "days": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "روزها",
+                  "x-translatable": true
+                },
+                "hours": {
+                  "description": "Free text: \"۹ تا ۱۳ و ۱۶ تا ۲۰\", \"تعطیل\".",
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "ساعت‌ها",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "days",
+                "hours"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت (مثلاً تعطیلات رسمی)",
+              "x-translatable": true
+            },
+            "rows": {
+              "items": {
+                "$ref": "#/$defs/HoursRow"
+              },
+              "maxItems": 14,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "ردیف‌ها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "rows"
+          ],
+          "title": "HoursProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "rows",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "hours",
+        "variants": [
+          {
+            "description": "A two-column table on a card.",
+            "hint": "جدول دوستونه روی کارت.",
+            "id": "table",
+            "label": "جدول"
+          },
+          {
+            "description": "Plain rows, for a sidebar-like spot or a short schedule.",
+            "hint": "ردیف‌های ساده، برای برنامهٔ کوتاه.",
+            "id": "compact",
+            "label": "فشرده"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Address, phone numbers, e-mail, Bale and a link out to a map service (no embedded map). Phone numbers are tap-to-call.",
+        "fixtures": [
+          {
+            "address": "تهران، خیابان نمونه، پلاک ۱، طبقهٔ دوم",
+            "bale": "https://ble.ir/example",
+            "email": "info@example.com",
+            "map_href": "https://example.com/map",
+            "mobile": "0900-000-0000",
+            "note": "پارکینگ عمومی در نزدیکی کلینیک هست.",
+            "phone": "021-00000000",
+            "title": "نشانی و تماس"
+          }
+        ],
+        "group": "contact",
+        "hint": "نشانی، تلفن و راه‌های تماس.",
+        "icon": "map-pin",
+        "kind": "block",
+        "label": "نشانی و تماس",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "نشانی",
+              "x-translatable": true
+            },
+            "bale": {
+              "description": "A Bale address (`https://ble.ir/…`).",
+              "pattern": "^https://ble\\.ir/",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند بله"
+            },
+            "email": {
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "ایمیل"
+            },
+            "map_href": {
+              "description": "Link out to a map service; no map tiles are embedded.",
+              "pattern": "^https://",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "پیوند نقشه (نشان، بلد و …)"
+            },
+            "mobile": {
+              "pattern": "^[0-9+\\- ]{4,20}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تلفن همراه"
+            },
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت",
+              "x-translatable": true
+            },
+            "phone": {
+              "pattern": "^[0-9+\\- ]{4,20}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تلفن ثابت"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "title": "ContactProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "address",
+            "phone",
+            "mobile",
+            "email",
+            "bale",
+            "map_href",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "contact",
+        "variants": [
+          {
+            "description": "Everything on one card.",
+            "hint": "همه‌چیز روی یک کارت.",
+            "id": "card",
+            "label": "کارت"
+          },
+          {
+            "description": "Address and map link on the start side, ways to reach you on the end side.",
+            "hint": "نشانی در راست، راه‌های تماس در چپ.",
+            "id": "split",
+            "label": "دو ستون"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A short prompt and one to four buttons: call, SMS, Bale, e-mail or a link. Use to end a page with a clear next step.",
+        "fixtures": [
+          {
+            "buttons": [
+              {
+                "href": "tel:02100000000",
+                "kind": "call",
+                "label": "تماس تلفنی"
+              },
+              {
+                "href": "https://ble.ir/example",
+                "kind": "bale",
+                "label": "پیام در بله"
+              }
+            ],
+            "text": "تماس بگیرید یا در بله پیام بدهید.",
+            "title": "نوبت می‌خواهید؟"
+          }
+        ],
+        "group": "contact",
+        "hint": "چند دکمه برای تماس، پیامک یا بله.",
+        "icon": "phone",
+        "kind": "block",
+        "label": "دکمه‌های اقدام",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "ActionButton": {
+              "additionalProperties": false,
+              "properties": {
+                "href": {
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": "string",
+                  "x-label": "پیوند (tel:، sms:، ble.ir و …)",
+                  "x-widget": "link"
+                },
+                "kind": {
+                  "description": "What a button does; picks its icon and how assistive tech names it.",
+                  "enum": [
+                    "call",
+                    "sms",
+                    "bale",
+                    "email",
+                    "link"
+                  ],
+                  "type": "string",
+                  "x-label": "نوع",
+                  "x-labels": [
+                    "تماس تلفنی",
+                    "پیامک",
+                    "بله",
+                    "ایمیل",
+                    "پیوند"
+                  ]
+                },
+                "label": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "متن دکمه",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "label",
+                "kind",
+                "href"
+              ],
+              "type": "object",
+              "x-order": [
+                "label",
+                "kind",
+                "href"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "buttons": {
+              "items": {
+                "$ref": "#/$defs/ActionButton"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "دکمه‌ها"
+            },
+            "text": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "متن",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "buttons"
+          ],
+          "title": "ActionsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "text",
+            "buttons"
+          ]
+        },
+        "slots": [],
+        "type": "actions",
+        "variants": [
+          {
+            "description": "Centred on a raised panel; a call-to-action band.",
+            "hint": "دکمه‌ها وسط، روی نوار برجسته.",
+            "id": "band",
+            "label": "نوار برجسته"
+          },
+          {
+            "description": "Start-aligned buttons without a panel.",
+            "hint": "دکمه‌ها از راست، بدون کادر.",
+            "id": "inline",
+            "label": "در متن"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Pairs of images showing a result, each labelled before and after. Only with the client's consent.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "after_alt": "لبخند پس از سفید کردن",
+                "after_src": "/static/samples/smile.svg",
+                "before_alt": "دندان پیش از سفید کردن",
+                "before_src": "/static/samples/tooth.svg",
+                "caption": "سفید کردن دندان در دو جلسه"
+              }
+            ],
+            "title": "نمونهٔ کار"
+          }
+        ],
+        "group": "media",
+        "hint": "دو تصویر قبل و بعد از کار شما.",
+        "icon": "columns",
+        "kind": "block",
+        "label": "قبل و بعد",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "BeforeAfterPair": {
+              "additionalProperties": false,
+              "properties": {
+                "after_alt": {
+                  "maxLength": 200,
+                  "type": "string",
+                  "x-label": "توضیح تصویر بعد",
+                  "x-translatable": true
+                },
+                "after_src": {
+                  "pattern": "^(/|https://)",
+                  "type": "string",
+                  "x-label": "تصویر بعد",
+                  "x-widget": "image"
+                },
+                "before_alt": {
+                  "maxLength": 200,
+                  "type": "string",
+                  "x-label": "توضیح تصویر قبل",
+                  "x-translatable": true
+                },
+                "before_src": {
+                  "pattern": "^(/|https://)",
+                  "type": "string",
+                  "x-label": "تصویر قبل",
+                  "x-widget": "image"
+                },
+                "caption": {
+                  "maxLength": 160,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "زیرنویس",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "before_src",
+                "before_alt",
+                "after_src",
+                "after_alt"
+              ],
+              "type": "object",
+              "x-order": [
+                "before_src",
+                "before_alt",
+                "after_src",
+                "after_alt",
+                "caption"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/BeforeAfterPair"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "نمونه‌ها"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "BeforeAfterProps",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "before_after",
+        "variants": [
+          {
+            "description": "Before and after side by side (stacked on narrow phones).",
+            "hint": "قبل و بعد کنار هم.",
+            "id": "side-by-side",
+            "label": "کنار هم"
+          },
+          {
+            "description": "Before above after, full width.",
+            "hint": "قبل بالا، بعد پایین، تمام‌عرض.",
+            "id": "stacked",
+            "label": "زیر هم"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The newest published blog posts with links, newest first.",
+        "fixtures": [
+          {
+            "count": 3,
+            "title": "آخرین نوشته‌ها"
+          }
+        ],
+        "group": "content",
+        "hint": "آخرین نوشته‌های وبلاگ سایت.",
+        "icon": "article",
+        "kind": "block",
+        "label": "آخرین نوشته‌ها",
+        "reads": {
+          "default_limit": 3,
+          "limit_prop": "count",
+          "source": "site.posts",
+          "where_props": []
+        },
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "default": 3,
+              "format": "uint32",
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer",
+              "x-label": "تعداد"
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "title": "PostsProps",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "posts",
+        "variants": [
+          {
+            "description": "Titles with their dates.",
+            "hint": "عنوان نوشته‌ها با تاریخ.",
+            "id": "list",
+            "label": "فهرست"
+          },
+          {
+            "description": "One card per post.",
+            "hint": "هر نوشته در یک کارت.",
+            "id": "cards",
+            "label": "کارت‌ها"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "acts": {
+          "consent_variants": [
+            "compact"
+          ],
+          "posts": [
+            "name",
+            "phone",
+            "message",
+            "consent"
+          ],
+          "target_prop": "target"
+        },
+        "description": "The contact form: name, phone and message, saved as a lead. Needs the leads module.",
+        "fixtures": [
+          {
+            "submit_label": "ارسال درخواست",
+            "target": "lead",
+            "title": "درخواست نوبت"
+          }
+        ],
+        "group": "contact",
+        "hint": "فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.",
+        "icon": "file",
+        "kind": "block",
+        "label": "فرم",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "submit_label": {
+              "default": "ارسال",
+              "type": "string",
+              "x-label": "متن دکمه ارسال",
+              "x-translatable": true
+            },
+            "target": {
+              "description": "The intake entity type the form submits to.",
+              "type": "string",
+              "x-label": "مقصد"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "title": "FormProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "target",
+            "submit_label"
+          ]
+        },
+        "slots": [],
+        "type": "form",
+        "variants": [
+          {
+            "description": "Fields stacked on a raised panel.",
+            "hint": "خانه‌های فرم زیر هم، روی کادر.",
+            "id": "default",
+            "label": "معمولی"
+          },
+          {
+            "description": "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.",
+            "hint": "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.",
+            "id": "compact",
+            "label": "فشرده"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Online booking: service, provider, day and time, then name and mobile. Needs the appointments module.",
+        "fixtures": [
+          {
+            "submit_label": "گرفتن نوبت",
+            "title": "نوبت آنلاین"
+          }
+        ],
+        "group": "contact",
+        "hint": "بازدیدکننده خدمت، فرد، روز و ساعت را برمی‌گزیند و نوبت می‌گیرد.",
+        "icon": "calendar",
+        "kind": "block",
+        "label": "نوبت آنلاین",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "service": {
+              "description": "A service id: fixes the service, so the visitor skips step one.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "خالی: بازدیدکننده خدمت را خودش انتخاب می‌کند.",
+              "x-label": "خدمت ثابت"
+            },
+            "submit_label": {
+              "default": "گرفتن نوبت",
+              "type": "string",
+              "x-label": "متن دکمه",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان",
+              "x-translatable": true
+            }
+          },
+          "title": "BookingProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "service",
+            "submit_label"
+          ]
+        },
+        "slots": [],
+        "type": "booking",
+        "variants": [
+          {
+            "description": "Steps one under another on a raised panel; every choice is a button.",
+            "hint": "گام‌ها زیر هم، روی کادر.",
+            "id": "default",
+            "label": "معمولی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A grid or row of the shop's published products, optionally from one category. Use on a home or landing page to show what is for sale.",
+        "fixtures": [
+          {
+            "limit": 6
+          }
+        ],
+        "group": "shop",
+        "hint": "چند کالای فروشگاه، با عکس و قیمت.",
+        "icon": "package",
+        "kind": "block",
+        "label": "کالاهای فروشگاه",
+        "reads": {
+          "default_limit": 6,
+          "limit_prop": "limit",
+          "source": "shop.products",
+          "where_props": [
+            [
+              "category",
+              "category"
+            ]
+          ]
+        },
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "default": null,
+              "description": "The slug of a published category; empty means every category.\nRead by the kernel's default binding (the filter `category`).",
+              "maxLength": 100,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "خالی یعنی همهٔ دسته‌ها.",
+              "x-label": "دسته (نشانی انگلیسی)"
+            },
+            "limit": {
+              "default": null,
+              "description": "How many products to show (the binding's limit).",
+              "format": "uint32",
+              "maximum": 24,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ],
+              "x-label": "تعداد کالا"
+            },
+            "title": {
+              "default": null,
+              "description": "A heading above the grid.\nRead by the template.",
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان بالای فهرست"
+            }
+          },
+          "title": "Props",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "shop_products",
+        "variants": [
+          {
+            "description": "Product cards in a responsive grid; the default.",
+            "hint": "کارت‌های کالا در شبکه.",
+            "id": "grid",
+            "label": "شبکه"
+          },
+          {
+            "description": "One horizontal row of product cards that scrolls sideways; good for a few featured products.",
+            "hint": "یک ردیف که می‌شود کشید.",
+            "id": "strip",
+            "label": "ردیف افقی"
+          }
+        ],
+        "version": 1
+      }
+    ],
+    "x-sources": [
+      {
+        "filters": [
+          "category"
+        ],
+        "label": "کالاهای فروشگاه",
+        "max_limit": 24,
+        "name": "shop.products"
+      },
+      {
+        "filters": [],
+        "label": "نوشته‌های وبلاگ",
+        "max_limit": 12,
+        "name": "site.posts"
+      }
+    ]
+  }
+}
