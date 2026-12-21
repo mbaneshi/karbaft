@@ -509,3 +509,47 @@ fn a_block_that_does_not_read_cannot_bind() {
         )]
     );
 }
+
+// ---- a filter that cannot be used never widens a read ----
+
+#[test]
+fn an_unusable_filter_from_the_props_skips_the_block() {
+    register_list();
+    let long = "x".repeat(101);
+    for bad in [
+        json!([1]),
+        json!({"a": 1}),
+        json!("{{form.x}}"),
+        json!(long),
+    ] {
+        assert_eq!(
+            of(json!({"category": bad}), None, Some(&READS)),
+            None,
+            "{bad}"
+        );
+    }
+    // A usable one still filters, and an empty one still does not.
+    assert!(of(json!({"category": 3}), None, Some(&READS)).is_some());
+    assert!(of(json!({"category": ""}), None, Some(&READS)).is_some());
+}
+
+#[tokio::test]
+async fn the_read_never_widens_for_an_unusable_filter() {
+    let d = SourceDecl {
+        read: echo,
+        fields: &["filters", "limit"],
+        ..decl("t8.echo", "post")
+    };
+    source::register("t8", d).unwrap();
+    for bad in [json!([1]), json!("{{form.x}}"), json!("x".repeat(101))] {
+        let mut b = bind("t8.echo", Some(2));
+        b.where_.insert("category".into(), bad.clone());
+        assert!(
+            matches!(
+                read_with(&b).await,
+                Err(karb_core::sdk::PageError::NotFound)
+            ),
+            "{bad}"
+        );
+    }
+}
