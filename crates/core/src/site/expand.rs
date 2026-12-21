@@ -256,6 +256,26 @@ pub fn fill_item(template: &Block, item: &Value, n: usize) -> Option<Block> {
     })
 }
 
+/// Each repeat over a public source on the page gets one child per item
+/// `items(repeat id, its bind)` gives, filled from its template
+/// ([`fill_item`]), and no `bind`; without items, no child (the renderer's).
+pub fn unroll(page: &mut Page, items: &dyn Fn(&str, &super::source::Bind) -> Option<Vec<Value>>) {
+    fn walk(b: &mut Block, items: &dyn Fn(&str, &super::source::Bind) -> Option<Vec<Value>>) {
+        let Some(bind) = super::source::repeat_source(&b.type_, b.bind.as_ref()) else {
+            return b.children.iter_mut().for_each(|c| walk(c, items));
+        };
+        let template = b.children.first().cloned();
+        let all = items(&b.id, &bind).unwrap_or_default();
+        let each = all.iter().enumerate();
+        let filled = each.filter_map(|(k, it)| fill_item(template.as_ref()?, it, k + 1));
+        b.children = filled.collect();
+        b.bind = None;
+    }
+    for s in &mut page.doc.sections {
+        s.blocks.iter_mut().for_each(|b| walk(b, items));
+    }
+}
+
 /// The instance as stored nodes the page owns, for `detach`: its body at
 /// one level (pieces inside stay linked), each body node with its body id if
 /// it is free in `tree`, else `<id>-<k>` with the smallest free k from 2,
