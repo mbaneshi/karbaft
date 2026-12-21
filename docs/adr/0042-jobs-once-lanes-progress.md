@@ -1,4 +1,4 @@
-# 0038 — Jobs, part two: lanes, run-once jobs, progress and stop · two-way
+# 0042 — Jobs, part two: lanes, run-once jobs, progress and stop · two-way
 
 **Status.** Accepted 2026-12-21. Built in #702 (plan: `docs/superpowers/plans/2026-12-21-primitives-stage3a-jobs.md`). Amends ADR 0031: the one dispatcher becomes one per lane, and run-once jobs with retries are built.
 
