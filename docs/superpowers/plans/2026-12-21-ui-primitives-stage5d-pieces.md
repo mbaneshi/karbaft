@@ -385,7 +385,7 @@ The content reducer (in the test file; no new dependency): from an HTML fragment
 
 `KNOWN_DIFFERENCES: &[(&str, &str, &str, fn(&mut Vec<Item>))]`: (type, variant, reason, the adjustment applied to the template's list): `testimonials` any: drop the «، » run's leading separator; `image_text` image-end: move the `Image` after the text runs; nothing else. A difference not in the table fails the test.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
 
 ```rust
 #[tokio::test] async fn every_twin_keeps_its_props_schema() {
@@ -416,8 +416,8 @@ The content reducer (in the test file; no new dependency): from an HTML fragment
 #[tokio::test] async fn no_twin_reads_a_source() { /* no node of any twin body has bind.from; no form, booking or posts */ }
 ```
 
-- [ ] **Step 2: Run.** `cargo test -p karb-server --test twins`. A failure in `every_twin_shows_the_same_content` is a data bug in Task 5's files, or a new known difference: add a row only if no text, link or image is lost, and say so in the pull request.
-- [ ] **Step 3: Commit.** `test(site): every twin shows its template's content; a stored block keeps its template (#670)`.
+- [x] **Step 2: Run.** `cargo test -p karb-server --test twins`. A failure in `every_twin_shows_the_same_content` is a data bug in Task 5's files, or a new known difference: add a row only if no text, link or image is lost, and say so in the pull request.
+- [x] **Step 3: Commit.** `test(site): every twin shows its template's content; a stored block keeps its template (#670)`.
 
 ### Task 7: The shipped-pieces route, `karb pages untwin`
 
