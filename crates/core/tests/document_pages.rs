@@ -451,6 +451,25 @@ async fn backfill_runs_once() {
         body(&t, "settings:theme", "theme", 3).await,
         theme("#123456")
     );
+    let events: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT event, entity_id, after FROM event_log
+         WHERE event = 'document.backfilled' ORDER BY seq",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(events.len(), 3);
+    for (event, entity_id, after) in events {
+        assert_eq!(event, "document.backfilled");
+        let payload: Value = serde_json::from_str(&after).unwrap();
+        let kind = payload["kind"].as_str().unwrap();
+        let id = payload["id"].as_str().unwrap();
+        let version = payload["version"].as_i64().unwrap();
+        assert_eq!(entity_id, format!("{kind}:{id}"));
+        let body = body(&t, kind, id, version).await;
+        assert_eq!(payload["hash"], karb_core::proposal::canonical_hash(&body));
+        assert!(payload.as_object().unwrap().get("body").is_none());
+    }
     // The next save follows on from the backfilled version.
     t.commands
         .run(

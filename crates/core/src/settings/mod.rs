@@ -56,6 +56,20 @@ pub enum SettingsError {
     Other(#[from] anyhow::Error),
 }
 
+/// One saved settings value for the dashboard's older-history view. Settings
+/// keep their complete value in `revisions`; the document store owns only the
+/// post-versioning history and does not replace this compatibility history.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SettingsRevision {
+    pub at: String,
+    pub actor: String,
+    pub actor_kind: Option<String>,
+    pub actor_name: Option<String>,
+    pub event: String,
+    pub version: i64,
+    pub data: Value,
+}
+
 impl From<sqlx::Error> for SettingsError {
     fn from(e: sqlx::Error) -> Self {
         SettingsError::Other(e.into())
@@ -175,6 +189,54 @@ impl SettingsStore {
     pub async fn get(&self, group: &str) -> Result<(Value, i64), SettingsError> {
         let mut conn = self.pool.acquire().await?;
         self.get_in_tx(&mut conn, group).await
+    }
+
+    /// The pre-document history of a settings group, newest first. The
+    /// `revisions` table remains the compatibility owner for older changes;
+    /// document history is shown beside it rather than copied into it.
+    pub async fn revisions(&self, group: &str) -> Result<Vec<SettingsRevision>, SettingsError> {
+        let entry = self
+            .registry
+            .entry(group)
+            .ok_or(SettingsError::UnknownGroup)?;
+        type Row = (i64, String, Option<String>, Option<String>, String);
+        let rows: Vec<Row> = sqlx::query_as(
+            r#"SELECT r.version, r.at, r.author, u.username, r.value
+               FROM revisions r
+               LEFT JOIN users u ON u.id = CASE WHEN r.author LIKE 'agent:%'
+                   THEN substr(r.author, 7) ELSE r.author END
+               WHERE r.entity = 'settings' AND r.entity_id = ?
+               ORDER BY r.version DESC, r.at DESC"#,
+        )
+        .bind(group)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(version, at, author, actor_name, text)| {
+                let actor = author.unwrap_or_else(|| "system".to_owned());
+                let data = serde_json::from_str(&text)
+                    .map(|value| (entry.upgrade)(value))
+                    .map_err(|e| anyhow!("stored settings revision corrupt: {e}"))?;
+                let actor_kind = Some(
+                    match actor.as_str() {
+                        "system" => "system",
+                        "visitor" => "visitor",
+                        s if s.starts_with("agent:") => "agent",
+                        _ => "human",
+                    }
+                    .to_owned(),
+                );
+                Ok(SettingsRevision {
+                    at,
+                    actor,
+                    actor_kind,
+                    actor_name,
+                    event: if version == 1 { "created" } else { "updated" }.to_owned(),
+                    version,
+                    data,
+                })
+            })
+            .collect()
     }
 
     /// [`SettingsStore::get`] on the caller's connection or transaction.

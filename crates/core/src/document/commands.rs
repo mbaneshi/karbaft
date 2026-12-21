@@ -427,13 +427,22 @@ impl Command for Unpin {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(db)?;
+        let version = sqlite::version(&mut *tx, &i.kind, &i.id, i.version)
+            .await
+            .map_err(CommandError::Other)?
+            .ok_or(CommandError::EntityNotFound)?;
         if !super::unpin_in(&mut tx, &i.kind, &i.id, i.version)
             .await
             .map_err(CommandError::Other)?
         {
             return Err(CommandError::EntityNotFound);
         }
-        let after = json!({"kind": i.kind, "id": i.id, "version": i.version});
+        let after = json!({
+            "kind": i.kind,
+            "id": i.id,
+            "version": i.version,
+            "hash": version.meta.hash,
+        });
         let entity_id = document_id(&i.kind, &i.id);
         append(
             &mut tx,

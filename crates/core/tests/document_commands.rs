@@ -544,7 +544,7 @@ async fn events_carry_no_body() {
     let expected: [&[&str]; 3] = [
         &["from", "hash", "id", "kind", "to"],
         &["hash", "id", "kind", "label", "version"],
-        &["id", "kind", "version"],
+        &["hash", "id", "kind", "version"],
     ];
     for ((event, entity_type, before, after), keys) in rows.iter().zip(expected) {
         assert_eq!(entity_type, "document");
@@ -554,6 +554,19 @@ async fn events_carry_no_body() {
         let mut got: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         got.sort();
         assert_eq!(got, keys, "{event}: {v}");
+        if *event == "document.unpinned" {
+            let version_hash: String = sqlx::query_scalar(
+                "SELECT hash FROM document_version WHERE kind = 'page' AND id = ? AND version = 4",
+            )
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                v["hash"], version_hash,
+                "{event} hash does not identify the version"
+            );
+        }
         for s in &strings {
             assert!(!text.contains(s.as_str()), "{event} carries {s:?}: {text}");
         }
