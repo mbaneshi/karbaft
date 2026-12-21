@@ -14,7 +14,7 @@ mod product;
 mod request;
 
 pub use attributes::{AttrValue, fold, validate_attributes};
-pub use block::{products_block, products_section};
+pub use block::{products_section, products_source};
 pub use catalogue::{
     Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
     load_catalogue, load_product,

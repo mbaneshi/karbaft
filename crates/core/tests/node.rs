@@ -19,6 +19,7 @@ fn block(id: &str, type_: &str) -> Block {
         variant: None,
         props: json!({}),
         style: None,
+        bind: None,
     }
 }
 
@@ -192,6 +193,15 @@ fn from_node_refuses_what_todays_shape_cannot_hold() {
     let mut r = base.clone();
     r.children[1].bind = Some(json!({}));
     assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.bind"]);
+
+    // A block that does not read cannot bind; one that reads can (stage 4).
+    let mut r = base.clone();
+    r.children[0].children[0].bind = Some(json!({"from": "site.posts"}));
+    assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.bind"]);
+    let mut r = base.clone();
+    r.children[0].children[0].type_ = "posts".into();
+    r.children[0].children[0].bind = Some(json!({"from": "site.posts"}));
+    assert!(PageDoc::from_node(&r).is_ok());
 
     let mut r = base.clone();
     r.children[0].children[0].on = Some(json!({}));
@@ -600,4 +610,50 @@ fn style_keys_by_node_kind() {
         ]
     );
     assert_eq!(keys("block"), ["hide_below", "hide_from", "space_after"]);
+}
+
+// ---- UI primitives stage 4a: a binding on a block that reads ----
+
+#[test]
+fn a_bind_round_trips_through_the_tree() {
+    let mut posts = block("news", "posts");
+    posts.bind = Some(json!({"from": "site.posts", "limit": 5}));
+    let doc = PageDoc {
+        sections: vec![Section::of(vec![posts])],
+    };
+    let root = doc.to_node();
+    assert_eq!(
+        root.children[0].children[0].bind,
+        Some(json!({"from": "site.posts", "limit": 5}))
+    );
+    assert_eq!(PageDoc::from_node(&root).unwrap(), doc);
+}
+
+#[test]
+fn a_block_without_bind_is_stored_as_before() {
+    for (pack, page) in pack_pages() {
+        let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+        let back = serde_json::to_value(PageDoc::from_node(&doc.to_node()).unwrap()).unwrap();
+        assert!(!back.to_string().contains("\"bind\""), "{pack}: {back}");
+    }
+    let stored = json!({"id": "t1", "type": "text", "props": {"markdown": "x"}});
+    let b: Block = serde_json::from_value(stored.clone()).unwrap();
+    assert_eq!(b.bind, None);
+    assert_eq!(serde_json::to_value(&b).unwrap(), stored);
+}
+
+#[test]
+fn a_reading_block_needs_its_source_at_save() {
+    // No source is registered in this test binary: the posts block's
+    // Definition names `site.posts`, which the server declares.
+    let page = json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": [
+        {"blocks": [{"id": "news", "type": "posts", "props": {}}]}
+    ]}});
+    assert_eq!(
+        Page::check(&page),
+        vec![(
+            "/doc/sections/0/blocks/0".to_owned(),
+            "bind.source".to_owned()
+        )]
+    );
 }

@@ -35,6 +35,11 @@ pub struct Block {
         deserialize_with = "node::lenient_style"
     )]
     pub style: Option<node::Style>,
+    /// What the block reads instead of its Definition's default (map stage
+    /// 4). Stored as given; checked by `Page::check`; absent on every page
+    /// saved before this stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bind: Option<Value>,
 }
 
 pub use crate::theme::Band;
@@ -137,9 +142,9 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     s
 }
 
-/// `x-blocks` (every block type, built in then module, as registered now)
-/// and `x-block-groups`.
-fn catalogue() -> [(&'static str, Value); 2] {
+/// `x-blocks` (every block type, built in then module, as registered now),
+/// `x-block-groups` and `x-sources`.
+fn catalogue() -> [(&'static str, Value); 3] {
     let blocks: Vec<Value> = builtin_blocks()
         .iter()
         .map(|b| b.describe())
@@ -153,6 +158,7 @@ fn catalogue() -> [(&'static str, Value); 2] {
     [
         ("x-blocks", Value::Array(blocks)),
         ("x-block-groups", Value::Array(groups)),
+        ("x-sources", Value::Array(super::source::sources_json())),
     ]
 }
 
@@ -304,7 +310,9 @@ impl Entity for Page {
         }
         out.extend(node::check_style(&data["doc"]));
         if let Some(page) = Page::lenient(data) {
-            out.extend(node::check_limits(&page.doc.to_node()));
+            let tree = page.doc.to_node();
+            out.extend(node::check_limits(&tree));
+            out.extend(super::source::check_binds(&tree));
         }
         out
     }

@@ -2,6 +2,7 @@
 	import { approveChangeset, previewUrl, rejectChangeset } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { AGENT } from '$lib/messages/agent';
+	import { UI } from '$lib/messages/ui';
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
 	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
@@ -23,9 +24,15 @@
 		kind: 'added' | 'changed' | 'removed' | 'moved';
 		moved: boolean;
 		props: { key: string; before: string; after: string }[];
+		/** What a block that reads shows, when it changes (UI primitives stage 4a). */
+		bind?: { before: string; after: string };
 	};
 
 	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+	/** A block's `bind` as the card shows it; none is an empty line. */
+	const showBind = (v: unknown) => (v === undefined || v === null ? '' : JSON.stringify(v));
+	const bindOf = (before: unknown, after: unknown) =>
+		showBind(before) === showBind(after) ? undefined : { before: showBind(before), after: showBind(after) };
 
 	/** Added, changed, moved and removed blocks; a move is one the page's operations would make. */
 	function diff(c: ChangesetChange): Diff[] {
@@ -41,7 +48,8 @@
 					id: b.id,
 					kind: 'added',
 					moved: false,
-					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) }))
+					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) })),
+					bind: bindOf(undefined, b.bind)
 				});
 				continue;
 			}
@@ -50,7 +58,9 @@
 				.filter((k) => JSON.stringify(old.props[k]) !== JSON.stringify(b.props[k]))
 				.map((key) => ({ key, before: show(old.props[key]), after: show(b.props[key]) }));
 			const isMoved = moved.has(b.id);
-			if (props.length || isMoved) out.push({ id: b.id, kind: props.length ? 'changed' : 'moved', moved: isMoved, props });
+			const bind = bindOf(old.bind, b.bind);
+			const changed = props.length > 0 || bind !== undefined;
+			if (changed || isMoved) out.push({ id: b.id, kind: changed ? 'changed' : 'moved', moved: isMoved, props, bind });
 		}
 		for (const b of before.values()) if (!after.has(b.id)) out.push({ id: b.id, kind: 'removed', moved: false, props: [] });
 		return out;
@@ -148,6 +158,12 @@
 								<div class="after">{AGENT.after}: <span dir="auto">{p.after}</span></div>
 							</div>
 						{/each}
+						{#if d.bind}
+							<div class="prop" data-testid="bind-{d.id}"><strong>{UI.bindData}</strong>
+								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <Ltr code text={d.bind.before} /></div>{/if}
+								<div class="after">{AGENT.after}: <Ltr code text={d.bind.after} /></div>
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>

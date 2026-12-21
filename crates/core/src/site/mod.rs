@@ -7,12 +7,14 @@ pub mod chrome;
 pub mod node;
 pub mod page;
 pub mod post;
+pub mod source;
 pub mod theme;
 pub mod translatable;
 
 pub use blocks::{
-    BlockDef, BlockLoader, GROUPS, ModuleBlock, Slot, Variant, all_blocks, block_def, block_errors,
+    BlockData, BlockDef, GROUPS, ModuleBlock, Slot, Variant, all_blocks, block_def, block_errors,
     builtin_blocks, module_block, module_block_catalogue, module_block_groups, props_valid,
+    reads_of,
 };
 pub use chrome::ChromeSettings;
 pub use node::{Node, Style};

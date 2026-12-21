@@ -5,9 +5,15 @@ use karb_core::command::Commands;
 use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant, json};
+use karb_core::sdk::{
+    BlockData, BlockDef, BlockRead, Entity, ModuleBlock, ModuleBuilder, PageFuture, Read, Slot,
+    SourceDecl, SourceQuery, Variant, json,
+};
 use karb_core::settings::Registry;
+use karb_core::site::source;
 use karb_core::site::{block_errors, module_block_catalogue};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 struct M {
@@ -82,10 +88,10 @@ fn note(
             }])),
             slot: Slot::Page,
             version: 1,
+            data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",
         fixture: json!({"text": "سلام"}),
-        load: None,
     }
 }
 
@@ -216,4 +222,99 @@ async fn a_page_may_use_a_module_block_and_the_picker_lists_its_group() {
             .iter()
             .any(|g| g["id"] == "mb8" && g["label"] == "یادداشت‌ها")
     );
+}
+
+// ---- UI primitives stage 4a: a module block reads its own module's source ----
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Row {
+    title: String,
+}
+
+impl Entity for Row {
+    const TYPE: &'static str = "mb_row";
+    const LABEL: &'static str = "ردیف";
+    const LABEL_PLURAL: &'static str = "ردیف‌ها";
+    const TITLE_FIELD: &'static str = "title";
+}
+
+fn nothing<'a>(_: &'a mut Read, _: &'a SourceQuery) -> PageFuture<'a> {
+    Box::pin(async { Ok(json!([])) })
+}
+
+fn rows(name: &'static str) -> SourceDecl {
+    SourceDecl {
+        name,
+        record: "mb_row",
+        label: "ردیف‌ها",
+        key: "rows",
+        fields: &["title"],
+        filters: &[],
+        max_limit: 3,
+        read: nothing,
+    }
+}
+
+/// A note block of module `id` that reads `source`.
+fn reading(id: &'static str, source: &'static str) -> ModuleBlock {
+    let type_: &'static str = Box::leak(format!("{id}_note").into_boxed_str());
+    let tpl: &'static str = Box::leak(format!("{id}/n.html").into_boxed_str());
+    let mut b = note(id, type_, id, tpl);
+    b.def.data = BlockData {
+        reads: Some(BlockRead {
+            source,
+            limit_prop: None,
+            default_limit: 1,
+            where_props: &[],
+        }),
+    };
+    b
+}
+
+#[tokio::test]
+async fn a_module_block_must_read_its_own_modules_source() {
+    let e = error_of(
+        |m| {
+            m.entity::<Row>();
+            m.block(reading("mb9", "mb10.rows"));
+            m.templates(&[("mb9/n.html", "x")]);
+        },
+        "mb9",
+    )
+    .await;
+    assert!(
+        e.contains("mb9") && e.contains("mb9_note") && e.contains("mb10.rows"),
+        "{e}"
+    );
+    // Its own module's name, but a source the module does not declare.
+    let e = error_of(
+        |m| {
+            m.entity::<Row>();
+            m.block(reading("mb11", "mb11.rows"));
+            m.templates(&[("mb11/n.html", "x")]);
+        },
+        "mb11",
+    )
+    .await;
+    assert!(e.contains("mb11_note") && e.contains("mb11.rows"), "{e}");
+    boot(vec![module("mb12", |m| {
+        m.entity::<Row>();
+        m.source(rows("mb12.rows"));
+        m.block(reading("mb12", "mb12.rows"));
+        m.templates(&[("mb12/n.html", "x")]);
+    })])
+    .await
+    .unwrap();
+    assert_eq!(
+        karb_core::site::reads_of("mb12_note").map(|r| r.source),
+        Some("mb12.rows")
+    );
+}
+
+#[tokio::test]
+async fn a_source_is_removed_with_its_owner() {
+    source::register("mb13", rows("mb13.rows")).unwrap();
+    assert!(source::source("mb13.rows").is_some());
+    source::remove("mb13");
+    assert!(source::source("mb13.rows").is_none());
 }

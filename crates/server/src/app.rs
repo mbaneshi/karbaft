@@ -561,6 +561,8 @@ async fn build_parts(
     let mut commands = Commands::new(policy.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
+    // The kernel's own public source; checked with the modules' at boot.
+    karb_core::site::source::register("site", crate::posts_source::decl())?;
     let modules = ModuleRegistry::build(
         modules,
         pool.clone(),

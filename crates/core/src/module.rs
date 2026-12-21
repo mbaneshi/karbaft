@@ -130,6 +130,7 @@ pub struct ModuleBuilder {
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
+    sources: Vec<crate::site::source::SourceDecl>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -216,6 +217,12 @@ impl ModuleBuilder {
     /// type starts with `<module id>_` and its templates come from `templates`.
     pub fn block(&mut self, b: crate::site::ModuleBlock) {
         self.blocks.push(b);
+    }
+
+    /// A public read a page block may show; checked at boot (name
+    /// `<module id>.<name>`, a record that holds no personal data).
+    pub fn source(&mut self, s: crate::site::source::SourceDecl) {
+        self.sources.push(s);
     }
 }
 
@@ -457,11 +464,13 @@ impl ModuleRegistry {
                 mounts: Vec::new(),
                 jobs: Vec::new(),
                 blocks: Vec::new(),
+                sources: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
             for b in &builder.blocks {
-                crate::site::blocks::check_module_block(&manifest.id, b, &builder.templates)?;
+                let (templates, sources) = (&builder.templates, &builder.sources);
+                crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
             }
             for def in &builder.entities {
                 crate::definition::ensure_schema(&manifest.id, &def.type_, &def.schema)?;
@@ -480,8 +489,15 @@ impl ModuleRegistry {
             for b in std::mem::take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
+            for s in std::mem::take(&mut builder.sources) {
+                crate::site::source::register(&manifest.id, s)?;
+            }
             collected.push(Collected { manifest, builder });
         }
+        // Every source of this build reads a record that holds no personal data.
+        let owners: Vec<&str> = collected.iter().map(|c| c.manifest.id.as_str()).collect();
+        let defs: Vec<&EntityDef> = collected.iter().flat_map(|c| &c.builder.entities).collect();
+        crate::site::source::check_records(&owners, &defs)?;
         // Every block is registered now: the page schema lists them all.
         for c in &mut collected {
             for def in c.builder.entities.iter_mut().filter(|d| d.type_ == "page") {

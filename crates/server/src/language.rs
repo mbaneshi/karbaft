@@ -197,6 +197,12 @@ pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
     let Ok(mut conn) = state.pool.acquire().await else {
         return vec![];
     };
+    translated_posts_on(&mut conn, lang).await
+}
+
+/// [`translated_posts`] on a given connection (the public source
+/// `site.posts` reads it on the read-only snapshot).
+pub(crate) async fn translated_posts_on(conn: &mut SqliteConnection, lang: Lang) -> Vec<Post> {
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM site_post")
         .fetch_all(&mut *conn)
         .await
@@ -210,7 +216,7 @@ pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
         if v["published"] != true {
             continue;
         }
-        let Some(tr) = published(&mut conn, "post", &id, lang).await else {
+        let Some(tr) = published(conn, "post", &id, lang).await else {
             continue;
         };
         let m = merge(&post_fields(&v), &tr);

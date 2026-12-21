@@ -84,6 +84,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         ),
     ]);
     m.sitemap(addresses);
+    m.source(crate::block::products_source());
     m.block(crate::block::products_section());
 }
 

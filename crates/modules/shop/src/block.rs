@@ -1,9 +1,11 @@
 //! The `shop_products` page section: a product grid an owner can place on
-//! any page, from the shop's own catalogue read (module sections spec).
+//! any page, read through the shop's public source `shop.products` (module
+//! sections spec; UI primitives stage 4, Binding).
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
-    BlockDef, ModuleBlock, PageError, PageFuture, Read, Slot, Value, Variant, json,
+    BlockData, BlockDef, BlockRead, ModuleBlock, PageFuture, Read, Slot, SourceDecl, SourceQuery,
+    Value, Variant, json,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -12,15 +14,18 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 struct Props {
     /// The slug of a published category; empty means every category.
+    /// Read by the kernel's default binding (the filter `category`).
+    #[allow(dead_code)]
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "دسته (نشانی انگلیسی)", "x-hint" = "خالی یعنی همهٔ دسته‌ها."))]
     category: Option<String>,
-    /// How many products to show.
+    /// How many products to show (the binding's limit).
+    #[allow(dead_code)]
     #[serde(default)]
     #[schemars(range(min = 1, max = 24), extend("x-label" = "تعداد کالا"))]
     limit: Option<u32>,
     /// A heading above the grid.
-    /// Read by the template, not by the loader.
+    /// Read by the template.
     #[allow(dead_code)]
     #[serde(default)]
     #[schemars(length(max = 120), extend("x-label" = "عنوان بالای فهرست"))]
@@ -46,19 +51,48 @@ const VARIANTS: &[Variant] = &[
     },
 ];
 
-/// The block's data: the published products of the chosen category, or of
-/// all. Bad props or an unknown category show nothing (the page still renders).
-pub fn products_block<'a>(read: &'a mut Read, props: &'a Value) -> PageFuture<'a> {
+/// The fields of a product a visitor sees, as `/products` shows them.
+const FIELDS: &[&str] = &[
+    "slug",
+    "name",
+    "code",
+    "price_rial",
+    "in_stock",
+    "photo",
+    "category",
+];
+
+/// Published products of published categories, newest first, optionally of
+/// one category (a slug). An unknown category is `NotFound`: the block is
+/// skipped and the page still renders.
+fn products<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
     Box::pin(async move {
-        let p: Props = serde_json::from_value(props.clone()).map_err(|_| PageError::NotFound)?;
         let input = CatalogueInput {
-            category: p.category.filter(|c| !c.is_empty()),
-            limit: Some(p.limit.unwrap_or(6).clamp(1, 24)),
+            category: q
+                .filters
+                .get("category")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            limit: Some(q.limit),
             after: None,
         };
         let data = load_catalogue(read.conn(), &input).await?;
-        Ok(json!({"products": data["products"]}))
+        Ok(data["products"].clone())
     })
+}
+
+/// `shop.products`: the public read the product section shows.
+pub fn products_source() -> SourceDecl {
+    SourceDecl {
+        name: "shop.products",
+        record: "shop_product",
+        label: "کالاهای فروشگاه",
+        key: "products",
+        fields: FIELDS,
+        filters: &["category"],
+        max_limit: 24,
+        read: products,
+    }
 }
 
 pub fn products_section() -> ModuleBlock {
@@ -74,9 +108,16 @@ pub fn products_section() -> ModuleBlock {
             variants: VARIANTS,
             slot: Slot::Page,
             version: 1,
+            data: BlockData {
+                reads: Some(BlockRead {
+                    source: "shop.products",
+                    limit_prop: Some("limit"),
+                    default_limit: 6,
+                    where_props: &[("category", "category")],
+                }),
+            },
         },
         group_label: "فروشگاه",
         fixture: json!({"limit": 6}),
-        load: Some(products_block),
     }
 }

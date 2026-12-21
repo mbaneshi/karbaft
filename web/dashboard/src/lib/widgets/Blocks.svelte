@@ -10,6 +10,7 @@
 	import BlockPicker from './BlockPicker.svelte';
 	import LessonHint from './LessonHint.svelte';
 	import StyleFields from './StyleFields.svelte';
+	import BindFields from './BindFields.svelte';
 	import type { BlockDef, Errors, FieldSchema, ObjectSchema } from '$lib/types';
 
 	interface Block {
@@ -20,6 +21,8 @@
 		props: Record<string, unknown>;
 		/** Steps of the site's scales: `space_after`, `hide_below`, `hide_from`. */
 		style?: Record<string, unknown>;
+		/** What a block that reads shows (stage 4a); absent: its props decide. */
+		bind?: Record<string, unknown>;
 	}
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
 	type Band = keyof typeof BAND_LABELS;
@@ -58,6 +61,12 @@
 		if (Object.keys(style).length) block.style = style;
 		else delete block.style;
 	}
+	function bindWrite(block: Block, bind: Record<string, unknown> | undefined) {
+		if (bind) block.bind = bind;
+		else delete block.bind;
+	}
+	/** The public source a block that reads names, as the schema lists it. */
+	const sourceOf = (def: BlockDef | undefined) => (field['x-sources'] ?? []).find((s) => s.name === def?.reads?.source);
 	function setVariant(block: Block, def: BlockDef, v: string) {
 		// The default layout is stored as no variant (v1 shape).
 		if (v === def.variants?.[0]?.id) delete block.variant;
@@ -255,6 +264,14 @@
 							schema={blockStyle}
 							read={(k) => block.style?.[k]}
 							write={(k, v) => blockWrite(block, k, v)}
+						/>
+					{/if}
+					{#if sourceOf(def)}
+						<BindFields
+							idPrefix="{id}-{i}-{j}-bind-"
+							source={sourceOf(def)!}
+							read={() => block.bind}
+							write={(b) => bindWrite(block, b)}
 						/>
 					{/if}
 				</div>

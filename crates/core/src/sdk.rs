@@ -52,6 +52,14 @@
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
 //!
+//! # Public sources (UI primitives stage 4, Binding)
+//! `ModuleBuilder::source(SourceDecl { .. })` declares a named public read a
+//! page block may show: its record (no personal data: not an intake record,
+//! no retention rule), the fields a visitor may see, the filters and a
+//! maximum. A module block that reads names its own module's source in
+//! `BlockDef.data.reads`. Checked at boot; the kernel keeps only the declared
+//! fields and never returns more than the limit.
+//!
 //! # Public pages (ADR 0026)
 //! `ModuleBuilder::public_page(PublicPage { .. })` mounts a page whose loader
 //! reads through a read-only [`Read`]; `templates` ships its templates
@@ -77,7 +85,9 @@ pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
-pub use crate::site::{BlockDef, BlockLoader, ModuleBlock, Slot, Variant};
+pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
+pub use crate::site::{BlockData, BlockDef, ModuleBlock, Slot, Variant};
+pub use crate::text::Lang;
 pub use crate::types::PHONE;
 /// The canonical Iranian mobile (`0912…`) of any accepted spelling; the
 /// normalizer behind `x-type phone`.
@@ -104,6 +114,12 @@ pub mod notify {
 /// commits. Commands never call a provider themselves (K5).
 pub mod outbox {
     pub use crate::outbox::enqueue;
+}
+
+/// Bindings and the read through a source, as the renderer runs them (for a
+/// module's tests of its own sources).
+pub mod source {
+    pub use crate::site::source::{Bind, bind_errors, binding_of, read, source};
 }
 
 /// The Jalali calendar and Persian digits.

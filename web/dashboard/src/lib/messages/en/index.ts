@@ -50,7 +50,13 @@ export const FIELDS: Record<string, string> = {
 	'block.unknown': 'This block type is not known.',
 	'block.duplicate_id': 'This block id is a duplicate.',
 	'block.variant': 'This layout does not exist for this block.',
-	'scale.order': 'The steps are out of order: each step must be larger than the one before it.'
+	'scale.order': 'The steps are out of order: each step must be larger than the one before it.',
+	'bind.shape': "This block's data settings are not right.",
+	'bind.source': 'This data source does not exist for this block.',
+	'bind.where': 'This filter is not right for this data source.',
+	'bind.limit': "The number is outside this data source's limit.",
+	'bind.count': 'A page may hold at most eight blocks that read data.',
+	'node.bind': 'This block reads no data and takes no data settings.'
 };
 
 export const FIELD_FALLBACK = 'The value is not right.';
