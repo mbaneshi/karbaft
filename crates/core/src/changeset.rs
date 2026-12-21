@@ -1005,7 +1005,7 @@ impl Changesets {
                 let rules = Self::rules(tx).await?;
                 let page = apply_with(&page, &i.ops, i.page.as_ref(), rules)
                     .map_err(CommandError::Invalid)?;
-                ops = Some(serde_json::to_value(&i.ops).map_err(anyhow::Error::from)?);
+                ops = Some(i.ops.raw().clone());
                 (i.page_id, json!(page), i.version)
             }
             "page.set_block" => {

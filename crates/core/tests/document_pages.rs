@@ -7,7 +7,7 @@ use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::document::{self, Documents};
-use karb_core::entity::EntityStore;
+use karb_core::entity::{EntityDef, EntityStore};
 use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
@@ -24,6 +24,8 @@ struct T {
     commands: Arc<Commands>,
     changesets: Changesets,
     docs: Documents,
+    entities: EntityStore,
+    page_def: Arc<EntityDef>,
     human: Ctx,
     agent: Ctx,
 }
@@ -67,6 +69,8 @@ async fn setup() -> T {
     };
     T {
         _dir: dir,
+        entities: EntityStore::new(pool.clone(), Bus::new()),
+        page_def: modules.entity("page").unwrap(),
         docs: Documents::new(pool.clone(), Arc::new(karb_core::clock::SystemClock)),
         pool,
         commands,
@@ -217,7 +221,14 @@ async fn a_refused_save_writes_no_version() {
             json!({"page_id": id, "version": 1, "ops": ops}),
         )
         .await;
-    assert!(r.is_err(), "{r:?}");
+    let Err(CommandError::Invalid(e)) = &r else {
+        panic!("expected the limits error: {r:?}")
+    };
+    assert_eq!(
+        e.codes.get("/doc").map(String::as_str),
+        Some("node.children"),
+        "{e:?}"
+    );
     // A stale base version.
     let r = t
         .commands
@@ -228,7 +239,10 @@ async fn a_refused_save_writes_no_version() {
                    "ops": [{"op": "set", "id": "hero", "props": {"title": "x"}}]}),
         )
         .await;
-    assert!(r.is_err(), "{r:?}");
+    assert!(
+        matches!(r, Err(CommandError::EntityConflict { current: 1 })),
+        "expected a conflict: {r:?}"
+    );
     assert_eq!(row(&t, &id).await.0, 1);
     assert_eq!(versions(&t, "page", &id).await, [1]);
 }
@@ -457,4 +471,106 @@ async fn backfill_on_an_empty_site_writes_nothing() {
         .await
         .unwrap();
     assert_eq!(n, 0);
+}
+
+/// Review fix I1: a row whose version moved past its document's head (an
+/// operator's edit, or saves on an older binary) still saves, and the new
+/// version follows the row.
+#[tokio::test]
+async fn a_row_moved_past_the_head_still_saves() {
+    let t = setup().await;
+    let id = create(&t, "moved").await;
+    sqlx::query("UPDATE site_page SET version = 5 WHERE id = ?")
+        .bind(&id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    update(&t, &id, 5, "شش").await;
+    let (head, data) = row(&t, &id).await;
+    assert_eq!(head, 6);
+    assert_eq!(versions(&t, "page", &id).await, [6, 1]);
+    assert_eq!(body(&t, "page", &id, 6).await, data);
+}
+
+/// Review fix M1: the ops are kept as the caller gave them, even when an
+/// optional field is left out.
+#[tokio::test]
+async fn page_change_keeps_the_ops_as_given() {
+    let t = setup().await;
+    let id = create(&t, "home").await;
+    let ops = json!([{"op": "move", "id": "hero", "parent": "section-2"}]);
+    t.commands
+        .run(
+            &t.human,
+            "page.change",
+            json!({"page_id": id, "version": 1, "ops": ops}),
+        )
+        .await
+        .unwrap();
+    let stored: String = sqlx::query_scalar(
+        "SELECT ops FROM document_version WHERE kind = 'page' AND id = ? AND version = 2",
+    )
+    .bind(&id)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&stored).unwrap(), ops);
+}
+
+/// Review fix M2: a stored row that does not parse is skipped, and the rest
+/// is backfilled.
+#[tokio::test]
+async fn backfill_skips_a_row_that_does_not_parse() {
+    let t = setup().await;
+    let now = "2026-12-01T00:00:00.000Z";
+    sqlx::query(
+        "INSERT INTO site_page (id, data, version, search_key, created_at, updated_at)
+         VALUES ('old', ?, 2, 'old', ?, ?)",
+    )
+    .bind(page("old", "old").to_string())
+    .bind(now)
+    .bind(now)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('theme', '{not json', 3, 'system', ?)"#,
+    )
+    .bind(now)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let ctx = Ctx::system(Actor::system());
+    assert_eq!(document::backfill(&t.pool, &ctx).await.unwrap(), 1);
+    assert_eq!(versions(&t, "page", "old").await, [2]);
+    assert_eq!(
+        versions(&t, "settings:theme", "theme").await,
+        Vec::<i64>::new()
+    );
+    // Still skipped, still no error, on the next boot.
+    assert_eq!(document::backfill(&t.pool, &ctx).await.unwrap(), 0);
+}
+
+/// Review fix M3: the erase and retention-purge path (`EntityStore::remove`)
+/// deletes the page's history too.
+#[tokio::test]
+async fn removing_a_page_removes_its_history() {
+    let t = setup().await;
+    let id = create(&t, "purged").await;
+    update(&t, &id, 1, "دو").await;
+    assert_eq!(versions(&t, "page", &id).await, [2, 1]);
+    let removed = t
+        .entities
+        .remove(&t.human, &t.page_def, &id, "purged", "retention.sweep")
+        .await
+        .unwrap();
+    assert!(removed);
+    assert_eq!(versions(&t, "page", &id).await, Vec::<i64>::new());
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM document WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
