@@ -259,14 +259,16 @@ fn one(at: &str, code: &str) -> CommandError {
     invalid(vec![(at.to_owned(), code.to_owned())], "")
 }
 
-/// Writes pieces a pack carries, after checking the whole batch: each
-/// missing (type, version) is written with the version given; one that is
-/// stored with another declaration is refused. Nothing is written when one
-/// fails. Returns `(type, version, added)` per piece. The caller syncs.
+/// The pieces a pack carries: the whole batch checked first (each piece
+/// with the others visible), then each (type, version) compared with the
+/// stored one: the same is kept, another declaration is refused. With
+/// `write`, each missing one is written with the version given, in order,
+/// all or none. Returns `(type, version, added)` per piece; the caller syncs.
 pub async fn install_batch(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
     pieces: &[PieceDef],
+    write: bool,
 ) -> Result<Vec<(String, u32, bool)>, CommandError> {
     for (i, p) in pieces.iter().enumerate() {
         let e = errors(p, pieces);
@@ -274,43 +276,41 @@ pub async fn install_batch(
             return Err(invalid(e, &format!("/compositions/{i}")));
         }
     }
-    let def = Arc::new(EntityDef::of::<Composition>("site"));
     let stored = read_all(conn).await?;
     let mut out = vec![];
-    sqlx::query("SAVEPOINT pieces")
-        .execute(&mut *conn)
-        .await
-        .map_err(anyhow::Error::from)?;
     for p in pieces {
         let old = stored
             .iter()
             .find(|s| s.type_ == p.type_ && s.version == p.version);
-        let added = match old {
-            Some(o) if o == p => false,
-            Some(_) => {
-                let at = format!("piece {}@{} is declared differently", p.type_, p.version);
-                sqlx::query("ROLLBACK TO pieces")
-                    .execute(&mut *conn)
-                    .await
-                    .map_err(anyhow::Error::from)?;
-                return Err(CommandError::Other(anyhow::anyhow!(at)));
-            }
-            None => {
-                let data = serde_json::to_value(p).map_err(anyhow::Error::from)?;
-                let wrote = entity::create_in(conn, ctx, &def, data, "composition.create").await;
-                if let Err(e) = wrote {
-                    sqlx::query("ROLLBACK TO pieces")
-                        .execute(&mut *conn)
-                        .await
-                        .map_err(anyhow::Error::from)?;
-                    return Err(e);
-                }
-                true
-            }
-        };
-        out.push((p.type_.clone(), p.version, added));
+        if old.is_some_and(|o| o != p) {
+            let what = format!("piece {}@{} is declared differently", p.type_, p.version);
+            return Err(CommandError::Other(anyhow::anyhow!(what)));
+        }
+        out.push((p.type_.clone(), p.version, old.is_none()));
     }
-    sqlx::query("RELEASE pieces")
+    if !write {
+        return Ok(out);
+    }
+    let def = Arc::new(EntityDef::of::<Composition>("site"));
+    let sql = |q: &'static str| sqlx::query(q);
+    sql("SAVEPOINT pieces")
+        .execute(&mut *conn)
+        .await
+        .map_err(anyhow::Error::from)?;
+    for p in pieces.iter().filter(|p| {
+        out.iter()
+            .any(|(t, v, a)| *a && *t == p.type_ && *v == p.version)
+    }) {
+        let data = serde_json::to_value(p).map_err(anyhow::Error::from)?;
+        if let Err(e) = entity::create_in(conn, ctx, &def, data, "composition.create").await {
+            sql("ROLLBACK TO pieces")
+                .execute(&mut *conn)
+                .await
+                .map_err(anyhow::Error::from)?;
+            return Err(e);
+        }
+    }
+    sql("RELEASE pieces")
         .execute(&mut *conn)
         .await
         .map_err(anyhow::Error::from)?;

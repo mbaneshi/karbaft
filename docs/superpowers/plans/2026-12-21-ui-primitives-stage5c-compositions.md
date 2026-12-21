@@ -616,7 +616,7 @@ Kernel lines (estimate): about +25 (translatable.rs). Server: `public.rs` about 
 
 **Files:** Modify `crates/server/src/pack.rs` (`Pack.compositions: Vec<Value>` and `Pack.layout: Option<bool>`, both `#[serde(default, skip_serializing_if = ..)]`; `check_compositions(state, pack)` beside `check_seed`, before `apply_modules`; after languages and theme, the switch seeded when the `layout` group is at version 0; pieces installed through `composition.save`'s write path (a library function `library::install_batch(conn, ctx, &[PieceDef])` that checks the whole batch, then writes each missing (type, version) with the version given by the pack, refusing a present one that differs) before pages; `PackChange::Added { kind: "piece", slug: "<type>@<version>" }` or `Kept`), `crates/core/src/site/library.rs` (`install_batch`); tests in `crates/server/tests/compositions.rs`, `crates/server/tests/cli.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[tokio::test] async fn a_pack_with_a_bad_piece_is_refused_before_anything_is_written() {
@@ -633,8 +633,8 @@ Kernel lines (estimate): about +25 (translatable.rs). Server: `public.rs` about 
 #[tokio::test] async fn pack_dry_run_lists_new_pieces() { /* "piece lib_p@1: added" in the dry run, nothing written */ }
 ```
 
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-server --test compositions --test cli --test demo_packs --test pack_targets --test pack_vars && cargo test -p karb-core --test composition`. Expected: pass; `every_pack_applies_on_the_demo_build_and_twice_adds_nothing` unchanged (no shipped pack carries pieces until 5d).
-- [ ] **Step 5: Limit and commit.** `feat(pack): packs carry pieces, checked whole before anything is written; never a pin moved (#670)`.
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-server --test compositions --test cli --test demo_packs --test pack_targets --test pack_vars && cargo test -p karb-core --test composition`. Expected: pass; `every_pack_applies_on_the_demo_build_and_twice_adds_nothing` unchanged (no shipped pack carries pieces until 5d).
+- [x] **Step 5: Limit and commit.** `feat(pack): packs carry pieces, checked whole before anything is written; never a pin moved (#670)`.
 
 Kernel lines (estimate): about +35 (library.rs `install_batch`). Server: `pack.rs` about +70.
 

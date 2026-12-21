@@ -755,3 +755,57 @@ async fn flatten_dry_run_writes_nothing() {
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
 }
+
+/// A pack directory holding the professional pack plus one piece, the page
+/// builder on and a page placing the piece.
+fn piece_pack(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let mut v = serde_json::to_value(karb_server::pack::by_name("professional").unwrap()).unwrap();
+    let piece = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/pieces/price_row.json"
+    ))
+    .unwrap();
+    let mut piece: serde_json::Value = serde_json::from_str(&piece).unwrap();
+    piece["type"] = json!("lib_p");
+    v["id"] = json!("t-pieces");
+    v["compositions"] = json!([piece]);
+    v["layout"] = json!(true);
+    v["pages"] = json!([{"slug": "p", "title": "p", "published": true, "doc": {"sections": [{"blocks": [
+        {"id": "pr1", "type": "lib_p", "version": 1, "props": {"title": "x"}}]}]}}]);
+    let at = dir.join("pack");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("pack.json"), v.to_string()).unwrap();
+    at
+}
+
+#[tokio::test]
+async fn pack_dry_run_lists_new_pieces() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let site = piece_pack(dir.path());
+    let dry = || {
+        let out = karb()
+            .args(["pack", "apply", "--config"])
+            .arg(&cfg)
+            .arg("--pack")
+            .arg(&site)
+            .arg("--dry-run")
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let first = dry();
+    assert!(first.contains("+ piece lib_p@1"), "{first}");
+    assert!(first.contains("+ page p"), "{first}");
+    assert_eq!(dry(), first);
+    let config = Config::load(&cfg).unwrap();
+    let pool = db::open(&config.data_dir).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM site_composition")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}

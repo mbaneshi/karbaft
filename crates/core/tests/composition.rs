@@ -1029,7 +1029,7 @@ async fn composition_paths_are_the_only_writers_of_pieces() {
         .unwrap_err();
     assert!(at(&e), "{e:?}");
     let mut conn = s.pool.acquire().await.unwrap();
-    let e = library::install_batch(&mut conn, &s.owner, std::slice::from_ref(&bad))
+    let e = library::install_batch(&mut conn, &s.owner, std::slice::from_ref(&bad), true)
         .await
         .unwrap_err();
     assert!(at(&e), "{e:?}");

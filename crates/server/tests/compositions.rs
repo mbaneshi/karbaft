@@ -563,3 +563,120 @@ async fn compositions_add_no_public_route() {
         );
     }
 }
+
+// --- packs (Task 8) ----------------------------------------------------------
+
+use karb_server::pack::{self, Pack, PackVars};
+
+/// The professional pack with `pieces`, the page builder on and one page
+/// `p` holding `page_blocks`.
+fn pack_with(pieces: Vec<Value>, page_blocks: Vec<Value>) -> Pack {
+    let mut v = serde_json::to_value(pack::by_name("professional").unwrap()).unwrap();
+    v["id"] = json!("t-pieces");
+    v["compositions"] = json!(pieces);
+    v["layout"] = json!(true);
+    v["pages"] =
+        json!([{"slug": "p", "title": "p", "published": true, "doc": section(page_blocks)}]);
+    v["posts"] = json!([]);
+    serde_json::from_value(v).unwrap()
+}
+
+async fn count(t: &T, table: &str) -> i64 {
+    let sql = format!("SELECT count(*) FROM {table}");
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+/// A site with every module and nothing saved yet.
+async fn bare() -> T {
+    let t = setup().await;
+    sqlx::query("DELETE FROM settings")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    t
+}
+
+#[tokio::test]
+async fn a_pack_with_a_bad_piece_is_refused_before_anything_is_written() {
+    let t = bare().await;
+    let good = fixture("price_row", "lib_pack_good");
+    let mut bad = fixture("price_row", "lib_pack_bad");
+    bad["variants"][0]["body"]["children"][0]["type"] = json!("nope");
+    let p = pack_with(
+        vec![good, bad],
+        vec![row("lib_pack_good", json!({"title": "x"}))],
+    );
+    let e = pack::apply(&t.state, &p, &PackVars::default(), false)
+        .await
+        .unwrap_err();
+    let e = format!("{e:#}");
+    assert!(
+        e.contains("lib_pack_bad") && e.contains("/variants/0/body/children/0/type"),
+        "{e}"
+    );
+    assert_eq!(count(&t, "site_page").await, 0);
+    assert_eq!(count(&t, "site_composition").await, 0);
+    assert_eq!(count(&t, "settings").await, 0);
+}
+
+#[tokio::test]
+async fn a_pack_upgrade_never_moves_a_pin() {
+    let t = bare().await;
+    let v1 = fixture("price_row", "lib_p");
+    let one = pack_with(vec![v1.clone()], vec![row("lib_p", json!({"title": "x"}))]);
+    let got = pack::apply(&t.state, &one, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert!(
+        got.iter().any(|c| c.to_string() == "+ piece lib_p@1"),
+        "{got:?}"
+    );
+    let mut v2 = v1.clone();
+    v2["version"] = json!(2);
+    v2["label"] = json!("ردیف تازه");
+    let mut placed = row("lib_p", json!({"title": "x"}));
+    placed["version"] = json!(2);
+    let two = pack_with(vec![v1, v2], vec![placed]);
+    let got = pack::apply(&t.state, &two, &PackVars::default(), false)
+        .await
+        .unwrap();
+    let lines: Vec<String> = got.iter().map(ToString::to_string).collect();
+    assert!(lines.contains(&"= piece lib_p@1".into()), "{lines:?}");
+    assert!(lines.contains(&"+ piece lib_p@2".into()), "{lines:?}");
+    assert!(lines.contains(&"= page p".into()), "{lines:?}");
+    assert_eq!(karb_core::site::composition::versions("lib_p"), [1, 2]);
+    let mut conn = t.state.pool.acquire().await.unwrap();
+    let uses = karb_core::site::library::uses(&mut conn, "lib_p")
+        .await
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!((uses[0].slug.as_str(), uses[0].version), ("p", 1));
+}
+
+#[tokio::test]
+async fn a_pack_piece_declared_differently_is_refused() {
+    let t = bare().await;
+    let v1 = fixture("price_row", "lib_q");
+    pack::apply(
+        &t.state,
+        &pack_with(vec![v1.clone()], vec![]),
+        &PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    let mut other = v1;
+    other["label"] = json!("دیگر");
+    let e = pack::apply(
+        &t.state,
+        &pack_with(vec![other], vec![]),
+        &PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap_err();
+    assert!(format!("{e:#}").contains("declared differently"), "{e:#}");
+}
