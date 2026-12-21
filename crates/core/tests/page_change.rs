@@ -5,7 +5,8 @@
 use karb_core::command::FieldErrors;
 use karb_core::sdk::{PageFuture, Read};
 use karb_core::site::change::{
-    ApplyRules, ChangeOp, KINDS, PageFields, apply, apply_tree, apply_with,
+    ApplyRules, ChangeOp, KINDS, PageFields, TreeRules, apply, apply_tree, apply_tree_with,
+    apply_with,
 };
 use karb_core::site::node::{self, Node, ROOT_ID};
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
@@ -1079,4 +1080,85 @@ fn pin_converts_a_template_to_its_twin_and_back() {
     let e = off(&p, json!([{"op": "pin", "id": "h1", "version": 2}])).unwrap_err();
     assert_eq!(codes(e), one("/ops/0/version", "layout.off"));
     assert!(off(&twin, json!([{"op": "pin", "id": "h1", "version": 1}])).is_ok());
+}
+
+/// Both answers of one op list on one tree: `apply_tree` and
+/// `apply_tree_with` under the page's rules.
+fn same_answer(name: &str, root: &Node, list: &[ChangeOp]) {
+    let rules = TreeRules::page(&node::page_accepts, &node::style_allowed);
+    let old = apply_tree(root, list, &node::page_accepts, &node::style_allowed);
+    let new = apply_tree_with(root, list, &rules);
+    match (old, new) {
+        (Ok(a), Ok(b)) => assert_eq!(a, b, "{name}"),
+        (Err(a), Err(b)) => assert_eq!(codes(a), codes(b), "{name}"),
+        (a, b) => panic!("{name}: {a:?} against {b:?}"),
+    }
+}
+
+#[test]
+fn the_page_rules_answer_as_apply_tree_did() {
+    stand_in_posts();
+    let f = fixture();
+    for case in f["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let list: Vec<ChangeOp> = serde_json::from_value(case["ops"].clone()).unwrap();
+        same_answer(name, &page(&case["before"]).doc.to_node(), &list);
+    }
+    let text = |id: &str| json!({"id": id, "type": "text", "props": {"markdown": "x"}});
+    let table = [
+        json!([{"op": "remove", "id": "nope"}]),
+        json!([{"op": "remove", "id": ""}]),
+        json!([{"op": "add", "parent": "", "after": null,
+            "node": {"id": "h2", "type": "hero", "props": {"title": "x"}}}]),
+        json!([{"op": "move", "id": "section-1", "parent": "section-1", "after": null}]),
+        json!([{"op": "move", "id": "t1", "parent": "section-2", "after": "hero"}]),
+        json!([{"op": "move", "id": "t1", "parent": "section-2", "after": "t1"}]),
+        json!([{"op": "add", "parent": "section-2", "after": null, "node": text("t1")}]),
+        json!([{"op": "add", "parent": "section-2", "after": null, "node": text("Bad_Id")}]),
+        json!([{"op": "variant", "id": "section-1", "variant": "x"}]),
+        json!([{"op": "style", "id": "hero", "style": {"gap": "m"}}]),
+        json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}]),
+        json!([{"op": "style", "id": "section-1", "style": {"surface": "neon"}}]),
+        json!([{"op": "set", "id": "hero", "props": "title"}]),
+        json!([{"op": "add", "parent": "section-2", "after": null,
+            "node": {"id": "n1", "type": "text", "props": {"markdown": "x"}, "bind": {}}}]),
+        json!([{"op": "add", "parent": "section-2", "after": null,
+            "node": {"id": "n1", "type": "text", "props": {"markdown": "x"}, "on": {}}}]),
+        json!([{"op": "add", "parent": "section-2", "after": null,
+            "node": {"id": "n1", "type": "text", "props": {"markdown": "x"}, "version": 2}}]),
+        json!([{"op": "unwrap", "id": "hero"}]),
+        json!([{"op": "unwrap", "id": "section-1"}]),
+        json!([{"op": "wrap", "ids": ["t1", "tail"], "node": {"id": "w", "type": "stack"}}]),
+        json!([{"op": "wrap", "ids": ["t1"], "node": {"id": "w", "type": "text"}}]),
+        json!([{"op": "wrap", "ids": ["t1", "t2"], "node": {"id": "w", "type": "stack"}}]),
+        json!([{"op": "pin", "id": "hero", "version": 2}]),
+        json!([{"op": "pin", "id": "t1", "version": 1}]),
+        json!([{"op": "detach", "id": "t1"}]),
+        json!([{"op": "variant", "id": "hero", "variant": "split"}]),
+    ];
+    let trees = [
+        home().doc.to_node(),
+        page(&nested_doc()).doc.to_node(),
+        three_texts().doc.to_node(),
+        placed().doc.to_node(),
+    ];
+    for (k, tree) in trees.iter().enumerate() {
+        for (n, list) in table.iter().enumerate() {
+            same_answer(&format!("tree {k}, list {n}"), tree, &ops(list.clone()));
+        }
+        let mut nodes = vec![];
+        for (_, n) in tree.walk() {
+            nodes.push(n.id.clone());
+        }
+        for id in nodes {
+            for list in [
+                json!([{"op": "pin", "id": id, "version": 1}]),
+                json!([{"op": "pin", "id": id, "version": 2}]),
+                json!([{"op": "detach", "id": id}]),
+                json!([{"op": "unwrap", "id": id}]),
+            ] {
+                same_answer(&format!("tree {k}, {list}"), tree, &ops(list));
+            }
+        }
+    }
 }

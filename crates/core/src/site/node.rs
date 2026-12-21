@@ -403,18 +403,38 @@ pub fn check_style(doc: &Value) -> Vec<(String, String)> {
     out
 }
 
+/// Bounds on a tree's depth, node count and children per node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub depth: usize,
+    pub nodes: usize,
+    pub children: usize,
+}
+
+/// A page's bounds (RFC §5.4).
+pub const PAGE_LIMITS: Limits = Limits {
+    depth: MAX_DEPTH,
+    nodes: MAX_NODES,
+    children: MAX_CHILDREN,
+};
+
 /// Depth, node count and children per node, as `("/doc", code)` with codes
 /// `node.depth`, `node.count`, `node.children`, each at most once.
 pub fn check_limits(root: &Node) -> Vec<(String, String)> {
+    check_limits_with(root, &PAGE_LIMITS)
+}
+
+/// [`check_limits`] with the given bounds; the same pointer and codes.
+pub fn check_limits_with(root: &Node, l: &Limits) -> Vec<(String, String)> {
     let (mut depth, mut count, mut wide) = (false, 0, false);
     for (path, n) in root.walk() {
-        depth |= path.len() + 1 > MAX_DEPTH;
+        depth |= path.len() + 1 > l.depth;
         count += 1;
-        wide |= n.children.len() > MAX_CHILDREN;
+        wide |= n.children.len() > l.children;
     }
     [
         (depth, "node.depth"),
-        (count > MAX_NODES, "node.count"),
+        (count > l.nodes, "node.count"),
         (wide, "node.children"),
     ]
     .into_iter()

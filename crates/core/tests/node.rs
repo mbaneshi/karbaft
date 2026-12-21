@@ -3,8 +3,8 @@
 
 use karb_core::entity::Entity;
 use karb_core::site::node::{
-    self, MAX_CHILDREN, Node, PAGE, ROOT_ID, SECTION, Style, check_limits, doc_blocks,
-    fill_section_ids, page_accepts, section_ids,
+    self, Limits, MAX_CHILDREN, Node, PAGE, PAGE_LIMITS, ROOT_ID, SECTION, Style, check_limits,
+    check_limits_with, doc_blocks, fill_section_ids, page_accepts, section_ids,
 };
 use karb_core::site::translatable::page_fields;
 use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing};
@@ -752,4 +752,33 @@ fn a_reading_block_needs_its_source_at_save() {
             "bind.source".to_owned()
         )]
     );
+}
+
+#[test]
+fn check_limits_with_takes_its_bounds() {
+    let wide = node(
+        ROOT_ID,
+        PAGE,
+        (0..=MAX_CHILDREN)
+            .map(|i| node(&format!("s{i}"), SECTION, vec![]))
+            .collect(),
+    );
+    assert_eq!(check_limits_with(&wide, &PAGE_LIMITS), check_limits(&wide));
+    let three = node(
+        ROOT_ID,
+        PAGE,
+        (0..3)
+            .map(|i| node(&format!("s{i}"), SECTION, vec![]))
+            .collect(),
+    );
+    let small = Limits {
+        depth: 8,
+        nodes: 3,
+        children: 24,
+    };
+    let at = |code: &str| vec![("/doc".to_owned(), code.to_owned())];
+    assert_eq!(check_limits_with(&three, &small), at("node.count"));
+    let flat = Limits { depth: 1, ..small };
+    let flat = Limits { nodes: 400, ..flat };
+    assert_eq!(check_limits_with(&three, &flat), at("node.depth"));
 }
