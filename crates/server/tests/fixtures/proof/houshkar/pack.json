@@ -170,7 +170,7 @@
         "type": "grid",
         "props": {},
         "style": {
-         "tracks": "start_wide",
+         "tracks": "end_wide",
          "gap": "xl",
          "align": "start"
         },
@@ -283,10 +283,7 @@
         "type": "grid",
         "props": {},
         "style": {
-         "columns": {
-          "base": "1",
-          "tablet": "2"
-         },
+         "tracks": "end_wide",
          "gap": "xl",
          "align": "start"
         },

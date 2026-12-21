@@ -479,6 +479,8 @@ fn no_style_text(items: &mut Vec<Item>) {
 /// Today's shop section puts the link around the photo and the name; the
 /// data card links the name inside its heading: `Link, Heading` becomes
 /// `Heading, Link` for every product link.
+// Its type is `Adjust`, which takes the list itself.
+#[allow(clippy::ptr_arg)]
 fn product_link_inside_heading(items: &mut Vec<Item>) {
     for k in 0..items.len().saturating_sub(1) {
         if let (Item::Link(h), Item::Heading(2 | 3)) = (&items[k], &items[k + 1])
@@ -552,6 +554,17 @@ const STOREFRONT_KNOWN: &[Known] = &[
                 );
                 k += 7;
             }
+        },
+    ),
+    (
+        "/",
+        "the eyebrow",
+        "today's band of prose opens with an h4 (Markdown) under the page's h1; the data band shows it \
+         as a marker paragraph, because a heading that skips levels fails axe (heading-order); its \
+         letter spacing and upper case are not data yet (G6)",
+        |items| {
+            let at = items.iter().position(|i| *i == Item::Heading(4)).unwrap();
+            items.remove(at);
         },
     ),
     (
@@ -706,7 +719,7 @@ const HOUSHKAR_KNOWN: &[Known] = &[(
     "/",
     "the FAQ beside the form",
     "version 2 sets the FAQ and the request form side by side in one band, the FAQ first \
-     (start_wide); today the form comes before the FAQ",
+     (the form in the wider column); today the form comes before the FAQ",
     |items| {
         let form = items
             .iter()

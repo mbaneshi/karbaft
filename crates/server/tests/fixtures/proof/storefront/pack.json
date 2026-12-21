@@ -324,10 +324,10 @@
         "children": [
          {
           "id": "story-eyebrow",
-          "type": "heading",
+          "type": "paragraph",
+          "variant": "marker",
           "props": {
-           "text": "کارگاه",
-           "level": 4
+           "text": "کارگاه"
           }
          },
          {

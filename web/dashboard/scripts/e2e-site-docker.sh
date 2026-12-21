@@ -19,7 +19,7 @@ exec docker run --rm --ipc=host -e CI=1 -e KARB_BIN=/target/karb-linux -v "$root
 	mkdir -p /work
 	cd /src
 	tar --exclude=./web/dashboard/node_modules --exclude=./web/dashboard/.svelte-kit --exclude=./web/dashboard/build \
-		--exclude=./web/dashboard/test-results-site -cf - packs crates/server/tests/fixtures/packs-before-stage5 themes web/dashboard | tar -xf - -C /work
+		--exclude=./web/dashboard/test-results-site -cf - packs crates/server/tests/fixtures/packs-before-stage5 crates/server/tests/fixtures/proof themes web/dashboard | tar -xf - -C /work
 	cd /work/web/dashboard && npx --yes pnpm@9.15.4 install --frozen-lockfile >/dev/null
 	npx --yes pnpm@9.15.4 exec playwright test -c playwright.site.config.ts "$@"; status=$?
 	rm -rf /src/web/dashboard/e2e-site/__screenshots__ /src/web/dashboard/test-results-site

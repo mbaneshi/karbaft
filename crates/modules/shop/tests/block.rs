@@ -147,7 +147,7 @@ async fn the_source_is_declared_and_public_fields_only() {
     assert_eq!((d.filters, d.max_limit), (&["category"][..], 24));
     let all = read(&s, &bind(&[], None)).await.unwrap();
     for item in all["products"].as_array().unwrap() {
-        let mut keys: Vec<&str> = item
+        let keys: Vec<&str> = item
             .as_object()
             .unwrap()
             .keys()

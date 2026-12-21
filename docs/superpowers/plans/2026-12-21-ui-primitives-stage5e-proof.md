@@ -353,10 +353,10 @@ The content is neutral Persian and English placeholders on a generic subject (fo
 
 **Files:** Create `web/dashboard/e2e-site/serve-proof.mjs` (in the shape of `serve.mjs`: a fresh data dir, no `themes/active`, apply one of the two proof packs by name, an admin user, serve on a port from `brands.json`'s free range), `web/dashboard/e2e-site/proof.spec.ts`; modify `web/dashboard/scripts/e2e-site-docker.sh` (copy `crates/server/tests/fixtures/proof` and `sites/houshkar.ir` into the container).
 
-- [ ] **Step 1: Write the test.** For each of the six proof pages, light and dark × 360 and 1280: `dir` is `rtl`, no horizontal scroll, axe clean, no request to another host, inline script under 2,048 bytes; screenshots at light 360 and light 1280 (12 new baselines, `proof-<site>-<page>-<width>.png`, full page).
-- [ ] **Step 2: Write the baselines under the lock:** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; bash /Users/bm/svelte-rust-stack/.worktrees/ui-stage5e-proof/web/dashboard/scripts/e2e-site-docker.sh proof.spec.ts --update-snapshots; rmdir ~/.local/share/karbaft-ops/e2e.lock`. **Open all 12 and look**: write in the pull request what each shows and every visible fault; fix faults by steps only, never by structure or content.
-- [ ] **Step 3: Run every site spec without `--update-snapshots`** under the lock: only the 12 new baselines exist; `git status` shows no other PNG changed.
-- [ ] **Step 4: Commit.** `test(site): the proof pages in right-to-left at 360 and 1280, light and dark (#670)`.
+- [x] **Step 1: Write the test.** For each of the six proof pages, light and dark × 360 and 1280: `dir` is `rtl`, no horizontal scroll, axe clean, no request to another host, inline script under 2,048 bytes; screenshots at light 360 and light 1280 (12 new baselines, `proof-<site>-<page>-<width>.png`, full page).
+- [x] **Step 2: Write the baselines under the lock:** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; bash /Users/bm/svelte-rust-stack/.worktrees/ui-stage5e-proof/web/dashboard/scripts/e2e-site-docker.sh proof.spec.ts --update-snapshots; rmdir ~/.local/share/karbaft-ops/e2e.lock`. **Open all 12 and look**: write in the pull request what each shows and every visible fault; fix faults by steps only, never by structure or content.
+- [x] **Step 3: Run every site spec without `--update-snapshots`** under the lock: only the 12 new baselines exist; `git status` shows no other PNG changed.
+- [x] **Step 4: Commit.** `test(site): the proof pages in right-to-left at 360 and 1280, light and dark (#670)`.
 
 ## Task 9: The side-by-side page and the pixel numbers (local, not CI)
 
