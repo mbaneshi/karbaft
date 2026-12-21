@@ -722,3 +722,65 @@ async fn reverting_to_the_head_is_refused() {
     );
     assert_eq!(counts(&t).await, before);
 }
+
+#[tokio::test]
+async fn history_names_authors_and_their_kind() {
+    let t = setup().await;
+    let id = three(&t).await;
+    let admin = t.human.actor.sub.clone();
+    for (v, author) in [
+        (1, "system".to_owned()),
+        (2, format!("agent:{admin}")),
+        (3, "gone-user".to_owned()),
+    ] {
+        sqlx::query("UPDATE document_version SET author = ? WHERE id = ? AND version = ?")
+            .bind(author)
+            .bind(&id)
+            .bind(v)
+            .execute(&t.pool)
+            .await
+            .unwrap();
+    }
+    let h = run(
+        &t,
+        &t.human,
+        "document.history",
+        json!({"kind": "page", "id": id}),
+    )
+    .await
+    .unwrap();
+    let by = |v: usize| (&h["items"][v]["author_kind"], &h["items"][v]["author_name"]);
+    assert_eq!(by(2), (&json!("system"), &Value::Null));
+    assert_eq!(by(1), (&json!("agent"), &json!("admin")));
+    assert_eq!(by(0), (&json!("human"), &Value::Null));
+    // A person's own version carries their username.
+    update(&t, &id, "title", "چهار").await;
+    let h = run(
+        &t,
+        &t.human,
+        "document.history",
+        json!({"kind": "page", "id": id, "limit": 1}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(h["items"][0]["author_kind"], "human");
+    assert_eq!(h["items"][0]["author_name"], "admin");
+    // A keep names who kept it.
+    run(
+        &t,
+        &t.human,
+        "document.pin",
+        json!({"kind": "page", "id": id, "version": 4}),
+    )
+    .await
+    .unwrap();
+    let got = run(
+        &t,
+        &t.human,
+        "document.get",
+        json!({"kind": "page", "id": id, "version": 4}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(got["meta"]["pinned"]["pinned_by_name"], "admin");
+}

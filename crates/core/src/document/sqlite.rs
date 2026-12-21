@@ -15,7 +15,8 @@ pub(super) struct NewVersion<'a> {
     pub at: &'a str,
 }
 
-/// version, hash, author, at, has_ops, pin label, pin by, pin at.
+/// version, hash, author, at, has_ops, pin label, pin by, pin at, author's
+/// username, pinner's username.
 type MetaRow = (
     i64,
     String,
@@ -25,19 +26,38 @@ type MetaRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
+    Option<String>,
 );
 
 const COLS: &str =
-    "v.version, v.hash, v.author, v.at, v.ops IS NOT NULL, p.label, p.pinned_by, p.at";
+    "v.version, v.hash, v.author, v.at, v.ops IS NOT NULL, p.label, p.pinned_by, p.at,
+                    ua.username, up.username";
+// An agent's sub is `agent:<user sub>`: its name is the person it acted for.
 const FROM: &str = "FROM document_version v
                     LEFT JOIN document_pin p
-                      ON p.kind = v.kind AND p.id = v.id AND p.version = v.version";
+                      ON p.kind = v.kind AND p.id = v.id AND p.version = v.version
+                    LEFT JOIN users ua ON ua.id = CASE WHEN v.author LIKE 'agent:%'
+                        THEN substr(v.author, 7) ELSE v.author END
+                    LEFT JOIN users up ON up.id = CASE WHEN p.pinned_by LIKE 'agent:%'
+                        THEN substr(p.pinned_by, 7) ELSE p.pinned_by END";
+
+/// What kind of actor a stored sub is: `system`, `visitor`, an `agent:` one, else a person.
+fn author_kind(sub: &str) -> &'static str {
+    match sub {
+        "system" => "system",
+        "visitor" => "visitor",
+        s if s.starts_with("agent:") => "agent",
+        _ => "human",
+    }
+}
 
 fn meta(r: MetaRow) -> VersionMeta {
-    let (version, hash, author, at, has_ops, label, pinned_by, pin_at) = r;
+    let (version, hash, author, at, has_ops, label, pinned_by, pin_at, author_name, pinner) = r;
     let pinned = match (pinned_by, pin_at) {
         (Some(pinned_by), Some(at)) => Some(Pin {
             label,
+            pinned_by_name: pinner,
             pinned_by,
             at,
         }),
@@ -46,6 +66,8 @@ fn meta(r: MetaRow) -> VersionMeta {
     VersionMeta {
         version,
         hash,
+        author_kind: author_kind(&author),
+        author_name,
         author,
         at,
         has_ops,
@@ -270,6 +292,8 @@ type VersionRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
+    Option<String>,
     String,
 );
 
@@ -287,11 +311,14 @@ pub(super) async fn version<'c>(
     .bind(v)
     .fetch_optional(ex)
     .await?;
-    let Some((version, hash, author, at, has_ops, label, by, pin_at, body)) = row else {
+    let Some((version, hash, author, at, has_ops, label, by, pin_at, name, pinner, body)) = row
+    else {
         return Ok(None);
     };
     Ok(Some(DocVersion {
-        meta: meta((version, hash, author, at, has_ops, label, by, pin_at)),
+        meta: meta((
+            version, hash, author, at, has_ops, label, by, pin_at, name, pinner,
+        )),
         body: serde_json::from_str(&body)?,
     }))
 }
