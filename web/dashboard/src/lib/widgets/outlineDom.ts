@@ -58,10 +58,18 @@ export const domDoc = () => ({
 	]
 });
 
-export const dom = (el: Element) =>
-	el.innerHTML
-		.replace(/<!--[^]*?-->/g, '')
-		.replace(/\s?svelte-[a-z0-9]+/g, '')
-		.replace(/ class=""/g, '')
-		.replace(/>\s+</g, '><')
-		.replace(/></g, '>\n<');
+// Works on a copy of the tree, not on its HTML text: comments are removed as
+// nodes and the scoped classes as class tokens, so nothing is stripped by
+// pattern from markup.
+export const dom = (el: Element) => {
+	const copy = el.cloneNode(true) as Element;
+	const walker = document.createTreeWalker(copy, NodeFilter.SHOW_COMMENT);
+	const comments: Node[] = [];
+	while (walker.nextNode()) comments.push(walker.currentNode);
+	for (const c of comments) c.parentNode?.removeChild(c);
+	for (const e of copy.querySelectorAll('[class]')) {
+		for (const c of [...e.classList]) if (/^svelte-[a-z0-9]+$/.test(c)) e.classList.remove(c);
+		if (e.classList.length === 0) e.removeAttribute('class');
+	}
+	return copy.innerHTML.replace(/>\s+</g, '><').replace(/></g, '>\n<');
+};
