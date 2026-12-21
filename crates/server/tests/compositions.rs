@@ -845,3 +845,92 @@ async fn a_detached_use_is_not_moved() {
     assert!(!changed.contains(&ids[0].as_str()), "{cs}");
     assert_eq!(changed.len(), 2);
 }
+
+// --- page templates (part 5c-2, decision P16) --------------------------------
+
+/// A page template as the editor saves it: the page tree of `docToNode`.
+fn template(ty: &str, title: &str) -> Value {
+    json!({
+        "type": ty, "version": 1, "label": "الگو", "hint": "", "description": "",
+        "region": "page_template",
+        "schema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "variants": [{"id": "default", "label": "الگو", "body": {
+            "id": "page", "type": "page", "props": {}, "children": [
+                {"id": "section-1", "type": "section", "props": {}, "style": {"surface": "muted"},
+                 "children": [{"id": "t1", "type": "text", "props": {"markdown": title}}]}
+            ]}}],
+        "slots": [],
+        "fixtures": [{}]
+    })
+}
+
+#[tokio::test]
+async fn a_page_from_a_template_is_a_copy() {
+    let t = setup().await;
+    let ty = "lib_tpl_copy";
+    t.save(template(ty, "متن الگو"), 0).await;
+    // The editor's «صفحهٔ تازه از الگو»: the body as a new page's doc (nodeToDoc).
+    let doc = json!({"sections": [{"id": "section-1", "band": "muted",
+        "blocks": [{"id": "t1", "type": "text", "props": {"markdown": "متن الگو"}}]}]});
+    t.page("from-template", doc).await;
+    let before = t.html("/from-template").await;
+    assert!(main_of(&before).contains("متن الگو"));
+    t.save(template(ty, "الگوی تازه"), 1).await;
+    assert_eq!(
+        t.html("/from-template").await,
+        before,
+        "a copy never follows"
+    );
+    // A template is never placed in a section.
+    let place = json!({"id": "x1", "type": ty, "version": 1, "props": {}});
+    let page =
+        json!({"slug": "nope", "title": "t", "published": true, "doc": section(vec![place])});
+    assert!(
+        t.try_run("page.create", json!({"data": page}))
+            .await
+            .is_err()
+    );
+}
+
+/// A piece as the editor's «ذخیره به‌عنوان قطعه» makes it (`widgets/pieces.ts`
+/// `toPiece`): the catalogue's own field schemas, bounded as `propSchema` does.
+#[tokio::test]
+async fn a_piece_saved_from_the_editor_is_accepted() {
+    let t = setup().await;
+    let field = |ty: &str, key: &str| {
+        let def = karb_core::site::blocks::block_def(ty).unwrap();
+        let mut s = def.schema["properties"][key].clone();
+        if key.ends_with("_src") {
+            s["pattern"] = json!("^(/|https://)");
+        } else if s["x-widget"] != "markdown" && s.get("enum").is_none() {
+            let max = s["maxLength"].as_u64().unwrap_or(2000).min(2000);
+            s["maxLength"] = json!(max);
+        }
+        s
+    };
+    let ty = "lib_editor_made";
+    let piece = json!({
+        "type": ty, "version": 1, "label": "کادر من", "hint": "", "description": "",
+        "region": "page",
+        "schema": {"type": "object", "additionalProperties": false,
+            "x-order": ["text", "image_src", "image_alt"],
+            "properties": {"text": field("heading", "text"), "image_src": field("image", "image_src"),
+                           "image_alt": field("image", "image_alt")}},
+        "variants": [{"id": "default", "label": "کادر من", "body":
+            {"id": "b1", "type": "box", "props": {}, "children": [
+                {"id": "h1", "type": "heading", "props": {"text": "{{props.text}}", "level": 2}},
+                {"id": "i1", "type": "image", "props": {"image_src": "{{props.image_src}}",
+                                                         "image_alt": "{{props.image_alt}}"}},
+                {"id": "x1", "type": "text", "props": {"markdown": "ثابت"}}]}}],
+        "slots": [],
+        "fixtures": [{"text": "تیتر", "image_src": "/static/samples/room.svg", "image_alt": "اتاق"}]
+    });
+    t.save(piece, 0).await;
+    let place = json!({"id": "pm1", "type": ty, "version": 1,
+        "props": {"text": "سلام", "image_src": "/static/samples/room.svg", "image_alt": "اتاق"}});
+    t.page("made", section(vec![place])).await;
+    in_order(
+        main_of(&t.html("/made").await),
+        &["سلام", "room.svg", "ثابت"],
+    );
+}

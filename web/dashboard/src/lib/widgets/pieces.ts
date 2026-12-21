@@ -65,6 +65,9 @@ export function pieceDefs(rows: PieceRow[]): BlockDef[] {
 	return [...latest.values()].sort((a, b) => a.type.localeCompare(b.type)).map(asDef);
 }
 
+/** Every stored version as a picker entry. */
+export const allPieceDefs = (rows: PieceRow[]): BlockDef[] => rows.map(asPiece).map(asDef);
+
 /** One version as a picker entry (the version an instance is pinned to). */
 export function pieceVersion(rows: PieceRow[], type: string, version: number): BlockDef | undefined {
 	const p = rows.map(asPiece).find((p) => p.type === type && p.version === version);
@@ -113,7 +116,8 @@ export function fieldsOf(selection: PageBlock, defs: BlockDef[]): PieceField[] {
 		for (const [key, schema] of Object.entries(props)) {
 			const value = b.props?.[key];
 			if (value === undefined || value === '' || key.endsWith('_alt')) continue;
-			if (!isText(schema) && schema.type !== 'array') continue;
+			const list = schema.type === 'array' && (schema.items as FieldSchema | undefined)?.type === 'object';
+			if (!isText(schema) && !list) continue;
 			out.push({ id: b.id, key, label: `${def?.label ?? b.type}: ${String(schema['x-label'] ?? key)}`, value, schema });
 		}
 		for (const c of b.children ?? []) visit(c);
@@ -149,9 +153,9 @@ export function toPiece(selection: PageBlock, ticked: Ticked[], defs: BlockDef[]
 		if (IMAGE.test(t.key)) pairs.push([t.key.replace(IMAGE, '_alt'), t.name.replace(IMAGE, '_alt')]);
 		for (const [key, name] of pairs) {
 			const s = (def!.schema.properties as Record<string, FieldSchema>)[key];
-			if (!s || node.props[key] === undefined) continue;
-			properties[name] = copy(s);
-			fixture[name] = node.props[key];
+			if (!s || (node.props[key] === undefined && key === t.key)) continue;
+			properties[name] = propSchema(s, key);
+			fixture[name] = node.props[key] ?? '';
 			node.props[key] = `{{props.${name}}}`;
 		}
 	}
@@ -167,6 +171,28 @@ export function toPiece(selection: PageBlock, ticked: Ticked[], defs: BlockDef[]
 		slots: [],
 		fixtures: [fixture]
 	};
+}
+
+/**
+ * A block's field schema as a piece's prop (the kernel's decision P7): one
+ * string type; an image source on the site or https; any other text bounded
+ * (2,000) unless it is markdown or a choice; a list at most 48 items.
+ */
+function propSchema(s: FieldSchema, key: string): FieldSchema {
+	const out = copy(s) as FieldSchema & Record<string, unknown>;
+	if (Array.isArray(out.type) && out.type.includes('string')) out.type = 'string';
+	if (out.type === 'string') {
+		if (IMAGE.test(key)) out.pattern = '^(/|https://)';
+		else if (!out.enum && out['x-widget'] !== 'markdown') {
+			out.maxLength = Math.min(Number(out.maxLength ?? 2000), 2000);
+		}
+	}
+	if (out.type === 'array') {
+		out.maxItems = Math.min(Number(out.maxItems ?? 48), 48);
+		const items = out.items as (FieldSchema & { properties?: Record<string, FieldSchema> }) | undefined;
+		if (items?.properties) items.properties = Object.fromEntries(Object.entries(items.properties).map(([k, v]) => [k, propSchema(v, k)]));
+	}
+	return out;
 }
 
 /** A node as the kernel reads it: no empty children, no empty style. */
@@ -227,7 +253,8 @@ export function toTemplate(doc: Doc, meta: { type: string; label: string; hint: 
 		description: '',
 		region: 'page_template',
 		schema: { type: 'object', additionalProperties: false, properties: {} },
-		variants: [{ id: 'default', label: meta.label, body: docToNode(doc) }],
+		// The root carries an id like any body node (the kernel's tree root has none).
+		variants: [{ id: 'default', label: meta.label, body: { ...docToNode(doc), id: 'page' } }],
 		slots: [],
 		fixtures: [{}]
 	};

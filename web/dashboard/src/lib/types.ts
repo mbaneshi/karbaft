@@ -225,6 +225,8 @@ export interface ChangesetView {
 	decided_by?: string | null;
 	result?: unknown;
 	changes: ChangesetChange[];
+	/** Pieces it would save (UI primitives stage 5c-2), with their versions. */
+	pieces?: { type: string; version: number; label: string }[];
 	stale: boolean;
 }
 
