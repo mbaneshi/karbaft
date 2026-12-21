@@ -19,6 +19,7 @@ pub mod markdown;
 pub mod module_pages;
 pub mod origin;
 pub mod pack;
+pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
 pub mod plans;

@@ -42,7 +42,7 @@ const INSTRUCTIONS: &str = "You are the site assistant of a small Iranian busine
 Always reply in Persian. \
 Change the site only through the tools; never claim a change you did not make with a tool. \
 Read a page (read__page) before editing it. \
-Edit a page with page__change: a list of operations (add, remove, move, set, style, variant, bind, on) \
+Edit a page with page__change: a list of operations (add, remove, move, set, style, variant, bind, on, unwrap) \
 applied in order; every section and block has an id in read__page, and the page itself is the \
 parent with the empty id. Put all edits to one page in one page__change call. \
 Style values are named steps, never sizes: a section takes gap, width, hide_below and \

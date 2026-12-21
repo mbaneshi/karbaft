@@ -650,3 +650,108 @@ async fn data_import_stops_at_a_bad_line() {
     assert!(stderr.contains("line 2"), "{stderr}");
     assert_eq!(stored_licenses(&cfg).await, 1);
 }
+
+// ---- karb pages flatten (UI primitives stage 5b, #670) ----
+
+/// A site with page `a` holding box[stack[heading, text], grid[image]] and
+/// page `b` holding none; returns the config path. The state is closed.
+async fn seed_layout(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let config = Config::load(&cfg).unwrap();
+    let caps = karb_server::app::capabilities(&config).unwrap();
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps)
+        .await
+        .unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let a = json!({"sections": [{"blocks": [
+        {"id": "x1", "type": "box", "props": {}, "style": {"pad": "l"}, "children": [
+            {"id": "s1", "type": "stack", "props": {}, "children": [
+                {"id": "h1", "type": "heading", "props": {"text": "تیتر"}},
+                {"id": "t1", "type": "text", "props": {"markdown": "متن"}}
+            ]},
+            {"id": "g1", "type": "grid", "props": {}, "children": [
+                {"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}
+            ]}
+        ]}
+    ]}]});
+    let b = json!({"sections": [{"blocks": [
+        {"id": "t2", "type": "text", "props": {"markdown": "ساده"}}
+    ]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": slug, "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+    }
+    state.pool.close().await;
+    cfg
+}
+
+/// Each page's stored data and version, by slug.
+async fn pages(cfg: &Path) -> Vec<(String, String, i64)> {
+    let config = Config::load(cfg).unwrap();
+    let pool = db::open(&config.data_dir).await.unwrap();
+    let rows = sqlx::query_as(
+        "SELECT json_extract(data, '$.slug'), data, version FROM site_page ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    rows
+}
+
+#[tokio::test]
+async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_layout(dir.path()).await;
+    karb()
+        .args(["pages", "flatten", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unwrapped 3\n");
+    let rows = pages(&cfg).await;
+    let (_, a, va) = &rows[0];
+    let (_, _, vb) = &rows[1];
+    let a: serde_json::Value = serde_json::from_str(a).unwrap();
+    let blocks = a["doc"]["sections"][0]["blocks"].as_array().unwrap();
+    let ids: Vec<&str> = blocks.iter().map(|b| b["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["h1", "t1", "i1"]);
+    assert!(blocks.iter().all(|b| b.get("children").is_none()));
+    assert_eq!((*va, *vb), (2, 1), "one new version for a, none for b");
+}
+
+#[tokio::test]
+async fn flatten_dry_run_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_layout(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "flatten", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "page a: unwrapped 3\n"
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!(pages(&cfg).await, before);
+}

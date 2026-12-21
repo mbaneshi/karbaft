@@ -12,7 +12,7 @@ const files = import.meta.glob<string>('../../../../crates/core/tests/fixtures/p
 const fixture = JSON.parse(Object.values(files)[0]) as {
 	kinds: string[];
 	ids: { name: string; doc: Doc; ids: string[] }[];
-	cases: { name: string; before: Doc; after: Doc; ops: unknown[] }[];
+	cases: { name: string; from?: 'editor'; before: Doc; after: Doc; ops: unknown[] }[];
 };
 
 describe('pageOps', () => {
@@ -21,7 +21,8 @@ describe('pageOps', () => {
 	});
 
 	it('emits exactly the operations of every shared case', () => {
-		for (const c of fixture.cases) {
+		// A case "from" the editor holds an operation the editor sends itself (unwrap).
+		for (const c of fixture.cases.filter((c) => c.from !== 'editor')) {
 			expect(diffDoc(withSectionIds(c.before), withSectionIds(c.after)), c.name).toEqual(c.ops);
 		}
 	});

@@ -608,7 +608,7 @@ Server lines (estimate): about +170 in `style.rs`, +25 in `public.rs`. Kernel: 0
 
 **Files:** Modify `crates/core/src/site/change.rs` (`ChangeOp::Unwrap`, `KINDS` to nine, `PageChange::DESCRIPTION`), `crates/core/src/agent/turn.rs` (the kinds list in `INSTRUCTIONS` gains `unwrap`), `crates/core/tests/fixtures/page_ops.json` (`kinds`; case "unwrap a stack" with `"from": "editor"`), `crates/core/tests/page_change.rs`, `web/dashboard/src/lib/pageOps.ts` (`KINDS`, the `PageOp` union), `web/dashboard/src/lib/pageOps.test.ts` (the diff test skips `from: "editor"` cases; one line), `crates/server/src/main.rs` (`Command::Pages { command: PagesCommand }`, `PagesCommand::Flatten { config, dry_run }`), `crates/server/src/lib.rs`; create `crates/server/src/pages_cli.rs`; tests in `crates/server/tests/cli.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // crates/core/tests/page_change.rs
@@ -637,10 +637,10 @@ Server lines (estimate): about +170 in `style.rs`, +25 in `public.rs`. Kernel: 0
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `Unwrap` in `apply_one` (found, not the root, `is_container` else `unwrap.container`, every child accepted by the container's parent else `node.parent` at `/ops/n/id`, children spliced at its index); `pages_cli::flatten` (every `site_page` row through `Page::lenient`; for each page whose tree has a container, the unwraps in reverse pre-order; one `page.change` per page through `state.commands.run` with a `Ctx` whose actor is `Actor::system()` with `page:write`, as `pack.rs: seeder` builds one); the CLI prints one line per page and, on a dry run, "dry run: nothing written" on stderr.
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test page_change --test agent_turn && cargo test -p karb-server --test cli --test agent_api && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass; `every_shared_case_applies` runs the unwrap case; `the_kinds_are_the_shared_kinds`, `every_kind_has_a_case`, `the_assistant_and_the_editor_offer_the_same_ops` and the vitest kinds test agree on nine kinds.
-- [ ] **Step 5: Limit and commit.** `git commit -am "feat(site): unwrap, and karb pages flatten to back layout out (#670)"`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** `Unwrap` in `apply_one` (found, not the root, `is_container` else `unwrap.container`, every child accepted by the container's parent else `node.parent` at `/ops/n/id`, children spliced at its index); `pages_cli::flatten` (every `site_page` row through `Page::lenient`; for each page whose tree has a container, the unwraps in reverse pre-order; one `page.change` per page through `state.commands.run` with a `Ctx` whose actor is `Actor::system()` with `page:write`, as `pack.rs: seeder` builds one); the CLI prints one line per page and, on a dry run, "dry run: nothing written" on stderr.
+- [x] **Step 4: Run.** `cargo test -p karb-core --test page_change --test agent_turn && cargo test -p karb-server --test cli --test agent_api && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass; `every_shared_case_applies` runs the unwrap case; `the_kinds_are_the_shared_kinds`, `every_kind_has_a_case`, `the_assistant_and_the_editor_offer_the_same_ops` and the vitest kinds test agree on nine kinds.
+- [x] **Step 5: Limit and commit.** `git commit -am "feat(site): unwrap, and karb pages flatten to back layout out (#670)"`.
 
 Kernel lines (estimate): about +55 (change.rs +50, turn.rs +1 to +3). Server: `pages_cli.rs` about +90, `main.rs` about +25.
 
