@@ -99,6 +99,7 @@ fn bat_block(type_: &'static str, source: &'static str) -> ModuleBlock {
                     default_limit: 1,
                     where_props: &[],
                 }),
+                acts: None,
             },
         },
         group_label: "آزمون",
@@ -785,4 +786,467 @@ async fn the_assistant_is_refused_a_personal_source() {
     let seen = f.seen.lock().unwrap();
     let after_tool = format!("{:?}", seen.last().unwrap());
     assert!(after_tool.contains("bind.source"), "{after_tool}");
+}
+
+// ---- Task 11: a visitor runs nothing new (part 4b, Action) ----
+
+fn enc(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// A visitor's form post from `ip`: status, location and body.
+async fn post(
+    s: &Site,
+    uri: &str,
+    fields: &[(&str, &str)],
+    ip: &str,
+) -> (StatusCode, Option<String>, String) {
+    let body = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}", enc(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let peer: std::net::SocketAddr = format!("{ip}:40000").parse().unwrap();
+    let res = s
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .extension(axum::extract::ConnectInfo(peer))
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, location, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+async fn leads(s: &Site) -> Vec<Value> {
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM leads_lead")
+        .fetch_all(&s.state.pool)
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|r| serde_json::from_str(r).unwrap())
+        .collect()
+}
+
+async fn events(s: &Site) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM event_log")
+        .fetch_one(&s.state.pool)
+        .await
+        .unwrap()
+}
+
+/// A lead form `f` carrying `on`.
+fn acting(id: &str, variant: Option<&str>, on: Value) -> Value {
+    let mut b = block(id, "form", json!({"target": "lead"}));
+    if let Some(v) = variant {
+        b["variant"] = json!(v);
+    }
+    b["on"] = on;
+    b
+}
+
+fn submit_on(command: &str, input: Value) -> Value {
+    json!({"submit": {"command": command, "input": input}})
+}
+
+const VALID: &[(&str, &str)] = &[
+    ("name", "مریم"),
+    ("phone", "09123456789"),
+    ("message", "سلام از فرم"),
+    ("website", ""),
+];
+
+/// Writes `blocks` (one per section) straight into a page row, past every
+/// save check.
+async fn write_around(s: &Site, id: &str, slug: &str, blocks: Vec<Value>) {
+    let sections: Vec<Value> = blocks.into_iter().map(|b| json!({"blocks": [b]})).collect();
+    let data = json!({"slug": slug, "title": "t", "published": true,
+                      "doc": {"sections": sections}});
+    sqlx::query("UPDATE site_page SET data = ? WHERE id = ?")
+        .bind(data.to_string())
+        .bind(id)
+        .execute(&s.state.pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn forms_rs_names_no_block_type() {
+    let forms = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/forms.rs"));
+    assert!(!forms.contains("\"form\""), "forms.rs names the form block");
+    assert!(!forms.contains("\"compact\""), "forms.rs names a variant");
+    assert!(!forms.contains(".intake\""), "forms.rs names a command");
+    // Both visitor forms take the one path.
+    let pages = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/module_pages.rs"));
+    for (name, src) in [("forms.rs", forms), ("module_pages.rs", pages)] {
+        assert!(
+            src.contains("action::run("),
+            "{name} does not take the one path"
+        );
+        assert!(
+            !src.contains("commands.run("),
+            "{name} runs a command itself"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_narrowed_form_sends_only_its_mapped_fields() {
+    let s = site().await;
+    let on = submit_on(
+        "lead.intake",
+        json!({"name": "{{form.name}}", "phone": "{{form.phone}}"}),
+    );
+    page(&s, "narrow", json!([acting("f", None, on)])).await;
+    let (status, location, body) = post(&s, "/f/narrow/f", VALID, "203.0.113.1").await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(location.as_deref(), Some("/narrow?sent=1#f"));
+    let all = leads(&s).await;
+    assert_eq!(all.len(), 1);
+    let lead = &all[0];
+    assert_eq!(lead["name"], "مریم");
+    assert_eq!(lead["page"], "narrow", "the server sets page");
+    assert_eq!(lead["consent"], false, "the server sets consent");
+    assert!(
+        !lead.to_string().contains("سلام از فرم"),
+        "an unmapped field was sent: {lead}"
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_field_shows_its_error_on_the_posted_field() {
+    let s = site().await;
+    // A test of the mapping, not a sensible form: the posted message feeds the name.
+    let on = submit_on(
+        "lead.intake",
+        json!({"name": "{{form.message}}", "phone": "{{form.phone}}"}),
+    );
+    page(&s, "renamed", json!([acting("f", None, on)])).await;
+    let long = "ب".repeat(100);
+    let fields = [
+        ("name", "مریم"),
+        ("phone", "09123456789"),
+        ("message", long.as_str()),
+    ];
+    let (status, _, body) = post(&s, "/f/renamed/f", &fields, "203.0.113.2").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("id=\"f-message-error\""), "{body}");
+    assert!(!body.contains("id=\"f-name-error\""), "{body}");
+    assert!(body.contains("بلندتر از حد مجاز است."), "{body}");
+    assert!(leads(&s).await.is_empty());
+}
+
+/// Commands an owner runs and a visitor never may.
+const OWNER_COMMANDS: [&str; 6] = [
+    "lead.delete",
+    "lead.create",
+    "page.change",
+    "settings.update",
+    "appointment.hold",
+    "shop.catalogue",
+];
+
+#[tokio::test]
+async fn an_action_cannot_name_an_owner_command() {
+    let s = site().await;
+    let cookie = owner_cookie(&s).await;
+    let id = page(
+        &s,
+        "edit-me",
+        json!([block("f", "form", json!({"target": "lead"}))]),
+    )
+    .await;
+    for command in OWNER_COMMANDS {
+        let on = submit_on(command, json!({}));
+        let (status, codes) = save(&s, &cookie, json!([acting("f", None, on.clone())])).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{command}");
+        assert_eq!(
+            codes,
+            json!({"/data/doc/sections/0/blocks/0/on/submit/command": "on.command"}),
+            "{command}"
+        );
+        let e = s
+            .state
+            .commands
+            .run(
+                &s.owner,
+                "page.change",
+                json!({"page_id": id, "version": 1, "ops": [{"op": "on", "id": "f", "on": on}]}),
+            )
+            .await
+            .unwrap_err();
+        let codes = match e {
+            karb_core::command::CommandError::Invalid(f) => f.codes,
+            e => panic!("{command}: {e:?}"),
+        };
+        assert_eq!(
+            codes.into_iter().collect::<Vec<_>>(),
+            vec![(
+                "/doc/sections/0/blocks/0/on/submit/command".to_owned(),
+                "on.command".to_owned()
+            )],
+            "{command} through page.change"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_stored_action_that_is_not_intake_is_never_run() {
+    let s = site().await;
+    let victim = run(
+        &s,
+        "lead.create",
+        json!({"data": {"name": "سرنخ قدیمی", "phone": "09120000001", "message": "",
+                        "consent": false, "page": "x", "status": "new"}}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let id = page(
+        &s,
+        "around",
+        json!([block("f", "form", json!({"target": "lead"}))]),
+    )
+    .await;
+    let mut ip = 10;
+    for command in [
+        "lead.delete",
+        "page.change",
+        "lead.create",
+        "settings.update",
+    ] {
+        let input = json!({"id": "{{form.name}}", "name": "{{form.name}}"});
+        write_around(
+            &s,
+            &id,
+            "around",
+            vec![acting("f", None, submit_on(command, input))],
+        )
+        .await;
+        let before = (leads(&s).await, events(&s).await);
+        let stored: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&s.state.pool)
+            .await
+            .unwrap();
+        let fields = [("name", victim.as_str()), ("phone", "09123456789")];
+        ip += 1;
+        let (status, _, body) = post(&s, "/f/around/f", &fields, &format!("203.0.113.{ip}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{command}: {body}");
+        assert!(body.contains("این فرم در دسترس نیست"), "{command}: {body}");
+        assert_eq!((leads(&s).await, events(&s).await), before, "{command}");
+        let after: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&s.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(after, stored, "{command} changed the page");
+    }
+    assert_eq!(leads(&s).await.len(), 1, "the old lead is still there");
+}
+
+#[tokio::test]
+async fn an_action_on_a_block_that_cannot_act_is_never_run() {
+    let s = site().await;
+    let id = page(
+        &s,
+        "around",
+        json!([block("t", "text", json!({"markdown": "x"}))]),
+    )
+    .await;
+    let mut text = block("t", "text", json!({"markdown": "x"}));
+    text["on"] = submit_on("lead.intake", json!({}));
+    let mut grid = block("g", "shop_products", json!({"target": "lead"}));
+    grid["on"] = submit_on("lead.intake", json!({}));
+    write_around(&s, &id, "around", vec![text, grid]).await;
+    for (n, b) in ["t", "g"].into_iter().enumerate() {
+        let ip = format!("203.0.113.{}", 30 + n);
+        let (status, _, body) = post(&s, &format!("/f/around/{b}"), VALID, &ip).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{b}: {body}");
+    }
+    assert!(leads(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_visitor_checks_still_apply_to_a_declared_action() {
+    let s = site().await;
+    let on = submit_on("lead.intake", json!({}));
+    page(
+        &s,
+        "checks",
+        json!([
+            acting("f", None, on.clone()),
+            acting("c", Some("compact"), on)
+        ]),
+    )
+    .await;
+    // The honeypot: answered as if it worked; nothing stored, nothing counted.
+    let mut trap = VALID.to_vec();
+    trap[3] = ("website", "x");
+    let (status, location, _) = post(&s, "/f/checks/f", &trap, "203.0.113.40").await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/checks?sent=1#f"));
+    assert!(leads(&s).await.is_empty());
+    // Five per address, then 429.
+    for _ in 0..5 {
+        let (status, _, body) = post(&s, "/f/checks/f", VALID, "203.0.113.40").await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    }
+    let (status, _, _) = post(&s, "/f/checks/f", VALID, "203.0.113.40").await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(leads(&s).await.len(), 5);
+    // A form that asks for consent is not sent without it.
+    let fields = [("name", "مریم"), ("phone", "09123456789")];
+    let (status, _, body) = post(&s, "/f/checks/c", &fields, "203.0.113.41").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains("برای ثبت درخواست، این گزینه را تیک بزنید."),
+        "{body}"
+    );
+    assert_eq!(leads(&s).await.len(), 5);
+    // The body limit.
+    let big = "a".repeat(17 * 1024);
+    let fields = [
+        ("name", "مریم"),
+        ("phone", "09123456789"),
+        ("message", big.as_str()),
+    ];
+    let (status, _, _) = post(&s, "/f/checks/f", &fields, "203.0.113.42").await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(leads(&s).await.len(), 5);
+}
+
+#[tokio::test]
+async fn a_disabled_module_closes_a_declared_action() {
+    let s = site().await;
+    let on = submit_on(
+        "lead.intake",
+        json!({"name": "{{form.name}}", "phone": "{{form.phone}}"}),
+    );
+    page(&s, "off", json!([acting("f", None, on)])).await;
+    run(
+        &s,
+        "modules.set_enabled",
+        json!({"module": "leads", "enabled": false}),
+    )
+    .await;
+    let (status, _, body) = post(&s, "/f/off/f", VALID, "203.0.113.50").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(body.contains("این فرم در دسترس نیست"), "{body}");
+    assert!(leads(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_form_inside_the_tree_is_found_by_its_id() {
+    // Two forms on one page: each post runs its own block's action.
+    let s = site().await;
+    let narrow = submit_on(
+        "lead.intake",
+        json!({"name": "{{form.name}}", "phone": "{{form.phone}}"}),
+    );
+    page(
+        &s,
+        "two",
+        json!([
+            block("a", "form", json!({"target": "lead"})),
+            acting("b", None, narrow)
+        ]),
+    )
+    .await;
+    post(&s, "/f/two/a", VALID, "203.0.113.60").await;
+    post(&s, "/f/two/b", VALID, "203.0.113.61").await;
+    let all = leads(&s).await;
+    let with_message = all.iter().filter(|l| l["message"] == "سلام از فرم").count();
+    assert_eq!((all.len(), with_message), (2, 1));
+}
+
+// ---- Task 14: the assistant proposes an action ----
+
+/// A site with a page holding the lead form `f`, and an assistant that sets
+/// its action to `command` with a narrowed input, then answers.
+async fn assistant_acts(command: &str) -> (Site, Arc<FakeAi>, String, (StatusCode, Value)) {
+    let f = Arc::new(FakeAi::default());
+    let s = site_with(Capabilities::default().with_ai(f.clone())).await;
+    let id = page(
+        &s,
+        "contact",
+        json!([block("f", "form", json!({"target": "lead"}))]),
+    )
+    .await;
+    let on = submit_on(
+        command,
+        json!({"name": "{{form.name}}", "phone": "{{form.phone}}"}),
+    );
+    f.script.lock().unwrap().extend([
+        Ok(AiResponse {
+            content: String::new(),
+            tool_calls: vec![ToolCall {
+                id: "c1".into(),
+                name: "page__change".into(),
+                arguments: json!({"page_id": id, "ops": [{"op": "on", "id": "f", "on": on}]})
+                    .to_string(),
+            }],
+            usage: None,
+        }),
+        Ok(AiResponse {
+            content: "انجام شد.".into(),
+            tool_calls: vec![],
+            usage: None,
+        }),
+    ]);
+    let cookie = owner_cookie(&s).await;
+    let answer = chat(&s, &cookie, "فرم فقط نام و تلفن بفرستد").await;
+    (s, f, id, answer)
+}
+
+#[tokio::test]
+async fn the_assistant_can_set_an_action() {
+    let (s, _f, id, (status, body)) = assistant_acts("lead.intake").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let changeset = body["changeset_id"].as_str().expect("a changeset");
+    let view = s.state.changesets.get(changeset).await.unwrap().unwrap();
+    assert_eq!(view.status, "proposed");
+    let after = &view.changes[0].after.doc.sections[0].blocks[0];
+    assert_eq!(
+        after.on,
+        Some(json!({"submit": {"command": "lead.intake",
+            "input": {"name": "{{form.name}}", "phone": "{{form.phone}}"}}}))
+    );
+    // Proposed, not applied.
+    let stored: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&s.state.pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains("\"on\""), "{stored}");
+}
+
+#[tokio::test]
+async fn the_assistant_cannot_set_an_owner_command() {
+    let (_s, f, _id, (status, body)) = assistant_acts("lead.delete").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["changeset_id"].is_null(), "{body}");
+    let seen = f.seen.lock().unwrap();
+    let after_tool = format!("{:?}", seen.last().unwrap());
+    assert!(after_tool.contains("on.command"), "{after_tool}");
 }

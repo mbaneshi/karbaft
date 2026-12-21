@@ -685,6 +685,8 @@ The body follows `.github/pull_request_template.md`: what and why, `Part of #670
 
 Create the worktree `.worktrees/ui-stage4-action` on a new branch `feat/ui-binding-action` from `origin/feat/ui-binding` (copy `.sid-identity` and `.envrc`, `direnv allow .`, add the lane to `~/.local/share/karbaft-ops/lanes.tsv`). Raise `CORE_LINE_BUDGET` by 500 as working room ("Task 15 sets the measured number") and commit it alone. Run `cargo test -p karb-server --test binding_snapshots --test forms --test module_pages`; expected: all pass.
 
+(Done: the worktree was made from part 4a's head and the three test binaries passed. The working-room commit was skipped by the brief: the limit rises by exactly the lines each commit adds.)
+
 ### Task 10: `on` in the kernel: the shape, the paths, the intake registry, the check
 
 **Files:**
@@ -769,7 +771,7 @@ pub const KINDS: [&str; 8] = ["add", "remove", "move", "set", "style", "variant"
 
 Edits of earlier tests: `crates/core/tests/node.rs: from_node_refuses_what_todays_shape_cannot_hold`: the `on` on `children[0].children[0]` (the hero `h1` of `two_level`, which does not act) stays `node.on`; add an `on` on a form block, which `from_node` accepts. `crates/core/tests/page_change.rs: the_errors_name_the_op`: the `add` of a text node with `on` stays `node.on`.
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/action.rs` (a test module with an intake entity `t_lead`, `INTAKE_FIELDS` `["name", "phone", "message", "consent", "page"]`, and a non-intake entity `t_note`, booted with the `boot` helper copied from `crates/core/tests/module_blocks.rs`)
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/action.rs` (a test module with an intake entity `t_lead`, `INTAKE_FIELDS` `["name", "phone", "message", "consent", "page"]`, and a non-intake entity `t_note`, booted with the `boot` helper copied from `crates/core/tests/module_blocks.rs`)
 
 ```rust
 #[test] fn an_expression_that_is_not_a_path_is_refused() { /* the thirteen strings of row 3, each with its code */ }
@@ -793,11 +795,11 @@ Edits of earlier tests: `crates/core/tests/node.rs: from_node_refuses_what_today
 
 Add to `page_ops.json`: `"on"` at the end of `kinds`, and two cases: "narrow a form" (`[{op: "on", id: "contact-form", on: {submit: {command: "lead.intake", input: {name: "{{form.name}}", phone: "{{form.phone}}"}}}}]`) and "clear an action" (`on: null`).
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test action --test node --test page_change --test definition`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Refresh `schemas.json` on purpose**, as in Task 3: only `Block.on`, the form entry's `acts` and `x-actions`, page half only.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test action --test source --test node --test page_change --test definition --test site --test site_edit --test changeset --test theme_scale --test public_pages --test module && cargo test -p karb-server --test binding_snapshots --test page_snapshots --test forms --test module_pages --test pack_targets --test h0_safety`. Expected: all pass; every golden unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test action --test node --test page_change --test definition`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Refresh `schemas.json` on purpose**, as in Task 3: only `Block.on`, the form entry's `acts` and `x-actions`, page half only.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-core --test action --test source --test node --test page_change --test definition --test site --test site_edit --test changeset --test theme_scale --test public_pages --test module && cargo test -p karb-server --test binding_snapshots --test page_snapshots --test forms --test module_pages --test pack_targets --test h0_safety`. Expected: all pass; every golden unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): a form may carry an action: an intake command with its input as paths, checked at save (#670)"
@@ -851,7 +853,7 @@ pub(crate) async fn run(state: &AppState, a: &VisitorAction, client: &str, field
 
 Today's order is kept exactly (forms: closed checks, honeypot, limit, consent, run; module pages: intake and module checks, honeypot, limit, run). With the default input the data sent is exactly today's (`intake_values` minus `page` and `consent`, plus `consent` on a form and `page` where the record has it); with a declared `input` only the mapped fields are sent, and errors at `/data/<intake field>` are shown on the posted field that fed it. The visitor's actor stays `Actor::visitor(state.modules.intake_perms())`. Nothing the visitor typed is logged (codes only, as today).
 
-- [ ] **Step 1: Write the failing tests** in `crates/server/tests/binding_action.rs`
+- [x] **Step 1: Write the failing tests** in `crates/server/tests/binding_action.rs`
 
 ```rust
 #[tokio::test] async fn forms_rs_names_no_block_type() { /* include_str! of forms.rs has no "\"form\"" */ }
@@ -875,10 +877,10 @@ Today's order is kept exactly (forms: closed checks, honeypot, limit, consent, r
 #[tokio::test] async fn a_disabled_module_closes_a_declared_action() { /* leads off -> 404 closed */ }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test binding_action --test binding_snapshots --test forms --test module_pages --test pack_targets --test h0_safety --test language_public --test page_snapshots --test booking_flow`. Expected: all pass; `form_outcomes.txt` unchanged.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test binding_action`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-server --test binding_action --test binding_snapshots --test forms --test module_pages --test pack_targets --test h0_safety --test language_public --test page_snapshots --test booking_flow`. Expected: all pass; `form_outcomes.txt` unchanged.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): one visitor path runs a form block's and a module page's action (#670)"
@@ -911,7 +913,7 @@ pub(crate) fn field_errors(e: &FieldErrors, lang: Lang, shown: impl Fn(&str) -> 
 
 The generated file is `{ "<code>": { "fa": "...", "en": "..." }, ..., "": { "fa": <err_value fa>, "en": <err_value en> } }` (the empty key is the fallback), pretty-printed, sorted. In the dashboard, `FIELDS` drops its own `required`, `maxLength` and `phone` rows and takes them from the file for both languages; `FIELD_FALLBACK` and `MIN_LENGTH_EMPTY` (`minLength`) come from the file; `MIN_LENGTH_SHORT` stays the dashboard's own (a dashboard-only wording for a minimum above 1). Persian text does not change; English changes for `maxLength`, `phone` and the fallback (B11): search the dashboard tests for the three old English strings and update each with the reason.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/server/tests/field_messages.rs
@@ -930,11 +932,11 @@ it('the visitor codes come from the shared table', ...)   // fieldMessage('phone
 it('the persian messages did not change', ...)            // required, maxLength, phone, minLength(1), fallback: today's five strings
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test field_messages && pnpm -C web/dashboard test -- messages`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Generate the dashboard's copy on purpose.** `UPDATE_FIXTURES=1 cargo test -p karb-server --test field_messages`, then read the file: six entries, Persian equal to the dashboard's strings of today.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-server --test field_messages --test forms --test booking_flow --test booking_language --test binding_snapshots --test module_pages && pnpm -C web/dashboard test && pnpm -C web/dashboard check`. Expected: all pass; `form_outcomes.txt` unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test field_messages && pnpm -C web/dashboard test -- messages`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Generate the dashboard's copy on purpose.** `UPDATE_FIXTURES=1 cargo test -p karb-server --test field_messages`, then read the file: six entries, Persian equal to the dashboard's strings of today.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-server --test field_messages --test forms --test booking_flow --test booking_language --test binding_snapshots --test module_pages && pnpm -C web/dashboard test && pnpm -C web/dashboard check`. Expected: all pass; `form_outcomes.txt` unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates web/dashboard && git commit -m "feat(site): one table of field messages for forms, module pages, booking and the dashboard (#670)"
@@ -944,9 +946,9 @@ git add crates web/dashboard && git commit -m "feat(site): one table of field me
 
 No new mechanism: this task reads the whole write path once more and closes any hole it finds in the kernel or the server, never in a test.
 
-- [ ] **Step 1:** Run `cargo test -p karb-server --test h0_safety --test binding_action --test forms --test module_pages && cargo test -p karb-core --test action`. Expected: all pass.
-- [ ] **Step 2:** Read `crates/server/src/action.rs` against the five checks of row 2 (closed, honeypot, limit, consent, actor) and write in the pull request, for each, the line that does it and the test that proves it.
-- [ ] **Step 3:** Confirm by search that nothing else runs `<x>.intake` for a visitor: `grep -rn "\.intake\"" crates/server/src` lists only `action.rs` and the unchanged booking and end-user paths (which run their own reviewed visitor commands, not intake). Record the output in the pull request.
+- [x] **Step 1:** Run `cargo test -p karb-server --test h0_safety --test binding_action --test forms --test module_pages && cargo test -p karb-core --test action`. Expected: all pass.
+- [x] **Step 2:** Read `crates/server/src/action.rs` against the five checks of row 2 (closed, honeypot, limit, consent, actor) and write in the pull request, for each, the line that does it and the test that proves it.
+- [x] **Step 3:** Confirm by search that nothing else runs `<x>.intake` for a visitor: `grep -rn "\.intake\"" crates/server/src` lists only `action.rs` and the unchanged booking and end-user paths (which run their own reviewed visitor commands, not intake). Record the output in the pull request.
 
 ### Task 14: The assistant and the dashboard set an action
 
@@ -959,7 +961,7 @@ The sentence: "A form may carry on.submit {command, input}: command is <target>.
 - **Action form.** Under a block whose entry has `acts`, a closed `<details>` «عمل فرم» showing the command as a select over `x-actions` (only the entry whose record equals the block's `target`, so in practice one) and, read only, the current `input` as a list of «فیلد ← خانهٔ فرم» rows. Setting the command writes `on.submit.command`; clearing it removes `on`. Editing `input` in the editor waits for form fields as nodes (map stage 5); the editor keeps an `input` it did not write.
 - **The diff and the card** as in Task 7, for `on` (label «عمل»).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[tokio::test] async fn the_assistant_can_set_an_action() {
@@ -976,9 +978,9 @@ it('an action change is shown on the card', ...)
 test('page editor: an action is sent as an on operation', ...)
 ```
 
-- [ ] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
-- [ ] **Step 3: Screenshots** as Task 7 Step 5, for page-editor baselines with a form block.
-- [ ] **Step 4: Commit**
+- [x] **Step 2: Run, see fail, implement, run.** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test binding_action --test agent_api && pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles`. Expected: all pass.
+- [x] **Step 3: Screenshots** as Task 7 Step 5, for page-editor baselines with a form block. (Run in Docker under the lock: the dashboard suite passed, 532 tests, and the site suite passed, 26 tests, with no baseline changed: the page-editor baselines show the conversation since #654.)
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates web/dashboard && git commit -m "feat(dashboard): the owner and the assistant set a form's action; the card shows it (#670)"
@@ -986,11 +988,11 @@ git add crates web/dashboard && git commit -m "feat(dashboard): the owner and th
 
 ### Task 15: Records and the line limit of 4b; the draft pull request
 
-- [ ] **Step 1: Set the limit to what 4b added**, as in Task 8, against `origin/feat/ui-binding`. Comment: "Raised to N by Action, a form's intake command as data (UI primitives stage 4b, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 2: Amend the ADR.** A form block (and only a block whose Definition acts) may carry `on.submit` naming `<target>.intake` and its input as paths into the posted form; paths are the only expressions; one visitor path serves form blocks and module pages; one table of field messages serves the public site and the dashboard. Consequences: booking stays a leaf; a non-human's press waits for `Commands::submit`; `item` paths wait for repeated children.
-- [ ] **Step 3: Ledger.** `KERNEL.md` under Proposed: "Action: what a page block runs" ([ADR 00NN], #670), consumers "the form block; module pages' request forms".
-- [ ] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test action --test source --test node --test page_change --test definition`. Expected: all pass.
-- [ ] **Step 5: Commit, push, open the draft**
+- [x] **Step 1: Set the limit to what 4b added**, as in Task 8, against `origin/feat/ui-binding`. Comment: "Raised to N by Action, a form's intake command as data (UI primitives stage 4b, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 2: Amend the ADR.** A form block (and only a block whose Definition acts) may carry `on.submit` naming `<target>.intake` and its input as paths into the posted form; paths are the only expressions; one visitor path serves form blocks and module pages; one table of field messages serves the public site and the dashboard. Consequences: booking stays a leaf; a non-human's press waits for `Commands::submit`; `item` paths wait for repeated children.
+- [x] **Step 3: Ledger.** `KERNEL.md` under Proposed: "Action: what a page block runs" ([ADR 00NN], #670), consumers "the form block; module pages' request forms".
+- [x] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test action --test source --test node --test page_change --test definition`. Expected: all pass.
+- [x] **Step 5: Commit, push, open the draft**
 
 ```bash
 git add docs KERNEL.md crates/core/tests/architecture.rs

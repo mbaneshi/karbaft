@@ -4,6 +4,7 @@
 
 use karb_core::command::FieldErrors;
 use karb_core::sdk::{PageFuture, Read};
+use karb_core::site::action;
 use karb_core::site::change::{ChangeOp, KINDS, PageFields, apply, apply_tree};
 use karb_core::site::node::{self, Node, ROOT_ID};
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
@@ -64,6 +65,10 @@ fn stand_in_posts() {
         },
     )
     .unwrap();
+    // And a stand-in for the leads module's intake record, so an action
+    // naming `lead.intake` is known.
+    let fields = ["name", "phone", "message", "consent", "page"].map(String::from);
+    action::register_intake("lead", "سرنخ", &fields);
 }
 
 fn err(p: &Page, v: Value) -> Vec<(String, String)> {
@@ -630,5 +635,42 @@ fn bind_ops_set_and_clear() {
             json!([{"op": "bind", "id": "news", "bind": {"from": "site.posts", "limit": 13}}])
         ),
         one("/doc/sections/0/blocks/0/bind/limit", "bind.limit")
+    );
+}
+
+// ---- UI primitives stage 4b: on ----
+
+#[test]
+fn on_ops_set_and_clear() {
+    stand_in_posts();
+    let p = page(&json!({"sections": [
+        {"blocks": [{"id": "f", "type": "form", "props": {"target": "lead"}}]}
+    ]}));
+    let on = json!({"submit": {"command": "lead.intake", "input": {"name": "{{form.name}}"}}});
+    let set = apply(&p, &ops(json!([{"op": "on", "id": "f", "on": on}])), None).unwrap();
+    assert_eq!(set.doc.sections[0].blocks[0].on, Some(on));
+    let cleared = apply(
+        &set,
+        &ops(json!([{"op": "on", "id": "f", "on": null}])),
+        None,
+    )
+    .unwrap();
+    assert_eq!(cleared.doc.sections[0].blocks[0].on, None);
+    // A node that does not act, the root and a section cannot carry on.
+    let h = home();
+    for id in ["hero", "", "section-1"] {
+        assert_eq!(
+            err(&h, json!([{"op": "on", "id": id, "on": {}}])),
+            one("/ops/0/on", "node.on"),
+            "{id}"
+        );
+    }
+    // What the action says is checked once, at the end.
+    assert_eq!(
+        err(
+            &p,
+            json!([{"op": "on", "id": "f", "on": {"submit": {"command": "lead.delete"}}}])
+        ),
+        one("/doc/sections/0/blocks/0/on/submit/command", "on.command")
     );
 }

@@ -111,7 +111,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// (29,012 before, 29,636 after).
 /// Raised to 30,131 by Binding, public sources a page block reads (UI primitives
 /// stage 4a, `core-change`, #670): about 490 lines (29,636 before, 30,126 after).
-const CORE_LINE_BUDGET: usize = 30_131;
+/// Raised to 30,462 by Action, what a page block runs (UI primitives stage 4b,
+/// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
+const CORE_LINE_BUDGET: usize = 30_462;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

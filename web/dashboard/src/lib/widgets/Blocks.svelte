@@ -11,6 +11,7 @@
 	import LessonHint from './LessonHint.svelte';
 	import StyleFields from './StyleFields.svelte';
 	import BindFields from './BindFields.svelte';
+	import ActionFields from './ActionFields.svelte';
 	import type { BlockDef, Errors, FieldSchema, ObjectSchema } from '$lib/types';
 
 	interface Block {
@@ -23,6 +24,8 @@
 		style?: Record<string, unknown>;
 		/** What a block that reads shows (stage 4a); absent: its props decide. */
 		bind?: Record<string, unknown>;
+		/** What a block that acts runs (stage 4b); absent: its props decide. */
+		on?: Record<string, unknown>;
 	}
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
 	type Band = keyof typeof BAND_LABELS;
@@ -64,6 +67,10 @@
 	function bindWrite(block: Block, bind: Record<string, unknown> | undefined) {
 		if (bind) block.bind = bind;
 		else delete block.bind;
+	}
+	function onWrite(block: Block, on: Record<string, unknown> | undefined) {
+		if (on) block.on = on;
+		else delete block.on;
 	}
 	/** The public source a block that reads names, as the schema lists it. */
 	const sourceOf = (def: BlockDef | undefined) => (field['x-sources'] ?? []).find((s) => s.name === def?.reads?.source);
@@ -272,6 +279,15 @@
 							source={sourceOf(def)!}
 							read={() => block.bind}
 							write={(b) => bindWrite(block, b)}
+						/>
+					{/if}
+					{#if def?.acts}
+						<ActionFields
+							idPrefix="{id}-{i}-{j}-on-"
+							actions={field['x-actions'] ?? []}
+							target={String(block.props[def.acts.target_prop] ?? '')}
+							read={() => block.on}
+							write={(o) => onWrite(block, o)}
 						/>
 					{/if}
 				</div>

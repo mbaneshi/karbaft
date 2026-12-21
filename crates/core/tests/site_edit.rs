@@ -32,6 +32,7 @@ fn form(id: &str) -> Block {
         props: json!({"target": "lead"}),
         style: None,
         bind: None,
+        on: None,
     }
 }
 
@@ -94,6 +95,7 @@ fn add_block_errors() {
         props: json!({}),
         style: None,
         bind: None,
+        on: None,
     };
     let e = add_block(&home(), None, &bad).unwrap_err();
     assert_eq!(codes(e), [("/block/type".into(), "block.type".into())]);

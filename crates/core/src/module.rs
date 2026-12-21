@@ -243,12 +243,7 @@ fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow
         }
         let has = b.templates.iter().any(|(n, _)| *n == template);
         ensure!(has, "module {id}: page {path} has no template {template}");
-        let is = |t| b.entities.iter().any(|d| d.type_ == t && d.is_intake());
-        ensure!(
-            p.intake.is_none_or(is),
-            "module {id}: page {path}: bad intake {:?}",
-            p.intake
-        );
+        crate::site::action::check_page_intake(id, path, p.intake, &b.entities)?;
     }
     for &AppMount { prefix } in &b.mounts {
         let ok = slug_ok(prefix) && !RESERVED.contains(&prefix);
@@ -491,6 +486,9 @@ impl ModuleRegistry {
             }
             for s in std::mem::take(&mut builder.sources) {
                 crate::site::source::register(&manifest.id, s)?;
+            }
+            for d in builder.entities.iter().filter(|d| d.is_intake()) {
+                crate::site::action::register_intake(&d.type_, &d.label, &d.intake_fields);
             }
             collected.push(Collected { manifest, builder });
         }

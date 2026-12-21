@@ -243,8 +243,9 @@ pub fn bind_errors(block: &Value, reads: &BlockRead) -> Vec<(String, String)> {
 /// The binding a node reads with, from its props and its own `bind`: the
 /// own `bind` when it passes [`bind_errors`] (without a limit it takes the
 /// default's), else the Definition's default from props. `None` when the
-/// Definition reads nothing or an own `bind` is invalid (the block is then
-/// skipped).
+/// Definition reads nothing, an own `bind` is invalid or a prop that feeds
+/// a filter holds a value that is not a literal (the block is then skipped:
+/// a filter that cannot be used never widens a read).
 pub fn binding_of(props: &Value, own: Option<&Value>, reads: Option<&BlockRead>) -> Option<Bind> {
     let reads = reads?;
     let limit = reads
@@ -262,10 +263,14 @@ pub fn binding_of(props: &Value, own: Option<&Value>, reads: Option<&BlockRead>)
         bind.limit = bind.limit.or(Some(limit));
         return Some(bind);
     }
-    let where_ = reads
+    let used = reads
         .where_props
         .iter()
-        .filter(|(_, p)| filters(&props[*p]))
+        .filter(|(_, p)| filters(&props[*p]));
+    if used.clone().any(|(_, p)| !literal(&props[*p])) {
+        return None;
+    }
+    let where_ = used
         .map(|(f, p)| ((*f).to_owned(), props[*p].clone()))
         .collect();
     Some(Bind {
@@ -278,18 +283,23 @@ pub fn binding_of(props: &Value, own: Option<&Value>, reads: Option<&BlockRead>)
 /// Runs a binding: the source's read with the clamped limit and the
 /// declared filters, then every item reduced to the declared fields (an
 /// item that is not an object is dropped) and the list cut to the limit.
-/// Returns `{ <key>: [items] }`. An unknown source is `NotFound`; a read
-/// that returns anything but a list is `Failed`.
+/// Returns `{ <key>: [items] }`. An unknown source, or a declared filter
+/// whose value is not a literal, is `NotFound`; a read that returns
+/// anything but a list is `Failed`.
 pub async fn read(r: &mut Read, bind: &Bind, lang: Option<Lang>) -> Result<Value, PageError> {
     let (_, decl) = source(&bind.from).ok_or(PageError::NotFound)?;
     let limit = bind
         .limit
         .unwrap_or(decl.max_limit)
         .clamp(1, decl.max_limit);
+    let declared = |k: &String| decl.filters.contains(&k.as_str());
+    if bind.where_.iter().any(|(k, v)| declared(k) && !literal(v)) {
+        return Err(PageError::NotFound);
+    }
     let filters = bind
         .where_
         .iter()
-        .filter(|(k, v)| decl.filters.contains(&k.as_str()) && literal(v) && filters(v))
+        .filter(|(k, v)| declared(k) && filters(v))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     let query = SourceQuery {

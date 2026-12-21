@@ -40,6 +40,10 @@ pub struct Block {
     /// saved before this stage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bind: Option<Value>,
+    /// What the block runs instead of its Definition's default (map stage
+    /// 4); stored and checked like `bind`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<Value>,
 }
 
 pub use crate::theme::Band;
@@ -143,8 +147,8 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
 }
 
 /// `x-blocks` (every block type, built in then module, as registered now),
-/// `x-block-groups` and `x-sources`.
-fn catalogue() -> [(&'static str, Value); 3] {
+/// `x-block-groups`, `x-sources` and `x-actions`.
+fn catalogue() -> [(&'static str, Value); 4] {
     let blocks: Vec<Value> = builtin_blocks()
         .iter()
         .map(|b| b.describe())
@@ -159,6 +163,7 @@ fn catalogue() -> [(&'static str, Value); 3] {
         ("x-blocks", Value::Array(blocks)),
         ("x-block-groups", Value::Array(groups)),
         ("x-sources", Value::Array(super::source::sources_json())),
+        ("x-actions", Value::Array(super::action::actions_json())),
     ]
 }
 
@@ -313,6 +318,7 @@ impl Entity for Page {
             let tree = page.doc.to_node();
             out.extend(node::check_limits(&tree));
             out.extend(super::source::check_binds(&tree));
+            out.extend(super::action::check_ons(&tree));
         }
         out
     }

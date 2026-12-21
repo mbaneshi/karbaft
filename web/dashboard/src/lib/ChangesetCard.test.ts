@@ -10,6 +10,7 @@ import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
 import ChangesetCard from './ChangesetCard.svelte';
 import type { ChangesetView } from './types';
+import { UI } from '$lib/messages/ui';
 
 const page = (title: string) => ({
 	slug: 'home',
@@ -168,5 +169,24 @@ describe('ChangesetCard', () => {
 		const row = screen.getByTestId('bind-grid');
 		expect(row).toHaveTextContent('داده‌ها');
 		expect(row).toHaveTextContent('{"from":"shop.products","limit":2}');
+	});
+
+	it('an action change is shown on the card', () => {
+		const contact = (on?: Record<string, unknown>) => ({
+			slug: 'contact',
+			title: 'تماس',
+			published: true,
+			doc: { sections: [{ blocks: [{ id: 'f', type: 'form', props: { target: 'lead' }, ...(on ? { on } : {}) }] }] }
+		});
+		const on = { submit: { command: 'lead.intake', input: { name: '{{form.name}}' } } };
+		render(ChangesetCard, {
+			changeset: view({
+				changes: [{ page_id: 'p1', slug: 'contact', base_version: 1, before: contact(), after: contact(on) }]
+			})
+		});
+		const row = screen.getByTestId('on-f');
+		expect(row).toHaveTextContent(UI.actData);
+		expect(row).toHaveTextContent('lead.intake');
+		expect(row).toHaveTextContent('{{form.name}}');
 	});
 });

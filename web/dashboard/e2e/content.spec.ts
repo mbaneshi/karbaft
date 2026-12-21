@@ -812,6 +812,63 @@ test('page editor: a binding is sent as a bind operation', async ({ page, extern
 	});
 });
 
+test('page editor: an action is sent as an on operation', async ({ page, external }) => {
+	void external;
+	// A page with a contact form, and a catalogue that says the form runs an intake command.
+	const form = {
+		type: 'form',
+		label: 'فرم',
+		hint: 'فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.',
+		icon: 'file',
+		group: 'content',
+		variants: [{ id: 'default', label: 'معمولی', hint: 'خانه‌های فرم زیر هم، روی کادر.', description: '' }],
+		acts: { target_prop: 'target', posts: ['name', 'phone', 'message', 'consent'], consent_variants: ['compact'] },
+		schema: { type: 'object', properties: { target: { type: 'string', 'x-label': 'مقصد' } } }
+	};
+	const doc = PAGE_SCHEMA.properties.doc;
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: {
+			...PAGE_SCHEMA.properties,
+			doc: {
+				...doc,
+				'x-blocks': [...doc['x-blocks'], form],
+				'x-actions': [{ command: 'lead.intake', label: 'سرنخ' }]
+			}
+		}
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	const about = structuredClone(ABOUT);
+	about.doc.sections[1].blocks.push({ id: 'b-form', type: 'form', props: { target: 'lead' } } as never);
+	await mock(page, {
+		'GET /v1/modules': modules,
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const fold = page.locator('details.act').first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	await fold.getByRole('combobox', { name: /کاری که فرم انجام می‌دهد/ }).click();
+	await page.getByRole('option', { name: 'سرنخ', exact: true }).click();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [{ op: 'on', id: 'b-form', on: { submit: { command: 'lead.intake' } } }]
+	});
+});
+
 test('entity list: each row has an edit button that opens it', async ({ page, external }) => {
 	void external;
 	await mock(page);

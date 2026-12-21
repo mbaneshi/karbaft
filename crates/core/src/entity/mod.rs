@@ -194,6 +194,7 @@ impl EntityDef {
             slots: Vec::new(),
             fixtures: Vec::new(),
             reads: None,
+            acts: None,
         }
     }
 

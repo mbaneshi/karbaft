@@ -20,6 +20,7 @@ fn block(id: &str, type_: &str) -> Block {
         props: json!({}),
         style: None,
         bind: None,
+        on: None,
     }
 }
 
@@ -206,6 +207,11 @@ fn from_node_refuses_what_todays_shape_cannot_hold() {
     let mut r = base.clone();
     r.children[0].children[0].on = Some(json!({}));
     assert_eq!(codes(PageDoc::from_node(&r).unwrap_err()), ["node.on"]);
+    // A block that acts may carry on (stage 4b); its content is Page::check's.
+    let mut r = base.clone();
+    r.children[0].children[0].type_ = "form".into();
+    r.children[0].children[0].on = Some(json!({"submit": {"command": "lead.intake"}}));
+    assert!(PageDoc::from_node(&r).is_ok());
 
     let mut r = base;
     r.children[0].props = json!({"x": 1});

@@ -267,6 +267,7 @@ fn reading(id: &'static str, source: &'static str) -> ModuleBlock {
             default_limit: 1,
             where_props: &[],
         }),
+        acts: None,
     };
     b
 }

@@ -344,3 +344,62 @@ describe('data form (UI primitives stage 4a)', () => {
 		expect(screen.queryByText(UI.bindData)).toBeNull();
 	});
 });
+
+describe('action form (UI primitives stage 4b)', () => {
+	const xActions = [
+		{ command: 'lead.intake', label: 'سرنخ' },
+		{ command: 'shop_request.intake', label: 'درخواست خرید' }
+	];
+	const form: BlockDef = {
+		type: 'form',
+		label: 'فرم',
+		group: 'contact',
+		schema: { type: 'object', properties: { target: { type: 'string', 'x-label': 'مقصد' } } },
+		acts: { target_prop: 'target', posts: ['name', 'phone', 'message', 'consent'], consent_variants: ['compact'] }
+	};
+	const acting = { ...field, 'x-blocks': [...field['x-blocks'], form], 'x-actions': xActions };
+
+	async function choose(label: string, name: string) {
+		const trigger = screen.getByRole('combobox', { name: new RegExp(label) });
+		await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		const option = await screen.findByRole('option', { name });
+		await fireEvent.pointerDown(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.click(option);
+	}
+
+	it('a form has a closed action form that writes on.submit.command', async () => {
+		const value = reactive({ sections: [{ blocks: [block('f-aaaaaaaa', 'form', { target: 'lead' })] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
+		const fold = screen.getByText(UI.actForm).closest('details')!;
+		expect(fold.open).toBe(false);
+		await fireEvent.click(screen.getByText(UI.actForm));
+		await choose(UI.actCommand, 'سرنخ');
+		expect(value.sections[0].blocks[0].on).toEqual({ submit: { command: 'lead.intake' } });
+		// Only the form's own record is offered.
+		expect(screen.queryByRole('option', { name: 'درخواست خرید' })).toBeNull();
+		await choose(UI.actCommand, UI.actDefault);
+		expect('on' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('the editor keeps an input it did not write', async () => {
+		const on = { submit: { command: 'lead.intake', input: { name: '{{form.name}}', phone: '{{form.phone}}' } } };
+		const before = { sections: [{ blocks: [{ ...block('f-aaaaaaaa', 'form', { target: 'lead' }), on }] }] };
+		const value = reactive(structuredClone(before));
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
+		const summary = screen.getByText(UI.actForm);
+		await fireEvent.click(summary);
+		const rows = screen.getByRole('list', { name: UI.actInput });
+		expect(rows).toHaveTextContent('name');
+		expect(rows).toHaveTextContent('{{form.phone}}');
+		await fireEvent.click(summary);
+		expect(JSON.parse(JSON.stringify(value))).toEqual(before);
+	});
+
+	it('a block that does not act has no action form', () => {
+		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
+		expect(screen.queryByText(UI.actForm)).toBeNull();
+	});
+});

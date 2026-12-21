@@ -4,7 +4,7 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{Slot, builtin_blocks, module_block, reads_of};
+use super::blocks::{Slot, acts_of, builtin_blocks, module_block, reads_of};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{Screen, SpaceStep, WidthStep};
@@ -39,7 +39,8 @@ pub struct Node {
     /// node (`node.bind`). Its content is checked by `Page::check`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bind: Option<Value>,
-    /// Map stage 4. Refused until then (`node.on`).
+    /// What a block that acts runs (map stage 4); refused on any other
+    /// node (`node.on`). Its content is checked by `Page::check`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -328,8 +329,12 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
             "only a block that reads may bind",
         ));
     }
-    if n.on.is_some() {
-        return Err(refused("node.on", &n.id, "on waits for map stage 4"));
+    if n.on.is_some() && acts_of(&n.type_).is_none() {
+        return Err(refused(
+            "node.on",
+            &n.id,
+            "only a block that acts may carry on",
+        ));
     }
     if !style_fits(&n.type_, &n.style) {
         return Err(refused(
@@ -370,6 +375,7 @@ impl PageDoc {
                     let mut leaf = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
                     leaf.style = b.style.filter(|s| *s != Style::default());
                     leaf.bind = b.bind.clone();
+                    leaf.on = b.on.clone();
                     leaf
                 })
                 .collect();
@@ -422,6 +428,7 @@ impl PageDoc {
                     props: b.props.clone(),
                     style: b.style.filter(|s| *s != Style::default()),
                     bind: b.bind.clone(),
+                    on: b.on.clone(),
                 });
             }
             let style = s.style.unwrap_or_default();

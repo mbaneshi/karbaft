@@ -1,3 +1,4 @@
+pub mod action;
 pub mod admin;
 pub mod analytics;
 pub mod api;

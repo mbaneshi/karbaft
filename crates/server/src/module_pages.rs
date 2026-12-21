@@ -4,14 +4,15 @@
 //!   address parameters and the query string; its output is the template's
 //!   `data`, rendered inside the site's chrome. Not-found, or a module that
 //!   is switched off, shows the site's not-found page. A view writes nothing.
-//! - `POST` (only when the page names an intake entity): the page form's
-//!   honeypot and per-IP limit plus the same-origin check; the entity's
-//!   intake fields present in the form go to `<entity>.intake` as an
+//! - `POST` (only when the page names an intake entity): the same-origin
+//!   check, then the one visitor path (`crate::action`) with every intake
+//!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
 //!   anonymous visitor; success answers 303 to `<address>?sent=1`, field
 //!   errors re-render the page.
 
+use crate::action::{self, Outcome};
 use crate::app::AppState;
-use crate::forms::{self, ClientKey, Intake};
+use crate::forms::{self, ClientKey};
 use crate::language::{self, PageLang};
 use crate::public::{FormState, base_ctx, base_ctx_in, counted, not_found, server_error};
 use axum::{
@@ -26,7 +27,6 @@ use karb_core::module_db::Read;
 use karb_core::public_page::{PageError, PageInput, PublicPage, SitemapEntry};
 use karb_core::text::Lang;
 use minijinja::{Value, context};
-use serde_json::json;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::collections::BTreeMap;
@@ -220,30 +220,16 @@ async fn submit(
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
         Err(e) => server_error(state, "form redirect", &e),
     };
-    // Honeypot: pretend it worked.
-    if fields
-        .iter()
-        .any(|(k, v)| k == "website" && !v.trim().is_empty())
-    {
-        return sent();
-    }
-    if let Some(res) = forms::rate_limited(state, client).await {
-        return res;
-    }
-    let values = forms::intake_values(state, target, &fields);
-    let mut data: serde_json::Map<String, serde_json::Value> =
-        values.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
-    let def = state.modules.entity(target);
-    if def.is_some_and(|d| d.intake_fields.iter().any(|f| f == "page")) {
-        data.insert("page".to_owned(), json!(path.trim_start_matches('/')));
-    }
+    let Some(act) = action::of_module_page(target, path) else {
+        return forms::closed(state).await;
+    };
     let lang = match lane {
         Lane::Base => None,
         Lane::Lang(l, _) => Some(*l),
     };
-    match forms::run_intake(state, target, data.into(), lang).await {
-        Intake::Created => sent(),
-        Intake::Fields(errors) => {
+    match action::run(state, &act, client, &fields, lang).await {
+        Outcome::Pretend | Outcome::Created => sent(),
+        Outcome::Fields { errors, values } => {
             let form = FormState {
                 errors,
                 values,
@@ -251,7 +237,7 @@ async fn submit(
             };
             view(state, module, page, uri, input, form, lane).await
         }
-        Intake::Answer(res) => res,
+        Outcome::Answer(res) => res,
     }
 }
 
