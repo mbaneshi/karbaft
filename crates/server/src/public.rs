@@ -623,7 +623,7 @@ fn render_block(
 ) -> Option<String> {
     let module = karb_core::site::module_block(&block.type_).map(|m| m.0);
     let def = karb_core::site::builtin_blocks()
-        .iter()
+        .into_iter()
         .find(|b| b.type_ == block.type_)
         .or(module);
     let Some(def) = def else {

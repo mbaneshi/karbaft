@@ -78,7 +78,10 @@ fn builtin_blocks_keep_the_v1_four_with_their_v1_templates() {
         ("cards", "blocks/cards.html"),
         ("form", "blocks/form.html"),
     ] {
-        let def = builtin_blocks().iter().find(|b| b.type_ == type_).unwrap();
+        let def = builtin_blocks()
+            .into_iter()
+            .find(|b| b.type_ == type_)
+            .unwrap();
         assert_eq!(def.variant(None).unwrap().template, tpl);
     }
     assert!(builtin_blocks().len() >= 15);

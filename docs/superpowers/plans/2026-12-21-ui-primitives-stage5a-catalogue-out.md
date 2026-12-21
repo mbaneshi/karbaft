@@ -225,7 +225,7 @@ The kernel's own entries:
 
 `page.rs`: `catalogue()` builds `x-block-groups` from `catalogue_groups()` then `module_block_groups()`, instead of `GROUPS` then `module_block_groups()`; `x-blocks` from `builtin_blocks()` then `module_block_catalogue()`, as today. `GROUPS` stays exported in this task (Task 3 removes it).
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/catalogue.rs`. The table is process-wide and the tests of one file run on threads of one process: guard every test with `static LOCK: std::sync::Mutex<()>` and restore the table at the end of each test (re-install what you removed).
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/catalogue.rs`. The table is process-wide and the tests of one file run on threads of one process: guard every test with `static LOCK: std::sync::Mutex<()>` and restore the table at the end of each test (re-install what you removed).
 
 ```rust
 #[test] fn the_kernel_fills_the_table_once() {
@@ -258,10 +258,10 @@ The kernel's own entries:
 }
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test catalogue`. Expected: does not compile (`install`, `uninstall`, `Owner` not found).
-- [ ] **Step 3: Implement.** Replace `MODULE_BLOCKS`, `fixtures()`, `validators()` and the `OnceLock` of `all_blocks()` with the table. `block_errors` looks the entry up by type (any owner) and keeps `missing_alt` unchanged. `module_block_catalogue` and `module_block_groups` read `Owner::Module` entries in insertion order. Keep every doc comment that still holds; rewrite the one on `MODULE_BLOCKS` ("Process-wide and append-only ...") for the table: process-wide because `Page::check` is static; install and remove exist for a later loadable module; one process serves one database (ADR 0020).
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-core --test catalogue --test module_blocks --test site --test definition --test translatable --test theme_scale --test node --test page_change --lib site && cargo test -p karb-server --test catalogue_snapshots --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test blocks_catalogue --test module_blocks`. Expected: all pass; every golden unchanged (`schemas.json` and `catalogue.json` above all: the groups' order is the first thing to check if they differ).
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-core --test catalogue`. Expected: does not compile (`install`, `uninstall`, `Owner` not found).
+- [x] **Step 3: Implement.** Replace `MODULE_BLOCKS`, `fixtures()`, `validators()` and the `OnceLock` of `all_blocks()` with the table. `block_errors` looks the entry up by type (any owner) and keeps `missing_alt` unchanged. `module_block_catalogue` and `module_block_groups` read `Owner::Module` entries in insertion order. Keep every doc comment that still holds; rewrite the one on `MODULE_BLOCKS` ("Process-wide and append-only ...") for the table: process-wide because `Page::check` is static; install and remove exist for a later loadable module; one process serves one database (ADR 0020).
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-core --test catalogue --test module_blocks --test site --test definition --test translatable --test theme_scale --test node --test page_change --lib site && cargo test -p karb-server --test catalogue_snapshots --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test blocks_catalogue --test module_blocks`. Expected: all pass; every golden unchanged (`schemas.json` and `catalogue.json` above all: the groups' order is the first thing to check if they differ).
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core && git commit -m "refactor(site): one table for every block, with an owner per entry (#670)"

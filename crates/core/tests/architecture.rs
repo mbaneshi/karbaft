@@ -114,7 +114,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// primitives stage 4b, `core-change`, #670): about 331 lines (29,690
 /// before, 30,021 after), 10 of them a binding's filter that cannot be
 /// used skipping its block.
-const CORE_LINE_BUDGET: usize = 30_026;
+/// Raised to 30,244 by the block table, one table with an owner per block
+/// (UI primitives stage 5a, step one, `core-change`, #670): 218 lines (30,021
+/// before, 30,239 after), while the kernel still declares its page blocks.
+const CORE_LINE_BUDGET: usize = 30_244;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
