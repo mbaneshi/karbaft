@@ -141,6 +141,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// translation: 31,786 to 31,797), +20 (the repeat's unroll beside the
 /// expansion: 31,797 to 31,817), +13 (an unchanged save passes the update
 /// hook: 31,817 to 31,830).
+/// Packs, detach-all and the site e2e add none. Part 5c-1 in all: 30,063
+/// before, 31,830 after (+1,767); the limit is the measured size plus the
+/// old headroom of 5.
 const CORE_LINE_BUDGET: usize = 31_835;
 
 #[test]
