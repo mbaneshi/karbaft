@@ -170,6 +170,43 @@ pub async fn prune(conn: &mut SqliteConnection, now: DateTime<Utc>) -> anyhow::R
     sqlite::prune(conn, &cutoff, KEEP_NEWEST).await
 }
 
+/// The document kind of a page: the page entity's type.
+pub const PAGE: &str = "page";
+/// The document kind of the theme settings group (its id is `"theme"`).
+pub const THEME: &str = "settings:theme";
+
+/// The document kind of a settings group that keeps versions, or `None`.
+/// Only the theme does; every other group is unversioned.
+pub fn settings_kind(group: &str) -> Option<&'static str> {
+    (group == "theme").then_some(THEME)
+}
+
+/// One starting version for every page and for the theme group that have a
+/// row but no document yet (rows saved before stage 7): numbered with the
+/// row's current version, body the stored value as it is. Idempotent: a
+/// second run finds nothing to do. Runs once at boot, in one transaction,
+/// as `ctx`'s actor. Returns the number of versions written.
+pub async fn backfill(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<u64> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut rows = sqlite::unversioned_pages(&mut tx).await?;
+    rows.extend(sqlite::unversioned_theme(&mut tx).await?);
+    let n = rows.len() as u64;
+    for (kind, id, version, text) in rows {
+        let body: Value = serde_json::from_str(&text)
+            .map_err(|e| anyhow::anyhow!("stored {kind} {id} is corrupt: {e}"))?;
+        let w = DocWrite {
+            kind,
+            id: &id,
+            version,
+            body: &body,
+            ops: None,
+        };
+        record_in(&mut tx, ctx, w).await?;
+    }
+    tx.commit().await?;
+    Ok(n)
+}
+
 /// Reads over the store. Writes go through the `*_in` functions only.
 #[derive(Clone)]
 pub struct Documents {

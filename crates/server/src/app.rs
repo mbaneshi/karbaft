@@ -146,6 +146,24 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Stage 7 (#725): pages and the theme saved before versions existed get
+/// one starting version each, before any lane or job can write. Idempotent:
+/// a later boot finds nothing to do. Runs as the system actor.
+async fn backfill_documents(state: &AppState) -> anyhow::Result<()> {
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let n = karb_core::document::backfill(&state.pool, &ctx).await?;
+    if n > 0 {
+        tracing::info!(versions = n, "starting document versions written");
+    }
+    Ok(())
+}
+
 /// Providers from the site config: Bale when `[bale]` is present, each
 /// `[[sms]]` and then each `[[ai]]` in file order (failover order), then
 /// Zibal when `[zibal]` is.
@@ -537,6 +555,7 @@ pub async fn build_app_with(
         None => None,
     };
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
+    backfill_documents(&state).await?;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
         crate::fleet::spawn_poller(
             &state,

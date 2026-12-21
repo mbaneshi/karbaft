@@ -705,6 +705,7 @@ impl Store {
         ctx: &Ctx,
         id: &str,
         version: i64,
+        ops: Option<&Value>,
         f: impl FnOnce(&Page) -> Result<Page, FieldErrors>,
     ) -> Result<Value, CommandError> {
         let row = self.store.get(&self.def, id).await?;
@@ -713,7 +714,10 @@ impl Store {
             .map_err(|e| CommandError::Other(anyhow::anyhow!("stored page corrupt: {e}")))?;
         let page = f(&page).map_err(CommandError::Invalid)?;
         let data = serde_json::to_value(page).map_err(|e| anyhow::anyhow!(e))?;
-        let version = self.store.update(ctx, &self.def, id, data, version).await?;
+        let version = self
+            .store
+            .update(ctx, &self.def, id, data, version, ops)
+            .await?;
         Ok(json!({"id": id, "version": version}))
     }
 }
@@ -743,8 +747,10 @@ impl Command for PageChange {
         let layout = crate::settings::layout_on_in(&mut conn).await?;
         drop(conn);
         let rules = ApplyRules { layout };
+        // The version keeps the ops as given (S7-3).
+        let kept = serde_json::to_value(ops).map_err(|e| anyhow::anyhow!(e))?;
         self.0
-            .run(ctx, &i.page_id, i.version, |p| {
+            .run(ctx, &i.page_id, i.version, Some(&kept), |p| {
                 apply_with(p, ops, fields, rules)
             })
             .await
@@ -763,7 +769,9 @@ impl Command for SetBlock {
     async fn execute(&self, ctx: &Ctx, i: SetBlockInput) -> Result<Value, CommandError> {
         let (id, props) = (&i.block_id, &i.props);
         self.0
-            .run(ctx, &i.page_id, i.version, |p| set_block(p, id, props))
+            .run(ctx, &i.page_id, i.version, None, |p| {
+                set_block(p, id, props)
+            })
             .await
     }
 }
@@ -780,7 +788,9 @@ impl Command for AddBlock {
     async fn execute(&self, ctx: &Ctx, i: AddBlockInput) -> Result<Value, CommandError> {
         let (after, block) = (i.after.as_deref(), &i.block);
         self.0
-            .run(ctx, &i.page_id, i.version, |p| add_block(p, after, block))
+            .run(ctx, &i.page_id, i.version, None, |p| {
+                add_block(p, after, block)
+            })
             .await
     }
 }
