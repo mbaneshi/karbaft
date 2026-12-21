@@ -313,7 +313,7 @@ The move, character for character:
 
 Every server test that reads `builtin_blocks()` or `all_blocks()` before building an app (search `crates/server/tests` for both names and read each use) calls `karb_modules::install_catalogue()` first; otherwise the list is empty and the test may pass on nothing. `page_snapshots.rs` and `scale_snapshots.rs` build the app first (checked on the 3a base): confirm it on yours.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/catalogue.rs (besides the moved tests; under the file's LOCK)
@@ -335,10 +335,10 @@ Every server test that reads `builtin_blocks()` or `all_blocks()` before buildin
 
 In Task 2, `crates/core/tests/catalogue.rs` relied on the kernel filling the table itself; from this task on, each of its tests calls `karb_module_blocks::install()` first (Task 4 adds the dev-dependency; do Task 4 Step 2 for this file now), and `the_kernel_fills_the_table_once` becomes `the_kernel_fills_only_the_chrome`: under the lock, `uninstall()`, then `all_blocks()` lists exactly `header`, `footer`, then `install()` again.
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test catalogue_install`. Expected: does not compile (`karb_modules::install_catalogue` not found).
-- [ ] **Step 3: Implement**, then delete the moved code from the kernel and the `kernel_page_catalogue` call.
-- [ ] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-module-blocks && cargo test -p karb-core --test catalogue --test sdk_boundary --test architecture --lib && cargo test -p karb-server --test catalogue_install --test catalogue_snapshots --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test blocks_catalogue --test module_blocks --test public_site --test forms --test booking_flow --test demo_packs --test cli`. Expected: all pass; every golden unchanged. The kernel's integration tests (`cargo test -p karb-core` beyond the three named) fail here with `block.unknown`: Task 4 fixes them. Do not commit a red kernel suite as the end of the part, but this intermediate commit may carry them red if the message says so; better, do Task 4 before committing if the two fit in one sitting.
-- [ ] **Step 5: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test catalogue_install`. Expected: does not compile (`karb_modules::install_catalogue` not found).
+- [x] **Step 3: Implement**, then delete the moved code from the kernel and the `kernel_page_catalogue` call.
+- [x] **Step 4: Run them and see them pass, and nothing else move.** `cargo test -p karb-module-blocks && cargo test -p karb-core --test catalogue --test sdk_boundary --test architecture --lib && cargo test -p karb-server --test catalogue_install --test catalogue_snapshots --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test blocks_catalogue --test module_blocks --test public_site --test forms --test booking_flow --test demo_packs --test cli`. Expected: all pass; every golden unchanged. The kernel's integration tests (`cargo test -p karb-core` beyond the three named) fail here with `block.unknown`: Task 4 fixes them. Do not commit a red kernel suite as the end of the part, but this intermediate commit may carry them red if the message says so; better, do Task 4 before committing if the two fit in one sitting.
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates themes Cargo.lock && git commit -m "refactor(site): the seventeen page blocks move into crates/modules/blocks and install through the SDK (#670)"
@@ -351,10 +351,10 @@ git add crates themes Cargo.lock && git commit -m "refactor(site): the seventeen
 
 The edit in each: `karb_module_blocks::install();` as the first line of the file's setup helper (`setup`, `boot`, or the helper each file has) and of every `#[test]` that has no helper. Nothing else changes in these files: no assertion is edited, added or removed. If decision C5 fell to (b) in Task 0 Step 4, move instead each test function that needs the catalogue, unchanged, into `crates/modules/blocks/tests/kernel_<file>.rs`, and say so in the pull request.
 
-- [ ] **Step 1: Run the whole kernel suite and list what fails.** `cargo test -p karb-core 2>&1 | grep -E "^test .* FAILED|panicked"`. Expected: failures in the files above, each `block.unknown` or an empty catalogue.
-- [ ] **Step 2: Add the line, file by file**, rerunning each file (`cargo test -p karb-core --test <file>`) until it passes.
-- [ ] **Step 3: Run everything once more.** `cargo test -p karb-core && cargo test -p karb-module-blocks && cargo test -p karb-server --test catalogue_snapshots --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test changesets_api --test agent_api`. Expected: all pass; every golden unchanged.
-- [ ] **Step 4: Commit**
+- [x] **Step 1: Run the whole kernel suite and list what fails.** `cargo test -p karb-core 2>&1 | grep -E "^test .* FAILED|panicked"`. Expected: failures in the files above, each `block.unknown` or an empty catalogue.
+- [x] **Step 2: Add the line, file by file**, rerunning each file (`cargo test -p karb-core --test <file>`) until it passes.
+- [x] **Step 3: Run everything once more.** `cargo test -p karb-core && cargo test -p karb-module-blocks && cargo test -p karb-server --test catalogue_snapshots --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test changesets_api --test agent_api`. Expected: all pass; every golden unchanged.
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates && git commit -m "test(kernel): the kernel's tests read the block catalogue the crate installs (#670)"

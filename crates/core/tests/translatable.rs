@@ -40,6 +40,7 @@ fn tr(pairs: &[(&str, &str, &str)]) -> Translation {
 
 #[test]
 fn page_fields_lists_only_marked_props() {
+    karb_module_blocks::install();
     let fields = page_fields(&page());
     let paths: Vec<String> = fields.iter().map(|(p, _)| p.clone()).collect();
     assert_eq!(
@@ -83,6 +84,7 @@ fn merge_flags_missing_and_stale() {
 
 #[test]
 fn apply_page_replaces_only_translated_strings() {
+    karb_module_blocks::install();
     let p = page();
     let base = page_fields(&p);
     let t = tr(&[
@@ -164,6 +166,7 @@ fn first_titles(p: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn reordering_list_items_keeps_each_translation_with_its_text() {
+    karb_module_blocks::install();
     let before = cards_page(json!([{"title": "یک"}, {"title": "دو"}]));
     let t = tr(&[
         (&item_path("title", "یک"), "One", "یک"),
@@ -183,6 +186,7 @@ fn reordering_list_items_keeps_each_translation_with_its_text() {
 
 #[test]
 fn deleting_a_list_item_drops_only_its_path() {
+    karb_module_blocks::install();
     let p = cards_page(json!([{"title": "یک"}]));
     let paths: Vec<String> = page_fields(&p).into_iter().map(|(p, _)| p).collect();
     assert_eq!(paths, [item_path("title", "یک")]);
@@ -190,6 +194,7 @@ fn deleting_a_list_item_drops_only_its_path() {
 
 #[test]
 fn identical_item_texts_share_one_path() {
+    karb_module_blocks::install();
     let p = cards_page(json!([{"title": "همان"}, {"title": "همان"}]));
     let t = tr(&[(&item_path("title", "همان"), "Same", "همان")]);
     assert_eq!(page_fields(&p).len(), 1);
@@ -200,6 +205,7 @@ fn identical_item_texts_share_one_path() {
 
 #[test]
 fn an_edited_base_text_shows_as_missing_not_as_the_old_translation() {
+    karb_module_blocks::install();
     let t = tr(&[(&item_path("title", "قدیم"), "Old", "قدیم")]);
     let mut p = cards_page(json!([{"title": "جدید"}]));
     let m = merge(&page_fields(&p), &t);
@@ -220,6 +226,7 @@ fn blank_item_text_is_not_a_field() {
 
 #[test]
 fn links_sources_and_ids_are_never_translatable() {
+    karb_module_blocks::install();
     let p = json!({"slug": "x", "title": "ت", "published": true, "doc": {"sections": [{"blocks": [
         {"id": "a1", "type": "actions", "props": {"buttons": [{"label": "تماس", "kind": "call", "href": "tel:0912"}]}},
         {"id": "g1", "type": "gallery", "props": {"items": [{"image_src": "/media/a", "image_alt": "عکس"}]}},
@@ -285,6 +292,7 @@ const BEFORE: &[(&str, &[&str], Lists)] = &[
 
 #[test]
 fn the_schema_marks_match_the_table_they_replace() {
+    karb_module_blocks::install();
     use karb_core::definition::Translatable;
     use karb_core::site::blocks::block_translatable;
     let owned = |xs: &[&str]| xs.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();

@@ -84,6 +84,7 @@ pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{BlockData, BlockDef, ModuleBlock, Slot, Variant};
 pub use crate::text::Lang;
@@ -119,6 +120,13 @@ pub mod outbox {
 /// module's tests of its own sources).
 pub mod source {
     pub use crate::site::source::{Bind, bind_errors, binding_of, read, source};
+}
+
+/// The base block catalogue: the page blocks every site has
+/// (`crates/modules/blocks`). Installed once at boot; a module adds its own
+/// blocks with `ModuleBuilder::block`.
+pub mod catalogue {
+    pub use crate::site::blocks::{Catalogue, install, uninstall};
 }
 
 /// The Jalali calendar and Persian digits.

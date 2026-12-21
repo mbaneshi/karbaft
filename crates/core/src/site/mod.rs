@@ -13,7 +13,7 @@ pub mod theme;
 pub mod translatable;
 
 pub use blocks::{
-    BlockData, BlockDef, Catalogue, GROUPS, ModuleBlock, Owner, Slot, Variant, acts_of, all_blocks,
+    BlockData, BlockDef, Catalogue, ModuleBlock, Owner, Slot, Variant, acts_of, all_blocks,
     block_def, block_errors, builtin_blocks, catalogue_groups, install, module_block,
     module_block_catalogue, module_block_groups, props_valid, reads_of, remove_module_blocks,
     uninstall,

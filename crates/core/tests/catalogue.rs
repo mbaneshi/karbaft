@@ -3,7 +3,10 @@
 //! the base catalogue is installed and removed as one declaration.
 //!
 //! The table is process-wide and the tests of this file run on threads of
-//! one process: each holds `LOCK` and leaves the table as it found it.
+//! one process: each holds `LOCK`, installs the base catalogue the crate
+//! declares (`karb_module_blocks`) and leaves the table as it found it.
+//! The catalogue's own tests, which were in `site/blocks.rs` before the
+//! catalogue left the kernel, are at the end.
 
 use karb_core::command::Commands;
 use karb_core::db;
@@ -22,7 +25,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 static LOCK: Mutex<()> = Mutex::new(());
 
 fn lock() -> MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    karb_module_blocks::install();
+    g
 }
 
 const PAGE_TYPES: [&str; 17] = [
@@ -101,15 +106,44 @@ fn without_base(f: impl FnOnce()) {
 }
 
 #[test]
-fn the_kernel_fills_the_table_once() {
+fn the_kernel_fills_only_the_chrome() {
+    let _g = lock();
+    without_base(|| {
+        assert_eq!(types(), ["header", "footer"]);
+        assert_eq!(block_def("header").unwrap().slot, Slot::Header);
+        assert!(block_def("hero").is_none());
+    });
+}
+
+#[test]
+fn the_crate_installs_what_the_kernel_had() {
     let _g = lock();
     let mut want: Vec<&str> = PAGE_TYPES.to_vec();
     want.extend(["header", "footer"]);
     assert_eq!(types(), want);
-    assert_eq!(types(), want);
     let page: Vec<&str> = builtin_blocks().iter().map(|b| b.type_).collect();
     assert_eq!(page, PAGE_TYPES);
-    assert_eq!(block_def("header").unwrap().slot, Slot::Header);
+    let variants: usize = builtin_blocks().iter().map(|b| b.variants.len()).sum();
+    assert_eq!(variants, 35);
+    assert_eq!(
+        catalogue_groups(),
+        [
+            ("intro", "معرفی"),
+            ("content", "محتوا"),
+            ("media", "تصویر"),
+            ("trust", "اعتماد"),
+            ("contact", "تماس و اقدام"),
+            ("chrome", "سربرگ و پانویس"),
+        ]
+    );
+}
+
+#[test]
+fn install_twice_is_a_no_op() {
+    let _g = lock();
+    karb_module_blocks::install();
+    karb_module_blocks::install();
+    assert_eq!(builtin_blocks().len(), 17);
 }
 
 #[test]
@@ -312,4 +346,81 @@ fn a_page_naming_a_removed_type_is_refused() {
     assert!(!Page::check(&page).contains(&unknown));
     without_base(|| assert!(Page::check(&page).contains(&unknown)));
     assert!(!Page::check(&page).contains(&unknown));
+}
+
+// --- the catalogue's own tests (from `site/blocks.rs`) --------------------
+
+#[test]
+fn every_block_has_variants_fixture_and_a_known_group() {
+    let _g = lock();
+    let groups = catalogue_groups();
+    for b in all_blocks() {
+        assert!(!b.variants.is_empty(), "{}", b.type_);
+        assert!(groups.iter().any(|(g, _)| *g == b.group), "{}", b.type_);
+        assert_eq!(
+            block_errors(b.type_, b.fixture()),
+            Some(vec![]),
+            "fixture of {}",
+            b.type_
+        );
+        let mut ids: Vec<_> = b.variants.iter().map(|v| v.id).collect();
+        ids.dedup();
+        assert_eq!(
+            ids.len(),
+            b.variants.len(),
+            "{}: duplicate variant",
+            b.type_
+        );
+    }
+    assert!(
+        all_blocks().iter().all(|b| !b.fixture().is_null()),
+        "one fixture per block type"
+    );
+}
+
+#[test]
+fn every_block_and_layout_has_a_persian_hint() {
+    let _g = lock();
+    let persian = |h: &str| !h.is_empty() && !h.chars().any(|c| c.is_ascii_alphabetic());
+    for b in all_blocks() {
+        assert!(persian(b.hint), "{}: hint", b.type_);
+        for v in b.variants {
+            assert!(persian(v.hint), "{}/{}: hint", b.type_, v.id);
+        }
+    }
+}
+
+#[test]
+fn page_catalogue_excludes_chrome() {
+    let _g = lock();
+    assert!(builtin_blocks().iter().all(|b| b.slot == Slot::Page));
+}
+
+#[test]
+fn image_needs_alt_text() {
+    let _g = lock();
+    let e = block_errors(
+        "gallery",
+        &json!({"items": [{"image_src": "/a.png", "image_alt": " "}]}),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        [("/items/0/image_alt".to_owned(), "required".to_owned())]
+    );
+    let e = block_errors("hero", &json!({"title": "x", "image_src": "/a.png"})).unwrap();
+    assert_eq!(e, [("/image_alt".to_owned(), "required".to_owned())]);
+    assert_eq!(
+        block_errors("hero", &json!({"title": "x"})).unwrap(),
+        Vec::<(String, String)>::new()
+    );
+}
+
+#[test]
+fn variant_lookup() {
+    let _g = lock();
+    let hero = block_def("hero").unwrap();
+    assert_eq!(hero.variant(None).unwrap().id, "centered");
+    assert_eq!(hero.variant(Some("split")).unwrap().id, "split");
+    assert!(hero.variant(Some("nope")).is_none());
 }

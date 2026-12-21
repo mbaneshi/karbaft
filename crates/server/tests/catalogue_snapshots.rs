@@ -189,6 +189,7 @@ async fn block_validation_is_unchanged() {
 #[test]
 fn every_catalogue_template_is_in_the_default_theme() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default");
+    karb_modules::install_catalogue();
     let mut n = 0;
     for b in all_blocks() {
         for v in b.variants {
@@ -197,5 +198,5 @@ fn every_catalogue_template_is_in_the_default_theme() {
             n += 1;
         }
     }
-    assert!(n > 0, "no templates were checked");
+    assert_eq!(n, 39, "every variant of the 19 built-in types");
 }

@@ -271,6 +271,7 @@ fn every_block_template_has_its_id_and_the_block_class() {
         env!("CARGO_MANIFEST_DIR")
     );
     let html = std::fs::read_to_string(path).unwrap();
+    karb_modules::install_catalogue();
     let catalogue = karb_core::site::blocks::builtin_blocks();
     let mut seen = 0;
     for def in catalogue
