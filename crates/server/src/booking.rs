@@ -17,7 +17,7 @@
 //! SMS fails the hold is released at once. Wrong codes are limited per
 //! client address.
 
-use crate::action::field_message_in;
+use crate::action::{self, field_message};
 use crate::app::AppState;
 use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
@@ -674,21 +674,15 @@ async fn questions(state: &AppState, service: Option<&str>) -> Vec<serde_json::V
         .unwrap_or_default()
 }
 
-/// Hold's field errors as `{form field: Persian message}`: `/data/name`,
-/// `/data/mobile` and `/data/answers/<key>` (shown on `q_<i>`).
+/// Hold's field errors as `{form field: message}`: `/data/name`,
+/// `/data/mobile` and `/data/answers/<key>` (shown on `q_<i>`), worded by
+/// the one table.
 fn field_errors(e: &FieldErrors, keys: &[String]) -> BTreeMap<String, String> {
-    e.codes
-        .iter()
-        .filter_map(|(pointer, code)| {
-            let rest = pointer.strip_prefix("/data/")?;
-            let field = match rest.split_once('/') {
-                Some(("answers", key)) => format!("q_{}", keys.iter().position(|k| k == key)?),
-                None if rest == "name" || rest == "mobile" => rest.to_owned(),
-                _ => return None,
-            };
-            Some((field, field_message_in(cur(), code).to_owned()))
-        })
-        .collect()
+    action::field_errors(e, cur(), |rest| match rest.split_once('/') {
+        Some(("answers", key)) => Some(format!("q_{}", keys.iter().position(|k| k == key)?)),
+        None if rest == "name" || rest == "mobile" => Some(rest.to_owned()),
+        _ => None,
+    })
 }
 
 pub async fn hold(
@@ -768,8 +762,7 @@ pub async fn hold(
         } else {
             "maxLength"
         };
-        let errors =
-            BTreeMap::from([("name".to_owned(), field_message_in(cur(), code).to_owned())]);
+        let errors = BTreeMap::from([("name".to_owned(), field_message(cur(), code).to_owned())]);
         return crate::forms::render_in_lang(&state, &page, &rerender(errors), cur()).await;
     }
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);

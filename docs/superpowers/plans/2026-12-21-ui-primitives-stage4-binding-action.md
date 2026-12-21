@@ -913,7 +913,7 @@ pub(crate) fn field_errors(e: &FieldErrors, lang: Lang, shown: impl Fn(&str) -> 
 
 The generated file is `{ "<code>": { "fa": "...", "en": "..." }, ..., "": { "fa": <err_value fa>, "en": <err_value en> } }` (the empty key is the fallback), pretty-printed, sorted. In the dashboard, `FIELDS` drops its own `required`, `maxLength` and `phone` rows and takes them from the file for both languages; `FIELD_FALLBACK` and `MIN_LENGTH_EMPTY` (`minLength`) come from the file; `MIN_LENGTH_SHORT` stays the dashboard's own (a dashboard-only wording for a minimum above 1). Persian text does not change; English changes for `maxLength`, `phone` and the fallback (B11): search the dashboard tests for the three old English strings and update each with the reason.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/server/tests/field_messages.rs
@@ -932,11 +932,11 @@ it('the visitor codes come from the shared table', ...)   // fieldMessage('phone
 it('the persian messages did not change', ...)            // required, maxLength, phone, minLength(1), fallback: today's five strings
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test field_messages && pnpm -C web/dashboard test -- messages`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Generate the dashboard's copy on purpose.** `UPDATE_FIXTURES=1 cargo test -p karb-server --test field_messages`, then read the file: six entries, Persian equal to the dashboard's strings of today.
-- [ ] **Step 5: Run them and see them pass.** `cargo test -p karb-server --test field_messages --test forms --test booking_flow --test booking_language --test binding_snapshots --test module_pages && pnpm -C web/dashboard test && pnpm -C web/dashboard check`. Expected: all pass; `form_outcomes.txt` unchanged.
-- [ ] **Step 6: Commit**
+- [x] **Step 2: Run them and see them fail.** `cargo test -p karb-server --test field_messages && pnpm -C web/dashboard test -- messages`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Generate the dashboard's copy on purpose.** `UPDATE_FIXTURES=1 cargo test -p karb-server --test field_messages`, then read the file: six entries, Persian equal to the dashboard's strings of today.
+- [x] **Step 5: Run them and see them pass.** `cargo test -p karb-server --test field_messages --test forms --test booking_flow --test booking_language --test binding_snapshots --test module_pages && pnpm -C web/dashboard test && pnpm -C web/dashboard check`. Expected: all pass; `form_outcomes.txt` unchanged.
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates web/dashboard && git commit -m "feat(site): one table of field messages for forms, module pages, booking and the dashboard (#670)"

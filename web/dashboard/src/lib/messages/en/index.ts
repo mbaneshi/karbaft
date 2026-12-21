@@ -31,10 +31,8 @@ export const BASE_PROBLEMS: Record<string, string> = {
 export const PROBLEM_FALLBACK = 'Something went wrong. Try again.';
 
 export const FIELDS: Record<string, string> = {
-	maxLength: 'Longer than allowed.',
 	pattern: 'The format is not right.',
 	type: 'The type of value is not right.',
-	required: 'This field is required.',
 	additionalProperties: 'Unknown field.',
 	enum: 'Choose one of the options.',
 	minimum: 'Smaller than allowed.',
@@ -44,7 +42,6 @@ export const FIELDS: Record<string, string> = {
 	contrast: 'This colour is hard to read on its background; pick another.',
 	slug: 'An address may only contain lowercase English letters, digits and hyphens, and must not be a reserved address.',
 	'slug.taken': 'This address is already in use.',
-	phone: 'The mobile number is not valid.',
 	ref: 'The selected item was not found; choose again.',
 	'block.id': 'A block id may only contain lowercase English letters, digits and hyphens.',
 	'block.unknown': 'This block type is not known.',
@@ -59,6 +56,4 @@ export const FIELDS: Record<string, string> = {
 	'node.bind': 'This block reads no data and takes no data settings.'
 };
 
-export const FIELD_FALLBACK = 'The value is not right.';
-export const MIN_LENGTH_EMPTY = 'This field must not be empty.';
 export const MIN_LENGTH_SHORT = 'Shorter than allowed.';

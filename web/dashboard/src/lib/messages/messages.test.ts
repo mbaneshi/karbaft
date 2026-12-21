@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from '$lib/api';
 import { AGENT } from './agent';
+import codes from './field-codes.json';
 import { fieldMessage, problemMessage } from './index';
 import { UI } from './ui';
 import { PROBLEMS as USAGE_PROBLEMS } from './usage';
@@ -76,6 +77,24 @@ describe('fieldMessage', () => {
 			expect(fieldMessage(kw, 1)).not.toMatch(/[a-z]/i);
 			expect(fieldMessage(kw, 3)).not.toMatch(/[a-z]/i);
 		}
+	});
+});
+
+describe('the one table of visitor field messages', () => {
+	it('the visitor codes come from the shared table', () => {
+		expect(fieldMessage('phone')).toBe(codes.phone.fa);
+		expect(fieldMessage('required')).toBe(codes.required.fa);
+		expect(fieldMessage('maxLength')).toBe(codes.maxLength.fa);
+		expect(fieldMessage('consent')).toBe(codes.consent.fa);
+		expect(fieldMessage('minLength', 1)).toBe(codes.minLength.fa);
+		expect(fieldMessage('whatever')).toBe(codes[''].fa);
+	});
+	it('the persian messages did not change', () => {
+		expect(fieldMessage('required')).toBe('این خانه لازم است.');
+		expect(fieldMessage('maxLength')).toBe('بلندتر از حد مجاز است.');
+		expect(fieldMessage('phone')).toBe('شمارهٔ موبایل درست نیست.');
+		expect(fieldMessage('minLength', 1)).toBe('این خانه نباید خالی باشد.');
+		expect(fieldMessage('whatever')).toBe('مقدار درست نیست.');
 	});
 });
 

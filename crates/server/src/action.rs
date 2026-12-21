@@ -127,7 +127,7 @@ pub(crate) async fn run(
     if a.asks_consent && !consent {
         let errors = BTreeMap::from([(
             "consent".to_owned(),
-            t(lang_or_base, "err_consent").to_owned(),
+            field_message(lang_or_base, "consent").to_owned(),
         )]);
         return Outcome::Fields { errors, values };
     }
@@ -154,7 +154,10 @@ pub(crate) async fn run(
     match state.commands.run(&ctx, &command, input).await {
         Ok(_) => Outcome::Created,
         Err(CommandError::Invalid(e)) => {
-            let shown = |f: &str| Some(a.input.get(f).cloned().unwrap_or_else(|| f.to_owned()));
+            let shown = |path: &str| {
+                let f = path.split('/').next()?;
+                Some(a.input.get(f).cloned().unwrap_or_else(|| f.to_owned()))
+            };
             let errors = field_errors(&e, lang_or_base, shown);
             if errors.is_empty() {
                 // Codes only: messages may quote what the visitor typed.
@@ -173,23 +176,28 @@ pub(crate) async fn run(
     }
 }
 
-/// Copy for the validation codes a visitor's form can produce, in the
-/// visitor's language (Persian mirrors the dashboard's `fieldMessage`).
-pub(crate) fn field_message_in(lang: Lang, code: &str) -> &'static str {
-    t(
-        lang,
-        match code {
-            "required" => "err_required",
-            "minLength" => "err_min",
-            "maxLength" => "err_max",
-            "phone" => "err_phone",
-            _ => "err_value",
-        },
-    )
+/// The one table: a field error code a visitor can see -> its wording key
+/// in `wording.rs` (fa, ar, en). Any other code shows [`FIELD_FALLBACK`].
+/// The dashboard's rows for these codes are generated from it
+/// (`crates/server/tests/field_messages.rs`).
+pub const FIELD_CODES: &[(&str, &str)] = &[
+    ("required", "err_required"),
+    ("minLength", "err_min"),
+    ("maxLength", "err_max"),
+    ("phone", "err_phone"),
+    ("consent", "err_consent"),
+];
+pub const FIELD_FALLBACK: &str = "err_value";
+
+/// The visitor's message for a field error code, in `lang`.
+pub fn field_message(lang: Lang, code: &str) -> &'static str {
+    let key = FIELD_CODES.iter().find(|(c, _)| *c == code);
+    t(lang, key.map_or(FIELD_FALLBACK, |(_, k)| k))
 }
 
-/// `/data/<field>/...` codes to `{ shown field: message }`, `shown` naming
-/// the field the visitor sees for a data field (`None` drops it).
+/// `/data/<path>` codes to `{ shown field: message }`: `shown` names the
+/// field the visitor sees for a data path under `/data/` (`None` drops
+/// it). Forms, module pages and booking call this.
 pub(crate) fn field_errors(
     e: &FieldErrors,
     lang: Lang,
@@ -198,8 +206,8 @@ pub(crate) fn field_errors(
     e.codes
         .iter()
         .filter_map(|(pointer, code)| {
-            let field = pointer.strip_prefix("/data/")?.split('/').next()?;
-            Some((shown(field)?, field_message_in(lang, code).to_owned()))
+            let field = shown(pointer.strip_prefix("/data/")?)?;
+            Some((field, field_message(lang, code).to_owned()))
         })
         .collect()
 }
@@ -215,6 +223,7 @@ mod tests {
         e.insert("/data/phone".into(), "phone".into(), "x".into());
         e.insert("/data/message".into(), "maxLength".into(), "x".into());
         let m = field_errors(&e, Lang::Fa, |f| Some(f.to_owned()));
+        assert_eq!(m.len(), 3);
         assert_eq!(m["name"], "این خانه نباید خالی باشد.");
         assert_eq!(m["phone"], "شمارهٔ موبایل درست نیست.");
         assert_eq!(m["message"], "بلندتر از حد مجاز است.");
