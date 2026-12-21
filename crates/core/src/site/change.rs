@@ -698,6 +698,10 @@ fn ops_schema(g: &mut SchemaGenerator) -> Schema {
         .filter(|p| p.region == super::composition::Region::Page)
         .map(|p| {
             let variants: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
+            if has_template(&p.type_) {
+                // A twin: its schema is its block's, already in x-blocks (stage 5d).
+                return json!({"type": p.type_, "version": p.version, "twin": true, "variants": variants});
+            }
             json!({"type": p.type_, "version": p.version, "label": p.label,
                    "description": p.description, "schema": p.schema, "slots": p.slots,
                    "variants": variants})

@@ -1748,3 +1748,107 @@ async fn the_assistant_sees_the_pieces() {
     assert!(mine[0]["schema"]["properties"]["title"].is_object());
     assert!(seen[0].tools.iter().any(|t| t.name == "composition__save"));
 }
+
+// Twins (UI primitives stage 5d, #670).
+
+#[tokio::test]
+async fn the_assistant_sees_the_twins() {
+    let t = setup(vec![]).await;
+    t.fake.script.lock().unwrap().push_back(text("سلام!"));
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    let tool = seen[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "page__change")
+        .unwrap();
+    let pieces = tool.parameters["properties"]["ops"]["x-compositions"]
+        .as_array()
+        .expect("x-compositions");
+    let twins: Vec<&Value> = pieces.iter().filter(|p| p["twin"] == true).collect();
+    let types: Vec<&str> = twins.iter().map(|p| p["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        types,
+        [
+            "actions",
+            "before_after",
+            "cards",
+            "hero",
+            "image_text",
+            "services",
+            "team",
+            "testimonials"
+        ]
+    );
+    for p in &twins {
+        assert_eq!(p["version"], 2, "{p}");
+        assert!(p.get("schema").is_none(), "{p}");
+        assert!(
+            p["variants"].as_array().is_some_and(|v| !v.is_empty()),
+            "{p}"
+        );
+    }
+    let hero = twins.iter().find(|p| p["type"] == "hero").unwrap();
+    assert_eq!(hero["variants"], json!(["centered", "split", "plain"]));
+    let system = &seen[0].messages[0].content;
+    assert!(system.contains("twin: true"), "{system}");
+}
+
+#[tokio::test]
+async fn the_assistant_converts_a_hero_through_a_changeset() {
+    let t = setup(vec![]).await;
+    let page_id = about(&t).await;
+    let pin = json!({"page_id": page_id, "ops": [{"op": "pin", "id": "intro", "version": 2}]})
+        .to_string();
+    // The switch off: converting is refused like adding a container.
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("page__change", &pin), text("صفحه‌ساز خاموش است.")]);
+    let out = run_turn(&t.deps, &t.agent, None, "بنر را به نسخهٔ چیدمانی ببر")
+        .await
+        .unwrap();
+    assert_eq!(out.changeset_id, None);
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert!(
+        tools[0].content.contains("layout.off"),
+        "{}",
+        tools[0].content
+    );
+    // The switch on: one changeset whose page shows the twin, nothing written.
+    t.deps
+        .commands
+        .run(
+            &t.human,
+            "settings.update",
+            json!({"group": "layout", "version": 0, "value": {"enabled": true}}),
+        )
+        .await
+        .unwrap();
+    t.fake.script.lock().unwrap().extend([
+        call("page__change", &pin),
+        text("بنر را تبدیل کردم؛ پس از تأیید شما دیده می‌شود."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "بنر را به نسخهٔ چیدمانی ببر")
+        .await
+        .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    let hero = view.changes[0].after.doc.block("intro").unwrap();
+    assert_eq!((hero.type_.as_str(), hero.version), ("hero", Some(2)));
+    let stored: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&page_id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert!(
+        !stored.contains("\"version\""),
+        "nothing is written before approval"
+    );
+}

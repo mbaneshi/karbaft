@@ -433,9 +433,9 @@ The content reducer (in the test file; no new dependency): from an HTML fragment
 
 The sentence: "Some blocks also have a version 2 built from layout primitives with the same props (x-compositions entries with twin: true): add one with version 2, or convert a stored block with pin {id, version: 2}; pin {id, version: 1} puts it back to its template. Never convert a block the owner did not ask about."
 
-- [ ] **Step 1: Write the failing tests:** `the_assistant_sees_the_twins` (the `page__change` tool's `ops` schema has eight `twin: true` entries without `schema`); `the_assistant_converts_a_hero_through_a_changeset` (switch on; the fake model calls `page__change` with `pin {id: <hero>, version: 2}`: one changeset whose preview of that page shows the twin; nothing written before approval; with the switch off: `layout.off` at the op).
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-core --test agent_turn --test definition && cargo test -p karb-server --test agent_api --test changesets_api`. Expected: pass; `the_assistant_and_the_editor_offer_the_same_ops` unchanged (twelve kinds).
-- [ ] **Step 5: Limit and commit.** `feat(agent): the assistant can place and convert twins through changesets (#670)`.
+- [x] **Step 1: Write the failing tests:** `the_assistant_sees_the_twins` (the `page__change` tool's `ops` schema has eight `twin: true` entries without `schema`); `the_assistant_converts_a_hero_through_a_changeset` (switch on; the fake model calls `page__change` with `pin {id: <hero>, version: 2}`: one changeset whose preview of that page shows the twin; nothing written before approval; with the switch off: `layout.off` at the op).
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-core --test agent_turn --test definition && cargo test -p karb-server --test agent_api --test changesets_api`. Expected: pass; `the_assistant_and_the_editor_offer_the_same_ops` unchanged (twelve kinds).
+- [x] **Step 5: Limit and commit.** `feat(agent): the assistant can place and convert twins through changesets (#670)`.
 
 Kernel lines (estimate): about +10 (change.rs +6, turn.rs +4).
 

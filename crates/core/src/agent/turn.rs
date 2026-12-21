@@ -66,6 +66,9 @@ page's own blocks, and composition.save proposes a new piece or a new version. A
 changes no page until the owner approves a pin for each use. Prices, counts and stock are never \
 written as text: show them by binding a grid or stack to a source ({from, where, limit}) whose one \
 child shows {{item.<field>}}. \
+Some blocks also have a version 2 built from layout primitives with the same props (x-compositions \
+entries with twin: true): add one with version 2, or convert a stored block with pin {id, version: \
+2}; pin {id, version: 1} puts it back to its template. Never convert a block the owner did not ask about. \
 Every edit you make is queued for the owner's approval and is not live until the owner \
 approves it; say so in your reply. \
 Page versions are handled for you: do not send a version.";
