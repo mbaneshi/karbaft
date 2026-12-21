@@ -14,12 +14,10 @@ use karb_core::command::Command;
 use karb_core::{
     auth::Actor,
     ctx::Ctx,
-    payment::{Payments, Purpose, Settlement, TopupRequest},
+    payment::{Purpose, Settlement, TopupRequest},
 };
 use serde_json::Value;
 use std::collections::HashMap;
-use std::time::Duration;
-use tokio::time::MissedTickBehavior;
 
 /// Where the payer lands after the callback; `?topup=<status>` is added.
 pub const RETURN_PATH: &str = "/admin/wallet";
@@ -122,51 +120,9 @@ async fn settled_status(state: &AppState, intent_id: &str) -> &'static str {
     }
 }
 
-/// How often stale intents are reconciled, and how old "stale" is.
-const RECONCILE_EVERY: Duration = Duration::from_secs(60);
+/// How old an open intent is before the `payment.reconcile` job asks the
+/// gateway about it.
 pub const STALE_AFTER_MINUTES: i64 = 15;
-
-/// Settles or expires intents open for more than 15 minutes. Not started
-/// without a payment provider; idle while no wallet is attached. Errors are
-/// logged and retried; a panic restarts it (H0-5).
-pub fn spawn_reconciler(state: AppState) {
-    if !state.payments.has_provider() {
-        return;
-    }
-    let tasks = state.tasks.clone();
-    crate::supervise::supervise_on(&tasks, "payment-reconcile", move || {
-        let state = state.clone();
-        async move {
-            let mut tick = tokio::time::interval(RECONCILE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                reconcile_once(&state.payments, &system_ctx(&state, "payment:reconcile")).await;
-            }
-        }
-    });
-}
-
-async fn reconcile_once(payments: &Payments, ctx: &Ctx) {
-    // Purchases need only the gateway; top-ups without a wallet stay open.
-    if !payments.has_provider() {
-        return;
-    }
-    match payments
-        .reconcile(ctx, chrono::Duration::minutes(STALE_AFTER_MINUTES))
-        .await
-    {
-        Ok(r) if r == Default::default() => {}
-        Ok(r) => tracing::info!(
-            credited = r.credited,
-            failed = r.failed,
-            expired = r.expired,
-            retry = r.retry,
-            "payment reconcile"
-        ),
-        Err(e) => tracing::warn!(error = %e, "payment reconcile failed; will retry"),
-    }
-}
 
 /// The wallet primitive (C1) behind the payments seam: a verified payment
 /// credits the wallet inside the callback's transaction (#61, #59).
