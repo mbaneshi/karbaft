@@ -457,7 +457,10 @@ fn body_errors(p: &PieceDef, body: &Node, at: &str) -> Vec<(String, String)> {
                     None => "expr.root",
                     Some(Err(())) => continue,
                     Some(Ok(list)) => {
-                        let fields = &prop(&list)["items"]["properties"];
+                        let items = &prop(&list)["items"];
+                        let at = items["$ref"].as_str().and_then(|r| r.strip_prefix('#'));
+                        let items = at.and_then(|r| p.schema.pointer(r)).unwrap_or(items);
+                        let fields = &items["properties"];
                         if fields.get(&x.segments[0]).is_some() {
                             continue;
                         }
@@ -645,9 +648,8 @@ fn expansion_errors(p: &PieceDef, body: &Node, props: &Value, at: &str) -> Vec<(
 pub fn check_body(p: &PieceDef) -> Vec<(String, String)> {
     // A twin's props are its block's, checked when the catalogue installs.
     let twin = super::blocks::block_def(&p.type_).is_some_and(|d| d.schema == p.schema);
-    let mut out = (!twin)
-        .then(|| check_props_schema(&p.schema))
-        .unwrap_or_default();
+    let mut out = check_props_schema(&p.schema);
+    out.retain(|_| !twin);
     if p.version == 0 {
         out.push(err("/version", "composition.version"));
     }

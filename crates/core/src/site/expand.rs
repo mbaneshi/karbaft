@@ -69,6 +69,32 @@ fn fill(v: &Value, props: Option<&Value>, item: Option<&Value>) -> Option<Value>
     })
 }
 
+/// `fill` of a node's props, where a path at a top-level key the node's
+/// type does not require that is empty removes the key (stage 5d); any
+/// other empty path still leaves the node out.
+fn fill_props(n: &Node, props: &Value, item: Option<&Value>) -> Option<Value> {
+    use super::blocks::{block_def, module_block};
+    let piece = n
+        .version
+        .and_then(|v| piece(&n.type_, v))
+        .map(|p| p.schema.clone());
+    let block = || block_def(&n.type_).or_else(|| module_block(&n.type_).map(|m| m.0));
+    let schema = piece
+        .or_else(|| block().map(|d| d.schema.clone()))
+        .unwrap_or_default();
+    let required = schema["required"].as_array().cloned().unwrap_or_default();
+    let mut kept = n.props.clone();
+    for (k, v) in n.props.as_object().into_iter().flatten() {
+        if v.is_string()
+            && !required.contains(&k.as_str().into())
+            && fill(v, Some(props), item).is_none()
+        {
+            kept.as_object_mut().map(|o| o.remove(k));
+        }
+    }
+    fill(&kept, Some(props), item)
+}
+
 fn body_nodes(n: &Node, at: &str, cx: &Cx) -> Vec<Node> {
     if n.type_ == SLOT {
         let name = &n.props["name"];
@@ -80,7 +106,7 @@ fn body_nodes(n: &Node, at: &str, cx: &Cx) -> Vec<Node> {
         return kids.into_iter().flat_map(|k| deep(k, cx)).collect();
     }
     let item = cx.item.map(|(v, _)| v);
-    let Some(props) = fill(&n.props, Some(cx.props), item) else {
+    let Some(props) = fill_props(n, cx.props, item) else {
         return vec![];
     };
     let suffix = cx.item.map(|(_, k)| format!("-{k}")).unwrap_or_default();

@@ -1302,3 +1302,76 @@ fn a_twin_is_checked_like_a_page() {
     assert!(e.contains("/variants/0/body/children/0/props/level"), "{e}");
     assert!(piece("hero", 9).is_none());
 }
+
+// --- paths: optional keys, list items behind $ref (stage 5d, Task 4) ---------
+
+/// A piece of type `t` with a list prop `items` of `{title, href?}` whose
+/// one item node is a heading with text `{{item.title}}` and href `{{item.href}}`.
+fn linked_list(t: &str) -> PieceDef {
+    let mut p = fixture("price_row", t);
+    p.schema = json!({"type": "object", "additionalProperties": false, "properties": {
+        "items": {"type": "array", "maxItems": 4, "items": {"type": "object", "properties": {
+            "title": {"type": "string", "maxLength": 100},
+            "href": {"type": "string", "pattern": "^(#|/|https?://|mailto:|tel:|sms:)"}}}}}});
+    p.slots.clear();
+    p.fixtures = vec![json!({"items": [{"title": "x"}]})];
+    p.variants[0].body = node(json!({"id": "list", "type": "stack", "props": {},
+        "bind": {"each": "{{props.items}}"}, "children": [
+            {"id": "h", "type": "heading", "props": {"text": "{{item.title}}", "href": "{{item.href}}", "level": 3}}]}));
+    p
+}
+
+#[test]
+fn an_empty_optional_path_drops_the_key_not_the_node() {
+    blocks();
+    let t = "lib_t_optional_list";
+    install(t_owner(), linked_list(t)).unwrap();
+    let inst = node(json!({"id": "l1", "type": t, "version": 1,
+        "props": {"items": [{"title": "بی‌پیوند"}, {"title": "با پیوند", "href": "/x"}, {"title": "تهی", "href": ""}]}}));
+    let out = expand(&inst).unwrap();
+    let hs = &out[0].children;
+    assert_eq!(hs.len(), 3);
+    assert_eq!(hs[0].props, json!({"text": "بی‌پیوند", "level": 3}));
+    assert_eq!(
+        hs[1].props,
+        json!({"text": "با پیوند", "href": "/x", "level": 3})
+    );
+    assert_eq!(hs[2].props, json!({"text": "تهی", "level": 3}));
+}
+
+#[test]
+fn an_empty_required_path_still_drops_the_node() {
+    blocks();
+    let t = "lib_t_required_list";
+    install(t_owner(), linked_list(t)).unwrap();
+    let inst = node(json!({"id": "l1", "type": t, "version": 1,
+        "props": {"items": [{"href": "/x"}, {"title": "", "href": "/y"}, {"title": "یک"}]}}));
+    let out = expand(&inst).unwrap();
+    let ids: Vec<&str> = out[0].children.iter().map(|n| n.id.as_str()).collect();
+    assert_eq!(ids, ["l1-h-3"]);
+}
+
+#[test]
+fn an_item_path_follows_a_ref() {
+    blocks();
+    let cards = karb_core::site::blocks::block_def("cards").unwrap();
+    assert!(cards.schema["properties"]["items"]["items"]["$ref"].is_string());
+    let with_item = |field: &str| {
+        let mut p = with_body(
+            "lib_t_ref_cards",
+            json!({"id": "g", "type": "grid", "props": {},
+            "bind": {"each": "{{props.items}}"}, "children": [
+                {"id": "h", "type": "heading", "props": {"text": format!("{{{{item.{field}}}}}"), "level": 3}}]}),
+        );
+        p.schema = cards.schema.clone();
+        p.fixtures = vec![cards.fixture().clone()];
+        check_body(&p)
+    };
+    let got = with_item("title");
+    assert!(got.iter().all(|(_, c)| c != "repeat.field"), "{got:?}");
+    let got = with_item("nope");
+    assert!(
+        has(&got, &format!("{B}/children/0/props/text"), "repeat.field"),
+        "{got:?}"
+    );
+}

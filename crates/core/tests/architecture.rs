@@ -151,8 +151,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// the limit is the measured size plus the old headroom of 5.
 /// Twins (UI primitives stage 5d-1, `core-change`, #670) move it by what
 /// each commit adds: +29 (an instance carries a version: 31,995 to 32,024),
-/// +64 (twins install with the catalogue: 32,024 to 32,088).
-const CORE_LINE_BUDGET: usize = 32_093;
+/// +64 (twins install with the catalogue: 32,024 to 32,088), +28 (an empty
+/// optional path drops the key; list items behind a ref: 32,088 to 32,116).
+const CORE_LINE_BUDGET: usize = 32_121;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

@@ -344,7 +344,7 @@ Kernel lines (estimate): about +55 (composition.rs `install_twins` +40 and the P
 
 **Files:** Modify `crates/core/src/site/expand.rs` (`fill` gets the node's type; a top-level key not in its type's `required` is removed when its path is empty), `crates/core/src/site/composition.rs` (`body_errors`' item fields: follow a local `"$ref": "#/$defs/<Name>"` of the list's `items` once; the same helper for `worst` if it reads items); tests in `composition.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[test] fn an_empty_optional_path_drops_the_key_not_the_node() {
@@ -363,8 +363,8 @@ Kernel lines (estimate): about +55 (composition.rs `install_twins` +40 and the P
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** The required list is read from `blocks::block_def(type)` or `module_block(type)` (`schema["required"]`); a piece type inside a body uses its piece schema. **Step 4: Run** `cargo test -p karb-core --test composition --test page_change && cargo test -p karb-server --test compositions`. Expected: pass; every 5c test unchanged.
-- [ ] **Step 5: Limit and commit.** `feat(site): an empty path on an optional prop drops the prop, not the node; list items behind a ref (#670)`.
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** The required list is read from `blocks::block_def(type)` or `module_block(type)` (`schema["required"]`); a piece type inside a body uses its piece schema. **Step 4: Run** `cargo test -p karb-core --test composition --test page_change && cargo test -p karb-server --test compositions`. Expected: pass; every 5c test unchanged.
+- [x] **Step 5: Limit and commit.** `feat(site): an empty path on an optional prop drops the prop, not the node; list items behind a ref (#670)`.
 
 Kernel lines (estimate): about +20 (expand.rs +14, composition.rs +6).
 
