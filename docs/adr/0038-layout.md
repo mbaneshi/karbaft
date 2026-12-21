@@ -1,0 +1,22 @@
+# 0038: Layout on the page: blocks hold children inside today's sections, containers declare what they hold · two-way
+
+**Status.** Accepted 2026-12-21 with the UI primitives program (#670; stage 5 index `docs/superpowers/plans/2026-12-21-ui-primitives-stage5.md`, part 5b, decisions L1 to L16; plan `docs/superpowers/plans/2026-12-21-ui-primitives-stage5b-layout.md`, decisions B1 to B22; page-model RFC `docs/superpowers/specs/2026-12-20-page-model-layout-as-data-rfc.md` §5.4, §5.5, §5.10), built in part 5b-1. A kernel change: it needs the founder's `core-change` label. The number is provisional: the next free one at the time of the PR.
+
+**Context.** Before this part a page was sections holding a flat list of blocks, and each block's arrangement was fixed by its variant's template. Every new arrangement was a new variant, a developer change; two sites in one industry looked alike. The founder asked for any website as data (2026-12-20).
+
+**Decision.**
+
+1. **One stored shape (L2).** A block may hold `children: Vec<Block>`, inside today's sections. `children` is absent on every page stored before this part, and on every block that holds none, so those pages read and write byte for byte as before. A malformed child is skipped alone with a warning (B22). Every walker of a page (`PageDoc::blocks`, `node::doc_blocks`, `to_node`, `from_node`, translation, the renderer) walks every depth; the limits (depth 8, 400 nodes, 48 children), unique ids, `bind` and `on` are checked at every depth.
+2. **What a type holds and which style it takes is data on its entry** (`BlockDef.layout: Layout { accepts, style }`, B2). Every block before this part is `Layout::LEAF`. `page_accepts` and `style_allowed` read that data; a leaf refuses children with `node.parent`. Containers come only from the base catalogue: a module block is a leaf (B18).
+3. **Six primitives in the catalogue crate** (`crates/modules/blocks`, group `layout`): three containers, `stack`, `grid` and `box`, that hold any page block, and three leaves, `heading`, `button` and `divider`. Their templates are under `themes/default/blocks/` (B3); each writes one element and no script.
+4. **Style stays named steps** (rungs 1 and 2, ADR 0035). Nine keys join `Style`: `direction`, `columns` (steps `"1"` to `"6"`, B5), `tracks` (two unequal columns from the tablet screen up, not with `columns`, B6), `align`, `justify`, `pad`, `radius`, `height` and `scrim`; a box also takes the section's `surface` and `gap`. Five of them may change by screen, written as a step or `{base, tablet, desktop}` (B4); `{base}` alone is refused (B21). A box's decorative `backdrop` is a path on this site and needs `surface: inverse` and a `scrim` (B8). The section's and the block's style forms are unchanged; each container type has its own.
+5. **One recursive renderer.** A leaf renders exactly as before; a container renders its children first and then its own template around them, and renders nothing when none of them does (B10). A form, a booking and a bound block work at any depth.
+6. **CSS only for what a page uses,** from the site's scales and screens, logical properties only, after today's rules; a page with no container gets the same bytes as before.
+7. **The back-out is data.** `page.change` gains `unwrap` (a container's children take its place); `karb pages flatten [--dry-run]` unwraps every container on every page, deepest first, through `page.change` as the system actor (B19).
+
+**Consequences.**
+- No page stored before this part changes: every golden and snapshot passes unchanged; the snapshot loops that build "every block" skip group `layout`, and the six have their own goldens (B11).
+- A page can be arranged freely through the API, a pack's page or `page.change`'s `add`. Until part 5b-2 there is no switch: the editor offers nothing new and the assistant is not told how (B1).
+- A backdrop's contrast is held by the scrim against the inverse surface's text colour, not proven on the photo. No check of heading order exists (B20). No full-bleed width (B7) and `gap` does not change by screen (B4).
+- A binary from before this part skips the container types at render (their content is not shown), refuses to save such a page through the editor (`block.unknown`) and drops `children` on any other write: run `karb pages flatten` before going back.
+- Back-out: `karb pages flatten --dry-run`, then without `--dry-run`, on each site whose pages hold containers; then revert.

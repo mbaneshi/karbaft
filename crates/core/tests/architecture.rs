@@ -123,7 +123,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// Layout primitives (UI primitives stage 5b-1, `core-change`, #670) move it
 /// by what each commit adds: +198 (the layout vocabulary: 29,505 to 29,703),
 /// +76 (nesting at any depth: 29,703 to 29,779), +90 (style by type and the
-/// layout rules: 29,779 to 29,869), +27 (unwrap: 29,869 to 29,896).
+/// layout rules: 29,779 to 29,869), +27 (unwrap: 29,869 to 29,896). Part
+/// 5b-1 in all: 29,505 before, 29,896 after (+391); the limit is the
+/// measured size plus the old headroom of 5.
 const CORE_LINE_BUDGET: usize = 29_901;
 
 #[test]
