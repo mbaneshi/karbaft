@@ -430,3 +430,23 @@ async fn begin_does_not_resume_step_of_different_kind() {
         .unwrap();
     assert_eq!((a, b), (1, 2));
 }
+
+#[tokio::test]
+async fn input_hash_is_stable() {
+    let (t, _g) = setup().await;
+    let l = claimed(&t).await;
+    t.journal
+        .begin(
+            &l,
+            StepKind::Model,
+            &json!({"b": [1, {"z": null, "a": "ب"}], "a": 1.5}),
+            Provenance::Trusted,
+        )
+        .await
+        .unwrap();
+    let h = &t.journal.steps(&l.run_id).await.unwrap()[0].input_hash;
+    assert_eq!(
+        h,
+        "36cd3818cc84425b052301e09069acfd46b1c116be7fb604c4b740d4bd25f4f1"
+    );
+}
