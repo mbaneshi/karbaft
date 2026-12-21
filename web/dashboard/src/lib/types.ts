@@ -148,16 +148,16 @@ export type Errors = Record<string, string>;
 
 /**
  * A record Definition as `/v1/modules` serves it (`Definition::to_json` plus
- * `label_plural` and `title_field`). The Definition's other fields are
- * optional here because older callers and mocks send only these.
+ * `label_plural` and `title_field`). These fields are part of the served
+ * contract; callers and mocks should provide the same complete definition.
  */
 export interface RecordDefinition {
-	kind?: 'record';
+	kind: 'record';
 	type: string;
-	version?: number;
+	version: number;
 	label: string;
-	hint?: string;
-	description?: string;
+	hint: string;
+	description: string;
 	icon?: string | null;
 	group?: string | null;
 	schema: ObjectSchema;

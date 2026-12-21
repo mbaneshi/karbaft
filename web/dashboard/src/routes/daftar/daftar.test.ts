@@ -94,8 +94,12 @@ const MODULES: ModuleInfo[] = [
 		settings: [],
 		entities: [
 			{
+				kind: 'record',
 				type: 'note',
+				version: 1,
 				label: 'یادداشت',
+				hint: '',
+				description: '',
 				label_plural: 'یادداشت‌ها',
 				title_field: 'title',
 				schema: { type: 'object', required: ['title'], properties: { title: { type: 'string', 'x-label': 'عنوان' }, phone: { type: 'string', 'x-label': 'تلفن' } } }

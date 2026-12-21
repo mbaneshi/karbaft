@@ -18,6 +18,7 @@
 	import type { ReadAnswer } from './adapters';
 	import type { Item, ReadProvider } from './reads';
 	import { VIEWS, type ViewRenderer } from './registry';
+	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import Self from './ViewNode.svelte';
 
 	/** One node of a view tree: its renderer, its read's answer, its children (UI primitives stage 6b-1). */
@@ -66,7 +67,9 @@
 	const kids = $derived(node.children ?? []);
 </script>
 
-{#if r && shown}
+{#if r && answer.state === 'error' && !shown}
+	<ErrorPanel message={answer.message} />
+{:else if r && shown}
 	{@const C = r.component}
 	{#if r.container}
 		<C {...shown}>
