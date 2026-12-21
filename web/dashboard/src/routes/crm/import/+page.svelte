@@ -2,7 +2,7 @@
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity } from '$lib/api/entities';
-	import { Badge, Button, Checkbox, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { Badge, Button, Checkbox, ErrorPanel, FilePicker, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { crmInfo, listAll } from '../data';
@@ -41,8 +41,7 @@
 		);
 	});
 
-	async function pick(e: Event) {
-		const file = (e.currentTarget as HTMLInputElement).files?.[0];
+	async function pick(file: File | null) {
 		fileError = '';
 		rows = [];
 		verdicts = [];
@@ -111,10 +110,7 @@
 	<ErrorPanel message={failure} onretry={() => location.reload()} />
 {:else}
 	<div class="file">
-		<label for="crm-file">{CRM.file}</label>
-		<input id="crm-file" type="file" accept=".csv,text/csv" onchange={pick} disabled={running} />
-		<span class="hint">{CRM.fileHint}</span>
-		{#if fileError}<p class="error" role="alert">{fileError}</p>{/if}
+		<FilePicker id="crm-file" label={CRM.file} accept=".csv,text/csv" hint={CRM.fileHint} error={fileError || undefined} disabled={running} onpick={pick} />
 	</div>
 
 	{#if checking}
@@ -179,16 +175,12 @@
 
 <style>
 	.note,
-	.hint,
 	.why {
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
 	}
 	.file {
-		display: grid;
-		gap: 0.35rem;
 		max-inline-size: 32rem;
-		margin-block-end: var(--space-gap-stack);
 	}
 	.error {
 		margin: 0;

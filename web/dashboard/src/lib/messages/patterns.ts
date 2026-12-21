@@ -30,5 +30,9 @@ export const PATTERNS = bilingual({
 	hidden: 'نمایش داده نمی‌شود',
 	rial: 'ریال',
 	fixErrors: 'چند مورد را باید اصلاح کنید.',
-	readOnly: 'فقط خواندنی'
+	readOnly: 'فقط خواندنی',
+	discardTitle: 'تغییرات ذخیره نشده‌اند',
+	discardText: 'اگر فرم را ببندید، آنچه نوشته‌اید از بین می‌رود.',
+	keepEditing: 'ادامهٔ ویرایش',
+	discard: 'بستن بدون ذخیره'
 }, EN_PATTERNS);
