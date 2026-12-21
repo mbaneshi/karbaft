@@ -584,17 +584,17 @@ The adapters per type: `stat-card`, the charts and `report-panel`: props as they
 
 `galleryReads` is the gallery's provider: `records({from: 'daftar.browse', where: {table: 'sales'}})` returns `SALES` (`patterns/fixtures.ts`), `case` returns `CASES`; `daftar.row` `sales-form` returns `{entity: SALES_ENTITY, run: FORM_SALES_NEW.run}`, `case-form` key `1` returns `FORM_CASE_EDIT` as `{entity, run, row: {id, version, value, title}}`; `leads*` return `{entity: {columns: LEAD_COLUMNS, ..}, load: memoryLoader() | loading | emptyLoader | failing, revealSlot}` (`data/fixtures.ts`); `item` for `bazdid.overview` returns `bazdidItem` of the overview fixture used by the stat cards; all synchronous (Y13).
 
-- [ ] **Step 1: Write the failing tests** (`ViewTree.test.ts`, `@testing-library/svelte`, as `Conversation.test.ts` does):
+- [x] **Step 1: Write the failing tests** (`ViewTree.test.ts`, `@testing-library/svelte`, as `Conversation.test.ts` does):
   - `renders each fixture through its registered component`: for every Definition in `e2e/fixtures/views.json`, every fixture under a root renders without throwing, and the rendered HTML equals the HTML of the catalog entry's component rendered with the gallery fixture's props of the same id (`render(E, {props})` against `render(ViewTree, {root, reads: galleryReads})`, `container.innerHTML` compared after both settle).
   - `an unknown type renders nothing and logs`.
   - `a path takes the item's field`: a `stat-card` bound to `bazdid.overview` with `value: '{{item.visitors}}'` and a provider whose item has `visitors: 7` shows «۷».
   - `a repeat draws its child once per item`: a `view-stack` bound to `site.posts` with a `stat-card` child labelled `{{item.title}}` and three items draws three cards, in order.
   - `a pending read shows the component's own loading state` (`report-panel` with `status` `loading`).
   - `apiReads calls the existing routes`: with `fetch` mocked, `item(bazdid.overview, {days: 14})` calls `/v1/bazdid/overview?from=..&to=..`; `records(daftar.browse {table: 't'}).load(q, '')` calls `/v1/daftar/tables/t/rows?...`; `items(site.posts)` calls `/v1/sources/site.posts?...`; no other URL.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- view`.
-- [ ] **Step 3: Implement.** `ViewStack` and `ViewGrid` use only kit tokens (`--space-gap-stack`, `--space-gap-inline`; the grid's `card` minimum is Bazdid's `minmax(min(100%, 9.5rem), 1fr)`), logical properties, container-friendly; `lint:styles` and `tokens:check` must pass.
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles && pnpm -C web/dashboard tokens:check`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): ViewTree, one renderer for a view tree, with its registry, adapters and reads (#670)`.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- view`.
+- [x] **Step 3: Implement.** `ViewStack` and `ViewGrid` use only kit tokens (`--space-gap-stack`, `--space-gap-inline`; the grid's `card` minimum is Bazdid's `minmax(min(100%, 9.5rem), 1fr)`), logical properties, container-friendly; `lint:styles` and `tokens:check` must pass.
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles && pnpm -C web/dashboard tokens:check`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): ViewTree, one renderer for a view tree, with its registry, adapters and reads (#670)`.
 
 ### Task 7: One catalogue: `CatalogEntry.definition`
 
