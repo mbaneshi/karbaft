@@ -46,6 +46,7 @@ const INFRASTRUCTURE: &[&str] = &[
     "chat_link_code",
     "outbox",
     "job_state",
+    "job_once",
     "agent_message",
     "bot_turn",
     "ai_invocation",

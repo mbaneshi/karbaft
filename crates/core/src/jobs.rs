@@ -26,6 +26,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod once;
+pub use once::{Once, at, cancel_key};
+
 const MAX_WAIT_SECS: i64 = 60;
 
 /// A lane is one dispatcher: jobs in a lane run one at a time, and a slow job
@@ -209,9 +212,20 @@ impl Jobs {
         Ok(ran)
     }
 
-    /// Runs one lane's due, unpaused jobs once, one after another, and returns
-    /// how many ran. The server runs one of these per lane, side by side.
+    /// Runs one lane's due, unpaused jobs once, one after another, then its
+    /// due run-once jobs, and returns how many ran. The server runs one of
+    /// these per lane, side by side.
     pub async fn run_due_in(&self, lane: Lane) -> anyhow::Result<usize> {
+        match self.run_every_due(lane).await? {
+            (ran, false) => Ok(ran + self.run_once_due(lane).await?),
+            // The runtime is shutting down: claim nothing more.
+            (ran, true) => Ok(ran),
+        }
+    }
+
+    /// The every-N half of a pass: how many ran, and whether a run was
+    /// cancelled by the runtime shutting down.
+    async fn run_every_due(&self, lane: Lane) -> anyhow::Result<(usize, bool)> {
         let mut due = Vec::new();
         for (name, was_due, every) in self.live_rows(lane).await? {
             if self.is_due(&was_due, every)? {
@@ -262,7 +276,7 @@ impl Jobs {
                 )) => ("skipped".to_owned(), None),
                 Ok(Err(e)) => (e.code().to_owned(), None),
                 // Cancelled by a runtime shutting down: not a failure of the job.
-                Err(e) if e.is_cancelled() => return Ok(ran),
+                Err(e) if e.is_cancelled() => return Ok((ran, true)),
                 Err(_) => ("panicked".to_owned(), None),
             };
             let good = outcome == "ok" || outcome == "skipped";
@@ -292,7 +306,7 @@ impl Jobs {
                 None => {}
             }
         }
-        Ok(ran)
+        Ok((ran, false))
     }
 
     /// Time until the nearest unpaused job of any lane is due.
@@ -304,11 +318,14 @@ impl Jobs {
         Ok(wait)
     }
 
-    /// Time until the nearest unpaused job of one lane is due: at least 1
-    /// second, at most 60.
+    /// Time until the nearest unpaused or run-once job of one lane is due: at
+    /// least 1 second, at most 60.
     pub async fn next_wait_in(&self, lane: Lane) -> anyhow::Result<std::time::Duration> {
         let now = self.clock.now();
         let mut secs = MAX_WAIT_SECS;
+        if let Some(ms) = self.once_wait_ms(lane).await? {
+            secs = ((ms + 999) / 1000).clamp(1, MAX_WAIT_SECS);
+        }
         for (_, next, every) in self.live_rows(lane).await? {
             let ms = if self.is_due(&next, every)? {
                 0
