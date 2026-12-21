@@ -142,6 +142,47 @@ describe('entity form', () => {
 		expect(onreload).toHaveBeenCalled();
 	});
 
+	it('Esc cancels a form nothing was typed into (#176)', async () => {
+		const oncancel = vi.fn();
+		render(EntityForm, { entity: CASE_ENTITY, run: business(CASE_ENTITY, []).run, oncancel });
+		const outer = vi.fn();
+		document.addEventListener('keydown', outer);
+		await fireEvent.keyDown(screen.getByLabelText('شمارهٔ پرونده', { exact: false }), { key: 'Escape' });
+		document.removeEventListener('keydown', outer);
+		expect(oncancel).toHaveBeenCalledOnce();
+		// a sheet around the form (Esc listener on the document) must not close as well
+		expect(outer).not.toHaveBeenCalled();
+	});
+
+	it('Esc and Cancel on a changed form ask before discarding (#176)', async () => {
+		const oncancel = vi.fn();
+		render(EntityForm, { entity: CASE_ENTITY, run: business(CASE_ENTITY, []).run, oncancel });
+		const number = screen.getByLabelText('شمارهٔ پرونده', { exact: false });
+		await fireEvent.input(number, { target: { value: '3001' } });
+		await fireEvent.keyDown(number, { key: 'Escape' });
+		const ask = await screen.findByRole('dialog', { name: PATTERNS.discardTitle });
+		expect(oncancel).not.toHaveBeenCalled();
+		await fireEvent.click(within(ask).getByRole('button', { name: PATTERNS.keepEditing }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(number).toHaveValue('3001');
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.cancel }));
+		await fireEvent.click(within(await screen.findByRole('dialog', { name: PATTERNS.discardTitle })).getByRole('button', { name: PATTERNS.discard }));
+		expect(oncancel).toHaveBeenCalledOnce();
+	});
+
+	it('Esc in an open list or picker is left to it, and a form without cancel ignores Esc (#176)', async () => {
+		const oncancel = vi.fn();
+		render(EntityForm, { entity: CASE_ENTITY, run: business(CASE_ENTITY, []).run, oncancel });
+		const number = screen.getByLabelText('شمارهٔ پرونده', { exact: false });
+		number.setAttribute('aria-expanded', 'true');
+		await fireEvent.keyDown(number, { key: 'Escape' });
+		number.removeAttribute('aria-expanded');
+		const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		handled.preventDefault();
+		number.dispatchEvent(handled);
+		expect(oncancel).not.toHaveBeenCalled();
+	});
+
 	it('uses SchemaForm for a schema description and strips the /data prefix from error pointers', async () => {
 		const run = vi.fn(async () => {
 			throw new Problem({ status: 422, title: 'x', detail: '', code: 'validation.failed', error_codes: { '/data/title': 'maxLength' } });

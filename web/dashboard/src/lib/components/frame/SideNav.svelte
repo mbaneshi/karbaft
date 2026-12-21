@@ -4,6 +4,7 @@
 	import Tooltip from '../Tooltip.svelte';
 	import { navSections } from './navSections.svelte';
 	import { currentEntry, groupMenu, type MenuEntry } from '$lib/menu';
+	import { guideFor } from '$lib/messages/guides';
 	import { SHELL } from '$lib/messages/shell';
 
 	/**
@@ -16,6 +17,10 @@
 	 * Entries marked `advanced` sit last in their section under a nested
 	 * «تنظیمات پیشرفته» disclosure (#366), opened when it holds the current
 	 * page; the rail lists them with the rest.
+	 * Each entry carries its one-line description (#177), the `why` of its
+	 * screen guide: in a tooltip on hover and keyboard focus, and as the
+	 * link's accessible description. On touch the same line is the list
+	 * page's subtitle or the first line of its guide.
 	 */
 	let {
 		items,
@@ -23,8 +28,18 @@
 		base,
 		label,
 		rail = false,
+		tips = true,
 		onnavigate
-	}: { items: MenuEntry[]; path: string; base: string; label: string; rail?: boolean; onnavigate?: () => void } = $props();
+	}: {
+		items: MenuEntry[];
+		path: string;
+		base: string;
+		label: string;
+		rail?: boolean;
+		/** Description tooltips; off in the phone drawer, where nothing hovers. */
+		tips?: boolean;
+		onnavigate?: () => void;
+	} = $props();
 
 	const uid = $props.id();
 	const sections = $derived(groupMenu(items));
@@ -43,10 +58,31 @@
 </script>
 
 {#snippet link(item: MenuEntry, props: Record<string, unknown> = {})}
-	<a {...props} href="{base}{item.href}" aria-current={item.href === current?.href ? 'page' : undefined} onclick={() => onnavigate?.()}>
+	{@const about = guideFor(item.href)?.why}
+	{@const aboutId = `${uid}-about-${item.href.replace(/[^a-z0-9]+/gi, '-')}`}
+	<a
+		{...props}
+		href="{base}{item.href}"
+		aria-current={item.href === current?.href ? 'page' : undefined}
+		aria-describedby={about ? aboutId : undefined}
+		onclick={() => onnavigate?.()}
+	>
 		{#if item.icon}<Icon name={item.icon} />{/if}
 		<span class:kit-visually-hidden={rail}>{item.label}</span>
 	</a>
+	<!-- Outside the link, so the description does not become part of its name. -->
+	{#if about}<span id={aboutId} class="kit-visually-hidden">{about}</span>{/if}
+{/snippet}
+
+{#snippet described(item: MenuEntry)}
+	{@const about = guideFor(item.href)?.why}
+	{#if about && tips}
+		<Tooltip text={about} side="left">
+			{#snippet children(props)}{@render link(item, props)}{/snippet}
+		</Tooltip>
+	{:else}
+		{@render link(item)}
+	{/if}
 {/snippet}
 
 <nav class="sidenav" class:rail aria-label={label}>
@@ -76,7 +112,7 @@
 								{#snippet children(props)}{@render link(item, props)}{/snippet}
 							</Tooltip>
 						{:else}
-							{@render link(item)}
+							{@render described(item)}
 						{/if}
 					</li>
 				{/each}
@@ -94,7 +130,7 @@
 						</button>
 						<ul id="{uid}-{s.id}-advanced" aria-label={SHELL.advanced} hidden={!foldOpen}>
 							{#each advanced as item (item.href)}
-								<li>{@render link(item)}</li>
+								<li>{@render described(item)}</li>
 							{/each}
 						</ul>
 					</li>

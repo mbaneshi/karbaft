@@ -24,6 +24,7 @@ const ENTRIES = [
 	'entity-form',
 	'error-panel',
 	'field',
+	'file-picker',
 	'history-diff',
 	'icon',
 	'iran-map',

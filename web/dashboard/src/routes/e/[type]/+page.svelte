@@ -14,12 +14,16 @@
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { orderedFields } from '$lib/schemaFields';
 	import { UI } from '$lib/messages/ui';
+	import { GUIDE_UI, guideFor } from '$lib/messages/guides';
 
 	/**
 	 * The list of one entity type (pages, posts, FAQ, module entities) on the
 	 * kit: search, a data table with Jalali "last changed" (sortable on the
 	 * server), keyset pages, and an empty state with a "new" action. A row
 	 * opens the editor, and so does its edit (pencil) button.
+	 * The subtitle is the screen's one-line description (its guide's `why`,
+	 * the same line as the menu entry's, #177), and the empty list teaches:
+	 * what goes here, an example, and one button to add the first one.
 	 */
 	let info = $state<EntityInfo | null>(null);
 	let failure = $state('');
@@ -31,6 +35,7 @@
 	let shown: Row[] = [];
 
 	const type = $derived(page.params.type ?? '');
+	const guide = $derived(guideFor(`/e/${type}`));
 
 	$effect(() => {
 		const t = type;
@@ -168,7 +173,7 @@
 {:else if !info}
 	<Skeleton lines={6} />
 {:else}
-	<PageHeader title={info.label_plural} description={ENTITIES.intros[type] ?? ENTITIES.intro(info.label_plural)}>
+	<PageHeader title={info.label_plural} description={ENTITIES.intros[type] ?? guide?.why ?? ENTITIES.intro(info.label_plural)}>
 		{#snippet actions()}
 			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
 		{/snippet}
@@ -184,9 +189,13 @@
 				{#snippet action()}<Button onclick={clearSearch}>{ENTITIES.clearSearch}</Button>{/snippet}
 			</EmptyState>
 		{:else}
-			<EmptyState title={ENTITIES.emptyTitle(info!.label)} text={ENTITIES.emptyText} icon="empty">
+			<EmptyState
+				title={ENTITIES.emptyTitle(info!.label)}
+				text={guide ? `${GUIDE_UI.example} ${guide.example} ${ENTITIES.emptyText}` : ENTITIES.emptyText}
+				icon="empty"
+			>
 				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.createFirst(info!.label)}</Button>
 				{/snippet}
 			</EmptyState>
 		{/if}
