@@ -111,7 +111,7 @@ fn core_sources() -> Vec<PathBuf> {
 /// primitives stage 4a, `core-change`, #670): about 490 lines (29,200
 /// before, 29,690 after).
 /// Raised to 30,026 by Action, a form's intake command as data (UI
-/// primitives stage 4b, `core-change`, #670), so far 331 lines (29,690
+/// primitives stage 4b, `core-change`, #670): about 331 lines (29,690
 /// before, 30,021 after), 10 of them a binding's filter that cannot be
 /// used skipping its block.
 const CORE_LINE_BUDGET: usize = 30_026;

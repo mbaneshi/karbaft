@@ -988,10 +988,10 @@ git add crates web/dashboard && git commit -m "feat(dashboard): the owner and th
 
 ### Task 15: Records and the line limit of 4b; the draft pull request
 
-- [ ] **Step 1: Set the limit to what 4b added**, as in Task 8, against `origin/feat/ui-binding`. Comment: "Raised to N by Action, a form's intake command as data (UI primitives stage 4b, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 2: Amend the ADR.** A form block (and only a block whose Definition acts) may carry `on.submit` naming `<target>.intake` and its input as paths into the posted form; paths are the only expressions; one visitor path serves form blocks and module pages; one table of field messages serves the public site and the dashboard. Consequences: booking stays a leaf; a non-human's press waits for `Commands::submit`; `item` paths wait for repeated children.
-- [ ] **Step 3: Ledger.** `KERNEL.md` under Proposed: "Action: what a page block runs" ([ADR 00NN], #670), consumers "the form block; module pages' request forms".
-- [ ] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test action --test source --test node --test page_change --test definition`. Expected: all pass.
+- [x] **Step 1: Set the limit to what 4b added**, as in Task 8, against `origin/feat/ui-binding`. Comment: "Raised to N by Action, a form's intake command as data (UI primitives stage 4b, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 2: Amend the ADR.** A form block (and only a block whose Definition acts) may carry `on.submit` naming `<target>.intake` and its input as paths into the posted form; paths are the only expressions; one visitor path serves form blocks and module pages; one table of field messages serves the public site and the dashboard. Consequences: booking stays a leaf; a non-human's press waits for `Commands::submit`; `item` paths wait for repeated children.
+- [x] **Step 3: Ledger.** `KERNEL.md` under Proposed: "Action: what a page block runs" ([ADR 00NN], #670), consumers "the form block; module pages' request forms".
+- [x] **Step 4: Run the kernel's own checks.** `cargo test -p karb-core --test architecture --test sdk_boundary --test action --test source --test node --test page_change --test definition`. Expected: all pass.
 - [ ] **Step 5: Commit, push, open the draft**
 
 ```bash
