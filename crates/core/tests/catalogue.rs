@@ -88,7 +88,11 @@ fn kernel_like() -> Catalogue {
             fixture: b.fixture().clone(),
         })
         .collect();
-    Catalogue { groups, blocks }
+    Catalogue {
+        groups,
+        blocks,
+        twins: karb_module_blocks::catalogue().twins,
+    }
 }
 
 fn types() -> Vec<&'static str> {
@@ -433,4 +437,24 @@ fn variant_lookup() {
     assert_eq!(hero.variant(None).unwrap().id, "centered");
     assert_eq!(hero.variant(Some("split")).unwrap().id, "split");
     assert!(hero.variant(Some("nope")).is_none());
+}
+
+/// Stage 5d: the base catalogue's twins leave with it. A hero twin at a
+/// version the crate does not ship (5) is installed with the catalogue.
+#[test]
+fn uninstall_removes_the_twins() {
+    use karb_core::site::composition::{is_piece, piece};
+    let _g = lock();
+    let body =
+        json!({"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 1}});
+    let mut c = kernel_like();
+    c.twins = vec![json!({"type": "hero", "version": 5, "variants": [
+        {"id": "centered", "body": body}, {"id": "split", "body": body}, {"id": "plain", "body": body}],
+        "fixtures": []})];
+    install(c).unwrap();
+    assert!(piece("hero", 5).is_some());
+    without_base(|| assert!(!is_piece("hero")));
+    assert!(piece("hero", 5).is_none());
+    let shipped = !karb_module_blocks::catalogue().twins.is_empty();
+    assert_eq!(is_piece("hero"), shipped);
 }

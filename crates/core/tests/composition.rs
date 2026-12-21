@@ -1205,3 +1205,100 @@ fn the_instance_test_is_the_same_everywhere() {
 fn text_block(id: &str) -> Value {
     json!({"id": id, "type": "text", "props": {"markdown": "یک"}})
 }
+
+// --- twins install with the catalogue (UI primitives stage 5d, Task 3) -------
+
+use karb_core::site::composition::install_twins;
+
+/// A hero twin file at `version` (a version no other test uses): bodies of
+/// one heading and one paragraph, one extra fixture.
+fn twin_file(version: u32) -> Value {
+    let body = json!({"id": "words", "type": "stack", "props": {}, "children": [
+        {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 1}},
+        {"id": "sub", "type": "paragraph", "variant": "lead", "props": {"text": "{{props.subtitle}}"}}]});
+    json!({"type": "hero", "version": version, "variants": [
+        {"id": "centered", "body": body}, {"id": "split", "body": body}, {"id": "plain", "body": body}],
+        "fixtures": [{"title": "کلینیک نمونه"}]})
+}
+
+fn refused(twin: Value) -> String {
+    install_twins(vec![twin]).unwrap_err().to_string()
+}
+
+#[test]
+fn a_twin_keeps_its_blocks_variants_and_schema() {
+    blocks();
+    install_twins(vec![twin_file(7)]).unwrap();
+    let p = piece("hero", 7).unwrap();
+    let def = karb_core::site::blocks::block_def("hero").unwrap();
+    assert_eq!(p.schema, def.schema);
+    let ids: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(ids, ["centered", "split", "plain"]);
+    for (v, b) in p.variants.iter().zip(def.variants) {
+        assert_eq!((v.label.as_str(), v.hint.as_str()), (b.label, b.hint));
+    }
+    assert_eq!(p.label, def.label);
+    assert_eq!(&p.fixtures[0], def.fixture());
+    assert_eq!(p.fixtures.len(), 2);
+    assert_eq!(p.region, Region::Page);
+    assert!(p.slots.is_empty());
+    install_twins(vec![twin_file(7)]).unwrap();
+    assert_eq!(versions("hero").iter().filter(|v| **v == 7).count(), 1);
+}
+
+#[test]
+fn a_bad_twin_stops_the_install() {
+    blocks();
+    let with = |f: &dyn Fn(&mut Value)| {
+        let mut t = twin_file(8);
+        f(&mut t);
+        refused(t)
+    };
+    let e = with(&|t| t["variants"][0]["body"]["type"] = json!("nope"));
+    assert!(
+        e.contains("twin hero@8") && e.contains("/variants/0/body") && e.contains("block.unknown"),
+        "{e}"
+    );
+    let e = with(&|t| t["version"] = json!(1));
+    assert!(e.contains("twin hero@1"), "{e}");
+    let e = with(&|t| t["type"] = json!("lib_x"));
+    assert!(e.contains("twin lib_x@8"), "{e}");
+    let e = with(&|t| t["type"] = json!("header"));
+    assert!(e.contains("twin header@8"), "{e}");
+    let e = with(&|t| t["variants"].as_array_mut().unwrap().swap(0, 1));
+    assert!(e.contains("twin hero@8") && e.contains("variants"), "{e}");
+    let e = with(&|t| {
+        t["variants"].as_array_mut().unwrap().pop();
+    });
+    assert!(e.contains("twin hero@8") && e.contains("variants"), "{e}");
+    let e = with(&|t| {
+        t["variants"][1]["body"]["children"][0]["props"]["text"] = json!("{{props.nope}}")
+    });
+    assert!(
+        e.contains("/variants/1/body/children/0/props/text composition.prop"),
+        "{e}"
+    );
+    let e = with(&|t| {
+        t["variants"][2]["body"] =
+            json!({"id": "me", "type": "hero", "version": 8, "props": {"title": "x"}})
+    });
+    assert!(e.contains("/variants/2/body composition.cycle"), "{e}");
+    assert!(piece("hero", 8).is_none());
+}
+
+#[test]
+fn a_twin_is_checked_like_a_page() {
+    blocks();
+    let mut t = twin_file(9);
+    t["variants"][0]["body"]["style"] = json!({"pad": "13px"});
+    let e = refused(t);
+    assert!(
+        e.contains("twin hero@9") && e.contains("/variants/0/body"),
+        "{e}"
+    );
+    let mut t = twin_file(9);
+    t["variants"][0]["body"]["children"][0]["props"]["level"] = json!(9);
+    let e = refused(t);
+    assert!(e.contains("/variants/0/body/children/0/props/level"), "{e}");
+    assert!(piece("hero", 9).is_none());
+}

@@ -187,6 +187,7 @@ fn text_with(style: &'static [&'static str]) -> Catalogue {
             def,
             group_label: "",
         }],
+        twins: vec![],
     }
 }
 

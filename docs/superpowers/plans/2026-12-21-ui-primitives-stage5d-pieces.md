@@ -310,7 +310,7 @@ Kernel lines (estimate): about +35 (composition.rs +8, change.rs +15, page.rs +4
 
 **Files:** Modify `crates/core/src/site/blocks.rs` (`Catalogue.twins`; `install`; `uninstall` calls `composition::remove_base`), `crates/core/src/site/composition.rs` (`install_twins`, `remove_base`; `check_body` skips `check_props_schema` when `p.type_` is a base block type and `p.schema` equals its schema), `crates/modules/blocks/src/lib.rs` (`twins: vec![]` for now), every other `Catalogue { .. }` literal in tests (`grep -rn "Catalogue {" crates --include='*.rs'`); tests in `crates/core/tests/composition.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[test] fn a_twin_keeps_its_blocks_variants_and_schema() {
@@ -333,10 +333,10 @@ Kernel lines (estimate): about +35 (composition.rs +8, change.rs +15, page.rs +4
 #[test] fn uninstall_removes_the_twins() { /* uninstall(): is_piece("hero") false; install again: true */ }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --test composition`.
-- [ ] **Step 3: Implement.** `install_twins` builds each `PieceDef` with `region: Page`, takes `schema`, `label`, `hint`, `description` (the block's, plus "Version 2 is built from layout primitives: same props, a look that can be rearranged.") and each variant's `label`, `hint`, `description` from the block, prepends the block's fixture to the file's fixtures, then for the batch: `check_cycles(p, &batch)`, then `check_body(p)`; any error fails with every error named; then `install(PieceOwner::Base, p)`. The install is inside `blocks::install` after the table guard is dropped (`check_body` reads the table through `Page::check`).
-- [ ] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test catalogue --test sdk_boundary --test node --test layout && cargo test -p karb-module-blocks && cargo test -p karb-server --test catalogue_snapshots`. Expected: pass; `modules_use_only_the_sdk` unchanged (the crate only fills a field of `sdk::catalogue::Catalogue`).
-- [ ] **Step 5: Limit and commit.** `feat(catalogue): the base catalogue installs twins, checked like every piece; a bad one stops boot (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --test composition`.
+- [x] **Step 3: Implement.** `install_twins` builds each `PieceDef` with `region: Page`, takes `schema`, `label`, `hint`, `description` (the block's, plus "Version 2 is built from layout primitives: same props, a look that can be rearranged.") and each variant's `label`, `hint`, `description` from the block, prepends the block's fixture to the file's fixtures, then for the batch: `check_cycles(p, &batch)`, then `check_body(p)`; any error fails with every error named; then `install(PieceOwner::Base, p)`. The install is inside `blocks::install` after the table guard is dropped (`check_body` reads the table through `Page::check`).
+- [x] **Step 4: Run them and the guards.** `cargo test -p karb-core --test composition --test catalogue --test sdk_boundary --test node --test layout && cargo test -p karb-module-blocks && cargo test -p karb-server --test catalogue_snapshots`. Expected: pass; `modules_use_only_the_sdk` unchanged (the crate only fills a field of `sdk::catalogue::Catalogue`).
+- [x] **Step 5: Limit and commit.** `feat(catalogue): the base catalogue installs twins, checked like every piece; a bad one stops boot (#670)`.
 
 Kernel lines (estimate): about +55 (composition.rs `install_twins` +40 and the P7 skip +3, `remove_base` +5; blocks.rs +7).
 

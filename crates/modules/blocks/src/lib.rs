@@ -361,6 +361,7 @@ pub fn catalogue() -> Catalogue {
                 group_label: "",
             })
             .collect(),
+        twins: vec![],
     }
 }
 

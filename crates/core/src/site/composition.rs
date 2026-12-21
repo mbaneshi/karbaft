@@ -12,7 +12,7 @@ use super::source::{self, BindSpec, REPEATS};
 use crate::definition::{Definition, Kind, SlotDecl, VariantInfo};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::sync::{Arc, RwLock};
 
@@ -152,6 +152,60 @@ pub fn remove(type_: &str, version: u32) -> bool {
     let before = t.len();
     t.retain(|(_, p)| !(p.type_ == type_ && p.version == version));
     before != t.len()
+}
+
+/// Takes out every piece of the base catalogue (its twins).
+pub(crate) fn remove_base() {
+    let mut t = PIECES.write().expect("piece lock");
+    t.retain(|(o, _)| *o != PieceOwner::Base);
+}
+
+/// Installs the base catalogue's twins (stage 5d, ADR 0040): version 2 or
+/// later of a base block, built from it (label, hint, description, schema,
+/// variant labels, the block's fixture first) with the file's bodies and
+/// fixtures, checked (`check_cycles`, `check_body`) and installed as
+/// [`PieceOwner::Base`]. Any error fails the whole install, named
+/// "twin <type>@<v>: <pointer> <code>".
+pub fn install_twins(twins: Vec<Value>) -> anyhow::Result<()> {
+    use super::blocks::{Slot, block_def};
+    let mut batch: Vec<PieceDef> = vec![];
+    for t in twins {
+        let (ty, v) = (t["type"].as_str().unwrap_or(""), t["version"].as_u64());
+        let name = format!("twin {ty}@{}", v.unwrap_or(0));
+        let def = block_def(ty).filter(|d| d.slot == Slot::Page && v.unwrap_or(0) >= 2);
+        let def = def.ok_or_else(|| anyhow::anyhow!("{name}: not a base block, or version < 2"))?;
+        let shown = def.variants.iter().filter(|x| !x.deprecated);
+        let bodies = t["variants"].as_array().cloned().unwrap_or_default();
+        let ids = bodies.iter().map(|b| b["id"].as_str().unwrap_or(""));
+        let same = ids.eq(shown.clone().map(|x| x.id));
+        anyhow::ensure!(same, "{name}: not the block's variants");
+        let mut variants = vec![];
+        for (i, (x, b)) in shown.zip(&bodies).enumerate() {
+            let v = json!({"id": x.id, "label": x.label, "hint": x.hint,
+                           "description": x.description, "body": b["body"]});
+            let v = serde_json::from_value::<PieceVariant>(v);
+            variants.push(v.map_err(|e| anyhow::anyhow!("{name}: /variants/{i}/body {e}"))?);
+        }
+        let extra = t["fixtures"].as_array().into_iter().flatten();
+        let fixtures: Vec<&Value> = std::iter::once(def.fixture()).chain(extra).collect();
+        let built = "is built from layout primitives, with the same props.";
+        let description = format!("{} Version {} {built}", def.description, v.unwrap_or(0));
+        let p = json!({"type": ty, "version": v, "label": def.label, "hint": def.hint,
+                       "description": description, "region": "page", "schema": def.schema,
+                       "variants": variants, "fixtures": fixtures});
+        batch.push(serde_json::from_value(p)?);
+    }
+    batch.retain(|p| piece(&p.type_, p.version).is_none_or(|o| *o != *p));
+    for p in &batch {
+        let mut errors = check_cycles(p, &batch);
+        errors.extend(check_body(p));
+        let all: Vec<String> = errors.iter().map(|(at, c)| format!("{at} {c}")).collect();
+        let all = all.join(", ");
+        anyhow::ensure!(errors.is_empty(), "twin {}@{}: {all}", p.type_, p.version);
+    }
+    batch
+        .into_iter()
+        .try_for_each(|p| install(PieceOwner::Base, p))
 }
 
 /// The library's entries become exactly `all` (`library::sync`).
@@ -589,7 +643,11 @@ fn expansion_errors(p: &PieceDef, body: &Node, props: &Value, at: &str) -> Vec<(
 /// page, and the limits with every repeat at its worst case. A piece inside
 /// is looked up through the overlay and the registry.
 pub fn check_body(p: &PieceDef) -> Vec<(String, String)> {
-    let mut out = check_props_schema(&p.schema);
+    // A twin's props are its block's, checked when the catalogue installs.
+    let twin = super::blocks::block_def(&p.type_).is_some_and(|d| d.schema == p.schema);
+    let mut out = (!twin)
+        .then(|| check_props_schema(&p.schema))
+        .unwrap_or_default();
     if p.version == 0 {
         out.push(err("/version", "composition.version"));
     }
