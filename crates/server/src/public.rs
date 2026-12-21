@@ -570,7 +570,9 @@ async fn bound_data(
             continue;
         }
         let reads = karb_core::site::reads_of(&n.type_);
-        let Some(bind) = source::binding_of(&n.props, n.bind.as_ref(), reads.as_ref()) else {
+        // A repeat over a public source reads like a block that reads (stage 5c).
+        let own = source::binding_of(&n.props, n.bind.as_ref(), reads.as_ref());
+        let Some(bind) = own.or_else(|| source::repeat_source(&n.type_, n.bind.as_ref())) else {
             if module.is_some() && reads.is_none() {
                 out.insert(n.id.clone(), serde_json::Value::Null);
             }
@@ -609,6 +611,33 @@ async fn bound_data(
         done.push((bind, got));
     }
     out
+}
+
+/// Each repeat over a public source gets its items as children: its one
+/// child filled from each item (`expand::fill_item`), only the source's
+/// declared fields as the kernel read them; without data, no children.
+fn unroll(page: &mut Page, bound: &BTreeMap<String, serde_json::Value>) {
+    fn walk(b: &mut Block, bound: &BTreeMap<String, serde_json::Value>) {
+        if let Some(bind) = source::repeat_source(&b.type_, b.bind.as_ref()) {
+            let key = source::source(&bind.from).map(|(_, d)| d.key);
+            let items = bound.get(&b.id).zip(key).and_then(|(v, k)| v[k].as_array());
+            let template = b.children.first().cloned();
+            b.children = match (template, items) {
+                (Some(t), Some(items)) => items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, it)| karb_core::site::expand::fill_item(&t, it, k + 1))
+                    .collect(),
+                _ => vec![],
+            };
+            b.bind = None;
+            return;
+        }
+        b.children.iter_mut().for_each(|c| walk(c, bound));
+    }
+    for s in &mut page.doc.sections {
+        s.blocks.iter_mut().for_each(|b| walk(b, bound));
+    }
 }
 
 /// Per-block data, by block id, at any depth: form state, booking views,
@@ -872,6 +901,9 @@ pub(crate) async fn render_page_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> Response {
+    // Pieces become the nodes of their bodies (UI primitives stage 5c).
+    let mut expanded = karb_core::site::expand::expanded(page);
+    let page = &expanded;
     // Each booking block reads the free times for the visitor's choices.
     let mut bookings = BTreeMap::new();
     for b in page.doc.blocks() {
@@ -884,6 +916,8 @@ pub(crate) async fn render_page_in(
     }
     let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
     let bound = bound_data(state, page, lang).await;
+    unroll(&mut expanded, &bound);
+    let page = &expanded;
     let block_site = context! {
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },

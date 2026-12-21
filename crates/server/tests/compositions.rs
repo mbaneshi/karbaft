@@ -192,3 +192,374 @@ async fn the_generic_create_is_checked_like_save() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
+
+// --- rendering (Task 7) ------------------------------------------------------
+
+fn section(blocks: Vec<Value>) -> Value {
+    json!({"sections": [{"blocks": blocks}]})
+}
+
+fn image(id: &str) -> Value {
+    json!({"id": id, "type": "image",
+           "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}})
+}
+
+/// `type_` at version 1 as `pr1`, its media slot holding `i1`.
+fn row(ty: &str, props: Value) -> Value {
+    json!({"id": "pr1", "type": ty, "version": 1, "props": props,
+           "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"},
+                         "children": [image("i1")]}]})
+}
+
+/// The page's `<main>`.
+fn main_of(html: &str) -> &str {
+    let from = html.find("<main").unwrap_or(0);
+    let to = html.find("</main>").unwrap_or(html.len());
+    &html[from..to]
+}
+
+fn in_order(hay: &str, needles: &[&str]) {
+    let mut at = 0;
+    for n in needles {
+        let k = hay[at..]
+            .find(n)
+            .unwrap_or_else(|| panic!("{n} not after {at}: {hay}"));
+        at += k + n.len();
+    }
+}
+
+#[tokio::test]
+async fn an_instance_renders_its_body_with_its_props() {
+    let t = setup().await;
+    let ty = "lib_render_row";
+    t.save(fixture("price_row", ty), 0).await;
+    let props = json!({"title": "قیمت‌ها", "body": "متن کوتاه"});
+    t.page("a", section(vec![row(ty, props)])).await;
+    let body = t.html("/a").await;
+    in_order(
+        main_of(&body),
+        &[
+            r#"id="pr1-box""#,
+            r#"id="pr1-title""#,
+            "قیمت‌ها",
+            r#"id="pr1-body""#,
+            "متن کوتاه",
+            r#"id="i1""#,
+        ],
+    );
+    assert!(!body.contains("{{"), "{body}");
+}
+
+#[tokio::test]
+async fn a_missing_version_renders_nothing_or_its_template() {
+    let t = setup().await;
+    let ty = "lib_missing_row";
+    t.save(fixture("price_row", ty), 0).await;
+    let text = json!({"id": "t1", "type": "text", "props": {"markdown": "بقیهٔ صفحه"}});
+    t.page("a", section(vec![row(ty, json!({"title": "x"})), text]))
+        .await;
+    sqlx::query("DELETE FROM site_composition")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    karb_core::site::library::load(&t.state.pool).await.unwrap();
+    let body = t.html("/a").await;
+    assert!(!body.contains("pr1"), "{body}");
+    assert!(main_of(&body).contains("بقیهٔ صفحه"));
+}
+
+async fn post_form(t: &T, uri: &str, fields: &[(&str, &str)]) -> (StatusCode, String) {
+    let enc = |s: &str| -> String {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect()
+    };
+    let form: Vec<String> = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}", enc(v)))
+        .collect();
+    let req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(form.join("&")))
+        .unwrap();
+    t.send(req).await
+}
+
+#[tokio::test]
+async fn a_form_inside_a_piece_posts_and_shows_its_errors() {
+    let t = setup().await;
+    let ty = "lib_form_box";
+    let mut p = fixture("price_row", ty);
+    p["slots"] = json!([]);
+    p["variants"][0]["body"] = json!({"id": "box", "type": "box", "props": {}, "children": [
+        {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 2}},
+        {"id": "contact", "type": "form", "props": {"title": "مشاوره", "target": "lead"}}]});
+    t.save(p, 0).await;
+    let inst = json!({"id": "f1", "type": ty, "version": 1, "props": {"title": "تماس"}});
+    t.page("a", section(vec![inst])).await;
+    let bad = [
+        ("name", "مریم"),
+        ("phone", "02112345678"),
+        ("message", "سلام"),
+    ];
+    let (status, body) = post_form(&t, "/f/a/f1-contact", &bad).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    in_order(
+        &body,
+        &[
+            r#"id="f1-box""#,
+            r#"action="/f/a/f1-contact""#,
+            "شمارهٔ موبایل درست نیست.",
+        ],
+    );
+    let good = [
+        ("name", "مریم"),
+        ("phone", "۰۹۱۲ ۳۴۵ ۶۷۸۹"),
+        ("message", "سلام"),
+        ("website", ""),
+    ];
+    let (status, _) = post_form(&t, "/f/a/f1-contact", &good).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let leads: Vec<String> = sqlx::query_scalar("SELECT data FROM leads_lead")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(leads.len(), 1);
+}
+
+async fn posts(t: &T) {
+    for (slug, title, at, published) in [
+        ("one", "نوشتهٔ یک", "2026-12-01T08:00:00.000Z", true),
+        ("two", "نوشتهٔ دو", "2026-12-02T08:00:00.000Z", true),
+        ("three", "نوشتهٔ سه", "2026-12-03T08:00:00.000Z", true),
+        ("draft", "پیش‌نویس پنهان", "2026-12-04T08:00:00.000Z", false),
+    ] {
+        let post = json!({"slug": slug, "title": title, "body": "متن", "published": published,
+                          "published_at": at});
+        t.run("post.create", json!({"data": post})).await;
+    }
+}
+
+/// A grid over `bind` whose one child is a box with the item's `field` as a
+/// heading and a literal text.
+fn repeat(bind: Value, field: &str) -> Value {
+    json!({"id": "g", "type": "grid", "props": {}, "style": {"columns": {"base": "1", "tablet": "3"}},
+           "bind": bind, "children": [{"id": "card", "type": "box", "props": {}, "children": [
+               {"id": "name", "type": "heading", "props": {"text": format!("{{{{item.{field}}}}}"), "level": 3}},
+               {"id": "price", "type": "text", "props": {"markdown": "۹۹۰٬۰۰۰ تومان"}}]}]})
+}
+
+#[tokio::test]
+async fn unpublished_records_never_appear_in_a_bound_repeat() {
+    let t = setup().await;
+    posts(&t).await;
+    t.page(
+        "a",
+        section(vec![repeat(
+            json!({"from": "site.posts", "limit": 6}),
+            "title",
+        )]),
+    )
+    .await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    in_order(
+        main,
+        &[
+            r#"id="card-1""#,
+            "نوشتهٔ سه",
+            r#"id="card-2""#,
+            "نوشتهٔ دو",
+            r#"id="card-3""#,
+        ],
+    );
+    assert!(!main.contains("پیش‌نویس پنهان"), "{main}");
+    assert!(!main.contains("card-4") && !main.contains("{{"), "{main}");
+}
+
+#[cfg(feature = "shop")]
+async fn products(t: &T) {
+    let cat = t
+        .run(
+            "shop_category.create",
+            json!({"data": {"name": "گوشی", "slug": "phones", "position": 1,
+                "attributes": [], "published": true}}),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (name, slug, published) in [
+        ("گلکسی", "galaxy", true),
+        ("آیفون", "iphone", true),
+        ("شیائومی", "xiaomi", true),
+        ("پنهان", "hidden", false),
+    ] {
+        let p = json!({"data": {"name": name, "slug": slug, "code": slug.to_uppercase(),
+            "category": cat, "price_rial": 1_000_000, "in_stock": true, "photos": [],
+            "description": "توضیح", "attributes": [], "published": published}});
+        t.run("shop_product.create", p).await;
+    }
+}
+
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn a_grid_bound_to_products_repeats_its_card() {
+    let t = setup().await;
+    products(&t).await;
+    t.page(
+        "a",
+        section(vec![repeat(
+            json!({"from": "shop.products", "limit": 2}),
+            "name",
+        )]),
+    )
+    .await;
+    let main = t.html("/a").await;
+    let main = main_of(&main);
+    in_order(
+        main,
+        &[r#"id="card-1""#, "شیائومی", r#"id="card-2""#, "آیفون"],
+    );
+    assert!(
+        !main.contains("card-3") && !main.contains("پنهان"),
+        "{main}"
+    );
+}
+
+#[tokio::test]
+#[cfg(feature = "shop")]
+async fn a_source_repeat_shows_only_what_the_source_returns() {
+    let t = setup().await;
+    products(&t).await;
+    let id = t
+        .page(
+            "a",
+            section(vec![repeat(
+                json!({"from": "shop.products", "limit": 3}),
+                "name",
+            )]),
+        )
+        .await;
+    let main = t.html("/a").await;
+    for name in ["گلکسی", "آیفون", "شیائومی", "۹۹۰٬۰۰۰ تومان"] {
+        assert!(main_of(&main).contains(name), "{name}");
+    }
+    let stored: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    for name in ["گلکسی", "آیفون", "شیائومی"] {
+        assert!(!stored.contains(name), "{stored}");
+    }
+    let (pid, version): (String, i64) = sqlx::query_as(
+        "SELECT id, version FROM shop_shop_product WHERE json_extract(data, '$.slug') = 'galaxy'",
+    )
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    let row: String = sqlx::query_scalar("SELECT data FROM shop_shop_product WHERE id = ?")
+        .bind(&pid)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let mut data: Value = serde_json::from_str(&row).unwrap();
+    data["name"] = json!("گلکسی تازه");
+    let input = json!({"id": pid, "version": version, "data": data});
+    t.run("shop_product.update", input).await;
+    let main = t.html("/a").await;
+    assert!(main_of(&main).contains("گلکسی تازه"));
+}
+
+#[tokio::test]
+async fn instance_props_translate_by_id() {
+    let t = setup().await;
+    let ty = "lib_tr_row";
+    t.save(fixture("price_row", ty), 0).await;
+    t.page(
+        "home",
+        section(vec![row(ty, json!({"title": "قیمت‌ها", "body": "متن"}))]),
+    )
+    .await;
+    let stored: String = sqlx::query_scalar("SELECT data FROM site_page")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let fields =
+        karb_core::site::translatable::page_fields(&serde_json::from_str(&stored).unwrap());
+    let paths: Vec<&str> = fields.iter().map(|(p, _)| p.as_str()).collect();
+    assert!(paths.contains(&"block:pr1/title"), "{paths:?}");
+    assert!(!paths.contains(&"block:pr1/body"), "{paths:?}");
+    let untranslatable = karb_core::site::translatable::untranslatable_blocks(
+        &serde_json::from_str(&stored).unwrap(),
+    );
+    assert!(
+        !untranslatable
+            .iter()
+            .any(|b| b == "pr1" || b == "pr1-media"),
+        "{untranslatable:?}"
+    );
+    for (group, value) in [
+        ("languages", json!({"base": "fa", "enabled": ["en"]})),
+        (
+            "site",
+            json!({"name": "فرزانیکا", "tagline": "", "primary_color": "#16235A", "show_tagline": true}),
+        ),
+        ("chrome", json!({"menu": [{"label": "خانه", "href": "/"}]})),
+    ] {
+        t.run(
+            "settings.update",
+            json!({"group": group, "version": 0, "value": value}),
+        )
+        .await;
+    }
+    let page_id: String = sqlx::query_scalar("SELECT id FROM site_page")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    for (target, fields) in [
+        (
+            ("settings", "site".to_owned()),
+            json!({"name": "Farzanica"}),
+        ),
+        (
+            ("settings", "chrome".to_owned()),
+            json!({"menu://label": "Home"}),
+        ),
+        (
+            ("page", page_id),
+            json!({"title": "Prices page", "block:pr1/title": "Prices", "block:i1/image_alt": "A room"}),
+        ),
+    ] {
+        let input = json!({"target_type": target.0, "target_id": target.1, "lang": "en",
+                           "fields": fields, "published": true});
+        t.run("translation.set", input).await;
+    }
+    // The home page, the site name and the menu make a language ready.
+    let en = t.html("/en").await;
+    in_order(main_of(&en), &[r#"id="pr1-title""#, "Prices<"]);
+    assert!(!main_of(&en).contains("قیمت‌ها"), "{en}");
+}
+
+#[tokio::test]
+async fn compositions_add_no_public_route() {
+    let t = setup().await;
+    let (unknown, _) = t.get("/nowhere-at-all").await;
+    for path in ["/v1/compositions/x", "/v1/compositions/lib_x", "/lib_x"] {
+        let (status, _) = t.get(path).await;
+        assert!(
+            status == unknown
+                || status == StatusCode::NOT_FOUND
+                || status == StatusCode::UNAUTHORIZED,
+            "{path}: {status}"
+        );
+    }
+}

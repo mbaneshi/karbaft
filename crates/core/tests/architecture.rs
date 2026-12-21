@@ -137,8 +137,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// 30,099), +223 (pieces: the format, the registry, the overlay: 30,099 to
 /// 30,322), +248 (expansion: 30,322 to 30,570), +728 (the checks after
 /// expansion: 30,570 to 31,298), +450 (the piece library: 31,298 to 31,748),
-/// +38 (pin, detach and the gate: 31,748 to 31,786).
-const CORE_LINE_BUDGET: usize = 31_791;
+/// +38 (pin, detach and the gate: 31,748 to 31,786), +11 (rendering and
+/// translation: 31,786 to 31,797).
+const CORE_LINE_BUDGET: usize = 31_802;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

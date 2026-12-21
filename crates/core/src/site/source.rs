@@ -268,11 +268,8 @@ pub fn may_bind(type_: &str) -> bool {
 }
 
 /// The source a repeat reads, if its `bind` names one.
-pub fn repeat_source(n: &Node) -> Option<Bind> {
-    let b = n
-        .bind
-        .as_ref()
-        .filter(|_| REPEATS.contains(&n.type_.as_str()))?;
+pub fn repeat_source(type_: &str, bind: Option<&Value>) -> Option<Bind> {
+    let b = bind.filter(|_| REPEATS.contains(&type_))?;
     serde_json::from_value(b.clone()).ok()
 }
 
@@ -300,7 +297,7 @@ pub fn repeat_errors(block: &Node, in_body: bool) -> Vec<(String, String)> {
     if block.children.len() != 1 {
         out.push(("/children".to_owned(), "repeat.child".to_owned()));
     }
-    let fields = repeat_source(block)
+    let fields = repeat_source(&block.type_, block.bind.as_ref())
         .and_then(|b| source(&b.from))
         .map(|(_, d)| d.fields);
     for (path, n) in block.walk().filter(|(p, _)| !p.is_empty()) {
@@ -443,7 +440,7 @@ pub fn check_binds(root: &Node) -> Vec<(String, String)> {
         let at = format!("/doc{}", doc_pointer(&path));
         let Some(reads) = reads_of(&n.type_) else {
             if n.bind.is_some() && REPEATS.contains(&n.type_.as_str()) {
-                reading += usize::from(repeat_source(n).is_some());
+                reading += usize::from(repeat_source(&n.type_, n.bind.as_ref()).is_some());
                 let errors = repeat_errors(n, false);
                 out.extend(errors.into_iter().map(|(p, c)| (format!("{at}{p}"), c)));
             } else if n.bind.is_some() {

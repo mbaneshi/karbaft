@@ -569,7 +569,7 @@ Kernel lines (estimate): about +90 (change.rs +85, turn.rs +2).
 
 **Files:** Modify `crates/server/src/public.rs` (`render_page_in`: `let page = &karb_core::site::expand::expanded(page);` first; `bound_data`: a `stack` or `grid` with a source `BindSpec` is read like a reading block, keyed by its id; `render_container`: a container with source data renders `fill_item` of its template for each item, each through `render_node`, counted; an instance left unexpanded (unknown version) applies P19), `crates/server/src/action.rs` (`of_block` on `expanded(page)`), `crates/server/src/booking.rs` (`booking_block` finds the block on `expanded(&page)`), `crates/core/src/site/translatable.rs` (`page_fields`, `apply_page`, `untranslatable_blocks` through `composition::translatable_of` for an instance; `slot` skipped); tests in `crates/server/tests/compositions.rs` (the file starts with `#![cfg(all(feature = "leads", feature = "appointments"))]` like `layout_render.rs`).
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[tokio::test] async fn an_instance_renders_its_body_with_its_props() {
@@ -605,10 +605,10 @@ Kernel lines (estimate): about +90 (change.rs +85, turn.rs +2).
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --test compositions`.
-- [ ] **Step 3: Implement** as in Files. The expanded page lives for the whole render, so `StyleUse` borrows from it. A source repeat's read uses `source::read` with the repeat's `Bind` (stage 4's projection and limit) inside the same `SOURCE_READ_LIMIT` and dedup as `bound_data`. An item whose block fails its schema is skipped with a warning.
-- [ ] **Step 4: Run them and the goldens.** `cargo test -p karb-server --test compositions --test layout_render --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test forms --test booking_flow --test binding_action --test h0_safety && cargo test -p karb-core --test translatable --test translation`. Expected: pass; every golden untouched (a page with no instance and no repeat goes through `expanded` unchanged: `expanded_is_the_identity_without_pieces` in `composition.rs` proves it on every pack page).
-- [ ] **Step 5: Limit and commit.** `feat(public): pieces render expanded; a grid repeats over a public source (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --test compositions`.
+- [x] **Step 3: Implement** as in Files. The expanded page lives for the whole render, so `StyleUse` borrows from it. A source repeat's read uses `source::read` with the repeat's `Bind` (stage 4's projection and limit) inside the same `SOURCE_READ_LIMIT` and dedup as `bound_data`. An item whose block fails its schema is skipped with a warning.
+- [x] **Step 4: Run them and the goldens.** `cargo test -p karb-server --test compositions --test layout_render --test page_snapshots --test scale_snapshots --test binding_snapshots --test language_public --test forms --test booking_flow --test binding_action --test h0_safety && cargo test -p karb-core --test translatable --test translation`. Expected: pass; every golden untouched (a page with no instance and no repeat goes through `expanded` unchanged: `expanded_is_the_identity_without_pieces` in `composition.rs` proves it on every pack page).
+- [x] **Step 5: Limit and commit.** `feat(public): pieces render expanded; a grid repeats over a public source (#670)`.
 
 Kernel lines (estimate): about +25 (translatable.rs). Server: `public.rs` about +80, `action.rs` +3, `booking.rs` +3.
 

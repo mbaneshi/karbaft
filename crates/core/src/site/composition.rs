@@ -215,6 +215,15 @@ pub fn with_drafts<R>(drafts: &[PieceDef], f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// The translatable props of an instance's piece version; `None` when none
+/// is marked or the version is unknown.
+pub fn translatable_of(block: &Value) -> Option<crate::definition::Translatable> {
+    let t = block["type"].as_str()?;
+    let p = piece(t, u32::try_from(block["version"].as_u64()?).ok()?)?;
+    let spec = crate::definition::translatable(&p.schema);
+    (spec != Default::default()).then_some(spec)
+}
+
 /// An image a piece's prop may name: on this site or https.
 const IMG: &str = "^(/|https://)";
 
