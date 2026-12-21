@@ -92,6 +92,34 @@ fn doc_error(e: anyhow::Error) -> CommandError {
     }
 }
 
+fn invalid(pointer: &str, code: &str, message: &str) -> CommandError {
+    let mut errors = FieldErrors::default();
+    errors.insert(pointer.into(), code.into(), message.into());
+    CommandError::Invalid(errors)
+}
+
+/// Bidi embedding, override and isolate characters: they can make a label
+/// read differently from what it holds.
+fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// A pin label as stored: trimmed, `None` when empty; control and bidi
+/// control characters are refused.
+fn label(raw: Option<&str>) -> Result<Option<String>, CommandError> {
+    let Some(text) = raw.map(str::trim).filter(|t| !t.is_empty()) else {
+        return Ok(None);
+    };
+    if text.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+        return Err(invalid(
+            "/label",
+            "label.invalid",
+            "a label may not hold control or direction characters",
+        ));
+    }
+    Ok(Some(text.to_owned()))
+}
+
 fn document_id(kind: &str, id: &str) -> String {
     format!("{kind}:{id}")
 }
@@ -236,7 +264,8 @@ impl Revert {
             return crate::entity::update_in(tx, ctx, def, &i.id, body, i.base, None, Self::NAME)
                 .await;
         }
-        // The theme: a stale base is the same conflict a page gives.
+        // The theme: a stale base is the same conflict a page gives. Checked
+        // here because `put_in_tx` with base 0 would take its INSERT path.
         let current = self.0.settings.version_in_tx(tx, "theme").await?;
         if current != i.base {
             return Err(CommandError::EntityConflict { current });
@@ -274,6 +303,16 @@ impl Command for Revert {
             .await
             .map_err(CommandError::Other)?
             .ok_or(CommandError::EntityNotFound)?;
+        let head = sqlite::head(&mut *tx, &i.kind, &i.id)
+            .await
+            .map_err(CommandError::Other)?;
+        if head == Some(i.version) {
+            return Err(invalid(
+                "/version",
+                "version.is_head",
+                "this version is already the current one",
+            ));
+        }
         // Dropping `tx` on error rolls back the owner's row, its event and
         // its version.
         let to = self.save(&mut tx, ctx, &i, old.body).await?;
@@ -333,13 +372,14 @@ impl Command for Pin {
 
     async fn execute(&self, ctx: &Ctx, i: PinInput) -> Result<PinOutput, CommandError> {
         allow(&self.0, ctx, &i.kind, &i.id, Need::Write)?;
+        let label = label(i.label.as_deref())?;
         let mut tx = self
             .0
             .pool
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(db)?;
-        super::pin_in(&mut tx, ctx, &i.kind, &i.id, i.version, i.label.as_deref())
+        super::pin_in(&mut tx, ctx, &i.kind, &i.id, i.version, label.as_deref())
             .await
             .map_err(doc_error)?;
         let meta = sqlite::version(&mut *tx, &i.kind, &i.id, i.version)
@@ -349,7 +389,7 @@ impl Command for Pin {
             .meta;
         let mut after = json!({"kind": i.kind, "id": i.id, "version": i.version,
                                "hash": meta.hash});
-        if let Some(label) = &i.label {
+        if let Some(label) = &label {
             after["label"] = json!(label);
         }
         let entity_id = document_id(&i.kind, &i.id);
