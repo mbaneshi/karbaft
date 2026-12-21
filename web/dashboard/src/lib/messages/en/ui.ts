@@ -18,6 +18,7 @@ export const UI = {
 	sectionBand: 'Section background',
 	sectionStyle: 'Section look',
 	blockStyle: 'Block look',
+	blockMotion: 'Motion',
 	bindData: 'Data',
 	bindLimit: 'How many',
 	bindWhere: 'Only these',

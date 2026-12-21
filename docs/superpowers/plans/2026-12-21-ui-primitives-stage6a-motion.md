@@ -355,11 +355,11 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 
 **Files:** Modify `web/dashboard/src/lib/widgets/BlockCard.svelte` (below the block's `StyleFields`, a second `StyleFields` with `idPrefix="{prefix}-motion-"`, `label={UI.blockMotion}`, `schema={cx.field['x-style']?.motion}`, the same `read` and `write`; shown only when that schema exists, so an older server shows nothing), `web/dashboard/src/lib/messages/ui.ts` (`blockMotion: 'حرکت'`), `messages/en/ui.ts` (`blockMotion: 'Motion'`), `web/dashboard/src/lib/widgets/Blocks.test.ts`, `web/dashboard/e2e/content.spec.ts`.
 
-- [ ] **Step 1: Write the failing tests.** In `Blocks.test.ts` (its schema fixture near line 214 gains `motion: { type: 'object', 'x-order': ['enter', 'hover'], properties: { enter: choice('ورود به دید', ['fade', 'rise', 'zoom']), hover: choice('زیر نشانگر', ['lift', 'glow']) } }`): `a block's motion fold writes enter and hover` (choose «بالا آمدن», the block's style is `{ enter: 'rise' }`; clear it, `style` is gone), `the motion fold is closed when the block has no motion` (the `details` has no `open`; with `{ hover: 'lift' }` stored it is open). In `content.spec.ts`: `page editor: choosing an entrance sends one style operation` (press «فرم», open the first block's «حرکت», choose «پیدا شدن», save; the request body to `page.change` holds exactly one op `{ op: 'style', id, style: { enter: 'fade' } }`).
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- Blocks`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`; then the dashboard e2e under the lock **without** `--update-snapshots`: every baseline passes (the fold is closed by default, so no screenshot moves). `git status` shows no PNG changed.
-- [ ] **Step 5: Commit.** `feat(dashboard): a motion fold for each block (#670)`.
+- [x] **Step 1: Write the failing tests.** In `Blocks.test.ts` (its schema fixture near line 214 gains `motion: { type: 'object', 'x-order': ['enter', 'hover'], properties: { enter: choice('ورود به دید', ['fade', 'rise', 'zoom']), hover: choice('زیر نشانگر', ['lift', 'glow']) } }`): `a block's motion fold writes enter and hover` (choose «بالا آمدن», the block's style is `{ enter: 'rise' }`; clear it, `style` is gone), `the motion fold is closed when the block has no motion` (the `details` has no `open`; with `{ hover: 'lift' }` stored it is open). In `content.spec.ts`: `page editor: choosing an entrance sends one style operation` (press «فرم», open the first block's «حرکت», choose «پیدا شدن», save; the request body to `page.change` holds exactly one op `{ op: 'style', id, style: { enter: 'fade' } }`).
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- Blocks`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`; then the dashboard e2e under the lock **without** `--update-snapshots`: every baseline passes (the fold is closed by default, so no screenshot moves). `git status` shows no PNG changed.
+- [x] **Step 5: Commit.** `feat(dashboard): a motion fold for each block (#670)`.
 
 ### Task 7: In a browser
 
