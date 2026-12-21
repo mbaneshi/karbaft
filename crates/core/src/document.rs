@@ -6,6 +6,7 @@
 
 use crate::clock::{Clock, to_db};
 use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
@@ -248,6 +249,30 @@ pub async fn backfill(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<u64> {
             ops: None,
         };
         record_in(&mut tx, ctx, w).await?;
+        // The owner row predates document versioning, so there is no owner
+        // event to cover this write. Keep the document row and its audit
+        // evidence in this same transaction (K1), without copying the body.
+        let hash = crate::proposal::canonical_hash(&body);
+        let entity_id = format!("{kind}:{id}");
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some("document.backfill"),
+            NewEvent {
+                entity_type: "document",
+                entity_id: &entity_id,
+                event: "document.backfilled",
+                before: None,
+                after: Some(serde_json::json!({
+                    "kind": kind,
+                    "id": id,
+                    "version": version,
+                    "hash": hash,
+                })),
+                changed: None,
+            },
+        )
+        .await?;
         n += 1;
     }
     tx.commit().await?;

@@ -172,6 +172,45 @@ async fn settings_put_get_roundtrip() {
 }
 
 #[tokio::test]
+async fn theme_revisions_endpoint_returns_old_values() {
+    let (app, _s, _d) = setup().await;
+    let cookie = login(&app).await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/theme", Some(&cookie), None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let got = json_of(res).await;
+    let res = app
+        .clone()
+        .oneshot(req(
+            "PUT",
+            "/v1/settings/theme",
+            Some(&cookie),
+            Some(json!({ "value": got["value"], "version": got["version"] })),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let res = app
+        .oneshot(req(
+            "GET",
+            "/v1/settings/theme/revisions",
+            Some(&cookie),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = json_of(res).await;
+    assert_eq!(body["items"][0]["event"], "created");
+    assert_eq!(body["items"][0]["version"], 1);
+    assert!(body["items"][0]["data"].is_object());
+}
+
+#[tokio::test]
 async fn settings_conflict_is_409_with_current_version() {
     let (app, _s, _d) = setup().await;
     let cookie = login(&app).await;
