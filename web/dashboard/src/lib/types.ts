@@ -146,13 +146,26 @@ export interface Group {
 
 export type Errors = Record<string, string>;
 
-export interface EntityInfo {
+/**
+ * A record Definition as `/v1/modules` serves it (`Definition::to_json` plus
+ * `label_plural` and `title_field`). The Definition's other fields are
+ * optional here because older callers and mocks send only these.
+ */
+export interface RecordDefinition {
+	kind?: 'record';
 	type: string;
+	version?: number;
 	label: string;
+	hint?: string;
+	description?: string;
+	icon?: string | null;
+	group?: string | null;
+	schema: ObjectSchema;
 	label_plural: string;
 	title_field: string;
-	schema: ObjectSchema;
 }
+
+export type EntityInfo = RecordDefinition;
 
 export interface ModuleInfo {
 	id: string;

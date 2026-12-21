@@ -66,13 +66,13 @@
 
 	type Draft = Record<string, unknown>;
 	function initial(): Draft {
-		if (entity.schema) {
+		if (!entity.fields) {
 			const d = $state.snapshot(value) as Draft;
 			fillDefaults(entity.schema, d);
 			return d;
 		}
 		const d: Draft = {};
-		for (const f of entity.fields ?? []) d[f.name] = start(f, value[f.name]);
+		for (const f of entity.fields) d[f.name] = start(f, value[f.name]);
 		return d;
 	}
 	function start(f: EntityField, v: unknown): unknown {
@@ -133,9 +133,9 @@
 	/** The command's `data`: the full original, with the form's fields on top; empty fields are left out. */
 	function payload(): Record<string, unknown> {
 		const form = $state.snapshot(draft) as Draft;
-		if (entity.schema) return entityPayload(entity.schema, form, value);
+		if (!entity.fields) return entityPayload(entity.schema, form, value);
 		const out: Draft = { ...value };
-		for (const f of entity.fields ?? []) {
+		for (const f of entity.fields) {
 			const v = form[f.name];
 			if (v === '' || v === null || v === undefined) delete out[f.name];
 			else out[f.name] = typeof v === 'string' && f.kind !== 'textarea' ? v.trim() : v;
@@ -143,7 +143,7 @@
 		return out;
 	}
 
-	const fieldNames = $derived(entity.schema ? Object.keys(entity.schema.properties ?? {}) : (entity.fields ?? []).map((f) => f.name));
+	const fieldNames = $derived(entity.fields ? entity.fields.map((f) => f.name) : Object.keys(entity.schema.properties ?? {}));
 
 	async function fail(e: unknown) {
 		if (!(e instanceof Problem)) {
@@ -224,10 +224,10 @@
 		</div>
 	{/if}
 
-	{#if entity.schema}
+	{#if !entity.fields}
 		<SchemaForm schema={entity.schema} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 	{:else}
-		{#each entity.fields ?? [] as f (f.name)}
+		{#each entity.fields as f (f.name)}
 			{@const fid = `${idPrefix}f-${f.name}`}
 			{#if f.kind === 'number' || f.kind === 'rial'}
 				<NumberField

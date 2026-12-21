@@ -13,7 +13,7 @@ import { allowed } from '$lib/menu';
 import type { EntityInfo } from '$lib/types';
 import {
 	commandRunner,
-	describeTable,
+	describeRecord,
 	historyLoader,
 	linkTo,
 	revealer,
@@ -60,7 +60,7 @@ export function apiReads(context?: { range?: { from: string; to: string } }): Re
 				const fixed = typeof w.q === 'string' ? w.q : '';
 				const load = tableLoader(t.name);
 				return {
-					entity: describeTable(t, info),
+					entity: describeRecord(info, t),
 					load: fixed ? (q, search) => load(q, search || fixed) : load,
 					loadRow: rowLoader(t.name),
 					loadHistory: historyLoader(t.name),
@@ -72,7 +72,7 @@ export function apiReads(context?: { range?: { from: string; to: string } }): Re
 			}
 			if (bind.from === 'daftar.row') {
 				const { t, info } = await tableOf(name);
-				const entity = describeTable(t, info);
+				const entity = describeRecord(info, t);
 				const key = typeof w.key === 'string' ? w.key : undefined;
 				const source: RecordsSource = { entity, load: tableLoader(t.name), run: commandRunner };
 				if (key && t.entity_type) {

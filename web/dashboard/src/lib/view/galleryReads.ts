@@ -22,7 +22,7 @@ export const OVERVIEW: Overview = {
 	previous: { visitors: 1740, views: 4210, avg_seconds: 140, bounce_rate: 0.45 }
 };
 
-const LEADS: EntityDescription = { label: 'سرنخ', labelPlural: 'سرنخ‌ها', columns: LEAD_COLUMNS, commands: {} };
+const LEADS: EntityDescription = { label: 'سرنخ', labelPlural: 'سرنخ‌ها', columns: LEAD_COLUMNS, schema: { type: 'object', properties: {} }, commands: {} };
 
 const lead = (load: RecordsSource['load'], slot = false): RecordsSource => ({ entity: LEADS, load, ...(slot ? { revealSlot } : {}) });
 

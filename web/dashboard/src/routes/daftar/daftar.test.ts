@@ -32,6 +32,7 @@ import type { ModuleInfo } from '$lib/types';
 import ListPage from './+page.svelte';
 import QueryPage from './query/+page.svelte';
 import TablePage from './t/[table]/+page.svelte';
+import { describeRecord } from './describe';
 
 const col = (name: string, over: Partial<daftar.Column> = {}): daftar.Column => ({
 	name,
@@ -294,5 +295,27 @@ describe('Daftar query box', () => {
 		expect(await screen.findByText(PROBLEMS['data.query_rejected'])).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: DAFTAR.query.run }));
 		expect(await screen.findByText(PROBLEMS['data.query_timeout'])).toBeInTheDocument();
+	});
+});
+
+describe('describeRecord (U9)', () => {
+	it('describeRecord takes the schema of the Definition', () => {
+		const def = MODULES[0].entities[0];
+		const d = describeRecord(def, NOTE);
+		expect(d.schema).toBe(def.schema);
+		expect(d.labelPlural).toBe(def.label_plural);
+		expect(d.titleColumn).toBe('data.title');
+		expect(d.commands).toEqual({ create: 'note.create', update: 'note.update', delete: 'note.delete' });
+		expect(d.fields).toBeUndefined();
+		expect(d.columns.map((c) => c.key)).toEqual(NOTE.columns.map((c) => c.name));
+	});
+
+	it('describeRecord of a table without a record offers no command', () => {
+		const d = describeRecord(undefined, EVENTS);
+		expect(d.commands).toEqual({});
+		expect(d.fields).toBeUndefined();
+		expect(d.schema.properties).toEqual({ seq: { type: 'number', 'x-label': 'seq' } });
+		const u = describeRecord(undefined, USERS);
+		expect(Object.values(u.schema.properties ?? {}).map((p) => p.type)).toEqual(['string', 'string', 'string']);
 	});
 });
