@@ -52,6 +52,20 @@ async fn call(
     )
 }
 
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
 async fn login(app: &Router, username: &str) -> String {
     let res = app
         .clone()
@@ -59,7 +73,7 @@ async fn login(app: &Router, username: &str) -> String {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                    json!({"username": username, "password": test_password()}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -78,7 +92,7 @@ async fn login(app: &Router, username: &str) -> String {
 async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
-    create_user(&state.pool, "admin", "pw-123456", "admin")
+    create_user(&state.pool, "admin", &test_password(), "admin")
         .await
         .unwrap();
     let admin = login(&app, "admin").await;
@@ -294,7 +308,7 @@ async fn a_signed_in_user_without_the_permissions_sees_an_empty_inbox() {
         .execute(&t.state.pool)
         .await
         .unwrap();
-    create_user(&t.state.pool, "viewer", "pw-123456", "viewer")
+    create_user(&t.state.pool, "viewer", &test_password(), "viewer")
         .await
         .unwrap();
     let viewer = login(&t.app, "viewer").await;

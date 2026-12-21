@@ -79,7 +79,7 @@
 
 	const staleNote = problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }));
 	const count = $derived(view?.items.length ?? 0);
-	const title = $derived(count > 0 ? `${INBOX.title} · ${countLabel(count)}` : INBOX.title);
+	const title = $derived(count > 0 ? `${INBOX.title} (${countLabel(count)})` : INBOX.title);
 </script>
 
 <PageHeader {title} description={INBOX.intro} />
@@ -135,7 +135,12 @@
 								onclick={() => void act(i, true)}>{INBOX.approve}</Button
 							>
 						{:else if hasOwnScreen(i)}
-							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.review, label)} aria-describedby={summaryId}>{INBOX.review}</Link>
+							<a
+								class="primary-link"
+								href={i.href}
+								aria-label={INBOX.actionLabel(INBOX.review, label)}
+								aria-describedby={summaryId}>{INBOX.review}</a
+							>
 						{/if}
 						{#if i.reject}
 							<Button
@@ -156,6 +161,29 @@
 {/if}
 
 <style>
+	.primary-link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: var(--size-touch);
+		min-inline-size: var(--size-touch);
+		padding-inline: 1rem;
+		border-radius: var(--radius-control);
+		border: 1px solid transparent;
+		font-size: var(--font-size-md);
+		line-height: 1.2;
+		background: var(--color-surface-inverse);
+		color: var(--color-text-on-inverse);
+		text-decoration: none;
+		transition: background var(--motion-fast);
+	}
+	.primary-link:hover {
+		background: color-mix(in srgb, var(--color-surface-inverse) 88%, var(--color-text-default));
+	}
+	.primary-link:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
 	.quiet,
 	.sub {
 		margin: 0;

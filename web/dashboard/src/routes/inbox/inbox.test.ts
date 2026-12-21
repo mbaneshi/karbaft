@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { canApprove, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { canApprove, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -76,7 +76,7 @@ describe('the approvals inbox logic', () => {
 			{ label: INBOX.pages, text: `home${INBOX.listSep}about`, code: false }
 		]);
 		expect(detailLines(item({ source: 'crm_outreach_draft', detail: { channel: 'bale', reason: 'فرصت تازه', asset_tag: 't' } }))).toEqual([
-			{ label: INBOX.channel, text: 'bale', code: false },
+			{ label: INBOX.channel, text: INBOX.channels.bale, code: false },
 			{ label: INBOX.reason, text: 'فرصت تازه', code: false }
 		]);
 		expect(detailLines(item({ source: 'brand_new', detail: { secret: 'x' } }))).toEqual([]);
@@ -84,6 +84,13 @@ describe('the approvals inbox logic', () => {
 	it('a_full_page_says_there_may_be_more', () => {
 		expect(countLabel(3)).toBe('۳');
 		expect(countLabel(100)).toBe('۱۰۰+');
+	});
+	it('a_channel_is_shown_in_plain_words_and_an_unknown_one_as_it_is', () => {
+		expect(channelLabel('bale')).toBe(INBOX.channels.bale);
+		expect(channelLabel('sms')).toBe(INBOX.channels.sms);
+		expect(channelLabel('manual')).toBe(INBOX.channels.manual);
+		expect(channelLabel('fax')).toBe('fax');
+		expect(INBOX.channels.bale).not.toBe('bale');
 	});
 	it('decide_returns_what_the_command_answered_and_spots_a_refusal', async () => {
 		vi.mocked(runCommand).mockResolvedValue({ refused: 'quiet_hours' });

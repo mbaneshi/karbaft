@@ -115,7 +115,7 @@ describe('the inbox page', () => {
 		const many = Array.from({ length: 100 }, (_, n) => ({ ...item, id: `p${n}` }));
 		vi.mocked(inbox).mockResolvedValue({ items: many, failed: [] });
 		render(Page);
-		expect(await screen.findByRole('heading', { name: `${INBOX.title} · ۱۰۰+` })).toBeInTheDocument();
+		expect(await screen.findByRole('heading', { name: `${INBOX.title} (۱۰۰+)` })).toBeInTheDocument();
 	});
 
 	it('both_buttons_are_disabled_while_a_decision_is_in_flight', async () => {

@@ -27,6 +27,7 @@ export const INBOX = bilingual(
 		input: 'ورودی',
 		pages: 'صفحه‌ها',
 		channel: 'کانال',
+		channels: { bale: 'بله', sms: 'پیامک', manual: 'دستی' } as Record<string, string>,
 		reason: 'دلیل',
 		listSep: '، ',
 		actionLabel: (action: string, source: string) => `${action}: ${source}`

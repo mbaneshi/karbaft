@@ -45,6 +45,9 @@ export type DetailLine = { label: string; text: string; code: boolean };
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : JSON.stringify(v));
 
+/** The channel in plain words; a channel this screen does not know is shown as it is. */
+export const channelLabel = (channel: string): string => INBOX.channels[channel] ?? channel;
+
 /** What the card shows of the item's `detail`; a source this screen does not know shows none. */
 export function detailLines(item: InboxItem): DetailLine[] {
 	const d = item.detail ?? {};
@@ -62,7 +65,7 @@ export function detailLines(item: InboxItem): DetailLine[] {
 			add(INBOX.pages, Array.isArray(d.pages) ? d.pages.map(text).join(INBOX.listSep) : '', false);
 			break;
 		case 'crm_outreach_draft':
-			add(INBOX.channel, d.channel, false);
+			add(INBOX.channel, typeof d.channel === 'string' ? channelLabel(d.channel) : d.channel, false);
 			add(INBOX.reason, d.reason, false);
 			break;
 	}

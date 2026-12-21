@@ -19,6 +19,20 @@ use karb_core::site::SiteModule;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
 struct ManualClock(Mutex<DateTime<Utc>>);
 
 impl Clock for ManualClock {
@@ -69,7 +83,7 @@ fn home() -> Value {
 async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let pool = karb_core::db::open(dir.path()).await.unwrap();
-    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+    let admin = create_user(&pool, "admin", &test_password(), "admin")
         .await
         .unwrap();
     let clock = Arc::new(ManualClock(Mutex::new(
