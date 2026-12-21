@@ -31,6 +31,8 @@ struct T {
 }
 
 async fn setup() -> T {
+    // The page blocks live in their own crate since UI stage 5a (#706).
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", "pw-123456", "admin")
