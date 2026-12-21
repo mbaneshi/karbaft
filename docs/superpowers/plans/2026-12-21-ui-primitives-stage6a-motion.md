@@ -289,7 +289,7 @@ Extend `node_css_uses_logical_properties_only`: push `StyleUse::Block` and `Styl
 
 The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's data): five sections; a `hero` with `enter: rise`; a `cards` block with `hover: lift`; a `box` holding a `heading` (`enter: fade`) and an `image` (`enter: zoom`) with the box `hover: glow`; a `stack` holding three `text` blocks, each `enter: rise`; a `text` with no motion between them so the page is long enough to scroll at 360 px.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // crates/server/tests/motion.rs
@@ -318,10 +318,10 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 }
 ```
 
-- [ ] **Step 2: Run and see them fail** (the helper does not exist yet). `cargo test -p karb-server --test motion --test page_snapshots every_pack_page_s_motion`.
-- [ ] **Step 3: Implement `common/motion.rs`.** A small scanner, no CSS dependency: walk the text keeping a stack of block preludes (`@media ...`, `@supports ...`, `@keyframes ...`, selectors), skip `@keyframes` bodies, split declarations on `;` inside a rule body, match the five property names, read time tokens (`[0-9.]+m?s`), and judge as the doc comment says. Strings and comments do not occur in our CSS; the scanner says so in a comment and fails loudly (a breach line `unreadable`) on an unbalanced brace.
-- [ ] **Step 4: Run.** `cargo test -p karb-server --test motion --test page_snapshots`. Expected: pass. If a breach is found in today's CSS (`base.html`, a look, a pack's theme), stop: it is a finding about the live site, write it in the pull request and ask before changing `base.html` (a template change moves goldens).
-- [ ] **Step 5: Commit.** `test(site): reduced motion is checked over every page's whole CSS (#670)`. Kernel lines: 0.
+- [x] **Step 2: Run and see them fail** (the helper does not exist yet). `cargo test -p karb-server --test motion --test page_snapshots every_pack_page_s_motion`.
+- [x] **Step 3: Implement `common/motion.rs`.** A small scanner, no CSS dependency: walk the text keeping a stack of block preludes (`@media ...`, `@supports ...`, `@keyframes ...`, selectors), skip `@keyframes` bodies, split declarations on `;` inside a rule body, match the five property names, read time tokens (`[0-9.]+m?s`), and judge as the doc comment says. Strings and comments do not occur in our CSS; the scanner says so in a comment and fails loudly (a breach line `unreadable`) on an unbalanced brace.
+- [x] **Step 4: Run.** `cargo test -p karb-server --test motion --test page_snapshots`. Expected: pass. If a breach is found in today's CSS (`base.html`, a look, a pack's theme), stop: it is a finding about the live site, write it in the pull request and ask before changing `base.html` (a template change moves goldens).
+- [x] **Step 5: Commit.** `test(site): reduced motion is checked over every page's whole CSS (#670)`. Kernel lines: 0.
 
 ### Task 4: No script, and no page changes
 
