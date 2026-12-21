@@ -379,6 +379,40 @@ impl Command for Retry {
     }
 }
 
+/// `outbox.send`: one delivery pass, [`run_due`] over up to `batch` rows per
+/// channel. Run by the kernel's `outbox.send` job; the per-message lease and
+/// back-off stay in [`run_due`]. Writes only outbox rows, no event (S1-R2).
+pub struct SendDue {
+    pool: SqlitePool,
+    caps: Capabilities,
+    batch: u32,
+}
+
+impl SendDue {
+    pub fn new(pool: SqlitePool, caps: Capabilities, batch: u32) -> SendDue {
+        SendDue { pool, caps, batch }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SendDueInput {}
+
+#[async_trait]
+impl Command for SendDue {
+    const NAME: &'static str = "outbox.send";
+    const DESCRIPTION: &'static str = "Deliver the outgoing messages that are due.";
+    const PERMISSION: &'static str = "outbox:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SendDueInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: SendDueInput) -> Result<Value, CommandError> {
+        let sent = run_due(&self.pool, &self.caps, ctx.clock.as_ref(), self.batch).await?;
+        Ok(json!({ "sent": sent }))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{mask, redact_error};

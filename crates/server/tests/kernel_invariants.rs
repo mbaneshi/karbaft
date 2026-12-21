@@ -46,6 +46,7 @@ const INFRASTRUCTURE: &[&str] = &[
     "chat_link_code",
     "outbox",
     "job_state",
+    "job_once",
     "agent_message",
     "bot_turn",
     "ai_invocation",
@@ -82,8 +83,27 @@ const READS: &[&str] = &[
 /// is redirected now, so it cannot wait for the outbox). The call happens
 /// only after the intent and its event commit, which the recorder checks,
 /// and a failure is recorded by a later audited transaction (K7).
-const PROVIDER_CALL_ALLOWED: &[(&str, &str)] =
-    &[("wallet.topup_request", "payments.request committed=1")];
+/// `outbox.send` and `payment.reconcile` (#702) are the kernel's delivery
+/// and reconcile jobs as commands: calling the provider is what they are for,
+/// and each call follows a committed outbox row or intent.
+const PROVIDER_CALL_ALLOWED: &[(&str, &str)] = &[
+    ("wallet.topup_request", "payments.request committed=1"),
+    ("outbox.send", "messenger.send"),
+    ("payment.reconcile", "payments.inquire"),
+    ("payment.reconcile", "payments.verify"),
+];
+
+/// Passes that, by design, count a failed write as "left for the next pass"
+/// and succeed: K1 still requires the database exactly as before.
+/// `payment.reconcile` (#702): a credit that cannot be written leaves the
+/// intent open (`retry`), as the reconcile loop always did.
+const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
+
+/// Infrastructure runs as commands: they change only infrastructure tables
+/// and write no event (K2), so K1's fault injection has nothing to bite on.
+/// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
+/// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
+const INFRA_RUNS: &[&str] = &["outbox.send"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -923,6 +943,83 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
             json!({})
         }
+        // A held booking whose hold lapsed long ago: its own job expires it.
+        "appointment.hold.expire" => {
+            crm_parents(w).await;
+            let mut d = sample("booking", 10);
+            d["status"] = json!("held");
+            d["hold_expires_at"] = json!("2020-01-01T00:00:00.000Z");
+            let made = w
+                .state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            json!({"booking": made["id"]})
+        }
+        // A booking for tomorrow (Tehran) with the reminder hour at 00:00,
+        // so its reminder is due whatever the hour: its own job sends it.
+        // The switches are a real booking's, from a hold.
+        "appointment.remind" => {
+            crm_parents(w).await;
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09361234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            let switches: String = sqlx::query_scalar(
+                "SELECT json_extract(data, '$.switches') FROM appointments_booking WHERE id = ?",
+            )
+            .bind(held["booking"].as_str().unwrap())
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            let mut switches: Value = serde_json::from_str(&switches).unwrap();
+            switches["reminder"] = json!(true);
+            switches["reminder_hour"] = json!(0);
+            let tz = chrono_tz::Asia::Tehran;
+            let tomorrow =
+                w.state.clock.now().with_timezone(&tz).date_naive() + chrono::Duration::days(1);
+            let start = tomorrow
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+                .and_local_timezone(tz)
+                .unwrap()
+                .with_timezone(&chrono::Utc);
+            let mut d = sample("booking", 11);
+            d["local_date"] = json!(tomorrow.format("%Y-%m-%d").to_string());
+            d["start_at"] = json!(start.to_rfc3339());
+            d["end_at"] = json!((start + chrono::Duration::minutes(30)).to_rfc3339());
+            d["switches"] = switches;
+            let made = w
+                .state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            json!({"booking": made["id"]})
+        }
+        // A clinic with the alert on and a threshold of 500 free times, more than its week has.
+        "appointment.low_slots" => {
+            appointment_clinic(w).await;
+            w.state
+                .commands
+                .run(
+                    &w.owner,
+                    "booking_settings.create",
+                    json!({"data": {"key": "site", "low_slots_alert": true,
+                                    "low_slots_threshold": 500, "owner_alert": "bale"}}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("booking_settings.create: {e:?}"));
+            json!({})
+        }
         // A booking a visitor made through the booking routes (the only
         // path that makes a cancel link), cancelled from its link.
         "appointment.cancel_by_link" => {
@@ -1152,6 +1249,81 @@ async fn prepare(w: &World, name: &str) -> Value {
             .await
             .unwrap();
             json!({"name": "k1.job", "on": true})
+        }
+        // A waiting run-once job to cancel.
+        "job.stop" => {
+            sqlx::query(
+                "INSERT INTO job_once (id, module, key, command, input, perms, lane, status,
+                                       run_at, max_attempts, created_at)
+                 VALUES ('k1-once', 'k1', 'k', 'k1.noop', '{}', '[\"k1:x\"]', 'default',
+                         'pending', ?1, 5, ?1)",
+            )
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": "k1-once"})
+        }
+        // #702: one queued message for the delivery pass to send.
+        "outbox.send" => {
+            let mut tx = w.state.pool.begin().await.unwrap();
+            outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            json!({})
+        }
+        // #702: a top-up opened an hour ago and paid at the gateway, never
+        // called back, so the reconcile asks, verifies and credits it.
+        "payment.reconcile" => {
+            let start = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "wallet.topup_request",
+                    json!({"amount_rial": 100_000}),
+                )
+                .await
+                .unwrap();
+            let track: String =
+                sqlx::query_scalar("SELECT track_id FROM payment_intent ORDER BY at DESC LIMIT 1")
+                    .fetch_one(&w.state.pool)
+                    .await
+                    .unwrap();
+            assert!(start.is_object());
+            w.payments.inner.pay(&track);
+            sqlx::query("UPDATE payment_intent SET at = ? WHERE track_id = ?")
+                .bind(karb_core::clock::to_db(
+                    w.state.clock.now() - chrono::Duration::hours(1),
+                ))
+                .bind(&track)
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            json!({})
+        }
+        // #702: a hold taken 20 minutes ago, past its expiry, for the expiry
+        // job (by id) and the hourly sweep (every expired hold).
+        "wallet.hold.expire" | "wallet.hold.sweep" => {
+            let past = Ctx {
+                clock: Arc::new(karb_core::clock::FixedClock(
+                    w.state.clock.now() - chrono::Duration::minutes(20),
+                )),
+                ..Ctx::system(Actor::system())
+            };
+            let w2 = karb_core::wallet::WalletCtx::new(&w.state.pool, &past);
+            karb_core::wallet::topup(&w2, 1000, "k1-topup")
+                .await
+                .unwrap();
+            let id = karb_core::wallet::hold(&w2, "ai", "k1-hold", 400)
+                .await
+                .unwrap();
+            if name == "wallet.hold.sweep" {
+                json!({})
+            } else {
+                json!({"id": id.0})
+            }
         }
         // A pending proposal for a registered `Ask` command. K1 exercises
         // only the reject path: an approval commits the approved command
@@ -1466,7 +1638,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let out = w.state.commands.run(&w.owner, name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
-        out.is_err(),
+        out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
         "{name}: a failure at {target} insert #{at} was swallowed: {out:?}"
     );
     let after = snapshot(&w.state.pool).await;
@@ -1489,6 +1661,14 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
             assert!(
                 run.business.is_empty() && run.events == 0 && run.outbox == 0,
                 "{name} is listed as a read but wrote"
+            );
+            continue;
+        }
+        if INFRA_RUNS.contains(&name.as_str()) {
+            assert!(
+                run.business.is_empty() && run.events == 0 && run.outbox == 0,
+                "{name} is listed as an infrastructure run but changed {:?} or wrote events",
+                run.business
             );
             continue;
         }
@@ -1562,6 +1742,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Not read only: queues the owner's notice (outbox, infrastructure) and
     // appends its event, so the probe sees no business change.
     "inbox.notice",
+    // Cancels or flags a job_once row (infrastructure) and appends its event.
+    "job.stop",
+    // Delivers outbox rows (infrastructure) and writes no event (#702).
+    "outbox.send",
 ];
 
 /// K1 companion: a command that changes business data writes at least one
