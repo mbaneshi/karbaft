@@ -84,41 +84,45 @@ pub(super) async fn has_version<'c>(
     Ok(n > 0)
 }
 
-/// Creates the document row (`new`) or moves its head, then inserts the
-/// version.
+/// Creates the document row (no `head` yet) or moves its head from `head`,
+/// then inserts the version.
 pub(super) async fn insert_version(
     conn: &mut SqliteConnection,
-    new: bool,
+    head: Option<i64>,
     v: &NewVersion<'_>,
 ) -> anyhow::Result<()> {
     // The head moves first and the version row is written last: a refused
     // head move leaves nothing behind. A failed version insert after it
     // leaves the moved head, which the caller's rollback undoes.
-    if new {
-        sqlx::query("INSERT INTO document (kind, id, head, created_at) VALUES (?, ?, ?, ?)")
-            .bind(v.kind)
-            .bind(v.id)
-            .bind(v.version)
-            .bind(v.at)
-            .execute(&mut *conn)
-            .await?;
-    } else {
-        // The guard repeats `head + 1`, so a racing writer cannot move it twice.
-        let moved =
-            sqlx::query("UPDATE document SET head = ? WHERE kind = ? AND id = ? AND head = ?")
-                .bind(v.version)
+    match head {
+        None => {
+            sqlx::query("INSERT INTO document (kind, id, head, created_at) VALUES (?, ?, ?, ?)")
                 .bind(v.kind)
                 .bind(v.id)
-                .bind(v.version - 1)
+                .bind(v.version)
+                .bind(v.at)
                 .execute(&mut *conn)
-                .await?
-                .rows_affected();
-        anyhow::ensure!(
-            moved == 1,
-            "document {}/{}: head moved during the write",
-            v.kind,
-            v.id
-        );
+                .await?;
+        }
+        Some(head) => {
+            // The guard repeats the head read, so a racing writer cannot
+            // move it twice.
+            let moved =
+                sqlx::query("UPDATE document SET head = ? WHERE kind = ? AND id = ? AND head = ?")
+                    .bind(v.version)
+                    .bind(v.kind)
+                    .bind(v.id)
+                    .bind(head)
+                    .execute(&mut *conn)
+                    .await?
+                    .rows_affected();
+            anyhow::ensure!(
+                moved == 1,
+                "document {}/{}: head moved during the write",
+                v.kind,
+                v.id
+            );
+        }
     }
     sqlx::query(
         "INSERT INTO document_version (kind, id, version, body, ops, hash, author, cause, at)
@@ -210,9 +214,13 @@ pub(super) async fn prune(
     cutoff: &str,
     keep: i64,
 ) -> anyhow::Result<u64> {
-    // Versions are contiguous up to `head` (record_in accepts only head + 1
-    // and prune never removes the newest), so "among the newest `keep`" is
-    // `version > head - keep`. The `at` index narrows the scan.
+    // "Among the newest `keep`" is taken as `version > head - keep`: the
+    // last `keep` version numbers. Versions are usually contiguous, so that
+    // is the newest `keep` rows. After a gap (record_in accepts any version
+    // above head, when the owner's row moved without one) it may be fewer
+    // than `keep` rows. Still safe: the head itself is never deleted, and
+    // pinned and recent versions are kept as always. The `at` index narrows
+    // the scan.
     Ok(sqlx::query(
         "DELETE FROM document_version
          WHERE at < ?1

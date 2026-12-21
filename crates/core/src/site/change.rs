@@ -568,12 +568,42 @@ fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     s
 }
 
+/// A change's operation list, parsed, plus the JSON exactly as the caller
+/// sent it: a page version keeps the latter (S7-3). Derefs to the ops.
+#[derive(Debug, Clone)]
+pub struct Ops {
+    list: Vec<ChangeOp>,
+    raw: Value,
+}
+
+impl Ops {
+    /// The ops as the caller sent them.
+    pub fn raw(&self) -> &Value {
+        &self.raw
+    }
+}
+
+impl std::ops::Deref for Ops {
+    type Target = [ChangeOp];
+    fn deref(&self) -> &[ChangeOp] {
+        &self.list
+    }
+}
+
+impl<'de> Deserialize<'de> for Ops {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Ops, D::Error> {
+        let raw = Value::deserialize(d)?;
+        let list = serde_json::from_value(raw.clone()).map_err(serde::de::Error::custom)?;
+        Ok(Ops { list, raw })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct PageChangeInput {
     pub page_id: String,
     pub version: i64,
     #[schemars(schema_with = "ops_schema")]
-    pub ops: Vec<ChangeOp>,
+    pub ops: Ops,
     #[serde(default)]
     pub page: Option<PageFields>,
 }
@@ -638,9 +668,8 @@ impl Command for PageChange {
     async fn execute(&self, ctx: &Ctx, i: PageChangeInput) -> Result<Value, CommandError> {
         let (ops, fields) = (&i.ops, i.page.as_ref());
         // The version keeps the ops as given (S7-3).
-        let kept = serde_json::to_value(ops).map_err(|e| anyhow::anyhow!(e))?;
         self.0
-            .run(ctx, &i.page_id, i.version, Some(&kept), |p| {
+            .run(ctx, &i.page_id, i.version, Some(ops.raw()), |p| {
                 apply(p, ops, fields)
             })
             .await

@@ -136,10 +136,19 @@ async fn ops_are_kept_when_given() {
 }
 
 #[tokio::test]
-async fn a_gap_or_repeat_is_refused() {
+async fn a_gap_is_accepted_and_a_repeat_or_lower_is_refused() {
     let t = setup().await;
     record(&t, "p1", 1).await.unwrap();
-    for (id, v, head) in [("p1", 3, Some(1)), ("p1", 1, Some(1)), ("p2", 0, None)] {
+    // A gap (the owner's row moved past the head, e.g. an operator's edit):
+    // accepted, and the head follows it.
+    record(&t, "p1", 3).await.unwrap();
+    assert_eq!(t.docs.head("page", "p1").await.unwrap(), Some(3));
+    for (id, v, head) in [
+        ("p1", 3, Some(3)),
+        ("p1", 2, Some(3)),
+        ("p1", 1, Some(3)),
+        ("p2", 0, None),
+    ] {
         let err = record(&t, id, v).await.unwrap_err();
         match err.downcast_ref::<DocError>() {
             Some(DocError::OutOfOrder {
@@ -150,8 +159,8 @@ async fn a_gap_or_repeat_is_refused() {
             other => panic!("{id} v{v}: expected OutOfOrder, got {other:?} ({err})"),
         }
     }
-    assert_eq!(versions(&t, "p1").await, [1]);
-    assert_eq!(t.docs.head("page", "p1").await.unwrap(), Some(1));
+    assert_eq!(versions(&t, "p1").await, [3, 1]);
+    assert_eq!(t.docs.head("page", "p1").await.unwrap(), Some(3));
 }
 
 #[tokio::test]

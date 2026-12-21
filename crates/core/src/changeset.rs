@@ -996,7 +996,7 @@ impl Changesets {
                 let i: PageChangeInput = input(op)?;
                 let page = Self::load_page(tx, def, &i.page_id).await?;
                 let page = apply(&page, &i.ops, i.page.as_ref()).map_err(CommandError::Invalid)?;
-                ops = Some(serde_json::to_value(&i.ops).map_err(anyhow::Error::from)?);
+                ops = Some(i.ops.raw().clone());
                 (i.page_id, json!(page), i.version)
             }
             "page.set_block" => {

@@ -58,8 +58,8 @@ pub struct DocWrite<'a> {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DocError {
-    /// The version is not the next one: `head + 1`, or at least 1 for a new
-    /// document.
+    /// The version is not past the head (`version <= head`), or is below 1
+    /// for a new document.
     #[error("document {kind}/{id}: version {version} does not follow head {head:?}")]
     OutOfOrder {
         kind: String,
@@ -77,9 +77,12 @@ pub enum DocError {
     LabelTooLong,
 }
 
-/// Records one version and moves `head`. A new document may start at any
-/// version from 1 (the boot backfill starts at the owner's current
-/// version); after that only `head + 1` is accepted. The caller already
+/// Records one version and moves `head` to it. A new document may start at
+/// any version from 1 (the boot backfill starts at the owner's current
+/// version); after that any version above `head` is accepted, normally
+/// `head + 1`. A gap means the owner's row moved without a version (an
+/// operator's edit, or saves on an older binary): the save still succeeds,
+/// and the head follows the owner's counter. The caller already
 /// holds the write lock (its own owner write in the same transaction).
 /// A [`DocError`] is returned before anything is written. Any other error
 /// (a database failure) may leave part of the write in the transaction:
@@ -93,7 +96,7 @@ pub async fn record_in(
     let head = sqlite::head(&mut *conn, w.kind, w.id).await?;
     let follows = match head {
         None => w.version >= 1,
-        Some(h) => w.version == h + 1,
+        Some(h) => w.version > h,
     };
     if !follows {
         return Err(DocError::OutOfOrder {
@@ -116,7 +119,7 @@ pub async fn record_in(
         cause: ctx.cause.as_deref(),
         at: &at,
     };
-    sqlite::insert_version(conn, head.is_none(), &row).await
+    sqlite::insert_version(conn, head, &row).await
 }
 
 /// Deletes a document, its versions and its pins; returns the number of
@@ -162,9 +165,10 @@ pub async fn unpin_in(
 }
 
 /// Retention (S7-6): deletes every version that is not pinned, not among
-/// the newest [`KEEP_NEWEST`] of its document, and at least [`KEEP_DAYS`]
-/// old at `now`. Returns the number deleted. `head` is never touched: the
-/// newest version is always among the kept.
+/// within the last [`KEEP_NEWEST`] version numbers of its document, and at
+/// least [`KEEP_DAYS`] old at `now`. Without gaps that is the newest
+/// [`KEEP_NEWEST`] versions; after a gap it may be fewer. Returns the number
+/// deleted. `head` is never touched: the newest version is always kept.
 pub async fn prune(conn: &mut SqliteConnection, now: DateTime<Utc>) -> anyhow::Result<u64> {
     let cutoff = to_db(now - Duration::days(KEEP_DAYS));
     sqlite::prune(conn, &cutoff, KEEP_NEWEST).await
@@ -185,15 +189,20 @@ pub fn settings_kind(group: &str) -> Option<&'static str> {
 /// row but no document yet (rows saved before stage 7): numbered with the
 /// row's current version, body the stored value as it is. Idempotent: a
 /// second run finds nothing to do. Runs once at boot, in one transaction,
-/// as `ctx`'s actor. Returns the number of versions written.
+/// as `ctx`'s actor. A row whose stored JSON does not parse is logged by
+/// kind and id and skipped. Returns the number of versions written.
 pub async fn backfill(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<u64> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let mut rows = sqlite::unversioned_pages(&mut tx).await?;
     rows.extend(sqlite::unversioned_theme(&mut tx).await?);
-    let n = rows.len() as u64;
+    let mut n = 0;
     for (kind, id, version, text) in rows {
-        let body: Value = serde_json::from_str(&text)
-            .map_err(|e| anyhow::anyhow!("stored {kind} {id} is corrupt: {e}"))?;
+        // A row that does not parse is skipped (named, never shown): the
+        // boot goes on, and its first good save starts its history.
+        let Ok(body) = serde_json::from_str::<Value>(&text) else {
+            tracing::warn!(kind, id = %id, "stored value does not parse; no starting version");
+            continue;
+        };
         let w = DocWrite {
             kind,
             id: &id,
@@ -202,6 +211,7 @@ pub async fn backfill(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<u64> {
             ops: None,
         };
         record_in(&mut tx, ctx, w).await?;
+        n += 1;
     }
     tx.commit().await?;
     Ok(n)
