@@ -95,7 +95,7 @@ pub use crate::public_page::{
 };
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
-pub use crate::site::{BlockData, BlockDef, ModuleBlock, Slot, Variant};
+pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
 pub use crate::text::Lang;
 pub use crate::types::PHONE;
 /// The canonical Iranian mobile (`0912…`) of any accepted spelling; the

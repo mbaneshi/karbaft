@@ -34,6 +34,7 @@ fn form(id: &str) -> Block {
         style: None,
         bind: None,
         on: None,
+        children: vec![],
     }
 }
 
@@ -97,6 +98,7 @@ fn add_block_errors() {
         style: None,
         bind: None,
         on: None,
+        children: vec![],
     };
     let e = add_block(&home(), None, &bad).unwrap_err();
     assert_eq!(codes(e), [("/block/type".into(), "block.type".into())]);

@@ -1,0 +1,2 @@
+{#- A container (UI primitives stage 5b): its children's HTML, rendered first; nothing when none renders. -#}
+{% if children %}<div id="{{ block.id }}" class="block l l-grid"{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}>{% for c in children %}{{ c }}{% endfor %}</div>{% endif %}

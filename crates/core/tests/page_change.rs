@@ -680,3 +680,84 @@ fn on_ops_set_and_clear() {
         one("/doc/sections/0/blocks/0/on/submit/command", "on.command")
     );
 }
+
+// ---- unwrap (UI primitives stage 5b, #670) ----
+
+fn nested_doc() -> Value {
+    json!({"sections": [{"blocks": [
+        {"id": "a", "type": "text", "props": {"markdown": "الف"}},
+        {"id": "s", "type": "stack", "props": {}, "style": {"gap": "m"}, "children": [
+            {"id": "h", "type": "heading", "props": {"text": "تیتر"}},
+            {"id": "b", "type": "button", "props": {"label": "برو", "href": "/x"}}
+        ]},
+        {"id": "c", "type": "text", "props": {"markdown": "پ"}}
+    ]}]})
+}
+
+fn ids_of(p: &Page) -> Vec<String> {
+    p.doc.sections[0]
+        .blocks
+        .iter()
+        .map(|b| b.id.clone())
+        .collect()
+}
+
+#[test]
+fn unwrap_puts_the_children_in_place() {
+    karb_module_blocks::install();
+    let before = page(&nested_doc());
+    let op = ops(json!([{"op": "unwrap", "id": "s"}]));
+    let after = apply(&before, &op, None).unwrap();
+    assert_eq!(ids_of(&after), ["a", "h", "b", "c"]);
+    assert!(after.doc.blocks().all(|b| b.children.is_empty()));
+    assert!(
+        after.doc.blocks().all(|b| b.style.is_none()),
+        "the stack's style left with it"
+    );
+}
+
+#[test]
+fn unwrap_refuses_children_the_parent_does_not_accept() {
+    karb_module_blocks::install();
+    let doc = json!({"sections": [{"blocks": [
+        {"id": "x", "type": "box", "props": {}, "children": [
+            {"id": "b", "type": "button", "props": {"label": "برو", "href": "/x"}}
+        ]}
+    ]}]});
+    let root = page(&doc).doc.to_node();
+    let accepts = |p: &str, c: &str| match p {
+        node::PAGE => c == node::SECTION,
+        node::SECTION => c == "text" || c == "box",
+        _ => node::page_accepts(p, c),
+    };
+    let e = apply_tree(
+        &root,
+        &ops(json!([{"op": "unwrap", "id": "x"}])),
+        &accepts,
+        &node::style_allowed,
+    )
+    .unwrap_err();
+    assert_eq!(
+        codes(e),
+        [("/ops/0/id".to_owned(), "node.parent".to_owned())]
+    );
+}
+
+#[test]
+fn unwrap_refuses_a_leaf_and_a_section() {
+    karb_module_blocks::install();
+    let before = page(&nested_doc());
+    for (id, code) in [
+        ("a", "unwrap.container"),
+        ("section-1", "unwrap.container"),
+        (ROOT_ID, "node.root"),
+        ("nope", "node.not_found"),
+    ] {
+        let e = apply(&before, &ops(json!([{"op": "unwrap", "id": id}])), None).unwrap_err();
+        assert_eq!(
+            codes(e),
+            [("/ops/0/id".to_owned(), code.to_owned())],
+            "{id}"
+        );
+    }
+}

@@ -118,7 +118,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// Lowered to 31,460 by the block catalogue leaving the kernel for
 /// `crates/modules/blocks` (UI primitives stage 5a, `core-change`, #670): about
 /// 516 lines fewer (31,971 before, 31,455 after).
-const CORE_LINE_BUDGET: usize = 31_460;
+/// Raised to 31,851 by layout on the page (UI primitives stage 5b-1,
+/// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
+const CORE_LINE_BUDGET: usize = 31_851;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

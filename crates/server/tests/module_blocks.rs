@@ -15,8 +15,8 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     sdk::{
-        BlockData, BlockDef, BlockRead, Entity, ModuleBlock, ModuleBuilder, PageError, PageFuture,
-        Read, Slot, SourceDecl, SourceQuery, Value, Variant, json, sqlx,
+        BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageError,
+        PageFuture, Read, Slot, SourceDecl, SourceQuery, Value, Variant, json, sqlx,
     },
     site::SiteModule,
 };
@@ -126,6 +126,7 @@ impl Module for Mod {
                 variants,
                 slot: Slot::Page,
                 version: 1,
+                layout: Layout::LEAF,
                 data: BlockData {
                     reads: Some(BlockRead {
                         source,

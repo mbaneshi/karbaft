@@ -16,8 +16,8 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     sdk::{
-        BlockData, BlockDef, BlockRead, Entity, ModuleBlock, ModuleBuilder, PageError, PageFuture,
-        Read, Slot, SourceDecl, SourceQuery, Variant,
+        BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageError,
+        PageFuture, Read, Slot, SourceDecl, SourceQuery, Variant,
     },
     site::SiteModule,
 };
@@ -92,6 +92,7 @@ fn bat_block(type_: &'static str, source: &'static str) -> ModuleBlock {
             variants: VARIANTS,
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData {
                 reads: Some(BlockRead {
                     source,

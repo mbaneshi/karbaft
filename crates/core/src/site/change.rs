@@ -4,7 +4,7 @@
 //! editor and the assistant both edit a page through it
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
-use super::blocks::{acts_of, reads_of};
+use super::blocks::{acts_of, is_container, reads_of};
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
 use super::page::{Block, Page, PageDoc};
 use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
@@ -61,11 +61,14 @@ pub enum ChangeOp {
         #[serde(default)]
         on: Option<Value>,
     },
+    /// A container's children take its place, in order; its style goes
+    /// with it (UI primitives stage 5b).
+    Unwrap { id: String },
 }
 
 /// The kinds, in this order; the shared case file lists the same.
-pub const KINDS: [&str; 8] = [
-    "add", "remove", "move", "set", "style", "variant", "bind", "on",
+pub const KINDS: [&str; 9] = [
+    "add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap",
 ];
 
 pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
@@ -284,9 +287,10 @@ fn apply_one(
                     "style must be an object",
                 ));
             };
-            let known =
-                |k: &str| node::SECTION_STYLE.contains(&k) || node::BLOCK_STYLE.contains(&k);
-            if let Some(k) = patch.keys().find(|k| !known(k)) {
+            if let Some(k) = patch
+                .keys()
+                .find(|k| !node::STYLE_KEYS.contains(&k.as_str()))
+            {
                 return Err(one(
                     &format!("{at}/style/{k}"),
                     "style.unknown",
@@ -339,12 +343,35 @@ fn apply_one(
             }
             tree.at_mut(&path).expect("path").on = on.clone().filter(|o| !o.is_null());
         }
+        ChangeOp::Unwrap { id } => {
+            not_root(id, "id")?;
+            let (path, n) = found(tree, id, at, "id")?;
+            if !is_container(&n.type_) {
+                return Err(one(
+                    &format!("{at}/id"),
+                    "unwrap.container",
+                    "only a container can be unwrapped",
+                ));
+            }
+            let (k, up) = path.split_last().expect("not the root");
+            let parent = tree.at(up).expect("path").type_.clone();
+            if n.children.iter().any(|c| !accepts(&parent, &c.type_)) {
+                return Err(one(
+                    &format!("{at}/id"),
+                    "node.parent",
+                    "its parent does not accept what it holds",
+                ));
+            }
+            let kids = detach(tree, &path).children;
+            let at_parent = &mut tree.at_mut(up).expect("path").children;
+            at_parent.splice(*k..*k, kids);
+        }
     }
     Ok(())
 }
 
 fn known_keys() -> impl Iterator<Item = &'static str> {
-    node::SECTION_STYLE.into_iter().chain(node::BLOCK_STYLE)
+    node::STYLE_KEYS.into_iter()
 }
 
 /// Applies `ops` in order to a copy of `root`. Pure. `accepts(parent_type,
@@ -352,7 +379,8 @@ fn known_keys() -> impl Iterator<Item = &'static str> {
 /// the first failing op at "/ops/{n}/{field}" (codes `node.not_found`,
 /// `node.root`, `node.taken`, `node.id`, `node.parent`, `node.cycle`,
 /// `node.after`, `node.variant`, `style.not_allowed`, `style.unknown`,
-/// `style.value`, `type`, `node.bind`, `node.on`); then `check_limits`.
+/// `style.value`, `type`, `node.bind`, `node.on`, `unwrap.container`); then
+/// `check_limits`.
 pub fn apply_tree(
     root: &Node,
     ops: &[ChangeOp],
@@ -512,24 +540,22 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
 /// The operation list's schema, carrying the block catalogue as the page
 /// schema does. Built when the schema is asked for, so module blocks are in.
 /// The `style` of a `style` op lists every key with its steps (the union of
-/// the section's and the block's).
+/// every node kind's: the section's, the block's, then each container's).
 fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<Vec<ChangeOp>>();
     super::page::with_catalogue(&mut s);
     let kinds = node::style_schema();
     let mut union = kinds["section"].clone();
-    for (k, v) in kinds["block"]["properties"]
-        .as_object()
-        .into_iter()
-        .flatten()
-    {
+    let others = kinds.as_object().into_iter().flatten();
+    let others = others.filter(|(kind, _)| *kind != "section");
+    for (k, v) in others.flat_map(|(_, f)| f["properties"].as_object().into_iter().flatten()) {
         if union["properties"].get(k).is_none() {
             union["properties"][k] = v.clone();
-            if let Some(order) = union["x-order"].as_array_mut() {
-                order.push(json!(k));
-            }
         }
     }
+    let has = |k: &&str| union["properties"].get(*k).is_some();
+    let order: Vec<&str> = node::STYLE_KEYS.into_iter().filter(has).collect();
+    union["x-order"] = json!(order);
     let ops = g.definitions_mut().get_mut("ChangeOp");
     let variants = ops
         .and_then(|o| o.get_mut("oneOf"))
@@ -599,7 +625,7 @@ struct AddBlock(Store);
 #[async_trait]
 impl Command for PageChange {
     const NAME: &'static str = "page.change";
-    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on), applied in order and checked once; optimistic lock by version.";
+    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on, unwrap), applied in order and checked once; optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = PageChangeInput;

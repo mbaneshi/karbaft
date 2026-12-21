@@ -7,7 +7,7 @@ use karb_core::definition::{KeywordError, VOCABULARY, WIDGETS, check_schema, ens
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{BlockData, BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant};
+use karb_core::sdk::{BlockData, BlockDef, Layout, ModuleBlock, ModuleBuilder, Slot, Variant};
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -235,6 +235,7 @@ fn slider_block() -> ModuleBlock {
             }])),
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",

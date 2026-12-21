@@ -74,6 +74,11 @@ enum Command {
         #[command(subcommand)]
         command: PackCommand,
     },
+    /// The site's pages.
+    Pages {
+        #[command(subcommand)]
+        command: PagesCommand,
+    },
     /// The site's prepaid wallet.
     Wallet {
         #[command(subcommand)]
@@ -189,6 +194,21 @@ enum PricesCommand {
         config: PathBuf,
         #[arg(long)]
         file: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum PagesCommand {
+    /// Unwrap every layout container on every page, deepest first, so the
+    /// blocks stand in their sections in order (the back-out of UI
+    /// primitives stage 5b; run it before going back to an older binary).
+    /// Prints `page <slug>: unwrapped <n>` per page it changes.
+    Flatten {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -443,6 +463,9 @@ async fn main() -> anyhow::Result<()> {
                     vars,
                 },
         } => pack_apply(Config::load(&config)?, &pack, vars.as_deref(), dry_run).await,
+        Command::Pages {
+            command: PagesCommand::Flatten { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -694,6 +717,24 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             "spent {} {} rial over {} use(s), quantity {}",
             t.capability, t.spent_rial, t.uses, t.quantity
         );
+    }
+    Ok(())
+}
+
+/// `karb pages flatten`: as the system actor, through `page.change`.
+async fn pages_flatten(config: Config, dry_run: bool) -> anyhow::Result<()> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    for page in karb_server::pages_cli::flatten(&state, dry_run).await? {
+        println!("{page}");
+    }
+    if dry_run {
+        eprintln!("dry run: nothing written");
     }
     Ok(())
 }

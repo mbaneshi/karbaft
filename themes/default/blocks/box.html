@@ -1,0 +1,2 @@
+{#- A container drawn as a panel (UI primitives stage 5b). The backdrop is a site path (the schema's pattern), decorative. -#}
+{% if children %}<div id="{{ block.id }}" class="block l l-box"{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}{% if block.props.backdrop %} data-backdrop style="background-image:url('{{ block.props.backdrop }}')"{% endif %}>{% for c in children %}{{ c }}{% endfor %}</div>{% endif %}
