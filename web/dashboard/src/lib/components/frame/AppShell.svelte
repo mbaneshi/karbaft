@@ -72,7 +72,7 @@
 	</aside>
 
 	<Sheet bind:open={drawer} side="start" title={SHELL.menu} hideTitle>
-		<SideNav items={menu} {path} {base} label={SHELL.menu} onnavigate={() => (drawer = false)} />
+		<SideNav items={menu} {path} {base} label={SHELL.menu} tips={false} onnavigate={() => (drawer = false)} />
 	</Sheet>
 
 	<div class="content">

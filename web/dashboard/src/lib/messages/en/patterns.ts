@@ -26,5 +26,9 @@ export const PATTERNS = {
 	hidden: 'Not shown',
 	rial: 'rials',
 	fixErrors: 'A few things need fixing.',
-	readOnly: 'Read only'
+	readOnly: 'Read only',
+	discardTitle: 'Your changes are not saved',
+	discardText: 'If you close the form, what you typed is lost.',
+	keepEditing: 'Keep editing',
+	discard: 'Close without saving'
 };
