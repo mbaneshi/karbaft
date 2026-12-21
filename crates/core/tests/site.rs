@@ -22,6 +22,7 @@ struct T {
 }
 
 async fn setup() -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", "pw-123456", "admin")
@@ -70,6 +71,7 @@ fn codes(r: Result<Value, CommandError>) -> std::collections::BTreeMap<String, S
 
 #[test]
 fn builtin_blocks_keep_the_v1_four_with_their_v1_templates() {
+    karb_module_blocks::install();
     // The v1 blocks stay in the catalogue, and their default variant is
     // the v1 template, so v1 pages (no `variant`) render as before.
     for (type_, tpl) in [
@@ -78,7 +80,10 @@ fn builtin_blocks_keep_the_v1_four_with_their_v1_templates() {
         ("cards", "blocks/cards.html"),
         ("form", "blocks/form.html"),
     ] {
-        let def = builtin_blocks().iter().find(|b| b.type_ == type_).unwrap();
+        let def = builtin_blocks()
+            .into_iter()
+            .find(|b| b.type_ == type_)
+            .unwrap();
         assert_eq!(def.variant(None).unwrap().template, tpl);
     }
     assert!(builtin_blocks().len() >= 15);
@@ -395,6 +400,7 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
 /// commit before UI stage 2a moved it onto the node helpers (#670).
 #[test]
 fn page_check_codes_are_unchanged() {
+    karb_module_blocks::install();
     use karb_core::entity::Entity;
     use karb_core::site::Page;
     let page = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [

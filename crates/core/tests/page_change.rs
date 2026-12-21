@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 fn fixture() -> Value {
+    karb_module_blocks::install();
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/page_ops.json");
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
@@ -36,6 +37,7 @@ fn one(p: &str, code: &str) -> Vec<(String, String)> {
 
 /// Three sections: a hero; two texts (muted band); a closing text.
 fn home() -> Page {
+    karb_module_blocks::install();
     page(&json!({"sections": [
         {"blocks": [{"id": "hero", "type": "hero", "props": {"title": "سلام"}}]},
         {"band": "muted", "blocks": [
@@ -307,6 +309,7 @@ fn the_end_check_reports_page_pointers() {
 
 #[test]
 fn a_props_change_stores_the_page_exactly_as_before() {
+    karb_module_blocks::install();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental/pack.json");
     let pack: Value = serde_json::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
     let home: Page = serde_json::from_value(pack["pages"][0].clone()).unwrap();
@@ -389,6 +392,7 @@ fn password() -> String {
 }
 
 async fn setup() -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = karb_core::db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", &password(), "admin")
@@ -595,6 +599,7 @@ fn style_ops_set_and_clear_steps() {
 
 #[test]
 fn bind_ops_set_and_clear() {
+    karb_module_blocks::install();
     stand_in_posts();
     let p = page(&json!({"sections": [
         {"blocks": [{"id": "news", "type": "posts", "props": {}}]}
@@ -642,6 +647,7 @@ fn bind_ops_set_and_clear() {
 
 #[test]
 fn on_ops_set_and_clear() {
+    karb_module_blocks::install();
     stand_in_posts();
     let p = page(&json!({"sections": [
         {"blocks": [{"id": "f", "type": "form", "props": {"target": "lead"}}]}

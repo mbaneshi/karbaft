@@ -28,6 +28,7 @@ struct T {
 }
 
 fn home() -> Value {
+    karb_module_blocks::install();
     json!({
         "slug": "home", "title": "خانه", "published": true,
         "doc": {"sections": [
@@ -37,6 +38,7 @@ fn home() -> Value {
 }
 
 async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let owner = create_user(&pool, "owner", "pw-123456", "admin")

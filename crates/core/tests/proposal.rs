@@ -26,6 +26,8 @@ struct T {
 }
 
 async fn setup() -> T {
+    // The page blocks live in their own crate since UI stage 5a (#706).
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = karb_core::db::open(dir.path()).await.unwrap();
     let clock = Arc::new(MoveClock(Mutex::new(

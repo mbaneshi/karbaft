@@ -70,6 +70,13 @@
 //! segment for a built browser app. The site config names its directory in
 //! `[apps] <module id>`; without it nothing is served.
 //!
+//! # The base catalogue (UI primitives stage 5a)
+//! The page blocks every site has are not kernel code: `crates/modules/blocks`
+//! declares them as one [`catalogue::Catalogue`] and the server installs it
+//! at boot with [`catalogue::install`], before any module registers its
+//! blocks. The kernel checks every entry and keeps one table of every block
+//! with its owner (the base catalogue, its own header and footer, modules).
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -86,6 +93,7 @@ pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{BlockData, BlockDef, ModuleBlock, Slot, Variant};
 pub use crate::text::Lang;
@@ -121,6 +129,13 @@ pub mod outbox {
 /// module's tests of its own sources).
 pub mod source {
     pub use crate::site::source::{Bind, bind_errors, binding_of, read, source};
+}
+
+/// The base block catalogue: the page blocks every site has
+/// (`crates/modules/blocks`). Installed once at boot; a module adds its own
+/// blocks with `ModuleBuilder::block`.
+pub mod catalogue {
+    pub use crate::site::blocks::{Catalogue, install, uninstall};
 }
 
 /// The Jalali calendar and Persian digits.
