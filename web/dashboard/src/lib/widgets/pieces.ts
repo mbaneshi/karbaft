@@ -27,6 +27,26 @@ export interface Piece {
 	fixtures: Record<string, unknown>[];
 }
 
+/** A twin the server ships (`GET /v1/compositions/shipped`, stage 5d): version 2 of a block. */
+export interface Shipped {
+	type: string;
+	version: number;
+	label: string;
+	variants: string[];
+}
+
+/**
+ * Each twin as a picker entry at its version, with its block's schema,
+ * variants and group: a twin has the block's own props (decision V5).
+ * Placed like the block, with no sample props and no slots.
+ */
+export function twinDefs(shipped: Shipped[], defs: BlockDef[]): BlockDef[] {
+	return shipped.flatMap((s) => {
+		const d = defs.find((x) => x.type === s.type);
+		return d ? [{ ...d, version: s.version, slots: [], fixtures: undefined }] : [];
+	});
+}
+
 /** The picker group pieces are listed under. */
 export const PIECE_GROUP = 'pieces';
 /** The kernel's prefix of a site's piece types. */

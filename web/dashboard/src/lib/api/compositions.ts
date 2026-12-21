@@ -4,7 +4,7 @@
 import { request } from './core';
 import { runCommand } from './commands';
 import type { ChangesetView } from '$lib/types';
-import type { Piece, PieceRow } from '$lib/widgets/pieces';
+import type { Piece, PieceRow, Shipped } from '$lib/widgets/pieces';
 
 /** Every stored piece version (a site has few). */
 export const listPieces = () =>
@@ -13,6 +13,9 @@ export const listPieces = () =>
 /** Saves `piece` as the next version of its type; `baseVersion` is the latest seen, 0 for a new type. */
 export const savePiece = (piece: Piece, baseVersion: number) =>
 	runCommand<{ type: string; version: number }>('composition.save', { piece, base_version: baseVersion });
+
+/** The base catalogue's twins (stage 5d): version 2 of some blocks, built from layout primitives. */
+export const listShipped = () => request<Shipped[]>('GET', '/v1/compositions/shipped');
 
 /** One linked use of a piece. */
 export interface PieceUse {

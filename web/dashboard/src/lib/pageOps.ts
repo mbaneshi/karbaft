@@ -344,17 +344,19 @@ export function unwrapDoc(doc: Doc, id: string): Doc {
 }
 
 /** A copy of `doc` with the piece instance `id` linked to `version` (the kernel's `pin`). */
-export function pinDoc(doc: Doc, id: string, version: number): Doc {
+export function pinDoc(doc: Doc, id: string, version: number, templated: (type: string) => boolean = () => false): Doc {
 	const out = copy(doc);
 	const b = listOf(out, id)?.find((x) => x.id === id);
-	if (b) b.version = version;
+	// Version 1 of a type with a template (a twin's block, stage 5d) is the template: no version.
+	if (b && version === 1 && templated(b.type)) delete b.version;
+	else if (b) b.version = version;
 	return out;
 }
 
-/** Applies a journal of wraps, unwraps and pins to `doc`. */
-export function replay(doc: Doc, journal: PageOp[]): Doc {
+/** Applies a journal of wraps, unwraps and pins to `doc`; `templated` as `pinDoc`'s. */
+export function replay(doc: Doc, journal: PageOp[], templated?: (type: string) => boolean): Doc {
 	const one = (d: Doc, op: PageOp) =>
-		op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version) : d;
+		op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version, templated) : d;
 	return journal.reduce(one, doc);
 }
 
@@ -371,8 +373,9 @@ export function journalled(saved: PageData | Doc, op: PageOp): boolean {
 	const have = pageBlocks(doc);
 	if (op.op === 'wrap') return !have.has(op.node.id) && pageBlocks(wrapDoc(doc, op.ids, op.node)).has(op.node.id);
 	if (op.op === 'unwrap') return have.has(op.id);
-	// A pin is never seen by the diff (stage 5c-2): kept when it names a saved instance.
-	if (op.op === 'pin') return have.get(op.id)?.version !== undefined;
+	// A pin is never seen by the diff (stage 5c-2): kept when it names a saved
+	// block (an instance, or a template block converted to its twin, stage 5d).
+	if (op.op === 'pin') return have.has(op.id);
 	return false;
 }
 

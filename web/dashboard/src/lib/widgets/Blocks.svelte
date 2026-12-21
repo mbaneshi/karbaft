@@ -5,8 +5,8 @@
 	import { UI } from '$lib/messages/ui';
 	import { getSettings } from '$lib/api/settings';
 	import { PAGE_JOURNAL, pageBlocks, withSectionIds, type Doc as PageDoc, type PageJournal } from '$lib/pageOps';
-	import { listPieces } from '$lib/api/compositions';
-	import { allPieceDefs, instanceOf, pieceDefs, type PieceRow } from './pieces';
+	import { listPieces, listShipped } from '$lib/api/compositions';
+	import { allPieceDefs, instanceOf, pieceDefs, twinDefs, type PieceRow, type Shipped } from './pieces';
 	import SaveTemplate from './SaveTemplate.svelte';
 	import BlockPicker from './BlockPicker.svelte';
 	import LessonHint from './LessonHint.svelte';
@@ -81,12 +81,21 @@
 			(r) => void (rows = r ?? []),
 			() => void (rows = [])
 		);
+	/** The base catalogue's twins (stage 5d), read when the pieces are. */
+	let shipped = $state<Shipped[]>([]);
+	const refreshShipped = () =>
+		Promise.resolve()
+			.then(() => listShipped())
+			.then(
+				(r) => void (shipped = r ?? []),
+				() => void (shipped = [])
+			);
 	$effect(() => {
 		getSettings('layout').then(
 			(r) => {
 				builder = r.value?.enabled === true;
 				const placed = [...pageBlocks(value as unknown as PageDoc).values()].some((b) => b.version !== undefined);
-				if (builder || placed) void refreshPieces();
+				if (builder || placed) void Promise.all([refreshPieces(), refreshShipped()]);
 			},
 			() => (builder = false)
 		);
@@ -117,13 +126,16 @@
 		value.sections.splice(i, 1);
 	}
 	function addBlock(i: number, type: string) {
-		const def = grouped.flatMap((g) => g.defs).find((d) => d.type === type);
-		if (!def) return;
+		const found = grouped.flatMap((g) => g.defs).find((d) => d.type === type);
+		// With the page builder on, a twinned type is placed as its twin (stage 5d).
+		const def = (builder && twins.find((t) => t.type === type)) || found;
+		if (!found || !def) return;
 		value.sections[i].blocks.push(def.version !== undefined ? instanceOf(def, () => newId()) : { id: newId(), type, props: {} });
 	}
 	/** Said to screen readers after a block moves. */
 	let announce = $state('');
 
+	const twins = $derived(twinDefs(shipped, defs));
 	const cx: OutlineCx = $derived({
 		id,
 		field,
@@ -132,7 +144,8 @@
 		errorCodes,
 		builder,
 		journal,
-		pieces: allPieceDefs(rows),
+		pieces: [...allPieceDefs(rows), ...twins],
+		twins,
 		refreshPieces,
 		actions,
 		announce: (text: string) => (announce = text),

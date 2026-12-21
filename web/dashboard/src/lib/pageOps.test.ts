@@ -77,7 +77,7 @@ describe('pageOps', () => {
 		expect(editor.map((c) => c.name)).toEqual(expect.arrayContaining(['wrap two blocks in a stack', 'unwrap a stack']));
 		for (const c of editor) {
 			const doc = (c.ops as PageOp[]).reduce(
-				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version) : d),
+				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version, (t) => t === 'hero') : d),
 				withSectionIds(c.before)
 			);
 			expect(diffDoc(doc, withSectionIds(c.after)), c.name).toEqual([]);
@@ -125,6 +125,20 @@ describe('pageOps', () => {
 		const saved = { doc: { sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] } };
 		expect(journalled(saved, { op: 'wrap', ids: ['t1', 'new-1'], node: { id: 's1', type: 'stack', props: {} } })).toBe(false);
 		expect(journalled(saved, { op: 'unwrap', id: 's9' })).toBe(false);
+	});
+
+	it('a pin to 1 of a templated type removes the version (stage 5d)', () => {
+		const back = fixture.cases.find((c) => c.name === 'pin a hero back to its template')!;
+		const doc = withSectionIds(back.before);
+		const out = replay(doc, back.ops as PageOp[], (t) => t === 'hero');
+		expect(out).toEqual(withSectionIds(back.after));
+		expect('version' in out.sections[0].blocks[0]).toBe(false);
+		// A library piece pinned to 1 keeps its version.
+		expect(pinDoc(withSectionIds({ sections: [{ blocks: [{ id: 'p', type: 'lib_x', version: 2, props: {} }] }] }), 'p', 1).sections[0].blocks[0].version).toBe(1);
+		// The journal keeps a convert of a saved template block.
+		const journal = new PageJournal(doc);
+		journal.record({ op: 'pin', id: 'h1', version: 1 });
+		expect(journal.ops).toHaveLength(1);
 	});
 
 	it('the journal replays a pin', () => {

@@ -14,7 +14,7 @@ const settings = vi.hoisted(() => ({ getSettings: vi.fn() }));
 vi.mock('$lib/api/settings', () => settings);
 const builder = (on: boolean) => settings.getSettings.mockResolvedValue({ value: { enabled: on }, version: on ? 1 : 0 });
 // The site's pieces (stage 5c-2).
-const pieces = vi.hoisted(() => ({ listPieces: vi.fn(), savePiece: vi.fn(), adoptPiece: vi.fn(), pieceUses: vi.fn() }));
+const pieces = vi.hoisted(() => ({ listPieces: vi.fn(), savePiece: vi.fn(), adoptPiece: vi.fn(), pieceUses: vi.fn(), listShipped: vi.fn() }));
 vi.mock('$lib/api/compositions', () => pieces);
 
 const choice = (label: string, values: string[], labels = values) => ({
@@ -323,5 +323,72 @@ describe('Outline: pieces (UI primitives stage 5c-2)', () => {
 		expect(detach).not.toHaveBeenCalled();
 		await fireEvent.click(within(dialog).getByRole('button', { name: UI.detachYes }));
 		await waitFor(() => expect(detach).toHaveBeenCalledWith('pr1'));
+	});
+});
+
+// --- twins (UI primitives stage 5d) ------------------------------------------
+
+const hero = {
+	type: 'hero',
+	label: 'بنر بالای صفحه',
+	group: 'content',
+	schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' } } },
+	variants: [
+		{ id: 'centered', label: 'وسط‌چین', description: '' },
+		{ id: 'plain', label: 'ساده', description: '' }
+	]
+} as BlockDef;
+const twinField = { ...field, 'x-blocks': [...field['x-blocks'], hero] };
+
+function mountTwins(doc: { sections: { id?: string; blocks: B[] }[] }) {
+	const value = reactive(structuredClone(doc) as { sections: { id?: string; blocks: B[] }[] });
+	const journal = new PageJournal(withSectionIds(structuredClone(doc) as Doc));
+	const context = new Map<unknown, unknown>([[PAGE_JOURNAL, journal]]);
+	const r = render(Blocks, { props: { id: 'f-doc', label: 'محتوا', field: twinField as never, value: value as never }, context });
+	return { value, journal, ...r };
+}
+
+describe('Outline: twins (UI primitives stage 5d)', () => {
+	beforeEach(() => {
+		settings.getSettings.mockReset();
+		for (const f of Object.values(pieces)) f.mockReset();
+		pieces.listPieces.mockResolvedValue([]);
+		pieces.listShipped.mockResolvedValue([{ type: 'hero', version: 2, label: 'بنر بالای صفحه', variants: ['centered', 'plain'] }]);
+	});
+
+	it('convert a block to its twin and back', async () => {
+		builder(true);
+		const { value, journal } = mountTwins({ sections: [{ blocks: [{ id: 'h1', type: 'hero', props: { title: 'سلام' } }] }] });
+		const card = await screen.findByRole('group', { name: 'بنر بالای صفحه' });
+		await fireEvent.click(await within(card).findByRole('button', { name: UI.toTwin }));
+		expect(value.sections[0].blocks[0].version).toBe(2);
+		expect(journal.ops).toEqual([{ op: 'pin', id: 'h1', version: 2 }]);
+		expect(await within(card).findByRole('heading', { name: new RegExp(UI.versionWord) })).toBeInTheDocument();
+		await fireEvent.click(await within(card).findByRole('button', { name: UI.toTemplate }));
+		expect('version' in value.sections[0].blocks[0]).toBe(false);
+		expect(journal.ops).toEqual([
+			{ op: 'pin', id: 'h1', version: 2 },
+			{ op: 'pin', id: 'h1', version: 1 }
+		]);
+		await within(card).findByRole('button', { name: UI.toTwin });
+	});
+
+	it('with the builder off no convert is offered', async () => {
+		builder(false);
+		mountTwins({ sections: [{ blocks: [{ id: 'h1', type: 'hero', props: { title: 'سلام' } }] }] });
+		const card = await screen.findByRole('group', { name: 'بنر بالای صفحه' });
+		await waitFor(() => expect(settings.getSettings).toHaveBeenCalled());
+		expect(within(card).queryByRole('button', { name: UI.toTwin })).toBeNull();
+		expect(pieces.listShipped).not.toHaveBeenCalled();
+	});
+
+	it('with the builder on the picker places the twin', async () => {
+		builder(true);
+		const { value } = mountTwins({ sections: [{ blocks: [] }] });
+		await waitFor(() => expect(pieces.listShipped).toHaveBeenCalled());
+		await fireEvent.click(await screen.findByRole('button', { name: new RegExp(UI.addBlockHere) }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: /بنر بالای صفحه/ }));
+		expect(value.sections[0].blocks[0]).toMatchObject({ type: 'hero', version: 2, props: {} });
 	});
 });

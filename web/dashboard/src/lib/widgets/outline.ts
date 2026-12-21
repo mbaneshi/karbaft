@@ -52,6 +52,8 @@ export interface OutlineCx {
 	journal?: PageJournal;
 	/** The site's pieces, every version (stage 5c-2); empty until loaded, and while nothing needs them. */
 	pieces: BlockDef[];
+	/** The base catalogue's twins at their version (stage 5d); empty until loaded. */
+	twins: BlockDef[];
 	/** Reads the library again (after a piece is saved). */
 	refreshPieces: () => Promise<void>;
 	actions?: PieceActions;
@@ -65,6 +67,9 @@ export const isContainer = (def: BlockDef | undefined) => def?.accepts === 'page
 export function holdsContainer(list: Block[] | undefined, defs: BlockDef[]): boolean {
 	return (list ?? []).some((b) => isContainer(defs.find((d) => d.type === b.type)) || (b.children?.length ?? 0) > 0 || holdsContainer(b.children, defs));
 }
+
+/** The twin a new block of `type` is placed as: with the page builder on only (stage 5d). */
+export const twinOf = (cx: OutlineCx, type: string) => (cx.builder ? cx.twins.find((t) => t.type === type) : undefined);
 
 /** The piece entry of `type` at `version`, or the latest when `version` is absent. */
 export function pieceOf(cx: OutlineCx, type: string, version?: number): BlockDef | undefined {

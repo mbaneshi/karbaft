@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { docToNode, fieldsOf, instanceOf, nodeToDoc, pieceDefs, pieceVersion, templates, toPiece, type PieceRow } from './pieces';
+import { docToNode, fieldsOf, instanceOf, nodeToDoc, pieceDefs, pieceVersion, templates, toPiece, twinDefs, type PieceRow } from './pieces';
 import { withSectionIds, type Doc } from '$lib/pageOps';
 import type { BlockDef } from '$lib/types';
 
@@ -97,6 +97,26 @@ describe('pieces', () => {
 		expect(Object.keys(q.schema.properties)).toEqual(['photo_src', 'photo_alt']);
 		expect((q.variants[0].body as typeof selection).children[1].props).toEqual({ image_src: '{{props.photo_src}}', image_alt: '{{props.photo_alt}}' });
 		expect(q.fixtures).toEqual([{ photo_src: '/a.png', photo_alt: 'الف' }]);
+	});
+
+	it("twinDefs takes the block's schema and variants", () => {
+		const hero: BlockDef = {
+			type: 'hero',
+			label: 'بنر',
+			group: 'intro',
+			schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' } } },
+			variants: [
+				{ id: 'centered', label: 'وسط‌چین', description: '' },
+				{ id: 'split', label: 'با تصویر', description: '' }
+			],
+			fixtures: [{ title: 'نمونه' }]
+		};
+		const out = twinDefs([{ type: 'hero', version: 2, label: 'بنر', variants: ['centered', 'split'] }, { type: 'gone', version: 2, label: 'x', variants: [] }], [hero]);
+		expect(out).toHaveLength(1);
+		expect(out[0]).toMatchObject({ type: 'hero', version: 2, label: 'بنر', group: 'intro', schema: hero.schema, slots: [] });
+		expect(out[0].variants?.map((v) => v.id)).toEqual(['centered', 'split']);
+		// Placed like the template: no sample props, no slots.
+		expect(instanceOf(out[0], () => 'b-1')).toEqual({ id: 'b-1', type: 'hero', version: 2, props: {} });
 	});
 
 	it('nodeToDoc is the inverse of the tree for every shared case', () => {

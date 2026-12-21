@@ -17,7 +17,7 @@
 	import { adoptPiece } from '$lib/api/compositions';
 	import { problemMessage } from '$lib/messages';
 	import { instanceOf, SLOT } from './pieces';
-	import { isContainer, pieceOf, type Block, type OutlineCx } from './outline';
+	import { isContainer, pieceOf, twinOf, type Block, type OutlineCx } from './outline';
 	import type { BlockDef, ChangesetView, SlotDecl } from '$lib/types';
 
 	/**
@@ -110,7 +110,8 @@
 	});
 	function addInside(type: string) {
 		if (!cx.grouped.some((g) => g.defs.some((d) => d.type === type))) return;
-		(block.children ??= []).push({ id: cx.newId(), type, props: {} });
+		const twin = twinOf(cx, type);
+		(block.children ??= []).push(twin ? instanceOf(twin, () => cx.newId()) : { id: cx.newId(), type, props: {} });
 	}
 
 	// --- a piece instance (stage 5c-2) ---
@@ -151,6 +152,21 @@
 		} catch (e) {
 			adoptFailure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
+	}
+	// --- a twin (stage 5d): a block of a templated type, converted and back ---
+	/** Offered on a template block whose type has a twin, with the page builder on. */
+	const twin = $derived(block.version === undefined ? twinOf(cx, block.type) : undefined);
+	/** A twin of a block: its type has a template, so pin 1 puts it back. */
+	const twinned = $derived(block.version !== undefined && cx.twins.some((t) => t.type === block.type));
+	/** «نسخهٔ چیدمانی»: a journalled pin, seen in the page preview, saved with the page. */
+	function toTwin(version: number) {
+		block.version = version;
+		cx.journal?.record({ op: 'pin', id: block.id, version });
+	}
+	/** «بازگشت به قالب»: version 1 is the template, stored with no version. */
+	function toTemplate() {
+		delete block.version;
+		cx.journal?.record({ op: 'pin', id: block.id, version: 1 });
 	}
 	let confirmDetach = $state(false);
 	async function detach() {
@@ -201,6 +217,14 @@
 			</div>
 			<LessonHint id="ladder" />
 		</fieldset>
+	{/if}
+	{#if twin?.version !== undefined}
+		<div class="newer" role="group" aria-label={UI.toTwin}>
+			<span>{UI.toTwinHint}</span>
+			<Button onclick={() => toTwin(twin!.version!)}>{UI.toTwin}</Button>
+		</div>
+	{:else if twinned}
+		<div class="newer"><Button onclick={toTemplate}>{UI.toTemplate}</Button></div>
 	{/if}
 	{#if newer !== undefined}
 		<div class="newer" role="group" aria-label={UI.newerVersion}>

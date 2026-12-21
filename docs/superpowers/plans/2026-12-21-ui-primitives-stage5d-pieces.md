@@ -445,10 +445,10 @@ Kernel lines (estimate): about +10 (change.rs +6, turn.rs +4).
 
 Words: «نسخهٔ چیدمانی» / "Layout version"; hint «همان محتوا، با چیدمانی که می‌توانید تغییرش دهید. پیش از ذخیره در پیش‌نمایش ببینید.» / "The same content, in a layout you can change. Check the preview before saving."; «بازگشت به قالب» / "Back to the template".
 
-- [ ] **Step 1: Write the failing tests:** `twinDefs takes the block's schema and variants`; the two shared cases through `replay` with `templated = (t) => t === 'hero'` (the existing editor-case test, one line); `convert a block to its twin and back` (Outline: switch on, a hero card shows «نسخهٔ چیدمانی»; pressing it journals `{op: 'pin', id, version: 2}` and the card's title shows the version; «بازگشت به قالب» journals version 1 and the block has no `version`); `with the builder off no convert is offered`. `Blocks.test.ts` and every existing `Outline.test.ts` case pass unchanged.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts src/lib/widgets/pieces.test.ts src/lib/widgets/Outline.test.ts`.
-- [ ] **Step 3: Implement.** **Step 4: Run** `pnpm -C web/dashboard exec vitest run && pnpm -C web/dashboard check && pnpm -C web/dashboard lint && pnpm -C web/dashboard lint:styles`.
-- [ ] **Step 5: Commit.** `feat(dashboard): place twins with the page builder on; convert a block and back, seen in the preview first (#670)`.
+- [x] **Step 1: Write the failing tests:** `twinDefs takes the block's schema and variants`; the two shared cases through `replay` with `templated = (t) => t === 'hero'` (the existing editor-case test, one line); `convert a block to its twin and back` (Outline: switch on, a hero card shows «نسخهٔ چیدمانی»; pressing it journals `{op: 'pin', id, version: 2}` and the card's title shows the version; «بازگشت به قالب» journals version 1 and the block has no `version`); `with the builder off no convert is offered`. `Blocks.test.ts` and every existing `Outline.test.ts` case pass unchanged.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts src/lib/widgets/pieces.test.ts src/lib/widgets/Outline.test.ts`.
+- [x] **Step 3: Implement.** **Step 4: Run** `pnpm -C web/dashboard exec vitest run && pnpm -C web/dashboard check && pnpm -C web/dashboard lint && pnpm -C web/dashboard lint:styles`.
+- [x] **Step 5: Commit.** `feat(dashboard): place twins with the page builder on; convert a block and back, seen in the preview first (#670)`.
 
 ### Task 10: The e2e
 
