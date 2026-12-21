@@ -70,6 +70,13 @@
 //! segment for a built browser app. The site config names its directory in
 //! `[apps] <module id>`; without it nothing is served.
 //!
+//! # The base catalogue (UI primitives stage 5a)
+//! The page blocks every site has are not kernel code: `crates/modules/blocks`
+//! declares them as one [`catalogue::Catalogue`] and the server installs it
+//! at boot with [`catalogue::install`], before any module registers its
+//! blocks. The kernel checks every entry and keeps one table of every block
+//! with its owner (the base catalogue, its own header and footer, modules).
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules

@@ -114,13 +114,13 @@ fn core_sources() -> Vec<PathBuf> {
 /// primitives stage 4b, `core-change`, #670): about 331 lines (29,690
 /// before, 30,021 after), 10 of them a binding's filter that cannot be
 /// used skipping its block.
-/// Raised to 30,244 by the block table, one table with an owner per block
-/// (UI primitives stage 5a, step one, `core-change`, #670): 218 lines (30,021
-/// before, 30,239 after), while the kernel still declares its page blocks.
-/// Lowered to 29,503 by the seventeen page blocks leaving for
-/// crates/modules/blocks (UI primitives stage 5a, step two, `core-change`,
-/// #670): 741 lines (30,239 before, 29,498 after).
-const CORE_LINE_BUDGET: usize = 29_503;
+/// Lowered to 29,510 by the block catalogue leaving the kernel (UI
+/// primitives stage 5a, `core-change`, #670): about 516 lines (30,021
+/// before, 29,505 after); the seventeen page blocks are in
+/// crates/modules/blocks. Its commits moved the limit by what each changed:
+/// +218 (one table for every block), -741 (the page blocks leave), +7 (the
+/// SDK's doc paragraph).
+const CORE_LINE_BUDGET: usize = 29_510;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
@@ -154,11 +154,10 @@ const INDUSTRY_TERMS: &[&str] = &[
     "مطب",
 ];
 
-/// Known occurrences on 2026-12-11, as (file under crates/core/src, term).
-/// Both are example wording in block descriptions; remove an entry when the
-/// wording is made industry-neutral. Never add one.
-const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] =
-    &[("site/blocks.rs", "clinic"), ("site/blocks.rs", "patient")];
+/// Known occurrences, as (file under crates/core/src, term). The last two,
+/// example wording in block descriptions, left with the block catalogue
+/// (UI primitives stage 5a, #670). Never add one.
+const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];
 
 #[test]
 fn f21_no_industry_terms_in_core() {

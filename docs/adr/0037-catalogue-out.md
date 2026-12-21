@@ -1,0 +1,21 @@
+# 0037 — The block catalogue leaves the kernel: the kernel keeps the contract, a crate declares the page blocks · two-way
+
+**Status.** Accepted 2026-12-21 with the UI primitives program (#670; stage 5 index `docs/superpowers/plans/2026-12-21-ui-primitives-stage5.md`, part 5a; plan `docs/superpowers/plans/2026-12-21-ui-primitives-stage5a-catalogue-out.md`; page-model RFC `docs/superpowers/specs/2026-12-20-page-model-layout-as-data-rfc.md` §5.1), built in part 5a. A kernel change: it needs the founder's `core-change` label. The number is provisional: the next free one at the time of the PR.
+
+**Context.** Before this part `crates/core/src/site/blocks.rs` held both the block contract (the types, the checks, page validation) and the catalogue itself: the seventeen page blocks' props, labels, hints, descriptions, variants, groups and fixtures. Every new block type or variant was a kernel change behind the `core-change` label, and module blocks lived in a second table beside the built-in list.
+
+**Decision.**
+
+1. **The kernel keeps the contract.** `BlockDef`, `Variant`, `Slot`, `BlockData`, `ModuleBlock`; one process-wide table of every block, each entry with its owner (`Base`, `Kernel`, `Module(id)`); the checks on every entry; page validation; the catalogue written into the page schema (`x-blocks`, `x-block-groups`). `all_blocks`, `builtin_blocks`, `block_def`, `module_block`, `block_errors`, `block_translatable`, `reads_of` and `acts_of` are views of that one table (decision C1).
+2. **The base catalogue is a crate, not a module.** `crates/modules/blocks` (`karb-module-blocks`) declares the seventeen page blocks, their props schemas, variants, groups and fixtures as one `Catalogue`, and the server installs it at boot through `sdk::catalogue::install`: at the start of `build_parts` and in `karb_modules::all()`, before any module registers its blocks. It is not a module because a module can be switched off per site and is listed on the module screen; the base catalogue never can be (C2). `install` checks every block (a page block, a type of `a-z0-9_`, not a kernel type, at least one variant, every template under `blocks/`, a schema that compiles and keeps to the vocabulary, a fixture valid against it, a group the catalogue declares) and its groups (none twice, none `chrome`). The same catalogue again is a no-op; a different one while one is installed is refused. What a base block reads is checked when a page is saved, as before.
+3. **The header and footer stay in the kernel** as `Kernel` entries, because `ChromeSettings` builds them from flat settings with the kernel's props types; they move when the chrome becomes nodes (C3).
+4. **The crate keeps the licence the moved code had,** AGPL-3.0-only through `license.workspace = true` (C4). Every other module crate is Apache-2.0; making this one Apache-2.0 is a relicensing, and it is the founder's decision alone.
+5. **The kernel's tests install the crate's catalogue** through a dev-dependency (`karb-core` dev-depends on `karb-module-blocks`, C5 (a)); the kernel's library does not depend on it.
+
+**Consequences.**
+- Nothing a page renders, no schema the dashboard reads and no page check changes: the catalogue snapshots (`catalogue.json`, `block_errors.txt`) taken before the move, and every earlier golden, pass unchanged.
+- A new block type or variant is no longer a kernel change. The templates stay in the theme (`themes/default/blocks/`).
+- The table is process-wide, as the module blocks were: page validation is a static function of the entity, and one process serves one database (ADR 0020). `install`, `uninstall` and `remove_module_blocks` change it at run time, for a later loadable module; removed entries stay in memory.
+- A page read before the catalogue is installed reports `block.unknown` for every built-in type instead of passing silently; the server installs it before any page is read (`crates/server/tests/catalogue_install.rs`).
+- The kernel shrinks by about 516 lines (30,021 before, 29,505 after) and its industry-term exceptions are gone with the descriptions. Stage 5's layout primitives and shipped compositions are born in the crate.
+- Back-out: revert the pull request. No stored row, template or type name changed.
