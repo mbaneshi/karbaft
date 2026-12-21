@@ -98,13 +98,15 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
-/// pairs are a theme choice and the derivation lives here. Core is 27,112.
-/// Raised by 34 for three more Persian typefaces (#669), merged into the UI
-/// stage 3 base: 28,305.
-/// Raised to 28,581 by Scale as data, the design values of derivation v1 as
+/// pairs are a theme choice and the derivation lives here.
+/// Raised to 28,305 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
+/// Raised to 28,741 by jobs, durable background work (`core-change`, #628):
+/// 436 lines (28,300 before, 28,736 after).
+/// Raised to 29,017 by Scale as data, the design values of derivation v1 as
 /// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
-/// (28,300 before, 28,576 after).
-const CORE_LINE_BUDGET: usize = 28_581;
+/// (28,736 before, 29,012 after).
+const CORE_LINE_BUDGET: usize = 29_017;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
