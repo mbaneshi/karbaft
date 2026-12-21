@@ -207,14 +207,24 @@ async fn first_pass_done(state: &AppState) {
     .await;
 }
 
-/// Polls `check` until it holds; the server's own dispatcher may take a due
-/// run before the test does, so callers wait for the effect.
+/// Polls `check` until it holds, for up to 5 seconds; the server's own
+/// dispatcher may take a due run before the test does, so callers wait for
+/// the effect.
 async fn wait_until<F, Fut>(what: &str, check: F)
 where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    for _ in 0..100 {
+    wait_up_to(5, what, check).await;
+}
+
+/// Like [`wait_until`], for up to `secs` seconds.
+async fn wait_up_to<F, Fut>(secs: u64, what: &str, check: F)
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    for _ in 0..secs * 20 {
         if check().await {
             return;
         }
@@ -476,7 +486,7 @@ fn the_server_names_neither_module_in_its_loops() {
 // ---- the outbox, payment reconcile and wallet hold expiry as jobs (Task 4)
 
 mod moved {
-    use super::{first_pass_done, job_state, wait_until};
+    use super::{first_pass_done, job_state, wait_until, wait_up_to};
     use async_trait::async_trait;
     use chrono::{DateTime, Utc};
     use karb_core::auth::Actor;
@@ -534,12 +544,13 @@ mod moved {
         assert_eq!(job.every_secs, 5);
         assert_eq!(job.module, "kernel");
         queue_sms(&state, "t1").await;
-        wait_until("the sms is sent", || async {
+        // The network lane wakes every 5 seconds (the outbox job): wait 8.
+        wait_up_to(8, "the sms is sent", || async {
             outbox_status(&state, "t1").await == "sent"
         })
         .await;
         assert_eq!(sms.sent.lock().unwrap().len(), 1);
-        wait_until("the job records its run", || async {
+        wait_up_to(8, "the job records its run", || async {
             job_state(&state, "outbox.send")
                 .await
                 .last_outcome
@@ -629,33 +640,65 @@ mod moved {
         .execute(&state.pool)
         .await
         .unwrap();
-        // The network lane wakes within five seconds (the outbox job).
-        wait_until_long("the reconcile is waiting on the gateway", || async {
+        // A heavy-lane pass takes the reconcile now, rather than waiting up
+        // to a minute for the lane's own loop.
+        let heavy = {
+            let jobs = state.jobs.clone();
+            tokio::spawn(async move { jobs.run_due_in(Lane::Heavy).await })
+        };
+        wait_until("the reconcile is waiting on the gateway", || async {
             gateway.entered.load(Ordering::SeqCst)
         })
         .await;
         queue_sms(&state, "t2").await;
-        wait_until_long("the sms is sent while the gateway hangs", || async {
+        // The network lane's own loop wakes every 5 seconds (the outbox job).
+        wait_up_to(8, "the sms is sent while the gateway hangs", || async {
             outbox_status(&state, "t2").await == "sent"
         })
         .await;
         assert!(state.tasks.is_started("jobs-network"));
         gateway.open.add_permits(10);
+        heavy.await.unwrap().unwrap();
     }
 
-    /// Like `wait_until`, for a lane that sleeps up to a minute between passes.
-    async fn wait_until_long<F, Fut>(what: &str, check: F)
-    where
-        F: Fn() -> Fut,
-        Fut: std::future::Future<Output = bool>,
-    {
-        for _ in 0..1300 {
-            if check().await {
-                return;
+    /// The network lane holds the outbox alone, so a slow job cannot delay
+    /// messages: no other declared job is in it, and no module names it.
+    #[tokio::test]
+    async fn the_outbox_has_the_network_lane_to_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let caps = Capabilities::default()
+            .with_sms(Arc::new(FakeSms::default()))
+            .with_payments(Arc::new(karb_core::capability::FakePayments::default()));
+        let state = boot(dir.path(), caps).await;
+        let names: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM job_state WHERE lane = 'network' ORDER BY name")
+                .fetch_all(&state.pool)
+                .await
+                .unwrap();
+        assert_eq!(names, ["outbox.send"]);
+
+        fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push(path);
+                }
             }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        panic!("never happened: {what}");
+        let modules = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules");
+        let mut files = Vec::new();
+        sources(&modules, &mut files);
+        assert!(files.len() > 10, "module sources found: {}", files.len());
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            assert!(
+                !source.contains("Lane::Network"),
+                "{} names the network lane",
+                file.display()
+            );
+        }
     }
 
     fn system_at(now: DateTime<Utc>) -> Ctx {

@@ -474,14 +474,20 @@ async fn adopt_open_holds(state: &AppState) {
     }
 }
 
-/// The wait after a failed pass or a failed `next_wait`.
-const JOBS_FALLBACK_WAIT: Duration = Duration::from_secs(60);
+/// The wait after a failed pass or a failed `next_wait`: 5 s in the network
+/// lane, as the outbox's every-5-seconds job, a minute in the others.
+fn jobs_fallback_wait(lane: karb_core::jobs::Lane) -> Duration {
+    match lane {
+        karb_core::jobs::Lane::Network => Duration::from_secs(5),
+        _ => Duration::from_secs(60),
+    }
+}
 
 /// One dispatcher per lane for module jobs (#628, #702): each runs what is
-/// due in its lane, sleeps until the next job of that lane is due (a minute if
-/// that cannot be read), and repeats, so a slow job holds up only its own
-/// lane. A failed pass is logged and retried after a minute; a panic restarts
-/// the task.
+/// due in its lane, sleeps until the next job of that lane is due, and
+/// repeats, so a slow job holds up only its own lane. A failed pass is
+/// logged; after it, or when the next due time cannot be read, the task waits
+/// [`jobs_fallback_wait`]. A panic restarts the task.
 fn spawn_jobs(state: &AppState) {
     use karb_core::jobs::Lane;
     for lane in Lane::ALL {
@@ -499,10 +505,13 @@ fn spawn_jobs(state: &AppState) {
                     // otherwise make `next_wait_in` answer one second, every
                     // second.
                     let wait = match jobs.run_due_in(lane).await {
-                        Ok(_) => jobs.next_wait_in(lane).await.unwrap_or(JOBS_FALLBACK_WAIT),
+                        Ok(_) => jobs
+                            .next_wait_in(lane)
+                            .await
+                            .unwrap_or(jobs_fallback_wait(lane)),
                         Err(e) => {
                             tracing::warn!(error = %e, lane = lane.as_str(), "jobs pass failed; will retry");
-                            JOBS_FALLBACK_WAIT
+                            jobs_fallback_wait(lane)
                         }
                     };
                     tokio::time::sleep(wait).await;
@@ -810,6 +819,15 @@ mod tests {
         Config {
             bale,
             ..Config::minimal("/tmp/unused")
+        }
+    }
+
+    #[test]
+    fn a_failed_network_pass_is_retried_after_five_seconds() {
+        use karb_core::jobs::Lane;
+        assert_eq!(jobs_fallback_wait(Lane::Network), Duration::from_secs(5));
+        for lane in [Lane::Default, Lane::Heavy] {
+            assert_eq!(jobs_fallback_wait(lane), Duration::from_secs(60));
         }
     }
 
