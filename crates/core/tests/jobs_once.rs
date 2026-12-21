@@ -8,7 +8,7 @@ use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
-use karb_core::jobs::{Jobs, Lane, Once, at, cancel_key};
+use karb_core::jobs::{Flow, Jobs, Lane, Once, at, cancel_key, progress};
 use karb_core::policy::RolePolicy;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -69,8 +69,48 @@ named!(OkCmd, "test.ok", Mode::Ok);
 named!(FailCmd, "test.fail", Mode::Fail);
 named!(OffCmd, "test.off", Mode::Off);
 
+/// Reports progress, then (as a person would, meanwhile) asks for a stop, and
+/// reports again. Returns what its input says: "ok" or anything else fails.
+struct Stoppable(SqlitePool);
+#[async_trait::async_trait]
+impl Command for Stoppable {
+    const NAME: &'static str = "test.stoppable";
+    const DESCRIPTION: &'static str = "Test run-once command that sees a stop.";
+    const PERMISSION: &'static str = "test:system";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = Value;
+    type Output = Value;
+    async fn execute(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
+        let e = CommandError::Other;
+        let id = ctx.cause.as_deref().unwrap().strip_prefix("once:").unwrap();
+        assert_eq!(
+            progress(&self.0, ctx, 1, Some(3), "first")
+                .await
+                .map_err(e)?,
+            Flow::Go
+        );
+        sqlx::query("UPDATE job_once SET stop_requested = 1 WHERE id = ?")
+            .bind(id)
+            .execute(&self.0)
+            .await
+            .map_err(|x| CommandError::Other(x.into()))?;
+        assert_eq!(
+            progress(&self.0, ctx, 2, Some(3), "second")
+                .await
+                .map_err(CommandError::Other)?,
+            Flow::Stop
+        );
+        if input["ret"] == "ok" {
+            Ok(json!({}))
+        } else {
+            Err(CommandError::Other(anyhow::anyhow!("gave up")))
+        }
+    }
+}
+
 struct T {
     _dir: tempfile::TempDir,
+    commands: Arc<Commands>,
     pool: SqlitePool,
     clock: Arc<MoveClock>,
     jobs: Jobs,
@@ -85,6 +125,10 @@ async fn setup() -> T {
     commands.register(OkCmd(seen.clone()));
     commands.register(FailCmd(seen.clone()));
     commands.register(OffCmd(seen.clone()));
+    commands.register(Stoppable(pool.clone()));
+    commands.register(karb_core::jobs::Stop::new(pool.clone()));
+    commands.register(karb_core::jobs::List::new(pool.clone()));
+    let commands = Arc::new(commands);
     let clock = Arc::new(MoveClock(Mutex::new(
         Utc.with_ymd_and_hms(2026, 12, 21, 9, 0, 0).unwrap(),
     )));
@@ -92,13 +136,14 @@ async fn setup() -> T {
         pool.clone(),
         clock.clone(),
         Arc::new(UuidV7),
-        Arc::new(commands),
+        commands.clone(),
         vec![],
     )
     .unwrap();
     jobs.sync().await.unwrap();
     T {
         _dir: dir,
+        commands,
         pool,
         clock,
         jobs,
@@ -590,6 +635,287 @@ async fn next_wait_counts_run_once_jobs() {
         t.jobs.next_wait_in(Lane::Network).await.unwrap().as_secs(),
         1
     );
+}
+
+// ------------------------------------------------- progress, stop, list
+
+fn owner() -> Actor {
+    Actor {
+        sub: "owner".to_owned(),
+        username: "owner".to_owned(),
+        perms: vec!["*:*".to_owned()],
+        kind: ActorKind::Human,
+    }
+}
+
+fn ctx_as(t: &T, actor: Actor, cause: Option<String>) -> Ctx {
+    Ctx {
+        actor,
+        clock: t.clock.clone(),
+        ids: Arc::new(UuidV7),
+        cause,
+        lang: None,
+    }
+}
+
+async fn make_running(t: &T, id: &str, lease: DateTime<Utc>) {
+    sqlx::query(
+        "UPDATE job_once SET status = 'running', attempts = 1, lease_until = ? WHERE id = ?",
+    )
+    .bind(karb_core::clock::to_db(lease))
+    .bind(id)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+}
+
+async fn progress_row(t: &T, id: &str) -> (Option<String>, Option<String>) {
+    sqlx::query_as("SELECT progress, lease_until FROM job_once WHERE id = ?")
+        .bind(id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn progress_is_recorded_and_renews_the_lease() {
+    let t = setup().await;
+    let input = json!({});
+    let id = schedule(&t, once("k", "test.ok", &input, t.clock.now())).await;
+    make_running(&t, &id, t.clock.now() + Cd::minutes(1)).await;
+    let c = ctx_as(&t, Actor::system(), Some(format!("once:{id}")));
+
+    assert_eq!(
+        progress(&t.pool, &c, 2, Some(5), "copy").await.unwrap(),
+        Flow::Go
+    );
+    let (p, lease) = progress_row(&t, &id).await;
+    let p: Value = serde_json::from_str(&p.unwrap()).unwrap();
+    assert_eq!(p, json!({"done": 2, "total": 5, "step": "copy"}));
+    assert_eq!(
+        lease.unwrap(),
+        karb_core::clock::to_db(t.clock.now() + Cd::minutes(10))
+    );
+
+    // Within the same second nothing is written.
+    t.clock.advance(Cd::milliseconds(500));
+    assert_eq!(
+        progress(&t.pool, &c, 3, None, "copy").await.unwrap(),
+        Flow::Go
+    );
+    let (p, _) = progress_row(&t, &id).await;
+    assert!(p.unwrap().contains("\"done\":2"));
+    // A second later it is, with no total.
+    t.clock.advance(Cd::milliseconds(500));
+    progress(&t.pool, &c, 4, None, "copy").await.unwrap();
+    let (p, lease) = progress_row(&t, &id).await;
+    let p: Value = serde_json::from_str(&p.unwrap()).unwrap();
+    assert_eq!(p, json!({"done": 4, "total": null, "step": "copy"}));
+    assert_eq!(
+        lease.unwrap(),
+        karb_core::clock::to_db(t.clock.now() + Cd::minutes(10))
+    );
+
+    // A step outside the allowed characters, or too long, is refused.
+    t.clock.advance(Cd::seconds(5));
+    let long = "a".repeat(65);
+    for bad in ["Copy", "نام", "a b", "09121234567 ", long.as_str()] {
+        assert!(progress(&t.pool, &c, 5, None, bad).await.is_err());
+    }
+    // Progress writes no event.
+    let events: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log WHERE entity_type = 'job_once'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(events, 1);
+}
+
+#[tokio::test]
+async fn progress_outside_a_job_does_nothing() {
+    let t = setup().await;
+    let input = json!({});
+    let id = schedule(&t, once("k", "test.ok", &input, t.clock.now())).await;
+    make_running(&t, &id, t.clock.now() + Cd::minutes(1)).await;
+    let before = progress_row(&t, &id).await;
+    for cause in [None, Some("job:x".to_owned()), Some("once:nope".to_owned())] {
+        let c = ctx_as(&t, Actor::system(), cause);
+        assert_eq!(
+            progress(&t.pool, &c, 1, Some(2), "x").await.unwrap(),
+            Flow::Go
+        );
+    }
+    assert_eq!(progress_row(&t, &id).await, before);
+}
+
+#[tokio::test]
+async fn a_stopped_job_ends_cancelled_and_is_not_retried() {
+    let t = setup().await;
+    let a = schedule(
+        &t,
+        once(
+            "a",
+            "test.stoppable",
+            &json!({"ret": "fail"}),
+            t.clock.now(),
+        ),
+    )
+    .await;
+    let b = schedule(
+        &t,
+        once("b", "test.stoppable", &json!({"ret": "ok"}), t.clock.now()),
+    )
+    .await;
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 2);
+    for id in [&a, &b] {
+        let (status, attempts, outcome, _) = row(&t, id).await;
+        assert_eq!(
+            (status.as_str(), attempts, outcome.as_deref()),
+            ("cancelled", 1, Some("stopped"))
+        );
+        let finished: Option<String> =
+            sqlx::query_scalar("SELECT finished_at FROM job_once WHERE id = ?")
+                .bind(id)
+                .fetch_one(&t.pool)
+                .await
+                .unwrap();
+        assert!(finished.is_some());
+    }
+    t.clock.advance(Cd::days(1));
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn stopping_a_pending_job_cancels_it() {
+    let t = setup().await;
+    let secret = "secret-7f3a9c";
+    let input = json!({"name": secret});
+    let id = schedule(
+        &t,
+        once("k", "test.ok", &input, t.clock.now() + Cd::hours(1)),
+    )
+    .await;
+    let c = ctx_as(&t, owner(), None);
+    let out = t
+        .commands
+        .run(&c, "job.stop", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(out["status"], "cancelled");
+    let (status, _, outcome, _) = row(&t, &id).await;
+    assert_eq!(
+        (status.as_str(), outcome.as_deref()),
+        ("cancelled", Some("stopped"))
+    );
+    t.clock.advance(Cd::hours(2));
+    assert_eq!(t.jobs.run_due_in(Lane::Default).await.unwrap(), 0);
+    let ev: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT event, after FROM event_log WHERE entity_type = 'job_once' AND entity_id = ? ORDER BY seq",
+    )
+    .bind(&id)
+    .fetch_all(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(ev[1].0, "job_once.cancelled");
+    let after: Value = serde_json::from_str(ev[1].1.as_ref().unwrap()).unwrap();
+    assert_eq!(
+        after,
+        json!({"module": "test", "key": "k", "command": "test.ok", "status": "cancelled"})
+    );
+    assert!(!ev[1].1.as_ref().unwrap().contains(secret));
+
+    // A finished job is refused; an unknown id is not found.
+    let r = t.commands.run(&c, "job.stop", json!({"id": id})).await;
+    assert!(matches!(r, Err(CommandError::Invalid(_))));
+    let r = t.commands.run(&c, "job.stop", json!({"id": "nope"})).await;
+    assert!(matches!(r, Err(CommandError::NotFound(_))));
+    let r = t
+        .commands
+        .run(&c, "job.stop", json!({"id": id, "x": 1}))
+        .await;
+    assert!(matches!(r, Err(CommandError::Invalid(_))));
+
+    // A running job gets the request, and its event says so.
+    let run = schedule(&t, once("r", "test.ok", &input, t.clock.now())).await;
+    make_running(&t, &run, t.clock.now() + Cd::minutes(5)).await;
+    let out = t
+        .commands
+        .run(&c, "job.stop", json!({"id": run}))
+        .await
+        .unwrap();
+    assert_eq!(out["status"], "running");
+    let flag: i64 = sqlx::query_scalar("SELECT stop_requested FROM job_once WHERE id = ?")
+        .bind(&run)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(flag, 1);
+    assert_eq!(row(&t, &run).await.0, "running");
+    let last: String = sqlx::query_scalar(
+        "SELECT event FROM event_log WHERE entity_id = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .bind(&run)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(last, "job_once.stop_requested");
+    // The running job sees it at its next report.
+    let pc = ctx_as(&t, Actor::system(), Some(format!("once:{run}")));
+    assert_eq!(
+        progress(&t.pool, &pc, 1, None, "x").await.unwrap(),
+        Flow::Stop
+    );
+}
+
+#[tokio::test]
+async fn the_list_shows_run_once_jobs_without_their_input() {
+    let t = setup().await;
+    let secret = "secret-7f3a9c-customer-name";
+    let input = json!({"name": secret});
+    let now = t.clock.now();
+    let pending = schedule(&t, once("p", "test.ok", &input, now + Cd::hours(1))).await;
+    let running = schedule(&t, once("r", "test.ok", &input, now)).await;
+    make_running(&t, &running, now + Cd::minutes(5)).await;
+    let done = schedule(&t, once("d", "test.ok", &input, now)).await;
+    let old = schedule(&t, once("o", "test.ok", &input, now)).await;
+    // `d` and `o` run; `o` finished two days ago.
+    t.jobs.run_due_in(Lane::Default).await.unwrap();
+    sqlx::query("UPDATE job_once SET finished_at = ? WHERE id = ?")
+        .bind(karb_core::clock::to_db(now - Cd::days(2)))
+        .bind(&old)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let c = ctx_as(&t, owner(), None);
+    let out = t.commands.run(&c, "job.list", json!({})).await.unwrap();
+    assert!(out["items"].as_array().unwrap().is_empty());
+    let list = out["once"].as_array().unwrap();
+    let ids: Vec<&str> = list.iter().map(|j| j["id"].as_str().unwrap()).collect();
+    assert_eq!(list.len(), 3, "{ids:?}");
+    for id in [&pending, &running, &done] {
+        assert!(ids.contains(&id.as_str()));
+    }
+    let d = list.iter().find(|j| j["id"] == done.as_str()).unwrap();
+    assert_eq!(d["status"], "done");
+    assert_eq!(d["last_outcome"], "ok");
+    assert_eq!(d["attempts"], 1);
+    for key in ["module", "key", "command", "lane", "run_at", "progress"] {
+        assert!(d.get(key).is_some(), "missing {key}");
+    }
+    assert!(d.get("input").is_none() && d.get("perms").is_none());
+    assert!(!out.to_string().contains(secret));
+}
+
+#[tokio::test]
+async fn an_agent_can_neither_stop_nor_list() {
+    let t = setup().await;
+    let id = schedule(&t, once("k", "test.ok", &json!({}), t.clock.now())).await;
+    let c = ctx_as(&t, Actor::agent_for(&owner()), None);
+    let r = t.commands.run(&c, "job.stop", json!({"id": id})).await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })));
+    let r = t.commands.run(&c, "job.list", json!({})).await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })));
+    assert_eq!(row(&t, &id).await.0, "pending");
 }
 
 // ---------------------------------------------------------------- logs

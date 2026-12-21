@@ -23,7 +23,7 @@ use sqlx::SqliteConnection;
 const MAX_NAME: usize = 128;
 /// Due rows one pass takes at most.
 const BATCH: i64 = 20;
-const LEASE_SECS: i64 = 600;
+pub(super) const LEASE_SECS: i64 = 600;
 /// The wait after a failed attempt 1, 2, 3, 4 (S3a-3).
 const BACKOFF_SECS: [i64; 4] = [30, 120, 600, 3600];
 
@@ -327,10 +327,17 @@ impl Jobs {
                 }
                 _ => ("failed", None, Some(to_db(finished))),
             };
-            let written = sqlx::query(
-                "UPDATE job_once SET status = ?1, run_at = COALESCE(?2, run_at),
-                 finished_at = ?3, last_outcome = ?4, lease_until = NULL
-                 WHERE id = ?5 AND status = 'running' AND attempts = ?6",
+            // A stop asked for while the command ran ends the job cancelled,
+            // whatever the command returned, and it is not retried.
+            let written = sqlx::query_scalar::<_, String>(
+                "UPDATE job_once SET
+                   status = CASE WHEN stop_requested = 1 THEN 'cancelled' ELSE ?1 END,
+                   run_at = CASE WHEN stop_requested = 1 THEN run_at ELSE COALESCE(?2, run_at) END,
+                   finished_at = CASE WHEN stop_requested = 1 THEN ?7 ELSE ?3 END,
+                   last_outcome = CASE WHEN stop_requested = 1 THEN 'stopped' ELSE ?4 END,
+                   lease_until = NULL
+                 WHERE id = ?5 AND status = 'running' AND attempts = ?6
+                 RETURNING last_outcome",
             )
             .bind(status)
             .bind(run_at)
@@ -338,9 +345,14 @@ impl Jobs {
             .bind(outcome)
             .bind(&id)
             .bind(attempt)
-            .execute(&self.pool)
+            .bind(to_db(finished))
+            .fetch_optional(&self.pool)
             .await;
-            match written.map(|r| r.rows_affected()) {
+            let outcome = match &written {
+                Ok(Some(o)) if o == "stopped" => "stopped",
+                _ => outcome,
+            };
+            match written.map(|r| u64::from(r.is_some())) {
                 Err(_) => tracing::warn!(job_once = %id, "result not recorded"),
                 // The row moved while the command ran (its lease lapsed and
                 // another pass took it): this run's result is not recorded.
@@ -373,4 +385,46 @@ impl Jobs {
         let at = DateTime::parse_from_rfc3339(&next)?.with_timezone(&Utc);
         Ok(Some((at - self.clock.now()).num_milliseconds().max(0)))
     }
+}
+
+/// The run-once jobs to show: pending, running, or finished within the last
+/// 24 hours, newest first. Never the input or the permissions.
+pub(super) async fn list_recent(
+    pool: &sqlx::SqlitePool,
+    now: DateTime<Utc>,
+) -> anyhow::Result<Vec<Value>> {
+    type R = (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        i64,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<R> = sqlx::query_as(
+        "SELECT id, module, key, command, lane, status, run_at, attempts, progress, last_outcome
+         FROM job_once
+         WHERE status IN ('pending','running') OR finished_at > ?
+         ORDER BY run_at DESC, id LIMIT 500",
+    )
+    .bind(to_db(now - ChronoDuration::hours(24)))
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, module, key, command, lane, status, run_at, attempts, progress, outcome)| {
+                json!({
+                    "id": id, "module": module, "key": key, "command": command, "lane": lane,
+                    "status": status, "run_at": run_at, "attempts": attempts,
+                    "progress": progress.and_then(|p| serde_json::from_str::<Value>(&p).ok()),
+                    "last_outcome": outcome,
+                })
+            },
+        )
+        .collect())
 }

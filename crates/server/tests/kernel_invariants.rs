@@ -1154,6 +1154,20 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"name": "k1.job", "on": true})
         }
+        // A waiting run-once job to cancel.
+        "job.stop" => {
+            sqlx::query(
+                "INSERT INTO job_once (id, module, key, command, input, perms, lane, status,
+                                       run_at, max_attempts, created_at)
+                 VALUES ('k1-once', 'k1', 'k', 'k1.noop', '{}', '[\"k1:x\"]', 'default',
+                         'pending', ?1, 5, ?1)",
+            )
+            .bind(karb_core::clock::to_db(w.state.clock.now()))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": "k1-once"})
+        }
         // A pending proposal for a registered `Ask` command. K1 exercises
         // only the reject path: an approval commits the approved command
         // first and marks the row after, by design (a crash between the two
@@ -1563,6 +1577,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Not read only: queues the owner's notice (outbox, infrastructure) and
     // appends its event, so the probe sees no business change.
     "inbox.notice",
+    // Cancels or flags a job_once row (infrastructure) and appends its event.
+    "job.stop",
 ];
 
 /// K1 companion: a command that changes business data writes at least one

@@ -27,7 +27,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod once;
+mod progress;
 pub use once::{Once, at, cancel_key};
+pub use progress::{Flow, Stop, StopInput, progress};
 
 const MAX_WAIT_SECS: i64 = 60;
 
@@ -415,7 +417,9 @@ impl Command for Pause {
     }
 }
 
-/// `job.list`: the state of every job. Owner only.
+/// `job.list`: the state of every job, as `items`, and the run-once jobs that
+/// are pending, running or finished in the last 24 hours, as `once`, without
+/// their input. Owner only.
 pub struct List {
     pool: SqlitePool,
 }
@@ -439,9 +443,10 @@ impl Command for List {
     type Input = ListInput;
     type Output = Value;
 
-    async fn execute(&self, _ctx: &Ctx, _input: ListInput) -> Result<Value, CommandError> {
+    async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Value, CommandError> {
         let items = list_states(&self.pool).await?;
-        Ok(json!({ "items": items }))
+        let once = once::list_recent(&self.pool, ctx.clock.now()).await?;
+        Ok(json!({ "items": items, "once": once }))
     }
 }
 

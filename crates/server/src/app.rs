@@ -626,6 +626,7 @@ async fn build_parts(
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
     commands.register(karb_core::jobs::Pause::new(pool.clone()));
     commands.register(karb_core::jobs::List::new(pool.clone()));
+    commands.register(karb_core::jobs::Stop::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),
