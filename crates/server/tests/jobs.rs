@@ -238,6 +238,20 @@ async fn a_lapsed_hold_expires_through_the_job() {
     let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     first_pass_done(&state).await;
     let id = lapsed_hold(&state).await;
+    // The hold's own run-once job would expire it too (cause `once:<id>`);
+    // stop it while it waits, so only the daily pass can expire the hold.
+    let job: String =
+        sqlx::query_scalar("SELECT id FROM job_once WHERE module = 'appointments' AND key = ?")
+            .bind(format!("hold:{id}"))
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    let stopped = state
+        .commands
+        .run(&at(owner(), Utc::now()), "job.stop", json!({"id": job}))
+        .await
+        .unwrap();
+    assert_eq!(stopped["status"], "cancelled");
 
     make_due(&state, "appointments.due").await;
     // The outcome is already "ok" from the boot pass, so wait on the hold.
