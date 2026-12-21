@@ -147,7 +147,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// Using pieces (UI primitives stage 5c-2, `core-change`, #670): +84 (a
 /// changeset saves a piece and places it: 31,830 to 31,914), +33 (adopt's
 /// pins: 31,914 to 31,947), +48 (the assistant places and proposes pieces:
-/// 31,947 to 31,995).
+/// 31,947 to 31,995). Part 5c-2 in all: 31,830 before, 31,995 after (+165);
+/// the limit is the measured size plus the old headroom of 5.
 const CORE_LINE_BUDGET: usize = 32_000;
 
 #[test]
