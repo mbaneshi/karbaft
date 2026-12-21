@@ -11,6 +11,7 @@ vi.mock('$lib/api/modules', async (orig) => ({
 	modules: vi.fn()
 }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/documents', () => ({ documentHistory: vi.fn() }));
 vi.mock('$lib/api/settings', async (orig) => ({ ...(await orig<typeof import('$lib/api/settings')>()), previewSite: vi.fn() }));
 vi.mock('$lib/api/agent', async (orig) => ({
 	...(await orig<typeof import('$lib/api/agent')>()),
@@ -36,6 +37,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 
 import * as api from '$lib/api/entities';
 import * as commandsApi from '$lib/api/commands';
+import * as documentsApi from '$lib/api/documents';
 import * as modulesApi from '$lib/api/modules';
 import * as settingsApi from '$lib/api/settings';
 import * as agentApi from '$lib/api/agent';
@@ -71,6 +73,7 @@ beforeEach(() => {
 	params.type = 'note';
 	params.id = 'new';
 	vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
+	vi.mocked(documentsApi.documentHistory).mockResolvedValue({ items: [] });
 });
 
 describe('entity list', () => {
@@ -453,6 +456,8 @@ describe('page editor with live preview', () => {
 		vi.mocked(api.updateEntity).mockResolvedValue({ version: 3 });
 		render(EditPage);
 		await openForm();
+		// A page's old event-log list sits behind «تغییرات قدیمی‌تر» (S7-8).
+		await fireEvent.click(await screen.findByRole('button', { name: 'تغییرات قدیمی‌تر' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'بازگردانی' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('page', 'p1', old, 2));
