@@ -25,7 +25,7 @@
 - Copy in the dashboard is Persian, with Jalali dates, using the dashboard's existing date helper.
 - `CARGO_BUILD_JOBS=3` on every cargo command, and this branch's own build folder: `CARGO_TARGET_DIR=$HOME/.cargo-target/doc-versions`.
 
-## Decisions (the founder accepted all eight defaults on 2026-12-21)
+## Decisions (defaults; the founder approves the plan before any code)
 
 | # | Question | Options, default first |
 |---|---|---|
