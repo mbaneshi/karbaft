@@ -573,7 +573,7 @@ pub fn apply(page: &Page, ops: &[ChangeOp], fields: Option<&PageFields>) -> Resu
 
 `ids`: at least the cases of `derived_ids_skip_taken_ones` (Task 2) and a page with no sections. `cases`: one per editor action and the hard ones, each `ops` written as the dashboard's diff must emit it (the order rule is in Task 11): set a prop; clear a prop (null); set a band; clear a band; set a variant; back to the default variant (`variant: null`); add a section at the end; add a section with a block in the middle; remove a section; add a block; remove a block; move a block up; move a block down; drag a block from last to first; swap two sections; a block's type changed under the same id (remove, then add); a block moved to another section; a page whose sections have no ids (derived ids in `ops`); two changes at once (a move and a prop).
 
-- [ ] **Step 1: Write the failing tests** in `crates/core/tests/page_change.rs`
+- [x] **Step 1: Write the failing tests** in `crates/core/tests/page_change.rs`
 
 ```rust
 #[test] fn every_shared_case_applies() {
@@ -613,14 +613,14 @@ pub fn apply(page: &Page, ops: &[ChangeOp], fields: Option<&PageFields>) -> Resu
 Run: `cargo test -p karb-core --test page_change`
 Expected: does not compile, `karb_core::site::change` not found.
 
-- [ ] **Step 3: Implement** `apply_tree` (work on a clone; locate by `find`, edit with `at_mut`), then `apply`. Write the case file by hand from the rules; for each case run the test and look at the result rather than copying it.
+- [x] **Step 3: Implement** `apply_tree` (work on a clone; locate by `find`, edit with `at_mut`), then `apply`. Write the case file by hand from the rules; for each case run the test and look at the result rather than copying it.
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test page_change --test node`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): one list of operations on a page tree, applied and checked on the server (#670)"
@@ -667,7 +667,7 @@ The aliases: `set_block` is `Set {id: block_id, props}`; `node.not_found` maps t
 
 What the aliases change in stored data: `set_block` stores a page exactly as before. `add_block` after a middle section stores ids on the sections that moved down (their derived ids would otherwise shift); appended last, it stores exactly as before. A test that compares whole stored documents after a middle `add_block` gains those ids in its expected value; never drop an assertion to make it pass.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/page_change.rs (the command, through ModuleRegistry as site_edit.rs:107-145 sets up)
@@ -685,19 +685,19 @@ What the aliases change in stored data: `set_block` stores a page exactly as bef
 
 `crates/core/tests/site_edit.rs` changes only its import (`karb_core::site::change::{add_block, set_block}`) and must pass unchanged: it is the aliases' contract.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test page_change`
 Expected: does not compile, `PageChangeInput` not found.
 
-- [ ] **Step 3: Implement**, delete `edit.rs`, move the imports, add the `kernel_invariants.rs` arm: `"page.change" => { let id = create(w, "page").await; json!({"page_id": id, "version": 1, "ops": [{"op": "set", "id": "hero", "props": {"title": "نو"}}]}) }` (`sample("page", n)` at line 474 seeds one section holding a hero with id `hero`).
+- [x] **Step 3: Implement**, delete `edit.rs`, move the imports, add the `kernel_invariants.rs` arm: `"page.change" => { let id = create(w, "page").await; json!({"page_id": id, "version": 1, "ops": [{"op": "set", "id": "hero", "props": {"title": "نو"}}]}) }` (`sample("page", n)` at line 474 seeds one section holding a hero with id `hero`).
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test page_change --test site_edit --test changeset --test module --test command && cargo test -p karb-server --test kernel_invariants --test commands_api --test demo_packs --test pack_targets --test cli`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(site): page.change runs the operations; set_block and add_block are its aliases (#670)"
@@ -711,7 +711,7 @@ git add crates && git commit -m "feat(site): page.change runs the operations; se
 
 The changeset stays a separate, previewable batch (decision U4, AI decision P3); listing it in the AI program's inbox is AI stage 2's work, not this stage's.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/core/tests/changeset.rs
@@ -737,19 +737,19 @@ it('shows a removed and a moved block of a page change', ...)   // before/after 
 it('counts a page.change op as shown when its page is in the changes', ...)
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test changeset && cargo test -p karb-server --test changesets_api && pnpm -C web/dashboard test -- ChangesetCard`
 Expected: the new tests fail (`command.forbidden` for `page.change`; the card shows nothing for a removal).
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test changeset --test changeset_theme && cargo test -p karb-server --test changesets_api --test theme_preview --test engine_approval && pnpm -C web/dashboard test -- ChangesetCard && pnpm -C web/dashboard check`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates web/dashboard/src && git commit -m "feat(changeset): a page change is one previewable op; the card shows removes and moves (#670)"
@@ -776,7 +776,7 @@ The two new sentences of `INSTRUCTIONS`: "Edit a page with page__change: a list 
 
 **A gap found while reading, to prove first:** `SiteModule` registers first (`crates/server/src/app.rs:104`), and `m.entity::<Page>()` builds the page schema at that moment (`crates/core/src/module.rs:138`, `site/page.rs::doc_schema`), so `x-blocks` holds the built-in blocks and whatever module blocks an earlier build in the same process registered. In a fresh server process the shop's `shop_products` block would then be missing from the dashboard's block picker and from what the assistant is told through `page.update` and `page.create`. This was read, not run. Step 2 decides.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 // crates/server/tests/page_catalogue.rs: one test only (the module block table is process-wide,
@@ -804,19 +804,19 @@ The two new sentences of `INSTRUCTIONS`: "Edit a page with page__change: a list 
 
 Update `turn_includes_brain_and_tools` (line 234) so `"page__change"` is in the required names and in the allowed write list; the same for the list in `crates/server/tests/s2_exit.rs`. Every other test that scripts `page__set_block` stays as it is (decision N3).
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test page_catalogue`
 Expected: the agent tests fail (`unknown tool` for `page__change`). If `the_page_schema_lists_module_blocks_on_a_fresh_boot` passes here, the gap is not real: keep the test, skip `refresh_catalogue`, and say so in the pull request.
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `cargo test -p karb-core --test agent_turn --test site && cargo test -p karb-server --test page_catalogue --test agent_api --test agent_tools --test s2_exit --test bot_api --test bot_logs --test vocabulary && cargo test -p karb-hub --test real_site`
 Expected: all pass; `chat_roundtrip_returns_reply_and_changeset` unchanged (the contract PR #654 builds on).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates && git commit -m "feat(agent): the assistant edits a page with the same operations as the editor (#670)"
@@ -849,7 +849,7 @@ export function diffDoc(before: Doc, after: Doc): PageOp[];
 
 The order rule of `diffDoc` (the case file encodes it; the server does not depend on it): (1) `remove` for each node of `before`, in document order, whose id is not in `after` or whose block type changed, skipping a node whose parent is removed too; (2) walking `after` in document order against a working copy of the id lists, `add` for a new node (a new section carries its blocks inside its node) and `move` when a node's parent or previous sibling differs from the working copy's; (3) for each node of `after` that was in `before`, in document order: `variant` if it differs (`null` for absent), then `style` (`band` as `surface`, `spacing` as `space_block`, only the changed keys, `null` for a removed one), then `set` (only the changed top-level props, `null` for a removed one; lists compare as whole values).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // web/dashboard/src/lib/pageOps.test.ts (the case file read with
@@ -886,19 +886,19 @@ test('page editor: saving sends operations, not the page', async ({ page, extern
 
 The existing `page-editor` screenshots (`content.spec.ts`, 360 and 1280, light and dark) must not change: section ids are not shown.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `pnpm -C web/dashboard test -- pageOps Blocks entity`
 Expected: `pageOps.ts` not found; the route still calls `updateEntity`.
 
-- [ ] **Step 3: Implement.** Keep the drag, the move buttons, the live preview and the revisions panel untouched; the only change in `Blocks.svelte` is the new section's id.
+- [x] **Step 3: Implement.** Keep the drag, the move buttons, the live preview and the revisions panel untouched; the only change in `Blocks.svelte` is the new section's id.
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: `pnpm -C web/dashboard test && pnpm -C web/dashboard check && pnpm -C web/dashboard lint:styles && cargo test -p karb-core --test page_change`
 Expected: all pass. Playwright (`e2e`, including the new test and the unchanged screenshots) runs in CI; if you are asked to run it locally, use the Docker lock from the brief's rules.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/dashboard crates/core/tests/fixtures && git commit -m "feat(dashboard): the page editor saves operations, not the whole page (#670)"
@@ -910,15 +910,15 @@ git add web/dashboard crates/core/tests/fixtures && git commit -m "feat(dashboar
 - Create: `docs/adr/0034-change.md` (the next free number after Task 6's)
 - Modify: `KERNEL.md` (a row under Proposed), `docs/adr/README.md`, `crates/core/tests/architecture.rs`
 
-- [ ] **Step 1: Set the limit to what 2b added**, as in Task 6, against `origin/feat/ui-node-change` and its limit. Comment: "Raised to N by Change, one list of operations on a page (UI primitives stage 2b, `core-change`, #670): about M lines (A before, B after)."
-- [ ] **Step 2: Write the ADR.** Decision: a page is edited through one list of operations (`ChangeOp`: add, remove, move, set, style, variant) applied in order on the server and checked once at the end; `page.change` is the one command, used by the dashboard editor and the assistant; a page change is one call inside a changeset, which stays a separate previewable batch (U4, AI P3); `page.set_block` and `page.add_block` are aliases for one release; creating a page and restoring a revision stay whole-page writes. Consequences: the editor's operations exist on the server, so a person and the assistant have the same powers; the dashboard's diff and the kernel's apply share one case file; `Wrap`, `Unwrap`, `Pin` and `Detach` arrive with compositions (map stage 5); the aliases go in the release after.
-- [ ] **Step 3: Ledger row** under Proposed: "Change: one list of operations on a page, applied and checked on the server" ([ADR 0034], #670), consumers "the dashboard page editor; the assistant's changesets", review by 2027-02-18. Add `page.change` to the consumers of the "Commands + Policy" row.
-- [ ] **Step 4: Run the kernel's own checks**
+- [x] **Step 1: Set the limit to what 2b added**, as in Task 6, against `origin/feat/ui-node-change` and its limit. Comment: "Raised to N by Change, one list of operations on a page (UI primitives stage 2b, `core-change`, #670): about M lines (A before, B after)."
+- [x] **Step 2: Write the ADR.** Decision: a page is edited through one list of operations (`ChangeOp`: add, remove, move, set, style, variant) applied in order on the server and checked once at the end; `page.change` is the one command, used by the dashboard editor and the assistant; a page change is one call inside a changeset, which stays a separate previewable batch (U4, AI P3); `page.set_block` and `page.add_block` are aliases for one release; creating a page and restoring a revision stay whole-page writes. Consequences: the editor's operations exist on the server, so a person and the assistant have the same powers; the dashboard's diff and the kernel's apply share one case file; `Wrap`, `Unwrap`, `Pin` and `Detach` arrive with compositions (map stage 5); the aliases go in the release after.
+- [x] **Step 3: Ledger row** under Proposed: "Change: one list of operations on a page, applied and checked on the server" ([ADR 0034], #670), consumers "the dashboard page editor; the assistant's changesets", review by 2027-02-18. Add `page.change` to the consumers of the "Commands + Policy" row.
+- [x] **Step 4: Run the kernel's own checks**
 
 Run: `cargo test -p karb-core --test architecture --test sdk_boundary --test page_change --test node`
 Expected: all pass.
 
-- [ ] **Step 5: Commit, push, open the draft**
+- [x] **Step 5: Commit, push, open the draft**
 
 ```bash
 git add docs KERNEL.md crates/core/tests/architecture.rs

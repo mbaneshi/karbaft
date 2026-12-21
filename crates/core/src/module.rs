@@ -473,6 +473,12 @@ impl ModuleRegistry {
             }
             collected.push(Collected { manifest, builder });
         }
+        // Every block is registered now: the page schema lists them all.
+        for c in &mut collected {
+            for def in c.builder.entities.iter_mut().filter(|d| d.type_ == "page") {
+                crate::site::page::refresh_catalogue(&mut def.schema);
+            }
+        }
         let mut tables: HashMap<String, String> = HashMap::new();
         let mut types: HashMap<String, String> = HashMap::new();
         let kernel = kernel_tables();

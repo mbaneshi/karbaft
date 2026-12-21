@@ -4,7 +4,8 @@
 	import { AGENT } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
-	import type { ChangesetChange, ChangesetOp, ChangesetView, PageBlock } from './types';
+	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
+	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
 	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
 		$props();
@@ -17,25 +18,29 @@
 	const current = $derived(status || changeset.status);
 	const isStale = $derived(stale || (changeset.stale && current === 'proposed'));
 
-	type Diff = { id: string; kind: 'added' | 'changed'; props: { key: string; before: string; after: string }[] };
+	type Diff = {
+		id: string;
+		kind: 'added' | 'changed' | 'removed' | 'moved';
+		moved: boolean;
+		props: { key: string; before: string; after: string }[];
+	};
 
 	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
 
-	function blocks(p: ChangesetChange['before']): Map<string, PageBlock> {
-		const m = new Map<string, PageBlock>();
-		for (const s of p?.doc.sections ?? []) for (const b of s.blocks) m.set(b.id, b);
-		return m;
-	}
-
+	/** Added, changed, moved and removed blocks; a move is one the page's operations would make. */
 	function diff(c: ChangesetChange): Diff[] {
-		const before = blocks(c.before);
+		const before = pageBlocks(c.before?.doc);
+		const moves = c.before ? diffDoc(withSectionIds(c.before.doc), withSectionIds(c.after.doc)) : [];
+		const moved = new Set(moves.flatMap((o) => (o.op === 'move' ? [o.id] : [])));
 		const out: Diff[] = [];
-		for (const b of blocks(c.after).values()) {
+		const after = pageBlocks(c.after.doc);
+		for (const b of after.values()) {
 			const old = before.get(b.id);
 			if (!old) {
 				out.push({
 					id: b.id,
 					kind: 'added',
+					moved: false,
 					props: Object.entries(b.props).map(([key, v]) => ({ key, before: '', after: show(v) }))
 				});
 				continue;
@@ -44,8 +49,10 @@
 			const props = [...keys]
 				.filter((k) => JSON.stringify(old.props[k]) !== JSON.stringify(b.props[k]))
 				.map((key) => ({ key, before: show(old.props[key]), after: show(b.props[key]) }));
-			if (props.length) out.push({ id: b.id, kind: 'changed', props });
+			const isMoved = moved.has(b.id);
+			if (props.length || isMoved) out.push({ id: b.id, kind: props.length ? 'changed' : 'moved', moved: isMoved, props });
 		}
+		for (const b of before.values()) if (!after.has(b.id)) out.push({ id: b.id, kind: 'removed', moved: false, props: [] });
 		return out;
 	}
 
@@ -71,6 +78,7 @@
 	function shown(op: ChangesetOp, n: number, changes: ChangesetChange[]): boolean {
 		const has = (id: unknown) => changes.some((c) => c.page_id === id);
 		switch (op.command) {
+			case 'page.change':
 			case 'page.set_block':
 			case 'page.add_block':
 				return has(op.input.page_id);
@@ -132,6 +140,8 @@
 					<li>
 						<Ltr code text={d.id} />
 						{#if d.kind === 'added'}<Badge tone="success">{AGENT.added}</Badge>{/if}
+						{#if d.kind === 'removed'}<Badge tone="danger">{AGENT.removed}</Badge>{/if}
+						{#if d.moved}<Badge tone="info">{AGENT.moved}</Badge>{/if}
 						{#each d.props as p (p.key)}
 							<div class="prop"><Ltr code text={p.key} />
 								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <span dir="auto">{p.before}</span></div>{/if}

@@ -6,7 +6,7 @@ use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
-use karb_core::site::edit::{add_block, set_block};
+use karb_core::site::change::{add_block, set_block};
 use karb_core::site::{Block, Page, SiteModule};
 use serde_json::{Value, json};
 use std::sync::Arc;

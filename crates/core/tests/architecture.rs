@@ -97,7 +97,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
 /// pairs are a theme choice and the derivation lives here.
-const CORE_LINE_BUDGET: usize = 27_872;
+/// Raised to 28,305 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
+const CORE_LINE_BUDGET: usize = 28_305;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

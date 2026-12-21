@@ -21,7 +21,7 @@
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
 	type Band = keyof typeof BAND_LABELS;
 	interface Doc {
-		sections: { band?: Band; spacing?: string; blocks: Block[] }[];
+		sections: { id?: string; band?: Band; spacing?: string; blocks: Block[] }[];
 	}
 	/** Section backgrounds, «همرنگ صفحه» (none) first; each shown with a colour chip. */
 	const BANDS: ('' | Band)[] = ['', ...(Object.keys(BAND_LABELS) as Band[])];
@@ -55,14 +55,14 @@
 		const rest = defs.filter((d) => !groups.some((g) => g.id === d.group));
 		return rest.length ? [...out, { label: '', defs: rest }] : out;
 	});
-	function newId() {
+	function newId(prefix = 'b') {
 		const bytes = crypto.getRandomValues(new Uint8Array(8));
 		const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-		return `b-${Array.from(bytes, (b) => chars[b % chars.length]).join('')}`;
+		return `${prefix}-${Array.from(bytes, (b) => chars[b % chars.length]).join('')}`;
 	}
 
 	function addSection() {
-		value.sections.push({ blocks: [] });
+		value.sections.push({ id: newId('s'), blocks: [] });
 	}
 	function removeSection(i: number) {
 		value.sections.splice(i, 1);

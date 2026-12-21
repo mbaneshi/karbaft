@@ -4,6 +4,8 @@
 	import { page } from '$app/state';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
+	import { runCommand } from '$lib/api/commands';
+	import { asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
@@ -86,7 +88,8 @@
 				version = 0;
 			} else {
 				const row = await getEntity(type, id);
-				saved = row.data;
+				// A page's sections carry ids, so a save can name what moved.
+				saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 				version = row.version;
 				void loadHistory();
 			}
@@ -129,6 +132,11 @@
 	const run: CommandRunner = async (name, input) => {
 		const i = input as { id?: string; data?: Record<string, unknown>; version?: number };
 		if (name === 'create') return createEntity(type, i.data ?? {});
+		if (name === 'update' && type === 'page' && !restored) {
+			// A page saves as operations; a restored revision is a whole-page write.
+			const change = { page_id: i.id, version: i.version, ...pageChange(saved, i.data ?? {}) };
+			return runCommand<{ version: number }>('page.change', change).catch((e) => Promise.reject(asFormProblem(e)));
+		}
 		if (name === 'update') return updateEntity(type, i.id!, i.data ?? {}, i.version!);
 		await deleteEntity(type, i.id!, i.version!);
 		return {};
@@ -138,7 +146,8 @@
 	async function reloadSaved() {
 		try {
 			const row = await getEntity(type, id);
-			saved = row.data;
+			// As in `load`: a page's sections carry ids, so the next save can name what moved.
+			saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 			version = row.version;
 			draftStart = saved;
 			restored = false;

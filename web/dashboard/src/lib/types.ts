@@ -124,6 +124,7 @@ export interface Revision {
 export interface PageBlock {
 	id: string;
 	type: string;
+	variant?: string;
 	props: Record<string, unknown>;
 }
 
@@ -131,7 +132,7 @@ export interface PageDoc {
 	slug: string;
 	title: string;
 	published: boolean;
-	doc: { sections: { blocks: PageBlock[] }[] };
+	doc: { sections: { id?: string; band?: string; spacing?: string; anchor?: string; blocks: PageBlock[] }[] };
 }
 
 export interface ChangesetChange {
