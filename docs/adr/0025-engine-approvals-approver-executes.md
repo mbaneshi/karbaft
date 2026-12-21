@@ -2,6 +2,8 @@
 
 **Status.** Accepted 2026-12-13 by the founder. Built in #227 (with #219, #220 and #228 before and beside it).
 
+**Amended 2026-12-21 by ADR 0037.** The approval store is the kernel's proposal store; the rule "the approver executes" stands; `engine.approval.decide` stays as an alias.
+
 **Context.** The agent engine (`crates/engine`, phase A in #220) runs durable agent runs and kept its own approval queue. A person approved an agent's action there, and a background worker later ran it **as the agent actor**. The kernel refuses that by design: under K4 an agent writes only through approval, and the F1 fitness test asserts that an agent holding every permission is stopped by every command except a reviewed allowlist. So an approved action never happened.
 
 The kernel already solves the same problem for page edits. `changeset.approve` runs each queued op through `Commands::run` **as the approving person**, with `cause = changeset:<id>` on its events (ADR 0016). Changesets accept only commands the kernel can simulate and preview, on purpose, so they cannot carry a CRM write or an outbound send.
