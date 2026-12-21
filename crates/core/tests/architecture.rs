@@ -93,7 +93,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// stage 1, `core-change`, #670): about 340 lines (27,078 before, 27,419 after).
 /// Raised to 27,838 by Node, one envelope for anything visible (UI primitives
 /// stage 2a, `core-change`, #670): about 397 lines (27,436 before, 27,833 after).
-/// Raised by exactly 34 to 27,872 by three type pairs (`core-change`, #661):
+/// Raised to 28,271 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,833 before, 28,266 after).
+/// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
 /// pairs are a theme choice and the derivation lives here.
@@ -101,7 +103,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
 /// Raised to 28,741 by jobs, durable background work (`core-change`, #628):
 /// 436 lines (28,300 before, 28,736 after).
-const CORE_LINE_BUDGET: usize = 28_741;
+/// Raised to 29,017 by Scale as data, the design values of derivation v1 as
+/// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
+/// (28,736 before, 29,012 after).
+const CORE_LINE_BUDGET: usize = 29_017;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

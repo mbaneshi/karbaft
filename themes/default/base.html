@@ -27,50 +27,24 @@
 {%- endif %}{% endblock %}
 {#- Every colour, radius, space, type and motion value is a semantic token derived from the site's theme (Rangnameh, FD-27); nothing below names a raw colour. -#}
 {#- Fonts follow the type pair (themes/default/static/FONTS.md): only the faces the pair uses are preloaded and declared, all from this site. Vazirmatn is always declared as the fallback face; a browser downloads a declared face only when a glyph needs it. -#}
-{%- set tp = theme.type_pair %}
-{%- if tp == "markazi" -%}
-<link rel="preload" href="/static/markazi-text.woff2" as="font" type="font/woff2" crossorigin>
-{%- elif tp == "estedad" -%}
-<link rel="preload" href="/static/estedad.woff2" as="font" type="font/woff2" crossorigin>
-{%- elif tp == "lalezar-vazirmatn" -%}
-<link rel="preload" href="/static/lalezar.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
-{%- else -%}
-<link rel="preload" href="/static/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
-{%- endif %}
+{%- for f in theme.fonts.preload -%}
+<link rel="preload" href="/static/{{ f }}" as="font" type="font/woff2" crossorigin>{% if not loop.last %}
+{% endif %}
+{%- endfor %}
 <style>{{ theme.css }}</style>
 <style>
+{#- The faces come from the type pair's data (design/tokens/site-scales.json): Vazirmatn first, then the pair's other faces. Markazi sets Persian about a fifth smaller than Vazirmatn at the same size (shaped width 26.2 against 33.7 em), so it carries a size-adjust that scales it to match. Lalezar has one weight; its full declared range stops a look's heading weight from faking a bold. #}
+{%- for f in theme.fonts.faces %}
 @font-face {
-  font-family: "Vazirmatn";
-  src: url("/static/vazirmatn.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-{%- if tp == "markazi" %}
-{#- Markazi sets Persian about a fifth smaller than Vazirmatn at the same size (shaped width 26.2 against 33.7 em); scaled to match. #}
-@font-face {
-  font-family: "Markazi Text";
-  src: url("/static/markazi-text.woff2") format("woff2");
-  size-adjust: 125%;
-  font-weight: 400 700;
-  font-display: swap;
-}
-{%- elif tp == "estedad" %}
-@font-face {
-  font-family: "Estedad";
-  src: url("/static/estedad.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-{%- elif tp == "lalezar-vazirmatn" %}
-{#- Lalezar has one weight; the full range stops a look's heading weight from faking a bold. #}
-@font-face {
-  font-family: "Lalezar";
-  src: url("/static/lalezar.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
+  font-family: "{{ f.family }}";
+  src: url("/static/{{ f.file }}") format("woff2");
+{%- if f.size_adjust %}
+  size-adjust: {{ f.size_adjust }};
 {%- endif %}
+  font-weight: {{ f.weight }};
+  font-display: swap;
+}
+{%- endfor %}
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -108,10 +82,10 @@ a { color: var(--color-text-brand); }
 .site-nav .nav-cta + .mode-switch, .site-nav-centered .mode-switch { margin-inline-start: 0; }
 .mode-switch > span { display: inline-flex; }
 .mode-switch[aria-pressed="true"] .to-dark, .mode-switch:not([aria-pressed="true"]) .to-light { display: none; }
-main { flex: 1 0 auto; inline-size: 100%; max-width: 56rem; margin: 0 auto; padding: var(--space-inset-page) var(--space-inset-card); }
+main { flex: 1 0 auto; inline-size: 100%; max-width: {{ theme.width.page }}; margin: 0 auto; padding: var(--space-inset-page) var(--space-inset-card); }
 main.centered { display: grid; place-items: center; text-align: center; }
 h1, h2, h3 { font-family: var(--font-heading); color: var(--color-text-brand); line-height: 1.4; }
-h1 { margin: 0 0 var(--space-gap-inline); font-size: clamp(2rem, 6vw, 3.5rem); font-weight: var(--font-heading-weight); }
+h1 { margin: 0 0 var(--space-gap-inline); font-size: {{ theme.type.display }}; font-weight: var(--font-heading-weight); }
 h2 { font-size: var(--font-size-xl); }
 h3 { font-size: var(--font-size-lg); }
 .tagline { margin: 0; font-size: var(--font-size-lg); color: var(--color-text-muted); }
@@ -161,7 +135,7 @@ form.lead button { justify-self: start; }
 form.lead .consent { grid-template-columns: auto 1fr; align-items: start; font-size: var(--font-size-sm); }
 form.lead .consent input { min-block-size: 0; inline-size: 1.15rem; block-size: 1.15rem; margin: 0.2rem 0 0; padding: 0; accent-color: var(--color-accent-default); }
 form.lead .consent .field-error { grid-column: 1 / -1; }
-@media (min-width: 40rem) { .lead-compact { grid-template-columns: 1fr 1fr; align-items: start; } }
+@media (min-width: {{ theme.screen.tablet }}) { .lead-compact { grid-template-columns: 1fr 1fr; align-items: start; } }
 .field-error { color: var(--color-state-danger); font-size: var(--font-size-sm); }
 .thanks { background: var(--color-surface-raised); padding: var(--space-inset-card); border-radius: var(--radius-card); border: 1px solid var(--color-accent-edge); }
 .thanks { display: flex; gap: var(--space-gap-inline); align-items: center; }
@@ -209,7 +183,7 @@ section.band > .block:last-child { margin-block-end: 0; }
 .hero-split { display: grid; gap: var(--space-gap-stack); text-align: start; align-items: center; }
 .hero-plain { padding-block: var(--space-inset-page); }
 .hero-plain .tagline { margin-block-end: var(--space-gap-stack); }
-.prose.lead { font-size: var(--font-size-lg); max-inline-size: 40rem; }
+.prose.lead { font-size: var(--font-size-lg); max-inline-size: {{ theme.width.narrow }}; }
 .cards-list { grid-template-columns: 1fr; padding: 0; list-style-position: inside; }
 .cards-list .card h3 { display: inline; }
 .cards-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-gap-inline) var(--space-gap-stack); margin: 0; padding: 0; list-style: none; font-size: var(--font-size-sm); color: var(--color-text-muted); }
@@ -282,12 +256,12 @@ section.band > .block:last-child { margin-block-end: 0; }
 .site-footer-columns p { margin: var(--space-gap-inline) 0 0; max-inline-size: 28rem; }
 .site-footer .footer-credit { flex-basis: 100%; max-inline-size: none; margin: 0; font-size: var(--font-size-sm); }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); }
-@media (min-width: 48rem) {
+@media (min-width: {{ theme.screen.desktop }}) {
   .hero-split, .split { grid-template-columns: 1fr 1fr; }
   .split-end > .media { order: 2; }
   .contact-split { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 22rem) {
+@media (max-width: {{ theme.screen.small }}) {
   .ba-pair { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
