@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from '$lib/api';
-import { KINDS, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
+import { reactive } from '$lib/testing/reactive.svelte';
+import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
 
 // The case file the kernel's apply is tested against
 // (crates/core/tests/page_change.rs): one contract, two sides.
@@ -107,6 +108,17 @@ describe('pageOps', () => {
 		expect(pageChange(saved, { ...saved, doc: wrapped }, [wrap])).toEqual({
 			ops: [wrap, { op: 'set', id: 't1', props: { markdown: 'تازه' } }]
 		});
+	});
+
+	it('the journal records a wrap on a saved page held in $state', () => {
+		// The page editor's saved page is reactive state: a proxy that structuredClone refuses.
+		const saved = reactive(withSectionIds({ sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] }));
+		const journal = new PageJournal();
+		journal.reset(saved);
+		const wrap: PageOp = { op: 'wrap', ids: ['t1'], node: { id: 's1', type: 'stack', props: {} } };
+		journal.record(wrap);
+		expect(journal.ops).toEqual([wrap]);
+		expect(wrapDoc(saved, ['t1'], wrap.node).sections[0].blocks[0].id).toBe('s1');
 	});
 
 	it('a wrap of unsaved blocks is not journalled', () => {

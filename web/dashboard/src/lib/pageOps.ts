@@ -302,6 +302,9 @@ function listOf(doc: Doc, id: string): PageBlock[] | undefined {
 	}
 }
 
+/** A deep copy of JSON data; unlike `structuredClone`, it also copies Svelte's `$state` proxies. */
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
 /** The block a stored doc holds for a node: `node` without its children. */
 function asBlock(node: PageNode): PageBlock {
 	const { children: _children, ...rest } = node;
@@ -314,7 +317,7 @@ function asBlock(node: PageNode): PageBlock {
  * Unchanged when the ids are not contiguous siblings in order.
  */
 export function wrapDoc(doc: Doc, ids: string[], node: PageNode): Doc {
-	const out = structuredClone(doc);
+	const out = copy(doc);
 	const list = ids.length ? listOf(out, ids[0]) : undefined;
 	if (!list) return out;
 	const k = list.findIndex((b) => b.id === ids[0]);
@@ -326,7 +329,7 @@ export function wrapDoc(doc: Doc, ids: string[], node: PageNode): Doc {
 
 /** A copy of `doc` with the container `id`'s children in its place (the kernel's `unwrap`). */
 export function unwrapDoc(doc: Doc, id: string): Doc {
-	const out = structuredClone(doc);
+	const out = copy(doc);
 	const list = listOf(out, id);
 	if (!list) return out;
 	const k = list.findIndex((b) => b.id === id);
@@ -367,14 +370,17 @@ export const PAGE_JOURNAL = Symbol('page journal');
  */
 export class PageJournal {
 	ops: PageOp[] = [];
-	constructor(private saved: Doc = { sections: [] }) {}
+	private saved: Doc;
+	constructor(saved: Doc = { sections: [] }) {
+		this.saved = copy(saved);
+	}
 	/** Keeps `op` when it names saved blocks only; any other is left to the diff. */
 	record(op: PageOp) {
 		if (journalled(replay(this.saved, this.ops), op)) this.ops.push(op);
 	}
 	/** After a load or a save: the saved page is new and nothing is pending. */
 	reset(saved: Doc | undefined) {
-		this.saved = saved ?? { sections: [] };
+		this.saved = saved ? copy(saved) : { sections: [] };
 		this.ops = [];
 	}
 }
