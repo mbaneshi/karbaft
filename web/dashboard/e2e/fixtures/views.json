@@ -1876,7 +1876,7 @@
     },
     {
       "accepts": "views",
-      "description": "Views in equal columns: four across a wide screen, two on a phone.",
+      "description": "Views in equal columns, as many as fit: card columns are at least 9.5rem wide (Bazdid's totals, four across a wide screen), wide ones 20rem.",
       "fixtures": [
         {
           "id": "four-cards",

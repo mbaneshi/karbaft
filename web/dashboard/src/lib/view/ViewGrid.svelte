@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	/** Views in equal columns (UI primitives stage 6b-1): `card` is Bazdid's totals, four across a wide screen and two on a phone. */
+	/** Views in equal columns, as many as fit (UI primitives stage 6b-1): `card` is Bazdid's totals, at least 9.5rem each. */
 	let {
 		gap = 'm',
 		min = 'card',
