@@ -378,11 +378,11 @@ The fixture page (in `motion.rs`, one `doc` value, also used by Tasks 4 and 7's 
 
 **Files:** Modify `crates/server/src/pages_cli.rs` (`unmotion`, shaped like `untwin`: for each page, the ids of blocks at any depth whose style holds `enter` or `hover`; one `page.change` with `{"op": "style", "id", "style": {"enter": null, "hover": null}}` per block, one revision per page; prints `page <slug>: unmotion <n>`), `crates/server/src/main.rs` (`PagesCommand::Unmotion { config, dry_run }`), `crates/server/tests/cli.rs`.
 
-- [ ] **Step 1: Write the failing tests:** `unmotion_clears_every_motion_key` (a page with a top-level and a nested block in motion, and a block with `space_after` only: after the run no style holds `enter` or `hover`, `space_after` is kept, other pages untouched); `unmotion_dry_run_writes_nothing` (the same page's version and data unchanged; the printed line still counts 2).
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --test cli unmotion`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `cargo test -p karb-server --test cli`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(cli): karb pages unmotion, the back-out of motion steps (#670)`.
+- [x] **Step 1: Write the failing tests:** `unmotion_clears_every_motion_key` (a page with a top-level and a nested block in motion, and a block with `space_after` only: after the run no style holds `enter` or `hover`, `space_after` is kept, other pages untouched); `unmotion_dry_run_writes_nothing` (the same page's version and data unchanged; the printed line still counts 2).
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --test cli unmotion`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `cargo test -p karb-server --test cli`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(cli): karb pages unmotion, the back-out of motion steps (#670)`.
 
 ### Task 9: Records and the draft pull request
 
