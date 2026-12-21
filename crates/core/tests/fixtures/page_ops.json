@@ -519,7 +519,7 @@
     },
     {
       "name": "move a block out of a box",
-      "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}, {"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]}]},
+      "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]}]},
       "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}, {"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]},
       "ops": [{"op": "move", "id": "h1", "parent": "section-1", "after": "b1"}]
     },
