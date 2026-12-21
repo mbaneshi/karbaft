@@ -742,13 +742,13 @@ What the owner gets (switch on; with it off and no instance on the page, the DOM
 
 **Files:** Modify `web/dashboard/e2e/content.spec.ts` (the mock answers `GET /v1/entities/composition` with one piece row and `GET /v1/settings/layout` as each test needs).
 
-- [ ] **Step 1: Write three tests,** each pressing «فرم» first (`await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();`):
+- [x] **Step 1: Write three tests,** each pressing «فرم» first (`await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();`):
   - `page editor: placing a piece sends one add with a version`: switch on; in «بخش ۱» open the picker, choose the piece; save; the body sent to `page.change` is `{page_id: 'about', version: 2, ops: [{op: 'add', parent: <section id>, after: <last id>, node: {id: expect.any(String), type: 'lib_..', version: 1, props: {..fixture}, children: [{type: 'slot', ..}]}}]}`.
   - `page editor: with the page builder off no piece is offered`: the layout group 404; no «قطعه‌های سایت» group, no «ذخیره به‌عنوان قطعه».
   - `page editor: update available opens one changeset for every page`: the mock lists versions 1 and 2 and a page pinning 1; pressing «همهٔ صفحه‌ها» posts `/v1/compositions/<type>/adopt` with `{to: 2}` and shows the returned changeset's card.
   Existing tests and screenshots are untouched.
-- [ ] **Step 2: Run under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; bash /Users/bm/svelte-rust-stack/.worktrees/ui-stage5c-edit/web/dashboard/scripts/e2e-docker.sh e2e/content.spec.ts e2e/settings.spec.ts e2e/catalog.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
-- [ ] **Step 3: Commit.** `test(dashboard): placing a piece and updating its pages from the editor (#670)`.
+- [x] **Step 2: Run under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; bash /Users/bm/svelte-rust-stack/.worktrees/ui-stage5c-edit/web/dashboard/scripts/e2e-docker.sh e2e/content.spec.ts e2e/settings.spec.ts e2e/catalog.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
+- [x] **Step 3: Commit.** `test(dashboard): placing a piece and updating its pages from the editor (#670)`.
 
 ### Task 18: Records, the limit, the draft pull request
 
