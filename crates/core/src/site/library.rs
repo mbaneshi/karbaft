@@ -29,10 +29,9 @@ impl JsonSchema for Composition {
     }
     fn json_schema(g: &mut SchemaGenerator) -> Schema {
         let mut s = PieceDef::json_schema(g);
-        s.insert(
-            "x-order".into(),
-            json!(["label", "type", "version", "region"]),
-        );
+        let order = ["label", "type", "version", "region", "hint", "description"];
+        let rest = ["schema", "variants", "slots", "fixtures"];
+        s.insert("x-order".into(), json!([&order[..], &rest[..]].concat()));
         s.insert("x-icon".into(), json!("squares"));
         // The editor reads the library; a piece is never edited as a record.
         s.insert("x-menu".into(), json!(false));
@@ -117,13 +116,27 @@ impl Entity for Composition {
         Ok(())
     }
 
+    /// Refuses any change: only a save of the same data passes.
     async fn on_updated(
-        _tx: &mut SqliteConnection,
+        tx: &mut SqliteConnection,
         _ctx: &Ctx,
-        _id: &str,
+        id: &str,
         _data: &Value,
     ) -> anyhow::Result<()> {
-        anyhow::bail!("composition.immutable: a piece version is never edited")
+        let (before, after): (Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT before, after FROM event_log WHERE entity_type = 'composition'
+             AND entity_id = ? ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let read = |t: Option<String>| t.and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        let same = read(before).is_some_and(|b| Some(b) == read(after));
+        anyhow::ensure!(
+            same,
+            "composition.immutable: a piece version is never edited"
+        );
+        Ok(())
     }
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {

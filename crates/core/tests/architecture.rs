@@ -139,8 +139,9 @@ fn core_sources() -> Vec<PathBuf> {
 /// expansion: 30,570 to 31,298), +450 (the piece library: 31,298 to 31,748),
 /// +38 (pin, detach and the gate: 31,748 to 31,786), +11 (rendering and
 /// translation: 31,786 to 31,797), +20 (the repeat's unroll beside the
-/// expansion: 31,797 to 31,817).
-const CORE_LINE_BUDGET: usize = 31_822;
+/// expansion: 31,797 to 31,817), +13 (an unchanged save passes the update
+/// hook: 31,817 to 31,830).
+const CORE_LINE_BUDGET: usize = 31_835;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
