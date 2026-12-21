@@ -9,11 +9,12 @@
 //! export shows them. No automatic outreach of any kind lives here.
 
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder, Value,
-    anyhow, async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Module, ModuleBuilder,
+    Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// Where a business record came from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1187,6 +1188,15 @@ impl Module for Crm {
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
         m.command_with(|db| pulse::PulseRun { db });
+        // Drafts due follow-ups and referral asks and flags stale
+        // opportunities (the command checks that the owner switched the
+        // pulse on).
+        m.job(JobDecl {
+            name: "crm.pulse",
+            command: "crm.pulse.run",
+            every: Duration::from_secs(10 * 60),
+            perms: &["crm:system"],
+        });
     }
 }
 

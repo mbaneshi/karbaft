@@ -14,7 +14,7 @@ use karb_core::{
     auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
-    command::{CommandError, Commands},
+    command::Commands,
     config::Config,
     ctx::Ctx,
     db,
@@ -56,6 +56,8 @@ pub struct AppState {
     pub live: Arc<Live>,
     pub renderer: Arc<Renderer>,
     pub commands: Arc<Commands>,
+    /// Durable background work declared by modules (#628).
+    pub jobs: Arc<karb_core::jobs::Jobs>,
     pub policy: Arc<dyn Policy>,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
@@ -417,118 +419,28 @@ fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Cl
     });
 }
 
-const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
+/// The wait after a failed pass or a failed `next_wait`.
+const JOBS_FALLBACK_WAIT: Duration = Duration::from_secs(60);
 
-/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
-/// expire and day-before reminders are queued (the outbox sends them). A
-/// build or site without the appointments module skips quietly; a failure
-/// is retried next tick, a panic restarts the task.
-fn spawn_appointments_due(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "appointments-due", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
+/// The one dispatcher for module jobs (#628): run what is due, sleep until
+/// the next job is due (a minute if that cannot be read), repeat. A failed
+/// pass is logged and retried after a minute; a panic restarts the task.
+fn spawn_jobs(state: &AppState) {
+    let jobs = state.jobs.clone();
+    supervise_on(&state.tasks, "jobs", move || {
+        let jobs = jobs.clone();
         async move {
-            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["appointment:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
-                };
-                match commands
-                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        if n("expired") + n("reminded") > 0 {
-                            tracing::info!(
-                                expired = n("expired"),
-                                reminded = n("reminded"),
-                                "appointments due run"
-                            );
-                        }
+                // After a failed pass, back off: an overdue row would otherwise
+                // make `next_wait` answer one second, every second.
+                let wait = match jobs.run_due().await {
+                    Ok(_) => jobs.next_wait().await.unwrap_or(JOBS_FALLBACK_WAIT),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "jobs pass failed; will retry");
+                        JOBS_FALLBACK_WAIT
                     }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
-                }
-            }
-        }
-    });
-}
-
-const CRM_PULSE_EVERY: Duration = Duration::from_secs(10 * 60);
-
-/// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups and
-/// referral asks are drafted and stale opportunities flagged (the command itself checks that
-/// the owner switched the pulse on). A build or site without the CRM module
-/// skips quietly; a failure is retried next tick, a panic restarts the task.
-/// The log line carries counts only, never names, numbers or bodies.
-fn spawn_crm_pulse(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "crm-pulse", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
-        async move {
-            let mut tick = tokio::time::interval(CRM_PULSE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["crm:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
                 };
-                match commands
-                    .run(&ctx, "crm.pulse.run", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        let total = n("drafted")
-                            + n("referrals_drafted")
-                            + n("stale_marked")
-                            + n("stale_cleared");
-                        if total > 0 {
-                            tracing::info!(
-                                drafted = n("drafted"),
-                                referrals_drafted = n("referrals_drafted"),
-                                stale_marked = n("stale_marked"),
-                                stale_cleared = n("stale_cleared"),
-                                "crm pulse run"
-                            );
-                        }
-                    }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "crm pulse run failed; will retry"),
-                }
+                tokio::time::sleep(wait).await;
             }
         }
     });
@@ -584,8 +496,9 @@ pub async fn build_app_with(
         state.clock.clone(),
     );
     spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
-    spawn_appointments_due(&state);
-    spawn_crm_pulse(&state);
+    // Only the server's start writes the job rows; one-shot commands do not.
+    state.jobs.sync().await?;
+    spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
@@ -672,6 +585,8 @@ async fn build_parts(
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
+    commands.register(karb_core::jobs::Pause::new(pool.clone()));
+    commands.register(karb_core::jobs::List::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),
@@ -696,6 +611,15 @@ async fn build_parts(
         engine.budgets.clone(),
     );
     let commands = Arc::new(commands);
+    // A broken job declaration stops the boot with its message. This only
+    // checks: `build_app_with` writes the rows.
+    let jobs = Arc::new(karb_core::jobs::Jobs::new(
+        pool.clone(),
+        clock.clone(),
+        ids.clone(),
+        commands.clone(),
+        modules.jobs(),
+    )?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
     // An approved engine command runs through the registry too.
@@ -762,6 +686,7 @@ async fn build_parts(
         live,
         renderer,
         commands,
+        jobs,
         policy,
         clock,
         ids,

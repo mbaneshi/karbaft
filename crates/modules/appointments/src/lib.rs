@@ -20,8 +20,9 @@ mod staff;
 pub mod switches;
 pub mod tracking;
 
-use karb_core::sdk::{Module, ModuleBuilder};
+use karb_core::sdk::{JobDecl, Module, ModuleBuilder};
 use model::*;
+use std::time::Duration;
 
 pub struct Appointments;
 
@@ -51,6 +52,14 @@ impl Module for Appointments {
         m.command_with(|db| staff::Day { db });
         m.command_with(|db| due::RunDue { db });
         m.command_with(|db| cancel::CancelByLink { db });
+        // Expires lapsed holds and queues day-before reminders (the outbox
+        // sends them).
+        m.job(JobDecl {
+            name: "appointments.due",
+            command: "appointment.run_due",
+            every: Duration::from_secs(5 * 60),
+            perms: &["appointment:system"],
+        });
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
