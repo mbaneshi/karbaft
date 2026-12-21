@@ -149,6 +149,18 @@
           "hint": "یک کادر.",
           "id": "default",
           "label": "معمولی"
+        },
+        {
+          "description": "A panel drawn as one of the site's cards (the look's card style).",
+          "hint": "یک کارت، به شیوهٔ کارت‌های سایت.",
+          "id": "card",
+          "label": "کارت"
+        },
+        {
+          "description": "A panel drawn as the site's opening banner (the look's hero style).",
+          "hint": "یک بنر، به شیوهٔ بنر بالای صفحه.",
+          "id": "banner",
+          "label": "بنر"
         }
       ],
       "version": 1
@@ -162,13 +174,23 @@
         "deprecated": false,
         "id": "default",
         "template": "blocks/box.html"
+      },
+      {
+        "deprecated": false,
+        "id": "card",
+        "template": "blocks/box.html"
+      },
+      {
+        "deprecated": false,
+        "id": "banner",
+        "template": "blocks/box.html"
       }
     ],
     "version": 1
   },
   {
     "definition": {
-      "description": "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero).",
+      "description": "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
       "fixtures": [
         {
           "level": 2,
@@ -185,6 +207,16 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "href": {
+            "description": "Optional: the heading's text links here.",
+            "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "پیوند تیتر",
+            "x-widget": "link"
+          },
           "level": {
             "default": 2,
             "enum": [
@@ -220,7 +252,8 @@
         "type": "object",
         "x-order": [
           "text",
-          "level"
+          "level",
+          "href"
         ]
       },
       "slots": [],
@@ -388,6 +421,140 @@
         "deprecated": false,
         "id": "default",
         "template": "blocks/divider.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "description": "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
+      "fixtures": [
+        {
+          "text": "از ساعت ۹ صبح تا ۸ شب پذیرای شما هستیم."
+        }
+      ],
+      "group": "layout",
+      "hint": "یک بند نوشتهٔ ساده.",
+      "icon": "article",
+      "kind": "block",
+      "label": "بند",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Plain text, never read as Markdown: an owner's \"1.\" or \"#\" stays as\nwritten. Its variant gives it a meaning.",
+        "properties": {
+          "href": {
+            "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "پیوند",
+            "x-widget": "link"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "متن",
+            "x-translatable": true,
+            "x-widget": "textarea"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ParagraphProps",
+        "type": "object",
+        "x-order": [
+          "text",
+          "href"
+        ]
+      },
+      "slots": [],
+      "type": "paragraph",
+      "variants": [
+        {
+          "description": "Body text.",
+          "hint": "نوشتهٔ معمولی.",
+          "id": "default",
+          "label": "معمولی"
+        },
+        {
+          "description": "Secondary text, quieter.",
+          "hint": "نوشتهٔ فرعی و کم‌رنگ.",
+          "id": "muted",
+          "label": "کم‌رنگ"
+        },
+        {
+          "description": "A larger opening line, such as a subtitle.",
+          "hint": "جملهٔ آغازین، درشت‌تر.",
+          "id": "lead",
+          "label": "درشت"
+        },
+        {
+          "description": "Strong text, such as a name.",
+          "hint": "نوشتهٔ پررنگ، مثل یک نام.",
+          "id": "strong",
+          "label": "پررنگ"
+        },
+        {
+          "description": "A price.",
+          "hint": "یک قیمت.",
+          "id": "price",
+          "label": "قیمت"
+        },
+        {
+          "description": "A short marker, such as 01.",
+          "hint": "یک نشانگر کوتاه، مثل ۰۱.",
+          "id": "marker",
+          "label": "نشانگر"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "text": "از ساعت ۹ صبح تا ۸ شب پذیرای شما هستیم."
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "text"
+      ]
+    },
+    "type": "paragraph",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/paragraph.html"
+      },
+      {
+        "deprecated": false,
+        "id": "muted",
+        "template": "blocks/paragraph.html"
+      },
+      {
+        "deprecated": false,
+        "id": "lead",
+        "template": "blocks/paragraph.html"
+      },
+      {
+        "deprecated": false,
+        "id": "strong",
+        "template": "blocks/paragraph.html"
+      },
+      {
+        "deprecated": false,
+        "id": "price",
+        "template": "blocks/paragraph.html"
+      },
+      {
+        "deprecated": false,
+        "id": "marker",
+        "template": "blocks/paragraph.html"
       }
     ],
     "version": 1

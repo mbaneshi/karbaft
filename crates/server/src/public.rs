@@ -650,8 +650,10 @@ fn render_node<'a>(
         render_container(state, page, b, cx, uses, count)?
     } else {
         let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
-        if b.type_ == "divider" {
-            uses.push(StyleUse::Primitive { type_: "divider" });
+        match b.type_.as_str() {
+            "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
+            "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
+            _ => {}
         }
         html
     };

@@ -694,3 +694,108 @@ async fn two_sites_with_the_same_content_and_different_layouts_differ() {
         assert!(theme.derive().unwrap().all_pass());
     }
 }
+
+// ---- UI primitives stage 5d, Task 1: the leaf and the variants twins need ----
+
+#[tokio::test]
+async fn a_paragraph_renders_plain_text_never_markdown() {
+    let p = |id: &str, variant: Option<&str>, props: Value| {
+        let mut n = leaf(id, "paragraph", props);
+        if let Some(v) = variant {
+            n["variant"] = json!(v);
+        }
+        n
+    };
+    let raw = "1. نوبت *فوری* <b>x</b>";
+    let blocks = vec![
+        p("p0", None, json!({"text": raw})),
+        p("p1", Some("muted"), json!({"text": "کم"})),
+        p("p2", Some("lead"), json!({"text": "درشت"})),
+        p("p3", Some("strong"), json!({"text": "پررنگ"})),
+        p("p4", Some("price"), json!({"text": "۲ میلیون"})),
+        p("p5", Some("marker"), json!({"text": "۰۱"})),
+        p("p6", None, json!({"text": "برو", "href": "/work"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    assert!(
+        main.contains(
+            r#"<p id="p0" class="block l-paragraph">1. نوبت *فوری* &lt;b&gt;x&lt;&#x2f;b&gt;</p>"#
+        ),
+        "{main}"
+    );
+    for no in ["<ol", "<em>", "<b>"] {
+        assert!(!main.contains(no), "{no} in {main}");
+    }
+    for want in [
+        r#"<p id="p1" class="block l-paragraph muted">کم</p>"#,
+        r#"<p id="p2" class="block l-paragraph tagline">درشت</p>"#,
+        r#"<p id="p3" class="block l-paragraph"><strong>پررنگ</strong></p>"#,
+        r#"<p id="p4" class="block l-paragraph price">۲ میلیون</p>"#,
+        r#"<p id="p5" class="block l-paragraph card-marker">۰۱</p>"#,
+        r#"<p id="p6" class="block l-paragraph"><a href="/work">برو</a></p>"#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert_eq!(main.matches("<a ").count(), 1, "{main}");
+    let css = page_style(&body).unwrap();
+    assert_eq!(css.matches(".l-paragraph{margin:0}").count(), 1, "{css}");
+}
+
+#[tokio::test]
+async fn box_variants_carry_the_looks_classes() {
+    let boxed = |id: &str, variant: Option<&str>| {
+        let mut n = holder(id, "box", Value::Null, vec![text(&format!("t-{id}"))]);
+        if let Some(v) = variant {
+            n["variant"] = json!(v);
+        }
+        n
+    };
+    let t = setup(section(vec![
+        boxed("x0", None),
+        boxed("x1", Some("card")),
+        boxed("x2", Some("banner")),
+        boxed("x3", Some("default")),
+    ]))
+    .await;
+    t.set_theme(json!({"look": "soft"})).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for want in [
+        r#"<div id="x0" class="block l l-box">"#,
+        r#"<div id="x1" class="block l l-box card">"#,
+        r#"<div id="x2" class="block l l-box hero">"#,
+        r#"<div id="x3" class="block l l-box">"#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert!(
+        body.contains(".card,form.lead,.notice,.thanks{border-color:transparent"),
+        "the soft look's card rule is on the page"
+    );
+}
+
+#[tokio::test]
+async fn a_heading_with_href_links_its_text() {
+    let t = setup(section(vec![
+        leaf("h0", "heading", json!({"text": "تیتر"})),
+        leaf(
+            "h1",
+            "heading",
+            json!({"text": "پیوند", "level": 3, "href": "/work"}),
+        ),
+    ]))
+    .await;
+    let main = t.html("/a").await;
+    let main = main_of(&main);
+    // Without href: exactly the 5b output (as in containers_render_their_children_in_order).
+    assert!(
+        main.contains(r#"<h2 id="h0" class="block l-heading">تیتر</h2>"#),
+        "{main}"
+    );
+    assert!(
+        main.contains(r#"<h3 id="h1" class="block l-heading"><a href="/work">پیوند</a></h3>"#),
+        "{main}"
+    );
+}
