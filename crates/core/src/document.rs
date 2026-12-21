@@ -26,7 +26,7 @@ pub const KEEP_DAYS: i64 = 90;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Pin {
     pub label: Option<String>,
-    pub by: String,
+    pub pinned_by: String,
     pub at: String,
 }
 
@@ -81,6 +81,9 @@ pub enum DocError {
 /// version from 1 (the boot backfill starts at the owner's current
 /// version); after that only `head + 1` is accepted. The caller already
 /// holds the write lock (its own owner write in the same transaction).
+/// A [`DocError`] is returned before anything is written. Any other error
+/// (a database failure) may leave part of the write in the transaction:
+/// the caller must then roll back, not commit.
 /// Kernel-internal: not re-exported through `sdk`.
 pub async fn record_in(
     conn: &mut SqliteConnection,
@@ -123,7 +126,8 @@ pub async fn erase_in(conn: &mut SqliteConnection, kind: &str, id: &str) -> anyh
 }
 
 /// Marks a stored version "keep this": retention never deletes it. Pinning
-/// a pinned version replaces its label.
+/// a pinned version replaces its label. A [`DocError`] is returned before
+/// anything is written; after any other error the caller must roll back.
 pub async fn pin_in(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
