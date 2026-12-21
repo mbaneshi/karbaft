@@ -494,7 +494,7 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
 }
 
 /// A stored block and its children as nodes.
-fn block_node(b: &Block) -> Node {
+pub(crate) fn block_node(b: &Block) -> Node {
     let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
     n.version = b.version;
     n.style = b.style.filter(|s| *s != Style::default());

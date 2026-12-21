@@ -6,6 +6,7 @@ pub mod blocks;
 pub mod change;
 pub mod chrome;
 pub mod composition;
+pub mod expand;
 pub mod layout;
 pub mod node;
 pub mod page;

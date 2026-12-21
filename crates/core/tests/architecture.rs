@@ -135,8 +135,8 @@ fn core_sources() -> Vec<PathBuf> {
 /// Pieces on the page (UI primitives stage 5c-1, `core-change`, #670) move
 /// it by what each commit adds: +36 (the piece vocabulary: 30,063 to
 /// 30,099), +223 (pieces: the format, the registry, the overlay: 30,099 to
-/// 30,322).
-const CORE_LINE_BUDGET: usize = 30_327;
+/// 30,322), +248 (expansion: 30,322 to 30,570).
+const CORE_LINE_BUDGET: usize = 30_575;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {

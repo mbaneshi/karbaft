@@ -365,7 +365,7 @@ Kernel lines (estimate): about +170 (composition.rs +150, node.rs +15, mod.rs +5
 
 **Files:** Create `crates/core/src/site/expand.rs`; modify `crates/core/src/site/mod.rs`; tests in `crates/core/tests/composition.rs`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 #[test] fn an_instance_expands_with_its_props() {
@@ -398,10 +398,10 @@ Kernel lines (estimate): about +170 (composition.rs +150, node.rs +15, mod.rs +5
 #[test] fn an_unknown_version_expands_to_none() { /* expand of version 9: None */ }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `expand.rs`: one recursive function over a body node carrying the instance id prefix, the props, the slot fills and the current list item; a string value is checked with `ExprPath::parse` only when it contains `{{`; `props` paths read `props[seg]`, `item` paths read the current item; a node with a path that is absent, null or "" is dropped; a `slot` node is replaced by the fill's children (the fill's own blocks keep their ids); a container whose `bind` is `{"each": ..}` has its one child unrolled per item (ids `-<n>`) and loses the `bind`; a source `bind` is kept. `expanded` walks a `Page` (through `PageDoc::to_node`, `walk`, then `from_node`) replacing each instance; an unknown piece or version stays as it is (the renderer applies P19). `detached` uses `expand` and renames ids against `tree`'s ids.
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test composition`.
-- [ ] **Step 5: Limit and commit.** `feat(site): expansion of pieces: paths, slots, list repeats, detach (#670)`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** `expand.rs`: one recursive function over a body node carrying the instance id prefix, the props, the slot fills and the current list item; a string value is checked with `ExprPath::parse` only when it contains `{{`; `props` paths read `props[seg]`, `item` paths read the current item; a node with a path that is absent, null or "" is dropped; a `slot` node is replaced by the fill's children (the fill's own blocks keep their ids); a container whose `bind` is `{"each": ..}` has its one child unrolled per item (ids `-<n>`) and loses the `bind`; a source `bind` is kept. `expanded` walks a `Page` (through `PageDoc::to_node`, `walk`, then `from_node`) replacing each instance; an unknown piece or version stays as it is (the renderer applies P19). `detached` uses `expand` and renames ids against `tree`'s ids.
+- [x] **Step 4: Run.** `cargo test -p karb-core --test composition`.
+- [x] **Step 5: Limit and commit.** `feat(site): expansion of pieces: paths, slots, list repeats, detach (#670)`.
 
 Kernel lines (estimate): about +200 (expand.rs).
 
