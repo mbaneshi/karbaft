@@ -57,7 +57,7 @@ fn type_errors(t: &str) -> Vec<(String, String)> {
 }
 
 /// Every check a piece gets on every path that writes one.
-fn errors(p: &PieceDef, batch: &[PieceDef]) -> Vec<(String, String)> {
+pub(crate) fn errors(p: &PieceDef, batch: &[PieceDef]) -> Vec<(String, String)> {
     let mut out = type_errors(&p.type_);
     // A cycle first: it is the reason the nodes it names fail the rest.
     out.extend(composition::with_drafts(batch, || {
@@ -260,7 +260,7 @@ pub async fn load(pool: &SqlitePool) -> anyhow::Result<()> {
     sync(&mut conn).await
 }
 
-fn invalid(errors: Vec<(String, String)>, under: &str) -> CommandError {
+pub(crate) fn invalid(errors: Vec<(String, String)>, under: &str) -> CommandError {
     let mut e = FieldErrors::default();
     for (p, c) in errors {
         e.insert(format!("{under}{p}"), c.clone(), c);
@@ -330,6 +330,34 @@ pub async fn install_batch(
     Ok(out)
 }
 
+/// The piece `composition.save` writes: the switch on, `base_version` the
+/// latest stored (or saved earlier in the same changeset: `drafts`), the
+/// version set to the next. The checks run on the write (`Entity::check`).
+pub(crate) async fn prepare(
+    conn: &mut SqliteConnection,
+    i: &SaveInput,
+    drafts: &[PieceDef],
+) -> Result<Value, CommandError> {
+    if !crate::settings::layout_on_in(conn).await? {
+        return Err(one("/piece", "layout.off"));
+    }
+    if !i.piece.is_object() {
+        return Err(one("/piece", "composition.shape"));
+    }
+    let t = i.piece["type"].as_str().unwrap_or("");
+    let drafted = drafts.iter().filter(|d| d.type_ == t);
+    let mut all = stored_versions(conn, t, None).await?;
+    all.extend(drafted.map(|d| u64::from(d.version)));
+    let latest = all.into_iter().max().unwrap_or(0);
+    if latest != u64::from(i.base_version) {
+        let current = latest as i64;
+        return Err(CommandError::EntityConflict { current });
+    }
+    let mut piece = i.piece.clone();
+    piece["version"] = json!(latest + 1);
+    Ok(piece)
+}
+
 #[derive(Deserialize, JsonSchema)]
 pub struct SaveInput {
     /// The new piece; `version` is set by the command (latest + 1, or 1).
@@ -364,23 +392,9 @@ impl Command for Save {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: SaveInput) -> Result<Value, CommandError> {
-        let mut piece = i.piece;
-        let t = piece["type"].as_str().unwrap_or("").to_owned();
         let mut tx = self.0.store.begin().await?;
-        if !crate::settings::layout_on_in(&mut tx).await? {
-            return Err(one("/piece", "layout.off"));
-        }
-        let latest = stored_versions(&mut tx, &t, None)
-            .await?
-            .into_iter()
-            .max()
-            .unwrap_or(0);
-        if latest != u64::from(i.base_version) {
-            return Err(CommandError::EntityConflict {
-                current: latest as i64,
-            });
-        }
-        piece["version"] = json!(latest + 1);
+        let piece = prepare(&mut tx, &i, &[]).await?;
+        let out = json!({"type": piece["type"], "version": piece["version"]});
         let command = "composition.save";
         let (id, _) = entity::create_in(&mut tx, ctx, &self.0.def, piece, command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
@@ -395,7 +409,7 @@ impl Command for Save {
                 .map_err(anyhow::Error::from)?,
         )
         .await?;
-        Ok(json!({"type": t, "version": latest + 1}))
+        Ok(out)
     }
 }
 

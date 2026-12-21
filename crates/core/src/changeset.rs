@@ -20,6 +20,8 @@ use crate::site::Page;
 use crate::site::change::{
     AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, add_block, apply_with, set_block,
 };
+use crate::site::composition::{PieceDef, with_drafts};
+use crate::site::library::{self, Composition, SaveInput};
 use crate::text::Lang;
 use anyhow::anyhow;
 use async_trait::async_trait;
@@ -34,12 +36,13 @@ use tokio::sync::Mutex;
 
 /// The commands a changeset may queue: exactly the ops simulation replays,
 /// so the preview shows everything approval will do.
-pub const SIMULATED_COMMANDS: [&str; 5] = [
+pub const SIMULATED_COMMANDS: [&str; 6] = [
     "page.change",
     "page.set_block",
     "page.add_block",
     "page.update",
     "page.create",
+    "composition.save",
 ];
 
 /// Settings commands a changeset may queue besides page ops. Only the
@@ -87,6 +90,8 @@ pub struct Simulation {
     pub pages: Vec<PageChange>,
     /// In the order the ops first touch each group.
     pub settings: Vec<SettingsChange>,
+    /// Pieces it would save, with their versions, in op order.
+    pub pieces: Vec<PieceDef>,
 }
 
 impl Simulation {
@@ -141,6 +146,8 @@ pub struct ChangesetView {
     pub changes: Vec<PageChange>,
     /// Settings groups it would change (same rule as `changes`).
     pub settings: Vec<SettingsChange>,
+    /// Pieces it would save (same rule as `changes`).
+    pub pieces: Vec<PieceDef>,
     /// True while proposed and a base page has changed since (approval
     /// would give `changeset.stale`).
     pub stale: bool,
@@ -276,6 +283,7 @@ fn stored(r: Row) -> anyhow::Result<ChangesetView> {
             .map_err(corrupt)?,
         changes: vec![],
         settings: vec![],
+        pieces: vec![],
         stale: false,
     })
 }
@@ -469,6 +477,7 @@ impl Changesets {
                 Ok(sim) => {
                     view.changes = sim.pages;
                     view.settings = sim.settings;
+                    view.pieces = sim.pieces;
                 }
                 Err(Fail::At(_)) => {}
                 Err(Fail::Other(e)) => return Err(e),
@@ -542,8 +551,16 @@ impl Changesets {
 
     /// Validates a page the way the entity store would on save and returns
     /// the canonical form that would be stored.
-    fn canonical(def: &EntityDef, op: usize, data: Value, lang: Lang) -> Result<Page, Fail> {
-        let data = def.validate(data, lang, false).map_err(|e| match e {
+    /// Draft `pieces` of the changeset are visible to the checks.
+    fn canonical(
+        def: &EntityDef,
+        op: usize,
+        data: Value,
+        lang: Lang,
+        pieces: &[PieceDef],
+    ) -> Result<Page, Fail> {
+        let data = with_drafts(pieces, || def.validate(data, lang, false));
+        let data = data.map_err(|e| match e {
             CommandError::Invalid(errors) => at(op, errors),
             other => Fail::Other(anyhow!(other)),
         })?;
@@ -715,6 +732,7 @@ impl Changesets {
             .map_err(Fail::Other)?;
         let mut drafts: Vec<Draft> = Vec::new();
         let mut settings: Vec<(SettingsChange, i64)> = Vec::new();
+        let mut pieces: Vec<PieceDef> = Vec::new();
         for (n, op) in ops.iter().enumerate() {
             let page_def = self.page.as_deref();
             match (op.command.as_str(), page_def) {
@@ -728,9 +746,11 @@ impl Changesets {
                         .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
                     let rules = Self::rules(conn).await.map_err(Fail::Other)?;
-                    let page = apply_with(&drafts[d].page, &i.ops, i.page.as_ref(), rules)
-                        .map_err(|e| at(n, e))?;
-                    let page = Self::canonical(def, n, json!(page), lang)?;
+                    let page = with_drafts(&pieces, || {
+                        apply_with(&drafts[d].page, &i.ops, i.page.as_ref(), rules)
+                    })
+                    .map_err(|e| at(n, e))?;
+                    let page = Self::canonical(def, n, json!(page), lang, &pieces)?;
                     if i.page.as_ref().is_some_and(|f| f.slug.is_some())
                         && self
                             .slug_taken(conn, def, &drafts, &page.slug, &i.page_id)
@@ -751,7 +771,7 @@ impl Changesets {
                         .await?;
                     let page =
                         set_block(&drafts[d].page, &i.block_id, &i.props).map_err(|e| at(n, e))?;
-                    drafts[d].page = Self::canonical(def, n, json!(page), lang)?;
+                    drafts[d].page = Self::canonical(def, n, json!(page), lang, &pieces)?;
                     drafts[d].version += 1;
                 }
                 ("page.add_block", Some(def)) => {
@@ -761,7 +781,7 @@ impl Changesets {
                         .await?;
                     let page = add_block(&drafts[d].page, i.after.as_deref(), &i.block)
                         .map_err(|e| at(n, e))?;
-                    drafts[d].page = Self::canonical(def, n, json!(page), lang)?;
+                    drafts[d].page = Self::canonical(def, n, json!(page), lang, &pieces)?;
                     drafts[d].version += 1;
                 }
                 ("page.update", Some(def)) => {
@@ -769,7 +789,7 @@ impl Changesets {
                     let d = self
                         .draft(conn, def, &mut drafts, n, "/id", &i.id, i.version)
                         .await?;
-                    let page = Self::canonical(def, n, i.data, lang)?;
+                    let page = Self::canonical(def, n, i.data, lang, &pieces)?;
                     if self
                         .slug_taken(conn, def, &drafts, &page.slug, &i.id)
                         .await?
@@ -781,7 +801,7 @@ impl Changesets {
                 }
                 ("page.create", Some(def)) => {
                     let i: CreateIn = parse(n, &op.input)?;
-                    let page = Self::canonical(def, n, i.data, lang)?;
+                    let page = Self::canonical(def, n, i.data, lang, &pieces)?;
                     let page_id = format!("new-{n}");
                     if self
                         .slug_taken(conn, def, &drafts, &page.slug, &page_id)
@@ -798,6 +818,18 @@ impl Changesets {
                         before: None,
                         page,
                     });
+                }
+                ("composition.save", Some(_)) => {
+                    let i: SaveInput = parse(n, &op.input)?;
+                    let piece = library::prepare(conn, &i, &pieces).await;
+                    let p = piece.map_err(|e| save_fail(n, e))?;
+                    let shape = || at(n, one("/piece", "composition.shape", "not a piece"));
+                    let p: PieceDef = serde_json::from_value(p).map_err(|_| shape())?;
+                    let errors = library::errors(&p, &pieces);
+                    if !errors.is_empty() {
+                        return Err(save_fail(n, library::invalid(errors, "/piece")));
+                    }
+                    pieces.push(p);
                 }
                 (name, _) if name.starts_with("changeset.") => {
                     return Err(at(
@@ -835,6 +867,7 @@ impl Changesets {
                 })
                 .collect(),
             settings: settings.into_iter().map(|(s, _)| s).collect(),
+            pieces,
         })
     }
 
@@ -897,7 +930,19 @@ impl Changesets {
     /// All ops, the `applied` status and its event in one transaction, or
     /// nothing: on any error the transaction is dropped (rolled back), the
     /// changeset stays `proposed` and the error names the failing op.
+    /// A changeset that saves a piece re-reads the library after it is
+    /// decided either way: the approval puts each saved piece in the registry
+    /// on its transaction, so the ops after it can place it.
     async fn approve(&self, ctx: &Ctx, id: &str) -> Result<Value, CommandError> {
+        let out = self.approve_in(ctx, id).await;
+        let saves = |r: &ChangesetView| r.ops.iter().any(|o| o.command == "composition.save");
+        if self.load_row(id).await.is_ok_and(|r| saves(&r)) {
+            library::sync(&mut *self.pool.acquire().await.map_err(anyhow::Error::from)?).await?;
+        }
+        out
+    }
+
+    async fn approve_in(&self, ctx: &Ctx, id: &str) -> Result<Value, CommandError> {
         let _one_at_a_time = self.decide.lock().await;
         let row = self.load_row(id).await?;
         if row.status != "proposed" {
@@ -955,6 +1000,10 @@ impl Changesets {
             match (changed, &self.page, &self.settings) {
                 (Changed::Page(id, event), Some(def), _) => self.entities.changed(def, &id, event),
                 (Changed::Settings(group), _, Some(store)) => store.changed(&group),
+                (Changed::Piece(id), Some(_), _) => {
+                    let def = EntityDef::of::<Composition>("site");
+                    self.entities.changed(&def, &id, "created")
+                }
                 _ => {}
             }
         }
@@ -980,6 +1029,15 @@ impl Changesets {
             return Ok((json!({"version": version}), Changed::Settings(i.group)));
         }
         let def = self.page.as_deref().ok_or_else(unknown)?;
+        if op.command == "composition.save" {
+            let piece = library::prepare(tx, &input(op)?, &[]).await?;
+            let out = json!({"type": piece["type"], "version": piece["version"]});
+            let pieces = EntityDef::of::<Composition>("site");
+            let (id, _) = entity::create_in(tx, ctx, &pieces, piece, &op.command).await?;
+            // The ops after it may place it (re-read after the decision).
+            library::sync(tx).await?;
+            return Ok((out, Changed::Piece(id)));
+        }
         // Block edits save through the page update, so their events carry
         // `page.update`, as when `page.set_block` runs on its own.
         let (id, data, version) = match op.command.as_str() {
@@ -1072,6 +1130,18 @@ impl Changesets {
 enum Changed {
     Page(String, &'static str),
     Settings(String),
+    Piece(String),
+}
+
+/// A refusal of `composition.save` in a replay, at its op.
+fn save_fail(n: usize, e: CommandError) -> Fail {
+    match e {
+        CommandError::Invalid(errors) => at(n, errors),
+        CommandError::EntityConflict { .. } => {
+            at(n, one("/base_version", "entity.conflict", "not the latest"))
+        }
+        e => Fail::Other(anyhow!(e)),
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -266,7 +266,9 @@ async fn turn_includes_brain_and_tools() {
                 "page__set_block",
                 "page__add_block",
                 "page__update",
-                "page__create"
+                "page__create",
+                // A piece the card shows (stage 5c-2).
+                "composition__save"
             ]
             .contains(n),
             "{n} is offered but the preview cannot show it"
