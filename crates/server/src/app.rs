@@ -704,6 +704,16 @@ async fn build_parts(
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
+    karb_core::document::commands::register(
+        &mut commands,
+        karb_core::document::commands::Deps {
+            pool: pool.clone(),
+            policy: policy.clone(),
+            entities: entities.clone(),
+            page: modules.entity("page"),
+            settings: (*settings).clone(),
+        },
+    );
     let proposals = Proposals::new(pool.clone(), clock.clone());
     proposals.register_commands(&mut commands);
     let engine =
