@@ -39,6 +39,7 @@
 	async function search(q: string) {
 		if (!info) return;
 		const mine = ++seq;
+		options = [];
 		const res = await listEntities(target, { q: q || undefined, limit: 20 });
 		if (mine === seq) options = res.items.map((r) => ({ value: r.id, label: titleOf(r) }));
 	}
