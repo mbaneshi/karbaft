@@ -28,6 +28,8 @@ pub const KEEP_DAYS: i64 = 90;
 pub struct Pin {
     pub label: Option<String>,
     pub pinned_by: String,
+    /// The pinner's username (an agent's: its owner's); `None` when the user is gone.
+    pub pinned_by_name: Option<String>,
     pub at: String,
 }
 
@@ -36,6 +38,11 @@ pub struct VersionMeta {
     pub version: i64,
     pub hash: String,
     pub author: String,
+    /// `human`, `agent`, `system` or `visitor`, read from the author's sub.
+    pub author_kind: &'static str,
+    /// The author's username (an agent's: its owner's); `None` for the system, visitors
+    /// and a user who is gone.
+    pub author_name: Option<String>,
     pub at: String,
     pub has_ops: bool,
     pub pinned: Option<Pin>,
