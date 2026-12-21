@@ -538,18 +538,18 @@ What each pack's home arranges (the builder may change steps while looking at Ta
 
 **Files:** Create `web/dashboard/e2e-site/packs-v2.spec.ts`: on the `karbaft` brand's site, with the switch on, create one page per pack (`v2-<pack>`, published false, previewed through the editor's preview route or published under a test slug) from `packs/<pack>/pack.json`'s `home` doc (a `media/` reference, if any, replaced by `/static/samples/room.svg` in the spec, said in a comment).
 
-- [ ] **Step 1: Write the test.** Each page at light and dark × 360 and 1280: no horizontal scroll, axe clean, no request to another host; screenshots at light 1280 and light 360 (16 new baselines).
-- [ ] **Step 2: Write the baselines under the lock** (`... e2e-site-docker.sh packs-v2.spec.ts --update-snapshots ...`), **open all 16 and look**: the content of each pack's home, no overflow, the arrangement differs from pack to pack. Write what you saw in the pull request. Note: these pages show every pack in the `karbaft` brand's theme, not the pack's own look; the pack's own look is the founder's review page in 5e.
-- [ ] **Step 3: Run every site spec without `--update-snapshots`**: only the 16 new baselines and Task 10's four exist; `git status` shows no other PNG changed (the brand baselines read the frozen professional pack since Task 12).
-- [ ] **Step 4: Commit.** `test(site): every version 2 pack home in right-to-left at 360 and 1280 (#670)`.
+- [x] **Step 1: Write the test.** Each page at light and dark × 360 and 1280: no horizontal scroll, axe clean, no request to another host; screenshots at light 1280 and light 360 (16 new baselines).
+- [x] **Step 2: Write the baselines under the lock** (`... e2e-site-docker.sh packs-v2.spec.ts --update-snapshots ...`), **open all 16 and look**: the content of each pack's home, no overflow, the arrangement differs from pack to pack. Write what you saw in the pull request. Note: these pages show every pack in the `karbaft` brand's theme, not the pack's own look; the pack's own look is the founder's review page in 5e.
+- [x] **Step 3: Run every site spec without `--update-snapshots`**: only the 16 new baselines and Task 10's four exist; `git status` shows no other PNG changed (the brand baselines read the frozen professional pack since Task 12).
+- [x] **Step 4: Commit.** `test(site): every version 2 pack home in right-to-left at 360 and 1280 (#670)`.
 
 ### Task 16: Records and the draft pull request
 
-- [ ] **Step 1: The ADR 0040 gains a section** "Packs on pieces (part 5d-2)": V15 to V17, V19, the frozen copies.
-- [ ] **Step 2: The limit.** `find crates/core/src -name '*.rs' | xargs cat | wc -l` equals A of Task 11 (no kernel line in 5d-2); `git diff --name-only origin/feat/ui-pieces -- crates/core/src crates/core/migrations crates/core/Cargo.toml` is empty: say so (no `core-change` label needed).
-- [ ] **Step 3: The Dockerfile rule** grep, as Task 11 Step 4: nothing new outside `crates/`, `themes/`, `packs/`.
-- [ ] **Step 4: The whole set once**, as Task 11 Step 5.
-- [ ] **Step 5: Push and open the draft** with `--base feat/ui-pieces --head feat/ui-pieces-packs`, title `content(packs): the eight industry packs on pieces, version 2 (UI primitives stage 5d-2) (#670)`; the body: what and why (L12, V15 to V17, V19), `Part of #670`, the box (customer space: what a new site gets), how it was checked (the frozen copies first and the proof that `packs.txt` and `pack_fields.txt` did not move; `packs_v2.txt` new; the 16 screenshots and what was seen), that it is not a kernel pull request.
+- [x] **Step 1: The ADR 0040 gains a section** "Packs on pieces (part 5d-2)": V15 to V17, V19, the frozen copies.
+- [x] **Step 2: The limit.** `find crates/core/src -name '*.rs' | xargs cat | wc -l` equals A of Task 11 (no kernel line in 5d-2); `git diff --name-only origin/feat/ui-pieces -- crates/core/src crates/core/migrations crates/core/Cargo.toml` is empty: say so (no `core-change` label needed).
+- [x] **Step 3: The Dockerfile rule** grep, as Task 11 Step 4: nothing new outside `crates/`, `themes/`, `packs/`.
+- [x] **Step 4: The whole set once**, as Task 11 Step 5.
+- [x] **Step 5: Push and open the draft** with `--base feat/ui-pieces --head feat/ui-pieces-packs`, title `content(packs): the eight industry packs on pieces, version 2 (UI primitives stage 5d-2) (#670)`; the body: what and why (L12, V15 to V17, V19), `Part of #670`, the box (customer space: what a new site gets), how it was checked (the frozen copies first and the proof that `packs.txt` and `pack_fields.txt` did not move; `packs_v2.txt` new; the 16 screenshots and what was seen), that it is not a kernel pull request.
 
 ---
 

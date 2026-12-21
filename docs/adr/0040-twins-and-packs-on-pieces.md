@@ -25,3 +25,18 @@
 - Every process that installs the catalogue has the twins, so `is_piece("hero")` is true wherever the blocks are installed.
 - The `before_after` twin is eight levels deep on a page at its worst case: it cannot be placed inside a container.
 - Back-out: `karb pages untwin --dry-run`, then without it, on each site whose pages hold twins; then revert. Without it, a binary from before this part renders each twin as its template (it ignores `version`) but refuses to save such a page through the editor.
+
+## Packs on pieces (part 5d-2)
+
+**Decision.**
+
+1. **Version 2 of a pack changes only the arrangement (V15).** The eight industry packs under `packs/` move to version 2: every `hero`, `cards` and `services` block (the only twinned types they use) carries `"version": 2` with its id, variant and props unchanged; the homes are arranged in `grid`, `stack` and `box` containers with steps, a different skeleton per pack; contact pages hold their text and form in one box; `text`, `faq`, `form` and `booking` stay templates. No page, block id, text, prop, post, seed row, module or look changes. Version 2 packs ship no library pieces (`compositions` stays empty): a library row is refused with `layout.off` on a site whose owner turned the builder off, and twins are already pieces.
+2. **Today's pack files are frozen first (V16, L12).** `crates/server/tests/fixtures/packs-before-stage5/<pack>/pack.json` are byte for byte copies taken before any pack changed, never edited. Every test that means "the pages sites hold today" reads them (the three pack snapshots of `page_snapshots.rs`, `composition.rs`, `layout.rs`, `node.rs`, `page_change.rs`, `layout_render.rs`, `twins.rs`, `s2_exit.rs`) and so does `web/dashboard/e2e-site/serve.mjs`; tests that mean "the packs we ship" read `packs/`. `packs.txt` and `pack_fields.txt` keep guarding the renderer; the live packs have their own snapshot, `packs_v2.txt`.
+3. **No brand baseline moves with a pack (V17).** The brand screenshots (`two-brands.spec.ts`, `type-pairs.spec.ts`) keep the frozen professional pack's home; `packs-v2.spec.ts` shows each version 2 home in the `karbaft` brand, light at 360 and 1280 px (16 baselines). Each pack's own look is shown in part 5e's review page.
+4. **Version 2 on a site that applied version 1 (V19).** Manifests seed: every page exists, so every page is kept as it is, row and render; the only addition is the page builder switch where the site never saved that group (`+ layout layout` in the dry run). A new site from a pack gets the twins.
+
+**Consequences.**
+- `crates/server/tests/demo_packs.rs: pack_v2_applied_on_a_v1_site_changes_no_page` and `cli.rs: pack_v2_dry_run_on_a_v1_site_lists_only_the_switch` prove the seed rule; `page_snapshots.rs: pack_v2_keeps_every_translatable_path_of_v1` and `every_pack_v2_page_shows_the_v1_content` prove the content.
+- The built-in professional pack (`karb pack apply --pack professional`) is version 2: its dry run on a fresh site lists one more change, the layout switch.
+- The `page.add_block` alias places a block only after a block at the top of a section; on a version 2 home a block inside a container is reached through `page.change`.
+- Back-out: revert. Sites that applied a version 2 pack keep their pages; their twins keep rendering while part 5d-1 stays.
