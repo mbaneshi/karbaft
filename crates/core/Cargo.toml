@@ -40,5 +40,6 @@ contract = []
 testkit = ["dep:tempfile"]
 
 [dev-dependencies]
+karb-module-blocks = { path = "../modules/blocks" }
 tempfile = "3.27.0"
 icu_calendar = "2"

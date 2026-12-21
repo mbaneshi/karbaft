@@ -115,7 +115,10 @@ fn core_sources() -> Vec<PathBuf> {
 /// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
 /// Raised to 31,976 by proposals and the inbox (`core-change`, #685): 1,514
 /// lines (30,457 before, 31,971 after); about 650 of them left the engine.
-const CORE_LINE_BUDGET: usize = 31_976;
+/// Lowered to 31,460 by the block catalogue leaving the kernel for
+/// `crates/modules/blocks` (UI primitives stage 5a, `core-change`, #670): about
+/// 516 lines fewer (31,971 before, 31,455 after).
+const CORE_LINE_BUDGET: usize = 31_460;
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
@@ -149,11 +152,10 @@ const INDUSTRY_TERMS: &[&str] = &[
     "مطب",
 ];
 
-/// Known occurrences on 2026-12-11, as (file under crates/core/src, term).
-/// Both are example wording in block descriptions; remove an entry when the
-/// wording is made industry-neutral. Never add one.
-const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] =
-    &[("site/blocks.rs", "clinic"), ("site/blocks.rs", "patient")];
+/// Known occurrences, as (file under crates/core/src, term). The last two,
+/// example wording in block descriptions, left with the block catalogue
+/// (UI primitives stage 5a, #670). Never add one.
+const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];
 
 #[test]
 fn f21_no_industry_terms_in_core() {

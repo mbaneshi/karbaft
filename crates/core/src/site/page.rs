@@ -154,8 +154,8 @@ fn catalogue() -> [(&'static str, Value); 4] {
         .map(|b| b.describe())
         .chain(super::blocks::module_block_catalogue())
         .collect();
-    let groups: Vec<Value> = super::blocks::GROUPS
-        .iter()
+    let groups: Vec<Value> = super::blocks::catalogue_groups()
+        .into_iter()
         .map(|(id, label)| json!({"id": id, "label": label}))
         .chain(super::blocks::module_block_groups())
         .collect();
@@ -295,7 +295,7 @@ impl Entity for Page {
                 }
                 let type_ = block["type"].as_str().unwrap_or("");
                 let def = builtin_blocks()
-                    .iter()
+                    .into_iter()
                     .find(|b| b.type_ == type_)
                     .or_else(|| super::blocks::module_block(type_).map(|m| m.0));
                 match def {

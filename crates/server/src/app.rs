@@ -571,6 +571,8 @@ async fn build_parts(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<(AppState, crate::engine::EngineBoot)> {
+    // The page blocks every site has, before any page or module block is read.
+    karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();

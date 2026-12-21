@@ -20,6 +20,7 @@ struct T {
 }
 
 async fn setup(enabled: &str) -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let admin = create_user(

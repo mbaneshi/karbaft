@@ -13,9 +13,10 @@ pub mod theme;
 pub mod translatable;
 
 pub use blocks::{
-    BlockData, BlockDef, GROUPS, ModuleBlock, Slot, Variant, acts_of, all_blocks, block_def,
-    block_errors, builtin_blocks, module_block, module_block_catalogue, module_block_groups,
-    props_valid, reads_of,
+    BlockData, BlockDef, Catalogue, ModuleBlock, Owner, Slot, Variant, acts_of, all_blocks,
+    block_def, block_errors, builtin_blocks, catalogue_groups, install, module_block,
+    module_block_catalogue, module_block_groups, props_valid, reads_of, remove_module_blocks,
+    uninstall,
 };
 pub use chrome::ChromeSettings;
 pub use node::{Node, Style};

@@ -93,6 +93,7 @@ fn a_two_level_page_is_a_three_level_tree() {
 
 #[test]
 fn the_round_trip_is_exact() {
+    karb_module_blocks::install();
     let pages = pack_pages();
     for (pack, page) in &pages {
         let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
@@ -141,6 +142,7 @@ fn derived_ids_skip_taken_ones() {
 
 #[test]
 fn from_node_writes_only_ids_that_differ_from_the_derived_ones() {
+    karb_module_blocks::install();
     let doc = PageDoc {
         sections: vec![
             Section::of(vec![block("a", "text")]),
@@ -159,6 +161,7 @@ fn from_node_writes_only_ids_that_differ_from_the_derived_ones() {
 
 #[test]
 fn from_node_refuses_what_todays_shape_cannot_hold() {
+    karb_module_blocks::install();
     let base = two_level().to_node();
     let leaf = base.children[0].children[0].clone();
 
@@ -220,6 +223,7 @@ fn from_node_refuses_what_todays_shape_cannot_hold() {
 
 #[test]
 fn page_accepts_only_todays_nesting() {
+    karb_module_blocks::install();
     assert!(page_accepts("page", "section"));
     assert!(page_accepts("section", "hero"));
     assert!(!page_accepts("section", "header"));
@@ -291,6 +295,7 @@ fn doc_blocks_tolerates_a_malformed_doc() {
 
 #[test]
 fn section_ids_do_not_touch_translation_paths() {
+    karb_module_blocks::install();
     let mut page = json!({"slug": "a", "title": "عنوان", "doc": {"sections": [
         {"blocks": [{"id": "h", "type": "hero", "props": {"title": "یک"}}]},
         {"blocks": [{"id": "t", "type": "text", "props": {"markdown": "دو"}}]},
@@ -314,6 +319,7 @@ fn a_style_has_only_the_known_keys() {
 
 #[test]
 fn an_anchor_is_a_section_prop() {
+    karb_module_blocks::install();
     let mut s = Section::of(vec![block("t", "text")]);
     s.anchor = Some("contact".into());
     let doc = PageDoc { sections: vec![s] };
@@ -391,6 +397,7 @@ fn lenient_is_what_the_server_read_before() {
 
 #[test]
 fn a_section_id_is_checked_like_a_block_id() {
+    karb_module_blocks::install();
     let page = |sections: Value| {
         json!({"slug": "a", "title": "a", "published": true,
                                          "doc": {"sections": sections}})
@@ -462,6 +469,7 @@ fn no_walker_knows_the_two_levels_by_hand() {
 
 #[test]
 fn section_style_round_trips_through_the_tree() {
+    karb_module_blocks::install();
     let mut s = Section::of(vec![block("h1", "hero"), block("t1", "text")]);
     s.gap = Some(SpaceStep::M);
     s.width = Some(WidthStep::Narrow);
@@ -500,6 +508,7 @@ fn section_style_round_trips_through_the_tree() {
 
 #[test]
 fn a_block_without_style_is_stored_as_before() {
+    karb_module_blocks::install();
     fn no_style(v: &Value) -> bool {
         match v {
             Value::Object(o) => !o.contains_key("style") && o.values().all(no_style),
@@ -529,6 +538,7 @@ fn a_raw_value_in_a_style_is_refused() {
 
 #[test]
 fn hidden_everywhere_is_refused() {
+    karb_module_blocks::install();
     let page = |sections: Value| json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": sections}});
     let section = page(json!([{"hide_below": "desktop", "hide_from": "tablet", "blocks": []}]));
     assert_eq!(
@@ -576,6 +586,7 @@ fn section_and_block_schemas_allow_unknown_keys() {
 
 #[test]
 fn style_keys_by_node_kind() {
+    karb_module_blocks::install();
     for k in [
         "surface",
         "space_block",
@@ -622,6 +633,7 @@ fn style_keys_by_node_kind() {
 
 #[test]
 fn a_bind_round_trips_through_the_tree() {
+    karb_module_blocks::install();
     let mut posts = block("news", "posts");
     posts.bind = Some(json!({"from": "site.posts", "limit": 5}));
     let doc = PageDoc {
@@ -637,6 +649,7 @@ fn a_bind_round_trips_through_the_tree() {
 
 #[test]
 fn a_block_without_bind_is_stored_as_before() {
+    karb_module_blocks::install();
     for (pack, page) in pack_pages() {
         let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
         let back = serde_json::to_value(PageDoc::from_node(&doc.to_node()).unwrap()).unwrap();
@@ -650,6 +663,7 @@ fn a_block_without_bind_is_stored_as_before() {
 
 #[test]
 fn a_reading_block_needs_its_source_at_save() {
+    karb_module_blocks::install();
     // No source is registered in this test binary: the posts block's
     // Definition names `site.posts`, which the server declares.
     let page = json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": [
