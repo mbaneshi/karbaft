@@ -780,6 +780,28 @@ async fn proposal(w: &World) -> String {
         .unwrap()
 }
 
+/// A pending proposal `k1-proposal` of `origin` for `post.create`.
+async fn file_proposal(w: &World, origin: &str, key: &str) {
+    let input = json!({"data": sample("post", 1)});
+    sqlx::query(
+        "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                               provenance, effect_key, proposed_by, created_at, expires_at)
+         VALUES ('k1-proposal', ?, ?, 'post.create', ?, ?, 'خلاصه',
+                 'untrusted', 'k1:effect', 'agent-1', ?, ?)",
+    )
+    .bind(origin)
+    .bind(key)
+    .bind(input.to_string())
+    .bind(karb_core::proposal::content_hash("post.create", &input))
+    .bind(karb_core::clock::to_db(w.state.clock.now()))
+    .bind(karb_core::clock::to_db(
+        w.state.clock.now() + chrono::Duration::hours(1),
+    ))
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+}
+
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
@@ -789,6 +811,50 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        // Two proposals past their expiry and one settled row older than 30
+        // days that still holds text: the pass writes three events in one
+        // transaction.
+        "proposal.sweep" => {
+            let past = karb_core::clock::to_db(w.state.clock.now() - chrono::Duration::hours(1));
+            let old = karb_core::clock::to_db(w.state.clock.now() - chrono::Duration::days(31));
+            file_proposal(w, "k1", "k1-key").await;
+            sqlx::query("UPDATE proposal SET expires_at = ? WHERE id = 'k1-proposal'")
+                .bind(&past)
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                                       provenance, effect_key, proposed_by, created_at, expires_at)
+                 SELECT 'k1-proposal-2', origin, 'k1-key-2', command, input, 'k1-hash-2', summary,
+                        provenance, 'k1:effect-2', proposed_by, created_at, ?
+                 FROM proposal WHERE id = 'k1-proposal'",
+            )
+            .bind(&past)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO proposal (id, origin, key, command, input, content_hash, summary,
+                                       provenance, effect_key, proposed_by, status, result,
+                                       created_at, expires_at, decided_at, decided_by)
+                 SELECT 'k1-proposal-old', origin, 'k1-key-old', command, input, 'k1-hash-old',
+                        summary, provenance, 'k1:effect-old', proposed_by, 'rejected', 'null',
+                        created_at, ?, ?, 'owner-1'
+                 FROM proposal WHERE id = 'k1-proposal'",
+            )
+            .bind(&old)
+            .bind(&old)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
+        // One item waits and the owner's chat is linked: a notice is queued.
+        "inbox.notice" => {
+            file_proposal(w, "k1", "k1-key").await;
+            json!({})
+        }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         // A staff booking into a free slot of its own clinic.
@@ -1087,24 +1153,21 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"name": "k1.job", "on": true})
         }
-        // The agent engine's human commands.
-        // K1 exercises only the reject path here: approving runs another
-        // command (like `changeset.approve` does), which this fixture cannot
-        // set up. The approve path is covered by
-        // `crates/engine/tests/approval_exec.rs` and
-        // `crates/server/tests/engine_approval.rs`.
+        // A pending proposal for a registered `Ask` command. K1 exercises
+        // only the reject path: an approval commits the approved command
+        // first and marks the row after, by design (a crash between the two
+        // is settled by the effect key, not rolled back). The approve path is
+        // covered by `crates/core/tests/proposal_decide.rs` and
+        // `crates/server/tests/engine_approval.rs`. The row is written here
+        // because no command files a proposal: an origin calls the store.
+        "proposal.decide" => {
+            file_proposal(w, "k1", "k1-key").await;
+            json!({"id": "k1-proposal", "approve": false})
+        }
+        // The same, filed by the engine: the old command name still decides it.
         "engine.approval.decide" => {
-            sqlx::query(
-                "INSERT INTO engine_approval (id, run_id, tool, input, content_hash, summary,
-                                              provenance, requested_at)
-                 VALUES ('k1-approval', 'k1-run', 'test.send', '{}', 'h', 'خلاصه',
-                         'untrusted', ?)",
-            )
-            .bind(karb_core::clock::to_db(w.state.clock.now()))
-            .execute(&w.state.pool)
-            .await
-            .unwrap();
-            json!({"id": "k1-approval", "approve": false})
+            file_proposal(w, "engine", "k1-run:1").await;
+            json!({"id": "k1-proposal", "approve": false})
         }
         // A read that logs only that it listed.
         "engine.approval.list" => json!({}),
@@ -1496,6 +1559,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",
+    // Not read only: queues the owner's notice (outbox, infrastructure) and
+    // appends its event, so the probe sees no business change.
+    "inbox.notice",
 ];
 
 /// K1 companion: a command that changes business data writes at least one

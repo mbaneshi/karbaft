@@ -18,6 +18,7 @@ use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::events::Bus;
+use crate::inbox::InboxSource;
 use crate::jobs::JobDecl;
 use crate::module::{Module, ModuleRegistry};
 use crate::policy::RolePolicy;
@@ -76,6 +77,11 @@ impl TestSite {
     /// Every job the registered modules declare, as `(module, job)`.
     pub fn jobs(&self) -> Vec<(String, JobDecl)> {
         self.registry.jobs()
+    }
+
+    /// Every inbox source the registered modules declare.
+    pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
+        self.registry.inbox_sources()
     }
 
     /// The site owner (role `admin`: every permission).

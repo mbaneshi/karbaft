@@ -79,6 +79,7 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::Entity;
+pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::JobDecl;
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
