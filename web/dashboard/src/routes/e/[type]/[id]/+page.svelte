@@ -12,6 +12,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
 	import Revisions from '$lib/Revisions.svelte';
+	import DocHistory from '$lib/DocHistory.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
 	import { withSiteHints } from '$lib/switchHints';
 	import Button from '$lib/components/Button.svelte';
@@ -273,10 +274,10 @@
 				{:else}
 					<PagePreview draft={previewDraft} />
 				{/if}
-				{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
+				{#if !isNew}{@render historyPanel()}{/if}
 			</div>
 		{:else if !isNew}
-			<Revisions revisions={history} onrestore={restore} />
+			{@render historyPanel()}
 		{/if}
 	</div>
 	{#if type === 'page' && !wide && previewDraft}
@@ -303,6 +304,14 @@
 		</Sheet>
 	{/if}
 {/if}
+
+{#snippet historyPanel()}
+	{#if type === 'page'}
+		<DocHistory kind="page" {id} head={version} onreverted={() => load()} older={{ revisions: history, onrestore: restore }} />
+	{:else}
+		<Revisions revisions={history} onrestore={restore} />
+	{/if}
+{/snippet}
 
 <style>
 	.layout {

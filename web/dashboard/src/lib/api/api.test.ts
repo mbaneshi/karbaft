@@ -187,3 +187,22 @@ describe('revisions', () => {
 		expect(out).toEqual([rev]);
 	});
 });
+
+describe('document commands', () => {
+	it('each wrapper posts its command with the kind and id', async () => {
+		const { documentHistory, documentGet, documentRevert, documentPin, documentUnpin } = await import('./documents');
+		const f = vi.fn().mockImplementation(async () => json({}));
+		vi.stubGlobal('fetch', f);
+		const sent = () => [f.mock.calls.at(-1)![0], JSON.parse(f.mock.calls.at(-1)![1].body)];
+		await documentHistory('page', 'p1', { before: 5, limit: 10 });
+		expect(sent()).toEqual(['/v1/commands/document.history', { kind: 'page', id: 'p1', before: 5, limit: 10 }]);
+		await documentGet('settings:theme', 'theme', 2);
+		expect(sent()).toEqual(['/v1/commands/document.get', { kind: 'settings:theme', id: 'theme', version: 2 }]);
+		await documentRevert('page', 'p1', 2, 7);
+		expect(sent()).toEqual(['/v1/commands/document.revert', { kind: 'page', id: 'p1', version: 2, base: 7 }]);
+		await documentPin('page', 'p1', 2, 'x');
+		expect(sent()).toEqual(['/v1/commands/document.pin', { kind: 'page', id: 'p1', version: 2, label: 'x' }]);
+		await documentUnpin('page', 'p1', 2);
+		expect(sent()).toEqual(['/v1/commands/document.unpin', { kind: 'page', id: 'p1', version: 2 }]);
+	});
+});

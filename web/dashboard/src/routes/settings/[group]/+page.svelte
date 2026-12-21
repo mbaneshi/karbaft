@@ -7,6 +7,7 @@
 	import { KIT } from '$lib/messages/kit';
 	import { SETTINGS } from '$lib/messages/settings';
 	import SchemaForm from '$lib/SchemaForm.svelte';
+	import DocHistory from '$lib/DocHistory.svelte';
 	import { settingsValue } from '$lib/entityPayload';
 	import type { Errors, Group } from '$lib/types';
 	import { siteInfo } from '$lib/api/site';
@@ -127,6 +128,9 @@
 					</div>
 				{/if}
 				<SchemaForm schema={formSchema ?? group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
+				{#if isTheme}
+					<DocHistory kind="settings:theme" id="theme" head={version} onreverted={() => void reloadKey++} />
+				{/if}
 			</div>
 			{#if isTheme}
 				<div class="side">
