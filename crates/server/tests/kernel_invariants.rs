@@ -943,6 +943,83 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
             json!({})
         }
+        // A held booking whose hold lapsed long ago: its own job expires it.
+        "appointment.hold.expire" => {
+            crm_parents(w).await;
+            let mut d = sample("booking", 10);
+            d["status"] = json!("held");
+            d["hold_expires_at"] = json!("2020-01-01T00:00:00.000Z");
+            let made = w
+                .state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            json!({"booking": made["id"]})
+        }
+        // A booking for tomorrow (Tehran) with the reminder hour at 00:00,
+        // so its reminder is due whatever the hour: its own job sends it.
+        // The switches are a real booking's, from a hold.
+        "appointment.remind" => {
+            crm_parents(w).await;
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09361234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            let switches: String = sqlx::query_scalar(
+                "SELECT json_extract(data, '$.switches') FROM appointments_booking WHERE id = ?",
+            )
+            .bind(held["booking"].as_str().unwrap())
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            let mut switches: Value = serde_json::from_str(&switches).unwrap();
+            switches["reminder"] = json!(true);
+            switches["reminder_hour"] = json!(0);
+            let tz = chrono_tz::Asia::Tehran;
+            let tomorrow =
+                w.state.clock.now().with_timezone(&tz).date_naive() + chrono::Duration::days(1);
+            let start = tomorrow
+                .and_hms_opt(12, 0, 0)
+                .unwrap()
+                .and_local_timezone(tz)
+                .unwrap()
+                .with_timezone(&chrono::Utc);
+            let mut d = sample("booking", 11);
+            d["local_date"] = json!(tomorrow.format("%Y-%m-%d").to_string());
+            d["start_at"] = json!(start.to_rfc3339());
+            d["end_at"] = json!((start + chrono::Duration::minutes(30)).to_rfc3339());
+            d["switches"] = switches;
+            let made = w
+                .state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            json!({"booking": made["id"]})
+        }
+        // A clinic with the alert on and a threshold of 500 free times, more than its week has.
+        "appointment.low_slots" => {
+            appointment_clinic(w).await;
+            w.state
+                .commands
+                .run(
+                    &w.owner,
+                    "booking_settings.create",
+                    json!({"data": {"key": "site", "low_slots_alert": true,
+                                    "low_slots_threshold": 500, "owner_alert": "bale"}}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("booking_settings.create: {e:?}"));
+            json!({})
+        }
         // A booking a visitor made through the booking routes (the only
         // path that makes a cancel link), cancelled from its link.
         "appointment.cancel_by_link" => {

@@ -19,7 +19,7 @@ async fn the_server_boots_with_the_declared_jobs() {
     #[cfg_attr(not(feature = "appointments"), allow(unused_mut))]
     let mut expected = vec![("crm.pulse", 600)];
     #[cfg(feature = "appointments")]
-    expected.push(("appointments.due", 300));
+    expected.push(("appointments.due", 86_400));
     for (name, every_secs) in expected {
         let job = jobs
             .iter()
