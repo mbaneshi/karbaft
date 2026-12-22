@@ -171,7 +171,9 @@ impl Command for Get {
     const NAME: &'static str = "appointment.hours.get";
     const DESCRIPTION: &'static str = "The weekly working hours of each active doctor, as days with one or two time ranges, and whether all doctors share the same hours. Read only.";
     const PERMISSION: &'static str = "availability_rule:read";
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    // A person's yes, like `hours.set`: letting an agent read a clinic's hours
+    // on its own is a separate safety review (h0_safety).
+    const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = GetInput;
     type Output = Hours;
 
