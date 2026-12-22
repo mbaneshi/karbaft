@@ -423,7 +423,11 @@
 							<td data-label={REQUESTS.cols.state}>
 								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
 								{#if st === 'failed' && r.data.failed_step}
-									<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
+									{#if REQUESTS.failedWhy[r.data.failed_step]}
+										<span class="muted">{REQUESTS.failedWhy[r.data.failed_step]}</span>
+									{:else}
+										<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
+									{/if}
 								{/if}
 								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
 								{#if st === 'accepted' && blockers.length > 0}

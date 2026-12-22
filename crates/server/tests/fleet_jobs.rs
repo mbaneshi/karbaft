@@ -37,6 +37,10 @@ struct FakeAgent {
     jobs: Mutex<HashMap<String, JobState>>,
     tokens: Mutex<HashMap<String, String>>,
     refuse_posts: AtomicBool,
+    /// Its `provision` verb is version 1: it takes no details and no look.
+    old: AtomicBool,
+    /// Its capabilities cannot be read.
+    silent: AtomicBool,
 }
 
 impl FakeAgent {
@@ -60,6 +64,24 @@ impl FakeAgent {
 #[async_trait]
 impl Transport for FakeAgent {
     async fn get(&self, _: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
+        if path == "/v1/capabilities" {
+            if self.silent.load(Ordering::SeqCst) {
+                return Err(TransportError::Status(502));
+            }
+            let version = if self.old.load(Ordering::SeqCst) {
+                1
+            } else {
+                2
+            };
+            return Ok(
+                json!({"protocol": "v1", "agent_version": "0.0.0", "host_id": "h1",
+                             "verbs": [{"name": "provision", "version": version,
+                                        "class": "lifecycle"}],
+                             "transports": ["http"]})
+                .to_string()
+                .into_bytes(),
+            );
+        }
         let id = path
             .strip_prefix("/v1/job?id=")
             .ok_or(TransportError::Status(404))?;
@@ -540,6 +562,42 @@ async fn a_refused_post_fails_the_request() {
     let row = w.row(&id).await;
     assert_eq!(row["state"], "failed");
     assert_eq!(row["failed_step"], "refused");
+}
+
+/// A host from before the details would build the site with the pack's sample
+/// phone number: the job is not sent to it.
+#[tokio::test]
+async fn details_are_never_posted_to_a_host_too_old_for_them() {
+    let w = world().await;
+    w.agent.old.store(true, Ordering::SeqCst);
+    w.agent.silent.store(true, Ordering::SeqCst);
+    let id = w
+        .run(
+            "fleet.site.request",
+            json!({"site": "demo-one", "pack": "dental",
+                   "business_name": "کلینیک نمونه", "city": "شیراز",
+                   "public_phone": "021 0000 0000",
+                   "phone": "09120000000", "consent": true, "host_id": "h1"}),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.run("fleet.site.accept", json!({"id": id})).await;
+    // Unreadable: it waits, as a failed post does.
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "accepted");
+    w.agent.silent.store(false, Ordering::SeqCst);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["failed_step"], "host_old");
+    assert!(w.agent.posts().is_empty());
+
+    // A request with no details and no look goes to the same host.
+    w.accepted().await;
+    w.follow().await;
+    assert_eq!(w.agent.posts().len(), 1);
 }
 
 #[tokio::test]
