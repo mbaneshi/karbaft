@@ -708,3 +708,52 @@ async fn an_interactive_run_ends_instead_of_waiting_on_an_approval() {
     assert!(t.settles().is_empty());
     t.new_run(Some("k1"), 6).await;
 }
+
+/// A settle step that was begun may have filed already: losing the route (or
+/// the owner, or the pinned config) must not fail the run and free its key.
+#[tokio::test]
+async fn a_half_done_settle_is_finished_when_the_run_could_no_longer_start() {
+    for lost in ["route", "owner", "config"] {
+        let t = setup().await;
+        t.script(vec![says("done")]);
+        t.chat.fail_once.store(true, Ordering::SeqCst);
+        let lease = t.new_run(Some("k1"), 6).await;
+        let id = lease.run_id.clone();
+        assert!(t.runner().work_inline(lease).await.is_err(), "{lost}");
+
+        let mut deps = t.deps.clone();
+        match lost {
+            "route" => {
+                deps.gateway = Arc::new(Gateway::new(config().routing, "n1", BTreeMap::new()));
+            }
+            "owner" => {
+                sqlx::query("DELETE FROM users")
+                    .execute(&t.pool)
+                    .await
+                    .unwrap();
+            }
+            _ => {
+                sqlx::query("DELETE FROM engine_config_version")
+                    .execute(&t.pool)
+                    .await
+                    .unwrap();
+            }
+        }
+        t.clock.advance(Duration::hours(1));
+        let Claim::Resume(lease) = t.claim(Some("k1"), 6).await else {
+            panic!("{lost}: the cut-off run was not resumed");
+        };
+        // Resuming pins the config again, as any claim does.
+        if lost == "config" {
+            sqlx::query("DELETE FROM engine_config_version")
+                .execute(&t.pool)
+                .await
+                .unwrap();
+        }
+        let runner = Runner::new(deps).with_kind("chat", t.chat.clone());
+        let end = runner.work_inline(lease).await.unwrap();
+        assert_eq!(end, Halted::Done(json!({"reply": "settled"})), "{lost}");
+        assert_eq!(t.status(&id).await, RunStatus::Done, "{lost}");
+        assert_eq!(t.model_calls(), 1, "{lost}");
+    }
+}

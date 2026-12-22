@@ -25,7 +25,9 @@ pub trait RunKind: Send + Sync {
     async fn opening(&self, run: &RunRow) -> anyhow::Result<Vec<Message>>;
     /// A call this kind answers itself (read or draft), as the model will see
     /// it; `None` = the governed command path. It must have no effect: a
-    /// resumed step asks again. Asked only about offered tools.
+    /// resumed step asks again. Asked only about offered tools. It must
+    /// answer every call that writes: a failed or paused chat run frees its
+    /// key, so a retry would run a directly run command again.
     async fn handle(
         &self,
         ctx: &Ctx,
