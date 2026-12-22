@@ -14,16 +14,33 @@ fn stages_in_pipeline_order_with_labels() {
         json!([
             "discovered",
             "qualified",
-            "contacted",
-            "meeting",
             "demo",
+            "ready_for_contact",
+            "contacted",
+            "responded",
+            "meeting",
             "proposal",
+            "negotiation",
             "won",
-            "lost",
-            "onboarding"
+            "onboarding",
+            "delivered",
+            "active",
+            "lost"
         ])
     );
-    assert_eq!(stage["x-labels"].as_array().unwrap().len(), 9);
+    assert_eq!(stage["x-labels"].as_array().unwrap().len(), 14);
+    // The lists the pulse, the outreach and the referral read cover every stage but `lost`.
+    let all = stage["enum"].as_array().unwrap();
+    for s in all
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|s| *s != "lost")
+    {
+        assert!(
+            crate::OPEN_STAGES.contains(&s) != crate::PAID_STAGES.contains(&s),
+            "{s} is open or paid, never both and never neither"
+        );
+    }
 }
 
 #[test]

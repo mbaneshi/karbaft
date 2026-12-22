@@ -139,7 +139,10 @@ describe('pipeline and follow-ups', () => {
 
 	it('groups by stage in order', () => {
 		const g = byStage([opp('a', 'demo'), opp('b', 'proposal'), opp('c', '??')]);
-		expect(Object.keys(g)).toEqual(['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding']);
+		expect(Object.keys(g)).toEqual([
+			'discovered', 'qualified', 'demo', 'ready_for_contact', 'contacted', 'responded', 'meeting',
+			'proposal', 'negotiation', 'won', 'onboarding', 'delivered', 'active', 'lost'
+		]);
 		expect(g.demo.map((o) => o.id)).toEqual(['a']);
 		expect(g.discovered.map((o) => o.id)).toEqual(['c']);
 	});

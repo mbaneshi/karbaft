@@ -229,22 +229,50 @@ impl Entity for Contact {
 #[schemars(
     inline,
     extend("x-labels" = [
-        "پیدا شده", "مناسب است", "تماس گرفتیم", "جلسه", "نمایش محصول",
-        "پیشنهاد قیمت", "قرارداد بستیم", "از دست رفت", "راه‌اندازی"
+        "پیدا شده", "مناسب است", "دمو آماده شد", "آمادهٔ تماس", "تماس گرفتیم",
+        "پاسخ داد", "جلسه تنظیم شد", "پیشنهاد فرستاده شد", "مذاکره", "پرداخت شد",
+        "سایت ساخته شد", "تحویل شد", "فعال", "از دست رفت"
     ])
 )]
+/// The fourteen stages of a deal, in the order a deal moves (the founder's
+/// list of 2026-12-22). Nine stored values are older than that list and keep
+/// their spelling, so no stored row changes: `demo` now reads "demo prepared"
+/// and sits before contact, `meeting` "meeting scheduled", `proposal`
+/// "proposal sent", `won` "payment received", `onboarding` "provisioned".
 pub enum Stage {
     #[default]
     Discovered,
     Qualified,
-    Contacted,
-    Meeting,
     Demo,
+    #[serde(rename = "ready_for_contact")]
+    ReadyForContact,
+    Contacted,
+    Responded,
+    Meeting,
     Proposal,
+    Negotiation,
     Won,
-    Lost,
     Onboarding,
+    Delivered,
+    Active,
+    Lost,
 }
+
+/// Stages still worked on: a follow-up is due on them and they can go stale.
+pub const OPEN_STAGES: [&str; 9] = [
+    "discovered",
+    "qualified",
+    "demo",
+    "ready_for_contact",
+    "contacted",
+    "responded",
+    "meeting",
+    "proposal",
+    "negotiation",
+];
+
+/// Stages of a customer who has paid.
+pub const PAID_STAGES: [&str; 4] = ["won", "onboarding", "delivered", "active"];
 
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1011,7 +1039,8 @@ impl Command for MarkWon {
             return Err(CommandError::EntityNotFound);
         };
         let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
-        if matches!(data["stage"].as_str(), Some("won" | "lost" | "onboarding")) {
+        let stage = data["stage"].as_str().unwrap_or("discovered");
+        if stage == "lost" || PAID_STAGES.contains(&stage) {
             return Ok(json!({"refused": "already_closed"}));
         }
         let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();

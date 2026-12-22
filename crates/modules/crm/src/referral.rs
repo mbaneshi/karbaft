@@ -87,7 +87,7 @@ impl Command for ReferralAsk {
             Ok(None) | Err(RowErr::Skip(_)) => return done(UNREADABLE),
             Err(RowErr::Fail(e)) => return Err(e),
         };
-        if !matches!(opp["stage"].as_str(), Some("won" | "onboarding")) {
+        if !crate::PAID_STAGES.contains(&opp["stage"].as_str().unwrap_or("")) {
             return done("not_won");
         }
         if !opp["referral_asked_at"].as_str().unwrap_or("").is_empty() {

@@ -240,10 +240,33 @@ export function summarize(verdicts: Verdict[]) {
 }
 
 /** The pipeline's stages, in order (the server's `Stage` enum). */
-export const STAGES = ['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding'] as const;
+/**
+ * The fourteen stages, in the order a deal moves (the same list as the CRM
+ * module's `Stage`). Nine values are older than the list and keep their
+ * spelling: `demo` is "demo prepared", `won` is "payment received",
+ * `onboarding` is "provisioned".
+ */
+export const STAGES = [
+	'discovered',
+	'qualified',
+	'demo',
+	'ready_for_contact',
+	'contacted',
+	'responded',
+	'meeting',
+	'proposal',
+	'negotiation',
+	'won',
+	'onboarding',
+	'delivered',
+	'active',
+	'lost'
+] as const;
 export type Stage = (typeof STAGES)[number];
 /** Closed stages: no follow-up is due on them. */
 export const CLOSED: Stage[] = ['won', 'lost'];
+/** Stages of a customer who has paid. */
+export const PAID: Stage[] = ['won', 'onboarding', 'delivered', 'active'];
 
 /** `YYYY-MM-DD` of an instant in `tz`. */
 export function dayIn(d: Date, tz: string): string {
@@ -361,7 +384,7 @@ export function assetStats(activities: Row[], assets: Row[]): AssetStat[] {
 }
 
 /** Stages where a deal can still be closed by hand: not won, lost or onboarding. */
-export const canCloseDeal = (stage: string): boolean => !['won', 'lost', 'onboarding'].includes(stage);
+export const canCloseDeal = (stage: string): boolean => stage !== 'lost' && !PAID.includes(stage as Stage);
 
 /** The largest contract amount accepted, in rials. */
 export const MAX_RIAL = 9e15;
