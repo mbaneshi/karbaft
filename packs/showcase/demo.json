@@ -1,66 +1,6 @@
 {
   "seed": [
     {
-      "type": "lead",
-      "key": "demo-lead-1",
-      "data": {
-        "name": "مریم نمونه",
-        "phone": "09700000201",
-        "message": "سلام، می‌خواستم بدانم این سایت برای مطب هم مناسب است؟ (پیام نمونه)",
-        "consent": true,
-        "page": "contact",
-        "status": "new"
-      }
-    },
-    {
-      "type": "lead",
-      "key": "demo-lead-2",
-      "data": {
-        "name": "رضا نمونه‌زاده",
-        "phone": "09700000202",
-        "message": "برای فروشگاه صنایع دستی سایت می‌خواهم؛ هزینه چقدر است؟ (پیام نمونه)",
-        "consent": true,
-        "page": "home",
-        "status": "contacted"
-      }
-    },
-    {
-      "type": "lead",
-      "key": "demo-lead-3",
-      "data": {
-        "name": "دفتر نمونهٔ مهندسی",
-        "phone": "09700000203",
-        "message": "لطفاً برای دیدن نمونهٔ سایت تماس بگیرید. (پیام نمونه)",
-        "consent": true,
-        "page": "contact",
-        "status": "won"
-      }
-    },
-    {
-      "type": "shop_request",
-      "key": "demo-request-1",
-      "data": {
-        "name": "لیلا نمونه",
-        "phone": "09700000204",
-        "message": "رنگ فیروزه‌ای را می‌خواهم؛ ارسال چند روزه است؟ (پیام نمونه)",
-        "product": "@bowl-turquoise",
-        "page": "products",
-        "status": "new"
-      }
-    },
-    {
-      "type": "shop_request",
-      "key": "demo-request-2",
-      "data": {
-        "name": "امیر نمونه‌زاده",
-        "phone": "09700000205",
-        "message": "برای هدیه می‌خواهم. (پیام نمونه)",
-        "product": "@necklace-turquoise",
-        "page": "products",
-        "status": "contacted"
-      }
-    },
-    {
       "type": "crm_business",
       "key": "demo-biz-1",
       "data": {
