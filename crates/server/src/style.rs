@@ -108,6 +108,75 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
     ))
 }
 
+/// The attribute a sequencing container carries: on the clock in the page's
+/// first section, else by scrolling.
+pub fn sequence_attr(open: bool) -> &'static str {
+    if open {
+        "data-sequence-open"
+    } else {
+        "data-sequence"
+    }
+}
+
+/// A sequence's rules: the blocks directly in the container that carry
+/// `enter` come in one after another, four waits at most. By scrolling, only
+/// the start of each entrance moves and the end stays, so a block in full
+/// view is whole. In the first section, which is on screen when the page
+/// opens, the entrances run once on the clock ([`opening_rule`]) and each
+/// waits one step more than the one before.
+fn sequence_css(step: &str, open: bool) -> Option<String> {
+    let calm = match step {
+        "quick" => false,
+        "calm" => true,
+        _ => return None,
+    };
+    let at = format!(".l[{}=\"{step}\"]>.block", sequence_attr(open));
+    let nth = |n: usize| match n {
+        5 => format!("{at}:nth-child(n+5)"),
+        n => format!("{at}:nth-child({n})"),
+    };
+    if open {
+        let wait = if calm { "base" } else { "fast" };
+        let delays: String = (2..=5)
+            .map(|n| match n {
+                2 => format!("{}{{animation-delay:var(--motion-{wait})}}", nth(n)),
+                n => format!(
+                    "{}{{animation-delay:calc({} * var(--motion-{wait}))}}",
+                    nth(n),
+                    n - 1
+                ),
+            })
+            .collect();
+        return Some(format!(
+            "@media (prefers-reduced-motion:no-preference){{{delays}}}"
+        ));
+    }
+    let share = if calm { 20 } else { 15 };
+    let starts: String = (2..=5)
+        .map(|n| {
+            format!(
+                "{}{{animation-range-start:entry {}%}}",
+                nth(n),
+                share * (n - 1)
+            )
+        })
+        .collect();
+    Some(format!(
+        "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{starts}}}}}"
+    ))
+}
+
+/// One block's entrance on the clock. Outside `@supports`: a timed animation
+/// needs no scroll timeline. It outweighs the block's scrolled entrance, and
+/// the waits of [`sequence_css`] come after it.
+fn opening_rule(id: &str, step: &str) -> Option<String> {
+    matches!(step, "fade" | "rise" | "zoom").then(|| {
+        format!(
+            "@media (prefers-reduced-motion:no-preference){{.l[data-sequence-open]>.block[id=\"{id}\"]{{animation:karb-enter-{step} var(--motion-base) ease-out both;animation-timeline:auto}}}}"
+        )
+    })
+}
+
 /// The attribute a layout key writes on its container: `data-band` for a
 /// box's surface (so the derived per-band colours apply), else `data-<key>`,
 /// with `-tablet` or `-desktop` for a screen.
@@ -138,6 +207,12 @@ pub enum StyleUse<'a> {
         key: &'static str,
         step: &'static str,
     },
+    /// A container's `sequence`: one set of rules per step and form, `open`
+    /// for a container in the page's first section.
+    Sequence { step: &'static str, open: bool },
+    /// An entering block of a sequence in the page's first section: the same
+    /// entrance on the clock, which every browser can run.
+    Opening { id: &'a str, step: &'static str },
     /// A container's layout key at a screen ("" for the base): one rule
     /// shared by every node of the page that uses it.
     Layout {
@@ -290,6 +365,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let (mut prims, mut nested) = (BTreeSet::new(), BTreeSet::new());
     let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let (mut openings, mut sequences) = (BTreeSet::new(), BTreeSet::new());
     let mut motion = |sel: &str, key: &str, step: &str| match motion_rule(sel, key, step) {
         Some(MotionRule::Enter(k, r)) => {
             frames.insert(k);
@@ -325,6 +401,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 }
             }
             StyleUse::Nested { .. } => {}
+            StyleUse::Sequence { step, open } => sequences.extend(sequence_css(step, open)),
+            StyleUse::Opening { id, step } if id_ok(id) => openings.extend(opening_rule(id, step)),
+            StyleUse::Opening { .. } => {}
             StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
             StyleUse::Layout {
                 type_,
@@ -366,6 +445,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     if motion_on(scales) {
         out.extend(frames);
         out.extend(enters);
+        // After the entrances: the same weight, so the later rule wins.
+        out.extend(openings);
+        out.extend(sequences);
         out.extend(hovers);
     }
     out

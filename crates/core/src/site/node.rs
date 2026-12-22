@@ -10,7 +10,7 @@ use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
     Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, SpaceStep, Tracks, WidthStep,
+    Scrim, Sequence, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,9 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A container: its entering blocks come in one after another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
 }
 
 /// The style keys a section takes, in form order.
@@ -134,7 +137,7 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys.
-pub const STYLE_KEYS: [&str; 18] = [
+pub const STYLE_KEYS: [&str; 19] = [
     "surface",
     "space_block",
     "gap",
@@ -153,6 +156,7 @@ pub const STYLE_KEYS: [&str; 18] = [
     "scrim",
     "enter",
     "hover",
+    "sequence",
 ];
 
 impl Style {
@@ -349,7 +353,11 @@ pub fn style_schema() -> Value {
         .filter(|b| !b.layout.style.is_empty())
     {
         let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
-        out[b.type_] = kind(&keys);
+        let mut form = kind(&keys);
+        if keys.contains(&"sequence") {
+            form["properties"]["sequence"]["x-hint"] = json!(MOTION_HINT);
+        }
+        out[b.type_] = form;
     }
     out
 }
@@ -357,7 +365,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 18] = [
+const STYLE_LABELS: [(&str, &str); 19] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -376,6 +384,7 @@ const STYLE_LABELS: [(&str, &str); 18] = [
     ("scrim", "پردهٔ روی تصویر"),
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
+    ("sequence", "یکی پس از دیگری"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or

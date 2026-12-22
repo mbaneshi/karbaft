@@ -524,6 +524,17 @@
         ],
         "type": "object"
       },
+      "Sequence": {
+        "enum": [
+          "quick",
+          "calm"
+        ],
+        "type": "string",
+        "x-labels": [
+          "تند",
+          "آرام"
+        ]
+      },
       "SpaceStep": {
         "enum": [
           "0",
@@ -709,6 +720,17 @@
               }
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
+          },
+          "sequence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sequence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A container: its entering blocks come in one after another."
           },
           "space_after": {
             "anyOf": [
@@ -2675,7 +2697,8 @@
               "direction",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence"
             ],
             "type": "stack",
             "variants": [
@@ -2712,7 +2735,8 @@
               "columns",
               "tracks",
               "gap",
-              "align"
+              "align",
+              "sequence"
             ],
             "type": "grid",
             "variants": [
@@ -2764,7 +2788,8 @@
               "scrim",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence"
             ],
             "type": "box",
             "variants": [
@@ -3572,6 +3597,24 @@
                   "پیش‌فرض"
                 ]
               },
+              "sequence": {
+                "enum": [
+                  "quick",
+                  "calm",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.",
+                "x-label": "یکی پس از دیگری",
+                "x-labels": [
+                  "تند",
+                  "آرام",
+                  "پیش‌فرض"
+                ]
+              },
               "space_after": {
                 "enum": [
                   "0",
@@ -3637,7 +3680,8 @@
               "scrim",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence"
             ]
           },
           "grid": {
@@ -3902,6 +3946,24 @@
                   "پیش‌فرض"
                 ]
               },
+              "sequence": {
+                "enum": [
+                  "quick",
+                  "calm",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.",
+                "x-label": "یکی پس از دیگری",
+                "x-labels": [
+                  "تند",
+                  "آرام",
+                  "پیش‌فرض"
+                ]
+              },
               "space_after": {
                 "enum": [
                   "0",
@@ -3961,7 +4023,8 @@
               "columns",
               "tracks",
               "gap",
-              "align"
+              "align",
+              "sequence"
             ]
           },
           "motion": {
@@ -4469,6 +4532,24 @@
                 ],
                 "x-label": "پخش در راستا"
               },
+              "sequence": {
+                "enum": [
+                  "quick",
+                  "calm",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.",
+                "x-label": "یکی پس از دیگری",
+                "x-labels": [
+                  "تند",
+                  "آرام",
+                  "پیش‌فرض"
+                ]
+              },
               "space_after": {
                 "enum": [
                   "0",
@@ -4509,7 +4590,8 @@
               "direction",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence"
             ]
           }
         },
