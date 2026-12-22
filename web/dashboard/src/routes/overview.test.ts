@@ -25,7 +25,7 @@ import * as wallet from '$lib/api/wallet';
 import { ONBOARDING as TO } from '$lib/messages/onboarding';
 import { OVERVIEW as T } from '$lib/messages/overview';
 import type { WalletStatus } from '$lib/types';
-import Page from './+page.svelte';
+import Page from './SiteOverview.svelte';
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
