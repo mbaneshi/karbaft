@@ -54,7 +54,7 @@ describe('outside assistants page', () => {
 		await fireEvent.input(screen.getByLabelText(MCP.label, { exact: false }), { target: { value: ' دستیار رایانه ' } });
 		await fireEvent.click(screen.getByRole('button', { name: MCP.create }));
 		await waitFor(() => expect(screen.getByTestId('fresh-key')).toHaveTextContent('karb_mcp_secret'));
-		expect(api.createMcpKey).toHaveBeenCalledWith('دستیار رایانه', undefined);
+		expect(api.createMcpKey).toHaveBeenCalledWith('دستیار رایانه', undefined, false);
 		expect(screen.getByTestId('fresh')).toHaveTextContent('/v1/mcp');
 		// Dismissed: the key is gone from the page for good.
 		await fireEvent.click(screen.getByRole('button', { name: MCP.done }));
@@ -74,7 +74,7 @@ describe('outside assistants page', () => {
 		expect(api.createMcpKey).not.toHaveBeenCalled();
 		await fireEvent.click(screen.getByLabelText('کالاها', { exact: false }));
 		await fireEvent.click(screen.getByRole('button', { name: MCP.create }));
-		await waitFor(() => expect(api.createMcpKey).toHaveBeenCalledWith('فروشگاه', ['shop_product']));
+		await waitFor(() => expect(api.createMcpKey).toHaveBeenCalledWith('فروشگاه', ['shop_product'], false));
 	});
 
 	it('revokes a key only after a second, explicit yes', async () => {
@@ -116,14 +116,23 @@ describe('outside assistants page', () => {
 		expect(buildMenu(routeMenus, { ...ctx, perms: ['lead:read'], modules: ['mcp'] }).map((e) => e.href)).not.toContain('/mcp');
 	});
 
-	it('says that reading covers unpublished rows, only when something can be read', async () => {
-		vi.mocked(api.mcpKeys).mockResolvedValue({ keys: [] });
+	it('keeps unpublished records from a new key unless its maker ticks them in', async () => {
+		vi.mocked(api.mcpKeys).mockResolvedValue({ keys: [key('a', { unpublished: true })] });
+		vi.mocked(api.createMcpKey).mockResolvedValue({ id: 'n', key: 'karb_mcp_x', expires_at: '2027-03-07T10:00:00.000Z' });
 		const first = render(Page);
-		await waitFor(() => expect(screen.getByText(MCP.readsAll)).toBeInTheDocument());
+		const box = await screen.findByLabelText(MCP.unpublished, { exact: false });
+		expect(box).not.toBeChecked();
+		// A key that has it says so in the list.
+		expect(screen.getByText(MCP.seesUnpublished)).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText(MCP.label, { exact: false }), { target: { value: 'x' } });
+		await fireEvent.click(box);
+		await fireEvent.click(screen.getByRole('button', { name: MCP.create }));
+		await waitFor(() => expect(api.createMcpKey).toHaveBeenCalledWith('x', undefined, true));
 		first.unmount();
+		// Nothing can be read: there is nothing to choose.
 		vi.mocked(api.mcpTypes).mockResolvedValue({ items: [TYPES[0]] });
 		render(Page);
 		await screen.findByLabelText(MCP.scopeSome, { exact: false });
-		expect(screen.queryByText(MCP.readsAll)).not.toBeInTheDocument();
+		expect(screen.queryByLabelText(MCP.unpublished, { exact: false })).not.toBeInTheDocument();
 	});
 });

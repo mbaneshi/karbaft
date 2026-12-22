@@ -73,6 +73,8 @@ pub struct McpCaller {
     label: String,
     /// The record types the key is limited to; `None` for no limit.
     types: Option<Vec<String>>,
+    /// Whether the key also sees what is not published.
+    unpublished: bool,
 }
 
 fn unauthorized() -> Response {
@@ -113,6 +115,7 @@ impl FromRequestParts<AppState> for McpCaller {
                 key_id: key.key_id,
                 label: key.label,
                 types: key.types,
+                unpublished: key.unpublished,
             }),
             Ok(_) => Err(unauthorized()),
             Err(e) => {
@@ -125,12 +128,18 @@ impl FromRequestParts<AppState> for McpCaller {
 
 /// The commands this door offers `agent`: what records opted in to, of
 /// those only what the agent's person may run, and of those only the record
-/// types the key is limited to (`types`; `None` for no limit).
-fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
+/// types the key is limited to (`types`; `None` for no limit). Without
+/// `unpublished`, a type with no public rule has no read at all.
+fn offered(
+    state: &AppState,
+    agent: &Actor,
+    types: Option<&[String]>,
+    unpublished: bool,
+) -> Vec<Value> {
     let within = |type_: &str| types.is_none_or(|t| t.iter().any(|x| x == type_));
     let mut names = BTreeSet::new();
     for def in state.modules.agent_readable() {
-        if within(&def.type_) {
+        if within(&def.type_) && (unpublished || def.public.is_some()) {
             names.insert(format!("{}.read", def.type_));
             names.insert(format!("{}.find", def.type_));
         }
@@ -166,7 +175,7 @@ async fn types(
         return Err(Problem::forbidden());
     }
     let agent = Actor::agent_for(&user);
-    let names: BTreeSet<String> = offered(&state, &agent, None)
+    let names: BTreeSet<String> = offered(&state, &agent, None, true)
         .iter()
         .filter_map(|c| c["name"].as_str().map(str::to_owned))
         .collect();
@@ -245,10 +254,7 @@ async fn handle(
     match method {
         "initialize" => answer(&id, initialize(&params)),
         "ping" => answer(&id, json!({})),
-        "tools/list" => answer(
-            &id,
-            json!({"tools": tools(&state, &agent, caller.types.as_deref())}),
-        ),
+        "tools/list" => answer(&id, json!({"tools": tools(&state, &agent, &caller)})),
         "tools/call" => match call(&state, &caller, agent, &params).await {
             Ok(result) => answer(&id, result),
             Err(message) => failure(&id, INVALID_PARAMS, &message),
@@ -276,8 +282,18 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-fn tools(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
-    let list = Value::Array(offered(state, agent, types));
+fn tools(state: &AppState, agent: &Actor, caller: &McpCaller) -> Vec<Value> {
+    let types = caller.types.as_deref();
+    let mut list = offered(state, agent, types, caller.unpublished);
+    if !caller.unpublished {
+        // Not this key's to choose: see `call`.
+        for command in &mut list {
+            if let Some(props) = command["input_schema"]["properties"].as_object_mut() {
+                props.remove("rows");
+            }
+        }
+    }
+    let list = Value::Array(list);
     command_tools(&list)
         .into_iter()
         .map(|t| {
@@ -301,17 +317,27 @@ async fn call(
 ) -> Result<Value, String> {
     let name = params["name"].as_str().ok_or("params.name is required")?;
     let command = command_name(name);
-    if !offered(state, &agent, caller.types.as_deref())
+    let types = caller.types.as_deref();
+    if !offered(state, &agent, types, caller.unpublished)
         .iter()
         .any(|c| c["name"] == command.as_str())
     {
         return Err(format!("unknown tool: {name}"));
     }
-    let input = match params.get("arguments") {
+    let mut input = match params.get("arguments") {
         None | Some(Value::Null) => json!({}),
         Some(v @ Value::Object(_)) => v.clone(),
         Some(_) => return Err("params.arguments must be an object".to_owned()),
     };
+    // An agent carries its person's right to edit, which would show it
+    // every row: a key sees published rows unless its maker chose otherwise.
+    let is_read = command.ends_with(".read") || command.ends_with(".find");
+    if is_read && !caller.unpublished {
+        if input.get("rows").is_some_and(|r| r != "public") {
+            return Err("this key sees published records only".to_owned());
+        }
+        input["rows"] = json!("public");
+    }
     let ctx = Ctx {
         lang: None,
         actor: agent,

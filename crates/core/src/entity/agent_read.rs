@@ -4,8 +4,10 @@
 //! command per need. The answer holds only the marked fields. Each call is
 //! audited with the field names, never with values.
 //!
-//! Both take `rows`: `"all"` (the default) or `"public"`, which answers only
-//! what the type's [`super::Entity::PUBLIC`] rule lets a visitor see.
+//! Both take `rows`: `"all"` or `"public"`, which answers only what the
+//! type's [`super::Entity::PUBLIC`] rule lets a visitor see. Without it, who
+//! may edit the type gets all rows, and who may only read gets the public
+//! ones. A type with no rule answers all rows to who may read it.
 
 use super::{EntityDef, EntityStore};
 use crate::auth::ActorKind;
@@ -32,10 +34,9 @@ struct ReadCommand {
 }
 
 /// Which rows a read answers from.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Rows {
-    #[default]
     All,
     /// Only what the type's public rule lets a visitor see.
     Public,
@@ -46,7 +47,7 @@ enum Rows {
 struct ReadIn {
     id: String,
     #[serde(default)]
-    rows: Rows,
+    rows: Option<Rows>,
 }
 
 #[derive(Deserialize)]
@@ -57,7 +58,7 @@ struct FindIn {
     #[serde(default)]
     limit: Option<u32>,
     #[serde(default)]
-    rows: Rows,
+    rows: Option<Rows>,
 }
 
 fn parse<T: serde::de::DeserializeOwned>(input: Value) -> Result<T, CommandError> {
@@ -76,6 +77,24 @@ fn invalid(pointer: String, code: &str, message: &str) -> CommandError {
 }
 
 impl ReadCommand {
+    /// The rows this caller gets: all of them for who may edit the type, or
+    /// when it has no public rule; its public rows for who may only read.
+    /// Asking for more than that is refused, not narrowed.
+    fn rows(&self, ctx: &Ctx, asked: Option<Rows>) -> Result<Rows, CommandError> {
+        if asked == Some(Rows::Public) {
+            return Ok(Rows::Public);
+        }
+        if self.def.public.is_none() || ctx.actor.can(&format!("{}:write", self.def.type_)) {
+            return Ok(Rows::All);
+        }
+        match asked {
+            Some(_) => Err(CommandError::Forbidden {
+                reason: format!("{}: all rows need {}:write", self.name, self.def.type_),
+            }),
+            None => Ok(Rows::Public),
+        }
+    }
+
     /// The fields an answer may hold: the marked ones, and for public rows
     /// only those a visitor sees too.
     fn visible(&self, rows: Rows) -> Vec<String> {
@@ -149,7 +168,8 @@ impl ReadCommand {
 
     async fn read(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         let i: ReadIn = parse(input)?;
-        let data = match i.rows {
+        let rows = self.rows(ctx, i.rows)?;
+        let data = match rows {
             Rows::All => self
                 .store
                 .get(&self.def, &i.id)
@@ -159,7 +179,7 @@ impl ReadCommand {
                 let sql = format!(
                     "SELECT data FROM {} WHERE id = ? AND {}",
                     self.def.table,
-                    self.narrowed_to(i.rows)
+                    self.narrowed_to(rows)
                 );
                 sqlx::query_scalar::<_, String>(AssertSqlSafe(sql))
                     .bind(&i.id)
@@ -172,7 +192,7 @@ impl ReadCommand {
         }
         // A hidden row answers as one that is not there.
         .ok_or(CommandError::EntityNotFound)?;
-        let fields = self.visible(i.rows);
+        let fields = self.visible(rows);
         let shown = self.project(&data, &fields);
         self.audit(ctx, &i.id, fields, None).await?;
         Ok(json!({"id": i.id, "data": shown}))
@@ -190,11 +210,12 @@ impl ReadCommand {
         }
         // Only a marked field may be searched: a search on another field
         // would tell whether a value is on file.
-        let fields = self.visible(i.rows);
+        let rows = self.rows(ctx, i.rows)?;
+        let fields = self.visible(rows);
         let mut sql = format!(
             "SELECT id, data FROM {} WHERE {}",
             self.def.table,
-            self.narrowed_to(i.rows)
+            self.narrowed_to(rows)
         );
         for (field, value) in &i.filter {
             if !fields.contains(field) {
@@ -276,7 +297,7 @@ impl ErasedCommand for ReadCommand {
             json!({
                 "type": "string",
                 "enum": ["all", "public"],
-                "description": "public: only what a visitor of the site sees.",
+                "description": "public: only what a visitor of the site sees. all: needs the right to edit.",
             })
         });
         let with_rows = |mut schema: Value| {

@@ -2,7 +2,7 @@
 //! reads, asked for `rows: "public"`, answer with those rows and fields
 //! only. Nothing is public until a type says so.
 
-use karb_core::auth::create_user;
+use karb_core::auth::{Actor, ActorKind, create_user};
 use karb_core::command::{CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
@@ -209,6 +209,74 @@ async fn find_returns_public_rows_and_public_fields_only() {
     // Without the input, and with "all", nothing changes.
     assert_eq!(t.names("book", json!({})).await.len(), 4);
     assert_eq!(t.names("book", json!({"rows": "all"})).await.len(), 4);
+}
+
+/// A person who holds only `perms`, and the agent that acts for them.
+fn holding(perms: &[&str], kind: ActorKind) -> Ctx {
+    Ctx::system(Actor {
+        sub: "colleague".into(),
+        username: "colleague".into(),
+        perms: perms.iter().map(|p| (*p).to_owned()).collect(),
+        kind,
+    })
+}
+
+#[tokio::test]
+async fn who_may_only_read_sees_public_rows_and_is_refused_the_rest() {
+    let t = build(vec![Box::new(Library)]).await.unwrap();
+    let ids = books(&t).await;
+    for kind in [ActorKind::Human, ActorKind::Agent] {
+        let reader = holding(&["book:read"], kind);
+        let out = t
+            .commands
+            .run(&reader, "book.find", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(out["items"].as_array().unwrap().len(), 1, "{out}");
+        assert_eq!(out["items"][0]["data"], json!({"name": "shown"}));
+        // Asked for, not silently narrowed.
+        for (command, input) in [
+            ("book.find", json!({"rows": "all"})),
+            ("book.read", json!({"id": ids[1].1, "rows": "all"})),
+        ] {
+            let got = t.commands.run(&reader, command, input).await;
+            assert!(
+                matches!(got, Err(CommandError::Forbidden { .. })),
+                "{got:?}"
+            );
+        }
+        let got = t
+            .commands
+            .run(&reader, "book.read", json!({"id": ids[1].1}))
+            .await;
+        assert!(matches!(got, Err(CommandError::EntityNotFound)), "{got:?}");
+    }
+}
+
+#[tokio::test]
+async fn who_may_edit_and_their_agent_see_every_row() {
+    let t = build(vec![Box::new(Library)]).await.unwrap();
+    books(&t).await;
+    let editor = holding(&["book:read", "book:write"], ActorKind::Human);
+    let agent = Ctx::system(Actor::agent_for(&t.owner.actor));
+    for ctx in [&t.owner, &agent, &editor] {
+        let out = t.commands.run(ctx, "book.find", json!({})).await.unwrap();
+        assert_eq!(out["items"].as_array().unwrap().len(), 4);
+        assert_eq!(out["items"][0]["data"]["cost"], 7);
+    }
+}
+
+#[tokio::test]
+async fn a_type_with_no_rule_reads_as_before_to_who_may_read() {
+    let t = build(vec![Box::new(Library)]).await.unwrap();
+    t.create("memo", json!({"name": "note"})).await;
+    let reader = holding(&["memo:read"], ActorKind::Agent);
+    let out = t
+        .commands
+        .run(&reader, "memo.find", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(out["items"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]

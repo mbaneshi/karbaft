@@ -4,7 +4,7 @@
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
 use chrono::NaiveDate;
-use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow, sqlx};
+use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow, sqlx};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -233,6 +233,17 @@ impl Entity for Service {
     const LABEL: &'static str = "خدمت";
     const LABEL_PLURAL: &'static str = "خدمات";
     const TITLE_FIELD: &'static str = "name";
+    const PUBLIC: Option<PublicRule> = Some(PublicRule {
+        flag: Some("active"),
+        through: &[],
+        fields: &[
+            "name",
+            "description",
+            "duration_min",
+            "price_text",
+            "price_rial",
+        ],
+    });
     fn check(data: &Value) -> Vec<(String, String)> {
         match data.get("duration_min").and_then(Value::as_u64) {
             Some(m) if m % 5 != 0 => vec![err("/duration_min", "grid")],
