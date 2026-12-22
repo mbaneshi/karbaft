@@ -317,7 +317,9 @@ impl Cx<'_> {
                 .set_conversation(&link.id, &chat.conversation_id)
                 .await?;
         }
-        let mut replies: Vec<String> = split(&chat.reply, MAX_REPLY_CHARS)
+        // Bale shows a message as sent: no Markdown marks go out (#172).
+        let reply = crate::plain::plain(&chat.reply);
+        let mut replies: Vec<String> = split(&reply, MAX_REPLY_CHARS)
             .into_iter()
             .filter(|c| !c.trim().is_empty())
             .map(str::to_owned)
