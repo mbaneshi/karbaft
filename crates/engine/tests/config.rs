@@ -4,7 +4,7 @@ use karb_core::clock::Clock;
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
 use karb_engine::schema;
-use karb_engine::{ConfigError, ConfigStore, NewRun, RunStore, load_dir};
+use karb_engine::{ConfigError, ConfigStore, NewRun, RunStore, StepDef, WorkflowDef, load_dir};
 use serde_json::json;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::path::{Path, PathBuf};
@@ -488,6 +488,13 @@ fn each_bad_workflow_names_its_problem_and_quotes_nothing() {
             format!("{RULE}\n[[steps]]\nkind = \"command\"\ncommand = \"read_kb\"\n"),
         ),
         (
+            "model_tool_not_in_role",
+            RULE.replace(
+                "prompt = \"follow_up\"",
+                "prompt = \"follow_up\"\ntools = [\"wire_money\"]",
+            ),
+        ),
+        (
             "unknown_prompt",
             RULE.replace("prompt = \"follow_up\"", "prompt = \"missing\""),
         ),
@@ -564,4 +571,35 @@ async fn a_config_pinned_before_workflows_existed_still_reads() {
         .unwrap()
         .unwrap();
     assert_eq!(read, cfg);
+}
+
+/// The model step's tools: the ones it names, else the role's that no fixed
+/// step uses. An empty list offers none.
+#[test]
+fn the_model_step_names_its_tools_or_takes_the_rest() {
+    let workflow = |tools: Option<Vec<String>>| WorkflowDef {
+        name: "w".into(),
+        role: "r".into(),
+        pack: "p".into(),
+        max_turns: 2,
+        budget_usd: 0.1,
+        steps: vec![
+            StepDef::Command {
+                command: "look".into(),
+                input: json!({}),
+                stop_unless: None,
+            },
+            StepDef::Model {
+                prompt: "draft".into(),
+                tools,
+            },
+        ],
+    };
+    let role = ["look".to_owned(), "file".to_owned()];
+    assert_eq!(workflow(None).model_tools(&role), ["file"]);
+    assert_eq!(
+        workflow(Some(vec!["look".into()])).model_tools(&role),
+        ["look"]
+    );
+    assert!(workflow(Some(Vec::new())).model_tools(&role).is_empty());
 }

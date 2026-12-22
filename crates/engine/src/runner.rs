@@ -495,8 +495,10 @@ impl Runner {
         };
         // A workflow's model step is offered its own tools only; any other
         // run's model step has all the run's.
-        let model_tools = match run.workflow.as_ref().and_then(|w| cfg.workflows.get(w)) {
-            Some(def) => {
+        // A workflow the config no longer holds is offered nothing.
+        let model_tools = match run.workflow.as_ref().map(|w| cfg.workflows.get(w)) {
+            Some(None) => Vec::new(),
+            Some(Some(def)) => {
                 let role = cfg.agents.get(&run.role).map(|a| a.tools.as_slice());
                 let named = def.model_tools(role.unwrap_or_default());
                 tools
@@ -760,10 +762,11 @@ impl Runner {
         // offered (the owner lost its permission after the decision), so the
         // model is never told an action was denied when it happened. A
         // pending, rejected or expired approval is not let through here.
-        let approved = match approval {
-            Some(id) => self.settled_status(c, id).await? == ApprovalStatus::Approved,
-            None => false,
+        let decided = match approval {
+            Some(id) => Some(self.settled_status(c, id).await?),
+            None => None,
         };
+        let approved = decided == Some(ApprovalStatus::Approved);
         // A tool that was not offered is denied before anything else: no
         // hold, no approval, no command.
         let offered = c.offered(&command, fixed);
@@ -817,6 +820,16 @@ impl Runner {
                 Some(input) => self.resume_approval(c, step_no, &command, input, id).await,
                 None => self.fail(c, step_no, BAD_ARGUMENTS).await,
             };
+        }
+        // A person's decision is recorded as theirs when only the step's
+        // narrowing keeps the run's tool from the model now. A tool the run
+        // lost altogether stays "denied".
+        if c.offered(&command, true) && !c.offered(&command, fixed) {
+            match decided {
+                Some(ApprovalStatus::Rejected) => return self.fail(c, step_no, REJECTED).await,
+                Some(ApprovalStatus::Expired) => return self.fail(c, step_no, EXPIRED).await,
+                _ => {}
+            }
         }
         match (c.gate(&command, fixed), input) {
             (GateDecision::Deny { .. }, _) => self.fail(c, step_no, DENIED).await,
