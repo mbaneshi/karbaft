@@ -38,6 +38,25 @@ pub const REFUSED: &str = "refused";
 /// The step stored when the request names a host the config does not list.
 pub const NO_HOST: &str = "host";
 
+/// `provision_zone` is not set: a new site would have no address.
+pub const BLOCKER_ZONE: &str = "zone";
+/// No SMS provider is configured: the owner's setup link has no way out.
+pub const BLOCKER_SMS: &str = "sms";
+
+/// What keeps an accepted request from being sent to its host, in a fixed
+/// order; empty when nothing does. The follower and `/v1/fleet/status` both
+/// read it, so the dashboard says what the log says (#354).
+pub fn provision_blockers(zone: Option<&str>, sms_ready: bool) -> Vec<&'static str> {
+    let mut missing = Vec::new();
+    if zone.is_none() {
+        missing.push(BLOCKER_ZONE);
+    }
+    if !sms_ready {
+        missing.push(BLOCKER_SMS);
+    }
+    missing
+}
+
 /// One round over every request in flight. Errors are logged per request
 /// and never stop the others.
 pub async fn follow_jobs(
@@ -115,10 +134,12 @@ impl Follower<'_> {
             RequestState::Accepted | RequestState::Provisioning => {
                 // No token is minted while the link would have nowhere to
                 // point, or no way to reach the owner.
-                if self.zone.is_none() || !self.sms.configured() {
+                let missing = provision_blockers(self.zone, self.sms.configured());
+                if !missing.is_empty() {
                     tracing::warn!(
                         request = %row.id,
-                        "fleet jobs: provision waits for control_room.provision_zone and an sms provider"
+                        missing = %missing.join(","),
+                        "fleet jobs: provision waits (zone: control_room.provision_zone; sms: an sms provider)"
                     );
                     return;
                 }
@@ -263,5 +284,18 @@ fn done_step(state: RequestState) -> &'static str {
         RequestState::Suspending => "suspended",
         RequestState::Resuming => "resumed",
         _ => "ready",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blockers_name_only_what_is_missing() {
+        assert_eq!(provision_blockers(None, false), [BLOCKER_ZONE, BLOCKER_SMS]);
+        assert_eq!(provision_blockers(None, true), [BLOCKER_ZONE]);
+        assert_eq!(provision_blockers(Some("karbaft.ir"), false), [BLOCKER_SMS]);
+        assert!(provision_blockers(Some("karbaft.ir"), true).is_empty());
     }
 }
