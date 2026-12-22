@@ -143,8 +143,19 @@ export const REQUESTS = {
 	failedAt: 'Failed step',
 	failedWhy: {
 		host_old: 'Update the host first',
-		old_release: 'Not built: the release for new sites on the host is too old. Update it and request again.',
-		old_pack: 'Not built: the packs on the host are too old. Update them and request again.'
+		old_release: 'Not built: the release for new sites on the host is too old. Update it and try again.',
+		old_pack: 'Not built: the packs on the host are too old. Update them and try again.',
+		no_answer: 'No answer from the server: it did not start the build.',
+		unreachable: 'No answer from the server: it could not be reached.',
+		too_long: 'No answer from the server: the build took too long.',
+		host_config: 'The server refused its own settings. Fix ctl.env on the server and try again.',
+		preflight: 'The server refused the job before starting (room, daily limit or pack). Its journal says why.',
+		name_taken: 'This name is already taken on the server and was left alone. Request another name.',
+		allocated: 'The build stopped before the site was made.',
+		provisioned: 'The build stopped while making the site.',
+		pack_applied: 'The build stopped while laying out the pack.',
+		owner_created: "The build stopped while making the owner's account.",
+		ready: 'The build stopped at the last check.'
 	} as Record<string, string>,
 	blockedForm: 'Until these are fixed, an accepted request is not built:',
 	blockedRow: 'Waiting:',

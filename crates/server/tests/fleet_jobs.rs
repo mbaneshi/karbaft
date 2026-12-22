@@ -43,6 +43,8 @@ struct FakeAgent {
     behind: std::sync::atomic::AtomicU32,
     /// Its capabilities cannot be read.
     silent: AtomicBool,
+    /// Posts do not reach it.
+    down: AtomicBool,
 }
 
 impl FakeAgent {
@@ -100,6 +102,9 @@ impl Transport for FakeAgent {
         path: &str,
         body: &[u8],
     ) -> Result<Vec<u8>, TransportError> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(TransportError::Status(503));
+        }
         if self.refuse_posts.load(Ordering::SeqCst) {
             return Err(TransportError::Status(422));
         }
@@ -872,4 +877,96 @@ async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
         vec!["queued".into(), "allocated".into(), "provisioned".into()];
     until("provisioning", Some("provisioned")).await;
     assert_eq!(agent.posts().len(), 1);
+}
+
+/// Puts the request's `since` back, as if it had waited that long.
+async fn waited(w: &World, id: &str, minutes: i64) {
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["since"] = json!((w.state.clock.now() - chrono::Duration::minutes(minutes)).to_rfc3339());
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_job_the_host_never_begins_is_given_up_and_sent_again_as_the_same_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    waited(&w, &id, 4).await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+    waited(&w, &id, 6).await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["failed_step"], "no_answer");
+
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], json!(job));
+    w.agent.set(
+        &job,
+        &[
+            "queued",
+            "allocated",
+            "provisioned",
+            "pack_applied",
+            "owner_created",
+            "ready",
+        ],
+        None,
+    );
+    w.agent.give_token(&job);
+    w.follow().await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+}
+
+#[tokio::test]
+async fn a_build_that_does_not_end_is_given_up() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent
+        .set(&job, &["queued", "allocated", "provisioned"], None);
+    waited(&w, &id, 6).await;
+    w.follow().await;
+    assert_eq!(
+        w.row(&id).await["state"],
+        "provisioning",
+        "building may take longer"
+    );
+    waited(&w, &id, 21).await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "too_long");
+}
+
+#[tokio::test]
+async fn a_host_that_is_not_reached_is_given_up_with_that_reason() {
+    let w = world().await;
+    w.agent.behind.store(0, Ordering::SeqCst);
+    w.agent.silent.store(true, Ordering::SeqCst);
+    w.agent.down.store(true, Ordering::SeqCst);
+    let (id, _) = w.accepted().await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "accepted");
+    waited(&w, &id, 6).await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "unreachable");
+}
+
+#[tokio::test]
+async fn a_runner_that_refuses_its_settings_is_said_and_tried_again_as_a_new_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("host_config"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "host_config");
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_ne!(again["job_id"], json!(job));
 }

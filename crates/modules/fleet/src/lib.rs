@@ -17,7 +17,7 @@
 mod request;
 mod store;
 
-pub use request::{Accept, RETRYABLE_STEPS, RequestSite, Resume, Retry, Suspend};
+pub use request::{Accept, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry, Suspend};
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
@@ -205,7 +205,11 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ساخت", "x-hidden" = true))]
     pub job_step: Option<String>,
-    /// The host step that failed; the job stopped there and is not retried.
+    /// When the request was last accepted: how long a host has been waited for.
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "فرستاده‌شده در", "x-hidden" = true))]
+    pub since: Option<String>,
+    /// The step that failed; nothing is retried on its own.
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ناموفق", "x-widget" = "text"))]
     pub failed_step: Option<String>,

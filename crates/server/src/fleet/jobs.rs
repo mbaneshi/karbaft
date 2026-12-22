@@ -26,6 +26,7 @@
 use super::settings::ControlRoomSettings;
 use super::transport::{Transport, TransportError};
 use crate::app::AppState;
+use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::Actor;
 use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
@@ -44,6 +45,16 @@ pub const NO_HOST: &str = "host";
 /// The step stored when the host is too old for what the request carries:
 /// it would build the site with the pack's sample details instead.
 pub const HOST_OLD: &str = "host_old";
+/// The host answers, but its runner has not taken the job in [`QUEUED_LIMIT`].
+pub const NO_ANSWER: &str = "no_answer";
+/// The host has not been reached since the request was accepted.
+pub const UNREACHABLE: &str = "unreachable";
+/// The build began and has not ended in [`BUILD_LIMIT`].
+pub const TOO_LONG: &str = "too_long";
+/// How long a request waits for a host to begin, and to finish. A build takes
+/// well under a minute; jobs run one at a time.
+pub const QUEUED_LIMIT: Duration = Duration::minutes(5);
+pub const BUILD_LIMIT: Duration = Duration::minutes(20);
 /// The first version of the `provision` verb that takes details and a look.
 const PROVISION_WITH_DETAILS: u64 = 2;
 /// The first that takes sample data and the business's colours.
@@ -172,7 +183,8 @@ impl Follower<'_> {
             Err(TransportError::Status(404)) => self.post(row, host, job_id).await,
             Err(e) => {
                 self.unreached.store(true, Ordering::Relaxed);
-                tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: job not read")
+                tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: job not read");
+                self.give_up_unreached(row).await;
             }
         }
     }
@@ -207,7 +219,7 @@ impl Follower<'_> {
                         Some(v) if v >= needs => {}
                         Some(_) => return self.fail(row, HOST_OLD).await,
                         // Not read: asked again next round, like a failed post.
-                        None => return,
+                        None => return self.give_up_unreached(row).await,
                     }
                 }
                 let req = ProvisionRequest {
@@ -250,7 +262,8 @@ impl Follower<'_> {
             Err(TransportError::Status(422)) => self.fail(row, REFUSED).await,
             Err(e) => {
                 self.unreached.store(true, Ordering::Relaxed);
-                tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed")
+                tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed");
+                self.give_up_unreached(row).await;
             }
         }
     }
@@ -292,7 +305,12 @@ impl Follower<'_> {
         }
         if let Some(step) = job.failed_step {
             next.state = RequestState::Failed;
-            next.failed_step = Some(step.chars().take(64).collect());
+            next.failed_step = Some(match row.data.state {
+                // A suspend or resume that failed is named after itself: it
+                // is not a build to try again.
+                s @ (RequestState::Suspending | RequestState::Resuming) => done_step(s).to_owned(),
+                _ => step.chars().take(64).collect(),
+            });
         } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
             next.state = match row.data.state {
                 RequestState::Provisioning if next.link_sent => RequestState::Ready,
@@ -302,6 +320,13 @@ impl Follower<'_> {
                 RequestState::Resuming => RequestState::Ready,
                 other => other,
             };
+        } else if row.data.state == RequestState::Provisioning {
+            let now = self.state.clock.now();
+            next.since.get_or_insert_with(|| now.to_rfc3339());
+            if let Some(step) = overdue(&next, now) {
+                next.state = RequestState::Failed;
+                next.failed_step = Some(step.to_owned());
+            }
         }
         if next != row.data {
             self.save(row, next).await;
@@ -336,6 +361,21 @@ impl Follower<'_> {
                 karb_core::capability::CapabilityError::Auth => "auth",
                 _ => "unavailable",
             })
+    }
+
+    /// A build whose host cannot be asked is given up like a silent one.
+    async fn give_up_unreached(&self, row: &RequestRow) {
+        let waiting = matches!(
+            row.data.state,
+            RequestState::Accepted | RequestState::Provisioning
+        );
+        let Some(step) = overdue(&row.data, self.state.clock.now()).filter(|_| waiting) else {
+            return;
+        };
+        let mut next = row.data.clone();
+        next.state = RequestState::Failed;
+        next.failed_step = Some(if step == NO_ANSWER { UNREACHABLE } else { step }.to_owned());
+        self.save(row, next).await;
     }
 
     /// A failure of the control room's own making. Once a host had taken a
@@ -375,6 +415,17 @@ impl Follower<'_> {
         {
             tracing::warn!(request = %row.id, error = %e.code(), "fleet jobs: state not saved");
         }
+    }
+}
+
+/// Why a request has waited long enough, if it has. None without `since` (a
+/// request from before it was kept).
+fn overdue(r: &karb_module_fleet::SiteRequest, now: DateTime<Utc>) -> Option<&'static str> {
+    let since = DateTime::parse_from_rfc3339(r.since.as_deref()?).ok()?;
+    let waited = now.signed_duration_since(since);
+    match r.job_step.as_deref() {
+        None | Some("queued") => (waited > QUEUED_LIMIT).then_some(NO_ANSWER),
+        Some(_) => (waited > BUILD_LIMIT).then_some(TOO_LONG),
     }
 }
 

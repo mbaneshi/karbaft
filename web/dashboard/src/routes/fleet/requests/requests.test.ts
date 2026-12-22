@@ -54,14 +54,18 @@ describe('make a demo', () => {
 			req('b', 'demo-b', 'ready'),
 			req('c', 'demo-c', 'suspended'),
 			req('d', 'demo-d', 'failed', { failed_step: 'provisioned' }),
-			req('e', 'demo-e', 'provisioning')
+			req('e', 'demo-e', 'provisioning'),
+			req('f', 'demo-f', 'failed', { failed_step: 'suspended' })
 		]);
 		render(Page);
 		await screen.findByText('demo-a');
 		expect(screen.getAllByRole('button', { name: REQUESTS.accept })).toHaveLength(1);
 		expect(screen.getAllByRole('button', { name: REQUESTS.suspend })).toHaveLength(1);
 		expect(screen.getAllByRole('button', { name: REQUESTS.resume })).toHaveLength(1);
-		expect(screen.getByText('provisioned')).toBeInTheDocument();
+		// A stopped build says where, and can be tried again; a failed suspend cannot.
+		expect(screen.getByText(REQUESTS.failedWhy.provisioned)).toBeInTheDocument();
+		expect(screen.getByText('suspended')).toBeInTheDocument();
+		expect(screen.getAllByRole('button', { name: REQUESTS.retry })).toHaveLength(1);
 		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
 	});
 
@@ -80,7 +84,7 @@ describe('make a demo', () => {
 	});
 
 	it('offers to send again only a request no host took', async () => {
-		setRows([req('a', 'demo-a', 'failed', { failed_step: 'host_old' }), req('b', 'demo-b', 'failed', { failed_step: 'provisioned' })]);
+		setRows([req('a', 'demo-a', 'failed', { failed_step: 'host_old' }), req('b', 'demo-b', 'failed', { failed_step: 'name_taken' })]);
 		vi.mocked(api.siteAction).mockResolvedValue({ id: 'a', job_id: 'j' });
 		render(Page);
 		await screen.findByText('demo-a');

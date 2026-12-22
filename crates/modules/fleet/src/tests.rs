@@ -679,7 +679,7 @@ async fn a_request_no_host_took_is_tried_again_once() {
 #[tokio::test]
 async fn a_request_that_ran_on_a_host_is_not_tried_again() {
     let site = requests_site().await;
-    for (n, step) in ["provisioned", "preflight", "refused_later"]
+    for (n, step) in ["name_taken", "suspended", "refused_later"]
         .into_iter()
         .enumerate()
     {
@@ -715,4 +715,39 @@ async fn retry_is_refused_when_the_name_was_asked_for_again_and_for_an_agent() {
         .await
         .unwrap_err();
     assert!(matches!(e, CommandError::Invalid(_)), "{e:?}");
+}
+
+#[tokio::test]
+async fn trying_again_keeps_the_job_number_only_where_the_host_may_not_have_run_it() {
+    let site = requests_site().await;
+    for (n, step) in crate::RETRYABLE_STEPS.iter().enumerate() {
+        let id = failed_at(
+            &site,
+            &format!("demo-{n}-x"),
+            &format!("091200001{n:02}"),
+            step,
+        )
+        .await;
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        let mut data = row["data"].clone();
+        data["job_id"] = json!("0".repeat(32));
+        data["job_step"] = json!("provisioned");
+        data["link_sent"] = json!(true);
+        site.run(
+            "fleet_site_request.update",
+            json!({"id": id, "data": data, "version": row["version"]}),
+        )
+        .await
+        .unwrap();
+        let job = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap();
+        let kept = job["job_id"] == json!("0".repeat(32));
+        assert_eq!(kept, crate::NEVER_RAN_STEPS.contains(step), "{step}");
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        assert!(row["data"]["job_step"].is_null(), "{step}");
+        assert_eq!(row["data"]["link_sent"], false, "{step}");
+        assert!(row["data"]["since"].is_string(), "{step}");
+    }
 }

@@ -261,8 +261,24 @@
 		}
 	}
 
-	/** Failed before any host took the job (`RETRYABLE_STEPS` in the fleet module). */
-	const RETRYABLE = ['host_old', 'refused', 'host'];
+	/** `RETRYABLE_STEPS` in the fleet module. */
+	const RETRYABLE = [
+		'host_old',
+		'refused',
+		'host',
+		'no_answer',
+		'unreachable',
+		'too_long',
+		'host_config',
+		'preflight',
+		'old_pack',
+		'old_release',
+		'allocated',
+		'provisioned',
+		'pack_applied',
+		'owner_created',
+		'ready'
+	];
 
 	async function act(verb: 'accept' | 'retry' | 'suspend' | 'resume', id: string) {
 		busy = `${verb}:${id}`;

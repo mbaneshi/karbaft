@@ -234,7 +234,7 @@ async fn start_job(
             return Err(invalid(
                 "/id",
                 "ran",
-                "something may already exist on the host: this request is not tried again",
+                "this failure is not one that building again can put right",
             ));
         }
         // The name may have been asked for again since it failed.
@@ -256,12 +256,22 @@ async fn start_job(
             ));
         }
     }
-    // A retry keeps the job's number: a host that did get it takes the repeat
-    // as the same job, so a site is never made twice.
+    // Where the control room cannot know that the host ran the job, the number
+    // is kept: a host that did get it takes the repeat as the same job, so a
+    // site is never made twice. A job the host reported as failed is over, and
+    // building again is a new one.
+    let step = req.failed_step.as_deref().unwrap_or_default();
     let job_id = match req.job_id.clone() {
-        Some(job_id) if req.state == RequestState::Failed => job_id,
+        Some(job_id) if req.state == RequestState::Failed && NEVER_RAN_STEPS.contains(&step) => {
+            job_id
+        }
         _ => new_job_id(ctx)?,
     };
+    if to == RequestState::Accepted {
+        req.job_step = None;
+        req.link_sent = false;
+        req.since = Some(ctx.clock.now().to_rfc3339());
+    }
     req.state = to;
     req.job_id = Some(job_id.clone());
     req.failed_step = None;
@@ -304,9 +314,38 @@ impl Command for Accept {
     }
 }
 
-/// The failed steps of a request whose job no host ever took: the host was
-/// too old, refused it outright, or is not listed.
-pub const RETRYABLE_STEPS: &[&str] = &["host_old", "refused", "host"];
+/// The failed steps after which the host may still hold the job unfinished, or
+/// never had it: it was too old, refused it, is not listed, or did not answer
+/// in time. Trying again sends the same job.
+pub const NEVER_RAN_STEPS: &[&str] = &[
+    "host_old",
+    "refused",
+    "host",
+    "no_answer",
+    "unreachable",
+    "too_long",
+];
+
+/// The failed steps `fleet.site.retry` takes: those above, and those where the
+/// host's runner said the job stopped. It clears a half-built site of its own
+/// before it builds again, and leaves any other holder of the name alone.
+pub const RETRYABLE_STEPS: &[&str] = &[
+    "host_old",
+    "refused",
+    "host",
+    "no_answer",
+    "unreachable",
+    "too_long",
+    "host_config",
+    "preflight",
+    "old_pack",
+    "old_release",
+    "allocated",
+    "provisioned",
+    "pack_applied",
+    "owner_created",
+    "ready",
+];
 
 /// `fleet.site.retry`: send a failed request again, as it is. People only.
 pub struct Retry {
@@ -316,7 +355,7 @@ pub struct Retry {
 #[async_trait]
 impl Command for Retry {
     const NAME: &'static str = "fleet.site.retry";
-    const DESCRIPTION: &'static str = "Send a failed site request to its host again, unchanged; only one whose job no host ever took.";
+    const DESCRIPTION: &'static str = "Send a failed site request to its host again, unchanged; the host first clears a half-built site of that earlier job.";
     const PERMISSION: &'static str = "fleet:accept";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = IdInput;

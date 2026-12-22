@@ -88,7 +88,8 @@ test('each state offers only its own action', async ({ page, external }) => {
 	await expect(page.getByRole('button', { name: 'تأیید' })).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'توقف' })).toHaveCount(2);
 	await expect(page.getByRole('button', { name: 'ادامه' })).toHaveCount(1);
-	await expect(page.getByText('pack_applied')).toBeVisible();
+	await expect(page.getByText('ساخت هنگام چیدن بسته متوقف شد.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'دوباره بفرست' })).toHaveCount(2);
 });
 
 test('accept runs fleet.site.accept', async ({ page, external }) => {
