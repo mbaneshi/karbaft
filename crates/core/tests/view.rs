@@ -11,6 +11,14 @@ use karb_core::view::{
 };
 use serde_json::{Value, json};
 
+/// The tests that offer a view or remove one hold this lock: the view
+/// registry is process-wide (stage 6b-3).
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn one() -> std::sync::MutexGuard<'static, ()> {
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
@@ -638,6 +646,7 @@ fn the_assistant_s_limits_are_smaller() {
 
 #[test]
 fn a_view_is_offered_to_the_assistant_only_by_name() {
+    let _one = one();
     let closed = json!({"id": "a", "type": "test-closed", "props": {"label": "x"}});
     assert!(person(vec![closed.clone()]).is_empty());
     assert_eq!(
@@ -667,6 +676,7 @@ fn a_view_is_offered_to_the_assistant_only_by_name() {
 
 #[test]
 fn an_offer_names_fact_props_and_declared_fields() {
+    let _one = one();
     setup();
     view::register("t", card_named("test-bare", None)).unwrap();
     let refused = |owner: &str, type_: &str, o: Offer| {
@@ -704,6 +714,7 @@ fn an_offer_names_fact_props_and_declared_fields() {
 
 #[test]
 fn removing_an_owner_takes_its_offers() {
+    let _one = one();
     view::register_read("rm2", totals_named("rm2.totals")).unwrap();
     let card = || card_named("rm2-card", Some("rm2.totals"));
     view::register("rm2", card()).unwrap();
@@ -719,6 +730,7 @@ fn removing_an_owner_takes_its_offers() {
 
 #[test]
 fn an_assistant_fact_names_a_field_that_fits() {
+    let _one = one();
     let b = json!({"from": "test.totals"});
     let fitting = bound(b.clone(), json!({"label": "x", "value": "{{item.count}}"}));
     assert!(check(vec![fitting], Writer::Assistant).is_empty());
@@ -748,6 +760,7 @@ fn an_assistant_fact_names_a_field_that_fits() {
 
 #[test]
 fn the_assistant_writes_no_digit_anywhere() {
+    let _one = one();
     let p = "/view/children/0/props";
     for label in ["۱۲ سفارش", "12 orders", "٣ مورد", "１２ سفارش", "نیمهٔ ½"]
     {
@@ -774,6 +787,7 @@ fn the_assistant_writes_no_digit_anywhere() {
 
 #[test]
 fn the_assistant_writes_no_markup() {
+    let _one = one();
     let p = "/view/children/0";
     for label in ["<b>x</b>", "a > b", "<img src=x>"] {
         let n = card_node("c", json!({"label": label}));
@@ -812,6 +826,7 @@ fn the_assistant_writes_no_markup() {
 
 #[test]
 fn an_empty_view_is_refused_for_the_assistant() {
+    let _one = one();
     setup();
     let root = tree(vec![]);
     assert!(check_view(&root, Writer::Person).is_empty());
@@ -823,6 +838,7 @@ fn an_empty_view_is_refused_for_the_assistant() {
 
 #[test]
 fn a_prefix_is_shown_only_when_every_op_in_it_applies() {
+    let _one = one();
     setup();
     let root = tree(vec![]);
     let by = Writer::Assistant;

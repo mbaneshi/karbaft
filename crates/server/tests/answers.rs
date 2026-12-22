@@ -10,7 +10,14 @@ use karb_core::view::{self, Offer, Writer, check_view};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Once;
+use std::sync::{Mutex, MutexGuard, Once};
+
+/// The view registry is process-wide: the tests of this file run one at a time.
+static ONE: Mutex<()> = Mutex::new(());
+
+fn one() -> MutexGuard<'static, ()> {
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// The reads, the view Definitions and the offers, once for the test binary.
 fn setup() {
@@ -65,6 +72,7 @@ fn facts(schema: &Value) -> Vec<(&String, &Value)> {
 
 #[test]
 fn the_assistant_is_offered_five_views() {
+    let _one = one();
     setup();
     let offers = view::offers();
     let types: Vec<&str> = offers.iter().map(|(d, _)| d.type_.as_str()).collect();
@@ -127,6 +135,7 @@ fn registered_and_not_offered(type_: &str) {
 
 #[test]
 fn a_view_that_runs_a_record_s_commands_is_not_offered() {
+    let _one = one();
     for type_ in ["list-detail", "entity-form"] {
         registered_and_not_offered(type_);
     }
@@ -134,6 +143,7 @@ fn a_view_that_runs_a_record_s_commands_is_not_offered() {
 
 #[test]
 fn a_chart_with_no_read_that_fits_is_not_offered() {
+    let _one = one();
     for type_ in ["line-chart", "bar-chart", "donut-chart"] {
         registered_and_not_offered(type_);
     }
@@ -141,6 +151,7 @@ fn a_chart_with_no_read_that_fits_is_not_offered() {
 
 #[test]
 fn the_proof_answer_passes_the_assistant_s_check() {
+    let _one = one();
     let answer = answer();
     let keys: Vec<&str> = answer
         .as_object()
@@ -198,6 +209,7 @@ fn literal(schema: &Value) -> Value {
 
 #[test]
 fn a_literal_is_refused_on_every_fact_of_every_offered_view() {
+    let _one = one();
     setup();
     let mut seen = 0;
     for (decl, _) in view::offers() {
@@ -229,6 +241,7 @@ fn a_literal_is_refused_on_every_fact_of_every_offered_view() {
 
 #[test]
 fn the_proof_answer_is_refused_once_a_figure_is_written() {
+    let _one = one();
     let proof = answer()["view"].clone();
     let changed = |id: &str, change: &dyn Fn(&mut Value)| {
         let mut view = proof.clone();

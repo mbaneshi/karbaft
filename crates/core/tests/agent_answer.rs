@@ -2,8 +2,10 @@
 //! two tools of a turn that can draw views (`read__views`, `view__show`),
 //! the repair loop and its bound, and what the reply carries. Every test
 //! drives the turn with a scripted model. No site boots here and no stored
-//! piece is used; the test views belong to owner `aa` and are never removed,
-//! so the file takes no lock.
+//! piece is used. The view registry is process-wide: the test views belong
+//! to owner `aa` and are never removed, a test that needs a view to
+//! disappear uses an owner of its own, and every test holds the file's one
+//! lock.
 
 use karb_core::agent::answer::{
     self, MAX_OPS, MAX_VIEW_BYTES, MAX_VIEW_TRIES, NO_VIEW_REPLY, OPS, VIEW_REPLY,
@@ -37,6 +39,9 @@ use karb_core::view::{
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
+
+/// The tests of this file run one at a time: they share the view registry.
+static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct T {
     _dir: tempfile::TempDir,
@@ -423,6 +428,7 @@ fn here(pointer: &str, code: &str) -> (String, String) {
 
 #[tokio::test]
 async fn a_turn_that_cannot_draw_views_is_not_offered_the_tools() {
+    let _one = ONE.lock().await;
     let t = setup(vec![show(glance()), text("باشه.")]).await;
     let out = run_turn(&t.deps, &t.agent, None, "چه خبر؟").await.unwrap();
     assert_eq!(out.view, None);
@@ -457,6 +463,7 @@ async fn a_turn_that_cannot_draw_views_is_not_offered_the_tools() {
 
 #[tokio::test]
 async fn the_catalogue_holds_descriptions_only() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let before = ITEMS_READ.load(Ordering::SeqCst);
     let out = ask(&t, vec![call("read__views", ""), text("دیدم.")]).await;
@@ -537,6 +544,7 @@ async fn the_catalogue_holds_descriptions_only() {
 
 #[tokio::test]
 async fn the_view_tool_offers_six_of_the_twelve_operations() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     ask(&t, vec![text("سلام!")]).await;
     let requests = seen(&t);
@@ -580,6 +588,7 @@ async fn the_view_tool_offers_six_of_the_twelve_operations() {
 
 #[tokio::test]
 async fn the_assistant_can_answer_with_a_view() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let out = ask(&t, vec![show(glance()), text("نمای کوتاهی گذاشتم.")]).await;
     let expected = tree_of(&glance());
@@ -611,6 +620,7 @@ async fn the_assistant_can_answer_with_a_view() {
 
 #[tokio::test]
 async fn a_refused_view_returns_field_errors_and_the_model_repairs_it() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let literal = json!([add(
         "",
@@ -649,6 +659,7 @@ async fn a_refused_view_returns_field_errors_and_the_model_repairs_it() {
 
 #[tokio::test]
 async fn a_view_that_never_passes_leaves_the_text_reply_alone() {
+    let _one = ONE.lock().await;
     let bad = || {
         show(json!([add(
             "",
@@ -705,6 +716,7 @@ async fn a_view_that_never_passes_leaves_the_text_reply_alone() {
 
 #[tokio::test]
 async fn a_filter_takes_only_a_value_the_caller_offered() {
+    let _one = ONE.lock().await;
     let one = |node: Value| json!([add("", None, node)]);
     assert_eq!(
         refused(one(table("rows", "other"))).await,
@@ -744,6 +756,7 @@ async fn a_filter_takes_only_a_value_the_caller_offered() {
 
 #[tokio::test]
 async fn a_view_never_carries_values_to_the_model() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let planted = format!("راز{}", std::process::id());
     let page = json!({"slug": "planted", "title": planted, "published": true,
@@ -812,6 +825,7 @@ async fn a_view_never_carries_values_to_the_model() {
 
 #[tokio::test]
 async fn a_view_cannot_run_a_command() {
+    let _one = ONE.lock().await;
     let with_on = json!({"id": "now", "type": "aa-card", "props": {"label": "اکنون"},
                          "on": {"press": {"command": "page.delete", "input": {}}}});
     assert_eq!(
@@ -877,6 +891,7 @@ async fn a_view_cannot_run_a_command() {
 
 #[tokio::test]
 async fn the_reply_text_is_required_with_a_view() {
+    let _one = ONE.lock().await;
     // A view and a blank text: the fixed sentence, stored as the reply.
     let t = setup(vec![]).await;
     let out = ask(&t, vec![show(glance()), text("  \n")]).await;
@@ -905,6 +920,7 @@ async fn the_reply_text_is_required_with_a_view() {
 
 #[tokio::test]
 async fn a_second_call_in_one_turn_replaces_the_first() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let second = json!([add("", None, card("only", "تنها"))]);
     let out = ask(
@@ -926,6 +942,7 @@ async fn a_second_call_in_one_turn_replaces_the_first() {
 
 #[tokio::test]
 async fn a_refused_call_keeps_what_was_shown() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let bad = json!([add("", None, table("rows", "other"))]);
     let out = ask(
@@ -941,6 +958,7 @@ async fn a_refused_call_keeps_what_was_shown() {
 
 #[tokio::test]
 async fn a_bot_turn_never_carries_a_view() {
+    let _one = ONE.lock().await;
     let t = setup(vec![
         show(glance()),
         call("read__views", "{}"),
@@ -976,6 +994,7 @@ async fn a_bot_turn_never_carries_a_view() {
 
 #[tokio::test]
 async fn a_call_is_refused_whole_with_a_sentence_for_each_error() {
+    let _one = ONE.lock().await;
     // Not an object; `ops` not a list; an operation that is not whole.
     let t = setup(vec![]).await;
     let out = ask(
@@ -1089,6 +1108,7 @@ async fn rows(t: &T, conversation_id: &str) -> Vec<(String, Option<String>)> {
 
 #[tokio::test]
 async fn the_view_is_stored_with_its_reply() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let out = ask(&t, vec![show(glance()), text("نما را گذاشتم.")]).await;
     let id = out.conversation_id.as_str();
@@ -1143,6 +1163,7 @@ async fn the_view_is_stored_with_its_reply() {
 
 #[tokio::test]
 async fn a_stored_view_that_no_longer_passes_is_left_out() {
+    let _one = ONE.lock().await;
     // Only this test uses the owner `gone`, so removing its views disturbs
     // no other test.
     let totals = ReadDecl {
@@ -1200,6 +1221,7 @@ async fn a_stored_view_that_no_longer_passes_is_left_out() {
 
 #[tokio::test]
 async fn the_view_goes_with_its_message_at_retention() {
+    let _one = ONE.lock().await;
     use chrono::{Duration, Utc};
     let t = setup(vec![]).await;
     let out = ask(&t, vec![show(glance()), text("نما را گذاشتم.")]).await;
@@ -1260,6 +1282,7 @@ fn two_cards() -> Value {
 
 #[tokio::test]
 async fn a_follow_up_changes_the_last_view_by_id() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let first = ask(&t, vec![show(two_cards()), text("دو کارت گذاشتم.")]).await;
     let id = first.conversation_id.as_str();
@@ -1315,6 +1338,7 @@ async fn a_follow_up_changes_the_last_view_by_id() {
 
 #[tokio::test]
 async fn on_last_without_an_earlier_view_is_refused() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let rename = json!([{"op": "set", "id": "now", "props": {"label": "تازه"}}]);
     let out = ask(
@@ -1352,6 +1376,7 @@ async fn on_last_without_an_earlier_view_is_refused() {
 
 #[tokio::test]
 async fn on_last_in_one_turn_names_what_was_just_shown() {
+    let _one = ONE.lock().await;
     let t = setup(vec![]).await;
     let rename = json!([{"op": "set", "id": "before", "props": {"label": "دیروز"}}]);
     let out = ask(
@@ -1396,6 +1421,7 @@ async fn on_last_in_one_turn_names_what_was_just_shown() {
 
 #[tokio::test]
 async fn an_earlier_view_that_no_longer_passes_is_not_a_base() {
+    let _one = ONE.lock().await;
     // Only this test uses the owner `gone2`.
     let totals = ReadDecl {
         name: "gone2.totals",
