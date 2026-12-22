@@ -40,10 +40,10 @@
 | # | Question | Options, default first |
 |---|---|---|
 | K1-1 | Who runs git | **(a)** a separate `karb repo commit`, started by a systemd path unit, using the host's `git`. (b) a git library inside the server. (c) our own writer of git objects |
-| K1-2 | How commits map to changes | **(a)** one commit per sync, naming every event since the last one (actor, command, sequence number); a sync runs within seconds of a change, so most commits hold one change. (b) strictly one commit per event, rebuilt from stored versions |
+| K1-2 | How commits map to changes | **(a)** one commit per sync, naming what changed since the last one by type and id, with the sequence number and the actor's kind; the files are written within seconds of a change and a commit follows a few minutes later, at most one in five minutes. (a2) a commit within a minute of each change. (b) strictly one commit per event, rebuilt from stored versions |
 | K1-3 | File layout | **(a)** one file per object, as ADR 0808 lists; `karb pack apply` learns to read this layout, so a repository is also a pack. (b) one `pack.json`, as packs are today |
-| K1-4 | Which settings groups are exported | **(a)** `site`, `theme`, `languages`, `chrome`, `layout`, `brain`. Not `notify` (it holds a phone and a chat id), not `ai`, not `control_room`. (b) all groups, with marked fields removed |
-| K1-5 | Posts and other published content (spec C4) | **(a)** posts are exported; records are not. (b) pages and settings only |
+| K1-4 | Which settings groups are exported | **(a)** the export's reviewed list as built in #823: `site`, `theme`, `languages`, `chrome`, `layout`. Not `brain`, not `notify` (it holds a phone and a chat id), not `ai`, not `control_room`. (b) all groups, with marked fields removed |
+| K1-5 | Posts and other published content (spec C4) | **(a)** the export's reviewed list as built in #823: 17 record types (content, catalogue, booking set-up; none that describes a staff member), and of a type with a `published` field only its published rows. (b) pages and settings only |
 | K1-6 | What an outside commit may change in the first version | **(a)** pages (create and update) and the theme, as one changeset. Other files are reported as "not applied". (b) wait until every exported kind can be imported |
 | K1-7 | The first cell | **(a)** a throwaway demo site on arvan-box, then karbaft.ir. (b) karbaft.ir first |
 
@@ -105,26 +105,36 @@ The command is `karb home apply`, in the same family as the export.
 **Files:**
 - Modify: `crates/core/src/config.rs` (an optional `[repo]` section: `dir`, `remote`; a line-budget claim file `crates/core/line-budget/808-repo-config.txt`; the `core-change` label)
 - Create: `crates/server/src/repo/sync.rs` (a kernel job `repo.export`, lane `Default`, every 30 s and on demand: export, write, and if anything changed write `repo/.karb/pending` with the last event sequence number and hash)
-- Create: `crates/server/src/repo/commit.rs` and `Repo::Commit { config }`: reads `pending`, runs `git add -A` and `git commit` with the actor as author and trailers `Karb-Seq:` and `Karb-Hash:`, then removes `pending`
+- Create: `crates/server/src/repo/commit.rs` and `Repo::Commit { config }`: reads `pending`, runs `git add -A` and `git commit` with the home as author and trailers `Karb-Seq:`, `Karb-Hash:` and `Karb-Actor-Kind:` (person, agent or job; never a name), then removes `pending`; it runs as the home's user with no network, and makes at most one commit in five minutes
 - Create: `deploy/karb-repo@.path`, `deploy/karb-repo@.service`; update `deploy/README` text
 - Test: `crates/server/tests/repo_sync.rs` (the job writes files and `pending`; the committer in a temp repository makes one commit with the trailers; a second run makes none)
 
-**Done when:** on a demo site on arvan-box, a page saved in the dashboard appears as a commit within a minute, and `git log` shows who and which command.
+**Done when:** on a demo site on arvan-box, a page saved in the dashboard appears as a commit within five minutes; `git log` shows the type and id that changed, the sequence number and the actor's kind; and the trailer matches `karb audit verify`.
 
 ### Task 5: Remotes (needs the founder's go)
 
 **Files:**
-- Create: `crates/server/src/repo/remote.rs` (`local`: a bare repository on the host; `github`: push and fetch with a token read from a credential file)
-- Modify: `repo/commit.rs` (push after commit; fetch, and on a new outside commit run Task 3's import)
+- Create: `crates/server/src/repo/remote.rs` (`local`: a bare repository of ours, on the host or on a second host of ours; `github`: a private repository per home)
+- Create: `deploy/karb-home-push@.service`: a third unit, apart from the export and the commit, run as the home's user with the home's own deploy key, which can write only to that home's repository. The commit code does not push and no host-wide token exists. A failed push leaves the site serving and is tried again.
+- Modify: the `fleet` module's site status, so the control room shows each home's last commit and last push
+- Modify: the fetch side: on a new outside commit run Task 3's import
 - Test: push and fetch against a local bare repository in a temp folder
 
 **Done when:** the demo site's repository is on a private remote; a pull request merged there appears in the site's inbox.
 
-### Task 6: A static user with a home (spec C2; needs the founder's go)
+### Task 6: A named user with a home (spec C2; needs the founder's go)
 
 **Files:** `deploy/karb.service`, `deploy/karb-site`, `deploy/karb-job-runner`, ADR 0020's amendment note.
 
-**Done when:** a new site is provisioned with a static system user whose home holds `cell.toml`, `data/`, `repo/` and `work/`; the unit's hardening lines are unchanged; an existing site is moved by a documented, reversible step.
+**Also:** `karb-ctl home create` and `karb-ctl home adopt` (backup, move, start, smoke test, roll back), proven in `deploy/test-ctl.sh`: a fresh home serves, an adopted site keeps its data, a failed adopt rolls back.
+
+**Done when:** a new site is provisioned with the named user `k-<name>` whose home `/home/k-<name>` (mode 0700) holds `cell.toml`, `data/`, `repo/` and `work/`; the unit keeps its limits and hardening and gains two lines (`ProtectHome=tmpfs`, `BindPaths` to its own home), and a test shows one home cannot read another; an existing site is adopted by the reversible step above, a throwaway site first and karbaft.ir last.
+
+### Task 6b: Homes from the demo form (needs the founder's go)
+
+**Files:** `crates/agent`, `crates/fleet-proto` (a host-agent verb `home.create`), the `fleet` module's demo request.
+
+**Done when:** a site made by «ساخت دمو» is born as a home.
 
 ### Task 7: Record and limit
 

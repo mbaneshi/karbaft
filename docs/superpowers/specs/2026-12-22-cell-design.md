@@ -171,16 +171,18 @@ The `repo/` layout above is the one `karb home export` writes (branch `claude/ho
 
 **The database stays the truth while the cell runs; the repository is its projection.** Two flows keep them equal:
 
-- **Out.** A job `repo.sync` writes each committed change of declarative state as one git commit. The author is the actor. The message names the command. A trailer carries the event's sequence number and hash, so git history and the event log can be checked against each other.
+- **Out.** Three steps, each with only what it needs. The site's process writes the files (no git, no network). A second unit, run as the home's user, commits them (no network). A third pushes with the home's own deploy key. The commit's author is the home. The message names what changed by type and id, never a value. Trailers carry the event log's sequence number and hash and the kind of actor (person, agent or job), never a person's name, so git history and the event log can be checked against each other and no personal value reaches a remote. A commit is made a few minutes after a change, at most one in five minutes (the default for K1-2). A push that fails changes nothing for the site and is tried again; the control room shows each home's last commit and last push.
 - **In.** A commit that arrives from outside (a merged pull request, a file a person edited) is read by `repo.pull`, turned into Change operations and record writes, and placed in the inbox as one proposal with a preview. The approver executes it. The next `repo.sync` must then write nothing: export after import is a fixed point, and a test holds it.
 
 **What is exported is a reviewed list, never "everything but".** A record type or a settings group is written only if it is named on the export's list, and a listed type with a retention rule or intake fields is refused: the rule a pack's seed rows already follow. **What is never exported:** a row of a type that holds personal data, a secret, a provider key, wallet balances, payments, sessions, the event log, and the bytes of a stored file (only its hash and size). Serialisation is deterministic (sorted keys, one object per file), so a change is a small diff.
 
-**The remote is a port.** `GitRemote` has two adapters at first: `local` (a bare repository on the host, the default for an `iran` cell) and `github` (a private repository reached with a token held outside the repository, for a `foreign` cell and for the founder's own cells). A mirror from `local` to `github` is an optional, server-side extra (FD-21).
+**The remote is a port.** `GitRemote` has two adapters at first: `local` (a bare repository of ours, on the host or on a second host of ours so that a copy lives off the host; the default for an `iran` cell) and `github` (a private repository per home, for a `foreign` cell and for the founder's own cells). One key per home: each home holds a deploy key that can write only to its own repository, so a key can be revoked and a lost one exposes one home. No token that reaches every repository is stored on a host. A mirror from `local` to `github` is an optional, server-side extra (FD-21).
+
+**Erasing a person from history.** The repository holds no row of a type with a retention rule and no secret, and commits hold types and ids only. A definition can still name a person (a page that carries a staff member's name). That is content the owner published: the owner changes the page, and when a person asks to be erased from the history too, the operator rewrites that home's repository and its remotes. Because each home has its own repository, the rewrite touches one home.
 
 **What a repository gives.** A branch is a safe copy of a business change: a new pricing page or a new workflow is tried on a branch, shown on a preview cell, and merged. A cell is rebuilt from `repo/` plus a restored `data/`. A new cell is a fork of a template repository plus a pack. Issues on the remote can mirror the `work` module's tasks, as an optional extra.
 
-**The Linux account.** Today a cell runs as a dynamic user. With `work/` and a git checkout it needs a stable owner. Proposal: a static system user per cell whose home is the cell's home, with today's unit hardening kept. The path stays outside `/home`, because the job runner cannot write there (#332).
+**The Linux account.** Today a cell runs as a dynamic user. With `work/` and a git checkout it needs a stable owner. Default: a named system user `k-<name>` whose home is `/home/k-<name>`, mode 0700, an ordinary Ubuntu home as the founder asked. The unit keeps its limits and its hardening; two lines change: it runs as that user, and it sees only its own home (`ProtectHome=tmpfs` with `BindPaths` to that home), so one home cannot read another. The job runner cannot write under `/home` today (#332); the slice that creates homes changes that, and proves create and adopt with a backup, a smoke test and a roll-back.
 
 **Builds on:** Documents (ADR 0043), Definitions, `pack apply`, changesets, the translations import, ADR 0017.
 **Done when:** on one cell, every approved dashboard change of a page appears as a commit; a pull request that edits a page arrives in the inbox with a preview and applies on approval; a fresh cell built from the repository renders the same pages.
@@ -338,7 +340,7 @@ Everything else in this document sits behind an interface and can be decided lat
 | # | Question | Options | Default |
 |---|---|---|---|
 | C1 | Is "cell" the name, and does it replace "site" in new text? | cell · space · keep "site" | cell; old names stay valid (FD-58) |
-| C2 | The Linux account of a cell | a static system user whose home is the cell's home · today's dynamic user with a state directory | a static user, home outside `/home` |
+| C2 | The Linux account of a cell | a named user `k-<name>` with the home `/home/k-<name>` · a static user with a home outside `/home` · today's dynamic user with a state directory | `/home/k-<name>`, mode 0700, the unit bound to its own home only |
 | C3 | The default git remote | `local` for `iran`, `github` for `foreign` and the founder's own · `github` for all · `local` for all | the first |
 | C4 | What the repository holds | the reviewed list the export has today (pages, posts, pieces, the catalogue and booking set-up, settings with no secret, translations) · definitions only | the reviewed list, as built |
 | C5 | Which comes first after K2 | K1 then K3 · K3 then K1 · both at once in two sessions | both at once |
@@ -370,7 +372,7 @@ Read from `claude/home-export` at `40c3919` (`crates/server/src/home.rs`, `crate
 |---|---|---|---|
 | 1 | `cell.json`, `pages/`, `theme.json`, `settings/` | `modules.json`, `definitions/`, `records/<type>/<id>.json`, `settings/`, `translations/`, `HEAD.json` | K1's layout; ADR 0808 decisions 1 and 2; the K1 plan |
 | 2 | a page file named by its slug | every row named by its id | K1; the K1 plan's constraint on names |
-| 3 | pages, posts and pieces only | 21 reviewed record types: content, catalogue and booking set-up | K1 "what is exported"; decision C4; K1-5 |
+| 3 | pages, posts and pieces only | the reviewed list in the export's code (17 record types in pull request #823: content, catalogue and booking set-up, none describing a staff member), and of a type with a `published` field only its published rows; five settings groups (`chrome`, `languages`, `layout`, `site`, `theme`) | K1 "what is exported"; decision C4; K1-4; K1-5 |
 | 4 | the log's head only in a commit trailer | `HEAD.json` in the tree, rewritten only when another file changed, and a trailer later | K1 "Out"; ADR 0808 decision 5 |
 | 5 | no translations in the tree | `translations/<lang>/<type>/<id>.json` | K1's layout |
 | 6 | a small logo or favicon file may go to `repo/media/` | no file bytes in the repository, ever; hash and size only | K1; the K1 plan's constraint on stored files |
@@ -384,8 +386,8 @@ These are the founder's to settle. Until then no session builds on either readin
 | # | Question | Readings | Section 12 |
 |---|---|---|---|
 | X1 | What "each on one Ubuntu home" binds to | each entity (#811, #813, #814, this document) · each app's source (the reading in #815) | new |
-| X2 | The Linux account and path | a named user under `/home/k-<name>` (#811) · a static user with a home outside `/home` (this document) · today's unit user and state directory (#813, and #814 for shared hosts) | C2 |
-| X3 | When a commit is made | within a minute of a change (this document) · a few minutes after, never more than one in five minutes (#811) · once a day and on demand (#819) | K1-2 |
+| X2 | The Linux account and path | a named user under `/home/k-<name>` (#811, and now this document's default) · a static user with a home outside `/home` (this document before) · today's unit user and state directory (#813, and #814 for shared hosts) | C2 |
+| X3 | When a commit is made | a few minutes after, never more than one in five minutes (#811, and now this document's default) · within a minute of a change (this document before) · once a day and on demand (#819) | K1-2 |
 | X4 | The desktop shell | Tauri around the dashboard (#813) · our own small Rust window program (#814) · decide by a spike (this document) | C6 |
 | X5 | Sandboxed code | WebAssembly components (this document, #814) · a program under the home's user speaking MCP (#813 offers both) | C8 |
 | X6 | The expression language in the dashboard | a second small evaluator checked by shared vectors (the K3 plan) · the dashboard asks the server (#814) | K3-4 |
@@ -421,6 +423,26 @@ Settled the same way by all four, and by the supervisor: the site's process neve
 | #819 | five findings on a host step that copies a tree written by the site's user | K1, Task 4: its acceptance list |
 | #819 | a stored string that starts with `@` or holds `{{` is read by `pack apply` as a key or a placeholder | K1, Task 2: the reader must escape or refuse them |
 
-### 14.4 What this session holds locally
+### 14.4 What #811 says that this document now holds
+
+The session that built the export listed what its design (#811) says and this document did not. Each is now in the text above, so #811 can close without losing anything.
+
+| From #811 | Now in |
+|---|---|
+| Home isolation: the home is 0700, the unit runs with `ProtectHome=tmpfs` and `BindPaths` to its own home (§3) | K1 "The Linux account"; ADR 0808 decision 9; plan Task 6 |
+| Three units and one deploy key: export, commit and push are separate; a home's key writes only to its own repository; no host-wide token (§5.3, §6) | K1 "Out" and "The remote is a port"; ADR 0808 decisions 5 and 8; plan Tasks 4 and 5 |
+| The commit's author is the home; a trailer gives only the actor's kind (§5.5) | K1 "Out"; ADR 0808 decision 5; plan Task 4 |
+| Erasure by the operator rewriting one home's repository; the bare remote may sit on a second host of ours (§10, §6) | K1 "Erasing a person from history" and "The remote is a port"; ADR 0808 decisions 8 and 10 |
+| Slices: `karb-ctl home create` and `adopt` with backup, smoke and roll-back proven in `deploy/test-ctl.sh`; the control room shows last commit and last push; a host-agent verb `home.create` for the demo form (§8) | plan Tasks 4, 5, 6 and the new Task 6b |
+
+Three contradictions, each with the default this document now takes. They stay the founder's to change (X2, X3, C4).
+
+| Contradiction | Default | Why |
+|---|---|---|
+| `/home/k-<name>` against a home outside `/home` | `/home/k-<name>` | It is the plain reading of "each on one Ubuntu home", and isolation comes from the mode and the unit's two lines, not from the path |
+| A commit at most once in five minutes against within a minute | at most once in five minutes | The files are written at once either way; fewer commits and pushes cost less, and `HEAD.json` still ties each commit to the event log |
+| "21 reviewed types" against the export as built | the list in the export's code is the truth: 17 record types and five settings groups in #823, published rows only | A document that repeats a count goes stale; the test that fails on an unlisted type keeps the list honest |
+
+### 14.5 What this session holds locally
 
 Before the export had one builder, this session built its own (`karb repo export`, `status` and `import`) on a local branch, with 11 passing tests. It is not pushed and is not for merge. Two parts of it carry over to Tasks 2 and 3 once the export's pull request is up: the import that turns changed pages and the theme into one changeset proposed by an actor with no permission, and the fixed-point test (export, apply to an empty site, export again, equal trees).
