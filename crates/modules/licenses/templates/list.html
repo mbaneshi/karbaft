@@ -15,7 +15,7 @@
 {% if data.total == 0 %}<p>مجوزی با این مشخصات پیدا نشد. واژهٔ دیگری بنویسید یا یکی از فیلترها را بردارید.</p>{% endif %}
 <form method="get" action="/licenses/compare">
 <ul class="plain-list">{% for l in data.licenses %}
-<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}<p class="muted">{{ l.sector_name }}{% if l.requirements is not none %} · {{ l.requirements|fa_digits }} پیش‌نیاز{% endif %}{% if l.days %} · {{ l.days|fa_digits }} روز کاری{% endif %}{% if l.offline %} · استعلام غیربرخط دارد{% endif %}</p><label><input type="checkbox" name="c.{{ l.id }}" value="1"> مقایسه</label></li>
+<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}<p class="muted">{{ l.sector_name }}{% if l.requirements is not none %} · {{ l.requirements|fa_digits }} پیش‌نیاز{% endif %}{% if l.days %} · {{ l.days|fa_digits }} روز کاری{% endif %}{% if l.offline %} · استعلام غیربرخط دارد{% endif %}</p><label><input type="checkbox" name="c.{{ loop.index }}" value="{{ l.id }}" aria-label="مقایسه: {{ l.title }}"> مقایسه</label></li>
 {% endfor %}</ul>
 {% if data.licenses|length > 1 %}<p><button type="submit">مقایسهٔ مجوزهای تیک‌خورده (تا ۳ مجوز)</button></p>{% endif %}
 </form>

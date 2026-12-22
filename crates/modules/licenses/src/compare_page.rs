@@ -22,26 +22,31 @@ fn plain(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// The licence ids asked for, each once, in the order given, at most
-/// [`MAX_COMPARE`]: first those of `?ids=`, then the ticked boxes.
-fn picks(input: &PageInput) -> Vec<String> {
-    let listed: Vec<String> = input
+/// The licence ids asked for, each once, at most [`MAX_COMPARE`]: first those
+/// of `?ids=` in the order written, then the finder's ticked boxes
+/// (`c.<place in the list>=<id>`) from the top of the list down. The second
+/// value says that more than that were picked.
+fn picks(input: &PageInput) -> (Vec<String>, bool) {
+    let listed = input
         .query
         .get("ids")
-        .map(|v| v.split(',').map(|s| s.trim().to_owned()).collect())
-        .unwrap_or_default();
-    let ticked = input
+        .into_iter()
+        .flat_map(|v| v.split(',').map(str::trim));
+    let mut ticked: Vec<(u32, &str)> = input
         .query
-        .keys()
-        .filter_map(|k| k.strip_prefix("c."))
-        .map(str::to_owned);
+        .iter()
+        .filter_map(|(k, v)| Some((k.strip_prefix("c.")?.parse().ok()?, v.as_str())))
+        .collect();
+    ticked.sort_unstable();
     let mut out: Vec<String> = vec![];
-    for id in listed.into_iter().chain(ticked) {
-        if plain(&id) && !out.contains(&id) && out.len() < MAX_COMPARE {
-            out.push(id);
+    for id in listed.chain(ticked.into_iter().map(|(_, id)| id)) {
+        if plain(id) && !out.iter().any(|o| o == id) {
+            out.push(id.to_owned());
         }
     }
-    out
+    let more = out.len() > MAX_COMPARE;
+    out.truncate(MAX_COMPARE);
+    (out, more)
 }
 
 const KINDS: [(&str, &str); 3] = [
@@ -70,7 +75,8 @@ type LicenceRow = (
 pub fn compare_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let mut columns = vec![];
-        for id in picks(&input) {
+        let (ids, more) = picks(&input);
+        for id in ids {
             let row: Option<LicenceRow> = sqlx::query_as(
                 "SELECT l.id, l.title, l.issuer, l.issue_duration, l.validity, m.receiver_types
                  FROM licenses_license l
@@ -146,6 +152,6 @@ pub fn compare_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             column["only_here"] = Value::Array(only_here);
             out.push(column);
         }
-        Ok(json!({"enough": out.len() >= 2, "columns": out, "max": MAX_COMPARE}))
+        Ok(json!({"enough": out.len() >= 2, "columns": out, "max": MAX_COMPARE, "more": more}))
     })
 }
