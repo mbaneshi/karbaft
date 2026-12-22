@@ -220,3 +220,43 @@ async fn a_key_can_be_limited_to_some_record_types() {
         assert_eq!(err.code(), "validation.failed", "{types}");
     }
 }
+
+/// A key made with `types`, and what `resolve` and the listing say of it
+/// once the stored column holds `stored`.
+async fn stored_as(stored: Option<&str>) -> (Option<KeyOwner>, serde_json::Value) {
+    let site = site().await;
+    let (id, key) = new_key(&site, "phone").await;
+    sqlx::query("UPDATE mcp_key SET types = ? WHERE id = ?")
+        .bind(stored)
+        .bind(&id)
+        .execute(site.pool())
+        .await
+        .unwrap();
+    let owner = resolve(site.pool(), Utc::now(), &key).await.unwrap();
+    let list = site.run("mcp.key.list", json!({})).await.unwrap();
+    (owner, list["keys"][0].clone())
+}
+
+#[tokio::test]
+async fn a_key_with_no_stored_list_has_no_limit() {
+    let (owner, listed) = stored_as(None).await;
+    assert_eq!(owner.unwrap().types, None);
+    assert_eq!(listed["types"], json!(null));
+}
+
+#[tokio::test]
+async fn a_stored_list_is_the_keys_limit() {
+    let (owner, listed) = stored_as(Some(r#"["faq_item"]"#)).await;
+    assert_eq!(owner.unwrap().types, Some(vec!["faq_item".to_owned()]));
+    assert_eq!(listed["types"], json!(["faq_item"]));
+}
+
+#[tokio::test]
+async fn a_key_whose_list_cannot_be_read_is_refused() {
+    for stored in ["", "faq_item", "null", r#"{"faq_item":true}"#, "[1]"] {
+        let (owner, listed) = stored_as(Some(stored)).await;
+        assert_eq!(owner, None, "{stored}");
+        // Still listed, so its person can revoke it, and as reaching nothing.
+        assert_eq!(listed["types"], json!([]), "{stored}");
+    }
+}
