@@ -755,6 +755,40 @@ for (const size of SIZES) {
 	}
 }
 
+for (const mode of MODES) {
+	test(`save bar at 360, ${mode}: delete is a full touch target and its icon stands out`, async ({ page, external }) => {
+		void external;
+		await mock(page);
+		await page.setViewportSize({ width: 360, height: 800 });
+		await open(page, '/e/post/tax-1405', mode);
+		await settle(page);
+		const remove = page.getByRole('button', { name: 'حذف', exact: true });
+		const box = (await remove.boundingBox())!;
+		expect(box.width).toBeGreaterThanOrEqual(44);
+		expect(box.height).toBeGreaterThanOrEqual(44);
+
+		// axe does not judge an icon's contrast, so measure it: 3:1 against the bar (WCAG 1.4.11).
+		const ratio = await remove.evaluate((button) => {
+			const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+			const luminance = (color: string) => {
+				paint.fillStyle = color;
+				paint.fillRect(0, 0, 1, 1);
+				const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+					const c = v / 255;
+					return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const icon = luminance(getComputedStyle(button.querySelector('svg')!).color);
+			const bar = luminance(getComputedStyle(button.closest('.actions')!).backgroundColor);
+			return (Math.max(icon, bar) + 0.05) / (Math.min(icon, bar) + 0.05);
+		});
+		expect(ratio).toBeGreaterThanOrEqual(3);
+		const results = await new AxeBuilder({ page }).include('.actions').analyze();
+		expect(results.violations).toEqual([]);
+	});
+}
+
 test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
 	void external;
 	await mock(page);
