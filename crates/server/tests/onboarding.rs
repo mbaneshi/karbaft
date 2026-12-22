@@ -40,7 +40,7 @@ async fn setup_with(bot: bool) -> (Router, AppState, tempfile::TempDir) {
     )
     .await
     .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     sqlx::query(
@@ -49,7 +49,7 @@ async fn setup_with(bot: bool) -> (Router, AppState, tempfile::TempDir) {
     .execute(&state.pool)
     .await
     .unwrap();
-    create_user(&state.pool, "editor", "pw-123456", "editor")
+    create_user(&state.pool, "editor", pw(), "editor")
         .await
         .unwrap();
     (app, state, dir)
@@ -59,6 +59,18 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
     setup_with(true).await
 }
 
+/// The test users' password, made at run time (no literal secret in the tests).
+fn pw() -> &'static str {
+    static PW: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PW.get_or_init(|| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        format!("pw-{}-{now}", std::process::id())
+    })
+}
+
 async fn login(app: &Router, username: &str) -> String {
     let res = app
         .clone()
@@ -66,7 +78,7 @@ async fn login(app: &Router, username: &str) -> String {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                    json!({"username": username, "password": pw()}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -439,7 +451,7 @@ async fn setup_from_pack() -> (Router, AppState, tempfile::TempDir) {
     )
     .await
     .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     let pro = karb_server::pack::by_name("professional").unwrap();
@@ -584,7 +596,7 @@ async fn a_site_that_takes_requests_without_a_bot_gets_an_alerts_step() {
     )
     .await
     .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     let owner = login(&app, "owner").await;
@@ -689,7 +701,7 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         )
         .await
         .unwrap();
-        create_user(&state2.pool, "owner", "pw-123456", "admin")
+        create_user(&state2.pool, "owner", pw(), "admin")
             .await
             .unwrap();
         let p = karb_server::pack::from_path(&dir).unwrap();
@@ -726,7 +738,7 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         )
         .await
         .unwrap();
-        create_user(&state3.pool, "owner", "pw-123456", "admin")
+        create_user(&state3.pool, "owner", pw(), "admin")
             .await
             .unwrap();
         karb_server::pack::apply(&state3, &p, &vars, false)
@@ -754,7 +766,7 @@ async fn the_phone_step_asks_for_a_sign_in_phone_where_sms_works() {
     let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
         .await
         .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     let owner = login(&app, "owner").await;
