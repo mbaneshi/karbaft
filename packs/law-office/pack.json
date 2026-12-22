@@ -157,28 +157,62 @@
           {
             "blocks": [
               {
-                "id": "t1",
-                "type": "heading",
-                "props": {
-                  "text": "دفتر وکالت نمونه",
-                  "level": 1
-                }
-              },
-              {
-                "id": "t3",
-                "type": "stack",
+                "id": "law-first",
+                "type": "grid",
                 "props": {},
                 "style": {
-                  "align": "start"
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "gap": "l",
+                  "align": "center"
                 },
                 "children": [
                   {
-                    "id": "t2",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "وکالت و مشاورهٔ حقوقی برای خانواده‌ها و کسب‌وکارهای کوچک"
+                    "id": "law-title",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "m"
                     },
-                    "variant": "lead"
+                    "children": [
+                      {
+                        "id": "t1",
+                        "type": "heading",
+                        "props": {
+                          "text": "دفتر وکالت نمونه",
+                          "level": 1
+                        }
+                      },
+                      {
+                        "id": "t3",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "align": "start"
+                        },
+                        "children": [
+                          {
+                            "id": "t2",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "وکالت و مشاورهٔ حقوقی برای خانواده‌ها و کسب‌وکارهای کوچک"
+                            },
+                            "variant": "lead"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t24",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/case-file.webp",
+                      "image_alt": "نقاشی یک پوشهٔ پرونده"
+                    },
+                    "variant": "contained"
                   }
                 ]
               },
@@ -463,15 +497,6 @@
                     "type": "stack",
                     "props": {},
                     "children": [
-                      {
-                        "id": "t24",
-                        "type": "image",
-                        "props": {
-                          "image_src": "media/case-file.webp",
-                          "image_alt": "نقاشی یک پوشهٔ پرونده"
-                        },
-                        "variant": "contained"
-                      },
                       {
                         "id": "t25",
                         "type": "heading",

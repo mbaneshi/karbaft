@@ -425,28 +425,49 @@
           {
             "blocks": [
               {
-                "id": "t142",
-                "type": "image_text",
-                "props": {
-                  "title": "پوست و ابرو",
-                  "markdown": "آرام و بی‌عجله، با مشورت پیش از شروع.\n\n- **پاکسازی پوست**: پاکسازی و ماسک متناسب با پوست\n- **اصلاح و لیفت ابرو**: اصلاح، رنگ و لیفت",
-                  "image_src": "media/skin.webp",
-                  "image_alt": "عکس قلم‌موهای آرایشی"
+                "id": "skin-stack",
+                "type": "stack",
+                "props": {},
+                "style": {
+                  "gap": "s",
+                  "align": "start"
                 },
-                "variant": "image-end"
+                "children": [
+                  {
+                    "id": "skin-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "پوست و ابرو",
+                      "level": 2
+                    }
+                  },
+                  {
+                    "id": "skin-intro",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "آرام و بی‌عجله، با مشورت پیش از شروع."
+                    }
+                  },
+                  {
+                    "id": "skin-clean",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "پاکسازی پوست: پاکسازی و ماسک متناسب با پوست"
+                    }
+                  },
+                  {
+                    "id": "skin-brow",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "اصلاح و لیفت ابرو: اصلاح، رنگ و لیفت"
+                    }
+                  }
+                ]
               }
             ]
           },
           {
             "blocks": [
-              {
-                "id": "t143",
-                "type": "heading",
-                "props": {
-                  "text": "جای نشستن تو",
-                  "level": 2
-                }
-              },
               {
                 "id": "t146",
                 "type": "grid",
@@ -456,24 +477,24 @@
                     "base": "1",
                     "tablet": "2"
                   },
-                  "gap": "m"
+                  "gap": "m",
+                  "align": "center"
                 },
                 "children": [
+                  {
+                    "id": "t143",
+                    "type": "heading",
+                    "props": {
+                      "text": "جای نشستن تو",
+                      "level": 2
+                    }
+                  },
                   {
                     "id": "t144",
                     "type": "image",
                     "props": {
                       "image_src": "media/seat.webp",
                       "image_alt": "نقاشی گوشه‌ای از سالن"
-                    },
-                    "variant": "contained"
-                  },
-                  {
-                    "id": "t145",
-                    "type": "image",
-                    "props": {
-                      "image_src": "media/cups.webp",
-                      "image_alt": "عکس قلم‌موهای آرایشی در لیوان"
                     },
                     "variant": "contained"
                   }
