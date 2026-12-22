@@ -51,7 +51,7 @@ What exists: sign-in by mobile number and SMS code, the account page (masked num
 - **Baselines:** all screenshots of the new spec are new (four steps × two brands × two modes × two widths), made from CI as below.
 - **Kernel:** no.
 
-### 1.3 A first member area (needs the founder's decisions F1 and F2)
+### 1.3 A first member area (needs the founder's decisions AC-1 and AC-2)
 
 - **What:** `/u/account` becomes the member's home: the account facts it shows today, and above them one section per module that holds something of this person's ("my bookings", "my plans and purchases", "my files"). This is stage 3 of the roles design (its decision D4-A).
 - **Where:** a small seam in `crates/server` by which a module returns its section for a signed-in subject; the first two sections from modules that already key rows by the subject (plans, stored files); `member.html`.
@@ -109,19 +109,22 @@ Where it meets the cell design (#816, the one that stands):
 - **An organisation is not a table inside a site.** In the cell design it is a tree of cells: a parent cell and child cells, where a child's policy cannot exceed its parent's (its keystone K7). This lane adopts that and proposes no `organisation` table.
 - **A person is a user in each cell they belong to; the control room's registry links them** (the cell design's section 8, "Identity"). So "my organisations" and "my sites" are a registry question, and the place a person sees them is the customer portal (#198).
 - **Staff, roles and scope stay per cell.** Step 2 is exactly the per-cell part and needs nothing from step 3. "Own records only" is the roles design's D2 and the cell design's K3, written once.
-- **What the design note must settle:** how a person proves they are the same person in two cells (the verified mobile number through the registry, never by typing a number); how a parent cell's manager gets a role in a child cell (a grant the child records and can revoke); what an organisation-wide sign-out or erase means; what the portal shows.
+- **Four things, never merged by the system** (the founder's decisions D17 and D18, 2026-12-22): an identity (a way to sign in), a person, a membership (a person's place in one cell) and a customer (a cell's record of someone it serves). A cell may own several sites. Two records become "the same person" only by that person's own act, after each side is verified; a matching mobile number alone links nothing.
+- **What the design note must settle:** how a person links their memberships in two cells (their own act, through the registry, each side verified); how a parent cell's manager gets a role in a child cell (a grant the child records and can revoke); what an organisation-wide sign-out or erase means; what the portal shows.
 - **Depends on:** the cell design's decisions on the registry and on cells as peers, and #198 coming off hold.
 
 ## 4. The founder's decisions
 
+Named AC-1 to AC-6 (accounts), so an answer cannot land on another lane's row.
+
 | | Question | Options | Default if silent |
 |---|---|---|---|
-| F1 | Does the customer portal (#198) come off hold? | off hold now · stays on hold | **stays on hold.** Step 1.3 is the member area on each site, which is not the portal; step 3 waits. |
-| F2 | Build the first member area (1.3) now? | now, with plans and files · wait for bookings to be linked first | **now**, small. |
-| F3 | What "reset" means | a person recovering their own password or access (2.4) · the operator wiping and re-seeding users · both | **recovery (2.4).** Nothing destructive is built on this reading. |
-| F4 | The order | visitors, then staff, then organisation · staff first | **as written.** |
-| F5 | Kernel room for step 2 | raise the line limit by a named number per pull request · move helpers out of the kernel first | **raise, with the number in each claim file.** |
-| F6 | The privacy notice's section on visitor accounts is a draft | read and approve · change | needed before visitor sign-in is switched on for any site beyond karbaft.ir. |
+| AC-1 | Does the customer portal (#198) come off hold? | off hold now · stays on hold | **stays on hold.** Step 1.3 is the member area on each site, which is not the portal; step 3 waits. |
+| AC-2 | Build the first member area (1.3) now? | now, with plans and files · wait for bookings to be linked first | **now**, small. |
+| AC-3 | What "reset" means | a person recovering their own password or access (2.4) · the operator wiping and re-seeding users · both | **recovery (2.4).** Nothing destructive is built on this reading. |
+| AC-4 | The order | visitors, then staff, then organisation · staff first | **as written.** |
+| AC-5 | Kernel room for step 2 | raise the line limit by a named number per pull request · move helpers out of the kernel first | **raise, with the number in each claim file.** |
+| AC-6 | The privacy notice's section on visitor accounts is a draft | read and approve · change | needed before visitor sign-in is switched on for any site beyond karbaft.ir. |
 
 ## 5. What needs no decision and is built first
 
