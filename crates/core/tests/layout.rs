@@ -234,12 +234,19 @@ fn the_primitives_declare_their_layout() {
             .unwrap_or_else(|| panic!("{t} is in the catalogue"))
     };
     for (t, own) in [
-        ("stack", &["direction", "gap", "align", "justify"][..]),
-        ("grid", &["columns", "tracks", "gap", "align"][..]),
+        (
+            "stack",
+            &["direction", "gap", "align", "justify", "sequence"][..],
+        ),
+        (
+            "grid",
+            &["columns", "tracks", "gap", "align", "sequence"][..],
+        ),
         (
             "box",
             &[
                 "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "sequence",
             ][..],
         ),
     ] {
@@ -257,7 +264,10 @@ fn the_primitives_declare_their_layout() {
     }
     let d = def("stack").describe();
     assert_eq!(d["accepts"], json!("page"));
-    assert_eq!(d["style"], json!(["direction", "gap", "align", "justify"]));
+    assert_eq!(
+        d["style"],
+        json!(["direction", "gap", "align", "justify", "sequence"])
+    );
 }
 
 // --- nesting at any depth in today's stored shape (Task 3) -------------------
@@ -600,12 +610,19 @@ fn the_section_and_block_style_forms_are_unchanged() {
     assert_eq!(s["section"], lit(SECTION_FORM));
     assert_eq!(s["block"], lit(BLOCK_FORM));
     for (t, own) in [
-        ("stack", &["direction", "gap", "align", "justify"][..]),
-        ("grid", &["columns", "tracks", "gap", "align"][..]),
+        (
+            "stack",
+            &["direction", "gap", "align", "justify", "sequence"][..],
+        ),
+        (
+            "grid",
+            &["columns", "tracks", "gap", "align", "sequence"][..],
+        ),
         (
             "box",
             &[
                 "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "sequence",
             ][..],
         ),
     ] {
